@@ -646,8 +646,13 @@ class CloudSyncController extends ChangeNotifier {
         changed: heard == null ? null : changed,
       );
       _blocked = null;
-      failed = _state.error != null && _state.error != FolderSyncError.unpaired;
-      _passing = _state.error == FolderSyncError.unavailable;
+      // Without a family that is how it stands; with one (the account let
+      // this device in) the key is a moment late (BUG-705).
+      final late = _state.error == FolderSyncError.unpaired && keys;
+      failed =
+          late ||
+          _state.error != null && _state.error != FolderSyncError.unpaired;
+      _passing = late || _state.error == FolderSyncError.unavailable;
       wait = _state.retryAfter;
       // The token was refused: the account has to say why.
       if (_state.error == FolderSyncError.denied) refused?.call();
