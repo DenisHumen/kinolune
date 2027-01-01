@@ -35,6 +35,7 @@ func (s *Server) describeDisks(rep *system.DiskReport) {
 		if ref == "" && len(d.Devices) > 0 {
 			ref = d.Devices[0]
 		}
+		s.rememberDisk(*d)
 		if d.HasBay {
 			d.Bay = set.Bays[d.Names.Port]
 		}
