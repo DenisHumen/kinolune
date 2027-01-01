@@ -9,7 +9,6 @@
 //! Every call does blocking network I/O: Dart awaits it off the UI thread.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use flutter_rust_bridge::frb;
 use pa_scrobble::http::UreqTransport;
@@ -130,7 +129,7 @@ fn key(api_key: Option<String>, secret: Option<String>) -> ScrobbleResult<LastFm
 /// The scrobbler of the app (one per process).
 #[frb(opaque)]
 pub struct CoreScrobbler {
-    inner: Mutex<Scrobbler<UreqTransport>>,
+    inner: Scrobbler<UreqTransport>,
 }
 
 impl CoreScrobbler {
@@ -140,7 +139,7 @@ impl CoreScrobbler {
         let dir = PathBuf::from(data_dir);
         let _ = std::fs::create_dir_all(&dir);
         Self {
-            inner: Mutex::new(Scrobbler::new(UreqTransport::new(), Some(&dir))),
+            inner: Scrobbler::new(UreqTransport::new(), Some(&dir)),
         }
     }
 
@@ -149,12 +148,6 @@ impl CoreScrobbler {
     #[frb(sync)]
     pub fn has_project_lastfm_key() -> bool {
         LastFmKey::project().is_some()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Scrobbler<UreqTransport>> {
-        self.inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Sets the accounts of the active profile. Last.fm: the session key
@@ -179,39 +172,38 @@ impl CoreScrobbler {
         let listenbrainz = listenbrainz_token
             .map(|t| t.trim().to_owned())
             .filter(|t| !t.is_empty());
-        let mut s = self.lock();
-        s.configure(Config {
+        self.inner.configure(Config {
             lastfm,
             listenbrainz,
         });
-        s.flush(now_ms()).into()
+        self.inner.flush(now_ms()).into()
     }
 
     /// The music player moved to a track (`id`: its library id or URI) at
     /// `position_ms`.
     pub fn track_started(&self, id: String, track: CoreScrobbleTrack, position_ms: u64) {
-        self.lock()
+        self.inner
             .track_started(&id, track.into(), position_ms, now_ms());
     }
 
     /// The playhead and whether it plays (every few seconds and on every
     /// change).
     pub fn progress(&self, position_ms: u64, playing: bool) {
-        self.lock().progress(position_ms, playing, now_ms());
+        self.inner.progress(position_ms, playing, now_ms());
     }
 
     /// The music stopped (the queue is gone).
     pub fn stopped(&self) {
-        self.lock().stopped();
+        self.inner.stopped();
     }
 
     /// Sends what waits in the offline queues and is due.
     pub fn flush(&self) -> CoreScrobbleStatus {
-        self.lock().flush(now_ms()).into()
+        self.inner.flush(now_ms()).into()
     }
 
     pub fn status(&self) -> CoreScrobbleStatus {
-        self.lock().status().into()
+        self.inner.status().into()
     }
 
     /// Step 1 of the Last.fm desktop sign-in with the user's key (or the
@@ -222,7 +214,7 @@ impl CoreScrobbler {
         secret: Option<String>,
     ) -> ScrobbleResult<CoreLastFmAuth> {
         let key = key(api_key, secret)?;
-        let (token, url) = self.lock().lastfm_begin(&key)?;
+        let (token, url) = self.inner.lastfm_begin(&key)?;
         Ok(CoreLastFmAuth { token, url })
     }
 
@@ -235,7 +227,7 @@ impl CoreScrobbler {
         secret: Option<String>,
     ) -> ScrobbleResult<CoreLastFmSession> {
         let key = key(api_key, secret)?;
-        let s = self.lock().lastfm_finish(&key, &token)?;
+        let s = self.inner.lastfm_finish(&key, &token)?;
         Ok(CoreLastFmSession {
             name: s.name,
             session_key: s.key,
@@ -244,6 +236,6 @@ impl CoreScrobbler {
 
     /// The ListenBrainz user of `token` (`refused` for a bad token).
     pub fn listenbrainz_user(&self, token: String) -> ScrobbleResult<String> {
-        Ok(self.lock().listenbrainz_user(token.trim())?)
+        Ok(self.inner.listenbrainz_user(token.trim())?)
     }
 }

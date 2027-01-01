@@ -68,7 +68,12 @@ Future<void> _openBrowser(WidgetTester t, AppServices services) async {
 
 /// Taps through the folders of [filePath] (under the demo's `/media`) and
 /// then the file.
-Future<void> _walkTo(WidgetTester t, String filePath) async {
+/// With [hold] the file is pressed long instead.
+Future<void> _walkTo(
+  WidgetTester t,
+  String filePath, {
+  bool hold = false,
+}) async {
   final parts = filePath.substring('/media/'.length).split('/');
   for (var i = 1; i <= parts.length; i++) {
     final row = _entry(parts.take(i).join('/'));
@@ -83,7 +88,7 @@ Future<void> _walkTo(WidgetTester t, String filePath) async {
           .first,
     );
     await settle(t, 2);
-    await t.tap(row);
+    await (hold && i == parts.length ? t.longPress(row) : t.tap(row));
     await settle(t);
   }
 }
@@ -461,6 +466,21 @@ void main() {
       expect(fromBrowser.item.id, movie.id);
       expect(fromBrowser.item.id, fromLibrary.item.id);
       expect(find.byType(PlayerScreen), findsNothing);
+    });
+
+    testWidgets('a long press on a recognized file opens the menu of the '
+        'library and not the file', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await demoServices();
+      final movie = (await services.library.item('movie-the-quiet-orbit'))!;
+      await _openBrowser(t, services);
+      await _walkTo(t, movie.filePath, hold: true);
+      expect(
+        find.byKey(const ValueKey('item-menu-markWatched')),
+        findsOneWidget,
+      );
+      expect(find.byType(MovieDetailScreen), findsNothing);
+      await settle(t, 60);
     });
 
     testWidgets('an episode file opens its show at the episode season', (

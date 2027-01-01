@@ -37,6 +37,32 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.dropbox => 'Dropbox', // l10n-ignore
 };
 
+/// An address in the place of a name: an IP, `nas.local`, `https://…`.
+final _addressName = RegExp(
+  r'^\w+://|' // l10n-ignore
+  r'^\d{1,3}(\.\d{1,3}){3}(:\d+)?$|'
+  r'^\[?[0-9a-f]*(:[0-9a-f]*){2,}\]?(:\d+)?$|'
+  r'^\S+\.(local|lan|internal)(:\d+)?$', // l10n-ignore
+  caseSensitive: false,
+);
+
+/// How a source that does not answer is called: its name in the list of
+/// sources, or what it is when the name is only an address.
+String sourceSpokenName(AppLocalizations l, String name, SourceType? type) {
+  final shown = l.placeName(name).trim();
+  if (type == null || (shown.isNotEmpty && !_addressName.hasMatch(shown))) {
+    return shown;
+  }
+  return switch (type) {
+    SourceType.smb ||
+    SourceType.nfs ||
+    SourceType.webdav ||
+    SourceType.sftp ||
+    SourceType.ftp => l.sourcesNetworkFolder,
+    _ => sourceTypeLabel(l, type),
+  };
+}
+
 /// The server of a source in a few letters (`sftp://nas:2222`), to tell two
 /// of one name apart (BUG-616). Null: it has none, as a folder here.
 String? sourcePlace(ManagedSource s) {

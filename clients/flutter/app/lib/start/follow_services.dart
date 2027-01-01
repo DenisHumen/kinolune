@@ -238,7 +238,7 @@ Future<void> libraryIsThere(AppServices services) async {
   bool there() =>
       !services.onboardingPending &&
       !services.scanning &&
-      services.sources.any((s) {
+      services.shownSources.any((s) {
         final scan = services.sessionScans[s.id];
         return scan != null && scan.error == null;
       });

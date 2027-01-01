@@ -262,6 +262,10 @@ impl Drop for Running {
 pub struct CoreTwitchLive {
     backend: Backend,
     running: Mutex<Option<Running>>,
+    /// A stop that came before the monitor it meant: Dart starts it on
+    /// another thread and stops it on its own. That monitor ends at once.
+    /// Touched only under the lock of `running`.
+    stopped_early: AtomicBool,
     /// Rust-side listeners of every event (TWI-019: AutoRecord), called on
     /// the monitor thread before the event goes to Dart. They get every
     /// event, whatever profile is active (ADR-0071).
@@ -301,6 +305,7 @@ impl CoreTwitchLive {
         Self {
             backend,
             running: Mutex::new(None),
+            stopped_early: AtomicBool::new(false),
             observers: Arc::new(Mutex::new(Vec::new())),
             alert_gate: None,
         }
@@ -433,8 +438,12 @@ impl CoreTwitchLive {
                 });
             })
             .map_err(|e| CoreLiveError::new("io", e))?;
+        let started = Running { monitor, stopped };
         let mut slot = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        *slot = Some(Running { monitor, stopped });
+        // Stopped already: `started` is not kept, and its drop stops it.
+        if !self.stopped_early.swap(false, Ordering::SeqCst) {
+            *slot = Some(started);
+        }
         Ok(thread)
     }
 
@@ -471,11 +480,13 @@ impl CoreTwitchLive {
     /// monitor is in the middle of ends on its own thread (BUG-735).
     #[frb(sync)]
     pub fn stop(&self) {
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let running = {
+            let mut slot = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                self.stopped_early.store(true, Ordering::SeqCst);
+            }
+            slot.take()
+        };
         drop(running);
     }
 }
@@ -616,6 +627,26 @@ mod tests {
         // The call ends, and the thread with it.
         drop(answer);
         thread.join().unwrap();
+    }
+
+    /// Dart starts the monitor on another thread: a stop may overtake it.
+    #[test]
+    fn a_stop_before_the_start_still_stops() {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let (rt, monitor) = polling(Arc::new(live::demo::FakeTwitch::new(clock)), Vec::new());
+        let m = CoreTwitchLive::demo(1);
+        m.stop();
+        let thread = m.run(rt, monitor, None, |_| true).unwrap();
+        assert!(m.running.lock().unwrap().is_none());
+
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            thread.join().unwrap();
+            let _ = done.send(());
+        });
+        ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the monitor goes on after the stop");
     }
 
     /// BUG-735: nothing waits for the thread any more, so events left in

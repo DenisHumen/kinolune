@@ -551,12 +551,18 @@ void main() {
     );
     await settle(t, 4);
     expect(find.text('Part of Coastal Tales'), findsOneWidget);
-    await t.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('detail-collection')),
-        matching: find.text('Low Tide'),
-      ),
+    final other = find.descendant(
+      of: find.byKey(const ValueKey('detail-collection')),
+      matching: find.text('Low Tide'),
     );
+    // A long press is for the menu of the library, on the name too.
+    await t.longPress(other);
+    await settle(t, 6);
+    expect(find.byKey(const ValueKey('item-menu-markWatched')), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await settle(t, 6);
+    expect(find.byKey(const ValueKey('item-menu-markWatched')), findsNothing);
+    await t.tap(other);
     await settle(t, 10);
     expect(
       t.widget<Text>(find.byKey(const ValueKey('detail-title'))).data,
