@@ -16,7 +16,7 @@ if grep -q '^kinolune_recovered=' <<< "${now}"; then change+=("unset kinolune_re
 # greenboot makes /boot writable only for itself, after this script.
 at="$(findmnt -nro TARGET -T "${env_file}")"
 ro=0
-if findmnt -nro OPTIONS -T "${env_file}" | grep -qE '^ro(,|$)'; then
+if [[ ",$(findmnt -nro OPTIONS -T "${env_file}")," == *,ro,* ]]; then
     mount -o remount,rw "${at}" || exit 1
     ro=1
 fi
