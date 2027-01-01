@@ -13,6 +13,7 @@ struct AccountView: View {
     @State private var deleting = false
     @FocusState private var exitFocus: Exit?
     private enum Exit { case signOut, delete }
+    @FocusState private var cloudFocused: Bool
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
@@ -40,6 +41,11 @@ struct AccountView: View {
         .v2Background()
         .task { await account.refreshIfOlder(than: 60) }
         .onDisappear { account.cancelSignIn() }
+        .onChange(of: account.phase == .signedIn) { _, signedIn in
+            // BUG-723: the button that had the focus is gone. Without this it
+            // lands on «Sign out», and one more press undoes the sign-in.
+            if signedIn { cloudFocused = true }
+        }
         .onChange(of: cloud.step) { _, step in
             if Self.leadsHome(step) { router.close(.account, in: .home, visit: router.visit(of: .account)) }
         }
@@ -134,6 +140,7 @@ struct AccountView: View {
                     set: { on in Task { await cloud.setEnabled(on) } }
                 ))
                 .frame(maxWidth: 1000)
+                .focused($cloudFocused)
                 .accessibilityIdentifier("account-cloud")
                 if cloud.status.enabled {
                     Text(Self.text(of: cloud.status, blocked: cloud.blocked, busy: cloud.busy))

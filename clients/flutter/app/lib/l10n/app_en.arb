@@ -2793,6 +2793,10 @@
       }
     }
   },
+  "familyJoinedNewsAccount": "It signed in to your account.",
+  "@familyJoinedNewsAccount": {
+    "description": "BUG-723: in the place of familyJoinedNewsBy when the device came in by the Kinolune+ account itself."
+  },
   "familyJoinedNewsBy": "It was let in on “{device}”.",
   "@familyJoinedNewsBy": {
     "description": "SUB-043: under familyJoinedNews; {device} is the one where the button was pressed.",

@@ -700,6 +700,7 @@
   "familyJoinWaitingTitle": "Підтвердьте на своєму пристрої",
   "familyJoinYes": "Так, це я",
   "familyJoinedNews": "«{device}» тепер серед ваших пристроїв",
+  "familyJoinedNewsAccount": "На ньому увійшли до вашого акаунта.",
   "familyJoinedNewsBy": "Його впустили на «{device}».",
   "familyJoinedNewsMany": "{count, plural, one{{count} новий ваш пристрій} few{{count} нові ваші пристрої} many{{count} нових ваших пристроїв} other{{count} нового вашого пристрою}}",
   "familyJoinedNotMe": "Це не я",

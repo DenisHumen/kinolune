@@ -700,6 +700,7 @@
   "familyJoinWaitingTitle": "[Çóñƒíŕɱ óñ óñé óƒ ýóúŕ ðéṽíçéš············]",
   "familyJoinYes": "[Ýéš, íţ íš ɱé······]",
   "familyJoinedNews": "[“{device}” íš óñé óƒ ýóúŕ ðéṽíçéš ñóŵ············]",
+  "familyJoinedNewsAccount": "[Íţ šíĝñéð íñ ţó ýóúŕ áççóúñţ.············]",
   "familyJoinedNewsBy": "[Íţ ŵáš ļéţ íñ óñ “········{device}”.]",
   "familyJoinedNewsMany": "{count, plural, one{{count} ñéŵ ðéṽíçé óƒ ýóúŕš········} other{{count} ñéŵ ðéṽíçéš óƒ ýóúŕš········}}",
   "familyJoinedNotMe": "[Íţ íš ñóţ ɱé·····]",

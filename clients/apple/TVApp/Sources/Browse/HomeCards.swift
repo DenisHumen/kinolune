@@ -103,6 +103,8 @@ struct LeadCard: View {
     let isWide: Bool
     let named: Bool
     var focus = CardFocus()
+    /// The focus scope of the page: its first card is where the focus goes.
+    let page: Namespace.ID
     let action: () -> Void
     @FocusState private var focused: Bool
 
@@ -124,6 +126,7 @@ struct LeadCard: View {
             }
             .buttonStyle(LampCardStyle())
             .focused($focused)
+            .prefersDefaultFocus(isWide, in: page)
             .accessibilityIdentifier("card-" + item.id)
             .accessibilityLabel(item.spokenTitle)
             .accessibilityValue(item.homeFact ?? "")

@@ -560,6 +560,8 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(demo.takesFocus())
         remote.press(.select)
         XCTAssertTrue(app.buttons["card-demo-fixture"].waitForExistence(timeout: 10))
+        // BUG-723: films came to an empty page, the first one has the focus.
+        XCTAssertTrue(app.buttons["card-demo-fixture"].takesFocus(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["demo-line"].exists)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "demo"

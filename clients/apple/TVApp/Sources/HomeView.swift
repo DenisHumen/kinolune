@@ -16,6 +16,8 @@ struct HomeView: View {
 
     @State private var top: CGFloat = 158
     @State private var topIsRead = false
+    @Namespace private var page
+    @Environment(\.resetFocus) private var resetFocus
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -44,6 +46,13 @@ struct HomeView: View {
         .pageTop($top, read: $topIsRead)
         .scrollClipDisabled()
         .scrollTargetBehavior(TopOfPageBehavior())
+        .focusScope(page)
+        .onChange(of: isEmpty) { was, empty in
+            // BUG-723: the library came by itself, and the buttons of the empty
+            // page left with the focus: the first film takes it.
+            guard was, !empty, router.selection == .home, router.stack(of: .home).isEmpty else { return }
+            Task { resetFocus(in: page) }
+        }
         .background(LampBackground(
             item: below ? dwell.shown : lead, art: lead.flatMap(browse.light), page: .home, picture: !below
         ))
@@ -144,7 +153,7 @@ struct HomeView: View {
             LeadCard(
                 item: item, show: item.showID.flatMap(browse.known), isWide: item.id == items.first?.id,
                 named: item.id == lead?.id && !below,
-                focus: .from(dwell, row: row.rawValue, around: leadDark(item))
+                focus: .from(dwell, row: row.rawValue, around: leadDark(item)), page: page
             ) { open(item) }
         }
         .overlay(alignment: .topLeading) { SpokenHeading(text: Self.title(row), id: row.rawValue) }
