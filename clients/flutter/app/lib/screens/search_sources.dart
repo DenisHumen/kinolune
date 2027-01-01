@@ -135,6 +135,7 @@ SearchSource familyLibrarySearchSource(
         found = FamilyCatalogSnapshot.empty;
       }
       family.remember(found.titles);
+      final titles = family.withoutDeleted(found.titles);
       final hits = await mine;
       final out = <SearchHits>[];
       final seen = <SearchSection>{};
@@ -151,7 +152,7 @@ SearchSource familyLibrarySearchSource(
         }
         final items = family.visible([...h.items.cast<LibraryItem>()]);
         final extra = [
-          for (final t in found.titles)
+          for (final t in titles)
             // BUG-198: the same rule as in the library, so a title without
             // a TMDB id is not shown twice.
             if (t.kind == kind && !family.has(items, t)) t.toItem(),
@@ -165,7 +166,7 @@ SearchSource familyLibrarySearchSource(
       ]) {
         if (seen.contains(section)) continue;
         final extra = [
-          for (final t in found.titles)
+          for (final t in titles)
             if (t.kind == kind) t.toItem(),
         ];
         if (extra.isNotEmpty) out.add(cutHits(section, extra, limit));

@@ -133,6 +133,7 @@ Future<bool> confirmDeleteMedia(
     for (final i in items ?? [item]) i.id,
   ];
   final server = _serverOf(Services.read(context), items ?? [item]);
+  final family = Services.read(context).serverFamily;
   // BUG-486: a scan took the title out of the library meanwhile. That is
   // what was asked for, not a failure.
   bool gone(Object e) =>
@@ -140,6 +141,7 @@ Future<bool> confirmDeleteMedia(
       e is MediaDeleteException &&
       e.error == MediaDeleteError.gone;
   bool forgotten() {
+    family?.deleted(items ?? [item]);
     messenger?.showSnackBar(SnackBar(content: Text(l.libraryDeleteForgotten)));
     return true;
   }
@@ -187,6 +189,7 @@ Future<bool> confirmDeleteMedia(
         () => delete.deleteMedia(ids, permanent: permanent),
       );
       if (done == null) return false;
+      family?.deleted(items ?? [item]);
       break;
     } catch (e) {
       debugPrint('Delete of $ids failed: $e');
