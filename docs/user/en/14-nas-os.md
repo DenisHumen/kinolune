@@ -109,9 +109,9 @@ The admin page opens only from your home network.
 
 ## Films and shows
 
-Put your films into the **Media** shared folder (below). The Kinolune server is already running on this system and watches it.
+The Kinolune server is already running on this system and has no sign-in of its own: the name and the password are the administrator's.
 
-1. Open `https://kinolune.local:8487` and create the server's administrator, as on the page of [your own server](13-server.md).
+1. On the page `https://kinolune.local` open "Library" → "Add films" and choose the files. Many films are easier to copy from a computer into the shared folder **Media** (below): inside is the folder of your storage, and in it the folder with films. Files outside that folder do not get into the library.
 2. Open Kinolune on a TV, phone or computer: it finds the server by itself. Sign in with the same name and password.
 
 ## Shared folders

@@ -37,6 +37,9 @@ FILM_AT="$(vm "find ${POOL}/media -name '${FILM}' -not -path '*/.*'")"
 SUM="$(sha256sum "${OUT}/${FILM}" | cut -d' ' -f1)"
 check "the film is on the storage (${FILM_AT})" test "$(sum_of "${FILM_AT}")" = "${SUM}"
 
+browser ui_library.py || die "the library page failed (screenshots in ${OUT})"
+check "the film came back from the trash whole" test "$(sum_of "${FILM_AT}")" = "${SUM}"
+
 log "A shared folder, its earlier version, an app, a personal folder"
 # The folder was made by the steps of the page.
 DIR="${POOL}/shares/$(admin GET /api/v1/sharing | json "next(x['folder']['dir'] for x in d['shares'] if x['name'] == 'Документи')")"
@@ -49,7 +52,7 @@ check "the earlier version is there" vm "grep -rqx first ${POOL}/snapshots/share
 check "versions of the personal folders are on the same part of the disk" test "$(vm "btrfs subvolume list ${POOL} | grep -c '@users'")" -ge 2
 
 admin POST /api/v1/apps '{"pool":"media","catalog":"freshrss"}' >/dev/null
-app() { admin GET /api/v1/apps | json "next((' '.join([a['id'], a.get('state') or '-', a.get('phase') or '-', a.get('error') or '']) for a in d['apps']), 'none')"; }
+app() { admin GET /api/v1/apps | json "next((' '.join([a['id'], a.get('status', {}).get('state') or '-', a.get('phase') or '-', a.get('error') or '']) for a in d['apps']), 'none')"; }
 for _ in $(seq 1 120); do
     state="$(app || true)"
     [[ "${state}" == *" running - "* ]] && break
@@ -58,7 +61,7 @@ done
 check "the app runs (${state})" test "${state}" != "${state/ running - /}"
 answers() { for _ in $(seq 1 40); do vm "curl -fsSL -m 5 -o /dev/null http://127.0.0.1:8082/" 2>/dev/null && return 0; sleep 5; done; return 1; }
 check "the page of the app answers" answers
-check "the data and the images of the app are on the storage" test "$(vm "podman info --format '{{.Store.GraphRoot}}' >/dev/null; ls ${POOL} | grep -cx apps")" = 1
+check "the data of the app is on the storage" vm "test -n \"\$(ls -A ${POOL}/apps/freshrss)\""
 
 kept() { # kept WHEN
     wait_pool media ok 300

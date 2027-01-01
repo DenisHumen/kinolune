@@ -169,7 +169,6 @@ T = {
         "service-done": ["Kinolune server 0.1.0-alpha.5 is installed and running."],
         "address": ["", "  On this computer:  http://localhost:8487", "! On other devices:  http://192.168.0.10:8487", "", f"! Setup code: {CODE}"],
         "samba": ["New SMB password:", "Retype new SMB password:", "! Added user anna."],
-        "media-title": "Address line of the file manager",
         "installer": "Installer",
         "step": "Step {} of 7",
         "os-language": "Мова / Language / Язык",
@@ -219,7 +218,6 @@ T = {
         "service-done": ["Сервер Kinolune 0.1.0-alpha.5 установлен и работает."],
         "address": ["", "  На этом компьютере:    http://localhost:8487", "! На других устройствах: http://192.168.0.10:8487", "", f"! Код настройки: {CODE}"],
         "samba": ["New SMB password:", "Retype new SMB password:", "! Added user anna."],
-        "media-title": "Адресная строка файлового менеджера",
         "installer": "Установка",
         "step": "Шаг {} из 7",
         "os-language": "Мова / Language / Язык",
@@ -269,7 +267,6 @@ T = {
         "service-done": ["Сервер Kinolune 0.1.0-alpha.5 встановлено, він працює."],
         "address": ["", "  На цьому комп’ютері:  http://localhost:8487", "! На інших пристроях:   http://192.168.0.10:8487", "", f"! Код налаштування: {CODE}"],
         "samba": ["New SMB password:", "Retype new SMB password:", "! Added user anna."],
-        "media-title": "Адресний рядок файлового менеджера",
         "installer": "Встановлення",
         "step": "Крок {} з 7",
         "os-language": "Мова / Language / Язык",
@@ -322,7 +319,6 @@ def pictures(lang):
         ),
         "os-confirm": installer(7, [t["os-confirm"][0], "", t["os-confirm"][1], "! > [sda              ]"]),
         "os-done": installer(None, [t["os-done"][0], "", "! > " + t["os-done"][1], "    " + t["os-done"][2]]),
-        "media-address": window(t["media-title"], ["\\\\kinolune.local", "- Mac, Linux", "smb://kinolune.local"]),
     }
 
 
