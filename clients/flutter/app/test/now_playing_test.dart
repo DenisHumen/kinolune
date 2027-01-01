@@ -224,6 +224,41 @@ void main() {
     });
   }
 
+  testWidgets('TV: the remote stays on its song as the music goes on, and a '
+      'screen reader hears where it is (BUG-767, BUG-768)', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final semantics = t.ensureSemantics();
+    final s = await demoServices();
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([for (final x in tracks.take(6)) musicRequest(x)]);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    openNowPlaying(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    String heard() => [
+      for (final n in find.semantics.byFlag(SemanticsFlag.isFocused).evaluate())
+        n.label,
+    ].join('|');
+    final songs = s.music.queue.ordered;
+
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    expect(heard(), contains(songs[0].title), reason: 'the line');
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[3].title));
+
+    await s.music.jumpTo(1);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[3].title));
+    await s.music.jumpTo(3);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[4].title), reason: 'its song plays');
+    semantics.dispose();
+    await _done(t, s);
+  });
+
   testWidgets('TV left alone keeps the cover, the name and the line', (
     t,
   ) async {
