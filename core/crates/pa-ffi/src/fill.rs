@@ -286,6 +286,18 @@ impl CoreLibraryBrowser {
             .collect())
     }
 
+    /// Passes what is known about the library on to the other devices of the
+    /// person, and takes what they know (SYNC-027). `cache_dir` as for
+    /// [`fill_library`](Self::fill_library); call it before the family sync
+    /// starts.
+    pub fn share_ready(&self, cache_dir: String) -> Result<(), LibraryBrowseError> {
+        self.catalog
+            .share_ready(std::path::Path::new(&cache_dir))
+            .map_err(|e| LibraryBrowseError::Unavailable {
+                details: e.to_string(),
+            })
+    }
+
     /// Ends [`fill_library`](Self::fill_library) soon.
     pub fn stop_filling(&self) {
         if let Some(token) = &*self.filling.lock().unwrap_or_else(PoisonError::into_inner) {
