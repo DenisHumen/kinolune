@@ -65,6 +65,17 @@ func ParseCompose(text []byte, values map[string]string) (Composed, error) {
 	return c.out, nil
 }
 
+// Advice is what Check would say about a file that was just read, so that a
+// person sees it while writing. The folders of a pool are also seen inside the
+// media folder: which of them may be written to, only the manager knows.
+func (c Composed) Advice(roots FolderRoots) []Problem {
+	a := c.App
+	a.ID, a.Title = "app", "app"
+	return slices.DeleteFunc(a.Check(roots), func(p Problem) bool {
+		return slices.Contains(c.Problems, p) || p.Code == "folder_read_only" && p.Value != roots.Media
+	})
+}
+
 func parseCompose(text []byte, values map[string]string) (*composer, error) {
 	doc, err := composeDoc(text)
 	if err != nil {
@@ -249,7 +260,7 @@ func (c *composer) start(services *yaml.Node) {
 }
 
 // Keys that change nothing here.
-var ignored = []string{"labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "init", "annotations", "attach", "platform", "stop_signal", "domainname", "mac_address"}
+var ignored = []string{"labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "annotations", "attach", "platform", "stop_signal", "domainname", "mac_address"}
 
 // Keys that reach for the computer itself: the text says why not.
 var refused = []string{"privileged", "network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup", "cgroup_parent", "cap_add", "security_opt", "device_cgroup_rules", "volumes_from", "sysctls", "runtime", "gpus"}
@@ -306,6 +317,8 @@ func (c *composer) service(name string, n *yaml.Node) {
 		case "depends_on": // in start
 		case "mem_limit":
 			s.Memory = c.size(where, v)
+		case "init":
+			s.Init = c.boolean(where, v)
 		case "shm_size":
 			s.Shm = c.size(where, v)
 		case "cpus":

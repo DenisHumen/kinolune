@@ -5,12 +5,14 @@ package server
 import (
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -54,7 +56,7 @@ func TestFirstSteps(t *testing.T) {
 		switch {
 		case r.Header.Get(mediaproxy.UserHeader) != "anna":
 			w.WriteHeader(http.StatusUnauthorized)
-		case r.URL.Path == "/api/v1/libraries":
+		case r.URL.Path == "/api/v1/libraries/status":
 			_, _ = w.Write([]byte(libraries.Load().(string)))
 		case r.URL.Path == "/api/v1/devices":
 			_, _ = w.Write([]byte(devices.Load().(string)))
@@ -70,6 +72,12 @@ func TestFirstSteps(t *testing.T) {
 	if got := states(c.do("PUT", "/api/v1/first-steps", map[string]any{"skipped": []string{"storage"}})); got != "skipped todo none todo > films" {
 		t.Errorf("without a pool: %s", got)
 	}
+	// A media archive is a storage too.
+	e.srv.archives = func() []archive.Archive { return []archive.Archive{{Name: "cinema"}} }
+	if x := e.srv.lookAtStep(httptest.NewRequest("GET", "/", nil), nil, StepStorage); x.State != StepDone {
+		t.Errorf("an archive: %+v", x)
+	}
+	e.srv.archives = nil
 	// Done on other pages: it counts, a skipped step too.
 	pools = []storage.Pool{{Name: "tank"}}
 	libraries.Store(`{"libraries":[{"files":0},{"files":12}]}`)

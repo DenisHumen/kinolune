@@ -357,6 +357,40 @@ void main() {
     expect(env.link.calls, isNot(contains('check src-2')));
   });
 
+  test('what was deleted does not come back as a card of the server '
+      '(BUG-759)', () async {
+    final env = await _env();
+    await env.family.refreshAll();
+    List<String> movies() => [
+      for (final i in env.family.merge(ItemKind.movie, const [])) i.title,
+    ];
+    expect(movies(), contains('Arrival'));
+    var told = 0;
+    env.family.addListener(() => told++);
+    const own = LibraryItem(
+      id: 'm1',
+      kind: ItemKind.movie,
+      title: 'Arrival',
+      year: 2016,
+      tmdbId: _arrival,
+      filePath: 'https://nas:8487/Movies/Arrival.mkv',
+    );
+    env.family.deleted([own]);
+    expect(told, 1);
+    expect(movies(), isNot(contains('Arrival')));
+    // The server still names it.
+    await env.family.refreshAll();
+    expect(movies(), isNot(contains('Arrival')));
+    // It has looked at its folder; later the film is put there again.
+    final film = env.nas.titles.firstWhere((t) => t.tmdbId == _arrival);
+    env.nas.titles.remove(film);
+    await env.family.refreshAll();
+    expect(movies(), isNot(contains('Arrival')));
+    env.nas.titles.add(film);
+    await env.family.refreshAll();
+    expect(movies(), contains('Arrival'));
+  });
+
   testWidgets('BUG-731: nothing is read while the app is not on the screen', (
     t,
   ) async {

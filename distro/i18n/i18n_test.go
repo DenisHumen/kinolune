@@ -65,16 +65,16 @@ func TestApostrophe(t *testing.T) {
 func TestTextAndPlural(t *testing.T) {
 	ru, _ := Load("ru")
 	for n, want := range map[int]string{1: "1 диск", 3: "3 диска", 5: "5 дисков", 11: "11 дисков", 12: "12 дисков", 21: "21 диск", 114: "114 дисков"} {
-		if got := ru.N("storage.drives_n", n); got != want {
+		if got := ru.N("case.disks", n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
 	}
 	en, _ := Load("en")
-	if got := en.N("storage.drives_n", 1); !strings.HasPrefix(got, "1 ") || got == en.N("storage.drives_n", 2) {
+	if got := en.N("case.disks", 1); !strings.HasPrefix(got, "1 ") || got == en.N("case.disks", 2) {
 		t.Errorf("en: %q", got)
 	}
 	// A value is never expanded again.
-	if got := ru.T("pool.usage", "free", "{size}", "size", "1"); got != "свободно {size} из 1" {
+	if got := ru.T("node.mem_of", "used", "{total}", "total", "1"); got != "{total} из 1" {
 		t.Errorf("%q", got)
 	}
 	if ru.T("no.such.key") != "no.such.key" {

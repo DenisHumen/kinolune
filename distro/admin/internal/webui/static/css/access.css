@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Wi-Fi, the check of the connection, log-ins and keys: what the kit does not have. */
+
+.w-look { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.w-look p { display: flex; align-items: center; gap: 10px; }
+.w-look .btn { margin-left: auto; }
+.win .picks :is(b, small) { overflow-wrap: anywhere; }
+.picks .no .i { color: var(--ink-2); }
+.w-verdict { display: flex; align-items: center; gap: 12px; min-height: 24px; font-weight: 500; }
+.facts .done { color: var(--ink); }
+.win .facts li > .say { flex: none; }
+.facts :is(b, small) { overflow-wrap: anywhere; }
+.facts li > .tag { flex: none; }
+.stack > :is(p, div):empty { display: none; }
+.stack > .btn.quiet { align-self: flex-start; margin: -8px 0 0 -14px; }
+[data-testid="logins-more"] { align-self: flex-start; justify-self: start; margin-top: 12px; }
+.facts small + small { display: block; margin-top: 2px; }
+.facts li > .w-do { display: flex; flex: none; gap: 4px; }
+/* The server went to another network: what to do about it stays bright. */
+.no-link main:has([data-testid="wifi-panel"][data-state="lost"]) { opacity: 1; }
+/* The list of log-ins is long: first the last six. */
+.w-short tbody tr:nth-child(n + 7) { display: none; }
+@media (max-width: 899px) {
+  [data-testid="wifi-form"] .st-win > .alert { order: -1; }
+  .cause.s-trial .go { flex-wrap: wrap; }
+  .facts li:has(> .btn):has(> .switch) { flex-wrap: wrap; }
+  .facts li:has(> .btn):has(> .switch) > span:not(.switch) { flex: 1 1 calc(100% - 96px); }
+  .facts li:has(> .btn):has(> .switch) > .btn { order: 3; margin-left: 38px; }
+  [data-testid="cockpit"] .setting { flex-wrap: wrap; }
+  [data-testid="cockpit"] .setting-text { flex: 1 1 calc(100% - 38px); }
+  [data-testid="cockpit"] .setting-ctl { margin-left: 38px; }
+}

@@ -10,6 +10,10 @@ x-kinolune:
   license: MIT
   site: https://uptimekuma.org
   web: { port: 3001 }
+  what:
+    en: Watches your sites
+    ru: Следит за сайтами
+    uk: Стежить за сайтами
   about:
     en: Watches your sites and devices and tells you when one stops answering.
     ru: Следит за сайтами и устройствами и сообщает, когда что-то не отвечает.

@@ -754,6 +754,26 @@ void main() {
     }
   });
 
+  testWidgets('BUG-748: the last button of the setup opens Home, also from '
+      'Settings', (t) async {
+    final services = await demoServices();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    unawaited(
+      openOnboarding(
+        shell.navigatorOf(Section.settings)!.overlay!.context,
+        step: OnboardingStep.done,
+      ),
+    );
+    await settle(t, 12);
+    await t.tap(find.byKey(const ValueKey('onboarding-next')));
+    await settle(t, 12);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(shell.section, Section.home);
+  });
+
   testWidgets('several new devices are one window (BUG-706)', (t) async {
     final (:pc, laptop: _) = _home();
     final services = await _services(pc);

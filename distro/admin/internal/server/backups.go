@@ -207,7 +207,7 @@ func backupDisksOf(rep system.DiskReport, pools []storage.Pool) []BackupDisk {
 // backupDisks is GET /api/v1/backups/disks: ready ones, and whole free disks
 // that can be formatted.
 func (s *Server) backupDisks(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
@@ -229,7 +229,7 @@ func (s *Server) formatBackupDisk(w http.ResponseWriter, r *http.Request, sess *
 	if !readJSON(w, r, &b) {
 		return
 	}
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return

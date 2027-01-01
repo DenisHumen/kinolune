@@ -44,7 +44,7 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/network/wifi/connect":                {kind: "wifi_connect"},
 	"DELETE /api/v1/network/wifi/saved/{uuid}":         {kind: "wifi_forget"},
 	"PUT /api/v1/firewall/openings/{name}":             {kind: "firewall", object: "{name}"},
-	"POST /api/v1/users":                               {kind: "user_create", object: "name"},
+	"POST /api/v1/users":                               {kind: "user_create", object: "username"},
 	"PUT /api/v1/users/{name}/password":                {kind: "user_password", object: "{name}"},
 	"PUT /api/v1/users/{name}/admin":                   {kind: "user_admin", object: "{name}"},
 	"DELETE /api/v1/users/{name}":                      {kind: "user_delete", object: "{name}"},
@@ -121,7 +121,6 @@ var noTask = []string{
 	"POST /api/v1/network/wifi/trial/confirm", "DELETE /api/v1/network/wifi/trial", // belong to wifi_connect
 	"POST /api/v1/network/wifi/scan", "POST /api/v1/network/check", // change nothing
 	"DELETE /api/v1/sessions", "DELETE /api/v1/sessions/{id}", // so are these
-	"POST /api/v1/network/address-change/confirm", // belongs to net_address
 	"POST /api/v1/notices/{id}/read",
 	"DELETE /api/v1/library-move", // the task itself says so
 	// Files of people are theirs: other administrators do not read here what

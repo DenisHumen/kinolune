@@ -4,16 +4,11 @@ package server
 
 import (
 	"bytes"
-	"cmp"
-	"context"
 	"fmt"
 	"log/slog"
 	"regexp"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -39,6 +34,9 @@ func TestAppsAPI(t *testing.T) {
 	r = c.do("POST", "/api/v1/apps/compose", map[string]any{"text": "services:\n  web:\n    image: docker.io/library/nginx:1\n    environment:\n      TOKEN: ${TOKEN:?}\n"})
 	want(t, r, 200, "")
 	if a, _ := r.body["asks"].([]any); len(a) != 1 || a[0] != "TOKEN" {
+		t.Fatalf("%s", r.raw)
+	}
+	if r = c.do("POST", "/api/v1/apps/compose", map[string]any{"text": "services:\n  web:\n    image: nginx\n    ports: [\"22:22\"]\n"}); !strings.Contains(r.raw, "port_system") {
 		t.Fatalf("%s", r.raw)
 	}
 	want(t, c.do("POST", "/api/v1/apps/compose", map[string]any{"text": "a: [b"}), 400, "not_compose")
@@ -69,6 +67,10 @@ func TestAppsAPI(t *testing.T) {
 	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank", "catalog": "uptime-kuma", "title": "Мои сайты"}), 202, "")
 	if q := f.last.App; f.last.Op != privhelper.OpAppInstall || q.App.Catalog != "uptime-kuma" || q.App.Pool != "tank" || q.App.Title != "Мои сайты" {
 		t.Fatalf("%+v", f.last.App)
+	}
+	want(t, c.do("POST", "/api/v1/apps", map[string]any{"pool": "tank", "catalog": "uptime-kuma", "port": 3100, "memory": 1 << 29}), 202, "")
+	if a := f.last.App.App; a.Web.Port != 3100 || a.Services[0].Ports[0].Host != 3100 || a.Services[0].Memory != 1<<29 {
+		t.Fatalf("%+v", a)
 	}
 	own := map[string]any{"source": "services:\n  web: # page\n    image: docker.io/library/nginx:1\n    environment:\n      KEY: top-secret\n", "title": "Mine", "catalog": "immich", "pool": "other", "services": []any{map[string]any{"name": "web", "image": "docker.io/library/nginx:1",
 		"env": []any{map[string]any{"name": "KEY", "value": "top-secret", "secret": true}}}}}
@@ -147,143 +149,4 @@ func TestOpenAPICoversApps(t *testing.T) {
 			t.Errorf("openapi.yaml lacks %s", p)
 		}
 	}
-}
-
-// demoApps plays the helper for the demo server: work takes a few seconds.
-type demoApps struct {
-	mu    sync.Mutex
-	list  []apps.View
-	left  []apps.Left
-	until map[string]time.Time
-}
-
-func newDemoApps() *demoApps {
-	d := &demoApps{until: map[string]time.Time{}, left: []apps.Left{{Pool: "media", ID: "kavita", Title: "Kavita", Catalog: "kavita", Created: time.Now().AddDate(0, -2, 0)}}}
-	add := func(id, state string, mem int64, change func(*apps.View)) {
-		e, err := apps.Find(id)
-		if err != nil {
-			panic(err)
-		}
-		folders := map[string]string{}
-		for name := range e.Folders {
-			folders[name] = "/var/srv/media/media/" + name
-		}
-		c, err := e.Make(folders, 0)
-		if err != nil {
-			panic(err)
-		}
-		a := c.App.Hide()
-		a.ID, a.Pool, a.Catalog, a.Autostart, a.Created = id, "media", id, true, time.Now().AddDate(0, -1, 0)
-		v := apps.View{App: a, Status: apps.Status{State: state, Memory: mem, CPU: int64(time.Hour), Services: map[string]apps.ServiceStatus{}}}
-		for _, s := range a.Services {
-			v.Status.Services[s.Name] = apps.ServiceStatus{State: state, Memory: mem / int64(len(a.Services))}
-		}
-		if change != nil {
-			change(&v)
-		}
-		d.list = append(d.list, v)
-	}
-	add("immich", "running", 2_900<<20, func(v *apps.View) { v.Newer = true })
-	add("nextcloud", "running", 740<<20, func(v *apps.View) {
-		v.Before, v.BeforeAt = map[string]string{"app": "sha256:0"}, time.Now().Add(-20*time.Hour)
-	})
-	add("qbittorrent", "stopped", 0, func(v *apps.View) { v.Stopped = true })
-	add("paperless", "restarting", 90<<20, func(v *apps.View) {
-		v.Error, v.Detail = "start", "redis.exceptions.ConnectionError: Error 111 connecting to cache:6379. Connection refused."
-	})
-	return d
-}
-
-func (d *demoApps) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	now := time.Now()
-	d.list = slices.DeleteFunc(d.list, func(v apps.View) bool {
-		return v.Phase == "removing" && now.After(d.until[v.ID])
-	})
-	for i := range d.list {
-		if v := &d.list[i]; v.Phase != "" && now.After(d.until[v.ID]) {
-			if v.Phase == "updating" {
-				v.Before, v.BeforeAt, v.Newer = map[string]string{"app": "sha256:0"}, now, false
-			}
-			v.Pool, v.MoveTo = cmp.Or(v.MoveTo, v.Pool), ""
-			v.Phase, v.Error, v.Detail, v.Done, v.Of, v.Status.State = "", "", "", 0, 0, "running"
-		}
-	}
-	if req.Op == privhelper.OpApps {
-		return privhelper.Response{Apps: &privhelper.AppState{Apps: slices.Clone(d.list), Left: d.left}}, nil
-	}
-	if req.ActorPassword == "wrong" {
-		return privhelper.Response{}, privhelper.ErrDenied
-	}
-	q := req.App
-	work := func(v *apps.View, phase string) {
-		v.Phase, v.Of, d.until[v.ID] = phase, len(v.Services), now.Add(8*time.Second)
-	}
-	switch req.Op {
-	case privhelper.OpAppAdopt:
-		e, err := apps.Find(q.ID)
-		if err != nil {
-			return privhelper.Response{}, privhelper.ErrNotFound
-		}
-		c, err := e.Make(nil, 0)
-		if err != nil {
-			return privhelper.Response{}, err
-		}
-		d.left = nil
-		q.App = &c.App
-		q.App.Pool, q.App.Catalog = q.Pool, q.ID
-		fallthrough
-	case privhelper.OpAppInstall:
-		v := apps.View{App: q.App.Hide(), Status: apps.Status{State: "starting", Services: map[string]apps.ServiceStatus{}}}
-		v.ID, v.Autostart, v.Created = apps.MakeID(v.Title, func(id string) bool {
-			return slices.ContainsFunc(d.list, func(o apps.View) bool { return o.ID == id })
-		}), true, now
-		work(&v, "installing")
-		d.list = append(d.list, v)
-		return privhelper.Response{App: &v.App}, nil
-	}
-	i := slices.IndexFunc(d.list, func(v apps.View) bool { return v.ID == q.ID })
-	if i < 0 {
-		return privhelper.Response{}, privhelper.ErrNotFound
-	}
-	v := &d.list[i]
-	if v.Phase != "" && req.Op != privhelper.OpAppLogs {
-		return privhelper.Response{}, fmt.Errorf("%w: busy", privhelper.ErrConflict)
-	}
-	switch req.Op {
-	case privhelper.OpAppPower:
-		v.Stopped, v.Status.State = !q.On, map[bool]string{true: "running", false: "stopped"}[q.On]
-	case privhelper.OpAppAutostart:
-		v.Autostart = q.On
-	case privhelper.OpAppUpdate:
-		work(v, "updating")
-	case privhelper.OpAppUndo:
-		v.Before = nil
-		work(v, "undoing")
-	case privhelper.OpAppMove:
-		v.MoveTo = q.Pool
-		work(v, "moving")
-	case privhelper.OpAppSet:
-		q.App.ID, q.App.Created = v.ID, v.Created
-		v.App = q.App.Hide()
-		work(v, "installing")
-	case privhelper.OpAppRemove:
-		if !req.Erase {
-			d.left = append(d.left, apps.Left{Pool: v.Pool, ID: v.ID, Title: v.Title, Catalog: v.Catalog, Created: v.Created})
-		}
-		work(v, "removing")
-		return privhelper.Response{}, nil
-	case privhelper.OpApp: // as it is
-	case privhelper.OpAppSecrets:
-		return privhelper.Response{Secrets: map[string]string{"database/POSTGRES_PASSWORD": "demo-only-password"}}, nil
-	case privhelper.OpAppLogs:
-		var l []apps.Line
-		for n := range 30 {
-			s := v.Services[n%len(v.Services)].Name
-			l = append(l, apps.Line{At: now.Add(time.Duration(n-30) * time.Minute), Service: s, Text: fmt.Sprintf("%s: request %d done in 12 ms", s, n)})
-		}
-		return privhelper.Response{Log: l}, nil
-	}
-	return privhelper.Response{App: &v.App}, nil
 }

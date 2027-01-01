@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
-// The shared polling store (DIST-040 spec §3.3, §3.11). One poller per API
-// source, paused while the tab is hidden; each source keeps {data, error, at}.
+// The shared polling store. One poller per API source, paused while the tab is
+// hidden; each source keeps its last good data and a status: 'loading', 'ok',
+// 'error' (old data stays) or 'off' (this server does not have the feature).
 // Pages subscribe instead of fetching what the store already has, and call
 // store.refresh(keys) after a change. A late answer never overwrites a newer one.
+// What is wrong is worked out in health.js, in one place.
 
 import { ApiError, get } from './api.js';
+import { examine, levels, worst } from './health.js';
+
+export { levels, worst };
 
 /**
  * Sources. `every` is ms or a function of the current data (faster while an
@@ -15,19 +20,35 @@ const SOURCES = {
   system: { path: '/api/v1/system', every: 10000 },
   notices: { path: '/api/v1/notices', every: 10000 },
   services: { path: '/api/v1/services', every: 10000 },
-  disks: { path: '/api/v1/disks', every: 10000 },
+  disks: { path: '/api/v1/disks', every: (d) => (d && (d.drives || []).some((x) => [x.check, x.erase].some((y) => y && y.state === 'running')) ? 5000 : 10000) },
   storage: { path: '/api/v1/storage', every: 10000 },
   network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
-  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && x.folder.move_to) ? 3000 : 10000), feature: 'sharing' },
+  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && (x.folder.move_to || x.folder.carry)) ? 3000 : 10000), feature: 'sharing' },
   backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },
   snapshots: { path: '/api/v1/snapshots', every: 30000, feature: 'backups' },
   update: { path: '/api/v1/system/update', every: (d) => (d && d.operation ? 2000 : 10000) },
   users: { path: '/api/v1/users', every: 30000, feature: 'users' },
+  apps: { path: '/api/v1/apps', every: (d) => (d && (d.apps || []).some((a) => a.phase || (a.status && ['starting', 'restarting'].includes(a.status.state))) ? 3000 : 10000), feature: 'apps' },
+  places: { path: '/api/v1/files', every: 30000, feature: 'files', off: (e) => e.status === 503 },
+  // The media server answers through the admin; the same rights as the app.
+  libraryStatus: { path: '/api/v1/media/libraries/status', every: (d) => (d && (d.scan || d.metadata) ? 3000 : 15000), feature: 'media' },
+  tasks: { path: '/api/v1/tasks', every: (d) => (d && d.tasks.some((x) => x.state === 'running') ? 3000 : 15000), feature: 'tasks' },
   // Lazy: only while a page shows them.
+  firstSteps: { path: '/api/v1/first-steps', every: (d) => (d && (d.finished || d.hidden) ? 300000 : 10000), lazy: true, feature: 'firstSteps' },
+  recent: { path: '/api/v1/media/items?sort=added&desc=true&limit=7', every: 60000, lazy: true, feature: 'media' },
+  libraries: { path: '/api/v1/media/libraries', every: 30000, lazy: true, feature: 'media' },
+  activity: { path: '/api/v1/media/system/activity', every: 10000, lazy: true, feature: 'media' },
+  devices: { path: '/api/v1/media/devices', every: 15000, lazy: true, feature: 'media' },
+  review: { path: '/api/v1/media/review', every: 30000, lazy: true, feature: 'media' },
+  catalog: { path: '/api/v1/apps/catalog', every: 300000, lazy: true, feature: 'apps' },
   firewall: { path: '/api/v1/firewall', every: 10000, lazy: true },
   ssh: { path: '/api/v1/ssh', every: 10000, lazy: true, feature: 'ssh' },
   history: { path: '/api/v1/system/history', every: 10000, lazy: true },
+  load: { path: '/api/v1/system/load', every: 60000, lazy: true },
+  machine: { path: '/api/v1/machine', every: 30000, lazy: true },
+  ups: { path: '/api/v1/ups', every: 10000, lazy: true },
+  notify: { path: '/api/v1/notify', every: 30000, lazy: true },
   updateStatus: { path: '/api/v1/system/update/status', every: (d) => (d && d.update && d.update.operation ? 2000 : 10000), lazy: true },
   power: { path: '/api/v1/power', every: 30000, lazy: true },
 };
@@ -38,7 +59,12 @@ let features = {};
 let running = false;
 let version = 0;
 let healthCache = null;
+let lost = 0; // answers in a row that did not come: from LOST on there is no connection
+const LOST = 3;
 let healthVersion = -1;
+const forgets = new Set();
+/** fn() runs when a person signs out or the session ends: a module drops what it keeps of theirs, the next one to sign in may be somebody else. */
+export const onSignOut = (fn) => { forgets.add(fn); };
 const pendingNotify = new Set();
 let notifyQueued = false;
 
@@ -53,15 +79,19 @@ function slot(key) {
   return s;
 }
 
-const enabled = (s) => !s.def.feature || features[s.def.feature];
+/** Who came for their files only (features.only) may read nothing else of the server. */
+const enabled = (s) => (s.def.feature ? features[s.def.feature] : !features.only);
 const active = (s) => running && enabled(s) && (!s.def.lazy || s.subs > 0);
+
+/** The server does not have this part: not an error, its pages are simply not there. */
+const absent = (s, e) => e.status === 404 || e.status === 403 || (e.status === 503 && /not (installed|available|configured)/.test(e.message)) || Boolean(s.def.off && s.def.off(e));
 
 function schedule(key) {
   const s = slot(key);
   clearTimeout(s.timer);
   s.timer = 0;
   if (!active(s) || document.hidden) return;
-  const ms = typeof s.def.every === 'function' ? s.def.every(s.data) : s.def.every;
+  const ms = lost >= LOST && key === 'system' ? 3000 : s.error && absent(s, s.error) ? 60000 : typeof s.def.every === 'function' ? s.def.every(s.data) : s.def.every;
   s.timer = setTimeout(() => { fetchOne(key).catch(() => {}); }, ms);
 }
 
@@ -81,6 +111,18 @@ function queueNotify(key) {
   });
 }
 
+/** Counts answers that did not come. Both the loss and the return are news for everyone; after the return all is read again. */
+function heard(ok) {
+  const was = lost >= LOST;
+  lost = ok ? 0 : lost + 1;
+  const is = lost >= LOST;
+  if (was === is) return;
+  version++;
+  for (const k of state.keys()) queueNotify(k);
+  if (is) schedule('system');
+  else store.refresh().catch(() => {});
+}
+
 /** Fetches one source now. Resolves with its slot; never rejects except on 401. */
 function fetchOne(key) {
   const s = slot(key);
@@ -88,6 +130,7 @@ function fetchOne(key) {
   const mine = ++s.seq;
   s.loading = true;
   const p = get(s.def.path).then((data) => {
+    heard(true);
     if (mine < s.applied) return;
     s.applied = mine;
     const json = JSON.stringify(data);
@@ -98,6 +141,7 @@ function fetchOne(key) {
     s.at = Date.now();
     if (changed) { version++; queueNotify(key); }
   }, (e) => {
+    heard(!['network', 'timeout'].includes(e?.code));
     if (mine < s.applied) return;
     s.applied = mine;
     if (e instanceof ApiError && e.status === 401) return; // the shell goes to the login page
@@ -115,7 +159,11 @@ function fetchOne(key) {
 /** A read-only snapshot of a source. */
 function view(key) {
   const s = slot(key);
-  return { data: s.data, error: s.error, at: s.at, loading: s.loading || (!s.at && !s.error && enabled(s)), enabled: enabled(s) };
+  const off = !enabled(s) || Boolean(s.error && absent(s, s.error));
+  return {
+    data: s.data, error: s.error, at: s.at, loading: s.loading || (!s.at && !s.error && enabled(s)), enabled: enabled(s),
+    status: off ? 'off' : s.error ? 'error' : s.at ? 'ok' : 'loading',
+  };
 }
 
 function onVisibility() {
@@ -143,7 +191,9 @@ export const store = {
     for (const s of state.values()) clearTimeout(s.timer);
     state.clear();
     listeners.clear();
+    lost = 0;
     version++;
+    for (const fn of forgets) fn();
   },
 
   get features() { return features; },
@@ -207,82 +257,23 @@ export const store = {
     return key;
   },
 
-  /** The computed health of the node (tree dot, header pill, health strip). */
+  /** What is wrong now and where the marks go: see health.js. */
   get health() {
     if (healthVersion !== version || !healthCache) {
-      healthCache = computeHealth();
+      healthCache = { ...examine(Object.fromEntries([...state.keys()].map((k) => [k, view(k)]))), offline: lost >= LOST };
       healthVersion = version;
     }
     return healthCache;
   },
+
+  /** When the server last answered anything, ms (the strip "no connection"). */
+  get lastSeen() { return Math.max(0, ...[...state.values()].map((s) => s.at)); },
 };
 
 document.addEventListener('visibilitychange', onVisibility);
 
-// --- health (§4.2) --------------------------------------------------------------------------
-
-const RANK = { ok: 0, off: 0, unknown: 1, warn: 2, bad: 3 };
-/** The worse of two levels (ok < unknown < warn < bad). */
-export const worst = (...levels) => levels.reduce((a, b) => ((RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a), 'ok');
-
-/** Lamp levels of API states, shared by the tree, tables and headers. */
 /** What people call the storage `name` (DIST-046); its folder keeps the name. */
-export const poolTitle = (name) => ((((store.data('storage') || {}).pools || []).find((p) => p.name === name)) || {}).title || name;
-
-export const levels = {
-  drive: (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d && d.health && d.health.status] || 'unknown'),
-  pool: (p) => ({ ok: 'ok', degraded: 'bad', rebuilding: 'warn', checking: 'warn', changing: 'warn', down: 'bad' }[p && p.health && p.health.state] || (p && p.health ? 'unknown' : (p && p.mounted === false ? 'bad' : 'ok'))),
-  archive: (a) => ({ ok: 'ok', protecting: 'ok', checking: 'ok', held: 'warn', failed: 'warn', rebuilding: 'warn', degraded: 'bad', down: 'bad' }[a && a.state] || 'unknown'),
-  service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
-  device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
-  connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),
-  backup: (b) => (b.status.check_error || (b.status.error && b.status.error !== 'canceled' && !b.status.running) ? 'bad' : !b.confirmed || b.pending_key || b.status.error ? 'warn' : !b.enabled ? 'off' : b.status.success ? 'ok' : 'unknown'),
-  versions: (s) => (s.paused ? 'bad' : s.policy.enabled ? 'ok' : 'off'),
-  notice: (n) => ({ critical: 'bad', warning: 'warn' }[n && n.level] || 'ok'),
+export const poolTitle = (name) => {
+  const st = store.data('storage') || {};
+  return [...(st.pools || []), ...(st.archives || [])].find((p) => p.name === name)?.title || name;
 };
-
-/**
- * {level: ok|warn|bad|unknown, warn, bad, problems: [{kind, id, level, href, item}], failed: [source keys]}.
- * Problems are distinct objects: a SMART or RAID notice about a drive that is
- * already counted as sick is not counted again.
- */
-function computeHealth() {
-  const g = (k) => (state.get(k) || {});
-  const failed = ['notices', 'services', 'disks'].filter((k) => g(k).error && !g(k).data);
-  const problems = [];
-  const drives = (g('disks').data && g('disks').data.drives) || [];
-  const sickDrives = new Set();
-  for (const d of drives) {
-    const lv = levels.drive(d);
-    if (lv === 'warn' || lv === 'bad') {
-      problems.push({ kind: 'drive', id: d.id, level: lv, href: `#/storage/drive/${encodeURIComponent(d.id)}`, item: d });
-      for (const b of [d.id, d.device, ...(d.blocks || []).map((x) => x.device)]) if (b) sickDrives.add(String(b).replace(/^\/dev\//, ''));
-    }
-  }
-  for (const p of ((g('storage').data && g('storage').data.pools) || [])) {
-    const lv = levels.pool(p);
-    if (lv === 'warn' || lv === 'bad') problems.push({ kind: 'pool', id: p.name, level: lv, href: `#/storage/pool/${encodeURIComponent(p.name)}`, item: p });
-  }
-  for (const a of ((g('storage').data && g('storage').data.archives) || [])) {
-    const lv = levels.archive(a);
-    if (lv === 'warn' || lv === 'bad') problems.push({ kind: 'pool', id: `archive:${a.name}`, level: lv, href: `#/storage/archive/${encodeURIComponent(a.name)}`, item: a });
-  }
-  for (const u of ((g('services').data && g('services').data.services) || [])) {
-    if (u.active_state === 'failed') problems.push({ kind: 'service', id: u.name, level: 'bad', href: `#/services/${encodeURIComponent(u.name)}`, item: u });
-  }
-  for (const n of ((g('notices').data && g('notices').data.notices) || [])) {
-    if (n.read) continue;
-    const lv = levels.notice(n);
-    if (lv === 'ok') continue;
-    const disk = n.params && n.params.disk && String(n.params.disk).replace(/^\/dev\//, '');
-    if (disk && /^(disk_smart|raid_)/.test(n.code) && sickDrives.has(disk)) continue;
-    problems.push({ kind: 'notice', id: n.id, level: lv, href: '#/node', item: n });
-  }
-  const bad = problems.filter((p) => p.level === 'bad').length;
-  const warn = problems.filter((p) => p.level === 'warn').length;
-  let level = bad ? 'bad' : warn ? 'warn' : 'ok';
-  if (level === 'ok' && failed.length) level = 'unknown';
-  const loaded = ['notices', 'services', 'disks'].every((k) => g(k).at || g(k).error);
-  if (!loaded && level === 'ok') level = 'unknown';
-  return { level, bad, warn, problems, failed, loaded };
-}

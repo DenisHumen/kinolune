@@ -128,7 +128,7 @@ DIST-050, решение — [ADR-NNNN](../../docs/adr/NNNN-kinolune-os-apps-pod
 - **Папки** открывает помощник, не идя по ссылкам, и монтирует в `/run/kinolune-apps/<id>`. Номера пользователей внутри на машине ничьи, файлы в общих папках принадлежат группе `alpha-users`.
 - **Сеть.** `/usr/share/alpha/apps.nft`: к портам приложений пускают только из домашней сети, приложениям закрыта сама машина, кроме имён.
 
-Проверка: `distro/admin/tests/apps-container.sh` — systemd, Podman и два пула btrfs в контейнере. SELinux и firewalld она не проверяет, это делает QEMU. На сервере: `systemctl list-units 'kinolune-app*'`, `journalctl -u 'kinolune-app*'`.
+Проверка: `distro/admin/tests/apps-container.sh` — systemd, Podman и два пула btrfs в контейнере. То же с SELinux, firewalld и настоящей перезагрузкой — `vm-apps-e2e.sh`; `KNOWN=1` в обеих запускает десять известных Compose-файлов как есть. На сервере: `systemctl list-units 'kinolune-app*'`, `journalctl -u 'kinolune-app*'`.
 
 ## Источник питания с батареей
 

@@ -7,7 +7,7 @@
 //! or `--device /dev/sr0` for a container), no mount and no root.
 
 use std::fs::{self, File};
-use std::io::{Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -31,6 +31,15 @@ fn drive_names(info: &str) -> Vec<String> {
         .find_map(|l| l.strip_prefix("drive name:"))
         .map(|names| names.split_whitespace().map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// A file of `/proc/sys` in one read: the cdrom driver gives its text to the
+/// first read and nothing to the next ones, and `fs::read_to_string` begins
+/// with a small one.
+fn in_one_read(mut file: impl Read) -> String {
+    let mut text = [0; 4096];
+    let n = file.read(&mut text).unwrap_or(0);
+    String::from_utf8_lossy(&text[..n]).into_owned()
 }
 
 /// Where `device` is mounted, by the text of `/proc/self/mountinfo`.
@@ -95,7 +104,8 @@ fn mounts() -> String {
 }
 
 pub(super) fn loaded() -> Vec<Loaded> {
-    let names = drive_names(&fs::read_to_string("/proc/sys/dev/cdrom/info").unwrap_or_default());
+    let info = File::open("/proc/sys/dev/cdrom/info").map_or_else(|_| String::new(), in_one_read);
+    let names = drive_names(&info);
     if names.is_empty() {
         return Vec::new();
     }
@@ -195,6 +205,26 @@ mod tests {
         assert_eq!(drive_names(info), ["sr1", "sr0"]);
         assert!(drive_names("").is_empty());
         assert!(drive_names("drive name:\n").is_empty());
+    }
+
+    #[test]
+    fn the_list_of_drives_is_whole() {
+        // As the kernel does it: everything to the first read, then nothing.
+        struct Kernel<'a>(&'a [u8]);
+        impl Read for Kernel<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.len().min(buf.len());
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &[];
+                Ok(n)
+            }
+        }
+        let info = "CD-ROM information, Id: cdrom.c 3.20 2003/12/17\n\ndrive name:\t\tsr0\n";
+        assert_eq!(in_one_read(Kernel(info.as_bytes())), info);
+        // The real one, where the cdrom driver is loaded.
+        if let Ok(file) = File::open("/proc/sys/dev/cdrom/info") {
+            assert!(in_one_read(file).contains("\ndrive name:"));
+        }
     }
 
     #[test]

@@ -172,6 +172,7 @@ components:
         language: {type: string, enum: [ru, uk, en]}
         network_time: {type: boolean, description: the clock is set from the network}
         synced: {type: boolean, readOnly: true}
+        now: {type: string, format: date-time, readOnly: true, description: what the clock of the server shows}
     Step:
       type: object
       required: [kind, state]
@@ -364,6 +365,7 @@ components:
         id: {type: string}
         kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, machine, settings_restore, reset, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings, wifi_connect, wifi_forget, ssh_key_add, ssh_key_remove, user_folders, user_sign_out]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
+        disk: {type: string, description: "The disk it is about, by-id or by-path"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
@@ -584,7 +586,7 @@ components:
             move_closed: {type: boolean, description: "the last look of the move: read-only for a moment"}
             carry: {type: object, description: "the folder is in its new place, its previous versions are still on their way from `pool`", properties: {pool: {type: string}}}
             move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
-    FolderAccess:
+    PersonAccess:
       type: object
       description: Access by the id of a folder; empty is "like everybody". Folders that are not named stay as they are
       additionalProperties: {type: string, enum: ["", none, read, write]}
@@ -873,6 +875,7 @@ components:
               bay: {type: integer, description: the number a person gave to the bay}
               spare: {type: boolean, description: takes the place of a broken disk by itself}
               check: {$ref: "#/components/schemas/Task"}
+              erase: {$ref: "#/components/schemas/Task"}
               health:
                 type: object
                 properties:
@@ -1436,7 +1439,7 @@ paths:
                 full_name: {type: string, maxLength: 64}
                 password: {type: string, minLength: 8}
                 admin: {type: boolean, default: false}
-                folders: {$ref: "#/components/schemas/FolderAccess"}
+                folders: {$ref: "#/components/schemas/PersonAccess"}
                 admin_password: {$ref: "#/components/schemas/AdminPassword"}
       responses:
         "201":
@@ -1487,7 +1490,7 @@ paths:
               type: object
               required: [folders]
               properties:
-                folders: {$ref: "#/components/schemas/FolderAccess"}
+                folders: {$ref: "#/components/schemas/PersonAccess"}
       responses:
         "200":
           description: The shares as they are now
@@ -3063,7 +3066,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
+            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, port: {type: integer, description: "with catalog: where the page opens; taken, it becomes the next free one"}, memory: {type: integer, description: "with catalog: limit of the container behind the page, bytes"}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
       responses:
         "202":
           description: Taken
@@ -3088,14 +3091,15 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {type: object, properties: {apps: {type: array, items: {type: object}}, categories: {type: array, items: {type: string}}}}
+              schema: {type: object, properties: {apps: {type: array, items: {type: object, properties: {id: {type: string}, title: {type: string}, what: {type: object, description: "what it is, in two or three words, by language", additionalProperties: {type: string}}, folders: {type: object, additionalProperties: {type: object, properties: {optional: {type: boolean}, write: {type: boolean}, about: {type: object, additionalProperties: {type: string}}, mounts: {type: array, description: "where the app looks for the folder", items: {type: object, properties: {service: {type: string}, target: {type: string}}}}}}}}}}, categories: {type: array, items: {type: string}}}}
         "403": {$ref: "#/components/responses/Forbidden"}
   /api/v1/apps/compose:
     post:
       security: [{session: [], csrf: []}]
       summary: Read a Docker Compose file; nothing is installed
       description: |
-        `asks`: variables of the file without a value, give them in `values` and ask again.
+        `asks`: variables of the file without a value, give them in `values` and ask again. `problems` has also
+        what would stop the installation: ports of the system, closed folders. Taken ports are not checked here.
       requestBody:
         required: true
         content:

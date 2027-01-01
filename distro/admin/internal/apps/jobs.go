@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -510,7 +511,40 @@ func (m *Manager) owner(uid, gid int) (int, int) {
 	return FileOwner + uid%ids, gid
 }
 
+// seed makes a new folder. It belongs to whom the image gives it, or to the user
+// the file names: with root's folder that one could not write a thing.
 func (m *Manager) seed(ctx context.Context, a App, name string, root *os.Root, tmp string) error {
+	if err := m.fill(ctx, a, name, root, tmp); err != nil {
+		return err
+	}
+	uid, gid, named := a.writer(name)
+	if !named {
+		return nil
+	}
+	uid, gid = m.owner(uid, gid)
+	return fs.WalkDir(root.FS(), tmp, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return root.Lchown(p, uid, gid)
+	})
+}
+
+// writer is the user by number of the first service that writes the data.
+func (a App) writer(data string) (uid, gid int, named bool) {
+	for _, s := range a.Services {
+		u, g, _ := strings.Cut(s.User, ":")
+		n, err := strconv.Atoi(u)
+		if err != nil || n <= 0 || !slices.ContainsFunc(s.Mounts, func(x Mount) bool { return x.Data == data && !x.ReadOnly }) {
+			continue
+		}
+		gid, _ = strconv.Atoi(g)
+		return n, max(gid, 0), true
+	}
+	return 0, 0, false
+}
+
+func (m *Manager) fill(ctx context.Context, a App, name string, root *os.Root, tmp string) error {
 	for _, s := range a.Services {
 		for _, x := range s.Mounts {
 			if x.Data != name {

@@ -13,6 +13,10 @@ x-kinolune:
   license: GPL-3.0
   site: https://forgejo.org
   web: { port: 3002 }
+  what:
+    en: Code and projects
+    ru: Код и проекты
+    uk: Код і проєкти
   about:
     en: Your own home for code, with issues and pull requests.
     ru: Свой дом для кода, с задачами и запросами на слияние.

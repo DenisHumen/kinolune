@@ -68,6 +68,10 @@ func TestTaskAPI(t *testing.T) {
 	s := history(t, e)
 	c := e.admin()
 	want(t, c.do("PUT", "/api/v1/ssh", map[string]any{"enabled": true}), 200, "")
+	want(t, c.do("POST", "/api/v1/users", map[string]any{"username": "dina", "password": "Dina-pass-1", "admin_password": "correct horse"}), 201, "")
+	if x := find(c.do("GET", "/api/v1/tasks", nil).body["tasks"].([]any), "user_create"); x["object"] != "dina" {
+		t.Errorf("who was added: %v", x)
+	}
 	// Refused at once: nothing was begun.
 	want(t, c.do("PUT", "/api/v1/ssh", map[string]any{}), 400, "bad_request")
 	// A job of the server, seen from any browser and stopped there.
@@ -80,12 +84,12 @@ func TestTaskAPI(t *testing.T) {
 	}()
 	var l []any
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
-		if l = c.do("GET", "/api/v1/tasks", nil).body["tasks"].([]any); len(l) == 2 && find(l, "scrub")["progress"] != nil {
+		if l = c.do("GET", "/api/v1/tasks", nil).body["tasks"].([]any); len(l) == 3 && find(l, "scrub")["progress"] != nil {
 			break
 		}
 	}
 	x, ssh := find(l, "scrub"), find(l, "ssh")
-	if len(l) != 2 || x["state"] != "running" || x["progress"] != 0.5 || x["can_stop"] != true || x["user"] != nil {
+	if len(l) != 3 || x["state"] != "running" || x["progress"] != 0.5 || x["can_stop"] != true || x["user"] != nil {
 		t.Fatalf("%v", l)
 	}
 	if ssh["state"] != "ok" || ssh["user"] != "anna" || ssh["end"] == nil || ssh["boot"] != nil {

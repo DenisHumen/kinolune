@@ -47,6 +47,10 @@ x-kinolune:
   site: https://nextcloud.com
   web: { port: 8081 }
   memory: 2g
+  what:
+    en: Files and calendar
+    ru: Файлы и календарь
+    uk: Файли й календар
   about:
     en: Files, calendar and contacts for the family, on every device.
     ru: Файлы, календарь и контакты семьи на всех устройствах.
