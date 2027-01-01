@@ -209,7 +209,10 @@ class MusicPlayerController extends ChangeNotifier {
           s.playlistIndex < queue.length;
       if (moved || s.completed || s.error != null) {
         if (!_asking && _brokeOff) unawaited(_askLost());
-        if (moved && !_asking) queue.moveTo(s.playlistIndex);
+        if (moved && !_asking) {
+          queue.moveTo(s.playlistIndex);
+          _listen(s);
+        }
       }
     }
     _noteCurrent();
@@ -285,7 +288,8 @@ class MusicPlayerController extends ChangeNotifier {
     if (_fromNetwork(queue.current)) unawaited(_askLost());
   }
 
-  static bool _fromNetwork(PlayRequest? t) => t?.uri.startsWith('http') ?? false;
+  static bool _fromNetwork(PlayRequest? t) =>
+      t?.uri.startsWith('http') ?? false;
 
   /// The engine left the current track, and it was not at its end.
   bool get _brokeOff {
@@ -321,7 +325,9 @@ class MusicPlayerController extends ChangeNotifier {
     }
     // As after [restore]: the engine opens the queue anew from this place.
     _loaded = false;
-    _pendingStart = identical(t, _heardOf) ? _heard ?? Duration.zero : Duration.zero;
+    _pendingStart = identical(t, _heardOf)
+        ? _heard ?? Duration.zero
+        : Duration.zero;
     unawaited(_engine?.pause());
     _silent?.cancel();
     _heardOf = null;

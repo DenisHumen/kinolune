@@ -386,8 +386,9 @@ class CoverSwap extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = request;
     return AnimatedSwitcher(
-      duration: PaMotion.of(context)
-          .duration(const Duration(milliseconds: 420)),
+      duration: PaMotion.of(
+        context,
+      ).duration(const Duration(milliseconds: 420)),
       switchInCurve: Curves.easeOut,
       // The old cover stays whole under the new one: no dark moment between.
       switchOutCurve: const Threshold(0),
