@@ -744,7 +744,8 @@ impl FamilySync {
     /// SUB-051: brings this device to the others of the account, or makes
     /// room for them. Call it with Kinolune+ after the sign-in, at start and
     /// again while it answers [`FamilyAccount::Waiting`]; cloud sync goes on
-    /// next after `Joined` and `Created`. `agreed`: the person was told that
+    /// next after `Joined` and `Created`, and after `Ready` while it is off
+    /// (who switched it off gets `Off`). `agreed`: the person was told that
     /// the key goes to our backend; `moves`: they leave
     /// [`FamilyAccount::Separate`] devices for the account's.
     pub fn account_step(

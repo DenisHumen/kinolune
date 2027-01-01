@@ -333,6 +333,12 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   void _watch() {
     final nav = Navigator.of(context);
     final several = _services.profileControl.all.length > 1;
+    // BUG-795: the others may come after this press.
+    if (!several) {
+      _services.profileControl.askWhenOthersCome(
+        widget.cloudSync ?? cloudSyncOfApp.value,
+      );
+    }
     nav.popUntil((r) => r.isFirst);
     widget.onWatch?.call();
     if (several) {

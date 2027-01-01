@@ -23,6 +23,8 @@ struct PlusScope: ViewModifier {
     @ObservedObject var account: AccountModel
     let setup: SetupModel
     @Environment(\.scenePhase) private var scenePhase
+    /// Between the background and the front there may be `.inactive`.
+    @State private var wasHidden = false
 
     func body(content: Content) -> some View {
         content
@@ -35,12 +37,14 @@ struct PlusScope: ViewModifier {
                 setup.onFamilyChanged = { [cloud = models.cloud] in cloud.familyChanged() }
                 await account.start()
             }
-            .onChange(of: scenePhase) { old, phase in
+            .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
+                    wasHidden = true
                     models.cloud.hide()
                     models.away.hide()
                 }
-                if phase == .active, old == .background {
+                if phase == .active, wasHidden {
+                    wasHidden = false
                     models.cloud.resume()
                     models.away.resume()
                 }

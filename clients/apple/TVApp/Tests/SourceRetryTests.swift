@@ -33,6 +33,101 @@ private final class SleepingNAS: PlaybackLibrary, @unchecked Sendable {
     func previews(for _: PlayTarget) -> SeekPreviews? { nil }
 }
 
+/// A made-up setup whose scans the test directs (BUG-799).
+final class DirectedSetup: LibrarySetup, @unchecked Sendable {
+    private let lock = NSLock()
+    private let base = FixtureSetup(hasPhone: false)
+    private var asked: [Int64?] = []
+    private var stopped = false
+    private var waiting: [Int64] = []
+    private var failing = 0
+    private var held = false
+
+    /// What was read, in order; nil: every source.
+    var fills: [Int64?] { lock.withLock { asked } }
+    /// Sources the core says are to be read; a good scan takes them away.
+    var unread: [Int64] {
+        get { lock.withLock { waiting } }
+        set { lock.withLock { waiting = newValue } }
+    }
+
+    /// How many of the next scans end with an error.
+    var failures: Int {
+        get { lock.withLock { failing } }
+        set { lock.withLock { failing = newValue } }
+    }
+
+    /// A scan goes on until this is false or it is stopped.
+    var hold: Bool {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
+
+    func fill(source: Int64?, listener: FillListener) throws -> FillReport {
+        lock.withLock {
+            stopped = false
+            asked.append(source)
+        }
+        while hold {
+            listener.onProgress(progress: FillProgress(stage: .listing, files: 1, done: 0, total: 0))
+            if lock.withLock({ stopped }) { return FillReport(files: 0, errors: [], cancelled: true) }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return lock.withLock {
+            guard failing == 0 else {
+                failing -= 1
+                return FillReport(files: 0, errors: ["off"], cancelled: false)
+            }
+            if let source { waiting.removeAll { $0 == source } } else { waiting = [] }
+            return FillReport(files: 1, errors: [], cancelled: false)
+        }
+    }
+
+    func stopFilling() { lock.withLock { stopped = true } }
+    func sourcesToFill() -> [Int64] { unread }
+
+    var isPaired: Bool { base.isPaired }
+    var devices: [FamilyDevice] { base.devices }
+    func start() {}
+    func stop() {}
+    func listen(_ listener: FamilyListener) { base.listen(listener) }
+    func tellPlaying(_: FamilyPlaying?) {}
+    func answer(_: FamilyAsk, _: FamilyOpenAnswer) {}
+    func beat(_: LivePlayback.Beat) {}
+    func setForeground(_: Bool) {}
+    func cloudSync() throws -> FamilyCloud { base.cloudSync() }
+    func setCloudSync(_ on: Bool) throws -> FamilyCloud { base.setCloudSync(on) }
+    func cloudSyncNow(base url: URL, account: String, token: String) throws -> FamilyCloud {
+        base.cloudSyncNow(base: url, account: account, token: token)
+    }
+
+    func accountStep(
+        base url: URL, account: String, token: String, agreed: Bool, moves: Bool
+    ) throws -> FamilyAccount {
+        base.accountStep(base: url, account: account, token: token, agreed: agreed, moves: moves)
+    }
+
+    func accountForgive() {}
+    var deviceID: String { base.deviceID }
+    func allowAway(_: Bool, until _: Date?) {}
+    func awayHere(_: [String]) {}
+    func awayFrame(_: String) {}
+    func listenAway(_: @escaping @Sendable (String) -> Void) {}
+    func allowRelay(_: Bool, until _: Date?) {}
+    func relayGrant(base url: URL, account: String, token: String) throws -> RelayGrant {
+        try base.relayGrant(base: url, account: account, token: token)
+    }
+
+    func relayServers() -> [String] { [] }
+    func networkChanged() {}
+    func offer() throws -> FamilySetupOffer { try base.offer() }
+    func wait() throws -> FamilySetupReceived? { nil }
+    func cancelOffer() {}
+    func leave() throws {}
+    func shares(host _: String, username _: String, password _: String) throws -> [String] { [] }
+    func add(_ form: NewSourceForm) throws -> AddedSource { try base.add(form) }
+}
+
 @MainActor
 final class SourceRetryTests: XCTestCase {
     private func until(_ what: String, _ ok: () -> Bool) async throws {
@@ -58,6 +153,79 @@ final class SourceRetryTests: XCTestCase {
     private func finish(_ setup: SetupModel) async throws {
         setup.stopFilling()
         try await until("the scan stops") { setup.progress == nil }
+    }
+
+    /// BUG-799: the app stays open and its server comes back.
+    func testASourceThatFailedIsTriedAgainByItself() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let service = DirectedSetup()
+        service.unread = [9]
+        service.failures = 2
+        await setup.open(service: service)
+        try await until("the third try is good") { service.unread.isEmpty }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(service.fills, [9, 9, 9])
+    }
+
+    func testNothingIsTriedAgainInTheBackgroundOrAfterStop() async throws {
+        let endings: [(SetupModel) -> Void] = [{ $0.background() }, { $0.stopFilling() }]
+        for end in endings {
+            let setup = SetupModel(retryPauses: [.milliseconds(600)])
+            let service = DirectedSetup()
+            service.unread = [9]
+            service.failures = 9
+            await setup.open(service: service)
+            try await until("the scan ends") { setup.report != nil }
+            end(setup)
+            try await Task.sleep(for: .milliseconds(900))
+            XCTAssertEqual(service.fills, [9])
+        }
+    }
+
+    /// Our relay or another network: no wait for the next try.
+    func testAWayToTheServerIsTriedAtOnce() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        service.unread = [9]
+        service.failures = 1
+        await setup.open(service: service)
+        try await until("the scan ends") { setup.report != nil }
+        await setup.tryAgain()
+        try await until("it is read") { service.unread.isEmpty }
+        try await until("the scan ends") { setup.report != nil }
+        // Nothing waits any more, or it waits for a good while.
+        XCTAssertEqual(service.fills, [9, 9])
+    }
+
+    /// What arrives during a video is read after it.
+    func testNothingIsReadByItselfDuringAVideo() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        var video = true
+        setup.isCovered = { video }
+        service.unread = [9]
+        await setup.fillArrived()
+        await setup.checkAll()
+        XCTAssertNil(setup.progress)
+        XCTAssertEqual(service.fills, [])
+        video = false
+        await setup.checkAll()
+        try await until("it is read") { service.unread.isEmpty }
+        XCTAssertEqual(service.fills.first, 9)
+    }
+
+    /// The password sheet is still open when its source answers.
+    func testAnAnswerUnderTheSheetIsReadAtOnce() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        setup.isCovered = { true }
+        service.unread = [9]
+        await setup.answers(source: 9)
+        XCTAssertNotNil(setup.progress)
+        try await until("it is read") { setup.report != nil }
+        XCTAssertEqual(service.fills, [9])
     }
 
     func testComingBackToTheAppReadsItAgain() async throws {

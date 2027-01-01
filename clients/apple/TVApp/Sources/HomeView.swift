@@ -100,7 +100,12 @@ struct HomeView: View {
         if let held = AccountView.homeLine(cloud.step, later: cloud.later, synced: cloud.status.enabled) {
             return held
         }
+        // BUG-798: they are on their way, or the cloud does not answer.
+        if let joining = AccountView.joinLine(cloud.step, joining: cloud.joining, failed: cloud.joinFailed) {
+            return joining
+        }
         if account.phase == .signedIn, cloud.busy { return String(localized: "Syncing…") }
+        if cloud.roundFailed { return String(localized: "Could not reach the cloud; we will try again") }
         return String(localized: "Movies and shows appear here after a source is scanned.")
     }
 
@@ -238,6 +243,8 @@ struct EmptyLibraryNote: View {
     var openSources: (() -> Void)?
     /// PKG-013: the demo library; nil: no button.
     var openDemo: (() -> Void)?
+    /// What the last button says: it does not always read again (BUG-800).
+    var refreshTitle: LocalizedStringKey = "Refresh"
     let refresh: () -> Void
     @Namespace private var focusScope
 
@@ -285,7 +292,7 @@ struct EmptyLibraryNote: View {
                         .buttonStyle(PillButtonStyle(kind: .secondary))
                         .accessibilityIdentifier(id + "-demo")
                 }
-                Button("Refresh", action: refresh)
+                Button(refreshTitle, action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
                     .accessibilityIdentifier(id + "-refresh")
             }

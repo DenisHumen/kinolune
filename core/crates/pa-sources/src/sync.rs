@@ -43,12 +43,16 @@ use std::sync::{Mutex, MutexGuard};
 
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_secrets::{Backend, SecretError, SecretKey, SecretStore, SecretString};
+use pa_sync::op::removal_mark;
 use pa_sync::seal::{self, SealKey};
 use pa_sync::{Hlc, Op, OpBody, OpId, Stamp};
 use serde::{Deserialize, Serialize};
 
 use crate::manager::{non_empty, options_json};
-use crate::{Error, Result, SourceKind, SourceOptions, SourceSync, address, now_ms};
+use crate::{
+    Error, Result, Source, SourceKind, SourceManager, SourceOptions, SourceSync, SourceUpdate,
+    address, now_ms,
+};
 
 /// Settings of a source in a `source.upsert` op. Never holds credentials.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +72,32 @@ pub struct SyncedConfig {
     /// `settings` or `password` ([`SourceSync::as_str`]): the receiver
     /// syncs the source the same way, so its edits come back.
     pub sync: String,
+}
+
+impl SourceManager {
+    /// Lets source `id`, just added and known to open, go to the other
+    /// devices with its password (BUG-793). Not at creation: removing a
+    /// source that syncs takes the share from the others too. For the same
+    /// reason a second copy of a share stays here.
+    ///
+    /// # Errors
+    ///
+    /// As [`update`](Self::update).
+    pub fn share_new(&self, id: i64) -> Result<Source> {
+        let mark = |s: &Source| removal_mark(s.kind.as_str(), &s.uri, s.username.as_deref());
+        let added = self.get(id)?;
+        let own = mark(&added);
+        if self.list()?.iter().any(|s| s.id != id && mark(s) == own) {
+            return Ok(added);
+        }
+        self.update(
+            id,
+            SourceUpdate {
+                sync: Some(SourceSync::WithPassword),
+                ..SourceUpdate::default()
+            },
+        )
+    }
 }
 
 /// What [`apply_remote`] did.
@@ -646,6 +676,57 @@ fn merge_older(conn: &Connection, row: &Row, config: &str) -> Result<Applied> {
     Ok(Applied::Changed)
 }
 
+/// BUG-793: the op this source came with, now with the password. A shared
+/// folder carries the op without it and may be faster than the other ways.
+/// Only the very same op: an older one may bring an outdated password.
+fn take_late_password(
+    conn: &Connection,
+    secrets: Option<&dyn SecretStore>,
+    seal: Option<&SealKey>,
+    row: &Row,
+    config: &str,
+    secret: Option<&str>,
+    stamp: &Stamp,
+) -> Result<bool> {
+    let (Some(store), Some(key), Some(sealed)) = (secrets, seal, secret) else {
+        return Ok(false);
+    };
+    if row.is_kinolune()
+        || row.credential_ref.is_some()
+        || row.mode != SourceSync::WithPassword
+        || row.stamp.as_ref() != Some(stamp)
+    {
+        return Ok(false);
+    }
+    // BUG-040: the password belongs to the address and the account.
+    let (_, c, _) = checked(config)?;
+    if c.uri != row.config.uri || c.username != row.config.username {
+        return Ok(false);
+    }
+    let password = seal::open(key, &seal_context(&row.sync_id), sealed)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes.to_vec()).ok())
+        .filter(|p| !p.is_empty());
+    let Some(password) = password else {
+        return Ok(false);
+    };
+    let cred = SecretKey::source_password(&stamp.1.0.simple().to_string())?;
+    store.set(&cred, &SecretString::new(password))?;
+    conn.execute(
+        "UPDATE sources SET credential_ref = ?2, updated_at_ms = ?3 WHERE id = ?1",
+        params![row.id, cred.as_str(), now_ms()],
+    )?;
+    // Not sent back, unless a change made here still has to go out.
+    if row.seen.as_deref() == Some(seen_of(row, seal).as_str()) {
+        let applied = row_by_sync_id(conn, &row.sync_id)?.ok_or(Error::NotFound(row.id))?;
+        conn.execute(
+            "UPDATE sources SET sync_seen = ?2 WHERE id = ?1",
+            params![row.id, seen_of(&applied, seal)],
+        )?;
+    }
+    Ok(true)
+}
+
 fn upsert(
     conn: &Connection,
     secrets: Option<&dyn SecretStore>,
@@ -663,6 +744,9 @@ fn upsert(
     let mut row = row_by_sync_id(conn, sync_id)?;
     if let Some(r) = &row {
         if !newer(stamp, r.stamp.as_ref()) {
+            if take_late_password(conn, secrets, seal, r, config, secret, stamp)? {
+                return Ok(Applied::Changed);
+            }
             return merge_older(conn, r, config);
         }
     } else if let Some((tomb, pending)) = tombstone(conn, sync_id)? {

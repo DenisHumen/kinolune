@@ -160,7 +160,9 @@ impl SourceManager {
                 SecretString::new(account.app_password()),
             )
             .with_options(options(server, account, tls_pin));
-        self.create(new)
+        let added = self.create(new)?;
+        // BUG-793: it is added either way; an error would add it twice.
+        self.share_new(added.id).or(Ok(added))
     }
 
     /// Signs source `id` in again with `account` (an app password that was

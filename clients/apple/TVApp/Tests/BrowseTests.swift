@@ -145,6 +145,21 @@ final class BrowseTests: XCTestCase {
         XCTAssertTrue(model.home.isEmpty)
     }
 
+    /// BUG-800: an item that did not come is gone only if the library is read.
+    @MainActor
+    func testALostReadIsNotAGoneItem() async {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        await model.load()
+        XCTAssertTrue(ItemDetailView.isUnread("m3", in: model), "its card is still there")
+        library.remove("m3")
+        _ = await model.item(id: "m3")
+        XCTAssertFalse(ItemDetailView.isUnread("m3", in: model))
+        library.breakHome()
+        _ = await model.item(id: "m3")
+        XCTAssertTrue(ItemDetailView.isUnread("m3", in: model))
+    }
+
     // BUG-100: a card that is gone leaves the rows once its Detail found
     // nothing; a reload drops it from the lists.
     @MainActor

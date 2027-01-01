@@ -231,6 +231,7 @@ void main() {
       expect(d.name, 'downloads');
       expect(d.username, 'alex');
       expect(d.password, 'secret');
+      expect(d.sync, SourceSyncMode.password, reason: 'BUG-793');
       expect(find.byKey(const ValueKey('smb-browser')), findsNothing);
     });
 
@@ -336,6 +337,7 @@ void main() {
       expect(d.address, 'smb://192.168.1.10/public');
       expect(d.username, isNull);
       expect(d.password, isNull);
+      expect(d.sync, SourceSyncMode.password, reason: 'BUG-793');
     });
 
     testWidgets('errors say what to do', (t) async {

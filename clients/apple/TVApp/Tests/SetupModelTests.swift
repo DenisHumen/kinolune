@@ -222,6 +222,95 @@ final class SetupModelTests: XCTestCase {
         XCTAssertNil(setup.progress)
     }
 
+    /// BUG-799: a film put on the server later comes without «Scan again».
+    func testEverySourceIsLookedThroughFromTimeToTime() async throws {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let setup = SetupModel(now: { clock })
+        let service = DirectedSetup()
+        var reloads = 0
+        setup.onLibraryChanged = { reloads += 1 }
+        await setup.checkAll()
+        await setup.open(service: service)
+        XCTAssertEqual(service.fills, [])
+        await setup.checkAll { false }
+        XCTAssertNil(setup.progress)
+
+        // The app says nothing about it, nor about a server that is off.
+        service.failures = 1
+        await setup.checkAll()
+        XCTAssertNil(setup.progress)
+        try await until("the lists are read again") { reloads == 1 }
+        XCTAssertNil(setup.report)
+        await setup.checkAll()
+        clock += 14 * 60
+        await setup.checkAll()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.fills, [nil])
+
+        clock += 2 * 60
+        await setup.checkAll()
+        try await until("the lists are read again") { reloads == 2 }
+        XCTAssertEqual(service.fills, [nil, nil])
+
+        clock += 16 * 60
+        setup.background()
+        await setup.checkAll()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.fills.count, 2)
+    }
+
+    /// The core names a source that is being read: no second scan of it.
+    func testAChangeDuringACheckStartsNoOtherScan() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        var reloads = 0
+        setup.onLibraryChanged = { reloads += 1 }
+        await setup.open(service: service)
+        service.hold = true
+        await setup.checkAll()
+        try await until("the check runs") { service.fills.count == 1 }
+        service.unread = [9]
+        await setup.fillArrived()
+        XCTAssertNil(setup.progress)
+        service.hold = false
+        try await until("the check ends") { reloads == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.fills, [nil])
+    }
+
+    func testAVideoStopsTheCheckAndItGoesOnLater() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        var reloads = 0
+        setup.onLibraryChanged = { reloads += 1 }
+        await setup.open(service: service)
+        service.hold = true
+        await setup.checkAll()
+        try await until("the check runs") { service.fills.count == 1 }
+        setup.stopChecking()
+        try await until("it stops") { reloads == 1 }
+        XCTAssertNil(setup.report)
+        service.hold = false
+        await setup.checkAll()
+        try await until("it goes on") { reloads == 2 }
+        XCTAssertEqual(service.fills, [nil, nil])
+    }
+
+    func testScanAgainShowsTheCheckThatRuns() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.hold = true
+        await setup.checkAll()
+        try await until("the check runs") { service.fills.count == 1 }
+        XCTAssertNil(setup.progress)
+        setup.fill()
+        XCTAssertNotNil(setup.progress)
+        service.hold = false
+        try await until("it ends") { setup.report != nil }
+        XCTAssertEqual(service.fills, [nil])
+    }
+
     /// EXT-005: who asked for a title sees its state before «playing».
     func testAnswersKeepTheirPlaceAmongTheStates() async throws {
         let setup = SetupModel()

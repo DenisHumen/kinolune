@@ -161,6 +161,8 @@ void followOwnServer(AppServices services, {bool? account}) {
       sharedAccountController(services.secureStore),
       availability: services.availability,
       preferences: services.preferences,
+      sources: () => services.managedSources,
+      sourcesChanged: services,
     );
   }
 }
