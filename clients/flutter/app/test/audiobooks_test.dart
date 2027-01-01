@@ -386,10 +386,18 @@ void main() {
     await capture(t, 'dsn-071-books-shelf');
     // «All» of it is the page of the books, still under «Music».
     final shell = t.state<AppShellState>(find.byType(AppShell))
-      ..select(Section.audiobooks);
-    await settle(t, 6);
+      ..openSection(Section.audiobooks);
+    await settle(t, 40);
     expect(_key('audiobooks-screen'), findsOneWidget);
     expect(shell.tab, Section.music);
+    // BUG-672: «Back» finds the tab, and the tab does not open «Music».
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 40);
+    expect(shell.menuFocus[Section.music]!.hasFocus, isTrue);
+    expect(shell.section, Section.audiobooks);
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(shell.section, Section.home);
     await _close(t);
   });
 
