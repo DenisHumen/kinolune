@@ -890,13 +890,13 @@ impl<'g> Planner<'g> {
     /// The plan of an extra of group `gi`.
     fn extra(&mut self, gi: usize, path: &str) -> Option<FilePlan> {
         if let Some(named) = own_plan(path, true) {
+            // `Title - NCED` has no episode number, so its name alone reads
+            // as a film: a series of the same title is its work.
             let key = named.work.key();
-            let same = self
-                .playable(gi)
-                .iter()
-                .flatten()
-                .find(|p| p.work.key() == key)
-                .cloned();
+            let as_series = work_key(true, &named.work.title, named.work.year);
+            let playable = self.playable(gi);
+            let with = |key: &str| playable.iter().flatten().find(|p| p.work.key() == key);
+            let same = with(&key).or_else(|| with(&as_series)).cloned();
             if let Some(mut p) = same {
                 self.add_nfo_ids(gi, None, &mut p);
                 return Some(p.as_extra());
@@ -1915,6 +1915,25 @@ mod tests {
             let p = p.as_ref().unwrap();
             assert_eq!(p.role, PlanRole::Extra);
             assert!(p.episodes.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_bare_ncop_with_a_checksum_joins_the_show() {
+        for dir in ["", "Extras/"] {
+            let d = "/Anime/[Doki] Hellsing (BD 1080p)/";
+            let paths = [
+                format!("{d}[Doki] Hellsing - 04 (BD 1080p) [084534B8].mkv"),
+                format!("{d}[Doki] Hellsing - 05 (BD 1080p) [CCA57952].mkv"),
+                format!("{d}{dir}[Doki] Hellsing - NCED (BD 1080p) [5888FFDD].mkv"),
+            ];
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let g = groups(&paths);
+            let plans = plan_files(&paths, &g);
+            let (works, of) = group_works(&plans);
+            assert_eq!(works.len(), 1, "{works:?} {g:?}");
+            assert_eq!(of, [Some(0); 3], "{g:?}");
+            assert_eq!(plans[2].as_ref().unwrap().role, PlanRole::Extra);
         }
     }
 

@@ -860,6 +860,29 @@ mod tests {
     }
 
     #[test]
+    fn a_big_number_in_brackets_opens_the_title() {
+        let p = parse("Films/(500) Days of Summer [2009] [720p] [WEBRip].mkv");
+        assert_eq!(
+            p.best().parsed.title.as_deref(),
+            Some("(500) Days of Summer")
+        );
+        assert_eq!(p.best().parsed.year, Some(2009));
+        assert!(p.best().parsed.absolute.is_empty() && p.best().parsed.episodes.is_empty());
+        for name in ["(01) Pilot.mkv", "(001) Pilot.mkv"] {
+            let p = parse(&format!("Show/{name}"));
+            assert!(
+                !p.best()
+                    .parsed
+                    .title
+                    .clone()
+                    .unwrap_or_default()
+                    .contains('('),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn bracketed_title_in_another_script_is_an_alternative_title() {
         // META-033: the Russian title in brackets is a search title of its
         // own, not part of the English one.
