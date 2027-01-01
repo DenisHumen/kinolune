@@ -272,6 +272,8 @@ fn add_frame_candidates(
     Ok(())
 }
 
+/// The poster the work is shown with. The shown candidate falls back to it:
+/// a search may list a film without one the details have (BUG-693).
 fn poster(conn: &Connection, work: i64) -> Result<Option<String>, Error> {
     Ok(conn
         .query_row(
@@ -402,8 +404,9 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
         });
         match shown {
             Some(i) => {
-                candidates[i].current = true;
-                let c = candidates.remove(i);
+                let mut c = candidates.remove(i);
+                c.current = true;
+                c.poster_url = c.poster_url.or_else(|| poster_url.clone());
                 candidates.insert(0, c);
             }
             None => {
@@ -635,6 +638,9 @@ impl Catalog {
         let mut out: Vec<ReviewCandidate> = rows.collect::<Result<_, _>>()?;
         let anilist = external(&conn, work, "anilist")?;
         add_frame_candidates(&conn, work, &mut out, anilist.as_ref())?;
+        if let Some(c) = out.iter_mut().find(|c| c.current && c.poster_url.is_none()) {
+            c.poster_url = poster(&conn, work)?;
+        }
         Ok(out)
     }
 

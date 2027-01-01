@@ -38,6 +38,7 @@ import '../plus/provider_proxy.dart';
 import '../screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
 import '../screens/twitch/twitch_player_screen.dart' show TwitchReplayFactory;
 import '../services/secret_storage.dart';
+import '../services/secure_store.dart';
 import '../sources/availability.dart';
 import '../sources/cloud_link.dart';
 import '../sources/core_discovery.dart';
@@ -105,6 +106,10 @@ Future<TwitchStart> joinServices(
     if (AppConfig.accountBackendUrl.isNotEmpty) {
       await openStep('metadata.plus', () => startProviderProxy(services));
     }
+  }
+  // Without the Rust core there is no store to wait for.
+  if (services.secureStore case final PlatformSecureStore store) {
+    store.coreOpened(null);
   }
   start.settle();
   // It has a deadline of its own, and starts the scan whatever happens.
@@ -179,6 +184,12 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
     () => _openSecrets(dir),
     late: secretsThere,
   );
+  // BUG-677: the app's own secrets go there when Linux has no open keyring.
+  if (start.services.secureStore case final PlatformSecureStore store) {
+    store.coreOpened(
+      secrets == null || secrets.backend.isEmpty ? null : const _CoreSecrets(),
+    );
+  }
   // LIB-018: the core scans and streams SMB and WebDAV sources itself,
   // with the passwords of the store opened above.
   await openStep('library.sources', () => library.connectSources(dir));
@@ -577,6 +588,20 @@ Future<void> _device(AppStart start, RustLibrary library) async {
     late: (updates) => start.services.join((s) => s.updates = updates),
   );
   if (updates != null) start.services.join((s) => s.updates = updates);
+}
+
+class _CoreSecrets implements CoreSecrets {
+  const _CoreSecrets();
+
+  @override
+  Future<String?> get(String key) => core.secretGet(key: key);
+
+  @override
+  Future<void> set(String key, String value) =>
+      core.secretSet(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => core.secretDelete(key: key);
 }
 
 /// Opens the core's secret store: the platform store on Android and iOS
