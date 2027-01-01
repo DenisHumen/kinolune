@@ -1,0 +1,16 @@
+[
+  ["x-setup-1", "#setup", 1440, 900, []],
+  ["x-setup-2", "#setup/disks", 1440, 900, []],
+  ["x-setup-none", "#setup/disks/none", 1440, 900, []],
+  ["x-setup-3", "#setup/films", 1440, 900, []],
+  ["x-setup-4", "#setup/device", 1440, 900, []],
+  ["x-setup-5", "#setup/done", 1440, 900, []],
+  ["x-setup-erase", "#setup/disks", 1440, 900, [".go .main"]],
+  ["x-setup-t", "#setup/disks", 1024, 768, []],
+  ["xp-setup-1", "#setup", 390, 844, []],
+  ["xp-setup-2", "#setup/disks", 390, 844, ["full"]],
+  ["xp-setup-3", "#setup/films", 390, 844, ["full"]],
+  ["xp-setup-4", "#setup/device", 390, 844, ["full"]],
+  ["xp-setup-5", "#setup/done", 390, 844, []],
+  ["x-setup-empty", "#setup", 1440, 900, [".go .main"]]
+]
