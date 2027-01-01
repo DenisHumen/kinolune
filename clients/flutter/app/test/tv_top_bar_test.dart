@@ -7,6 +7,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -15,6 +16,7 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/routes.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/parts/tv_parts.dart';
 import 'package:kinolune/tv_mode/shell/tv_now_playing.dart';
@@ -365,6 +367,50 @@ void main() {
     }
     FocusManager.instance.removeListener(look);
     expect(strayed, isEmpty);
+  });
+
+  testWidgets('BUG-730: Left and Right do not leave the PIN of the '
+      'settings', (t) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices(
+      preferences: MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = 'false',
+      profiles: FakeProfiles.demo(kidActive: true),
+    );
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    _shell(t).openSection(Section.settings);
+    await settle(t, 20);
+    Finder key(String k) => find.byKey(ValueKey('pin-key-$k'));
+    for (final (at, arrow) in const [
+      ('1', LogicalKeyboardKey.arrowLeft),
+      ('3', LogicalKeyboardKey.arrowRight),
+    ]) {
+      final box = t.getRect(key(at));
+      final node =
+          _focus.nearestScope!.traversalDescendants
+              .followedBy(FocusManager.instance.rootScope.traversalDescendants)
+              .firstWhere(
+                (n) => n.canRequestFocus && box.contains(n.rect.center),
+              )
+            ..requestFocus();
+      await settle(t, 4);
+      expect(_focus, node);
+      await t.sendKeyEvent(arrow);
+      await settle(t, 6);
+      expect(_focus, node, reason: 'on $at');
+    }
+    final bar = _shell(t).menuFocus[Section.settings]!;
+    bar.requestFocus();
+    await settle(t, 4);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    expect(_focus.rect.center.dy, t.getCenter(key('3')).dy);
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle(t, 2);
+    }
+    expect(_focus.debugLabel, startsWith('menu-'));
   });
 
   testWidgets('BUG-696: back from a title a link opened, Home has the '

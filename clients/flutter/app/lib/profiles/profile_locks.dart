@@ -37,7 +37,11 @@ class SectionLock extends StatelessWidget {
           LockKind.search => ctl.searchLocked,
         };
         if (!locked) return child;
-        return _LockedPage(kind: kind, controller: ctl);
+        // A page of its own for the remote: without it Left from «1» was on
+        // the top menu, and «Movies» opened (BUG-730).
+        return FocusScope(
+          child: _LockedPage(kind: kind, controller: ctl),
+        );
       },
     );
   }
