@@ -39,7 +39,15 @@ impl pa_skip::Opener for Files {
             .map(|e| e.name)
             .collect())
     }
+
+    /// BUG-750: outside the home the link belongs to the film.
+    fn may_read(&self, source_id: i64) -> bool {
+        self.0.pace(source_id) != pa_sources::film_first::Pace::NotNow
+    }
 }
+
+/// How long a season that had to give way to a film waits for its next try.
+const AGAIN_AFTER: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
 struct State {
@@ -47,6 +55,33 @@ struct State {
     wake: Condvar,
     /// Whether the background thread runs.
     running: AtomicBool,
+}
+
+/// Puts `file_id` behind the others and waits a while. False when the queue
+/// was dropped: the thread ends.
+fn wait_again(state: &Arc<State>, file_id: i64) -> bool {
+    let mut pending = state.pending.lock().unwrap_or_else(|e| e.into_inner());
+    if !pending.contains(&file_id) {
+        pending.push_back(file_id);
+    }
+    let until = std::time::Instant::now() + AGAIN_AFTER;
+    loop {
+        // Only this thread holds the state.
+        if Arc::strong_count(state) == 1 {
+            state.running.store(false, Ordering::Release);
+            return false;
+        }
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return true;
+        }
+        // In short steps, to see that the queue is gone.
+        pending = state
+            .wake
+            .wait_timeout(pending, left.min(Duration::from_secs(1)))
+            .map(|(g, _)| g)
+            .unwrap_or_else(|e| e.into_inner().0);
+    }
 }
 
 /// Seasons waiting for analysis. The thread starts with the first one and
@@ -120,17 +155,35 @@ impl SkipQueue {
                     };
                     // Markers next to the files first (PLAY-015): cheap,
                     // and they win over what the analysis finds.
+                    let source: Option<i64> = conn
+                        .query_row(
+                            "SELECT source_id FROM files WHERE id = ?1",
+                            [file_id],
+                            |r| r.get(0),
+                        )
+                        .ok();
+                    if source.is_some_and(|id| !pa_skip::Opener::may_read(&files, id)) {
+                        if wait_again(&state, file_id) {
+                            continue;
+                        }
+                        return;
+                    }
                     let _ = pa_skip::import_season(&conn, &files, file_id);
                     let Ok(ffmpeg) = pa_probe::Ffmpeg::shared() else {
                         continue;
                     };
-                    let _ = pa_skip::analyze_season(
+                    let done = pa_skip::analyze_season(
                         &conn,
                         ffmpeg,
                         &files,
                         file_id,
                         &pa_skip::AnalyzeOptions::default(),
                     );
+                    if matches!(done, Err(pa_skip::Error::Cancelled))
+                        && !wait_again(&state, file_id)
+                    {
+                        return;
+                    }
                 }
             });
         if spawned.is_err() {

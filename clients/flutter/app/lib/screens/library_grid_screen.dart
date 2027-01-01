@@ -14,7 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -51,6 +51,7 @@ import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
+import '../widgets/waiting.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'add_source_dialog.dart' show showAddSourceDialog;
@@ -156,6 +157,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   int _pagedGeneration = -1;
   LibraryFacets? _facets;
   List<AlphabetEntry> _alphabet = const [];
+
+  /// Until then the room of the index is kept: the wall does not jump.
+  bool _alphabetRead = false;
   Map<String, ItemBadge> _badges = const {};
   StreamSubscription<Map<String, ItemBadge>>? _badgeSub;
 
@@ -239,6 +243,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _pendingSelected = null;
     _paged = PagedItems(_queries, _query)..addListener(_onPaged);
     _alphabet = const [];
+    _alphabetRead = false;
     // BUG-121: the saved view may arrive between the first build and the first
     // layout; a position without dimensions throws on jumpTo.
     if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
@@ -275,12 +280,22 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Future<void> _loadIndex(PagedItems p) async {
-    if (_sort.field != SortField.title) return;
+    if (_sort.field != SortField.title) {
+      _alphabetRead = true;
+      return;
+    }
     try {
       final a = await _queries.alphabetIndex(p.query);
-      if (mounted && identical(p, _paged)) setState(() => _alphabet = a);
+      if (!mounted || !identical(p, _paged)) return;
+      setState(() {
+        _alphabet = a;
+        _alphabetRead = true;
+      });
     } catch (_) {
       // No index; the grid still scrolls.
+      if (mounted && identical(p, _paged)) {
+        setState(() => _alphabetRead = true);
+      }
     }
   }
 
@@ -789,7 +804,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               (total == 0 ? null : paged?.itemAt(0)) ??
               (total == null ? _shown : null);
           _shown = item;
-          if (height == 0 || item == null) return const SizedBox.shrink();
+          if (height == 0 || item == null) {
+            // The place is kept while the wall is read: it does not jump.
+            return height == 0 || total != null
+                ? const SizedBox.shrink()
+                : PaWaiting(child: WaitingWords(height: height, bottom: 24));
+          }
           return _LibraryBanner(
             item: item,
             height: height,
@@ -1091,11 +1111,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     // away with the page.
     final bannerHeight = _bannerHeight(d);
     final banner = _banner(d, bannerHeight, paged, total);
-    final hasBanner =
-        bannerHeight > 0 && (total == null ? _shown != null : total > 0);
+    final hasBanner = bannerHeight > 0 && (total == null || total > 0);
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
-    final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    final indexRoom =
+        showIndex ||
+        (!_alphabetRead && _sort.field == SortField.title && !d.isTv);
+    final right = indexRoom ? d.pageInsets.right + 28 : d.pageInsets.right;
     // UI-080: half open, the middle of the grid is the fold.
     final left = d.foldGutter == null ? d.pageInsets.left : right;
     _indexMinTop = d.safeTop(context) + 56;
@@ -1247,7 +1269,28 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             ),
           ),
           if (paged == null || total == null)
-            const SliverToBoxAdapter(child: SizedBox.shrink())
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(left, d.isTv ? 6 : 0, right, 0),
+              sliver: _list && !d.isTv
+                  ? WaitingSliver(
+                      key: const ValueKey('library-waiting'),
+                      label: l.libraryWaiting,
+                      child: ListView.builder(
+                        primary: false,
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemExtent: _rowExtent(d),
+                        itemBuilder: (_, _) => const _WaitingListRow(),
+                      ),
+                    )
+                  : WaitingWall(
+                      key: const ValueKey('library-waiting'),
+                      grid: _gridDelegate(d),
+                      aspect: 2 / 3,
+                      // On a TV only the poster in the focus has its name.
+                      captioned: !d.isTv,
+                    ),
+            )
           // BUG-731: a library that was not read is not an empty one.
           else if (total == 0 && paged.error != null)
             EmptySliver(
@@ -1393,7 +1436,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         gridDelegate: _gridDelegate(d),
         delegate: SliverChildBuilderDelegate((context, i) {
           final item = paged.itemAt(i);
-          if (item == null) return const _LoadingPoster();
+          if (item == null) return const _WaitingPoster();
           if (item.id == _pendingSelected?.id) {
             // Its page is back after a library change: the banner follows the
             // poster that still holds the focus.
@@ -1448,7 +1491,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         itemExtent: _rowExtent(d),
         delegate: SliverChildBuilderDelegate((context, i) {
           final item = paged.itemAt(i);
-          if (item == null) return const SizedBox.shrink();
+          if (item == null) return const _WaitingListRow();
           final badge = _badges[item.id];
           return _ListRow(
             key: ValueKey(item.id),
@@ -2133,22 +2176,46 @@ class _StateMark extends StatelessWidget {
   }
 }
 
-/// A poster whose page is still loading.
-class _LoadingPoster extends StatelessWidget {
-  const _LoadingPoster();
+/// A poster whose page is still being read.
+class _WaitingPoster extends StatelessWidget {
+  const _WaitingPoster();
+
+  @override
+  Widget build(BuildContext context) => const Align(
+    alignment: Alignment.topCenter,
+    child: ExcludeSemantics(
+      child: WaitingCard(aspect: 2 / 3, captioned: false),
+    ),
+  );
+}
+
+/// The same for a [_ListRow].
+class _WaitingListRow extends StatelessWidget {
+  const _WaitingListRow();
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: AspectRatio(
-        aspectRatio: 2 / 3,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(d.cardRadius),
-          ),
+    final theme = Theme.of(context).textTheme;
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+        child: Row(
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: WaitingShape(radius: d.cardRadius / 2),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WaitingLine(width: 190, style: theme.titleMedium),
+                WaitingLine(width: 110, style: theme.labelMedium),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -439,6 +439,7 @@ Future<void> _playVideo(
               .value,
           filmHaptics: true,
           gamepad: gamepadDrives,
+          gamepadOkRight: Services.read(context).tvMode.padOkRight.value,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(

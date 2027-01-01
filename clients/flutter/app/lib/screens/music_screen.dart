@@ -50,6 +50,7 @@ import 'music/playlist_menu.dart';
 import 'music/smart_playlist_pages.dart';
 import 'sources_screen.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/waiting.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -741,6 +742,17 @@ class _MusicScreenState extends State<MusicScreen> {
                 : cards.isEmpty && snap.hasData
                 ? l.musicPlaylistsEmpty
                 : null;
+            final grid = CardGridDelegate(
+              foldGutter: d.foldGutter,
+              minItemWidth: d.albumWidth,
+              mainSpacing: 18,
+              crossSpacing: d.gap,
+              artAspect: 1,
+              extraHeight: cardCaptionHeight(
+                d,
+                MediaQuery.textScalerOf(context),
+              ),
+            );
             return SliverPadding(
               padding: musicPagePadding(d),
               sliver: SliverMainAxisGroup(
@@ -756,18 +768,15 @@ class _MusicScreenState extends State<MusicScreen> {
                         ),
                       ),
                     ),
-                  AnchoredSliverGrid(
-                    gridDelegate: CardGridDelegate(
-                      foldGutter: d.foldGutter,
-                      minItemWidth: d.albumWidth,
-                      mainSpacing: 18,
-                      crossSpacing: d.gap,
-                      artAspect: 1,
-                      extraHeight: cardCaptionHeight(
-                        d,
-                        MediaQuery.textScalerOf(context),
-                      ),
+                  // The smart ones are known at once: they do not wait.
+                  if (cards.isEmpty && !snap.hasData && !snap.hasError)
+                    WaitingWall(
+                      key: const ValueKey('music-playlists-waiting'),
+                      grid: grid,
+                      aspect: 1,
                     ),
+                  AnchoredSliverGrid(
+                    gridDelegate: grid,
                     delegate: SliverChildBuilderDelegate(
                       (context, i) => LayoutBuilder(
                         builder: (context, c) => cards[i](c.maxWidth),

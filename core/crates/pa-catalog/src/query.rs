@@ -142,6 +142,9 @@ pub struct LibraryFilter {
     /// rated".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ratings: Vec<u8>,
+    /// People (UI-087) by their name in the metadata, any of: actors and crew.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
     /// Only the active profile's favorites (LIB-010).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub favorites: bool,
@@ -444,7 +447,7 @@ pub(crate) fn run_query(
     limit: usize,
 ) -> Result<ItemPage, Error> {
     check_kind(query)?;
-    let hits = index.select(query);
+    let hits = select(conn, index, query)?;
     let page: Vec<i64> = hits
         .iter()
         .skip(offset)
@@ -458,7 +461,26 @@ pub(crate) fn run_query(
     })
 }
 
-pub(crate) fn alphabet(index: &Index, query: &LibraryQuery) -> Result<Vec<AlphabetEntry>, Error> {
+/// The works of a query in order, with the sort key of the title.
+fn select<'a>(
+    conn: &Connection,
+    index: &'a Index,
+    query: &LibraryQuery,
+) -> Result<Vec<(i64, &'a str)>, Error> {
+    let mut hits = index.select(query);
+    let people = &query.filter.people;
+    if !people.is_empty() {
+        let works = index.people(conn)?.works(people);
+        hits.retain(|(id, _)| works.contains(id));
+    }
+    Ok(hits)
+}
+
+pub(crate) fn alphabet(
+    conn: &Connection,
+    index: &Index,
+    query: &LibraryQuery,
+) -> Result<Vec<AlphabetEntry>, Error> {
     check_kind(query)?;
     let title_query = LibraryQuery {
         kind: query.kind,
@@ -470,7 +492,7 @@ pub(crate) fn alphabet(index: &Index, query: &LibraryQuery) -> Result<Vec<Alphab
         watched_last: false,
     };
     let mut out: Vec<AlphabetEntry> = Vec::new();
-    for (n, (_, key)) in index.select(&title_query).iter().enumerate() {
+    for (n, (_, key)) in select(conn, index, &title_query)?.iter().enumerate() {
         let letter = index_letter(key);
         match out.last_mut() {
             Some(last) if last.letter == letter => last.count += 1,
@@ -485,10 +507,14 @@ pub(crate) fn alphabet(index: &Index, query: &LibraryQuery) -> Result<Vec<Alphab
         // Unwatched titles come first, then the watched ones from the top of
         // the alphabet again: a letter jumps to its first title in the list.
         let mut first: HashMap<String, usize> = HashMap::new();
-        let grouped = index.select(&LibraryQuery {
-            watched_last: true,
-            ..title_query
-        });
+        let grouped = select(
+            conn,
+            index,
+            &LibraryQuery {
+                watched_last: true,
+                ..title_query
+            },
+        )?;
         for (n, (_, key)) in grouped.iter().enumerate() {
             first.entry(index_letter(key)).or_insert(n);
         }
@@ -649,7 +675,7 @@ impl Catalog {
     pub fn alphabet_index(&self, query: &LibraryQuery) -> Result<Vec<AlphabetEntry>, Error> {
         let conn = self.lock();
         let index = self.index(&conn)?;
-        alphabet(&index, query)
+        alphabet(&conn, &index, query)
     }
 
     /// What movies or shows are sorted by in `field`, for the marks of a list

@@ -33,6 +33,7 @@ pub mod compat;
 pub mod config;
 pub mod conns;
 pub mod deletion;
+pub mod discs;
 pub mod events;
 pub mod family;
 pub mod family_admin;
@@ -50,6 +51,7 @@ mod machine;
 pub mod media;
 mod name;
 pub mod net;
+mod night_update;
 pub mod notice;
 pub mod os_update;
 pub mod pairing;
@@ -71,6 +73,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pa_catalog::drive::DiscShelf;
+use pa_catalog::pa_disc_drive::{DiscDrives, SystemDrives};
 use pa_discovery::{Fingerprint, Interfaces, MdnsConfig};
 use pa_library::rusqlite::Connection;
 use tokio::net::TcpListener;
@@ -355,12 +359,15 @@ pub struct Server {
     compat: compat::CompatWatch,
     install_count: install_count::InstallCount,
     name: name::ServerName,
+    night: night_update::NightUpdater,
     os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
     remote: remote::RemoteControl,
     /// The web pages (SRV-026).
     web: web::Web,
+    /// The discs in the drives of this machine (PLAY-020).
+    discs: Arc<DiscShelf>,
 }
 
 impl Server {
@@ -577,6 +584,7 @@ impl Server {
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
             name,
+            night: night_update::NightUpdater::new(data_dir),
             web,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
@@ -604,6 +612,7 @@ impl Server {
             libraries,
             family,
             family_discover: config.family.discover,
+            discs: Arc::new(DiscShelf::new(Arc::new(SystemDrives::new()))),
         })
     }
 
@@ -628,6 +637,18 @@ impl Server {
     pub fn with_mdns(mut self, mdns: MdnsConfig) -> Self {
         self.mdns = mdns;
         self
+    }
+
+    /// Replaces the disc drives of this machine (tests: a virtual drive).
+    #[must_use]
+    pub fn with_drives(mut self, drives: Arc<dyn DiscDrives>) -> Self {
+        self.discs = Arc::new(DiscShelf::new(drives));
+        self
+    }
+
+    /// The discs in the drives (PLAY-020).
+    pub fn discs(&self) -> &Arc<DiscShelf> {
+        &self.discs
     }
 
     /// Stable server id (TXT `id`), the same as the sync hub id.
@@ -712,6 +733,11 @@ impl Server {
     /// The name of this server, in one place (UI-086).
     pub(crate) fn name(&self) -> &name::ServerName {
         &self.name
+    }
+
+    /// The nightly update of the server itself (SRV-035).
+    pub(crate) fn night(&self) -> &night_update::NightUpdater {
+        &self.night
     }
 
     /// The anonymous count of installs (SUB-030).
@@ -905,6 +931,8 @@ impl Server {
         let storage_cleanup = self.storage.schedule_cleanup(self.jobs.clone());
         let trash_purge = deletion::schedule_purge(self.libraries.clone());
         let playback = self.events.forward_playback(&self.hub);
+        // PLAY-020: a disc put into the drive.
+        discs::follow(&self.discs, &self.events);
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
         let library_events = self.events.forward_libraries(&self.libraries);
@@ -1099,6 +1127,9 @@ impl Server {
         self.transcoder.shutdown().await;
         revocations.abort();
         playback.abort();
+        let discs = Arc::clone(&self.discs);
+        // Not waited for: a disc may be spinning up.
+        drop(tokio::task::spawn_blocking(move || discs.stop()));
         library_events.abort();
         previews_after_scans.abort();
         if let Some(fixes) = fixes {

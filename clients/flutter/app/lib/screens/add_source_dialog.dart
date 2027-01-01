@@ -40,11 +40,13 @@ import '../widgets/k_overlays.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart' show WaitingFields;
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
+import 'server_tour_screen.dart';
 import 'smb_setup.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
@@ -485,14 +487,13 @@ class _WhenJoined extends StatelessWidget {
       onBack: onBack,
       onCancel: () => Navigator.of(context).pop(),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Center(
-            child: badge == null
-                ? const KWaiting(key: ValueKey('source-form-waits'), size: 28)
-                : Text(badge),
+        if (badge == null)
+          const WaitingFields(key: ValueKey('source-form-waits'))
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: Text(badge)),
           ),
-        ),
       ],
     );
   }
@@ -689,6 +690,18 @@ class _PlaceChooserState extends State<_PlaceChooser> {
               onTap: () => widget.onType(SourceType.playlist),
               trailing: const RowChevron(),
             ),
+          // UI-058: who has nothing to choose here is shown how to get it.
+          ThingRow(
+            key: const ValueKey('source-tour'),
+            picture: const ThingPicture(icon: Icons.live_help_outlined),
+            title: l.tourEntry,
+            detail: l.tourEntryHint,
+            onTap: () {
+              final nav = Navigator.of(context)..pop();
+              unawaited(openServerTour(nav.context));
+            },
+            trailing: const RowChevron(),
+          ),
           const SizedBox(height: 4),
         ],
       ),

@@ -45,6 +45,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/drive_discs.dart';
 import '../library/for_you.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
@@ -419,6 +420,16 @@ class AppServices extends ChangeNotifier {
   /// Where live cards come from (tests and the demo pass one; the Rust
   /// core otherwise).
   final LiveUploadLink? liveUploadLink;
+
+  /// PLAY-020: the discs in the drives of this computer and of the servers.
+  late final DriveDiscs driveDiscs = DriveDiscs(
+    library: library,
+    preferences: preferences,
+    hasDrives:
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS,
+  );
 
   /// LIB-028: the grey cards of files on their way into the library, on
   /// every device of the family.
@@ -1799,6 +1810,9 @@ class AppServices extends ChangeNotifier {
         exclusive:
             musicExclusiveAvailable &&
             await preferences.read(Preferences.musicExclusive) == 'true',
+        dsdToDac:
+            musicDsdToDacAvailable &&
+            await preferences.read(Preferences.musicDsdToDac) == 'true',
       ),
     );
     subtitleSettings.value = SubtitleSettings.fromJson(
@@ -1920,6 +1934,7 @@ class AppServices extends ChangeNotifier {
   void _startWork() {
     // One opened after its step in [_setUpServices].
     unawaited(_initOffline());
+    driveDiscs.start();
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -2364,6 +2379,7 @@ class AppServices extends ChangeNotifier {
       _managedError = e;
     }
     _managedRead = true;
+    driveDiscs.keepSources(_managed.map((m) => m.id));
   }
 
   ManagedSource? managedSource(String id) =>
@@ -3695,17 +3711,24 @@ class AppServices extends ChangeNotifier {
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 
+  /// MUS-010: DSD as it is needs the exclusive output of a desktop.
+  static bool get musicDsdToDacAvailable =>
+      musicExclusiveAvailable &&
+      defaultTargetPlatform != TargetPlatform.android;
+
   /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
-  /// (MUS-009), kept in Preferences.
+  /// (MUS-009) and DSD for the DAC (MUS-010), kept in Preferences.
   Future<void> setMusicAudio({
     bool? gapless,
     ReplayGainMode? replayGain,
     bool? exclusive,
+    bool? dsdToDac,
   }) async {
     final AudioProfile p = music.audioProfile.copyWith(
       gapless: gapless,
       replayGain: replayGain,
       exclusive: exclusive,
+      dsdToDac: dsdToDac,
     );
     await music.setAudioProfile(p);
     notifyListeners();
@@ -3720,6 +3743,10 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.musicExclusive,
       p.exclusive ? 'true' : null,
+    );
+    await preferences.write(
+      Preferences.musicDsdToDac,
+      p.dsdToDac ? 'true' : null,
     );
   }
 
@@ -3950,6 +3977,7 @@ class AppServices extends ChangeNotifier {
     continueHidden.dispose();
     watchedTitles.dispose();
     outOfReach.dispose();
+    driveDiscs.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     designPalette.dispose();

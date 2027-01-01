@@ -160,7 +160,8 @@ pub struct OpenedStore {
     /// Secrets moved from an old fallback file into the secure backend.
     pub migrated: usize,
     /// The old fallback file could not be read and was moved aside
-    /// (`secrets.enc.corrupt`): secrets in it must be entered again.
+    /// (`secrets.enc.corrupt`, or `secrets.enc.newer` with its key for the
+    /// file of a newer version): secrets in it must be entered again.
     pub discarded_corrupted: bool,
 }
 
@@ -224,8 +225,10 @@ pub fn open(options: OpenOptions) -> Result<OpenedStore> {
                     }
                     Err(e) => return Err(e),
                 },
-                Err(SecretError::Corrupted) => {
-                    set_aside_corrupted(dir)?;
+                // A newer version's file is kept aside too (BUG-751): the app
+                // has to open.
+                Err(e @ (SecretError::Corrupted | SecretError::Newer)) => {
+                    set_aside(dir, &e)?;
                     discarded_corrupted = true;
                 }
                 Err(e) => return Err(e),
@@ -252,8 +255,8 @@ pub fn open(options: OpenOptions) -> Result<OpenedStore> {
         });
     };
     let file = match EncryptedFileStore::open(&dir) {
-        Err(SecretError::Corrupted) => {
-            set_aside_corrupted(&dir)?;
+        Err(e @ (SecretError::Corrupted | SecretError::Newer)) => {
+            set_aside(&dir, &e)?;
             discarded_corrupted = true;
             EncryptedFileStore::open(&dir)?
         }
@@ -340,11 +343,19 @@ fn migrate(file: &EncryptedFileStore, target: &dyn SecretStore) -> Result<usize>
     Ok(copied)
 }
 
-fn set_aside_corrupted(dir: &std::path::Path) -> Result<()> {
+fn set_aside(dir: &std::path::Path, why: &SecretError) -> Result<()> {
     let path = dir.join(crate::SECRETS_FILE);
-    std::fs::rename(&path, path.with_extension("enc.corrupt"))?;
-    // The key file may be the reason; a fresh one is made on next open.
-    match std::fs::remove_file(dir.join(crate::KEY_FILE)) {
+    let key = dir.join(crate::KEY_FILE);
+    let done = if matches!(why, SecretError::Newer) {
+        // Whole, and of use again with the newer version: with its key.
+        std::fs::rename(&path, path.with_extension("enc.newer"))?;
+        std::fs::rename(&key, key.with_extension("key.newer"))
+    } else {
+        std::fs::rename(&path, path.with_extension("enc.corrupt"))?;
+        // The key file may be the reason; a fresh one is made on next open.
+        std::fs::remove_file(&key)
+    };
+    match done {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
     }

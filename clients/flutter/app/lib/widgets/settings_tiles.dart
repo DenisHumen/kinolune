@@ -10,7 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaWaiting;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -24,6 +24,7 @@ import 'k_panel.dart';
 import 'k_slider.dart';
 import 'k_switch.dart';
 import 'long_press_menu.dart';
+import 'waiting.dart';
 import 'whole_words.dart';
 
 /// Space round the light plaque of a focused row on a TV. The plaque is the
@@ -370,6 +371,63 @@ class SettingsPageTitle extends InheritedWidget {
 /// [SettingsTile.subtitleLines] of an explanation that is read to its end,
 /// however large the text is (BUG-406).
 const wholeSubtitle = 99;
+
+/// The shapes of [SettingsTile]s that are being read.
+class SettingsWaiting extends StatelessWidget {
+  const SettingsWaiting({super.key, this.rows = 4, this.detailed = false});
+
+  final int rows;
+
+  /// The rows have a second line.
+  final bool detailed;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return PaWaiting(
+      label: context.l10n.commonLoading,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rows; i++)
+            Container(
+              margin: d.isTv ? tvRowMargin : EdgeInsets.zero,
+              constraints: BoxConstraints(
+                minHeight: !d.isTv ? 46 : (detailed ? 52 : 44),
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: d.isTv ? 16 : 12,
+                vertical: d.isTv ? 7 : 10,
+              ),
+              child: Row(
+                children: [
+                  const WaitingShape(width: 24, height: 24, radius: 7),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        WaitingLine(
+                          width: 130.0 + i * 5 % 4 * 32,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        if (detailed)
+                          WaitingLine(
+                            width: 90.0 + i * 3 % 4 * 24,
+                            style: settingsHintStyle(context),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A focusable row: a title, its present [value] at the end, a line of
 /// explanation where a choice has a consequence, a trailing widget.

@@ -38,6 +38,7 @@ class AudioProfile {
     this.preventClipping = true,
     this.fallbackDb = 0,
     this.exclusive = false,
+    this.dsdToDac = false,
     this.equalizer = const Equalizer(),
   });
 
@@ -60,6 +61,15 @@ class AudioProfile {
   /// DAC on Android 14. How it is done is `ExclusiveDevice`.
   final bool exclusive;
 
+  /// With [exclusive], on a desktop: a DSD file reaches the DAC as DSD (DoP,
+  /// MUS-010) where nothing changes its sound. Only for a DAC that knows it.
+  final bool dsdToDac;
+
+  /// Whether DoP may go out with these settings. ReplayGain does not count:
+  /// the DSD has no gain of its own then.
+  bool get dopCapable =>
+      exclusive && dsdToDac && !equalizer.active && fallbackDb == 0;
+
   /// The 10-band equalizer of the profile (MUS-015); off by default.
   final Equalizer equalizer;
 
@@ -75,6 +85,7 @@ class AudioProfile {
     bool? preventClipping,
     double? fallbackDb,
     bool? exclusive,
+    bool? dsdToDac,
     Equalizer? equalizer,
   }) => AudioProfile(
     gapless: gapless ?? this.gapless,
@@ -83,6 +94,7 @@ class AudioProfile {
     preventClipping: preventClipping ?? this.preventClipping,
     fallbackDb: fallbackDb ?? this.fallbackDb,
     exclusive: exclusive ?? this.exclusive,
+    dsdToDac: dsdToDac ?? this.dsdToDac,
     equalizer: equalizer ?? this.equalizer,
   );
 
@@ -144,6 +156,7 @@ class AudioProfile {
       other.preventClipping == preventClipping &&
       other.fallbackDb == fallbackDb &&
       other.exclusive == exclusive &&
+      other.dsdToDac == dsdToDac &&
       other.equalizer == equalizer;
 
   @override
@@ -154,6 +167,7 @@ class AudioProfile {
     preventClipping,
     fallbackDb,
     exclusive,
+    dsdToDac,
     equalizer,
   );
 

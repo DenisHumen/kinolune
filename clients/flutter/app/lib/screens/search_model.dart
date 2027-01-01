@@ -176,6 +176,7 @@ class SearchHistory extends ValueNotifier<List<String>> {
 enum SearchSection {
   movies,
   shows,
+  people,
   episodes,
   artists,
   albums,
@@ -193,7 +194,7 @@ class SearchHits {
 
   /// [LibraryItem] for movies, shows, episodes and tracks (a show may be
   /// followed by its seasons, `SeasonHit`, UI-071); [MusicArtist],
-  /// [MusicAlbum], [Audiobook], [PersonalHit] or a Twitch channel for the
+  /// [LibraryPerson], [MusicAlbum], [Audiobook], [PersonalHit] or a Twitch channel for the
   /// other sections.
   final List<Object> items;
 

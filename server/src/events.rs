@@ -11,6 +11,7 @@
 //! | `job.progress` | a running job reported progress (at most every 250 ms per job) | administrators; of `transcode_optimize` jobs — every signed-in user |
 //! | `scan.progress` | a library scan moved on (step, counts; at most every 250 ms) | administrators |
 //! | `library.updated` | a scan finished: lists, counts and search changed | every signed-in user |
+//! | `discs.changed` | a disc was put into a drive of the server or taken out (PLAY-020, `discs.rs`) | every signed-in user |
 //! | `playback.now` | a device reported what it plays (`pb.update` of the sync hub) | administrators |
 //! | `storage.alert` | a storage target ran short of space and its jobs were paused, or it has enough space again (`state` = `ok`; SRV-015, `storage.rs`) | administrators |
 //! | `server.discovered` | this server noticed another, not yet set up Kinolune server on the LAN (SRV-023, `notice.rs`) | administrators |
@@ -202,6 +203,14 @@ pub struct LibraryUpdated {
     pub reason: String,
 }
 
+/// `discs.changed`: a disc was put into a drive of the server or taken out
+/// (PLAY-020). `GET /api/v1/discs` says what is on it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DiscsChanged {
+    /// Ids of the discs in the drives now.
+    pub ids: Vec<String>,
+}
+
 /// `playback.now`: a device reported what it plays (sync hub `pb.update`).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct NowPlaying {
@@ -275,6 +284,9 @@ pub enum ServerEvent {
     /// Libraries changed.
     #[serde(rename = "library.updated")]
     LibraryUpdated(LibraryUpdated),
+    /// A disc was put in or taken out.
+    #[serde(rename = "discs.changed")]
+    DiscsChanged(DiscsChanged),
     /// What a device plays.
     #[serde(rename = "playback.now")]
     NowPlaying(NowPlaying),
@@ -293,7 +305,9 @@ impl ServerEvent {
     /// True if only administrators get it.
     fn admin_only(&self) -> bool {
         match self {
-            Self::Hello(_) | Self::LibraryUpdated(_) | Self::Lagged(_) => false,
+            Self::Hello(_) | Self::LibraryUpdated(_) | Self::DiscsChanged(_) | Self::Lagged(_) => {
+                false
+            }
             // Optimized copies for download are asked for by any user
             // (SRV-012): they follow their progress.
             Self::JobAdded(c) | Self::JobState(c) | Self::JobDone(c) => {

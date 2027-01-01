@@ -279,6 +279,10 @@ title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
 title-frame-box-*  # container of the file's frame in place of a poster (META-043), cited as REV-216
+tour-*-*  # UI-058: scroll view of a step of the tour
+tour-*-check  # UI-058: scroll view of its last page
+tour-done-page  # UI-058: scroll view of «Подключили»
+tour-servers-*  # UI-058: the found servers of one search; their buttons are found-server-*
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
@@ -288,6 +292,7 @@ tv-first-stills  # stills of the watched episodes over the large picture of Home
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-keyboard-place  # место клавиатуры в дереве, само ничего не показывает
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
+tv-pages  # BUG-736: the pages of the TV mode keep their place in the tree, nothing to press
 tv-quick-first  # DSN-064: the first page of the quick menu, a place
 tv-quick-options-*  # DSN-064: the page of a choice, a place
 tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own

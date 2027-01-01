@@ -41,6 +41,14 @@ pub enum SecretError {
     /// made on another machine.
     #[error("the encrypted secrets file is damaged or belongs to another machine")]
     Corrupted,
+    /// The encrypted file has a format this version does not know: a newer
+    /// one wrote it (an update that was undone without its data, BUG-751).
+    /// The file is whole.
+    #[error(
+        "the secrets file was written by a newer version of Kinolune: install that version again, \
+         or bring back a copy of the data from before the update"
+    )]
+    Newer,
     /// The secrets file is encrypted with a separate key file (a Docker
     /// secret, a file outside the data directory), and no key file was given.
     #[error("the secrets file is encrypted with a separate key file, which was not given")]

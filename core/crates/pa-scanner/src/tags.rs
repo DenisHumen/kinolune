@@ -4,8 +4,8 @@
 //!
 //! Formats: MP3 (ID3v2, ID3v1, APE), FLAC and Ogg Vorbis/Opus/Speex (Vorbis
 //! Comments), MP4/M4A with AAC or ALAC (ilst), WAV and AIFF (ID3v2, RIFF
-//! INFO), APE, WavPack, Musepack. DSF is read here: lofty does not know
-//! it, but its tag is a plain ID3v2 block at an offset in the header.
+//! INFO), APE, WavPack, Musepack. DSF and DSDIFF are read here: lofty does
+//! not know them, but their tag is a plain ID3v2 block (`pa-dsd` finds it).
 
 use std::fmt;
 use std::io::{BufReader, Cursor};
@@ -19,8 +19,8 @@ use lofty::tag::{Accessor, ItemKey, Tag};
 use pa_library::music::{AudioInfo, ReplayGain, TrackTags, album_folder, disc_folder_number, fold};
 use pa_vfs::{ByteSource, SourceReader, Vfs, VfsError, VfsPath};
 
-/// Largest DSF ID3v2 block read (covers are usually well below).
-const MAX_DSF_TAG: u64 = 32 << 20;
+/// Largest ID3v2 block of a DSD file read (covers are usually well below).
+const MAX_DSD_TAG: u64 = 32 << 20;
 
 /// Why the tags of a file could not be read.
 #[derive(Debug)]
@@ -82,13 +82,13 @@ pub struct EmbeddedArt {
 /// Blocking: reads the file's headers and tags (a few round trips on a
 /// network source).
 pub fn read_tags(vfs: &dyn Vfs, path: &VfsPath) -> Result<TrackTags, TagError> {
-    let (file, dsf_audio) = probe(vfs, path, true)?;
+    let (file, dsd_audio) = probe(vfs, path, true)?;
     let mut tags = TrackTags::default();
     if let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) {
         fill(&mut tags, tag);
     }
     tags.has_embedded_art = file.tags().iter().any(|t| !t.pictures().is_empty());
-    tags.audio = dsf_audio.unwrap_or_else(|| audio_info(file.file_type(), file.properties()));
+    tags.audio = dsd_audio.unwrap_or_else(|| audio_info(file.file_type(), file.properties()));
     Ok(tags)
 }
 
@@ -113,7 +113,7 @@ fn options(cover_art: bool, properties: bool) -> ParseOptions {
         .read_properties(properties)
 }
 
-/// Opens and parses the file; for DSF also returns the stream properties
+/// Opens and parses the file; for DSD also returns the stream properties
 /// read from its header.
 fn probe(
     vfs: &dyn Vfs,
@@ -121,12 +121,8 @@ fn probe(
     cover_art: bool,
 ) -> Result<(TaggedFile, Option<AudioInfo>), TagError> {
     let source = vfs.open(path)?;
-    let is_dsf = path
-        .file_name()
-        .and_then(|n| n.rsplit_once('.'))
-        .is_some_and(|(_, e)| e.eq_ignore_ascii_case("dsf"));
-    if is_dsf {
-        return read_dsf(&*source, cover_art).map(|(f, a)| (f, Some(a)));
+    if path.file_name().is_some_and(pa_dsd::is_dsd_name) {
+        return read_dsd(&*source, cover_art).map(|(f, a)| (f, Some(a)));
     }
     let reader = BufReader::with_capacity(64 * 1024, SourceReader::new(source));
     let file = Probe::new(reader)
@@ -136,25 +132,21 @@ fn probe(
     Ok((file, None))
 }
 
-/// DSF (Sony DSD Stream File): a 28-byte `DSD ` chunk with the offset of the
-/// ID3v2 metadata, then a 52-byte `fmt ` chunk with the stream format.
-fn read_dsf(src: &dyn ByteSource, cover_art: bool) -> Result<(TaggedFile, AudioInfo), TagError> {
-    let mut head = [0u8; 80];
-    src.read_exact_at(0, &mut head)?;
-    if &head[0..4] != b"DSD " || &head[28..32] != b"fmt " {
-        return Err(TagError::Parse("not a DSF file".into()));
-    }
-    let u32_at = |i: usize| u32::from_le_bytes(head[i..i + 4].try_into().unwrap_or_default());
-    let u64_at = |i: usize| u64::from_le_bytes(head[i..i + 8].try_into().unwrap_or_default());
-    let (channels, rate, samples) = (u32_at(52), u32_at(56), u64_at(64));
+/// DSF (Sony) and DSDIFF (Philips): the stream format from the header, the
+/// tags from the ID3v2 block some files have.
+fn read_dsd(src: &dyn ByteSource, cover_art: bool) -> Result<(TaggedFile, AudioInfo), TagError> {
+    let head = pa_dsd::DsdHeader::read(src).map_err(|e| match e {
+        pa_dsd::DsdError::Source(e) => TagError::Vfs(e),
+        e => TagError::Parse(e.to_string()),
+    })?;
     let audio = AudioInfo {
         codec: Some("dsd".into()),
         lossless: Some(true),
-        duration_ms: (rate > 0).then(|| samples.saturating_mul(1000) / u64::from(rate)),
-        sample_rate_hz: (rate > 0).then_some(rate),
+        duration_ms: Some(head.duration_ms()).filter(|ms| *ms > 0),
+        sample_rate_hz: Some(head.rate),
         bit_depth: Some(1),
-        channels: u8::try_from(channels).ok().filter(|c| *c > 0),
-        bitrate_kbps: u32::try_from(u64::from(rate) * u64::from(channels) / 1000)
+        channels: u8::try_from(head.channels).ok(),
+        bitrate_kbps: u32::try_from(u64::from(head.rate) * head.channels as u64 / 1000)
             .ok()
             .filter(|b| *b > 0),
     };
@@ -162,21 +154,9 @@ fn read_dsf(src: &dyn ByteSource, cover_art: bool) -> Result<(TaggedFile, AudioI
     // The tag block alone is not a format lofty reads, so it is handed over
     // as an MP3 file: the ID3v2 block followed by two silent MPEG frames.
     let mut tag = Vec::new();
-    let meta = u64_at(20);
-    if meta > 0 && meta.saturating_add(10) <= src.size() {
-        let mut id3 = [0u8; 10];
-        src.read_exact_at(meta, &mut id3)?;
-        if &id3[0..3] == b"ID3" {
-            let syncsafe = id3[6..10]
-                .iter()
-                .fold(0u64, |acc, b| (acc << 7) | u64::from(b & 0x7f));
-            let footer = if id3[5] & 0x10 != 0 { 10 } else { 0 };
-            let len = (10 + syncsafe + footer)
-                .min(MAX_DSF_TAG)
-                .min(src.size() - meta);
-            tag = vec![0u8; usize::try_from(len).unwrap_or(0)];
-            src.read_exact_at(meta, &mut tag)?;
-        }
+    if let Some((at, len)) = head.id3 {
+        tag = vec![0u8; usize::try_from(len.min(MAX_DSD_TAG)).unwrap_or(0)];
+        src.read_exact_at(at, &mut tag)?;
     }
     for _ in 0..2 {
         // MPEG-1 Layer III, 128 kbit/s, 44.1 kHz: 417-byte frames.

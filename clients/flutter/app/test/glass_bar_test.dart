@@ -281,6 +281,8 @@ void main() {
           personal: FakePersonalMedia.demo(),
         );
         await services.setShowTwitch(true);
+        // DSN-073: the fullest bar there is.
+        await services.tvMode.setPersonalTab(true);
         await _show(
           t,
           services,

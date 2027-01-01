@@ -34,11 +34,13 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use pa_library::rusqlite::{Connection, params};
 use pa_probe::store::{mark_unreadable, store};
 use pa_probe::{Ffmpeg, MediaInfo, ProbeError, ProbeErrorKind, ProbeOptions};
 use pa_scanner::CancelToken;
+use pa_sources::film_first::{self, Pace};
 use pa_vfs::{Vfs, VfsPath};
 
 use crate::scan::{ScanPhase, ScanStep, ScanUpdate};
@@ -71,6 +73,9 @@ fn deferred(conn: &Connection, source_id: i64) -> Result<HashSet<String>, Error>
 /// Files probed at once. A network source pools a handful of connections
 /// (SMB: 6); four probes keep them busy without starving playback.
 pub(crate) const WORKERS: usize = 4;
+
+/// How often a run looks whether it has to give way to a film (BUG-750).
+const LOOK_EVERY: Duration = Duration::from_millis(500);
 
 /// Files written per transaction.
 const WRITE_BATCH: usize = 16;
@@ -140,6 +145,18 @@ pub(crate) fn run(
     if files.is_empty() && extras.is_empty() {
         return Ok(None);
     }
+    // BUG-750: outside the home the link belongs to the film.
+    let local = sources::is_local(conn, source_id)?;
+    let pace = move || film_first::heavy(source_id, local);
+    if pace() == Pace::NotNow {
+        tracing::info!(
+            target: "pa_catalog::probe",
+            source_id,
+            pending = files.len() + extras.len(),
+            "probe put off: outside the home"
+        );
+        return Ok(None);
+    }
     let ffmpeg = match Ffmpeg::shared() {
         Ok(f) => f,
         Err(e) => {
@@ -166,6 +183,7 @@ pub(crate) fn run(
         &probe,
         &save_file,
         &stop,
+        &pace,
         &files,
         cancel,
         &mut |d, _| {
@@ -181,6 +199,7 @@ pub(crate) fn run(
         &probe,
         &save_extra,
         &stop,
+        &pace,
         &extras,
         cancel,
         &mut |d, _| on_progress(files.len() + d, total),
@@ -230,11 +249,13 @@ fn pending_extras(conn: &Connection, source_id: i64) -> Result<Vec<(i64, String)
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+#[allow(clippy::too_many_arguments)] // Each is a part of one run.
 fn run_with(
     conn: &Connection,
     probe: &(dyn Fn(&str) -> Probed + Sync),
     save: &Save,
     stop: &AtomicBool,
+    pace: &(dyn Fn() -> Pace + Sync),
     files: &[(i64, String)],
     cancel: &CancelToken,
     on_progress: &mut dyn FnMut(usize, usize),
@@ -247,11 +268,19 @@ fn run_with(
     let (tx, rx) = mpsc::channel::<(usize, Probed)>();
     on_progress(0, total);
     std::thread::scope(|scope| -> Result<Option<String>, Error> {
-        for _ in 0..WORKERS.clamp(1, total) {
+        for worker in 0..WORKERS.clamp(1, total) {
             let tx = tx.clone();
             let next = &next;
             scope.spawn(move || {
                 while !stop.load(Ordering::Relaxed) && !cancel.is_cancelled() {
+                    // While a film plays at home, one of them goes on.
+                    if worker > 0
+                        && pace() == Pace::OneByOne
+                        && next.load(Ordering::Relaxed) < total
+                    {
+                        std::thread::sleep(LOOK_EVERY);
+                        continue;
+                    }
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some((_, path)) = files.get(i) else { break };
                     // A bug on one file costs that file, not the scan.
@@ -281,10 +310,17 @@ fn run_with(
             Ok(())
         };
         let result = (|| -> Result<(), Error> {
-            for (i, probed) in &rx {
-                if cancel.is_cancelled() {
+            loop {
+                // A run that has to give way stops in the middle of a file
+                // too; what it has not read stays pending.
+                if cancel.is_cancelled() || pace() == Pace::NotNow {
                     stop.store(true, Ordering::Relaxed);
                 }
+                let (i, probed) = match rx.recv_timeout(LOOK_EVERY) {
+                    Ok(found) => found,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                };
                 match probed {
                     Probed::Stop(e) => {
                         if !stop.swap(true, Ordering::Relaxed) && !cancel.is_cancelled() {
@@ -429,6 +465,7 @@ mod tests {
             &probe,
             &save_extra,
             &AtomicBool::new(false),
+            &|| Pace::Free,
             &extras,
             &CancelToken::new(),
             &mut |_, _| {},
@@ -494,6 +531,7 @@ mod tests {
             &probe,
             &save_file,
             &AtomicBool::new(false),
+            &|| Pace::Free,
             &files,
             &CancelToken::new(),
             &mut |d, t| last = (d, t),
@@ -526,6 +564,7 @@ mod tests {
             &probe,
             &save_file,
             &AtomicBool::new(false),
+            &|| Pace::Free,
             &files,
             &CancelToken::new(),
             &mut |d, t| last = (d, t),
@@ -554,6 +593,7 @@ mod tests {
             &probe,
             &save_file,
             &stop,
+            &|| Pace::Free,
             &files,
             &cancel,
             &mut |_, _| {},
@@ -561,5 +601,55 @@ mod tests {
         .unwrap();
         let left = pa_probe::store::pending_files(&conn, 1, usize::MAX).unwrap();
         assert!(left.len() > 30, "stopped early, {} left", left.len());
+    }
+
+    /// BUG-750: a film at home leaves one reader, a film outside none; what
+    /// was not read stays pending.
+    #[test]
+    fn a_film_comes_first() {
+        let (conn, files) = library(40, 0);
+        let (busy, most, read) = (
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+        );
+        let probe = |_: &str| {
+            most.fetch_max(busy.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(5));
+            busy.fetch_sub(1, Ordering::SeqCst);
+            read.fetch_add(1, Ordering::SeqCst);
+            Probed::Info(Box::default())
+        };
+        let run = |pace: &(dyn Fn() -> Pace + Sync)| {
+            run_with(
+                &conn,
+                &probe,
+                &save_file,
+                &AtomicBool::new(false),
+                pace,
+                &files,
+                &CancelToken::new(),
+                &mut |_, _| {},
+            )
+            .unwrap()
+        };
+        // Away after ten files: the run ends without an error.
+        let away = || {
+            if read.load(Ordering::SeqCst) < 10 {
+                Pace::Free
+            } else {
+                Pace::NotNow
+            }
+        };
+        assert_eq!(run(&away), None);
+        let first = read.load(Ordering::SeqCst);
+        assert!((10..40).contains(&first), "{first} files read");
+        assert_eq!(pending_count(&conn, 1).unwrap(), 40 - first as i64);
+
+        // At home: all of them, one at a time.
+        most.store(0, Ordering::SeqCst);
+        assert_eq!(run(&|| Pace::OneByOne), None);
+        assert_eq!(most.load(Ordering::SeqCst), 1);
+        assert_eq!(pending_count(&conn, 1).unwrap(), 0);
     }
 }

@@ -36,6 +36,7 @@ import 'music.dart';
 import 'music_tags.dart';
 import 'online_subtitles.dart';
 import 'open_library.dart';
+import 'people.dart';
 import 'play_parts.dart';
 import 'remote_access.dart';
 import 'playback_session.dart';
@@ -86,6 +87,7 @@ class RustLibrary
         LibraryParts,
         LibraryDisc,
         LibraryDiscMenu,
+        LibraryDriveDiscs,
         LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
@@ -97,6 +99,7 @@ class RustLibrary
         LibraryRepairs,
         LibrarySkipSegments,
         LibraryMusicMetadata,
+        LibraryPeople,
         LibraryAutoRecognition,
         LibraryContentKinds,
         LibraryTrailers,
@@ -1256,6 +1259,21 @@ class RustLibrary
   }
 
   @override
+  Future<List<LibraryPerson>> people(String text, {int limit = 20}) async {
+    if (text.trim().isEmpty) return const [];
+    final found = await _core.people(text: text, limit: limit.clamp(1, 500));
+    return [
+      for (final p in found)
+        LibraryPerson(
+          name: p.name,
+          photoUrl: p.profileUrl,
+          titles: p.titles,
+          acts: p.acts,
+        ),
+    ];
+  }
+
+  @override
   Future<void> saveProgress(Progress pr) async {
     await _core.saveProgress(
       itemId: pr.itemId,
@@ -1378,6 +1396,7 @@ class RustLibrary
       for (final r in f.ratings)
         if (r >= 0 && r <= 5) r,
     ]),
+    people: f.people,
     favorites: f.favorites,
   );
 
@@ -1396,6 +1415,7 @@ class RustLibrary
     categories: [for (final id in f.categories) '$id'],
     tags: f.tags,
     ratings: {...f.ratings},
+    people: f.people,
     favorites: f.favorites,
   );
 
@@ -2905,7 +2925,73 @@ class RustLibrary
     if (file == null) return null;
     final (sourceId, relPath) = file;
     final p = await _core.discPlayback(sourceId: sourceId, relPath: relPath);
-    if (p == null) return null;
+    return p == null ? null : _discPlayback(sourceId, p);
+  }
+
+  final _serverDiscChanges = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get serverDiscChanges => _serverDiscChanges.stream;
+
+  @override
+  Stream<List<DriveDisc>> driveDiscs() =>
+      _core.driveDiscs().map((discs) => [for (final d in discs) _driveDisc(d)]);
+
+  @override
+  Future<List<DriveDisc>> serverDiscs(String sourceId) async => [
+    for (final d in await _core.serverDiscs(sourceId: int.parse(sourceId)))
+      _driveDisc(d, sourceId: sourceId),
+  ];
+
+  DriveDisc _driveDisc(CoreDriveDisc d, {String? sourceId}) => DriveDisc(
+    id: d.id,
+    name: d.name,
+    kind: switch (d.kind) {
+      'bluray' => DriveDiscKind.bluRay,
+      'dvd' => DriveDiscKind.dvd,
+      _ => DriveDiscKind.audioCd,
+    },
+    protection: d.protection,
+    sourceId: sourceId,
+    playback: switch (d.playback) {
+      final p? => _discPlayback(d.sourceId, p),
+      null => null,
+    },
+  );
+
+  @override
+  Future<bool> discThroughRelay(DriveDisc disc) async {
+    final source = int.tryParse(disc.sourceId ?? '');
+    if (source == null) return false;
+    return (await _core.kinoluneRelayPlay(
+      sourceId: source,
+      relPath: '.kinolune-disc/${disc.id}',
+    )).relayed;
+  }
+
+  @override
+  Future<Progress?> discProgress(String id) async {
+    final p = await _core.discPosition(id: id);
+    return p == null
+        ? null
+        : Progress(
+            itemId: id,
+            positionMs: p.positionMs,
+            durationMs: p.durationMs,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(p.updatedAtMs),
+            watched: p.watched,
+          );
+  }
+
+  @override
+  Future<void> saveDiscProgress(Progress progress) => _core.saveDiscPosition(
+    id: progress.itemId,
+    positionMs: progress.positionMs,
+    durationMs: progress.durationMs,
+    updatedAtMs: progress.updatedAt.millisecondsSinceEpoch,
+  );
+
+  DiscPlayback _discPlayback(int sourceId, CoreDiscPlayback p) {
     DiscTitle title(CoreDiscTitle t) => _discTitle(sourceId, t);
     return DiscPlayback(
       bluRay: p.kind == 'bluray',
@@ -3122,6 +3208,8 @@ class RustLibrary
 
   void _onWatchEvent(CoreWatchEvent e) {
     if (_closed) return;
+    // PLAY-020: nothing was scanned.
+    if (e.discs) return _serverDiscChanges.add('${e.sourceId}');
     _watchEvents.add(e);
     _setStatus(
       _status.copyWith(
@@ -3690,6 +3778,7 @@ class RustLibrary
     _closed = true;
     _progressGap?.cancel();
     await _watchEvents.close();
+    await _serverDiscChanges.close();
     await _statusChanges.close();
     await _changes.close();
     await _musicChanges.close();

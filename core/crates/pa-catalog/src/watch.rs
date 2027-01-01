@@ -50,7 +50,7 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use pa_scanner::CancelToken;
 use pa_vfs::VfsPath;
 
-use crate::news::Pauses;
+use crate::news::{Heard, Pauses};
 use crate::scan::{RescanReport, ScanPhase};
 use crate::{Catalog, Connector, Error, Source};
 
@@ -115,6 +115,10 @@ pub enum WatchReason {
     Check,
     /// The server of the source said that it has something new (SRV-028).
     News,
+    /// Nothing was scanned: a disc was put into a drive of the server of the
+    /// source or taken out, or the line to the server has just opened
+    /// (PLAY-020).
+    Discs,
     /// The last scan of the source never finished, or videos wait for
     /// recognition.
     Unfinished,
@@ -170,6 +174,8 @@ enum Msg {
     CheckSource(i64),
     /// The server of this source has something new.
     News(i64),
+    /// A disc was put into a drive of this source's server or taken out.
+    Discs(i64),
     /// Films came from another device.
     Ready,
     Stop,
@@ -350,8 +356,13 @@ fn listen(connector: Arc<dyn Connector>, source: Source, deaf: Arc<AtomicBool>, 
     let spawned = std::thread::Builder::new()
         .name("pa-library-news".into())
         .spawn(move || {
-            crate::news::follow(&*connector, &source, &deaf, Pauses::default(), &|| {
-                let _ = tx.send(Msg::News(source.id));
+            crate::news::follow(&*connector, &source, &deaf, Pauses::default(), &|heard| {
+                if heard != Heard::Discs {
+                    let _ = tx.send(Msg::News(source.id));
+                }
+                if heard != Heard::Library {
+                    let _ = tx.send(Msg::Discs(source.id));
+                }
             });
         });
     if let Err(e) = spawned {
@@ -458,6 +469,9 @@ impl Run {
                 Ok(Msg::Check(min_age)) => self.on_check(min_age),
                 Ok(Msg::CheckSource(id)) => self.on_check_source(id),
                 Ok(Msg::News(id)) => self.on_news(id),
+                Ok(Msg::Discs(id)) => {
+                    (self.on_event)(WatchEvent::new(id, false, WatchReason::Discs));
+                }
                 Ok(Msg::Ready) => self.on_ready(),
                 Err(RecvTimeoutError::Timeout) => {}
             }

@@ -313,12 +313,13 @@ void main() {
       if (moved) {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await settle(t, 3);
-        expect(focused('onboarding-address'), isTrue);
+        expect(focused('onboarding-tour'), isTrue);
       }
       found.add(const [_box]);
       await settle(t);
       expect(focused('onboarding-add-dlna-192.168.1.40'), !moved);
-      expect(focused('onboarding-address'), moved);
+      // The row went down the list, the remote with it.
+      expect(focused('onboarding-tour'), moved);
       await t.pumpWidget(const SizedBox());
       unawaited(found.close());
     }

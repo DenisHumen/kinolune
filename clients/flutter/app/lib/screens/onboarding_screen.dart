@@ -10,7 +10,8 @@
 //    one-tap «Добавить», plus «Папка на этом устройстве» and «Ввести
 //    адрес» (the add flow of UI-005); no question about the content type
 //    (ADR-0099); an added source is scanned at once and the home screen
-//    fills while it runs;
+//    fills while it runs. Nothing there yet: «Фильмы на другом
+//    компьютере?» shows how to connect it (UI-058, server_tour_screen);
 // 3. done — the scan, and pairing with another device (UI-019) if wanted.
 // DSN-054: one glass moon is the lamp of all three. It stands beside the
 // hello, looks round while the network is searched and has the first films
@@ -61,6 +62,7 @@ import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
 import 'server_setup_screen.dart' show FoundKinoluneServers;
+import 'server_tour_screen.dart';
 
 /// Steps of the setup, in order.
 enum OnboardingStep { welcome, sources, done }
@@ -1073,6 +1075,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   final _folder = FocusNode(debugLabel: 'onboarding-folder');
   final _address = FocusNode(debugLabel: 'onboarding-address');
 
+  /// The row of the tour goes down the list when something is found; the
+  /// remote on it goes along.
+  final _tour = FocusNode(debugLabel: 'onboarding-tour');
+
   /// Nothing was focused by the user yet.
   bool get _untouched {
     final now = FocusManager.instance.primaryFocus;
@@ -1113,6 +1119,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     _firstAdd.dispose();
     _folder.dispose();
     _address.dispose();
+    _tour.dispose();
     super.dispose();
   }
 
@@ -1217,6 +1224,22 @@ class _SourcesStepState extends State<_SourcesStep> {
     );
     void address() =>
         unawaited(_thenOnward(() => showAddSourceDialog(context)));
+    // UI-058: nobody is left at «nothing found» with an address to type.
+    Future<void> tour() async {
+      var ready = false;
+      await _thenOnward(() async => ready = await openServerTour(context));
+      if (ready) widget.onServerReady?.call();
+    }
+
+    final steps = SettingsTile(
+      key: const ValueKey('onboarding-tour'),
+      focusNode: _tour,
+      icon: Icons.live_help_outlined,
+      title: l.tourEntry,
+      subtitle: l.tourEntryHint,
+      subtitleLines: 2,
+      onTap: () => unawaited(tour()),
+    );
     final shown = {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
@@ -1315,6 +1338,8 @@ class _SourcesStepState extends State<_SourcesStep> {
           ],
           _Panel(
             children: [
+              // Nothing to add in sight: how to get there comes first.
+              if (alone) steps,
               if (!alone || byAddress)
                 SettingsTile(
                   key: const ValueKey('onboarding-local'),
@@ -1335,6 +1360,7 @@ class _SourcesStepState extends State<_SourcesStep> {
                   subtitleLines: 2,
                   onTap: address,
                 ),
+              if (!alone) steps,
             ],
           ),
           if (widget.only && added.isNotEmpty) ...[
