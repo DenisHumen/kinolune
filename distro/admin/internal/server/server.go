@@ -28,6 +28,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -151,6 +152,9 @@ type Server struct {
 	Tasks *tasks.Store
 	// DiskSettings: the numbers of the bays and the spare disks ("": disks.File).
 	DiskSettings string
+	// FirstSteps: the file of the first steps (DIST-052).
+	FirstSteps string
+	stepsMu    sync.Mutex
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
 	// Load: the last day of it, by who takes it (DIST-074).
@@ -171,6 +175,8 @@ type Server struct {
 
 	// archives: the connected media archives (nil: of this system, DIST-023).
 	archives func() []archive.Archive
+	// pools: of a test (nil: of this system).
+	pools func() []storage.Pool
 
 	// wake tells KeepLibraryMove that a library was sent on its way.
 	wakeOnce sync.Once
@@ -318,6 +324,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
 	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
+	m.HandleFunc("GET /api/v1/first-steps", s.admin(s.firstStepsInfo))
+	m.HandleFunc("PUT /api/v1/first-steps", s.admin(s.setFirstSteps))
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))
