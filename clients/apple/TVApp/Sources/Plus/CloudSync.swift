@@ -42,6 +42,9 @@ final class CloudSync: ObservableObject {
     /// How the account and the devices of the person stand (SUB-051); nil:
     /// not known yet.
     @Published private(set) var step: FamilyAccount?
+    /// BUG-798: the step is being asked for, and whether the last try was lost.
+    @Published private(set) var joining = false
+    @Published private(set) var joinFailed = false
     /// The person read ``step`` and said «Not now».
     @Published private(set) var later = false
 
@@ -58,8 +61,9 @@ final class CloudSync: ObservableObject {
     private var retrying: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
     private var news: Task<Void, Never>?
-    private var joining = false
     private var looking: Task<Void, Never>?
+    /// How often the switch was set: who used it during a step keeps it so.
+    private var switched = 0
     /// This device's id in its family; nil: it has none.
     private var familyID: String?
     /// Whom the open news take the remote's frames for; nil: nobody.
@@ -109,6 +113,7 @@ final class CloudSync: ObservableObject {
         defer { joining = false }
         var lookAgain = true
         let synced = status.enabled
+        let switched = switched
         do {
             let token = try await account.cloudToken()
             let step = try await Task.detached(priority: .userInitiated) {
@@ -116,17 +121,24 @@ final class CloudSync: ObservableObject {
             }.value
             if step != self.step { later = false }
             self.step = step
+            joinFailed = false
             lookAgain = step == .waiting
-            if step == .joined || step == .created {
+            // BUG-798: ready and off: linked at home before the sign-in, or the
+            // app was closed right after it joined. Who switched it off gets
+            // ``FamilyAccount/off`` instead.
+            if step == .joined || step == .created || (step == .ready && !status.enabled) {
                 await readFamily()
                 if status.enabled {
                     await runNow()
-                } else if !synced {
+                } else if !synced, switched == self.switched {
                     // Else the person switched it off meanwhile.
                     await setEnabled(true)
                 }
             }
-        } catch { print("Account step: \(error)") }
+        } catch {
+            print("Account step: \(error)")
+            joinFailed = account.cloudAllowed
+        }
         guard lookAgain, foreground else { return }
         looking = Task { [weak self, look = pace.look] in
             guard (try? await Task.sleep(for: look)) != nil else { return }
@@ -144,10 +156,17 @@ final class CloudSync: ObservableObject {
         await join()
     }
 
+    /// The last round was lost, and another one comes by itself.
+    var roundFailed: Bool {
+        guard status.enabled, account.cloudAllowed else { return false }
+        return blocked != nil || (status.lastError != nil && status.lastError != "unpaired")
+    }
+
     private var settled: Bool { step == .ready || step == .joined || step == .created }
 
     func setEnabled(_ on: Bool) async {
         guard let service else { return }
+        switched += 1
         await call { try service.setCloudSync(on) }
         could = can
         failures = 0
@@ -223,7 +242,8 @@ final class CloudSync: ObservableObject {
         listen()
         go()
         Task {
-            await account.refreshIfOlder(than: 15 * 60)
+            // BUG-801: bought or renewed a moment ago on the phone.
+            await account.refreshIfOlder(than: account.cloudAllowed ? 15 * 60 : 30)
             if !settled { await join() }
         }
     }
@@ -278,6 +298,7 @@ final class CloudSync: ObservableObject {
         allowAway()
         if !account.cloudAllowed {
             step = nil
+            joinFailed = false
             looking?.cancel()
         } else if !settled {
             Task { await join() }

@@ -420,33 +420,50 @@ pub struct CoreRelayPlay {
 /// The way to the own server while a film plays (SRV-031).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CoreAway {
+    /// Which way leads to the server is known. Without it `away` says
+    /// nothing: the connection was lost and not made again yet (BUG-791).
+    pub known: bool,
     /// Not in the home network: by a direct address or a tunnel.
     pub away: bool,
     /// How fast the server has been sending lately; `None`: little was read.
     pub link_kbps: Option<u32>,
 }
 
+/// Size of file `rel_path` of source `source_id` from its last scan.
+fn size_in_library(catalog: &pa_catalog::Catalog, source_id: i64, rel_path: &str) -> Option<u64> {
+    let rel_path = rel_path.trim_start_matches('/');
+    let parts = catalog.play_parts(source_id, rel_path).ok()?;
+    let file = parts.into_iter().find(|p| p.rel_path == rel_path)?;
+    u64::try_from(file.size_bytes).ok().filter(|size| *size > 0)
+}
+
 impl CoreLibrary {
     /// How the server of source `source_id` is reached now and how fast it
-    /// sends. Asks nothing over the network; for other sources, not away.
+    /// sends. Asks nothing over the network, except that after the device
+    /// changed networks it may connect again; for other sources, not known.
     pub fn kinolune_away(&self, source_id: i64) -> CoreAway {
-        let away =
-            r::current_route(source_id).is_some_and(|i| i.transport != pa_remote::Transport::Lan);
-        if !away {
+        let away = |i: r::RouteInfo| i.transport != pa_remote::Transport::Lan;
+        let Some(route) = r::current_route(source_id) else {
             return CoreAway::default();
+        };
+        if !away(route) {
+            return CoreAway {
+                known: true,
+                ..CoreAway::default()
+            };
         }
-        CoreAway {
-            away,
-            link_kbps: self
-                .opener()
-                .vfs(source_id)
-                .ok()
-                .and_then(|v| v.link_kbps()),
-        }
+        let vfs = self.opener().vfs(source_id).ok();
+        // BUG-791: connecting again may have lost the way or found another.
+        r::current_route(source_id).map_or_else(CoreAway::default, |route| CoreAway {
+            known: true,
+            away: away(route),
+            link_kbps: vfs.and_then(|v| v.link_kbps()),
+        })
     }
 
     /// Size of film `rel_path` of the own server `source_id` in bytes, as
-    /// the server lists it; `None` for other sources or files.
+    /// the library knows it, else as the server lists it; `None` for other
+    /// sources or files.
     pub fn kinolune_file_size(&self, source_id: i64, rel_path: String) -> Option<u64> {
         let kinolune = self.catalog().sources().is_ok_and(|all| {
             all.iter()
@@ -454,6 +471,11 @@ impl CoreLibrary {
         });
         if !kinolune {
             return None;
+        }
+        // BUG-797: the server would list all its libraries for this.
+        let known = size_in_library(&self.catalog(), source_id, &rel_path);
+        if known.is_some() {
+            return known;
         }
         let film = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/'))).ok()?;
         let found = self.opener().vfs(source_id).ok()?.stat(&film).ok()?;
@@ -532,10 +554,165 @@ impl CoreLibrary {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    use pa_secrets::{MemoryStore, SecretString};
+    use pa_sources::{NewSource, SourceKind, SourceManager};
+
     use super::*;
+
+    /// The routes of the process are kept by source id: one test at a time.
+    fn alone() -> MutexGuard<'static, ()> {
+        static ALONE: Mutex<()> = Mutex::new(());
+        ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn library(dir: &std::path::Path) -> (CoreLibrary, Arc<SourceManager>) {
+        let db = dir.join("library.db");
+        let lib = CoreLibrary::open(db.to_string_lossy().into()).unwrap();
+        let manager = SourceManager::open(&db, Arc::new(MemoryStore::new())).unwrap();
+        (lib, Arc::new(manager))
+    }
+
+    fn server_source(manager: &SourceManager, address: &str) -> i64 {
+        let new = NewSource::new(SourceKind::Kinolune, "Home", address)
+            .with_login("kira", SecretString::new("token"));
+        manager.create(new).unwrap().id
+    }
+
+    /// Answers `/health` while the switch is on.
+    fn health_server() -> (String, Arc<AtomicBool>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let up = Arc::new(AtomicBool::new(true));
+        let answers = Arc::clone(&up);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut request = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while request.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                let (status, body) = if answers.load(Ordering::SeqCst) {
+                    let service = pa_remote::SERVICE;
+                    let major = pa_remote::API_MAJOR;
+                    let api = format!(r#"{{"major":{major},"minor":0}}"#);
+                    (
+                        "200 OK",
+                        format!(r#"{{"service":"{service}","version":"1.0.0","api":{api}}}"#),
+                    )
+                } else {
+                    ("503 Service Unavailable", String::new())
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\n\
+                     content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (address, up)
+    }
+
+    #[test]
+    fn a_lost_way_is_not_the_home_network() {
+        let _alone = alone();
+        let dir = tempfile::tempdir().unwrap();
+        let (lib, manager) = library(dir.path());
+        let connector = pa_catalog::SourcesConnector::new(Arc::clone(&manager));
+        lib.catalog().set_connector(Arc::new(connector));
+        let (address, up) = health_server();
+        // Nobody answers at the home address of this one.
+        let away = server_source(&manager, "http://127.0.0.1:1");
+        let settings = r::RemoteSettings {
+            auto: false,
+            enabled: true,
+            relay: r::RelayChoice::None,
+            relay_url: None,
+            direct: Some(address.clone()),
+        };
+        manager.set_kinolune_remote(away, settings).unwrap();
+        let unknown = CoreAway::default();
+        assert!(!unknown.known);
+        assert_eq!(lib.kinolune_away(away), unknown, "not reached yet");
+
+        let outside = CoreAway {
+            known: true,
+            away: true,
+            link_kbps: None,
+        };
+        lib.opener().vfs(away).unwrap();
+        assert_eq!(lib.kinolune_away(away), outside);
+
+        // BUG-791: the coverage is lost, and connecting again fails.
+        up.store(false, Ordering::SeqCst);
+        lib.kinolune_network_changed();
+        assert_eq!(lib.kinolune_away(away), unknown);
+        assert_eq!(lib.kinolune_away(away), unknown);
+
+        // The player reads again.
+        up.store(true, Ordering::SeqCst);
+        lib.opener().vfs(away).unwrap();
+        assert_eq!(lib.kinolune_away(away), outside);
+
+        let home = server_source(&manager, &address);
+        lib.opener().vfs(home).unwrap();
+        let at_home = CoreAway {
+            known: true,
+            ..CoreAway::default()
+        };
+        assert_eq!(lib.kinolune_away(home), at_home);
+    }
+
+    /// Counts who wants to reach a server; nobody does.
+    #[derive(Debug, Default)]
+    struct NoServer(AtomicUsize);
+
+    impl pa_catalog::Connector for NoServer {
+        fn connect(
+            &self,
+            _: &pa_catalog::Source,
+        ) -> Result<Arc<dyn pa_vfs::Vfs>, pa_catalog::Error> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Err(pa_catalog::Error::Io("no server".into()))
+        }
+    }
+
+    /// BUG-797: «Watch» does not wait for the list of the whole server.
+    #[test]
+    fn the_size_of_a_film_comes_from_the_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lib, manager) = library(dir.path());
+        let server = Arc::new(NoServer::default());
+        lib.catalog().set_connector(server.clone());
+        let id = server_source(&manager, "http://127.0.0.1:1");
+        let conn = pa_library::open(dir.path().join("library.db")).unwrap();
+        conn.execute(
+            "INSERT INTO files (source_id, path, size_bytes, added_at_ms)
+             VALUES (?1, '/Films/Film.mkv', 5000, 0), (?1, '/Films/Empty.mkv', 0, 0)",
+            [id],
+        )
+        .unwrap();
+        let size = |path: &str| lib.kinolune_file_size(id, path.into());
+        assert_eq!(size("Films/Film.mkv"), Some(5000));
+        assert_eq!(size("/Films/Film.mkv"), Some(5000));
+        assert_eq!(server.0.load(Ordering::SeqCst), 0, "nothing was asked");
+        // What the library does not know the server is asked for.
+        assert_eq!(size("Films/Empty.mkv"), None);
+        assert_eq!(size("Films/Other.mkv"), None);
+        assert_eq!(server.0.load(Ordering::SeqCst), 2);
+        let other = lib.kinolune_file_size(id + 1, "Films/Film.mkv".into());
+        assert_eq!(other, None, "not the own server");
+    }
 
     #[test]
     fn settings_round_trip_through_the_facade() {
+        let _alone = alone();
         let dir = tempfile::tempdir().unwrap();
         let sources = CoreSources {
             inner: pa_sources::SourceManager::open(

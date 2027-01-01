@@ -20,9 +20,11 @@ import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/account/apple_sheet.dart' show appleSheetChannel;
 import 'package:kinolune/account/sign_in_button.dart';
 import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/account/sign_in_window.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/moon.dart';
 import 'package:kinolune/widgets/qr_code.dart';
@@ -45,6 +47,7 @@ Future<void> _open(
   Size size = const Size(390, 844),
   double scale = 1,
   List<Uri>? opened,
+  AccountProvider? start,
 }) async {
   setSurface(t, size);
   t.platformDispatcher.textScaleFactorTestValue = scale;
@@ -53,12 +56,22 @@ Future<void> _open(
   await s.setLocale(const Locale('en'));
   await t.pumpWidget(testApp(s, formFactor: ff));
   await settle(t, 10);
+  await _push(t, c, opened: opened, start: start);
+}
+
+Future<void> _push(
+  WidgetTester t,
+  AccountController c, {
+  List<Uri>? opened,
+  AccountProvider? start,
+}) async {
   t
       .state<NavigatorState>(find.byType(Navigator).first)
       .push(
         MaterialPageRoute<void>(
           builder: (_) => AccountScreen(
             controller: c,
+            start: start,
             openUrl: (u) async {
               opened?.add(u);
               return true;
@@ -92,6 +105,52 @@ bool _focusIn(String key) {
     return !found;
   });
   return found;
+}
+
+/// The window of the system has answered at once; the session for its ticket
+/// waits for [pollError] to go.
+class _Window extends SignInBackend implements SignInWindowSource {
+  @override
+  Future<BrowserSignIn> startWindowSignIn(
+    AccountProvider provider,
+    String challenge, {
+    int? port,
+  }) async {
+    calls.add('window ${provider.wire}');
+    return BrowserSignIn(
+      requestId: 'w',
+      provider: provider,
+      url: Uri.parse('https://accounts.example.org/w'),
+      interval: const Duration(seconds: 1),
+      toApp: true,
+    );
+  }
+
+  @override
+  Future<AccountSession?> finishWindowSignIn(
+    BrowserSignIn request, {
+    required String ticket,
+    required String verifier,
+  }) => pollBrowserSignIn(request);
+
+  AccountController controller() => AccountController(
+    backend: this,
+    store: MemorySecureStore(),
+    entitlements: MemoryEntitlements(),
+    askWindow: (_) async =>
+        SignInWindowDone(Uri.parse('$signInScheme://done?ticket=t')),
+  );
+}
+
+/// Does not say which ways it takes while [lost].
+class _NoNet extends SignInBackend {
+  _NoNet() : super(startError: 'network');
+
+  bool lost = true;
+
+  @override
+  Future<Set<AccountProvider>?> signInProviders() async =>
+      lost ? throw const AccountException('network') : offered;
 }
 
 void main() {
@@ -559,6 +618,82 @@ void main() {
     expect(_key('account-signed-in'), findsOne);
     await _end(t, c);
   });
+
+  testWidgets('no net after the window has closed: said, and can be '
+      'cancelled (BUG-794)', (t) async {
+    final b = _Window()..pollError = 'network';
+    final c = b.controller();
+    await _open(t, c);
+    bool busy() => t.widget<SignInButton>(_key('account-sign-in-google')).busy;
+    await _press(t, 'account-sign-in-google');
+    expect(c.phase, AccountPhase.signedOut);
+    expect(find.textContaining('Still trying'), findsOne);
+    expect(busy(), isTrue);
+    await _press(t, 'account-cancel-sign-in');
+    expect(c.busy, isFalse);
+    expect(busy(), isFalse);
+    expect(find.textContaining('Still trying'), findsNothing);
+    expect(_key('account-cancel-sign-in'), findsNothing);
+
+    await _press(t, 'account-sign-in-google');
+    expect(b.calls, ['window google', 'window google']);
+    // The end of the first one takes nothing from the second.
+    await t.pump(const Duration(seconds: 3));
+    await settle(t, 3);
+    expect(busy(), isTrue);
+    b
+      ..pollError = null
+      ..done = true;
+    await t.pump(const Duration(seconds: 30));
+    await settle(t, 6);
+    expect(_key('account-signed-in'), findsOne);
+    await _end(t, c);
+  });
+
+  testWidgets('back on the page while the session is asked for: the same way '
+      'goes on, another one replaces it (BUG-794)', (t) async {
+    final b = _Window()..pollError = 'network';
+    final c = b.controller();
+    await _open(t, c, start: AccountProvider.google);
+    expect(b.calls, ['window google']);
+    await _press(t, 'account-skip');
+    await settle(t, 12);
+    expect(find.byType(AccountScreen), findsNothing);
+
+    await _push(t, c, start: AccountProvider.google);
+    expect(b.calls, ['window google']);
+    expect(find.textContaining('Still trying'), findsOne);
+    expect(t.widget<SignInButton>(_key('account-sign-in-google')).busy, isTrue);
+    await _press(t, 'account-skip');
+    await settle(t, 12);
+
+    await _push(t, c, start: AccountProvider.apple);
+    expect(b.calls, ['window google', 'window apple']);
+    expect(c.signingInWith, AccountProvider.apple);
+    await _end(t, c);
+  });
+
+  testWidgets('the first try without a net keeps the button of Apple '
+      '(BUG-794)', (t) async {
+    final b = _NoNet();
+    final c = signInController(b);
+    List<AccountProvider> ready() => [
+      for (final w in c.signInWays)
+        if (w.ready) w.provider,
+    ];
+    await _open(t, c, start: AccountProvider.apple);
+    expect(_key('account-sign-in-error'), findsOne);
+    expect(ready(), [AccountProvider.apple, AccountProvider.google]);
+    // The net is back: the press is a real one, and a failure asks again
+    // which ways there are.
+    b
+      ..lost = false
+      ..startError = 'provider_disabled';
+    await _press(t, 'account-sign-in-apple');
+    expect(b.calls, ['start apple', 'start apple']);
+    expect(ready(), [AccountProvider.google]);
+    await _end(t, c);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('one moon travels from the ways in to the code', (t) async {
     final c = signInController(SignInBackend());

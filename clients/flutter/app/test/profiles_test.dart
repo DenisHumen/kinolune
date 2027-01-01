@@ -33,6 +33,8 @@ import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -473,6 +475,103 @@ void main() {
     await _open(t, s);
     expect(s.profileControl.musicHidden, isFalse);
     expect(_shell(t).menuSections, contains(Section.music));
+  });
+
+  group('the others come after this device joined them (BUG-795)', () {
+    const sam = ProfileSettings(name: 'Sam');
+
+    Future<(FakeProfiles, ProfileController)> alone({
+      bool picker = true,
+    }) async {
+      final store = FakeProfiles();
+      final c = ProfileController(
+        store: store,
+        preferences: _prefs(picker: picker),
+      );
+      addTearDown(c.dispose);
+      await c.init();
+      expect(c.pickerPending, isFalse);
+      return (store, c);
+    }
+
+    test('it asks who is watching, once', () async {
+      final (store, c) = await alone();
+      c.askWhenOthersCome(null);
+      expect(c.pickerPending, isFalse);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isTrue);
+      expect(await c.switchTo(c.all.last), PinCheck.ok);
+      await store.createProfile(const ProfileSettings(name: 'Mia'));
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+    });
+
+    test('not without joining, not when the picker is off', () async {
+      var (store, c) = await alone();
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+
+      (store, c) = await alone(picker: false);
+      c.askWhenOthersCome(null);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+    });
+
+    test('the first round decides: nobody asks much later', () async {
+      for (final several in [true, false]) {
+        final sync = FakeDeviceSync.demo()
+          ..cloud = const CloudSyncState(enabled: true)
+          ..accountSteps = [AccountStep.joined];
+        final round = Completer<String>();
+        var tokens = 0;
+        final cloud = CloudSyncController(
+          sync: sync,
+          accountId: () => 'acc-1',
+          syncToken: () => tokens++ == 0 ? Future.value('svc') : round.future,
+          baseUrl: () => Uri.parse('https://api.example.org'),
+        );
+        addTearDown(cloud.dispose);
+        await cloud.load();
+        expect(cloud.busy, isTrue);
+        final (store, c) = await alone();
+        c.askWhenOthersCome(cloud);
+        await pumpEventQueue();
+        if (several) await store.createProfile(sam);
+        expect(c.pickerPending, isFalse);
+        round.complete('svc');
+        await pumpEventQueue();
+        expect(c.pickerPending, several);
+        if (several) continue;
+        await store.createProfile(sam);
+        await c.refresh();
+        expect(c.pickerPending, isFalse);
+      }
+    });
+
+    testWidgets('a film is not cut short', (t) async {
+      final (store, c) = await alone();
+      c.askWhenOthersCome(null);
+      await t.pumpWidget(
+        MaterialApp(
+          home: PlayerScreen(
+            request: const PlayRequest(uri: '/film.mkv', title: 'Film'),
+            onProgress: (_, _) {},
+            engineFactory: ({bool video = true}) => FakePlayerEngine(),
+          ),
+        ),
+      );
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isTrue);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 4);
+      expect(c.pickerPending, isTrue);
+    });
   });
 
   group('a TV that wakes up (DSN-073)', () {

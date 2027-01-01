@@ -358,6 +358,203 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _empty(BuildContext context, {required bool failed}) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final services = Services.of(context);
+    final restricted = services.profileControl.restricted;
+    final why = restricted ? null : whyLibraryEmpty(services, l);
+    // DSN-028 №4: one clear way to fix it — add a source; or what is
+    // on the network already (UI-042). SRV-021: a Kinolune server
+    // without an owner, to set up. [signIn]: Apple and Google first, the
+    // ways without an account below (BUG-488).
+    Widget? action(bool signIn) => restricted
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: d.isTv
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              if (signIn) ...[
+                const StartSignIn(key: ValueKey('home-sign-in')),
+                const SizedBox(height: 20),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l.accountWithout,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(color: KColors.textSecondary),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              const ServerFoundBanner(),
+              if (d.isTv) const TvFoundSources(),
+              Wrap(
+                alignment: d.isTv ? WrapAlignment.start : WrapAlignment.center,
+                spacing: d.isTv ? 20 : 12,
+                runSpacing: 10,
+                children: [
+                  if (why?.trouble ?? false)
+                    KButton(
+                      key: const ValueKey('home-open-sources'),
+                      label: l.homeSources,
+                      icon: Icons.folder_open_rounded,
+                      lens: true,
+                      focusNode: _mainAction,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SourcesScreen(),
+                        ),
+                      ),
+                    ),
+                  KButton(
+                    key: const ValueKey('home-add-source'),
+                    label: l.homeAddSource,
+                    icon: Icons.add_rounded,
+                    lens:
+                        !signIn &&
+                        !(why?.trouble ?? false) &&
+                        !(why?.searching ?? false),
+                    tall: signIn || (why?.trouble ?? false),
+                    focusNode: (why?.trouble ?? false) ? null : _mainAction,
+                    onPressed: () => showAddSourceDialog(context),
+                  ),
+                  if (!d.isTv)
+                    const FoundNearbyButton(key: ValueKey('home-find-sources'))
+                  // The code for a phone of the user, which brings its
+                  // sources with their passwords (UI-046).
+                  else if (Services.of(context).sync.available &&
+                      !Services.of(context).sync.paired)
+                    KButton(
+                      key: const ValueKey('home-from-phone'),
+                      label: l.tvAddFromPhone,
+                      icon: Icons.smartphone_rounded,
+                      tall: true,
+                      onPressed: () => unawaited(openOnboarding(context)),
+                    ),
+                  // PKG-013: who skipped the setup and has no films
+                  // at hand still sees what the app does.
+                  if (services.openDemo case final demo? when why == null)
+                    KButton(
+                      key: const ValueKey('home-try-demo'),
+                      label: l.homeTryDemo,
+                      icon: Icons.play_circle_outline_rounded,
+                      onPressed: () => unawaited(demo()),
+                    ),
+                ],
+              ),
+            ],
+          );
+    // BUG-731: a library that was not read is not an empty one.
+    final error = EmptyState(
+      key: const ValueKey('home-error'),
+      icon: Icons.error_outline,
+      title: l.searchGenreFailed,
+      action: KButton(
+        key: const ValueKey('home-retry'),
+        focusNode: _mainAction,
+        icon: Icons.refresh_rounded,
+        label: l.commonScreenErrorRetry,
+        onPressed: () =>
+            setState(() => _readLibrary(services, services.library)),
+      ),
+    );
+    // LIB-025: only the user's own clips — show them, not "empty".
+    final empty = SignInFirst(
+      builder: (context, offered) {
+        final signIn = offered && !restricted && why == null;
+        final actions = action(signIn);
+        return HomeOwnVideosOrEmpty(
+          below: actions,
+          // DSN-054: the glass moon is the lamp of a Home without films.
+          empty: MoonPage(
+            key: const ValueKey('home-empty'),
+            // Three buttons, one under the other on a phone (BUG-650).
+            wordsRoom: signIn
+                ? (d.isPhone ? 500 : 420)
+                : d.isPhone
+                ? 370
+                : 290,
+            title:
+                why?.title ??
+                (d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle),
+            seeking: why?.searching ?? false,
+            // BUG-337: the sources are the parent's to choose.
+            message: restricted
+                ? l.profilesKidEmptyHint
+                : why != null
+                ? why.message
+                // The phrase of a TV says it already.
+                : d.isTv
+                ? null
+                : signIn
+                ? l.homeEmptySignIn
+                : l.homeEmptyMessage,
+            action: actions,
+          ),
+        );
+      },
+    );
+    // TWI-046: live streams above an empty library too (a Streams-only
+    // user); the row takes no room when there is nothing live.
+    return BelowBar(
+      // One page: a card opened with «Подробнее» on the smallest phone is
+      // taller than the room (BUG-456). Without cards nothing scrolls here.
+      child: CustomScrollView(
+        primary: false,
+        slivers: [
+          SliverToBoxAdapter(
+            child:
+                // Clear of the status bar and of the round profile button of a
+                // phone, once, and only when there is a card (BUG-436).
+                PadUnlessEmpty(
+                  padding: EdgeInsets.only(
+                    top: d.safeTop(context) + (d.isPhone ? 40 : 0),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const HomeLiveShelf(key: ValueKey('home-live')),
+                      // PLAY-020: a disc needs no library.
+                      DriveDiscRows(
+                        margin: EdgeInsets.fromLTRB(
+                          d.pageInsets.left,
+                          0,
+                          d.pageInsets.right,
+                          d.rowGap,
+                        ),
+                      ),
+                      // BUG-072: another device of the user's is on the LAN.
+                      const GrownUpsOnly(child: HomeFamilyBanner()),
+                      // SUB-043: a source the other devices removed, cloud sync
+                      // on.
+                      const GrownUpsOnly(child: HomeOwnDevices()),
+                      // SUB-028: free Kinolune+ is ending.
+                      const GrownUpsOnly(child: PlusFreeEndBanner()),
+                    ],
+                  ),
+                ),
+          ),
+          SliverLayoutBuilder(
+            builder: (context, box) {
+              final cards = box.precedingScrollExtent;
+              final room = box.viewportMainAxisExtent - cards;
+              return SliverToBoxAdapter(
+                child: SizedBox(
+                  height: cards > 0 ? math.max(room, 420) : room,
+                  child: failed ? error : empty,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _build(
     BuildContext context,
     List<LibraryItem> movies,
@@ -370,199 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
-      final services = Services.of(context);
-      final restricted = services.profileControl.restricted;
-      final why = restricted ? null : whyLibraryEmpty(services, l);
-      // DSN-028 №4: one clear way to fix it — add a source; or what is
-      // on the network already (UI-042). SRV-021: a Kinolune server
-      // without an owner, to set up. [signIn]: Apple and Google first, the
-      // ways without an account below (BUG-488).
-      Widget? action(bool signIn) => restricted
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: d.isTv
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                if (signIn) ...[
-                  const StartSignIn(key: ValueKey('home-sign-in')),
-                  const SizedBox(height: 20),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l.accountWithout,
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(color: KColors.textSecondary),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                const ServerFoundBanner(),
-                if (d.isTv) const TvFoundSources(),
-                Wrap(
-                  alignment: d.isTv
-                      ? WrapAlignment.start
-                      : WrapAlignment.center,
-                  spacing: d.isTv ? 20 : 12,
-                  runSpacing: 10,
-                  children: [
-                    if (why?.trouble ?? false)
-                      KButton(
-                        key: const ValueKey('home-open-sources'),
-                        label: l.homeSources,
-                        icon: Icons.folder_open_rounded,
-                        lens: true,
-                        focusNode: _mainAction,
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SourcesScreen(),
-                          ),
-                        ),
-                      ),
-                    KButton(
-                      key: const ValueKey('home-add-source'),
-                      label: l.homeAddSource,
-                      icon: Icons.add_rounded,
-                      lens: !signIn && !(why?.trouble ?? false),
-                      tall: signIn || (why?.trouble ?? false),
-                      focusNode: (why?.trouble ?? false) ? null : _mainAction,
-                      onPressed: () => showAddSourceDialog(context),
-                    ),
-                    if (!d.isTv)
-                      const FoundNearbyButton(
-                        key: ValueKey('home-find-sources'),
-                      )
-                    // The code for a phone of the user, which brings its
-                    // sources with their passwords (UI-046).
-                    else if (Services.of(context).sync.available &&
-                        !Services.of(context).sync.paired)
-                      KButton(
-                        key: const ValueKey('home-from-phone'),
-                        label: l.tvAddFromPhone,
-                        icon: Icons.smartphone_rounded,
-                        tall: true,
-                        onPressed: () => unawaited(openOnboarding(context)),
-                      ),
-                    // PKG-013: who skipped the setup and has no films
-                    // at hand still sees what the app does.
-                    if (services.openDemo case final demo? when why == null)
-                      KButton(
-                        key: const ValueKey('home-try-demo'),
-                        label: l.homeTryDemo,
-                        icon: Icons.play_circle_outline_rounded,
-                        onPressed: () => unawaited(demo()),
-                      ),
-                  ],
-                ),
-              ],
-            );
-      // BUG-731: a library that was not read is not an empty one.
-      final error = EmptyState(
-        key: const ValueKey('home-error'),
-        icon: Icons.error_outline,
-        title: l.searchGenreFailed,
-        action: KButton(
-          key: const ValueKey('home-retry'),
-          focusNode: _mainAction,
-          icon: Icons.refresh_rounded,
-          label: l.commonScreenErrorRetry,
-          onPressed: () =>
-              setState(() => _readLibrary(services, services.library)),
-        ),
-      );
-      // LIB-025: only the user's own clips — show them, not "empty".
-      final empty = SignInFirst(
-        builder: (context, offered) {
-          final signIn = offered && !restricted && why == null;
-          final actions = action(signIn);
-          return HomeOwnVideosOrEmpty(
-            below: actions,
-            // DSN-054: the glass moon is the lamp of a Home without films.
-            empty: MoonPage(
-              key: const ValueKey('home-empty'),
-              // Three buttons, one under the other on a phone (BUG-650).
-              wordsRoom: signIn
-                  ? (d.isPhone ? 500 : 420)
-                  : d.isPhone
-                  ? 370
-                  : 290,
-              title:
-                  why?.title ??
-                  (d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle),
-              seeking: why?.searching ?? false,
-              // BUG-337: the sources are the parent's to choose.
-              message: restricted
-                  ? l.profilesKidEmptyHint
-                  : why != null
-                  ? why.message
-                  // The phrase of a TV says it already.
-                  : d.isTv
-                  ? null
-                  : signIn
-                  ? l.homeEmptySignIn
-                  : l.homeEmptyMessage,
-              action: actions,
-            ),
-          );
-        },
-      );
-      // TWI-046: live streams above an empty library too (a Streams-only
-      // user); the row takes no room when there is nothing live.
-      return BelowBar(
-        // One page: a card opened with «Подробнее» on the smallest phone is
-        // taller than the room (BUG-456). Without cards nothing scrolls here.
-        child: CustomScrollView(
-          primary: false,
-          slivers: [
-            SliverToBoxAdapter(
-              child:
-                  // Clear of the status bar and of the round profile button of a
-                  // phone, once, and only when there is a card (BUG-436).
-                  PadUnlessEmpty(
-                    padding: EdgeInsets.only(
-                      top: d.safeTop(context) + (d.isPhone ? 40 : 0),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const HomeLiveShelf(key: ValueKey('home-live')),
-                        // PLAY-020: a disc needs no library.
-                        DriveDiscRows(
-                          margin: EdgeInsets.fromLTRB(
-                            d.pageInsets.left,
-                            0,
-                            d.pageInsets.right,
-                            d.rowGap,
-                          ),
-                        ),
-                        // BUG-072: another device of the user's is on the LAN.
-                        const GrownUpsOnly(child: HomeFamilyBanner()),
-                        // SUB-043: a source the other devices removed, cloud sync
-                        // on.
-                        const GrownUpsOnly(child: HomeOwnDevices()),
-                        // SUB-028: free Kinolune+ is ending.
-                        const GrownUpsOnly(child: PlusFreeEndBanner()),
-                      ],
-                    ),
-                  ),
-            ),
-            SliverLayoutBuilder(
-              builder: (context, box) {
-                final cards = box.precedingScrollExtent;
-                final room = box.viewportMainAxisExtent - cards;
-                return SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: cards > 0 ? math.max(room, 420) : room,
-                    child: failed ? error : empty,
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      );
+      return CloudSaid(builder: (context) => _empty(context, failed: failed));
     }
     final initial = movies.isNotEmpty
         ? movies.first

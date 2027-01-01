@@ -348,6 +348,23 @@ class SourceDraft {
   /// on update keeps the stored one.
   final String? lanName;
 
+  SourceDraft withSync(SourceSyncMode sync) => SourceDraft(
+    type: type,
+    name: name,
+    address: address,
+    username: username,
+    password: password,
+    smb: smb,
+    tlsPin: tlsPin,
+    sshHostKey: sshHostKey,
+    sshPrivateKey: sshPrivateKey,
+    altAddresses: altAddresses,
+    scanIntoLibrary: scanIntoLibrary,
+    autoScan: autoScan,
+    sync: sync,
+    lanName: lanName,
+  );
+
   @override
   String toString() =>
       'SourceDraft(${type.name}, $name, $address, user: $username, '

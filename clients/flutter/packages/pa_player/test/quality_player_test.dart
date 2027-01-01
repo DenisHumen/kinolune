@@ -14,7 +14,11 @@ const _full = 'http://127.0.0.1:1/t/3/Films/Dune.mkv';
 
 class _Source implements QualitySource {
   bool away = true;
+  bool known = true;
   int? kbps = 6000;
+
+  /// So many of the next requests the network loses.
+  int lost = 0;
   bool free = true;
 
   /// The subtitles inside the file are text.
@@ -25,11 +29,16 @@ class _Source implements QualitySource {
   int? get fileKbps => 50000;
 
   @override
-  Future<QualityLink> link() async => QualityLink(away: away, kbps: kbps);
+  Future<QualityLink> link() async =>
+      QualityLink(away: away, kbps: kbps, known: known);
 
   @override
   Future<String?> uriAt(int kbps, {int? audio, int? subtitle}) async {
     asked.add(subtitle == null ? '$kbps/$audio' : '$kbps/$audio/$subtitle');
+    if (lost > 0) {
+      lost--;
+      throw const FormatException('network');
+    }
     if (subtitle != null && !text) return null;
     return free ? '$_full/$kbps/index.m3u8' : null;
   }
@@ -241,6 +250,74 @@ void main() {
     await seconds(t, 60, buffering: true);
     expect(engine.uris, [_full]);
     expect(source.asked, hasLength(1), reason: 'not asked again and again');
+    await close(t);
+  });
+
+  testWidgets('a lost connection keeps the lower quality (BUG-791)', (t) async {
+    await open(t);
+    await seconds(t, 12);
+    await seconds(t, 6, buffering: true);
+    expect(engine.uris, ['$_full/4000/index.m3u8']);
+    source
+      ..away = false
+      ..known = false;
+    await seconds(t, 30, buffering: true);
+    expect(engine.uris, ['$_full/4000/index.m3u8']);
+    source.known = true;
+    await seconds(t, 2);
+    expect(engine.uris, [_full], reason: 'at home now');
+    await close(t);
+  });
+
+  testWidgets('a request the network lost is made again (BUG-791)', (t) async {
+    await open(t);
+    source.lost = 1;
+    await seconds(t, 12);
+    await seconds(t, 6, buffering: true);
+    expect(engine.uris, [_full]);
+    expect(source.asked, hasLength(1));
+    await seconds(t, 30, buffering: true);
+    expect(source.asked.length, greaterThan(1));
+    expect(engine.uris, isNot([_full]));
+    await close(t);
+  });
+
+  testWidgets('a lower quality without its server opens again (BUG-791)', (
+    t,
+  ) async {
+    await open(t);
+    await seconds(t, 12);
+    engine.advance(const Duration(minutes: 30));
+    await seconds(t, 6, buffering: true);
+    const lower = ['$_full/4000/index.m3u8'];
+    expect(engine.uris, lower);
+    int opens() => engine.calls.where((c) => c.startsWith('open:')).length;
+    Future<void> fail() async {
+      engine.emit(
+        (s) => s.copyWith(
+          error: const PlaybackError(PlaybackErrorCode.sourceAway, 'gone'),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+    }
+
+    final before = opens();
+    await fail();
+    expect(engine.uris, lower);
+    expect(opens(), before + 1);
+    expect(engine.state.value.error, isNull);
+    expect(
+      engine.calls.lastWhere((c) => c.startsWith('open:')),
+      startsWith('open:1:0:1800000:'),
+    );
+
+    // In vain again and again: the film as it is.
+    for (var i = 0; i < 40 && engine.uris.single != _full; i++) {
+      await fail();
+    }
+    expect(engine.uris, [_full]);
+    expect(opens(), before + 3);
     await close(t);
   });
 

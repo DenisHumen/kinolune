@@ -17,6 +17,7 @@
 //! Every method but [`CoreNextcloud::cancel`] blocks on the network.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -99,6 +100,7 @@ struct SignInState {
 #[frb(opaque)]
 pub struct CoreNextcloud {
     sources: Arc<s::SourceManager>,
+    db_path: PathBuf,
     pending: Mutex<HashMap<u64, SignInState>>,
     next: AtomicU64,
 }
@@ -156,6 +158,7 @@ impl CoreNextcloud {
         let sources = s::SourceManager::open(catalog.path(), Arc::clone(&opened.store))?;
         Ok(Self {
             sources: Arc::new(sources),
+            db_path: catalog.path().to_owned(),
             pending: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
         })
@@ -295,6 +298,10 @@ impl CoreNextcloud {
                 .sources
                 .create_nextcloud(&server, &account, pin, name.as_deref()),
         };
+        if added.is_ok() {
+            // BUG-793: the other devices get it now, not at the next change.
+            crate::shared::sources_changed(&self.db_path);
+        }
         let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
         match added {
             Ok(source) => {
@@ -395,12 +402,14 @@ mod tests {
         );
         let core = CoreNextcloud {
             sources: Arc::new(sources),
+            db_path: PathBuf::new(),
             pending: Mutex::new(HashMap::from([(1, signed_in())])),
             next: AtomicU64::new(2),
         };
         // No such source to sign in again.
         assert!(core.finish(1, None, Some(999)).is_err());
-        assert!(core.finish(1, None, None).is_ok(), "pressed again");
+        let added = core.finish(1, None, None).expect("pressed again");
+        assert_eq!(added.sync, "password", "BUG-793: the others get it");
         assert!(core.pending.lock().unwrap().is_empty());
     }
 }

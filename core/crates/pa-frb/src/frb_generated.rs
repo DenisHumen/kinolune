@@ -41760,9 +41760,11 @@ impl SseDecode for crate::api::availability::CoreAvailabilityTransition {
 impl SseDecode for crate::api::remote_access::CoreAway {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_known = <bool>::sse_decode(deserializer);
         let mut var_away = <bool>::sse_decode(deserializer);
         let mut var_linkKbps = <Option<u32>>::sse_decode(deserializer);
         return crate::api::remote_access::CoreAway {
+            known: var_known,
             away: var_away,
             link_kbps: var_linkKbps,
         };
@@ -56950,6 +56952,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::availability::CoreAvailabilit
 impl flutter_rust_bridge::IntoDart for crate::api::remote_access::CoreAway {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.known.into_into_dart().into_dart(),
             self.away.into_into_dart().into_dart(),
             self.link_kbps.into_into_dart().into_dart(),
         ]
@@ -67505,6 +67508,7 @@ impl SseEncode for crate::api::availability::CoreAvailabilityTransition {
 impl SseEncode for crate::api::remote_access::CoreAway {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.known, serializer);
         <bool>::sse_encode(self.away, serializer);
         <Option<u32>>::sse_encode(self.link_kbps, serializer);
     }

@@ -335,15 +335,22 @@ Future<void> _playVideo(
     return playDiscMenu(context, item, disc!, opening: opening, then: then);
   }
   int? backToMenuAtMs;
-  var request = await _request(
-    services,
-    l,
-    item,
-    start,
-    transcode: transcode,
-    disc: disc,
-    chosen: chosen,
-  );
+  // BUG-797: away from home the own server may take its time.
+  opening.waiting(context);
+  PlayRequest request;
+  try {
+    request = await _request(
+      services,
+      l,
+      item,
+      start,
+      transcode: transcode,
+      disc: disc,
+      chosen: chosen,
+    );
+  } finally {
+    opening.ready();
+  }
   if (opened.isNotEmpty) {
     request = request.withOpenedSubtitles(opened.first.subtitles);
   }

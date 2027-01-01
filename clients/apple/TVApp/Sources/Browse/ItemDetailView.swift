@@ -61,11 +61,19 @@ struct ItemDetailView: View {
                     summary(item)
                         .frame(minHeight: compact ? nil : max(0, 960 - top), alignment: .bottomLeading)
                     if item.kind == .show { seasonSection }
+                } else if loaded, Self.isUnread(id, in: browse) {
+                    EmptyLibraryNote(
+                        title: String(localized: "The library could not be opened"),
+                        detail: String(localized: "Close Kinolune and open it again. If that does not help, restart the Apple TV."),
+                        id: "detail-error",
+                        refreshTitle: "Try again"
+                    ) { Task { await load() } }
                 } else if loaded {
                     EmptyLibraryNote(
                         title: String(localized: "This item is no longer in the library"),
                         detail: String(localized: "Its file may have been removed or renamed."),
-                        id: "detail-missing"
+                        id: "detail-missing",
+                        refreshTitle: "Back"
                     ) { router.pop() }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 400)
@@ -121,6 +129,13 @@ struct ItemDetailView: View {
         } else {
             playing = PlayRequest(itemID: item.id, startAt: startAt)
         }
+    }
+
+    /// BUG-800: an item that did not come is not gone while the library cannot
+    /// be read, or while its lists, just read again, still have it.
+    static func isUnread(_ id: String, in browse: BrowseModel) -> Bool {
+        if case .failed = browse.phase { return true }
+        return browse.known(id) != nil
     }
 
     private func load() async {
