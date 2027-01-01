@@ -570,18 +570,20 @@ class MediaKitEngine
       ..add(
         s.playing.listen((v) {
           _set(_state.value.copyWith(playing: v));
+          if (!v && _state.value.duration > Duration.zero) _started();
           _onPlaying(v);
         }),
       )
       ..add(
         s.buffering.listen((v) {
           _onBuffering(v);
-          _set(_state.value.copyWith(buffering: v));
+          _set(_state.value.copyWith(buffering: v || _starting));
         }),
       )
       ..add(
         s.completed.listen((v) {
           _set(_state.value.copyWith(completed: v));
+          if (v) _started();
           if (v && _seekedRecently) unawaited(_playingAfterEnd());
         }),
       )
@@ -661,7 +663,30 @@ class MediaKitEngine
     _fail(error);
   }
 
+  /// A film was opened and does not move yet. mpv calls that «buffering»
+  /// only for a moment: over a slow network the screen stayed black, and
+  /// nothing asked for a lower quality (BUG-802).
+  bool _starting = false;
+  Duration? _lastReported;
+
+  void _started() {
+    if (!_starting) return;
+    _starting = false;
+    _set(_state.value.copyWith(buffering: _wasBuffering));
+  }
+
+  /// It moves: two places close to each other, not a jump to the start.
+  void _watchStart(Duration reported) {
+    if (!_starting || _state.value.duration <= Duration.zero) return;
+    final last = _lastReported;
+    _lastReported = reported;
+    if (last == null) return;
+    final step = reported - last;
+    if (step > Duration.zero && step < const Duration(seconds: 2)) _started();
+  }
+
   void _fail(PlaybackError error) {
+    _started();
     final s = _state.value;
     _errorAt = s.position;
     _set(s.copyWith(error: error));
@@ -686,6 +711,7 @@ class MediaKitEngine
       prefix == 'ao' || prefix.startsWith('ao/');
 
   void _onPosition(Duration reported) {
+    _watchStart(reported);
     final s = _state.value;
     if (_startsInside && reported > Duration.zero) unawaited(_startOnce());
     final v = _guard.reported(reported, s);
@@ -1105,8 +1131,11 @@ class MediaKitEngine
     // until the new one is here: its place is not a place in this one, a
     // skip in the credits would jump over the next episode (BUG-480).
     _guard.opening(start);
+    _starting = play && _isVideo;
+    _lastReported = null;
     _set(
       _state.value.copyWith(
+        buffering: _starting ? true : null,
         position: start,
         completed: false,
         duration: Duration.zero,
