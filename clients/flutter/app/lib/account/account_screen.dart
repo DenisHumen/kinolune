@@ -729,8 +729,14 @@ class _AccountScreenState extends State<AccountScreen> {
               key: const ValueKey('account-devices'),
               icon: Icons.devices_rounded,
               title: l.accountDevicesTitle,
-              subtitle: l.accountDevicesHint,
-              subtitleLines: 2,
+              // BUG-679: what waits for the others here waits for a place.
+              subtitle: switch (_c.deviceRefused) {
+                null => l.accountDevicesHint,
+                AccountController.deviceRotationLimit =>
+                  '${l.findDevicesTooOften}. ${l.findDevicesTooOftenHint}',
+                _ => '${l.findDevicesFull}. ${l.findDevicesFullHint}',
+              },
+              subtitleLines: _c.deviceRefused == null ? 2 : 4,
               onTap: _c.busy
                   ? null
                   : () => Navigator.of(context).push(
