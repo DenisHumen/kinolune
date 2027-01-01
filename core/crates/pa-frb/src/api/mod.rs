@@ -14,6 +14,7 @@ pub mod content_kind;
 pub mod details;
 pub mod diagnostics;
 pub mod disc;
+pub mod disc_drive;
 pub mod discovery;
 pub mod dlna;
 pub mod entitlements;

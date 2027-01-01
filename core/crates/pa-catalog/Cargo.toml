@@ -27,6 +27,8 @@ pa-achievements = { path = "../pa-achievements" }
 # The opt-in LLM fallback of recognition (META-020).
 pa-ai = { path = "../pa-ai" }
 pa-anime-mappings = { path = "../pa-anime-mappings" }
+# PLAY-020: the disc in a drive of this computer.
+pa-disc-drive = { path = "../pa-disc-drive" }
 pa-jobs = { path = "../pa-jobs" }
 pa-library = { path = "../pa-library" }
 pa-metadata = { path = "../pa-metadata" }

@@ -105,6 +105,13 @@ pub(crate) struct AppState {
     os_updater: crate::os_update::OsUpdater,
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
+    discs: std::sync::Arc<pa_catalog::drive::DiscShelf>,
+}
+
+impl FromRef<AppState> for std::sync::Arc<pa_catalog::drive::DiscShelf> {
+    fn from_ref(state: &AppState) -> Self {
+        std::sync::Arc::clone(&state.discs)
+    }
 }
 
 impl FromRef<AppState> for crate::web::Web {
@@ -311,6 +318,8 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::file))
         .routes(routes!(media::library_sidecars))
         .routes(routes!(media::sidecar))
+        .routes(routes!(crate::discs::list))
+        .routes(routes!(crate::discs::clip))
         .routes(routes!(crate::stream::file_stream))
         .routes(routes!(crate::stream::sidecar_stream))
         .routes(routes!(crate::stream::stream))
@@ -407,6 +416,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             os_updater: server.os_updater().clone(),
             remote: server.remote_control().clone(),
             web: web.clone(),
+            discs: std::sync::Arc::clone(server.discs()),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn_with_state(

@@ -62,6 +62,7 @@ import '../widgets/waiting.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BooksRow;
 import 'file_browser_screen.dart';
+import 'drive_disc.dart' show DriveDiscRows;
 import 'home_continue_vod.dart';
 import 'home_feed.dart';
 import 'home_for_you.dart';
@@ -466,6 +467,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const HomeLiveShelf(key: ValueKey('home-live')),
+                        // PLAY-020: a disc needs no library.
+                        DriveDiscRows(
+                          margin: EdgeInsets.fromLTRB(
+                            d.pageInsets.left,
+                            0,
+                            d.pageInsets.right,
+                            d.rowGap,
+                          ),
+                        ),
                         // BUG-072: another device of the user's is on the LAN.
                         const GrownUpsOnly(child: HomeFamilyBanner()),
                         // SUB-043: a source the other devices removed, cloud sync
@@ -542,6 +552,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         // UI-085: why some of the cards have no colour.
         ServerOffNotice(
+          margin: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            0,
+            d.pageInsets.right,
+            d.rowGap,
+          ),
+        ),
+        // PLAY-020: the disc in the drive, while it is in.
+        DriveDiscRows(
+          key: const ValueKey('home-discs'),
           margin: EdgeInsets.fromLTRB(
             d.pageInsets.left,
             0,

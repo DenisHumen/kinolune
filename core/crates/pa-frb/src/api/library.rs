@@ -885,6 +885,9 @@ pub struct CoreWatchEvent {
     pub removed: i64,
     /// The library may have changed: refresh the views.
     pub may_have_changed: bool,
+    /// Nothing was scanned: ask the server of the source for its discs
+    /// ([`CoreLibrary::server_discs`], PLAY-020).
+    pub discs: bool,
     pub error: Option<String>,
 }
 
@@ -894,6 +897,7 @@ impl From<c::watch::WatchEvent> for CoreWatchEvent {
             source_id: e.source_id,
             full: e.full,
             may_have_changed: e.may_have_changed(),
+            discs: e.reason == c::watch::WatchReason::Discs,
             folders: e.folders,
             added: signed(e.report.added + e.report.restored),
             changed: signed(e.report.changed),

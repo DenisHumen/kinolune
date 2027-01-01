@@ -10,6 +10,7 @@ import 'audiobooks.dart';
 import 'content_kind.dart';
 import 'details.dart';
 import 'disc.dart';
+import 'disc_drive.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
@@ -291,6 +292,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required PlatformInt64 sourceId,
     required String relPath,
   });
+
+  /// Where the active profile was on the disc `id`; `None`: never seen.
+  Future<CoreDiscPosition?> discPosition({required String id});
+
+  /// Follows the drives of this computer until the stream is closed: the
+  /// discs in them, at once, then after every change. `id`
+  /// comes from `core_stream_next_id`; in Dart use
+  /// `CoreLibrary.driveDiscs()` of pa_core. One stream at a time: a new one
+  /// takes the place of the old.
+  Stream<List<CoreDriveDisc>> driveDiscsListen({required PlatformInt64 id});
 
   /// Ends the parent token at once (the app locked its settings again).
   Future<void> endParentSession();
@@ -1066,6 +1077,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required bool finished,
   });
 
+  /// Records where the active profile is on the disc `id`.
+  Future<void> saveDiscPosition({
+    required String id,
+    required PlatformInt64 positionMs,
+    required PlatformInt64 durationMs,
+    required PlatformInt64 updatedAtMs,
+  });
+
   /// Records where a video of an unlocked library was left (UI-033;
   /// "watched" when asked or past 95 %). Stays in the library: never in
   /// the shared "Continue watching" or a sync op. `false` if the file is
@@ -1104,6 +1123,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String query,
     required int perGroup,
   });
+
+  /// The discs in the drives of the own server `source_id`; none for any
+  /// other source. Asks the server.
+  Future<List<CoreDriveDisc>> serverDiscs({required PlatformInt64 sourceId});
 
   /// Makes a version (`CoreVersion::file_id`) the default of a movie, or
   /// goes back to its first file (`None`).
@@ -2495,6 +2518,10 @@ class CoreWatchEvent {
 
   /// The library may have changed: refresh the views.
   final bool mayHaveChanged;
+
+  /// Nothing was scanned: ask the server of the source for its discs
+  /// ([`CoreLibrary::server_discs`], PLAY-020).
+  final bool discs;
   final String? error;
 
   const CoreWatchEvent({
@@ -2505,6 +2532,7 @@ class CoreWatchEvent {
     required this.changed,
     required this.removed,
     required this.mayHaveChanged,
+    required this.discs,
     this.error,
   });
 
@@ -2517,6 +2545,7 @@ class CoreWatchEvent {
       changed.hashCode ^
       removed.hashCode ^
       mayHaveChanged.hashCode ^
+      discs.hashCode ^
       error.hashCode;
 
   @override
@@ -2531,6 +2560,7 @@ class CoreWatchEvent {
           changed == other.changed &&
           removed == other.removed &&
           mayHaveChanged == other.mayHaveChanged &&
+          discs == other.discs &&
           error == other.error;
 }
 

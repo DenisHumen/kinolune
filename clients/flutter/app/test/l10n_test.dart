@@ -208,6 +208,8 @@ void main() {
         'detail',
         // PLAY-018.
         'discMenu',
+        // PLAY-020, UI-048.
+        'driveDisc',
         'show',
         'format',
         // DSN-054.

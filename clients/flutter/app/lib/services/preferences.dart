@@ -392,6 +392,10 @@ abstract class Preferences {
   static String profileHideTwitch(String syncId) =>
       'profiles_hide_twitch_$syncId';
 
+  /// PLAY-020: ids of the discs the banner has told about, while they are in
+  /// the drive: of the server with the source [place], or `here`.
+  static String discTold(String place) => 'disc_told_$place';
+
   /// UI-047: the profile is in the "just watch" mode (`true`; absent = off).
   static String profileJustWatch(String syncId) =>
       'profiles_just_watch_$syncId';

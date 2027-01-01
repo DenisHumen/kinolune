@@ -38,6 +38,7 @@ import '../widgets/form_window.dart' show Fingerprint;
 import '../widgets/long_press_menu.dart';
 import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
+import 'drive_disc.dart' show DriveDiscRows;
 import 'file_browser_screen.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'smb_setup.dart';
@@ -278,6 +279,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   onFix: () => unawaited(services.refreshSources()),
                 ),
               ),
+            // PLAY-020: «Диск в приводе» is a source while the disc is in.
+            const DriveDiscRows(margin: EdgeInsets.only(bottom: 14)),
             // UI-053: sync through a source that is down waits.
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),

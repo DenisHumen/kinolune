@@ -18,6 +18,7 @@ flowchart LR
     pa_audio["pa-audio"]
     pa_catalog["pa-catalog"]
     pa_cloud["pa-cloud"]
+    pa_disc_drive["pa-disc-drive"]
     pa_discovery["pa-discovery"]
     pa_dlna["pa-dlna"]
     pa_endpoints["pa-endpoints"]
@@ -89,6 +90,7 @@ flowchart LR
   pa_catalog --> pa_achievements
   pa_catalog --> pa_ai
   pa_catalog --> pa_anime_mappings
+  pa_catalog --> pa_disc_drive
   pa_catalog -. dev .-> pa_discovery
   pa_catalog -. dev .-> pa_imagecache
   pa_catalog --> pa_jobs
@@ -110,6 +112,7 @@ flowchart LR
   pa_catalog --> pa_vfs
   pa_catalog --> pa_vfs_http
   pa_cloud --> pa_vfs
+  pa_disc_drive --> pa_vfs
   pa_dlna --> pa_vfs
   pa_dlna --> pa_vfs_http
   pa_eval --> pa_anime_mappings
@@ -349,6 +352,7 @@ flowchart LR
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
+| `pa-disc-drive` | `core/crates/pa-disc-drive` | 2 | Optical drives of this computer (PLAY-020): notices a disc put in or taken out without spinning the drive up, and opens its volume as a read-only pa-vfs tree |
 | `pa-discovery` | `core/crates/pa-discovery` | 7 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
 | `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |

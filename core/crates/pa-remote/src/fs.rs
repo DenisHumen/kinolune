@@ -551,7 +551,27 @@ impl Vfs for ServerFs {
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
-                optimized: Some(kbps),
+                part: Part::Optimized(kbps),
+                meter: Arc::clone(&self.meter),
+            }));
+        }
+        if let Some((disc, name)) = clip_path(path) {
+            let size = self
+                .client
+                .disc_clip_size(disc, name)
+                .map_err(|e| vfs_error(&e))?;
+            return Ok(Box::new(RemoteFile {
+                client: Arc::clone(&self.client),
+                id: 0,
+                size,
+                block: AtomicU64::new(self.read_ahead as u64),
+                cache: Mutex::new(VecDeque::new()),
+                link: Mutex::new(None),
+                legacy: AtomicBool::new(false),
+                part: Part::Clip {
+                    disc: disc.to_owned(),
+                    name: name.to_owned(),
+                },
                 meter: Arc::clone(&self.meter),
             }));
         }
@@ -568,7 +588,7 @@ impl Vfs for ServerFs {
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
-                optimized: None,
+                part: Part::File,
                 meter: Arc::clone(&self.meter),
             })),
             Node::Sidecar { id, .. } => {
@@ -655,6 +675,17 @@ impl Vfs for ServerFs {
 /// tree never lists it).
 pub const OPTIMIZED_DIR: &str = ".kinolune-optimized";
 
+/// First folder of the clips of a disc in a drive of the server (PLAY-020):
+/// `/.kinolune-disc/<disc id>/00010.m2ts`. Not a library name either.
+pub const DISC_DIR: &str = ".kinolune-disc";
+
+/// The disc and the clip of a path below [`DISC_DIR`].
+fn clip_path(path: &VfsPath) -> Option<(&str, &str)> {
+    let rest = path.as_str().strip_prefix('/')?.strip_prefix(DISC_DIR)?;
+    let (disc, name) = rest.strip_prefix('/')?.split_once('/')?;
+    (!name.contains('/')).then_some((disc, name))
+}
+
 /// `/.kinolune-optimized/<kbps>/<path>`: the optimized copy of `path`.
 fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
     VfsPath::parse(&format!(
@@ -736,6 +767,17 @@ impl ByteSource for Memory {
     }
 }
 
+/// What a [`RemoteFile`] reads.
+enum Part {
+    /// The media file `id`.
+    File,
+    /// Its optimized copy at this bit rate (SRV-012), with the access token.
+    Optimized(u32),
+    /// A clip of a disc in a drive of the server (PLAY-020), with the access
+    /// token.
+    Clip { disc: String, name: String },
+}
+
 /// A media file read with HTTP ranges, a block at a time, through a
 /// stream link (SRV-007): playback does not depend on the access token,
 /// and the server counts the stream as playback while it runs.
@@ -752,9 +794,7 @@ struct RemoteFile {
     /// The server has no stream links (API before 1.4): read with the
     /// access token.
     legacy: AtomicBool,
-    /// The optimized copy at this bit rate (SRV-012), read with the access
-    /// token, instead of the file.
-    optimized: Option<u32>,
+    part: Part,
     /// Shared by everything read from this server.
     meter: Arc<Meter>,
 }
@@ -809,8 +849,14 @@ impl RemoteFile {
     }
 
     fn fetch(&self, start: u64, len: u64) -> Result<Vec<u8>, Error> {
-        if let Some(kbps) = self.optimized {
-            return self.client.read_optimized(self.id, kbps, start, len);
+        match &self.part {
+            Part::File => {}
+            Part::Optimized(kbps) => {
+                return self.client.read_optimized(self.id, *kbps, start, len);
+            }
+            Part::Clip { disc, name } => {
+                return self.client.read_disc_clip(disc, name, start, len);
+            }
         }
         if !self.legacy.load(Ordering::Relaxed) {
             for fresh in [false, true] {

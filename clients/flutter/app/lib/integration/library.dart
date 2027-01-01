@@ -216,6 +216,10 @@ export 'package:pa_library/pa_library.dart'
         DiscStream,
         DiscTitle,
         LibraryDisc,
+        // PLAY-020 the disc in a drive
+        DriveDisc,
+        DriveDiscKind,
+        LibraryDriveDiscs,
         // PLAY-018 the menus of Blu-ray discs
         DiscMenuDo,
         DiscMenuKey,
