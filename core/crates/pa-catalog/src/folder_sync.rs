@@ -474,6 +474,8 @@ impl Catalog {
         // After the profiles: a conversation belongs to one (TWI-053).
         if let Some(trust) = trust {
             self.chat_round(Dest::Folder, trust, vfs.as_ref());
+            self.ready_take(Dest::Folder, trust, vfs.as_ref());
+            self.ready_give(Dest::Folder, trust, vfs.as_ref());
         }
         {
             let conn = self.lock();
