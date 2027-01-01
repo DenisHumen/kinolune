@@ -33,7 +33,7 @@ export function applyBlur() {
 export const langSelect = (onChange) => select({ options: LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] })), value: currentLang(), testid: 'lang', onChange });
 
 /* ---- where we are ---- */
-const LISTS = { storage: 'group/pools', shares: 'group/shares', apps: 'group/containers', backups: 'group/backups', people: 'group/people', services: 'system/all', network: 'network/all' };
+const LISTS = { storage: 'group/pools', shares: 'group/shares', apps: 'group/containers', backups: 'group/backups', people: 'group/people', services: 'system/all', network: 'network/all', library: 'library/all' };
 /** The way down to the page at `path`, without the page itself: [{ name, href }]. */
 function wayTo(path) {
   const [first, second] = path.split('/');

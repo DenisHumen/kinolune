@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+
+/* The wall of covers and the page of a film. */
+
+[data-testid="library"] .head { min-height: 0; }
+.wallbox { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.wallbox .lamp { height: 320px; }
+.wallbox .bar2 .seek { width: 220px; }
+.wallbox .bar2 .chips { margin-bottom: 0; }
+.posters.wall { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 16px; }
+.posters.wall li, .posters.wall li:nth-child(n + 6) { display: block; min-width: 0; }
+.wall img, .film .on > img { background: var(--shelf); }
+.wall li.away { opacity: .5; }
+.covers { min-height: 240px; }
+.covers > div { display: flex; flex-direction: column; gap: 32px; }
+.covers .none { padding: 32px 0; }
+.covers .lost { margin-top: 8px; }
+.rest { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.soon .nopic { animation: come .2s .3s both; }
+
+/* A film without a cover: its name in the place of it. */
+.posters .nopic, .film .nopic, .found .nopic {
+  display: grid;
+  place-items: end start;
+  align-content: space-between;
+  aspect-ratio: 2 / 3;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: var(--shelf);
+  color: var(--ink-on);
+  overflow: hidden;
+}
+.nopic .i { align-self: start; width: 20px; height: 20px; color: var(--ink-2); }
+.nopic i {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  font: 600 15px/19px "Inter", sans-serif;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.posters a:hover .nopic { background: var(--tray); }
+
+/* ---- nothing is here yet ---- */
+.moon .pic { width: 120px; }
+.moon .pic .art { width: 100%; height: auto; }
+.moon .blank { max-width: 440px; margin: 0 auto; padding-top: 72px; }
+.moon .blank .btn { margin-top: 0; }
+.moon .go { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; }
+.page.alone { grid-template-columns: minmax(0, 1fr); }
+.page.alone :is(.headbox, .tabs, .side) { display: none; }
+
+/* ---- a film ---- */
+.filmpage { display: flex; flex-direction: column; gap: 32px; }
+.film { position: relative; margin: -76px -32px 0; padding: 220px 32px 32px; overflow: hidden; }
+.film.plain { padding-top: 92px; }
+.film .back2 { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.film .veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--floor) 30%, transparent), color-mix(in srgb, var(--floor) 62%, transparent) 42%, var(--floor)),
+    linear-gradient(to right, color-mix(in srgb, var(--floor) 55%, transparent), transparent 75%);
+}
+.film .lamp { inset: 0; height: auto; z-index: 0; opacity: .16; }
+.film .on { position: relative; display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 32px; align-items: end; }
+.film .on > img, .film .on > .nopic { display: grid; width: 184px; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; }
+.film .words { display: flex; flex-direction: column; gap: 8px; max-width: 640px; min-width: 0; color: var(--ink-on); }
+.film h1 { color: var(--ink); overflow-wrap: anywhere; }
+.film h1:focus { outline: 0; }
+.film h1.long { font-size: 24px; line-height: 30px; }
+.film .orig, .film .score { color: var(--ink-2); }
+.film .plot { max-height: 11em; overflow: auto; }
+.filmpage .facts b, .filmpage .facts small { overflow-wrap: anywhere; }
+.filmpage .lost[role="status"] { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 16px; background: var(--shelf); }
+.filmpage .lost > div { flex: 1; min-width: 0; }
+.filmpage .lost p { color: var(--ink-2); }
+.filmpage .live:empty { display: none; }
+.facts.eps .no { flex: none; min-width: 24px; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+.filmpage .chips + .eps { margin-top: 12px; }
+.filmpage .eps + .rest { margin-top: 16px; }
+
+/* ---- the window of a deletion ---- */
+.del-list { max-height: 220px; overflow: auto; }
+.del-list li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.del-list span { min-width: 0; overflow-wrap: anywhere; }
+.del-list small { flex: none; color: var(--ink-2); }
+p.file { overflow-wrap: anywhere; }
+
+@media (min-width: 900px) and (max-width: 1100px) {
+  .posters.wall { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  .wallbox .lamp { inset: -24px -16px auto; }
+  .wallbox .bar2 { flex-direction: column-reverse; align-items: stretch; }
+  .wallbox .bar2 .seek { width: auto; }
+  .wallbox .bar2 .chips { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .wallbox .bar2 .chip { flex: none; }
+  .posters.wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
+  .posters.wall li, .posters.wall li:nth-child(n + 6) { flex: none; }
+  .rest { flex-wrap: wrap; }
+  .rest .btn { width: 100%; }
+  .moon .blank { padding-top: 24px; }
+  .moon .go, .moon .go .btn { width: 100%; }
+  .film { margin: -72px -16px 0; padding: 200px 16px 8px; }
+  .film.plain { padding-top: 84px; }
+  /* The name stands beside the cover, the words go under both. */
+  .film .on { grid-template-columns: 108px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 4px 16px; }
+  .film .on > img, .film .on > .nopic { width: 108px; grid-row: 1 / span 2; }
+  .film .words { display: contents; }
+  .film h1, .film .len { grid-column: 2; }
+  .film h1.long { font-size: 18px; line-height: 24px; }
+  .film .words > p:not(.len) { grid-column: 1 / -1; margin-top: 8px; color: var(--ink-on); }
+  .filmpage .lost[role="status"] { flex-wrap: wrap; }
+  .filmpage .lost .btn { width: 100%; }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  [data-testid="library"] .head:not(.over) { grid-template-columns: minmax(0, 1fr); }
+  .posters.wall { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* The page is narrower than the screen here: the picture fades at its sides. */
+  .film .veil { background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--floor) 30%, transparent), color-mix(in srgb, var(--floor) 62%, transparent) 42%, var(--floor)),
+    linear-gradient(to right, var(--floor), transparent 14%, transparent 86%, var(--floor)); }
+}
+@media (max-width: 599px) {
+  /* Closer together, so that the start of the last one is seen and the row is known to go on. */
+  [data-testid="library"] .tabs { gap: 16px; }
+  .posters .nopic { padding: 10px 8px; }
+  .posters .nopic i { font-size: 13px; line-height: 17px; }
+}

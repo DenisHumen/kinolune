@@ -61,15 +61,8 @@ func demoHome(e *env) {
 
 // demoAround is what the media server says of the devices of the home.
 func demoAround(mux *http.ServeMux, out func(http.ResponseWriter, any)) {
-	dev := func(id, name, kind string, revoked any) map[string]any {
-		return map[string]any{"device_id": id, "name": name, "kind": kind, "fingerprint": strings.Repeat("a1", 16), "added_ms": time.Now().AddDate(0, -1, 0).UnixMilli(), "revoked_ms": revoked}
-	}
 	mux.HandleFunc("GET /api/v1/system/activity", func(w http.ResponseWriter, _ *http.Request) {
 		out(w, map[string]any{"busy": true, "sessions": 2, "reason": "playback"})
-	})
-	mux.HandleFunc("GET /api/v1/devices", func(w http.ResponseWriter, _ *http.Request) {
-		out(w, map[string]any{"family": "demo", "devices": []any{dev("s", "kinolune", "server", nil), dev("a", "iPhone", "phone", nil), dev("b", "Living room", "tv", nil),
-			dev("c", "Laptop", "desktop", nil), dev("d", "Old phone", "phone", time.Now().UnixMilli())}})
 	})
 	// Squares like those of a code; it leads nowhere.
 	const size = 33

@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: MPL-2.0
-// The media library (#/library): how it is, what came last, the folders it looks in, and moving one
-// of them to another storage. The data is the media server's own, through /api/v1/media/…
+// The media library (#/library): how it is, the tabs over the modules library-<part>.js, and what can
+// be done with it. The data is the media server's own, through /api/v1/media/…
 
 import { register } from '../actions.js';
 import { post } from '../api.js';
 import { levelOf } from '../objects.js';
 import { poolTitle } from '../store.js';
-import { art, blank, button, h, icon, linkButton, live, menuButton, num, page, panel, say, t, toast, tn } from '../ui.js';
-import { day, placeOf } from './files-api.js';
-import { moveBox, onMove, poolOf, startMove, whyNot } from './library-move.js';
+import { art, blank, button, h, linkButton, num, page, t, tn, toast } from '../ui.js';
+import { moment, placeOf } from './files-api.js';
+import { deviceAction, deviceCount, devices } from './library-devices.js';
+import { canOpen, folderAction, folderCount, folders, howToOpen, trouble } from './library-folders.js';
+import { away } from './library-item.js';
+import { moveBox, startMove, whyNot } from './library-move.js';
+import { trash, trashAction, trashCount } from './library-trash.js';
+import { unknown, unknownAction, unknownCount } from './library-unknown.js';
+import { counts, wall } from './library-wall.js';
 
-const image = (id) => `/api/v1/media/items/${encodeURIComponent(id)}/images/poster`;
-/** One film with its cover; without a cover the name is enough. */
-export const poster = (x) => h('li', h('span', x.has_poster ? h('img', { src: image(x.id), alt: '', width: 240, height: 360, loading: 'lazy' }) : h('i.nopic'), h('b', x.title), x.year ? h('small', String(x.year)) : null));
+export { poster } from './library-item.js';
 
 const MEDIA_FILES = '#/shares/Media/files';
 const canAdd = () => Boolean(placeOf('media')?.write);
 
-async function scan(ctx) {
+export async function scan(ctx) {
   await post('/api/v1/media/libraries/scan', undefined, { label: t('library.task_scan') });
   toast(t('library.scan_started'), 'ok');
   await ctx.refresh(['libraryStatus']);
@@ -25,65 +29,96 @@ async function scan(ctx) {
 
 register('library', (ctx) => {
   const status = ctx.store.data('libraryStatus');
+  const libs = status?.libraries || [];
   const why = whyNot();
+  const last = Math.max(0, ...libs.map((l) => l.last_scan_finished_ms || 0));
   return [
     [
       canAdd() ? { id: 'add', label: t('library.add'), hint: t('library.add_hint'), icon: 'movie', href: MEDIA_FILES } : null,
-      status?.libraries?.length ? { id: 'scan', label: t('library.scan'), hint: t('library.scan_hint'), icon: 'refresh', why: status.scan ? t('library.scanning') : undefined, run: () => scan(ctx) } : null,
+      libs.length ? { id: 'scan', label: t('library.scan'), hint: last ? t('library.last_scan', { when: moment(last) }) : t('library.scan_hint'), icon: 'refresh', why: status.scan ? t('library.scanning') : undefined, run: () => scan(ctx) } : null,
+      status ? deviceAction() : null,
     ],
+    [unknownAction(), folderAction(), trashAction()],
     why === null || why === undefined ? null : [{ id: 'move', label: t('library.move'), hint: t('library.move_hint'), icon: 'swap', why: why || undefined, testid: 'library-move-open', run: () => startMove() }],
   ];
 });
 
-const kindWord = (l) => ({ video: t('library.kind_video'), music: t('library.kind_music'), personal: t('library.kind_personal') }[l.content] || '');
-const trouble = (l) => (l.closed_folder ? t('library.folder_closed') : l.last_error || l.closed_disk ? t('library.not_read') : '');
-const shown = (l) => (l.path || '').replace(/^\/var\/srv\/media\/?/, '') || t('share.name.Media');
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+/** The white button of a library with a folder in trouble: how to open it, or where it is seen. */
+const cure = (l) => (canOpen(l) ? button({ label: t('library.open_how'), kind: 'primary', testid: 'library-cure', onClick: () => howToOpen(l) })
+  : linkButton({ label: t('library.see_folder'), href: '#/library/folders', kind: 'primary', testid: 'library-cure' }));
 
-/** A folder the server looks in: where it lies, how much is there, when it was seen. */
-function row(l, scanning) {
-  const pool = poolOf(l);
-  const bad = trouble(l);
-  const facts = [pool ? t('folder.in_pool', { pool: poolTitle(pool) }) : '', kindWord(l) === l.name ? '' : kindWord(l), l.files ? tn('library.files_n', l.files) : t('library.no_files'),
-    l.last_scan_finished_ms ? t('library.seen_at', { when: day(l.last_scan_finished_ms) }) : t('library.never')].filter(Boolean);
-  const why = whyNot();
-  return h('li', { 'data-testid': `library-${l.id}` }, icon('folder'),
-    h('span', h('b', l.name), scanning ? h('small', say('busy', t('library.scanning'))) : bad ? h('small', say('warn', bad)) : null, h('small', facts.join(', ')), h('small', h('code', shown(l))), l.closed_folder ? h('small', h('code', l.closed_folder.replace(/^\/var\/srv\/media\/?/, ''))) : null),
-    why === '' ? menuButton({ label: t('common.actions_for', { name: l.name }), iconOnly: true, testid: `library-more-${l.id}`, items: () => [{ label: t('library.move'), icon: 'swap', onSelect: () => startMove(l.id) }] }) : null);
-}
+const TABS = { all: wall, unknown, folders, devices, trash };
 
-export function view(main, ctx) {
-  const libs = () => ctx.store.data('libraryStatus')?.libraries || [];
+/** Nothing to show and nothing on the way: the page is an invitation, not a wall. */
+const empty = (store) => {
+  const s = store.data('libraryStatus');
+  return Boolean(s && counts()?.all === 0 && !s.scan && !s.queued_scans && !away().length);
+};
+const moon = () => blank({ art: art.moon(), level: 1, title: t('library.empty'), text: t('library.empty_text'),
+  action: h('div.go', canAdd() ? linkButton({ label: t('library.add'), href: MEDIA_FILES, kind: 'primary', testid: 'library-add' }) : null, linkButton({ label: t('library.take_folder'), href: '#/library/folders', testid: 'library-take' })) });
+
+export function view(main, ctx, tab = 'all') {
+  const { store } = ctx;
+  const libs = () => store.data('libraryStatus')?.libraries || [];
   const body = page(main, {
-    ctx, ref: 'library/all', keys: ['libraryStatus', 'services', 'libraries', 'storage', 'places'], testid: 'library',
+    ctx, ref: 'library/all', keys: ['libraryStatus', 'services', 'libraries', 'storage', 'places', 'review', 'deletions'], testid: 'library', active: tab,
+    tabs: [{ id: 'all', label: t('library.tab_all') }, { id: 'unknown', label: t('library.tab_unknown') }, { id: 'folders', label: t('library.tab_folders') }, { id: 'devices', label: t('library.tab_devices') }, { id: 'trash', label: t('library.tab_trash') }],
     head: () => {
-      const s = ctx.store.get('libraryStatus');
-      const all = ctx.store.data('libraries')?.libraries || [];
-      const films = all.reduce((n, l) => n + (l.movies || 0), 0);
-      const shows = all.reduce((n, l) => n + (l.shows || 0), 0);
-      const count = films + shows ? [films ? tn('library.films', films) : '', shows ? tn('library.shows', shows) : ''].filter(Boolean).join(', ') : '';
+      const s = store.get('libraryStatus');
+      const n = counts();
+      const gone = away();
+      if (gone.length) {
+        const pool = poolTitle(gone[0].pool.name);
+        return {
+          level: 'bad', state: t('library.away', { pool }), text: t('library.away_text', { pool }),
+          main: linkButton({ label: t('library.see_pool'), href: `#/storage/pool/${encodeURIComponent(gone[0].pool.name)}`, kind: 'primary', testid: 'library-pool' }),
+          blind: gone.length === libs().length ? t('library.blind') : undefined,
+        };
+      }
+      const count = n?.all ? [n.film ? tn('library.films', n.film) : '', n.show ? tn('library.shows', n.show) : ''].filter(Boolean).join(', ') : '';
+      const sick = libs().find(trouble);
       const level = s.data?.scan ? 'busy' : s.status === 'ok' || s.status === 'loading' ? levelOf('library/all') : 'bad';
       return {
-        level, state: s.data && !libs().length ? null : level === 'bad' ? t('library.silent') : s.status === 'loading' ? t('common.loading') : s.data?.scan ? t('library.scanning') : level === 'warn' ? t('mark.warn') : count || t('status.ok'),
+        level, state: s.data && !libs().length ? null : level === 'bad' ? t('library.silent') : s.status === 'loading' ? t('common.loading') : s.data?.scan ? t('library.scanning') : level === 'warn' && sick ? `${sick.name}: ${lower(trouble(sick))}` : count || t('status.ok'),
         text: level === 'bad' ? t('library.failed_text') : [level === 'ok' ? '' : count, t('library.lead')].filter(Boolean).join('. '),
-        main: canAdd() && libs().length ? linkButton({ label: t('library.add'), icon: 'add', href: MEDIA_FILES, kind: 'primary', testid: 'library-add' }) : null,
+        main: level === 'warn' && sick && tab !== 'folders' ? cure(sick) : canAdd() && libs().length ? linkButton({ label: t('library.add'), icon: 'add', href: MEDIA_FILES, kind: 'primary', testid: 'library-add' }) : null,
       };
     },
   });
-  const list = h('div');
-  const draw = () => {
-    const now = ctx.store.data('libraryStatus')?.scan;
-    const next = h('ul.facts.libs', libs().map((l) => row(l, now?.library_id === l.id)));
-    if (list.firstChild?.isEqualNode(next) || list.querySelector('[aria-expanded="true"]')) return;
-    list.replaceChildren(next);
-  };
-  onMove(ctx, draw);
-  body.append(
-    moveBox(ctx),
-    live(ctx, 'recent', (d) => (d.items?.length ? panel({ title: t('library.newest'), cls: 'films' }, h('ul.posters', d.items.map(poster))) : null)),
-    live(ctx, ['libraryStatus', 'storage'], () => {
-      if (!libs().length) return blank({ art: art.folder([], 'movie'), title: t('library.none'), text: t('library.none_text') });
-      draw();
-      return panel({ title: t('library.where'), testid: 'library-panel', tools: button({ label: t('library.check'), small: true, testid: 'library-scan', onClick: () => scan(ctx) }) }, list, h('p.mut', t('library.only_reads')));
-    }, { title: t('library.failed') }),
-  );
+  const frame = main.querySelector('.page');
+
+  // The tabs say how much is behind them.
+  const many = { unknown: unknownCount, folders: folderCount, devices: deviceCount, trash: trashCount };
+  ctx.watch(['review', 'libraryStatus', 'devices', 'deletions'], () => {
+    const bar = frame.querySelector('.tabs');
+    const was = bar?.textContent;
+    for (const [id, count] of Object.entries(many)) {
+      const a = frame.querySelector(`.tabs [data-tab="${id}"]`);
+      const n = count();
+      a?.querySelector('span')?.remove();
+      if (n) a?.append(h('span', num(n)));
+    }
+    // The numbers made the row longer: on a phone the open tab must still be seen whole.
+    const on = bar?.querySelector('[aria-current]');
+    if (on && bar.textContent !== was && on.getBoundingClientRect().right > bar.getBoundingClientRect().right - 16) bar.scrollLeft = bar.scrollWidth;
+  });
+
+  if (tab !== 'folders') body.append(moveBox(ctx));
+  if (tab !== 'all') { TABS[tab](body, ctx); return; }
+  const films = h('div');
+  const none = h('div.moon', { hidden: true });
+  body.append(films, none);
+  wall(films, ctx);
+  ctx.watch(['libraries', 'libraryStatus', 'storage', 'deletions', 'places'], () => {
+    const bare = empty(store);
+    if (bare && !none.firstChild?.isEqualNode(moon())) none.replaceChildren(moon());
+    films.hidden = bare;
+    none.hidden = !bare;
+    // With no music, no home videos and nothing in the trash either there is nothing for the head and the tabs to tell.
+    const alone = bare && !trashCount() && !libs().some((l) => l.files);
+    const held = alone && frame.contains(document.activeElement) && !none.contains(document.activeElement);
+    frame.classList.toggle('alone', alone);
+    if (held) none.querySelector('h1').focus({ preventScroll: true });
+  });
 }
