@@ -14,7 +14,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../screens/server_manage_screen.dart';
-import '../screens/server_remote_section.dart' show plusRelayRuns;
+import '../screens/server_remote_section.dart'
+    show askFamilyIn, familyAskedKey, otherDeviceNames, plusRelayRuns;
 import '../services/app_services.dart';
 import '../sources/remote_access.dart';
 import '../sources/source_manager.dart';
@@ -83,6 +84,8 @@ class RemoteDefaults {
     try {
       final state = await link.state(m.id);
       if (_disposed) return;
+      await _askFamily(link, m);
+      if (_disposed) return;
       if (!state.enabled) return await _offThere(link, m.id, state);
       if (await services.preferences.read(_offKey(m.id)) != null) {
         await services.preferences.write(_offKey(m.id), null);
@@ -97,6 +100,33 @@ class RemoteDefaults {
     } catch (e) {
       debugPrint('Access to ${m.id} away from home not followed: $e');
     }
+  }
+
+  /// BUG-717: who signed in before the server could let the other devices in
+  /// was never asked, and every new device asked for the password.
+  final _familyAsked = <String>{};
+  Future<void> _askFamily(RemoteAccessLink link, ManagedSource m) async {
+    if (services.profileControl.restricted ||
+        otherDeviceNames(services.sync).isEmpty ||
+        _familyAsked.contains(m.id) ||
+        await services.preferences.read(familyAskedKey(m.id)) != null) {
+      return;
+    }
+    final family = await link.family(m.id);
+    if (_disposed || family == null || family.allowed || !family.canChange) {
+      return;
+    }
+    _familyAsked.add(m.id);
+    post(
+      InAppNotice(
+        id: 'server-family-${m.id}',
+        kind: InAppNoticeKind.remoteDefault,
+        title: (l) => l.serverFamilyAsk,
+        actionLabel: (l) => l.serverFamilyAskYes,
+        onAction: (context) => askFamilyIn(context, m.id),
+        duration: const Duration(seconds: 20),
+      ),
+    );
   }
 
   static String _offKey(String id) => 'server_remote_off_$id';

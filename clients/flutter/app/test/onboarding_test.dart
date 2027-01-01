@@ -65,6 +65,11 @@ const _smb = DiscoveredSource(
 class _RefusedLibrary extends FakeLibrary {
   _RefusedLibrary() : super(scanStepDelay: Duration.zero);
 
+  static const password =
+      'NAS: authentication failed: /: the server requires a user name '
+      'and password';
+  static String refusal = password;
+
   /// The login is right now.
   bool letsIn = false;
 
@@ -82,9 +87,7 @@ class _RefusedLibrary extends FakeLibrary {
     yield ScanProgress(
       phase: ScanPhase.connecting,
       sourceId: sourceId,
-      error:
-          'NAS: authentication failed: /: the server requires a user name '
-          'and password',
+      error: refusal,
     );
     yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
   }
@@ -173,6 +176,57 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(prefs.values[Preferences.onboardingDone], 'true');
     expect((await _services(prefs: prefs)).onboardingPending, isFalse);
+  });
+
+  group('an iPhone that was signed in before the app was taken off', () {
+    setUp(() => AppServices.identityOutlivesApp = true);
+    tearDown(() => AppServices.identityOutlivesApp = false);
+
+    Future<AppServices> first(DeviceSync sync, MemoryPreferences prefs) async {
+      final lib = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = AppServices(
+        library: lib,
+        secureStore: MemorySecureStore(),
+        preferences: prefs,
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        sourceManager: FakeSourceManager(lib),
+        discovery: demoDiscovery,
+        sync: sync,
+        clock: () => demoNow,
+        imageCache: demoImageCache(),
+      );
+      await s.initFirst();
+      return s;
+    }
+
+    testWidgets('no setup at all (BUG-718)', (t) async {
+      final prefs = MemoryPreferences();
+      final services = await first(FakeDeviceSync.demo(), prefs);
+      await _start(t, services);
+      expect(find.byKey(const ValueKey('setup-unsure')), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      await services.initRest();
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(prefs.values[Preferences.onboardingDone], 'true');
+      expect(services.firstRun, isTrue);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
+    testWidgets('nobody of its own there: the setup', (t) async {
+      final services = await first(
+        FakeDeviceSync(id: 'knew', name: 'New one'),
+        MemoryPreferences(),
+      );
+      await _start(t, services);
+      await services.initRest();
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
   });
 
   testWidgets('Skip ends the setup and it is not shown again', (tester) async {
@@ -665,6 +719,21 @@ void main() {
       await settle(t, 10);
       expect(services.sessionScans[id]?.error, isNull);
       expect(status(t), isNot(en.onboardingServerLetsIn));
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
+    testWidgets('too old to let it in: no promise, the sign-in (BUG-717)', (
+      t,
+    ) async {
+      _RefusedLibrary.refusal =
+          'sign-in needed: the server is too old to let this device in';
+      addTearDown(() => _RefusedLibrary.refusal = _RefusedLibrary.password);
+      final (services, _, id) = await join(t);
+      expect(services.waitsToBeLetIn(id), isFalse);
+      await _next(t);
+      await _next(t);
+      expect(status(t), en.sourcesErrorServerOld);
       await t.pumpWidget(const SizedBox());
       services.dispose();
     });

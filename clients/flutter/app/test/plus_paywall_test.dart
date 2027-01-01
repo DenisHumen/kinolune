@@ -528,9 +528,12 @@ void main() {
     testWidgets('a gift and one that is over can be bought', (t) async {
       await show(t, bought(freeUntilMs: later.millisecondsSinceEpoch));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      // BUG-720: and it is said that there is one, and until when.
+      expect(_key('plus-paywall-status'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await show(t, bought(until: DateTime(2026)));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      expect(_key('plus-paywall-status'), findsNothing);
     });
 
     testWidgets('refunded here: the prices, whatever the account still says', (
