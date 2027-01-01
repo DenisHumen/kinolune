@@ -15,6 +15,7 @@ import 'package:kinolune/platform/key_press.dart' show sendKeyEvent;
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/routes.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -411,6 +412,19 @@ void main() {
       await settle(t, 2);
     }
     expect(_focus, bar);
+
+    // The right PIN: the remote stands on the first row of what has opened.
+    for (final d in const ['1', '2', '3', '4', 'ok']) {
+      await t.tap(key(d));
+      await settle(t, 2);
+    }
+    await settle(t, 10);
+    expect(key('1'), findsNothing);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    expect(
+      ModalRoute.of(_focus.context!),
+      ModalRoute.of(t.element(find.byType(SettingsScreen))),
+    );
   });
 
   testWidgets('BUG-696: back from a title a link opened, Home has the '

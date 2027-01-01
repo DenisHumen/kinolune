@@ -771,8 +771,16 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       ),
     );
     return switch (s) {
-      Section.settings => SectionLock(kind: LockKind.settings, child: nav),
-      Section.search => SectionLock(kind: LockKind.search, child: nav),
+      Section.settings => SectionLock(
+        kind: LockKind.settings,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
+      Section.search => SectionLock(
+        kind: LockKind.search,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
       _ => nav,
     };
   }
@@ -866,6 +874,22 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       if (!mounted || !KDensity.of(context).isTv) return;
       menuFocus[tab]!.focusInDirection(TraversalDirection.down);
     });
+  }
+
+  /// Into a section that the PIN has just opened (BUG-730): its pages are
+  /// built only now, in a frame or two.
+  void _enterOpened([int frames = 4]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !KDensity.of(context).isTv) return;
+        final page = _observers[_section]!.top;
+        final at = page is ModalRoute ? page.subtreeContext : null;
+        final first = at == null ? null : TvFocus.firstIn(FocusScope.of(at));
+        // The page takes the focus for itself once more as it opens.
+        if (first != null && !first.hasPrimaryFocus) first.requestFocus();
+        if (frames > 1) _enterOpened(frames - 1);
+      })
+      ..scheduleFrame();
   }
 
   /// Up from what plays returns to where it was entered from.

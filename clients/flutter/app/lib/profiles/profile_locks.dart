@@ -21,9 +21,17 @@ enum LockKind { settings, search }
 
 /// Shows [child] only when the section is not locked.
 class SectionLock extends StatelessWidget {
-  const SectionLock({super.key, required this.kind, required this.child});
+  const SectionLock({
+    super.key,
+    required this.kind,
+    this.onOpened,
+    required this.child,
+  });
 
   final LockKind kind;
+
+  /// The PIN was right and the section is there instead of the digits.
+  final VoidCallback? onOpened;
   final Widget child;
 
   /// What the remote walks in on the PIN page [context] is on, if it is one.
@@ -41,16 +49,21 @@ class SectionLock extends StatelessWidget {
           LockKind.search => ctl.searchLocked,
         };
         if (!locked) return child;
-        return _LockedPage(kind: kind, controller: ctl);
+        return _LockedPage(kind: kind, controller: ctl, onOpened: onOpened);
       },
     );
   }
 }
 
 class _LockedPage extends StatefulWidget {
-  const _LockedPage({required this.kind, required this.controller});
+  const _LockedPage({
+    required this.kind,
+    required this.controller,
+    this.onOpened,
+  });
 
   final LockKind kind;
+  final VoidCallback? onOpened;
   final ProfileController controller;
 
   @override
@@ -105,9 +118,14 @@ class _LockedPageState extends State<_LockedPage> {
                 LockKind.search => l.profilesGateSearch,
               },
               limiter: controller.limiter,
-              onSubmit: switch (kind) {
-                LockKind.settings => controller.unlockSettings,
-                LockKind.search => controller.unlockSearch,
+              onSubmit: (pin) async {
+                final opened = widget.onOpened;
+                final r = await switch (kind) {
+                  LockKind.settings => controller.unlockSettings(pin),
+                  LockKind.search => controller.unlockSearch(pin),
+                };
+                if (r == PinCheck.ok) opened?.call();
+                return r;
               },
             ),
           ),
