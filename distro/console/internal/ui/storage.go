@@ -311,12 +311,15 @@ func (m *Model) poolPage(name string) *page {
 			rows = append(rows, m.indented(m.t("pool.no_health"))...)
 		}
 		rows = append(rows, row{})
-		used, free := "", ""
+		used, free, crypt := "", "", ""
+		if x.Encrypted {
+			crypt = m.t("pool.encrypted")
+		}
 		if x.Size > 0 {
 			u := x.Size - min(x.Free, x.Size)
 			used, free = m.usedOf(u, x.Size)+" ("+percent(float64(u), float64(x.Size))+")", m.bytes(x.Free)
 		}
-		rows = append(rows, m.facts(m.t("pool.layout"), m.layoutName(x.Layout), m.t("pool.used"), used, m.t("pool.free"), free)...)
+		rows = append(rows, m.facts(m.t("pool.layout"), m.layoutName(x.Layout), m.t("pool.used"), used, m.t("pool.free"), free, m.t("pool.encryption"), crypt)...)
 		if x.Health != nil && len(x.Health.Members) > 0 {
 			rows = append(rows, row{}, row{text: m.t("tui.pool_disks"), bold: true})
 			for _, d := range x.Health.Members {
@@ -329,6 +332,9 @@ func (m *Model) poolPage(name string) *page {
 			rows = append(append(rows, row{}), m.para(m.t("pool.replace_need_disk"))...)
 		default:
 			rows = append(rows, row{}, button("replace", more(m.t("pool.replace")), "tui.k.open", func() tea.Cmd { return m.push(m.replacePage(name)) }))
+		}
+		if x.Encrypted {
+			rows = append(rows, row{}, button("key", more(m.t("bk.renew")), "tui.k.open", func() tea.Cmd { return m.push(m.newKeyPage(name)) }))
 		}
 		return append(rows, m.noticeRows(func(n client.Notice) bool {
 			return strings.HasPrefix(n.Code, "raid_") && path.Base(n.Params["array"]) == name

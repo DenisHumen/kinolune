@@ -10,8 +10,10 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/play-004 \
 //     flutter test test/track_settings_test.dart
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
@@ -271,6 +273,33 @@ void main() {
         await settle(t, 2);
       });
     }
+
+    testWidgets('BUG-697: on a TV «Right» leaves the list of languages for '
+        '«Done» and «Back» keeps the choice', (t) async {
+      setSurface(t, const Size(960, 540));
+      final services = await demoServices();
+      await t.pumpWidget(testApp(services, formFactor: FormFactor.tv));
+      await settle(t);
+      final context = t.element(find.byType(Scaffold).first);
+      for (final back in [true, false]) {
+        List<String>? got;
+        unawaited(pickLanguages(context, const []).then((v) => got = v));
+        await settle(t);
+        await t.sendKeyEvent(LogicalKeyboardKey.select);
+        await settle(t, 4);
+        if (back) {
+          await t.binding.handlePopRoute();
+        } else {
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await settle(t, 4);
+          await t.sendKeyEvent(LogicalKeyboardKey.select);
+        }
+        await settle(t);
+        expect(got, hasLength(1), reason: back ? 'back' : 'right, OK');
+      }
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
 
     testWidgets('OSD audio panel', (t) async {
       setSurface(t, const Size(1280, 720));

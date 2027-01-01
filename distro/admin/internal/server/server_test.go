@@ -37,6 +37,8 @@ type fakeVerifier struct {
 	mu    sync.Mutex
 	down  bool
 	calls int
+	// ticket of the files helper, where a test has one.
+	ticket func(user string, uid int) string
 }
 
 var accounts = map[string]struct {
@@ -71,7 +73,11 @@ func (v *fakeVerifier) Verify(_ context.Context, user, pass string) (authhelper.
 	if !ok || a.pass != pass {
 		return authhelper.Identity{}, authhelper.ErrDenied
 	}
-	return a.id, nil
+	id := a.id
+	if v.ticket != nil {
+		id.Ticket = v.ticket(id.User, id.UID)
+	}
+	return id, nil
 }
 
 // fakeUpdated is alpha-updated on a unix socket: records requests, answers
@@ -438,7 +444,7 @@ func TestNonAdminCannotLogIn(t *testing.T) {
 // still refused everywhere.
 func TestNonAdminSessionRefused(t *testing.T) {
 	e := newEnv(t)
-	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1")
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1", "")
 	c := e.client()
 	c.csrf = sess.CSRF
 	c.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})

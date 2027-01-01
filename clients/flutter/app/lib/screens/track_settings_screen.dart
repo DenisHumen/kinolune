@@ -2,6 +2,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/player.dart';
@@ -263,6 +264,25 @@ class _LanguagesDialog extends StatefulWidget {
 class _LanguagesDialogState extends State<_LanguagesDialog> {
   static const _fade = 28.0;
 
+  final _done = FocusNode(debugLabel: 'tracks-languages-done');
+
+  @override
+  void dispose() {
+    _done.dispose();
+    super.dispose();
+  }
+
+  /// BUG-697: below the list «Done» was thirty languages away for a remote.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowRight ||
+        !KDensity.of(context).isTv) {
+      return KeyEventResult.ignored;
+    }
+    _done.requestFocus();
+    return KeyEventResult.handled;
+  }
+
   /// The first row as the window opens.
   late final _first = _picked.firstOrNull ?? _offered.first.$1;
 
@@ -282,8 +302,9 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final edge = KDensity.of(context).isTv ? 4.0 : 0.0;
-    return KWindow(
+    final tv = KDensity.of(context).isTv;
+    final edge = tv ? 4.0 : 0.0;
+    final window = KWindow(
       key: const ValueKey('tracks-languages-dialog'),
       title: l.tracksLanguagesTitle,
       message: l.tracksLanguagesHint,
@@ -294,6 +315,7 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
         ),
         KButton(
           key: const ValueKey('tracks-languages-done'),
+          focusNode: _done,
           label: l.tracksLanguagesDone,
           primary: true,
           onPressed: () => Navigator.of(context).pop(List.of(_picked)),
@@ -302,9 +324,7 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
       // The list scrolls, «Done» stays in sight.
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight:
-              MediaQuery.sizeOf(context).height *
-              (KDensity.of(context).isTv ? .42 : .46),
+          maxHeight: MediaQuery.sizeOf(context).height * (tv ? .42 : .46),
         ),
         // The list goes on under the edge, it is not cut there.
         child: ShaderMask(
@@ -318,40 +338,54 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
           child: SingleChildScrollView(
             // The white row keeps its round corners inside the list.
             padding: EdgeInsets.fromLTRB(edge, 2, edge, _fade),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The chosen ones first, in their order.
-                for (final (code, name) in [
-                  for (final c in _picked) (c, languageName(c)),
-                  for (final e in _offered)
-                    if (!_picked.contains(e.$1)) e,
-                ])
-                  SettingsTile(
-                    key: ValueKey('tracks-language-$code'),
-                    // The remote starts in the list.
-                    autofocus: KDensity.of(context).isTv && code == _first,
-                    icon: Icons.language,
-                    leading: SizedBox(
-                      width: 24,
-                      child: _picked.contains(code)
-                          ? _Place(_picked.indexOf(code) + 1)
-                          : null,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _onKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The chosen ones first, in their order.
+                  for (final (code, name) in [
+                    for (final c in _picked) (c, languageName(c)),
+                    for (final e in _offered)
+                      if (!_picked.contains(e.$1)) e,
+                  ])
+                    SettingsTile(
+                      key: ValueKey('tracks-language-$code'),
+                      // The remote starts in the list.
+                      autofocus: tv && code == _first,
+                      icon: Icons.language,
+                      leading: SizedBox(
+                        width: 24,
+                        child: _picked.contains(code)
+                            ? _Place(_picked.indexOf(code) + 1)
+                            : null,
+                      ),
+                      title: name,
+                      toggled: _picked.contains(code),
+                      trailing: const SizedBox.shrink(),
+                      onTap: () => setState(() {
+                        _picked.contains(code)
+                            ? _picked.remove(code)
+                            : _picked.add(code);
+                      }),
                     ),
-                    title: name,
-                    toggled: _picked.contains(code),
-                    trailing: const SizedBox.shrink(),
-                    onTap: () => setState(() {
-                      _picked.contains(code)
-                          ? _picked.remove(code)
-                          : _picked.add(code);
-                    }),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+    if (!tv) return window;
+    // «Back» of a remote keeps what was chosen, «Cancel» drops it.
+    return PopScope<List<String>>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(List.of(_picked));
+      },
+      child: window,
     );
   }
 }
