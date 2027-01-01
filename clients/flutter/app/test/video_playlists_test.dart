@@ -114,7 +114,14 @@ void main() {
       expect(_key('video-playlist-page'), findsNothing);
       expect(_key('home-row-playlists'), findsNothing);
 
-      await t.tap(_key('snack-undo'));
+      if (ff == FormFactor.tv) {
+        // BUG-687: a remote finds it in the quick menu.
+        final page = t.element(find.byType(AppShell));
+        final notices = Services.read(page).notices;
+        await notices.open(notices.kept.single, page);
+      } else {
+        await t.tap(_key('snack-undo'));
+      }
       await settle(t, 8);
       final back = (await lib.playlists()).single;
       expect(back.name, 'Выходные');
