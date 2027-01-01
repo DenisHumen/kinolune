@@ -49,6 +49,31 @@ const ALONG: usize = 60;
 /// Most text that comes along with one answer.
 pub const ALONG_BYTES: usize = 512 * 1024;
 
+/// Where the pictures of the providers in [`SHARED`] lie.
+const PICTURES: &[&str] = &[
+    "image.tmdb.org",
+    "s4.anilist.co",
+    "shikimori.io",
+    "media.kitsu.app",
+    "static.tvmaze.com",
+    "coverartarchive.org",
+    "covers.openlibrary.org",
+    "upload.wikimedia.org",
+];
+
+/// Whether the picture at `url` may go to the other devices of the owner,
+/// and a server may fetch it for them (SRV-036). Exactly these hosts over
+/// HTTPS: a device must not send its server to any other address.
+#[must_use]
+pub fn is_shared_picture(url: &str) -> bool {
+    url.len() <= MAX_KEY
+        && !url.contains(|c: char| c.is_ascii_control() || c.is_whitespace() || c == '\\')
+        && url
+            .strip_prefix("https://")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(host, _)| PICTURES.contains(&host))
+}
+
 /// The provider of `key`.
 #[must_use]
 pub fn provider_of(key: &str) -> &str {
@@ -130,6 +155,16 @@ pub trait AnswerSource: Send + Sync {
     ///
     /// It cannot be asked now.
     fn answers(&self, keys: &[String]) -> Result<HashMap<String, CacheEntry>, CacheError>;
+
+    /// The picture at `url` ([`is_shared_picture`]); `None` (the default):
+    /// it does not have it.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be asked now.
+    fn picture(&self, _url: &str) -> Result<Option<Vec<u8>>, CacheError> {
+        Ok(None)
+    }
 }
 
 #[derive(Default)]
@@ -320,6 +355,23 @@ mod tests {
         let mut c = SharedCache::new(own.clone(), vec![server.clone()]);
         c.now = || NOW;
         (own, server, c)
+    }
+
+    #[test]
+    fn only_pictures_of_the_shared_providers() {
+        assert!(is_shared_picture("https://image.tmdb.org/t/p/w342/a.jpg"));
+        for url in [
+            "http://image.tmdb.org/t/p/w342/a.jpg",
+            "https://image.tmdb.org",
+            "https://image.tmdb.org:8080/a.jpg",
+            "https://image.tmdb.org@127.0.0.1/a.jpg",
+            "https://127.0.0.1\\@image.tmdb.org/a.jpg",
+            "https://image.tmdb.org.example/a.jpg",
+            "https://assets.fanart.tv/a.jpg",
+            "file:///etc/passwd",
+        ] {
+            assert!(!is_shared_picture(url), "{url}");
+        }
     }
 
     #[test]

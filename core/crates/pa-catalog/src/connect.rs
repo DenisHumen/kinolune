@@ -102,6 +102,19 @@ impl AnswerSource for ServerAnswers {
             })
             .collect())
     }
+
+    fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, CacheError> {
+        let lost = |e: String| CacheError(e);
+        let fs = self
+            .manager
+            .kinolune(self.source)
+            .map_err(|e| lost(e.to_string()))?;
+        // Away from home through a relay the provider is nearer.
+        if fs.client().route().is_some_and(|r| r.relayed()) {
+            return Ok(None);
+        }
+        fs.client().picture(url).map_err(|e| lost(e.to_string()))
+    }
 }
 
 /// A local folder source, or the error the scan reports for it.

@@ -294,6 +294,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
         .routes(routes!(media::libraries, libraries::create))
         .routes(routes!(crate::answers::answers))
+        .routes(routes!(crate::answers::picture))
         .routes(routes!(libraries::update, libraries::delete))
         .routes(routes!(libraries::status))
         .routes(routes!(libraries::scan))
