@@ -290,7 +290,8 @@ void main() {
     List<String> next() => [
       for (final e in s.music.queue.upNextEntries) e.request.title,
     ];
-    final [a, b, c, d, ...] = next();
+    final first = next();
+    final a = first[0], b = first[1], c = first[2], d = first[3];
     expect(heard(), startsWith(a));
 
     // Into the row, and back out of it.
