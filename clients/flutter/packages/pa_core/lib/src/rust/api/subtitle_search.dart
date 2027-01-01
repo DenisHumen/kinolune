@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'subtitles.dart';
 
-// These functions are ignored because they are not marked as `pub`: `account_of`, `client_for`, `combined_error`, `error_code`, `subdl_client_for`, `subdl_error_code`
+// These functions are ignored because they are not marked as `pub`: `account_of`, `account_status`, `client_for`, `combined_error`, `error_code`, `subdl_client_for`, `subdl_error_code`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// The build has the project's OpenSubtitles key (else the user needs
@@ -20,7 +20,10 @@ bool opensubtitlesHasProjectKey() =>
 bool subdlHasProjectKey() =>
     RustLib.instance.api.crateApiSubtitleSearchSubdlHasProjectKey();
 
-/// Logs in with `account` and reads its quota. Blocks on the network.
+/// Asks the services whether the search works with `account`: a login reads
+/// its quota, without one OpenSubtitles is asked for the subtitles of a known
+/// film, which spends nothing. The user's own Subdl key is asked the same way
+/// (BUG-634). Blocks on the network.
 Future<CoreSubtitleAccountStatus> opensubtitlesAccountStatus({
   required CoreOpenSubtitlesAccount account,
 }) => RustLib.instance.api.crateApiSubtitleSearchOpensubtitlesAccountStatus(
@@ -78,7 +81,8 @@ class CoreSubtitleAccountStatus {
   /// Rank name (`Sub leecher`), when logged in.
   final String? level;
 
-  /// As in [`CoreSubtitleSearch::error`].
+  /// As in [`CoreSubtitleSearch::error`], and `subdl_key_rejected` and
+  /// `subdl_network` for the user's own Subdl key.
   final String? error;
 
   const CoreSubtitleAccountStatus({this.quota, this.level, this.error});

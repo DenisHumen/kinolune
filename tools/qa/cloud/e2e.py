@@ -391,14 +391,15 @@ def accounts(r: Run) -> None:
 
 
 def family(r: Run) -> None:
-    """The family key comes from pairing, never through the backend."""
+    """The account's two devices become a family by themselves (SUB-051)."""
     phone, tv = r.device("Phone"), r.device("TV")
     # Watched before there was any sync: must reach the others too.
     phone("watch", film=1, ms=1111000)
+    for d in (phone, tv):
+        until(f"{d.name}: the account lets devices in", lambda d=d: d("step")["keys"], 30)
     s = phone("cloud", on=True)
-    check("cloud sync without a family says so", s["cloud"]["error"] == "unpaired", s)
-    check("nothing was written without a key", phone.proxy.count("/v1/sync/file?") == 0)
-    tv("join", qr=phone("invite")["qr"])
+    check("cloud sync has its key", s["cloud"]["error"] is None, s)
+    until("the phone knows the TV", lambda: phone("round") and len(phone("family")) == 2, 30, 1)
     check("one family", sorted(tv("family")) == ["Phone", "TV"], tv("family"))
 
 
@@ -450,9 +451,9 @@ def twitch(r: Run) -> None:
 def restore(r: Run) -> None:
     """A clean device: signs in, joins the family, gets everything."""
     phone, new = r.device("Phone"), r.device("New")
-    new.sign_in(r.login)
-    new("join", qr=phone("invite")["qr"])
     phone.stop()
+    new.sign_in(r.login)
+    until("it joined by itself", lambda: new("step")["keys"], 30)
     s = new("cloud", on=True)
     check("the new device reads the cloud", s["cloud"]["error"] is None, s)
     check("profiles restored", "Телевизорная Анна" in new("profiles"), new("profiles"))
@@ -566,14 +567,17 @@ def chat(r: Run) -> None:
     files = pages(tv)
     check("the TV has a file of its own", len(files) == 2, files)
     tvs = max(files, key=lambda n: files[n]["updated_ms"])
+    ours = set(cloud_files(tv))
     for name in files:
         status, body = cloud_read(tv, name)
         sealed = [json.loads(l) for l in body.splitlines()[1:]]
         check(f"{len(body)} bytes: sealed pages only", status == 200 and sealed and all(
             list(p) == ["sealed"] and p["sealed"].startswith("sb1.") for p in sealed), (status, body[:200]))
 
-    # The same account without the key of the family: the browser's sign-in
-    # is not enough.
+    # The same account while new devices do not join by themselves (SUB-051
+    # switched off): the browser's sign-in is not enough.
+    tv("say", what="keys", on=False)
+    until("the account has no key", lambda: not tv("step")["keys"], 30)
     bare = r.device("Keyless")
     bare.sign_in(r.login)
     bare("chat_sync", on=True)
@@ -584,15 +588,17 @@ def chat(r: Run) -> None:
     seen = b"".join(cloud_read(bare, n)[1] for n in files)
     check("and what it can load is not readable", seen and not readable(seen, CHAT_SECRETS), readable(seen, CHAT_SECRETS))
     bare.stop()
+    tv("say", what="keys", on=True)
+    until("the account has the key again", lambda: tv("step")["keys"], 30)
 
     # Another account, with Kinolune+ and a family of its own.
-    other = r.device("Stranger")
+    other = r.device("Outsider")
     other.sign_in(f"{r.login}-other")
     other("redeem", code=r.stand("gift", "1"))
     other("chat_sync", on=True)
     other("cloud", on=True)
     other("round")
-    check("another account sees no files", cloud_files(other) == {}, cloud_files(other))
+    check("another account sees none of these files", not ours & set(cloud_files(other)), cloud_files(other))
     for name in files:
         status, body = cloud_read(other, name)
         check("nor reads one by its name", status == 404, (status, body[:80]))
@@ -639,7 +645,7 @@ def chat(r: Run) -> None:
     fresh = r.device("Fresh")
     fresh.sign_in(r.login)
     fresh("chat_sync", on=True)
-    fresh("join", qr=tv("invite")["qr"])
+    until("it joined by itself", lambda: fresh("step")["keys"], 30)
     fresh("cloud", on=True)
     fresh("round")
     got = fresh("chat")
@@ -770,7 +776,9 @@ def ban(r: Run) -> None:
     r.banned = (r.banned[0], time.time())
     s = phone("refresh")
     check("after the ban everything is back", "cloud_sync" in s["features"] and s["ban"] is None, s)
-    tv("refresh")
+    # As when the app comes to the front: one that saw the ban asks again.
+    for d in (tv, *(x for x in r.devices.values() if x.process and x not in (phone, tv))):
+        d("refresh")
     until("and the change made meanwhile arrives", lambda: tv("progress", film=0) == 7000001, 45)
 
 
@@ -782,7 +790,8 @@ def removed(r: Run) -> None:
     phone("round")
     # Never on one network: the new key comes through the cloud, too.
     until("the TV reads on with the new key", lambda: "После удаления" in tv("profiles"), 20)
-    until("the removed device leaves the family", lambda: new("family") == [], 20)
+    # Its stream may be waiting for its next try, a minute at most (retryMax).
+    until("the removed device leaves the family", lambda: new("family") == [], 75)
     check("and has nothing new", "После удаления" not in new("profiles"), new("profiles"))
     tv("watch", film=1, ms=8000000)
     until("the two left go on", lambda: phone("progress", film=1) == 8000000, 10)
@@ -797,7 +806,10 @@ def no_plus(r: Run) -> None:
     free("watch", film=0, ms=10)
     free("round")
     time.sleep(6)
-    check("no requests without the subscription", free.proxy.count(since=since) == 0, free.proxy.log[-5:])
+    # The account itself may be read: its photo is looked for after a sign-in.
+    asked = [x for x in free.proxy.log if x[0] >= since
+             and not (x[1] == "GET" and (x[2] == "/v1/account" or x[2].startswith("/v1/account/avatar/")))]
+    check("no requests without the subscription", not asked, asked)
     check("and it says what is missing", free("state")["cloud"]["blocked"] == "plus_required", free("state"))
 
 
@@ -1007,9 +1019,93 @@ def before(r: Run) -> None:
     check("the account works", s["phase"] == "signedIn" and not s["error"], s)
 
 
+def account_key(r: Run) -> None:
+    """Signed in on a new device while all the others are off: everything is there (SUB-051)."""
+    login, secret = f"{r.login}-key", "e2e-nas-password"  # gitleaks:allow (made up)
+    # Every open device holds about 1 GB; those of the other scenarios are done.
+    for d in r.devices.values():
+        d.stop()
+    pc, phone, tablet = r.device("KeyPC"), r.device("KeyPhone"), r.device("KeyTablet")
+
+    def step(d: Device, want: str, secs: float = 30) -> None:
+        until(f"{d.name}: {want}", lambda: d("step")["step"] == want, secs)
+
+    # The first device of the account makes room for the others by itself.
+    pc.sign_in(login)
+    check("without Kinolune+ nothing is asked", pc("step")["step"] is None and not pc.proxy.count("/v1/sync/key"))
+    pc("profile_add", name="Ключевая Анна")
+    pc("watch", film=0, ms=2471200)
+    pc("nas_add", password=secret)
+    check("Kinolune+", "until" in pc("redeem", code=r.stand("gift", "1")))
+    until("the keys lie at the backend", lambda: pc("step")["keys"], 30)
+    until("cloud sync is on by itself", lambda: pc("step")["on"], 30)
+    s = pc("round")
+    check("everything is written", s["cloud"]["error"] is None and s["cloud"]["last"], s)
+    hits = readable(bytes(pc.proxy.wire), [secret, "nas.invalid", "Ключевая"])
+    check("neither the password nor a name can be read on the way", not hits, hits)
+    pc.stop()
+
+    # Nobody else is on: no code, nothing to confirm.
+    began = time.time()
+    phone.sign_in(login)
+    until("the phone joined", lambda: phone("step")["step"] in ("joined", "ready"), 30)
+    until("the profile is on the phone", lambda: "Ключевая Анна" in phone("profiles"), 30)
+    until("the position too", lambda: phone("progress", film=0) == 2471200, 30)
+    until("the folder with its password", lambda: phone("nas") == [{"name": "NAS", "user": "anna", "password": True}], 30)
+    print(f"  everything there {time.time() - began:.1f} s after the sign-in began")
+    check("one family", sorted(phone("family")) == ["KeyPC", "KeyPhone"], phone("family"))
+    phone("watch", film=1, ms=1111000)
+    phone("round")
+
+    # A third one, the first is still off: it and the second know each other.
+    tv = r.device("KeyTV")
+    tv.sign_in(login)
+    until("the TV has what was watched on the phone", lambda: tv("progress", film=1) == 1111000, 40)
+    until("the TV knows both", lambda: sorted(tv("family")) == ["KeyPC", "KeyPhone", "KeyTV"], 30)
+    until("the phone knows the TV", lambda: phone("round") and "KeyTV" in phone("family"), 40, 1)
+    tv("watch", film=0, ms=2600000)
+    until("and hears from it", lambda: phone("progress", film=0) == 2600000, 40)
+    tv.stop()
+    phone.stop()
+
+    # And back, still never on one network.
+    pc = r.device("KeyPC")
+    until("the computer knows the phone", lambda: pc("round") and "KeyPhone" in pc("family"), 30, 1)
+    until("and has what was watched there", lambda: pc("progress", film=1) == 1111000, 30)
+
+    # Off: the keys go at once, the next device has to be let in by another.
+    s = pc("say", what="keys", on=False)
+    check("switched off", s["step"] == "off" and not s["keys"] and not s["failed"], s)
+    tablet.sign_in(login)
+    step(tablet, "off")
+    check("a new device gets nothing by itself", "Ключевая Анна" not in tablet("profiles"), tablet("profiles"))
+    phone = r.device("KeyPhone")
+    pc("watch", film=0, ms=3000000)
+    pc("round")
+    until("the two go on", lambda: phone("round") and phone("progress", film=0) == 3000000, 40, 1)
+
+    # On again: the tablet has everything as well.
+    s = pc("say", what="keys", on=True)
+    check("switched on", s["keys"] and not s["failed"], s)
+    tablet("say", what="look")
+    until("the tablet has the profile", lambda: "Ключевая Анна" in tablet("profiles"), 40)
+
+    # Removed: out, and not back by itself.
+    pc("round")
+    until("the computer knows the tablet", lambda: pc("round") and "KeyTablet" in pc("family"), 30, 1)
+    pc("unpair", name="KeyTablet")
+    pc("profile_add", name="После планшета")
+    pc("round")
+    until("the tablet is out", lambda: tablet("round") and tablet("family") == [], 40, 1)
+    tablet.stop()
+    tablet = r.device("KeyTablet")
+    step(tablet, "removed")
+    check("and reads nothing new", "После планшета" not in tablet("profiles"), tablet("profiles"))
+
+
 SCENARIOS = [
     accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
-    no_plus, patched, ciphertext, rates, avatar, before,
+    no_plus, patched, ciphertext, rates, avatar, before, account_key,
 ]
 
 

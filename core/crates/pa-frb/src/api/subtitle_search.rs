@@ -193,7 +193,8 @@ pub struct CoreSubtitleAccountStatus {
     pub quota: Option<CoreSubtitleQuota>,
     /// Rank name (`Sub leecher`), when logged in.
     pub level: Option<String>,
-    /// As in [`CoreSubtitleSearch::error`].
+    /// As in [`CoreSubtitleSearch::error`], and `subdl_key_rejected` and
+    /// `subdl_network` for the user's own Subdl key.
     pub error: Option<String>,
 }
 
@@ -211,22 +212,72 @@ pub fn subdl_has_project_key() -> bool {
     c::pa_metadata::key::Keys::subdl_from_build().has_project_key()
 }
 
-/// Logs in with `account` and reads its quota. Blocks on the network.
+/// Asks the services whether the search works with `account`: a login reads
+/// its quota, without one OpenSubtitles is asked for the subtitles of a known
+/// film, which spends nothing. The user's own Subdl key is asked the same way
+/// (BUG-634). Blocks on the network.
 pub fn opensubtitles_account_status(
     account: CoreOpenSubtitlesAccount,
 ) -> CoreSubtitleAccountStatus {
-    let client = client_for(&account);
-    match client.user_info() {
-        Ok(info) => CoreSubtitleAccountStatus {
-            quota: client.quota().map(Into::into),
-            level: info.and_then(|i| i.level),
-            error: None,
-        },
-        Err(e) => CoreSubtitleAccountStatus {
-            quota: client.quota().map(Into::into),
-            level: None,
-            error: Some(error_code(&e).to_owned()),
-        },
+    let own_subdl = account
+        .subdl_api_key
+        .as_deref()
+        .is_some_and(|k| !k.trim().is_empty());
+    account_status(
+        &client_for(&account),
+        &subdl_client_for(&account),
+        own_subdl,
+    )
+}
+
+/// A film every service of subtitles knows («The Matrix»).
+const KNOWN_IMDB: &str = "tt0133093";
+
+fn account_status(
+    client: &OpenSubtitlesClient,
+    subdl: &SubdlClient,
+    own_subdl: bool,
+) -> CoreSubtitleAccountStatus {
+    let (level, error) = if client.account().is_some() {
+        match client.user_info() {
+            Ok(info) => (info.and_then(|i| i.level), None),
+            Err(e) => (None, Some(error_code(&e))),
+        }
+    } else {
+        let known = c::pa_metadata::opensubtitles::SearchQuery {
+            imdb_id: Some(KNOWN_IMDB.to_owned()),
+            languages: vec!["en".to_owned()],
+            ..Default::default()
+        };
+        match client.search(&known) {
+            Ok(_) => (None, None),
+            // Subdl alone is enough for the search (BUG-612).
+            Err(OpenSubtitlesError::NoKey) if subdl.key_source().is_some() => (None, None),
+            Err(e) => (None, Some(error_code(&e))),
+        }
+    };
+    let error = error.or_else(|| {
+        if !own_subdl {
+            return None;
+        }
+        let known = c::pa_metadata::subdl::SubdlQuery {
+            imdb_id: Some(KNOWN_IMDB.to_owned()),
+            kind: Some("movie".to_owned()),
+            languages: vec!["EN".to_owned()],
+            ..Default::default()
+        };
+        match subdl.search(&known) {
+            Err(SubdlError::KeyRejected(_)) => Some("subdl_key_rejected"),
+            // A refusal that does not name the key is somebody in between.
+            Err(SubdlError::Transport(_) | SubdlError::Http { .. }) => Some("subdl_network"),
+            // Busy or out of its daily limit: the key itself is good.
+            _ => None,
+        }
+    });
+    CoreSubtitleAccountStatus {
+        quota: client.quota().map(Into::into),
+        level,
+        error: error.map(str::to_owned),
     }
 }
 
@@ -438,6 +489,12 @@ fn error_code(e: &OpenSubtitlesError) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use c::pa_metadata::clock::ManualClock;
+    use c::pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
+    use c::pa_metadata::key::Keys;
+    use c::pa_metadata::opensubtitles::OpenSubtitlesConfig;
+    use c::pa_metadata::subdl::SubdlConfig;
+
     use super::*;
 
     #[test]
@@ -493,5 +550,103 @@ mod tests {
             .unwrap()
             .is_empty()
         );
+    }
+
+    /// Answers by the host: a status and a body, or no network.
+    struct Web {
+        opensubtitles: Option<(u16, &'static str)>,
+        subdl: Option<(u16, &'static str)>,
+    }
+
+    impl HttpTransport for Web {
+        fn get(&self, r: &HttpRequest) -> std::result::Result<HttpResponse, TransportError> {
+            let answer = if r.base.contains("subdl") {
+                self.subdl
+            } else {
+                self.opensubtitles
+            };
+            let (status, body) = answer.ok_or_else(|| TransportError("no route".to_owned()))?;
+            Ok(HttpResponse {
+                status,
+                headers: Vec::new(),
+                body: body.to_owned(),
+            })
+        }
+    }
+
+    const NOTHING: &str = r#"{"data":[]}"#;
+    const SUBDL_NOTHING: &str = r#"{"status":true,"subtitles":[]}"#;
+    const SUBDL_REFUSED: &str = r#"{"status":false,"error":"Invalid API key"}"#;
+
+    /// The error of the check without a login.
+    fn check(web: Web, os_key: Option<&str>, subdl_key: Option<&str>) -> Option<String> {
+        let web: Arc<dyn HttpTransport> = Arc::new(web);
+        let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
+        let mut config = OpenSubtitlesConfig::default();
+        config.retry.max_retries = 0;
+        let client = OpenSubtitlesClient::new(
+            config,
+            Keys::none().with_user_key(os_key),
+            None,
+            Arc::clone(&web),
+            clock.clone(),
+        );
+        let mut config = SubdlConfig::default();
+        config.retry.max_retries = 0;
+        let subdl = SubdlClient::new(config, Keys::none().with_user_key(subdl_key), web, clock);
+        account_status(&client, &subdl, subdl_key.is_some()).error
+    }
+
+    /// BUG-634: the button said that all was well without a network and with a
+    /// wrong key.
+    #[test]
+    fn the_check_without_a_login_asks_the_services() {
+        let works = || Web {
+            opensubtitles: Some((200, NOTHING)),
+            subdl: Some((200, SUBDL_NOTHING)),
+        };
+        assert_eq!(check(works(), Some("k"), Some("s")), None);
+        assert_eq!(check(works(), Some("k"), None), None);
+        assert_eq!(check(works(), None, Some("s")), None);
+        assert_eq!(check(works(), None, None).as_deref(), Some("no_key"));
+
+        let dark = || Web {
+            opensubtitles: None,
+            subdl: None,
+        };
+        assert_eq!(
+            check(dark(), Some("k"), Some("s")).as_deref(),
+            Some("network")
+        );
+        assert_eq!(
+            check(dark(), None, Some("s")).as_deref(),
+            Some("subdl_network")
+        );
+
+        for (status, body) in [(403, SUBDL_REFUSED), (200, SUBDL_REFUSED)] {
+            let web = Web {
+                subdl: Some((status, body)),
+                ..works()
+            };
+            assert_eq!(
+                check(web, Some("k"), Some("s")).as_deref(),
+                Some("subdl_key_rejected"),
+                "{status} {body}"
+            );
+        }
+        let web = Web {
+            subdl: Some((403, "<html>blocked</html>")),
+            ..works()
+        };
+        assert_eq!(
+            check(web, Some("k"), Some("s")).as_deref(),
+            Some("subdl_network")
+        );
+        // The limit of the day says nothing against the key.
+        let web = Web {
+            subdl: Some((429, "{}")),
+            ..works()
+        };
+        assert_eq!(check(web, Some("k"), Some("s")), None);
     }
 }
