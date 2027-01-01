@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import shutil
 import socket
 import ssl
 import subprocess
@@ -70,7 +71,7 @@ class Browser:
     def call(self, method, path, body=None, head=None):
         c = http.client.HTTPSConnection("127.0.0.1", 443, context=TLS, timeout=300)
         if isinstance(body, dict):
-            body = json.dumps(body)
+            body, head = json.dumps(body), {"Content-Type": "application/json", **(head or {})}
         c.request(method, path, body, {**self.head, **(head or {})})
         r = c.getresponse()
         out = r.status, r.read(), r.headers
@@ -147,7 +148,7 @@ def main():
     anna, boris, carl = Browser("anna"), Browser("boris"), Browser("carl")
     if (anna.role, boris.role) != ("admin", "user"):
         fail(f"roles {anna.role} {boris.role}")
-    places = {u: {p["name"] or p["id"]: p for p in b.json("GET", "/api/v1/files")["places"]} for u, b in (("anna", anna), ("boris", boris), ("carl", carl))}
+    places = {u: {p.get("name") or p["id"]: p for p in b.json("GET", "/api/v1/files")["places"]} for u, b in (("anna", anna), ("boris", boris), ("carl", carl))}
     if [sorted(places[u]) for u in ("anna", "boris", "carl")] != [["Docs", "home", "media"], ["Docs", "home", "media", NAME], ["home", "media", NAME]]:
         fail(f"places {places}")
     photos, docs = places["boris"][NAME]["id"], places["boris"]["Docs"]["id"]
@@ -170,8 +171,9 @@ def main():
     gid = int(sh("getent group alpha-users | cut -d: -f3")[1])
     if (st.st_mode & 0o777, st.st_gid, st.st_uid, int(st.st_mtime)) != (0o660, gid, int(sh("id -u boris")[1]), 1767225600):
         fail(f"{oct(st.st_mode)} {st.st_gid} {st.st_uid} {st.st_mtime}")
-    done, out = smb("carl", 'allinfo "Фільм 1.mkv"')
-    if not done:
+    _, out = smb("carl", 'allinfo "Фільм 1.mkv"')
+    # smbclient ends with an error when a file has no earlier versions yet.
+    if f"{size} bytes" not in out:
         fail(f"carl does not see it over Samba: {out}")
     code, part, h = carl.get(photos, at, Range="bytes=734003200-734003299")
     with open("big", "rb") as f:
@@ -196,8 +198,11 @@ def main():
     for path in bad:
         if (code := boris.get(photos, path)[0]) not in (400, 404):
             fail(f"{path!r} opens: {code}")
-        boris.json("PUT", f"/api/v1/files/{photos}/upload?" + urlencode({"path": path + "/evil", "size": 1, "offset": 0}), b"x", want=404)
-    if os.path.exists("/etc/evil") or sh("find / -xdev -name evil 2>/dev/null")[1]:
+        # "/etc/shadow" is a path inside the folder: new folders are made for an upload there.
+        boris.json("PUT", f"/api/v1/files/{photos}/upload?" + urlencode({"path": path + "/evil", "size": 1, "offset": 0}), b"x",
+                   want=200 if path == "/etc/shadow" else 404)
+    shutil.rmtree(f"{top}/etc")
+    if sh("find / /var/srv/pools/one /var/srv/pools/two -xdev -name 'evil*' 2>/dev/null")[1]:
         fail("something got out")
     _, _, h = boris.get(photos, "x.html")
     if h["Content-Type"] != "application/octet-stream" or "attachment" not in h["Content-Disposition"] or "sandbox" not in h["Content-Security-Policy"]:
@@ -254,8 +259,12 @@ def main():
         fail("move to another disk")
     if hashlib.sha256(open("/var/srv/pools/two/shares/Docs/дім/" + at, "rb").read()).hexdigest() != want or at in boris.names(photos):
         fail("the moved film differs")
-    if boris.do(docs, "move", ["дім/" + at], to="media", dir="Films", name="Film (2020).mkv"):
-        fail("move into the library")
+    if boris.do(docs, "move", ["дім/" + at], to="media", dir="Films") == []:
+        fail("a film went into a folder that is not there")
+    if (code := boris.call("POST", "/api/v1/files/media/folder", {"path": "", "name": "Films"})[0]) not in (200, 201, 204):
+        fail(f"a folder in the library: {code}")
+    if bad := boris.do(docs, "move", ["дім/" + at], to="media", dir="Films", name="Film (2020).mkv"):
+        fail(f"move into the library: {bad}")
     st = os.stat("/var/srv/media/Films/Film (2020).mkv")
     if (st.st_mode & 0o777, st.st_gid) != (0o664, gid):
         fail(f"a film the media server cannot read: {oct(st.st_mode)} {st.st_gid}")

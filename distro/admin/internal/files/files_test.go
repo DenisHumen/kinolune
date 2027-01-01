@@ -139,6 +139,21 @@ func TestNoWayOut(t *testing.T) {
 	}
 }
 
+func TestLinkOutIsNotFound(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink("/etc", filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if _, err := root.Open("out/passwd"); Code(err) != "not_found" {
+		t.Errorf("%q: %v", Code(err), err)
+	}
+}
+
 func TestNames(t *testing.T) {
 	for _, n := range []string{"", ".", "..", "a/b", "a\\b", "CON:", "a\nb", ".trash", ".kinolune-x", "x ", " x", "x.", "a?", "\xff", strings.Repeat("a", 256)} {
 		if ValidName(n) == nil {

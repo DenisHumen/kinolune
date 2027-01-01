@@ -109,6 +109,10 @@ func Code(err error) string {
 			return c.code
 		}
 	}
+	// A link that leads out of the folder: os.Root has no name for this error.
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) && pe.Err.Error() == "path escapes from parent" {
+		return "not_found"
+	}
 	return "failed"
 }
 
