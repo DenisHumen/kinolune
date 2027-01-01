@@ -310,6 +310,39 @@ void main() {
       },
     );
 
+    testWidgets(
+      'MUS-010: DSD for the DAC, under the exclusive output',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+      (t) async {
+        final prefs = MemoryPreferences();
+        final s = await _services(prefs: prefs);
+        const key = ValueKey('settings-music-dsd');
+        await _openSettings(t, s);
+        await _reveal(
+          t,
+          find.byKey(const ValueKey('settings-music-exclusive')),
+        );
+        expect(find.byKey(key), findsNothing);
+        await _tapKey(t, 'settings-music-exclusive');
+        expect(s.music.audioProfile.dsdToDac, isFalse);
+        await _tapKey(t, 'settings-music-dsd');
+        expect(s.music.audioProfile.dopCapable, isTrue);
+        expect(prefs.values[Preferences.musicDsdToDac], 'true');
+        final again = await _services(prefs: prefs);
+        expect(again.music.audioProfile.dopCapable, isTrue);
+        // Kept for the day the exclusive output is on again.
+        await s.setMusicAudio(exclusive: false);
+        await settle(t, 6);
+        expect(find.byKey(key), findsNothing);
+        expect(s.music.audioProfile.dopCapable, isFalse);
+        expect(s.music.audioProfile.dsdToDac, isTrue);
+        await _close(t);
+      },
+    );
+
     testWidgets('MUS-009: no exclusive output elsewhere yet', (t) async {
       final prefs = MemoryPreferences();
       await prefs.write(Preferences.musicExclusive, 'true');

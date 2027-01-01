@@ -50,6 +50,42 @@ final class LivePlaybackTests: XCTestCase {
         XCTAssertEqual(live.progress(of: "m2", stored: nil), 0.1)
     }
 
+    /// BUG-734: the only other device vanished, no further heartbeat comes.
+    func testAVanishedDeviceDoesNotHideTheStoredProgress() {
+        hear("m1", 500)
+        live.forgetSilent()
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.1), 0.5, "not silent yet")
+        clock += LivePlayback.silence + 1
+        live.forgetSilent()
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.8), 0.8)
+        XCTAssertTrue(live.others.isEmpty)
+        // Back from the background: the timer did not run there.
+        hear("m2", 500)
+        clock += LivePlayback.silence + 1
+        live.libraryReloaded()
+        XCTAssertTrue(live.others.isEmpty)
+    }
+
+    /// BUG-734: nobody calls `forgetSilent` here, only the timer does.
+    func testTheTimerForgetsAVanishedDevice() async throws {
+        let live = LivePlayback(silence: 0.1)
+        live.hear(FamilyPlayback(itemId: "m1", positionMs: 500, durationMs: 1000, playing: true))
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.8), 0.5)
+        for _ in 0 ..< 100 where !live.others.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(live.others.isEmpty)
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.8), 0.8)
+    }
+
+    func testThePlayerHereIsNewerThanTheOtherDevice() {
+        hear("m1", 200)
+        hear("m2", 300)
+        live.beat("m1", positionMs: 900, durationMs: 1000, playing: true)
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.9), 0.9)
+        XCTAssertEqual(live.progress(of: "m2", stored: nil), 0.3, "another title stays")
+        hear("m1", 210)
+        XCTAssertEqual(live.progress(of: "m1", stored: 0.9), 0.21, "it does play on")
+    }
+
     func testThePlayerHereTellsTheOthers() {
         var told: [LivePlayback.Beat] = []
         live.tell = { told.append($0) }

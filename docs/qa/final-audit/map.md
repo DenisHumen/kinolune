@@ -25,9 +25,12 @@
 | `core/crates/pa-ai/` | Единственный шов для функций ИИ; по умолчанию выключено | — | — | — | — | — |
 | `core/crates/pa-anime-mappings/` | Соответствие номеров аниме между базами | — | — | — | — | — |
 | `core/crates/pa-audio/` | Свой музыкальный движок: декодирование, без пауз, вывод | — | — | — | — | — |
+| `core/crates/pa-away/` | Серверы вне дома | — | — | — | — | — |
 | `core/crates/pa-cloud/` | Облачные хранилища как источники: MEGA, Google Drive и другие | — | — | — | — | — |
 | `core/crates/pa-discovery/` | Поиск серверов и папок в домашней сети (mDNS) | — | — | — | — | — |
+| `core/crates/pa-disc-drive/` | Диск в приводе: Windows, Linux, macOS | — | — | — | — | — |
 | `core/crates/pa-dlna/` | Серверы DLNA как источник | — | — | — | — | — |
+| `core/crates/pa-dsd/` | Музыка DSD: PCM и DoP | — | — | — | — | — |
 | `core/crates/pa-endpoints/` | Адреса наших служб в одном месте | — | — | — | — | — |
 | `core/crates/pa-ffi/` | Мост ядра для Kotlin и Swift | — | — | — | — | — |
 | `core/crates/pa-flavor/` | Сборки store и full | — | — | — | — | — |
@@ -253,6 +256,7 @@
 | `packaging/app/update-test/` | Проверка обновления | — | — | · | · | · |
 | `packaging/app/*` | Общие скрипты сборки | — | — | — | — | · |
 | `packaging/aur/` | Пакеты AUR | — | — | — | — | — |
+| `packaging/winget/` | Манифесты winget | — | — | — | — | — |
 | `packaging/homebrew/` | Homebrew | — | — | — | — | — |
 | `packaging/linux/` | Пакеты сервера и репозитории | — | — | — | — | — |
 | `packaging/server/` | Установка сервера и Docker | — | — | — | — | — |
@@ -276,6 +280,7 @@
 | `tools/demo/` | Демо | — | — | · | · | · |
 | `tools/desktop-player-spike/` | Опыт с плеером, не входит в продукт | — | — | · | · | · |
 | `tools/dev/` | Помощь разработчику | — | — | — | — | · |
+| `tools/docs/` | Картинки пошаговых пособий | — | — | — | — | — |
 | `tools/ffmpeg/` | Сборка FFmpeg (LGPL) | — | — | — | — | · |
 | `tools/flavor/` | Проверка сборок store и full | — | — | — | — | · |
 | `tools/hash-dataset/` | Набор хешей | — | — | · | · | · |

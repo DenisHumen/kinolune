@@ -13,6 +13,9 @@ use pa_plus_token::proof::verify_proof;
 use pa_sources::device_key::now_ms;
 
 pub(crate) const TOKEN: &str = "made-up-service-token";
+/// What `POST /v1/relay/session` grants.
+pub(crate) const RELAY_URL: &str = "https://relay.invalid";
+pub(crate) const RELAY_UNTIL_MS: i64 = 4_000_000_000_000;
 
 #[derive(Default)]
 struct State {
@@ -178,6 +181,18 @@ fn answer(
             Vec::new(),
         ),
         ("POST", "/v1/sync/dir") => (204, Vec::new()),
+        // Our relay (SUB-053): grants whom it is asked for.
+        ("POST", "/v1/relay/session") => {
+            let asked: serde_json::Value = serde_json::from_slice(body).unwrap();
+            let mut endpoints = vec![asked["device"].clone()];
+            endpoints.extend(asked["servers"].as_array().unwrap().iter().cloned());
+            let out = serde_json::json!({
+                "url": RELAY_URL,
+                "expires_ms": RELAY_UNTIL_MS,
+                "endpoints": endpoints,
+            });
+            (200, out.to_string().into_bytes())
+        }
         _ => (404, Vec::new()),
     }
 }

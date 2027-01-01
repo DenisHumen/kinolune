@@ -10,6 +10,13 @@ import 'dart:io';
 import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
+import 'package:pa_player/pa_player.dart'
+    show
+        MediaSessionClaim,
+        MediaSessionCommand,
+        MediaSessionInfo,
+        MediaSessionKind,
+        SystemMediaSession;
 
 import '../flavor.dart';
 import '../integration/library.dart';
@@ -104,6 +111,9 @@ class CastSession {
   CastRelay? _relay;
   CastProgressSync? _sync;
 
+  /// What the lock screen shows and controls (AirPlay).
+  MediaSessionClaim? _claim;
+
   Duration get position =>
       _status?.position ?? Duration(milliseconds: request.startMs);
   Duration get duration {
@@ -114,6 +124,21 @@ class CastSession {
   bool get playing =>
       _status?.state == CastPlayerState.playing ||
       _status?.state == CastPlayerState.buffering;
+
+  void _tellSystem() => _claim?.update(
+    MediaSessionInfo(
+      kind: MediaSessionKind.video,
+      id: request.itemId,
+      title: request.title,
+      subtitle: request.subtitle,
+      artworkUri: request.artworkUrl,
+      duration: duration,
+      position: position,
+      // It has just started while there is no status yet.
+      playing: _status == null || playing,
+      buffering: _status == null || _status?.state == CastPlayerState.buffering,
+    ),
+  );
 }
 
 class CastController extends ChangeNotifier {
@@ -123,7 +148,9 @@ class CastController extends ChangeNotifier {
     Future<InternetAddress?> Function(InternetAddress? receiver)? lanAddress,
     this.pollInterval = const Duration(seconds: 1),
     this.openStream = openCoreCastStream,
-  }) : platform = platform ?? MethodChannelCastPlatform(),
+    SystemMediaSession? mediaSession,
+  }) : _mediaSession = mediaSession ?? SystemMediaSession.instance,
+       platform = platform ?? MethodChannelCastPlatform(),
        techs =
            techs ??
            castTechsFor(
@@ -147,6 +174,7 @@ class CastController extends ChangeNotifier {
   static set instance(CastController? controller) => _instance = controller;
 
   final CastPlatform platform;
+  final SystemMediaSession _mediaSession;
 
   /// What this build offers on this platform; empty: no cast UI at all.
   final List<CastTech> techs;
@@ -362,9 +390,15 @@ class CastController extends ChangeNotifier {
       positionMs: request.startMs,
       durationMs: request.durationMs,
     );
-    final ok = airPlay
-        ? await platform.airPlay(load, anchor ?? Rect.zero)
-        : await platform.load(load);
+    final bool ok;
+    try {
+      ok = airPlay
+          ? await platform.airPlay(load, anchor ?? Rect.zero)
+          : await platform.load(load);
+    } catch (_) {
+      await relay?.close();
+      rethrow;
+    }
     if (!ok) {
       await relay?.close();
       return giveUp(
@@ -381,15 +415,41 @@ class CastController extends ChangeNotifier {
       onStatus: (s) {
         if (s == session._status) return;
         session._status = s;
+        session._tellSystem();
         if (identical(_session, session)) notifyListeners();
       },
       onEnded: () => _ended(session),
     )..start();
     _session = session;
+    // BUG-730: the phone locks while the film is on the TV. Google Cast has
+    // a notification of its own.
+    if (airPlay) {
+      session._claim = _mediaSession.claim(_onSystem, debugLabel: 'cast');
+      session._tellSystem();
+    }
     return const CastResult(CastOutcome.started);
   }
 
+  void _onSystem(MediaSessionCommand command, Duration? position) {
+    switch (command) {
+      case MediaSessionCommand.play:
+        unawaited(_setPlaying(true));
+      case MediaSessionCommand.pause:
+        unawaited(_setPlaying(false));
+      case MediaSessionCommand.seek when position != null:
+        unawaited(seek(position));
+      case MediaSessionCommand.previous:
+        // A film goes back to its start, as in the player.
+        unawaited(seek(Duration.zero));
+      case MediaSessionCommand.stop:
+        unawaited(stop());
+      case _:
+        break;
+    }
+  }
+
   void _ended(CastSession session) {
+    session._claim?.release();
     unawaited(session._relay?.close());
     session.request.onEnded?.call();
     if (identical(_session, session)) {
@@ -398,10 +458,16 @@ class CastController extends ChangeNotifier {
     }
   }
 
-  Future<void> togglePause() async {
+  Future<void> togglePause() async =>
+      _setPlaying(!(_session?.playing ?? false));
+
+  Future<void> _setPlaying(bool on) async {
     final s = _session;
     if (s == null) return;
-    await (s.playing ? platform.pause() : platform.play());
+    if (on) {
+      if (s._relay case final relay?) await relay.revive();
+    }
+    await (on ? platform.play() : platform.pause());
     await s._sync?.tick();
   }
 
@@ -409,6 +475,7 @@ class CastController extends ChangeNotifier {
     final s = _session;
     if (s == null) return;
     final d = s.duration;
+    if (s._relay case final relay?) await relay.revive();
     await platform.seek(
       position < Duration.zero
           ? Duration.zero

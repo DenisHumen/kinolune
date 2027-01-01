@@ -208,6 +208,8 @@ void main() {
         'detail',
         // PLAY-018.
         'discMenu',
+        // PLAY-020, UI-048.
+        'driveDisc',
         'show',
         'format',
         // DSN-054.
@@ -230,6 +232,8 @@ void main() {
         'profiles',
         'offline',
         'outOfReach',
+        // UI-058: «Films on another computer?».
+        'tour',
         // PLAY-004: Settings → Languages and sound.
         'tracks',
         // PKG-018: in-app updates.
@@ -239,6 +243,7 @@ void main() {
         // UI-027: typing on the TV from a phone; UI-050: its remote.
         'remote',
         // UI-025: personal media and the content type of a source.
+        'person',
         'personal',
         'files',
         'sourceContent',
@@ -262,6 +267,7 @@ void main() {
         // SRV-021: setting up the own server from the app.
         'serverSetup',
         'serverMachine',
+        'serverNight',
         'serverManage',
         'serverFamily',
         'serverCompat',

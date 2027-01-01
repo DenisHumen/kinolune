@@ -334,7 +334,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
           title: l.navSettings,
           row: rows,
           autofocus: autofocus,
-          onTap: () => _leave(() => shell.select(Section.settings)),
+          onTap: () => _leave(() => shell.openSection(Section.settings)),
         ),
     ];
     final gap = SizedBox.square(dimension: tvPx(16));
@@ -901,6 +901,11 @@ class _Notices extends StatelessWidget {
   final ValueChanged<InAppNotice> onOpen;
   final VoidCallback onBack;
 
+  /// Under the words: a message said where its action is (BUG-687), and here
+  /// it is.
+  static String? _second(InAppNotice n, AppLocalizations l) =>
+      (n.kind == InAppNoticeKind.message ? n.actionLabel : n.body)?.call(l);
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -939,7 +944,7 @@ class _Notices extends StatelessWidget {
                   autofocus: i == 0,
                   semanticLabel: [
                     n.title(l),
-                    ?n.body?.call(l),
+                    if (n.kind != InAppNoticeKind.message) ?n.body?.call(l),
                     ?n.actionLabel?.call(l),
                   ].join('. '),
                   onTap: () => onOpen(n),
@@ -953,9 +958,9 @@ class _Notices extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: _text(29, color: ink),
                       ),
-                      if (n.body case final body?)
+                      if (_second(n, l) case final words?)
                         Text(
-                          body(l),
+                          words,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _text(25, color: second),

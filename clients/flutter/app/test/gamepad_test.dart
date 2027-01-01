@@ -38,7 +38,13 @@ class _Actions implements PadActions {
   @override
   void back() => calls.add('back');
   @override
+  bool okRight = false;
+  @override
+  void padFound() => calls.add('found');
+  @override
   void padLost({required bool drove}) => calls.add('lost $drove');
+  @override
+  void padLow() => calls.add('low');
   @override
   void scroll(double by) => scrolled += by;
 }
@@ -46,10 +52,12 @@ class _Actions implements PadActions {
 void main() {
   late StreamController<PadInput> pad;
   late StreamController<String> lost;
+  late StreamController<void> found;
+  var now = DateTime(2027);
   late GamepadInput input;
   late List<String> keys;
   late _Actions actions;
-  var front = true, take = true;
+  var front = true, take = true, low = false;
 
   void down(GamepadButton b, [String id = '']) =>
       pad.add(PadInput.button(b, 1, gamepad: id));
@@ -61,13 +69,18 @@ void main() {
 
   void listen({bool playing = false}) {
     front = true;
+    low = false;
     actions = _Actions(playing: playing);
     pad = StreamController<PadInput>.broadcast(sync: true);
     lost = StreamController<String>.broadcast(sync: true);
+    found = StreamController<void>.broadcast(sync: true);
     input = GamepadInput(
       actions: actions,
       input: pad.stream,
       lost: lost.stream,
+      runsOut: () async => low,
+      found: found.stream,
+      now: () => now,
       focused: () => front,
     )..start();
     addTearDown(input.stop);
@@ -120,6 +133,41 @@ void main() {
     lost.add('one');
     await t.pump();
     expect(gamepadDrives.value, isFalse);
+  });
+
+  testWidgets('DSN-073: «OK» is the right button for who wants it', (t) async {
+    await start(t);
+    actions.okRight = true;
+    down(GamepadButton.b);
+    // The setting changes under the thumb: what went down comes up.
+    actions.okRight = false;
+    up(GamepadButton.b);
+    await t.pump();
+    final ok = LogicalKeyboardKey.gameButtonA.keyLabel;
+    final back = LogicalKeyboardKey.gameButtonB.keyLabel;
+    expect(keys, ['+$ok', '-$ok']);
+    keys.clear();
+    actions.okRight = true;
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(keys, ['+$back', '-$back']);
+  });
+
+  testWidgets('DSN-073: a gamepad that was there all along is not new', (
+    t,
+  ) async {
+    await start(t);
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    now = now.add(GamepadInput.alreadyThere);
+    // Behind a game.
+    front = false;
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    front = true;
+    found.add(null);
+    expect(actions.calls, ['found']);
   });
 
   // BUG-407: the app listens while its widgets are made; the first of them
@@ -231,6 +279,46 @@ void main() {
     down(GamepadButton.b);
     up(GamepadButton.b);
     expect(actions.calls, ['back']);
+  });
+
+  testWidgets('a battery that runs out is said once', (t) async {
+    await start(t);
+    Future<void> ask([int times = 1]) async {
+      for (var i = 0; i < times; i++) {
+        await t.pump(GamepadInput.batteryEvery);
+      }
+    }
+
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty, reason: 'nobody holds a gamepad');
+
+    low = false;
+    down(GamepadButton.x);
+    up(GamepadButton.x);
+    await ask();
+    actions.calls.clear();
+    low = true;
+    await ask();
+    expect(actions.calls, isEmpty, reason: 'one answer may be a mistake');
+    await ask(5);
+    expect(actions.calls, ['low']);
+
+    // Another battery, and it runs out too.
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, ['low', 'low']);
+
+    // Gone: nobody is asked.
+    lost.add('');
+    actions.calls.clear();
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty);
   });
 
   testWidgets('a lost gamepad lets go of all it held', (t) async {

@@ -153,8 +153,14 @@ async fn the_hub_relays_a_sealed_password_but_never_stores_or_logs_it() {
     };
     send(&mut phone, &Message::Op(OpFrame::plain(&op).unwrap())).await;
     assert!(matches!(recv(&mut phone).await, Some(Message::Ack(_))));
-    let Some(Message::Op(fanned)) = recv(&mut tv).await else {
-        panic!("no fan-out")
+    // The hub may still be greeting the TV when the op comes: then it first
+    // tells the TV that there is something new.
+    let fanned = loop {
+        match recv(&mut tv).await {
+            Some(Message::Op(op)) => break op,
+            Some(Message::Change(_)) => {}
+            other => panic!("no fan-out: {other:?}"),
+        }
     };
     let OpBody::SourceUpsert { secret, .. } = fanned.open().unwrap().body else {
         panic!("not a source op")

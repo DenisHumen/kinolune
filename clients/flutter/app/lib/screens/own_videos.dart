@@ -27,8 +27,8 @@ import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
 import 'outside_library.dart';
 import '../widgets/form_window.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart';
 import '../widgets/work_page.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
@@ -311,11 +311,12 @@ class OwnVideosScreen extends StatelessWidget {
                 measure: double.infinity,
                 scrollKey: const ValueKey('own-videos-grid'),
                 slivers: videos == null
-                    ? const [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 96),
-                            child: Center(child: KWaiting(size: 48)),
+                    ? [
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          sliver: WaitingWall(
+                            grid: _gridOf(context),
+                            aspect: 16 / 9,
                           ),
                         ),
                       ]
@@ -386,6 +387,20 @@ class OwnVideosScreen extends StatelessWidget {
     ];
   }
 
+  static CardGridDelegate _gridOf(BuildContext context) {
+    final d = KDensity.of(context);
+    return CardGridDelegate(
+      foldGutter: d.foldGutter,
+      minItemWidth: d.landscapeWidth,
+      mainSpacing: 18,
+      crossSpacing: d.gap,
+      artAspect: 9 / 16,
+      extraHeight:
+          cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+          (d.isTv ? 12 : 6),
+    );
+  }
+
   Widget _grid(
     BuildContext context,
     LibraryContentKinds kinds,
@@ -394,16 +409,7 @@ class OwnVideosScreen extends StatelessWidget {
   }) {
     final d = KDensity.of(context);
     return SliverGrid.builder(
-      gridDelegate: CardGridDelegate(
-        foldGutter: d.foldGutter,
-        minItemWidth: d.landscapeWidth,
-        mainSpacing: 18,
-        crossSpacing: d.gap,
-        artAspect: 9 / 16,
-        extraHeight:
-            cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
-            (d.isTv ? 12 : 6),
-      ),
+      gridDelegate: _gridOf(context),
       itemCount: videos.length,
       itemBuilder: (context, i) {
         final v = videos[i];

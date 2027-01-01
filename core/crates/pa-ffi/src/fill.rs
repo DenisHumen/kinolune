@@ -5,7 +5,7 @@
 //! `library.rs`).
 
 use std::path::PathBuf;
-use std::sync::{Arc, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use pa_catalog as c;
 use pa_secrets::SecretString;
@@ -74,6 +74,17 @@ pub struct FillReport {
     pub cancelled: bool,
 }
 
+/// Films of a ready library that appeared after the last fill (BUG-725).
+#[derive(Default)]
+pub(crate) struct Arrived {
+    /// The cache folder and the language of the last fill.
+    how: Mutex<Option<(String, String)>>,
+    /// Stops the run that describes them.
+    stop: Mutex<Option<c::CancelToken>>,
+    /// One run of details at a time.
+    turn: Mutex<()>,
+}
+
 /// What a person types, as an address of the kind.
 fn address_of(kind: NewSourceKind, typed: &str) -> Result<String, LibraryBrowseError> {
     let typed = typed.trim().trim_start_matches(r"\\").replace('\\', "/");
@@ -132,6 +143,35 @@ impl CoreLibraryBrowser {
                 service.flush();
             }
         }
+    }
+
+    /// BUG-725: films another device brought have neither posters nor
+    /// descriptions, and no scan follows. Fetches them as the last fill did
+    /// and calls `done`, on a thread of its own; does nothing when there are
+    /// none. Before the first fill they wait for it.
+    pub(crate) fn describe_arrived(self: &Arc<Self>, done: impl FnOnce() + Send + 'static) {
+        let how = self.arrived.how.lock();
+        let how = how.unwrap_or_else(PoisonError::into_inner).clone();
+        let Some((cache_dir, language)) = how else {
+            return;
+        };
+        if self.catalog.take_ready_undescribed().is_empty() {
+            return;
+        }
+        let token = c::CancelToken::new();
+        let mut stop = self
+            .arrived
+            .stop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *stop = Some(token.clone());
+        drop(stop);
+        let this = Arc::clone(self);
+        std::thread::spawn(move || {
+            // Without a connection the next fill fetches them.
+            let _ = this.details(&cache_dir, &language, &token, &mut |_, _| {});
+            done();
+        });
     }
 
     fn token(&self) -> c::CancelToken {
@@ -210,6 +250,14 @@ impl CoreLibraryBrowser {
         listener: Arc<dyn FillListener>,
     ) -> Result<FillReport, LibraryBrowseError> {
         let token = self.token();
+        if !cache_dir.is_empty() {
+            *self
+                .arrived
+                .how
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) =
+                Some((cache_dir.clone(), language.clone()));
+        }
         let mut report = FillReport {
             files: 0,
             errors: Vec::new(),
@@ -286,10 +334,24 @@ impl CoreLibraryBrowser {
             .collect())
     }
 
+    /// Passes what is known about the library on to the other devices of the
+    /// person, and takes what they know (SYNC-027). `cache_dir` as for
+    /// [`fill_library`](Self::fill_library); call it before the family sync
+    /// starts.
+    pub fn share_ready(&self, cache_dir: String) -> Result<(), LibraryBrowseError> {
+        self.catalog
+            .share_ready(std::path::Path::new(&cache_dir))
+            .map_err(|e| LibraryBrowseError::Unavailable {
+                details: e.to_string(),
+            })
+    }
+
     /// Ends [`fill_library`](Self::fill_library) soon.
     pub fn stop_filling(&self) {
-        if let Some(token) = &*self.filling.lock().unwrap_or_else(PoisonError::into_inner) {
-            token.cancel();
+        for running in [&self.filling, &self.arrived.stop] {
+            if let Some(token) = &*running.lock().unwrap_or_else(PoisonError::into_inner) {
+                token.cancel();
+            }
         }
     }
 }
@@ -302,6 +364,13 @@ impl CoreLibraryBrowser {
         token: &c::CancelToken,
         on_progress: &mut dyn FnMut(usize, usize),
     ) -> Result<(), String> {
+        let _turn = self
+            .arrived
+            .turn
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // This run describes what came until now.
+        self.catalog.take_ready_undescribed();
         let dir = PathBuf::from(cache_dir);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))

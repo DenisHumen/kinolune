@@ -15,6 +15,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
@@ -229,6 +230,9 @@ void main() {
       t.state<AppShellState>(find.byType(AppShell)).section,
       Section.settings,
     );
+    // BUG-695: it stayed on the clock.
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(focused.findAncestorWidgetOfExactType<SettingsScreen>(), isNotNull);
   });
 
   testWidgets('«Exit» asks the app to end', (t) async {

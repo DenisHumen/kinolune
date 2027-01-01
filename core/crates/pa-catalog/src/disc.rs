@@ -126,7 +126,7 @@ fn title_files(
     }
 }
 
-fn playback(
+pub(crate) fn playback(
     plan: DiscPlan,
     volume_id: String,
     rel: &dyn Fn(&VfsPath) -> String,
@@ -287,6 +287,9 @@ impl SourceOpener {
 
     /// The disc the file `rel_path` belongs to.
     fn locate(&self, source_id: i64, rel_path: &str) -> Result<Option<Located>, Error> {
+        if source_id == crate::drive::DRIVE_SOURCE {
+            return Ok(self.locate_in_drive(rel_path));
+        }
         let path = VfsPath::parse(rel_path)?;
         let Some(root) = disc_root(&path) else {
             return Ok(None);
@@ -319,6 +322,22 @@ impl SourceOpener {
                 },
             },
         }))
+    }
+
+    /// The disc in a drive that `<disc id>/BDMV/…` is on (PLAY-020).
+    fn locate_in_drive(&self, rel_path: &str) -> Option<Located> {
+        let id = rel_path.trim_start_matches('/').split('/').next()?;
+        let (disc, vfs) = self.discs()?.find(id)?;
+        disc.playback.as_ref()?;
+        Some(Located {
+            vfs: vfs?,
+            root: VfsPath::root(),
+            volume_id: disc.name,
+            names: Names {
+                image: format!("/{id}"),
+                local: None,
+            },
+        })
     }
 
     /// The image `image` of source `id` opened as a file system; the

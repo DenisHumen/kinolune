@@ -22,17 +22,20 @@ class _Harness {
     this.seekStep = const Duration(seconds: 10),
     this.arrowChapters = false,
     this.timelineHeader,
+    this.osdActions,
   });
 
   final Duration seekStep;
   final bool arrowChapters;
   final Widget Function(BuildContext, EngineState)? timelineHeader;
+  final List<Widget> Function(BuildContext)? osdActions;
   final engine = FakePlayerEngine(loadedDuration: const Duration(minutes: 30));
   final brightness = _FakeBrightness();
   Future<UpNextItem?> Function()? loadNext;
 
-  Widget screen(PlayRequest request) => MaterialApp(
+  Widget screen(PlayRequest request, {Key? key}) => MaterialApp(
     home: PlayerScreen(
+      key: key,
       request: request,
       onProgress: (_, _) {},
       engineFactory: ({bool video = true}) => engine,
@@ -42,6 +45,7 @@ class _Harness {
       clock: () => DateTime(2026, 11, 14, 20, 0),
       arrowChapters: arrowChapters,
       timelineHeader: timelineHeader,
+      osdActions: osdActions,
     ),
   );
 
@@ -159,6 +163,9 @@ void main() {
         remainingOf(s.copyWith(position: const Duration(hours: 2))),
         Duration.zero,
       );
+      expect(endIsAhead(s), isTrue);
+      expect(endIsAhead(s.copyWith(position: s.duration)), isFalse);
+      expect(endIsAhead(const EngineState()), isFalse);
     });
   });
 
@@ -542,6 +549,152 @@ void main() {
     expect(h.brightness.wasReset, isTrue);
   });
 
+  testWidgets('BUG-729: a swipe from the edge of the screen is the system\'s', (
+    t,
+  ) async {
+    final h = await _open(t);
+    for (final x in const [160.0, 640.0]) {
+      for (final (y, dy) in const [(5.0, 280.0), (595.0, -280.0)]) {
+        await t.timedDragFrom(
+          Offset(x, y),
+          Offset(0, dy),
+          const Duration(milliseconds: 400),
+        );
+        await t.pump();
+      }
+    }
+    expect(h.engine.state.value.volume, 100);
+    expect(h.engine.calls.where((c) => c.startsWith('volume')), isEmpty);
+    expect(h.brightness.written, isNull);
+    await _close(t);
+  });
+
+  testWidgets('BUG-729: a phone turns the film by a button and a double tap', (
+    t,
+  ) async {
+    final asked = <List<Object?>>[];
+    final m = t.binding.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'SystemChrome.setPreferredOrientations') {
+        asked.add(c.arguments as List<Object?>);
+      }
+      return null;
+    });
+    addTearDown(
+      () => m.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    const side = [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ];
+    const upright = ['DeviceOrientation.portraitUp'];
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    t.view.physicalSize = const Size(360, 740);
+    await _open(t);
+    expect(asked, isEmpty);
+    await t.tap(find.byKey(const ValueKey('osd-fullscreen')));
+    expect(asked, [side]);
+
+    t.view.physicalSize = const Size(740, 360);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('osd-fullscreen')));
+    expect(asked, [side, upright]);
+
+    t.view.physicalSize = const Size(360, 740);
+    await t.pump(const Duration(milliseconds: 300));
+    final middle = _videoAt(t, .5, .4);
+    await t.tapAt(middle);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tapAt(middle);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(asked, [side, upright, side]);
+
+    // The phone turns by itself again after the film.
+    await _close(t);
+    expect(asked, [side, upright, side, const <String>[]]);
+
+    // Another quality of a stream is a new player on the same page.
+    asked.clear();
+    await t.pumpWidget(_Harness().screen(_movie, key: const ValueKey(1)));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('osd-fullscreen')));
+    await t.pumpWidget(_Harness().screen(_movie, key: const ValueKey(2)));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(asked, [side]);
+    await _close(t);
+    expect(asked, [side, const <String>[]]);
+
+    // A foldable phone is unfolded: the button is gone.
+    asked.clear();
+    await _open(t);
+    await t.tap(find.byKey(const ValueKey('osd-fullscreen')));
+    t.view.physicalSize = const Size(700, 800);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(asked, [side, const <String>[]]);
+    await _close(t);
+
+    asked.clear();
+    t.view.physicalSize = const Size(820, 1180);
+    final tablet = await _open(t);
+    tablet.state(t).turn();
+    expect(asked, isEmpty);
+    await _close(t);
+    expect(asked, isEmpty);
+  });
+
+  for (final width in const [360.0, 390.0]) {
+    testWidgets('BUG-729: the buttons of the app and the player fit a '
+        '${width.toInt()} px phone', (t) async {
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      t.view.physicalSize = Size(width, 800);
+      final h = await _open(
+        t,
+        harness: _Harness(
+          osdActions: (_) => const [SizedBox(width: 300, height: 44)],
+        ),
+        chapters: _chapters,
+      );
+      final last = find.byKey(const ValueKey('osd-chapters'));
+      expect(t.getRect(last).right, lessThan(width - 11));
+      await t.tap(last);
+      await t.pump();
+      expect(h.state(t).osd.panel, OsdPanel.chapters);
+      await _close(t);
+    });
+  }
+
+  testWidgets('BUG-729: a tap beside an open panel closes it', (t) async {
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    t.view.physicalSize = const Size(390, 844);
+    final h = await _open(t);
+    final osd = h.state(t).osd;
+    osd.openPanel(OsdPanel.subtitles);
+    await t.pumpAndSettle();
+    final beside = _videoAt(t, .5, .25);
+    // Nothing else there: no speed of the hold, no volume.
+    final g = await t.startGesture(beside);
+    await t.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(h.engine.state.value.rate, 1.0);
+    await g.up();
+    await t.timedDragFrom(
+      _videoAt(t, .8, .15),
+      const Offset(0, 200),
+      const Duration(milliseconds: 400),
+    );
+    await t.pump();
+    expect(h.engine.state.value.volume, 100);
+    expect(osd.panel, OsdPanel.subtitles);
+
+    await t.tapAt(beside);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(osd.panel, OsdPanel.none);
+    expect(osd.visible, isTrue);
+    await _close(t);
+  });
+
   // Found on the emulator: the brightness pill overflowed a 360 px phone.
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets('swipe feedback fits a 360 px phone ($locale)', (t) async {
@@ -636,6 +789,26 @@ void main() {
     await t.pump();
     expect(h.engine.state.value.rate, 1.25);
     expect(find.byKey(const ValueKey('osd-hold-speed')), findsNothing);
+    await _close(t);
+  });
+
+  testWidgets('BUG-729: the OSD stays while the timeline is held', (t) async {
+    final h = await _open(t);
+    final osd = h.state(t).osd;
+    final bar = t.getCenter(find.byKey(const ValueKey('osd-scrubber')));
+    final g = await t.startGesture(bar);
+    await g.moveBy(const Offset(30, 0));
+    await g.moveBy(const Offset(30, 0));
+    await t.pump(const Duration(seconds: 6));
+    expect(osd.visible, isTrue);
+    expect(h.engine.calls.where((c) => c.startsWith('seek')), isEmpty);
+    await g.up();
+    await t.pump();
+    expect(h.engine.calls.last, startsWith('seek:'));
+    await t.pump(const Duration(seconds: 3));
+    expect(osd.visible, isTrue);
+    await t.pump(const Duration(seconds: 2));
+    expect(osd.visible, isFalse);
     await _close(t);
   });
 

@@ -16,6 +16,7 @@ cpal = ["dep:cpal"]
 
 [dependencies]
 cpal = { workspace = true, optional = true }
+pa-dsd = { path = "../pa-dsd" }
 pa-probe = { path = "../pa-probe" }
 pa-vfs = { path = "../pa-vfs" }
 ringbuf.workspace = true

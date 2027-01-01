@@ -112,11 +112,13 @@ SubtitleQuota? _quota(OnlineSubtitleQuota? q) => q == null
 SubtitleSearchFailure? _failure(OnlineSubtitleError? e) => switch (e) {
   null => null,
   OnlineSubtitleError.noKey => SubtitleSearchFailure.noKey,
-  OnlineSubtitleError.keyRejected => SubtitleSearchFailure.keyRejected,
+  OnlineSubtitleError.keyRejected ||
+  OnlineSubtitleError.subdlKeyRejected => SubtitleSearchFailure.keyRejected,
   OnlineSubtitleError.login => SubtitleSearchFailure.login,
   OnlineSubtitleError.quota => SubtitleSearchFailure.quota,
   OnlineSubtitleError.busy => SubtitleSearchFailure.busy,
-  OnlineSubtitleError.network => SubtitleSearchFailure.network,
+  OnlineSubtitleError.network ||
+  OnlineSubtitleError.subdlNetwork => SubtitleSearchFailure.network,
   OnlineSubtitleError.other => SubtitleSearchFailure.other,
 };
 

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use pa_dsd::{DsdFile, DsdWav, Form};
 use pa_probe::{AudioOptions, AudioReader, Ffmpeg};
 use pa_vfs::ByteSource;
 
@@ -130,10 +131,19 @@ impl DecoderFactory for FfmpegDecoders {
     fn open(&self, track: &Track) -> Result<Box<dyn TrackDecoder>, AudioError> {
         let reader = self
             .ffmpeg
-            .audio_reader(Arc::clone(&track.source), AudioOptions::default())?;
+            .audio_reader(readable(&track.source), AudioOptions::default())?;
         let tags = TrackTags::from_map(&reader.tags());
         Ok(Box::new(FfmpegDecoder { reader, tags }))
     }
+}
+
+/// A DSD file (MUS-010) as the PCM FFmpeg gets: its own conversion leaves the
+/// noise above hearing in, and seeks only roughly. All it knows better (DST)
+/// stays as it is.
+fn readable(source: &Arc<dyn ByteSource>) -> Arc<dyn ByteSource> {
+    DsdFile::open(Arc::clone(source))
+        .and_then(|file| DsdWav::new(file, Form::Pcm))
+        .map_or_else(|_| Arc::clone(source), |wav| Arc::new(wav))
 }
 
 struct FfmpegDecoder {

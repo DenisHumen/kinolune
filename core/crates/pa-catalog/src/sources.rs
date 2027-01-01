@@ -63,6 +63,17 @@ pub(crate) fn get(conn: &Connection, id: i64) -> Result<Option<Source>, Error> {
         .optional()?)
 }
 
+/// The files of source `id` are on this device; also when there is no such
+/// source (any more).
+pub(crate) fn is_local(conn: &Connection, id: i64) -> Result<bool, Error> {
+    Ok(conn
+        .query_row("SELECT kind FROM sources WHERE id = ?1", [id], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+        .is_none_or(|kind| kind == "local"))
+}
+
 /// Whether "Add files to the library" is off for source `id` (BUG-474).
 pub(crate) fn outside_library(conn: &Connection, id: i64) -> Result<bool, Error> {
     Ok(conn

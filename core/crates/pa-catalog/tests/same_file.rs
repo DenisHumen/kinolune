@@ -23,6 +23,8 @@ struct Mood {
     off: AtomicBool,
     /// Reads hang this long, ms.
     slow_ms: AtomicU64,
+    /// Opening a file takes this long, ms.
+    open_ms: AtomicU64,
     /// Bytes read from files.
     read: AtomicU64,
     opened: AtomicU64,
@@ -95,6 +97,8 @@ impl Vfs for Place {
     }
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
         self.mood.opened.fetch_add(1, Ordering::SeqCst);
+        let slow = self.mood.open_ms.load(Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(slow));
         Ok(Box::new(PlaceFile {
             file: self.fs()?.open(path)?,
             mood: Arc::clone(&self.mood),
@@ -552,6 +556,21 @@ fn a_server_that_hangs_is_left_but_a_slow_one_alone_is_waited_for() {
     let opener = h.opener();
     let film = opener.open_file(srv, &path(HEAT)).unwrap();
     share.off(true);
+    assert_eq!(at(&*film, 10, 10).unwrap(), data(2)[10..20]);
+}
+
+/// BUG-726: away from home the share is gone and the server needs longer
+/// than the patience to open the film.
+#[test]
+fn a_server_slow_to_open_is_waited_for_when_nothing_else_answers() {
+    let h = Home::new();
+    let root = h.media();
+    let (_, share) = h.add("smb", &root);
+    let (srv, server) = h.add("kinolune", &root);
+    h.scan();
+    share.off(true);
+    server.mood.open_ms.store(900, Ordering::SeqCst);
+    let film = h.opener().open_file(srv, &path(HEAT)).unwrap();
     assert_eq!(at(&*film, 10, 10).unwrap(), data(2)[10..20]);
 }
 

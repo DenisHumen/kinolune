@@ -84,6 +84,7 @@ struct NowPlayingView: View {
         .sheet(item: $player.passwordRequest) { request in
             SourcePasswordSheet(
                 sourceName: request.sourceName, username: request.username, refused: request.refused,
+                checking: request.checking,
                 onSubmit: { password in Task { await player.submitPassword(password) } },
                 onCancel: { player.passwordRequest = nil }
             )
@@ -284,6 +285,7 @@ private struct MusicScrubber: View {
             }
             .animation(.easeOut(duration: 0.15), value: focused)
             .accessibilityIdentifier("now-playing-scrubber")
+            .accessibilityLabel("Position")
             .accessibilityValue(TimeText.clock(UInt64(clock.positionMs)))
             HStack {
                 Text(TimeText.clock(UInt64(max(0, clock.positionMs))))
@@ -469,7 +471,7 @@ private struct QueueLine: View {
     var body: some View {
         let p = V2.palette
         HStack(spacing: 22) {
-            CoverArt(reference: track.artwork)
+            CoverArt(reference: track.artwork, side: 64)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

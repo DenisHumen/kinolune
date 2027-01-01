@@ -54,6 +54,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/stage_page.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// Opens the setup of [server]. Completes with true when the user went on
 /// to the library at the end. [code]: the setup code when it is known.
@@ -262,7 +263,7 @@ String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     };
 
 IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
-  ServerFolderKind.auto => Icons.auto_awesome_outlined,
+  ServerFolderKind.auto => Icons.folder_outlined,
   ServerFolderKind.movies => Icons.movie_outlined,
   ServerFolderKind.shows => Icons.tv_outlined,
   ServerFolderKind.anime => Icons.animation,
@@ -1601,13 +1602,7 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               ),
             )
           else if (_busy)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: KWaiting(size: ThingPicture.heightOf(context)),
-              ),
-            ),
+            const WorkWaiting(rows: 3),
           if (_error case final e?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -2003,7 +1998,7 @@ class _FoundServerRow extends StatelessWidget {
                 setup ? 'found-server-setup-$id' : 'found-server-add-$id',
               ),
               primary: main,
-              icon: setup ? Icons.auto_awesome_rounded : Icons.add_rounded,
+              icon: setup ? Icons.settings_rounded : Icons.add_rounded,
               label: setup ? l.serverSetupFoundAction : l.serverSetupAddServer,
               onPressed: () async {
                 if (setup) {

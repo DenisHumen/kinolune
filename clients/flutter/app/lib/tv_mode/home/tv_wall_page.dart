@@ -18,6 +18,7 @@ import '../../theme/kinolune_theme.dart' show KDensity, KMotion;
 import '../../widgets/focusable.dart' show PlacedByPage;
 import '../parts/tv_parts.dart';
 import '../shell/tv_top_bar.dart';
+import 'focus_return.dart';
 import 'tv_first_row.dart';
 
 class TvWallPage extends StatefulWidget {
@@ -46,7 +47,12 @@ class _TvWallPageState extends State<TvWallPage> {
   /// finished leaves, and its neighbour takes the focus.
   String? _at;
   int _place = 0;
-  bool _owed = false;
+  late final _return = FocusReturn(
+    (id) => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_cards.any((c) => c.id == id)) _at = id;
+      _settle();
+    }),
+  );
   List<TvFirstCard> _cards = const [];
 
   @override
@@ -60,21 +66,15 @@ class _TvWallPageState extends State<TvWallPage> {
     super.didChangeDependencies();
     _cards = widget.cards(context);
     _at ??= _cards.firstOrNull?.id;
-    // Back from the player.
-    if (_owed && (ModalRoute.isCurrentOf(context) ?? true)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
-    }
+    _return.watch(context);
   }
 
   /// The card in focus left while the page was under the player: the focus
   /// is given when it is back, not taken from the player.
   void _settle() {
     if (!mounted) return;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
-      _owed = true;
-      return;
-    }
-    _owed = false;
+    _return.owed = _return.covered ? _at ?? '' : null;
+    if (_return.owed != null) return;
     if (_cards.isEmpty) {
       Navigator.of(context).maybePop().ignore();
     } else {
@@ -84,6 +84,7 @@ class _TvWallPageState extends State<TvWallPage> {
 
   @override
   void dispose() {
+    _return.dispose();
     widget.changes.removeListener(_changed);
     for (final n in _nodes.values) {
       n.dispose();

@@ -130,8 +130,21 @@ class _SlowTrailers extends FakeLibrary {
   }
 }
 
+/// A library that takes no write of one title, only of many at once.
+class _Locked extends FakeLibrary {
+  _Locked(super.items, {super.progress}) : super.items();
+
+  @override
+  Future<void> saveProgress(Progress p) async => throw StateError('locked');
+
+  @override
+  Future<void> setFavorite(String itemId, bool favorite) async =>
+      throw StateError('locked');
+}
+
 Future<(AppServices, FakeLibrary)> _services({
   bool slowTrailers = false,
+  bool locked = false,
   List<FakePlayerEngine>? engines,
 }) async {
   final items = [_movie, _fresh, _show, _episode(1), _episode(2)];
@@ -151,6 +164,8 @@ Future<(AppServices, FakeLibrary)> _services({
   ];
   final lib = slowTrailers
       ? _SlowTrailers(items, progress: progress)
+      : locked
+      ? _Locked(items, progress: progress)
       : FakeLibrary.items(items, progress: progress);
   lib.onlineTrailers['m-alpha'] = _youtube;
   final s = AppServices(
@@ -536,6 +551,45 @@ void main() {
     expect((await lib.progress('e-cosmos-2'))?.watched, isTrue);
     expect((await lib.progress('e-cosmos-1'))?.watched, isNot(isTrue));
     expect((await lib.progress('s-cosmos'))?.watched, isNot(isTrue));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  for (final action in ['markWatched', 'favorite']) {
+    testWidgets('BUG-731: «$action» that failed is told', (t) async {
+      final (s, _) = await _services(locked: true);
+      await _pump(
+        t,
+        s,
+        ff: FormFactor.desktop,
+        size: const Size(1280, 800),
+        dpr: 1,
+      );
+      await _openFor(t, _fresh);
+      await t.tap(_key('item-menu-$action'));
+      await settle(t, 6);
+      expect(find.text(l.detailActionFailed), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  testWidgets('BUG-731: a show is marked in one write, not by episode', (
+    t,
+  ) async {
+    final (s, lib) = await _services(locked: true);
+    await _pump(
+      t,
+      s,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      dpr: 1,
+    );
+    await _openFor(t, _show);
+    await t.tap(_key('item-menu-markWatched'));
+    await settle(t, 6);
+    expect((await lib.progress('e-cosmos-1'))?.watched, isTrue);
+    expect((await lib.progress('e-cosmos-2'))?.watched, isTrue);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

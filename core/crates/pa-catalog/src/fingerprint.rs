@@ -21,6 +21,7 @@
 //! job ([`crate::ed2k`]).
 
 use pa_library::rusqlite::{Connection, params};
+use pa_sources::film_first::{self, Pace};
 use pa_vfs::{ByteSource, Vfs, VfsPath};
 
 use crate::Error;
@@ -300,13 +301,22 @@ pub(crate) fn fill_missing(
     if total == 0 {
         return Ok((0, 0));
     }
+    // BUG-750: a film outside the home has the link for itself.
+    let local = crate::sources::is_local(conn, source_id)?;
+    let pace = move || film_first::light(source_id, local);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (tx, rx) = std::sync::mpsc::channel::<(i64, Option<String>)>();
     std::thread::scope(|scope| -> Result<(usize, usize), Error> {
-        for _ in 0..workers.min(total) {
+        for worker in 0..workers.min(total) {
             let (tx, next, files) = (tx.clone(), &next, &files);
             scope.spawn(move || {
                 loop {
+                    match pace() {
+                        Pace::NotNow => break,
+                        // The first one goes on alone.
+                        Pace::OneByOne if worker > 0 => break,
+                        Pace::OneByOne | Pace::Free => {}
+                    }
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some((id, path, _)) = files.get(i) else {
                         break;

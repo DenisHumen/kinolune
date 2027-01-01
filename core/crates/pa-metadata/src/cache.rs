@@ -224,9 +224,85 @@ impl SqliteCache {
         Ok(out)
     }
 
+    /// What the cache holds of `providers`, without the answers themselves
+    /// (SYNC-027).
+    pub fn held(&self, providers: &[&str]) -> Result<Vec<Held>, CacheError> {
+        let conn = self.lock();
+        let mut rows = conn.prepare_cached(
+            "SELECT key, fetched_at, expires_at, length(body) FROM provider_cache
+             WHERE provider = ?1",
+        )?;
+        let mut out = Vec::new();
+        for provider in providers {
+            let found = rows.query_map([provider], |r| {
+                Ok(Held {
+                    key: r.get(0)?,
+                    fetched_at: from_sql(r.get(1)?),
+                    expires_at: from_sql(r.get(2)?),
+                    len: usize::try_from(r.get::<_, i64>(3)?).unwrap_or(usize::MAX),
+                })
+            })?;
+            for h in found {
+                out.push(h?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Changes when an answer comes or goes: how many there are and when the
+    /// newest was fetched.
+    pub fn stamp(&self) -> Result<(u64, u64), CacheError> {
+        Ok(self.lock().query_row(
+            "SELECT count(*), ifnull(max(fetched_at), 0) FROM provider_cache",
+            [],
+            |r| Ok((from_sql(r.get(0)?), from_sql(r.get(1)?))),
+        )?)
+    }
+
+    /// Stores answers of another device of the owner, `(provider, key,
+    /// answer)`, unless an own one is as new. Returns how many were taken.
+    pub fn put_newer(&self, entries: &[(String, String, CacheEntry)]) -> Result<usize, CacheError> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let mut taken = 0;
+        {
+            let mut put = tx.prepare_cached(
+                "INSERT INTO provider_cache (key, provider, body, fetched_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (key) DO UPDATE SET body = excluded.body,
+                     fetched_at = excluded.fetched_at, expires_at = excluded.expires_at
+                 WHERE excluded.fetched_at > provider_cache.fetched_at",
+            )?;
+            for (provider, key, e) in entries {
+                taken += put.execute(params![
+                    key,
+                    provider,
+                    e.body,
+                    to_sql(e.fetched_at),
+                    to_sql(e.expires_at)
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(taken)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// An answer in the cache, without its text ([`SqliteCache::held`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// Credential-free, as in [`ProviderCache`].
+    pub key: String,
+    /// Unix seconds.
+    pub fetched_at: u64,
+    /// Unix seconds.
+    pub expires_at: u64,
+    /// Characters of the answer.
+    pub len: usize,
 }
 
 fn to_sql(v: u64) -> i64 {
@@ -368,5 +444,21 @@ mod tests {
         // A TTL longer than the hard limit does not make an entry fresh.
         let long = entry(0, u64::MAX / 2);
         assert!(!long.is_fresh(MAX_CACHE_AGE.as_secs()));
+    }
+
+    #[test]
+    fn answers_of_another_device_do_not_replace_newer_ones() {
+        let cache = SqliteCache::in_memory().unwrap();
+        cache.put("tmdb", "tmdb:/a", &entry(100, 10)).unwrap();
+        let put = |at| {
+            let e = ("tmdb".to_owned(), "tmdb:/a".to_owned(), entry(at, 10));
+            cache.put_newer(&[e]).unwrap()
+        };
+        assert_eq!((put(90), put(100), put(120)), (0, 0, 1));
+        cache.put("tvdb", "tvdb:/b", &entry(500, 10)).unwrap();
+        let held = cache.held(&["tmdb", "anilist"]).unwrap();
+        assert_eq!(held.len(), 1);
+        assert_eq!((held[0].fetched_at, held[0].expires_at), (120, 130));
+        assert_eq!(cache.stamp().unwrap(), (2, 500));
     }
 }

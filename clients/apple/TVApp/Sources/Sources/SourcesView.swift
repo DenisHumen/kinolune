@@ -5,6 +5,7 @@
 // (kept in the Keychain through the core). Adding one and the code for a
 // phone are in Setup/ (TV-008).
 // DSN-030 (v2): the system list over the ambient background.
+import OSLog
 import PACore
 import SwiftUI
 
@@ -18,9 +19,21 @@ final class SourcesModel: ObservableObject {
         var id: Int64 { source.id }
     }
 
+    /// The sheet that asks for the password of a source.
+    struct PasswordForm: Equatable {
+        var row: Row
+        /// The last password was refused.
+        var refused = false
+        var checking = false
+    }
+
+    private static let logger = Logger(subsystem: "app.kinolune.tv", category: "sources")
+
     @Published private(set) var rows: [Row] = []
     @Published private(set) var error: String?
-    @Published var passwordFor: Row?
+    @Published var passwordFor: PasswordForm?
+    /// The last password that was sent: the sheet hears only of that one.
+    private var passwordTry = 0
 
     private let library: PlaybackLibrary?
 
@@ -38,7 +51,7 @@ final class SourcesModel: ObservableObject {
             rows = list.map { Row(source: $0, check: old[$0.id] ?? nil) }
             error = nil
         case let .failure(e):
-            error = PlayerModel.describe(e)
+            error = BrowseModel.describe(e)
         }
     }
 
@@ -48,6 +61,12 @@ final class SourcesModel: ObservableObject {
         guard let library, let i = rows.firstIndex(where: { $0.id == id }) else { return }
         rows[i].checking = true
         let check = await Task.detached { library.checkSource(id: id) }.value
+        switch check {
+        case let .unreachable(details), let .notFound(details), let .failed(details):
+            Self.logger.error("source \(id): \(details, privacy: .private)")
+        case .ready, .passwordNeeded:
+            break
+        }
         await load()
         // It did not answer before, or was not checked here yet.
         var newly = false
@@ -59,32 +78,49 @@ final class SourcesModel: ObservableObject {
         if check == .ready { await setup.answers(source: id, newly: newly) }
     }
 
+    /// The sheet stays until the source has answered, and after a refusal
+    /// (BUG-734). Closed meanwhile, it stays closed.
     func setPassword(_ password: String, for id: Int64, setup: SetupModel) async {
         guard let library else { return }
+        passwordTry += 1
+        let number = passwordTry
+        passwordFor?.checking = true
         let result = await Task.detached { Result { try library.setSourcePassword(sourceID: id, password: password) } }.value
-        passwordFor = nil
         if case .success = result { setup.passwordChanged(source: id) }
         await check(id, setup: setup)
+        if number == passwordTry, let form = passwordFor, form.checking {
+            let refused = rows.first { $0.id == id }?.check.isPasswordNeeded ?? false
+            if case .success = result, refused {
+                passwordFor = PasswordForm(row: form.row, refused: true)
+            } else {
+                passwordFor = nil
+            }
+        }
         // After the check: its reload clears the error of the list.
-        if case let .failure(e) = result { error = PlayerModel.describe(e) }
+        if case let .failure(e) = result {
+            let details = PlayerModel.describe(e)
+            Self.logger.error("password not saved: \(details, privacy: .private)")
+            error = String(localized: "The password could not be saved.")
+        }
     }
 
-    /// One line about the state of a source.
+    /// One line about the state of a source. The words of the core are
+    /// English: they go to the log only (BUG-734).
     static func status(of row: Row) -> String {
         if row.checking { return String(localized: "Checking…") }
         switch row.check {
         case .ready?: return String(localized: "Connected")
         case .passwordNeeded?: return String(localized: "Needs a password")
-        case let .unreachable(details)?: return String(localized: "Not answering: \(details)")
-        case let .notFound(details)?: return String(localized: "Not found: \(details)")
-        case let .failed(details)?: return details
+        case .unreachable?: return String(localized: "Not answering")
+        case .notFound?: return String(localized: "Not found")
+        case .failed?: return String(localized: "Could not connect")
         case nil: break
         }
         if row.source.passwordMissing { return String(localized: "Needs a password on this Apple TV") }
         if !row.source.enabled { return String(localized: "Turned off") }
         switch row.source.online {
         case true?: return String(localized: "Connected")
-        case false?: return row.source.lastError ?? String(localized: "Not answering")
+        case false?: return String(localized: "Not answering")
         case nil: return String(localized: "Not checked yet")
         }
     }
@@ -123,7 +159,7 @@ struct SourcesView: View {
                         ForEach(model.rows) { row in
                             Button {
                                 if row.source.passwordMissing || row.check.isPasswordNeeded {
-                                    model.passwordFor = row
+                                    model.passwordFor = .init(row: row)
                                 } else {
                                     Task { await model.check(row.id, setup: setup) }
                                 }
@@ -151,7 +187,7 @@ struct SourcesView: View {
                             .accessibilityIdentifier("source-\(row.id)")
                             .contextMenu {
                                 Button("Check Connection") { Task { await model.check(row.id, setup: setup) } }
-                                Button("Enter Password") { model.passwordFor = row }
+                                Button("Enter Password") { model.passwordFor = .init(row: row) }
                             }
                         }
                     } header: {
@@ -162,12 +198,14 @@ struct SourcesView: View {
             }
             .disabled(model.passwordFor != nil)
 
-            if let row = model.passwordFor {
+            if let form = model.passwordFor {
                 V2.palette.bg.opacity(0.7).ignoresSafeArea()
                 SourcePasswordSheet(
-                    sourceName: row.source.name,
-                    username: row.source.username,
-                    onSubmit: { pw in Task { await model.setPassword(pw, for: row.id, setup: setup) } },
+                    sourceName: form.row.source.name,
+                    username: form.row.source.username,
+                    refused: form.refused,
+                    checking: form.checking,
+                    onSubmit: { pw in Task { await model.setPassword(pw, for: form.row.id, setup: setup) } },
                     onCancel: { model.passwordFor = nil }
                 )
             }

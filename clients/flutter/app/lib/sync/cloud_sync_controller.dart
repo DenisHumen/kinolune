@@ -1039,7 +1039,11 @@ void watchCloudSync(
         : ([for (final kind in r) kind.name]..sort()).join(' ');
     final before = network;
     network = now;
-    if (before != null && before != now && now.isNotEmpty) c.onNetwork();
+    if (before != null && before != now && now.isNotEmpty) {
+      // BUG-727: without an answer about the account no round would start.
+      account.onNetwork();
+      c.onNetwork();
+    }
   }, what: 'cloud sync');
   unawaited(account.restored().then((_) => c.runNow()));
 }

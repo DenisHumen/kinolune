@@ -401,9 +401,17 @@ build_libdisplay_info() {
     _mpv_meson libdisplay_info "$src" static "$DEPS_PREFIX"
 }
 
+# check_dop.c against the header our patch 0010 adds (native targets only).
+run_check_dop() { # <mpv source>
+    local exe="$BUILD_DIR/check_dop"
+    "$CC" -I"$1" "$PA_MPV_ROOT/check_dop.c" -o "$exe" || die "failed to compile check_dop.c"
+    "$exe" >&2 || die "DoP check failed"
+}
+
 build_mpv() {
     local src
     src="$(mpv_unpack mpv "$SRC_DIR")"
+    [ "$T_RUNNABLE" = 1 ] && run_check_dop "$src"
     # shellcheck disable=SC2206 # intentional word splitting of flag lists
     local flags=($MPV_LICENSE_FLAGS $MPV_COMMON_FLAGS $(mpv_target_flags) ${PA_MPV_EXTRA_FLAGS:-})
     assert_mpv_lgpl_flags "${flags[@]}"

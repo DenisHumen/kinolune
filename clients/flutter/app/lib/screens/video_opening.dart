@@ -9,6 +9,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/k_waiting.dart';
+
 /// One in the app.
 class VideoOpening {
   VideoOpening._(this._what, this._still);
@@ -74,7 +76,7 @@ class VideoOpening {
         _busy = OverlayEntry(
           builder: (_) => const IgnorePointer(
             child: Center(
-              child: CircularProgressIndicator(key: ValueKey('video-opening')),
+              child: KWaiting(key: ValueKey('video-opening'), size: 44),
             ),
           ),
         ),
