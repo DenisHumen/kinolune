@@ -252,7 +252,7 @@ def personal(m):
     m.sh("systemctl start alpha-snapshots.service")
     subs = {s["pool"]: s for s in m.api.call("GET", "/api/v1/snapshots", want=200)["subvolumes"]}
     need(subs.get("@system", {}).get("snapshots"), f"no version of the personal folders: {subs}")
-    snap = subs["@system"]["snapshots"][0]["id"]
+    snap = max(s["id"] for s in subs["@system"]["snapshots"])  # names are times; the steps before made older ones
     m.put("another diary\n", "anna/diary.txt", "Users")
     _, out = m.smb("allinfo anna/diary.txt", "Users")
     need(gmt_of(snap) in out, f"no previous version of a personal file: {out}")
