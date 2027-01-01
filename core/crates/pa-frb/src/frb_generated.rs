@@ -42735,12 +42735,14 @@ impl SseDecode for crate::api::server_family::CoreFamilyServer {
         let mut var_address = <String>::sse_decode(deserializer);
         let mut var_serverId = <Option<String>>::sse_decode(deserializer);
         let mut var_state = <String>::sse_decode(deserializer);
+        let mut var_ownName = <Option<String>>::sse_decode(deserializer);
         return crate::api::server_family::CoreFamilyServer {
             source_id: var_sourceId,
             name: var_name,
             address: var_address,
             server_id: var_serverId,
             state: var_state,
+            own_name: var_ownName,
         };
     }
 }
@@ -58240,6 +58242,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_family::CoreFamilyServ
             self.address.into_into_dart().into_dart(),
             self.server_id.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
+            self.own_name.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -68158,6 +68161,7 @@ impl SseEncode for crate::api::server_family::CoreFamilyServer {
         <String>::sse_encode(self.address, serializer);
         <Option<String>>::sse_encode(self.server_id, serializer);
         <String>::sse_encode(self.state, serializer);
+        <Option<String>>::sse_encode(self.own_name, serializer);
     }
 }
 

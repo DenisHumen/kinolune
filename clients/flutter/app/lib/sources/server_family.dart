@@ -44,6 +44,7 @@ class FamilyServer {
     required this.address,
     required this.state,
     this.serverId,
+    this.ownName,
   });
 
   /// The app's source of the server.
@@ -56,6 +57,9 @@ class FamilyServer {
 
   /// Known once it answered.
   final String? serverId;
+
+  /// What the server calls itself; null: an older server, or not known.
+  final String? ownName;
 
   /// `host:port`, as other members of a family link to it.
   String get peerAddress {
@@ -71,10 +75,12 @@ class FamilyServer {
       other.name == name &&
       other.address == address &&
       other.state == state &&
-      other.serverId == serverId;
+      other.serverId == serverId &&
+      other.ownName == ownName;
 
   @override
-  int get hashCode => Object.hash(sourceId, name, address, state, serverId);
+  int get hashCode =>
+      Object.hash(sourceId, name, address, state, serverId, ownName);
 }
 
 /// One server that has a title.

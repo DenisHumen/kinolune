@@ -184,7 +184,13 @@ fn host_name() -> Option<String> {
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .or_else(|| std::env::var("HOSTNAME").ok())
         .map(|n| n.trim().to_owned())
-        .filter(|n| !n.is_empty() && n != "localhost")
+        .filter(|n| !n.is_empty() && n != "localhost" && !is_container_id(n))
+}
+
+/// Docker calls a container without a name of its own by twelve hex digits
+/// (`84c11fbfd11f`): no name for a person (BUG-761).
+fn is_container_id(name: &str) -> bool {
+    name.len() == 12 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -201,5 +207,9 @@ mod tests {
         assert!(cut.len() <= LABEL_MAX);
         assert_eq!(cut, "ё".repeat(31));
         assert_eq!(instance_name(" "), FALLBACK_NAME);
+        assert!(is_container_id("84c11fbfd11f"));
+        for name in ["nas", "deadbeef", "living-room1", "84C11FBFD11F"] {
+            assert!(!is_container_id(name), "{name}");
+        }
     }
 }
