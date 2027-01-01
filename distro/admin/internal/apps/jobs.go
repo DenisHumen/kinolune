@@ -881,6 +881,8 @@ func (m *Manager) remove(ctx context.Context, a App) error {
 	if _, err := m.Run.Run(ctx, "", "systemctl", "daemon-reload"); err != nil {
 		return err
 	}
+	// Many programs answer a stop with an error code: systemd remembers those.
+	_, _ = m.Run.Run(ctx, "", "systemctl", append([]string{"reset-failed"}, m.serviceUnits(a)...)...)
 	_, _ = m.Run.Run(ctx, "", "podman", "network", "rm", "--force", a.unit())
 	if m.there(a.Pool) {
 		gone := []string{beforePrefix + a.ID, badPrefix + a.ID, movingPrefix + a.ID}
