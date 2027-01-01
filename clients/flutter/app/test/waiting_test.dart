@@ -4,6 +4,8 @@
 // 0.2 s, so a fast page never flashes; stands where the content will, so
 // nothing jumps; says «loading» once; stands still with Reduce Motion and
 // rests after a few breaths, so a TV nobody touches draws nothing (DSN-074).
+//
+// With KINOLUNE_SCREENSHOTS_DIR the pages are written down as they wait.
 
 import 'dart:async';
 
@@ -202,6 +204,7 @@ void main() {
       expect(find.byType(PosterCard), findsNothing);
       expect(_seen(t, _key('library-waiting')), greaterThan(.4));
       expect(find.bySemanticsLabel('Reading the library…'), findsOneWidget);
+      await capture(t, 'waiting-wall-${form.name}');
       final was = _card(t, 'library-waiting');
       library.answer();
       await settle(t, 12);
@@ -220,6 +223,7 @@ void main() {
       await settle(t, 12);
       expect(_seen(t, _key('home-waiting')), greaterThan(.4));
       expect(find.bySemanticsLabel('Reading the library…'), findsOneWidget);
+      await capture(t, 'waiting-home-${form.name}');
       final was = tv
           ? _shape(t, 'home-waiting')
           : t.getRect(
@@ -265,6 +269,7 @@ void main() {
       expect(_seen(t, _key('show-waiting')), greaterThan(.4));
       // The second wait of the page (the button) says nothing.
       expect(find.bySemanticsLabel('Reading the library…'), findsOneWidget);
+      await capture(t, 'waiting-show-${form.name}');
       final was = _card(t, 'show-waiting');
       library.answer();
       await settle(t, 12);
