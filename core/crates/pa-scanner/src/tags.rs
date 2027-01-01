@@ -95,7 +95,15 @@ pub fn read_tags(vfs: &dyn Vfs, path: &VfsPath) -> Result<TrackTags, TagError> {
 /// Reads the embedded cover of an audio file: the front cover, else the
 /// first picture.
 pub fn read_embedded_art(vfs: &dyn Vfs, path: &VfsPath) -> Result<Option<EmbeddedArt>, TagError> {
-    let (file, _) = probe(vfs, path, true)?;
+    embedded_art(vfs.open(path)?, path)
+}
+
+/// [`read_embedded_art`] of a file that is open already; `path` is its name.
+pub fn embedded_art(
+    source: Box<dyn ByteSource>,
+    path: &VfsPath,
+) -> Result<Option<EmbeddedArt>, TagError> {
+    let (file, _) = parse(source, path, true, false)?;
     let pictures = || file.tags().iter().flat_map(|t| t.pictures());
     let picture = pictures()
         .find(|p| p.pic_type() == PictureType::CoverFront)
@@ -120,13 +128,21 @@ fn probe(
     path: &VfsPath,
     cover_art: bool,
 ) -> Result<(TaggedFile, Option<AudioInfo>), TagError> {
-    let source = vfs.open(path)?;
+    parse(vfs.open(path)?, path, cover_art, true)
+}
+
+fn parse(
+    source: Box<dyn ByteSource>,
+    path: &VfsPath,
+    cover_art: bool,
+    properties: bool,
+) -> Result<(TaggedFile, Option<AudioInfo>), TagError> {
     if path.file_name().is_some_and(pa_dsd::is_dsd_name) {
         return read_dsd(&*source, cover_art).map(|(f, a)| (f, Some(a)));
     }
     let reader = BufReader::with_capacity(64 * 1024, SourceReader::new(source));
     let file = Probe::new(reader)
-        .options(options(cover_art, true))
+        .options(options(cover_art, properties))
         .guess_file_type()?
         .read()?;
     Ok((file, None))
