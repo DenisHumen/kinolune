@@ -163,6 +163,7 @@ volumes:
       - ./consume:/usr/src/paperless/consume
     environment:
       PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_SECRET_KEY: only-for-this-test
 volumes:
   data:
   media:
@@ -262,7 +263,9 @@ for name, text, port, page, answers in KNOWN:
     if not good:
         failed.append(name)
         print(json.dumps(app(ident))[:1500], html[:500], sep="\n")
-        print(sh(f"journalctl -n 300 --no-pager -o cat | grep -v 'BTRFS\\|pids.max' | tail -30", check=False), flush=True)
+        for u in sh(f"systemctl list-units --all --plain --no-legend 'kinolune-app-{ident}*.service' | cut -d' ' -f1", check=False).split():
+            print(f"-- {u}", sh(f"journalctl -u {u} -n 150 --no-pager -o cat | grep -v '^$' | tail -70", check=False), sep="\n", flush=True)
+        print(sh(f"journalctl -p warning -n 200 --no-pager -o cat | grep -v 'BTRFS\\|pids.max' | tail -15", check=False), flush=True)
     ask("app_remove", app={"id": ident}, erase=True, actor_password="Anna-pass-1")
     settled(ident)
     sh("podman image prune -af", check=False)
