@@ -217,7 +217,9 @@ void main() {
     // The equalizer.
     await engine.setAudioProfile(
       profile.copyWith(
-        equalizer: const Equalizer(enabled: true, preset: EqualizerPreset.rock),
+        equalizer: const Equalizer(
+          enabled: true,
+        ).withPreset(EqualizerPreset.rock),
       ),
     );
     expect(dop(), isFalse);

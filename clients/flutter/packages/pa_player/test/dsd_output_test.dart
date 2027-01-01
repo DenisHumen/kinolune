@@ -83,18 +83,15 @@ void main() {
     expect(const AudioProfile(dsdToDac: true).dopCapable, isFalse);
     expect(on.dopCapable, isTrue);
     expect(on.copyWith(fallbackDb: -3).dopCapable, isFalse);
+    const equalizer = Equalizer(enabled: true);
     expect(
-      on.copyWith(equalizer: const Equalizer(enabled: true)).dopCapable,
-      !const Equalizer(enabled: true).active,
+      on.copyWith(equalizer: equalizer).dopCapable,
+      isTrue,
+      reason: 'a flat equalizer changes nothing',
     );
     expect(
       on
-          .copyWith(
-            equalizer: const Equalizer(
-              enabled: true,
-              preset: EqualizerPreset.rock,
-            ),
-          )
+          .copyWith(equalizer: equalizer.withPreset(EqualizerPreset.rock))
           .dopCapable,
       isFalse,
     );
