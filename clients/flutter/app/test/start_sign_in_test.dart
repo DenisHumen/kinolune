@@ -34,11 +34,12 @@ Future<AccountController> _start(
   required bool firstRun,
   bool signedIn = false,
   FakeSyncLan? lan,
+  SignInBackend? backend,
 }) async {
   debugKinolunePlusLaunched = true;
   addTearDown(() => debugKinolunePlusLaunched = null);
   final account = AccountController(
-    backend: SignInBackend()..done = signedIn,
+    backend: backend ?? (SignInBackend()..done = signedIn),
     store: MemorySecureStore(),
     entitlements: MemoryEntitlements(),
   );
@@ -141,6 +142,49 @@ void main() {
       await t.pumpWidget(const SizedBox());
       account.dispose();
       await settle(t, 2);
+    });
+  }
+
+  // SUB-051: the first page is not shown again to whoever signed in.
+  for (final (name, form, size) in _screens) {
+    testWidgets('$name: nobody else has the account, the films are next', (
+      t,
+    ) async {
+      for (final created in [true, false]) {
+        final account = await _start(
+          t,
+          form,
+          size,
+          firstRun: true,
+          backend: SignInBackend()
+            ..done = true
+            ..created = created,
+        );
+        await t.ensureVisible(_key('account-sign-in-google'));
+        await t.tap(_key('account-sign-in-google'));
+        await settle(t, 10);
+        // A test has no browser to open.
+        if (account.phase != AccountPhase.signedIn) {
+          final ok = await t.runAsync(
+            () => account.signIn(AccountProvider.google, (_) async => true),
+          );
+          expect(ok, isTrue);
+        }
+        await settle(t, 40);
+        if (!created) {
+          expect(find.byType(FindDevicesPage), findsOneWidget);
+          await t.ensureVisible(_key('find-devices-skip'));
+          await t.tap(_key('find-devices-skip'));
+          await settle(t, 20);
+        }
+        expect(find.byType(FindDevicesPage), findsNothing);
+        expect(find.byType(AccountScreen), findsNothing);
+        expect(_key('onboarding-my-devices'), findsNothing);
+        expect(find.text('Where are your movies?'), findsOneWidget);
+        await t.pumpWidget(const SizedBox());
+        account.dispose();
+        await settle(t, 2);
+      }
     });
   }
 

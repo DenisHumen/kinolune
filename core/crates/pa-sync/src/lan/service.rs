@@ -3478,7 +3478,7 @@ impl Inner {
     fn families_nearby(&self) -> Vec<NearbyFamily> {
         let (own, own_marks) = {
             let state = lock(&self.state);
-            if Self::paired(&state) {
+            if Self::has_others(&state) {
                 return Vec::new();
             }
             (Some(self.own_family_id(&state)), state.source_marks.clone())
@@ -3556,7 +3556,7 @@ impl Inner {
             self.watch_joins(mdns);
         }
         let mut state = lock(&self.state);
-        if Self::paired(&state) {
+        if Self::has_others(&state) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices",
@@ -3644,7 +3644,7 @@ impl Inner {
         loop {
             let ask = {
                 let mut state = lock(&self.state);
-                if Self::paired(&state) {
+                if Self::has_others(&state) {
                     return Err(ServiceError::new(
                         "already_paired",
                         "this device already has paired devices",

@@ -229,4 +229,39 @@ void main() {
       await t.pump(const Duration(seconds: 20));
     }
   });
+
+  testWidgets('the first device of the account is not told it joined', (
+    t,
+  ) async {
+    debugKinolunePlusLaunched = true;
+    addTearDown(() => debugKinolunePlusLaunched = null);
+    setSurface(t, const Size(390, 844));
+    final sync = FakeDeviceSync(id: 'phone', name: 'Phone')
+      ..onlyAccount = true
+      ..accountSteps = [AccountStep.ready];
+    final cloud = _cloud(sync);
+    final account = signInController(_Backend());
+    await account.signIn(AccountProvider.google, (_) async => true);
+    await t.pumpWidget(
+      _around(
+        await demoServices(sync: sync),
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  openFindDevices(context, account: account, cloudSync: cloud),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('go'));
+    await settle(t);
+    expect(find.text(en.findDevicesDone), findsNothing);
+    expect(find.text('go'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    cloud.dispose();
+    account.dispose();
+  });
 }

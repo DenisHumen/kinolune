@@ -480,3 +480,28 @@ fn favorites_converge() {
     assert_eq!(tv.cat.favorites(true).unwrap().len(), 2);
     assert_eq!(phone.cat.favorites(true).unwrap().len(), 1);
 }
+
+/// BUG-711: a device that has just joined hears of the hearts before it has
+/// the films; they are there once the scan found them.
+#[test]
+fn a_favorite_waits_for_the_scan() {
+    let pc = Device::new("pc", false);
+    pc.cat.set_favorite(pc.movie("Dune"), true).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let phone = Catalog::open(dir.path().join("library.db")).unwrap();
+    phone.enable_sync("phone").unwrap();
+    for op in pc.cat.pending_ops(10_000).unwrap() {
+        phone.apply_remote(&op).unwrap();
+    }
+    assert!(phone.favorites(false).unwrap().is_empty());
+
+    let root = pc._dir.path().join("media");
+    phone
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    phone.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let favorites = phone.favorites(false).unwrap();
+    assert_eq!(favorites.len(), 1);
+    assert_eq!(favorites[0].title, "Dune");
+}
