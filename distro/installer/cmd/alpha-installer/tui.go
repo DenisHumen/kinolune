@@ -220,8 +220,9 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 
 	release, _, _ := strings.Cut(version, "+") // the build is in the log and in "alpha-installer version"
 	opt := tui.Options{Version: release, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
-		BIOS: !t.dryRun && !e.uefi(),
-		Web:  func() *tui.WebState { return readWebState(*webState) }, WebPoll: 3 * time.Second,
+		BIOS:    !t.dryRun && !e.uefi(),
+		Console: os.Getenv("TERM") == "linux",
+		Web:     func() *tui.WebState { return readWebState(*webState) }, WebPoll: 3 * time.Second,
 		// The console font may settle after the first frame (BUG-033).
 		Repaint: []time.Duration{time.Second, 3 * time.Second, 8 * time.Second}}
 	if *langFile != "" && opt.Lang == "" {
