@@ -9,6 +9,7 @@
 #include "audio_formats.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
+#include "start_again.h"
 
 namespace {
 
@@ -39,6 +40,17 @@ void EndProcessAfterGrace() {
 
 // PLAY-DSK-006: a command of the system media panel, from its thread.
 constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
+
+// BUG-427: the graphics device is gone, from a thread of Windows.
+constexpr UINT kGraphicsLostMessage = WM_APP + 0x4C;
+constexpr UINT_PTR kGraphicsTimer = 0x4B4C0427;
+constexpr UINT kGraphicsTimerMs = 500;
+// How long Dart may take to pause the film and save its place.
+constexpr int kDartLooks = 6;
+// A driver is replaced in a minute at most; then the app starts anyway.
+constexpr int kCardLooks = 120;
+// A card that is there only for a moment between two drivers does not count.
+constexpr int kCardWorks = 3;
 
 const flutter::EncodableValue* Find(const flutter::EncodableMap& map,
                                     const char* key) {
@@ -87,6 +99,32 @@ SystemMediaInfo MediaInfoOf(const flutter::EncodableMap& map) {
   return info;
 }
 
+// The window over the browser the person has just signed in with. Windows
+// gives the foreground only to whoever was pressed last; then the window goes
+// over the others without taking the keyboard, and its button on the taskbar
+// blinks until somebody comes.
+void ComeForward(HWND window) {
+  if (::IsIconic(window)) {
+    ::ShowWindow(window, SW_RESTORE);
+  }
+  if (::SetForegroundWindow(window) &&
+      ::GetForegroundWindow() == window) {
+    return;
+  }
+  // A small window over the others (PLAY-DSK-005) is there already.
+  if ((::GetWindowLongPtr(window, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0) {
+    constexpr UINT kStay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    ::SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, kStay);
+    ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, kStay);
+  }
+  FLASHWINFO flash{};
+  flash.cbSize = sizeof(flash);
+  flash.hwnd = window;
+  flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
+  flash.uCount = 3;
+  ::FlashWindowEx(&flash);
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -117,7 +155,8 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), flutter_controller_->engine()->messenger());
 
   // UI-022: `take` gives Dart the arguments of second starts that came
-  // before it listened; new ones arrive as `open` (OpenLinks).
+  // before it listened; new ones arrive as `open` (OpenLinks). `front`: the
+  // person is done in the browser (SUB-052).
   links_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "app.kinolune/links",
@@ -126,6 +165,11 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "front") {
+          ComeForward(GetHandle());
+          result->Success();
+          return;
+        }
         if (call.method_name() != "take") {
           result->NotImplemented();
           return;
@@ -334,6 +378,13 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  graphics_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "app.kinolune/graphics",
+          &flutter::StandardMethodCodec::GetInstance());
+  graphics_watch_ =
+      std::make_unique<GraphicsWatch>(GetHandle(), kGraphicsLostMessage);
+
   // BUG-403: that frame is lost when the monitors are off.
   display_wake_ = std::make_unique<DisplayWake>(GetHandle(), [this]() {
     if (flutter_controller_) {
@@ -404,7 +455,66 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
                                std::make_unique<flutter::EncodableValue>(args));
 }
 
+void FlutterWindow::OnGraphicsLost() {
+  if (graphics_lost_ || !flutter_controller_) {
+    return;
+  }
+  graphics_lost_ = true;
+  card_looks_ = 0;
+  auto take = [this](std::vector<std::string> args) {
+    if (!again_ready_) {
+      again_args_ = std::move(args);
+      again_ready_ = true;
+    }
+  };
+  graphics_channel_->InvokeMethod(
+      "lost", nullptr,
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+          [take](const flutter::EncodableValue* result) {
+            std::vector<std::string> args;
+            const auto* list =
+                result ? std::get_if<flutter::EncodableList>(result) : nullptr;
+            if (list != nullptr) {
+              for (const auto& value : *list) {
+                if (const auto* text = std::get_if<std::string>(&value)) {
+                  args.push_back(*text);
+                }
+              }
+            }
+            take(std::move(args));
+          },
+          [take](const std::string&, const std::string&,
+                 const flutter::EncodableValue*) { take({}); },
+          [take]() { take({}); }));
+  ::SetTimer(GetHandle(), kGraphicsTimer, kGraphicsTimerMs, nullptr);
+}
+
+void FlutterWindow::AwaitCard() {
+  ++card_looks_;
+  if (!again_ready_ && card_looks_ < kDartLooks) {
+    return;
+  }
+  again_ready_ = true;
+  card_works_ = GraphicsWatch::CardWorks() ? card_works_ + 1 : 0;
+  if (card_works_ < kCardWorks && card_looks_ < kCardLooks) {
+    return;
+  }
+  ::KillTimer(GetHandle(), kGraphicsTimer);
+  again_args_.push_back(
+      start_again::ToArgument(start_again::PlaceOf(GetHandle())));
+  // The new copy hands over to a window that is on the screen, and waits for
+  // one that is not to close the library (main.cpp).
+  ::ShowWindow(GetHandle(), SW_HIDE);
+  if (start_again::Launch(again_args_)) {
+    Destroy();
+  } else {
+    ::ShowWindow(GetHandle(), SW_SHOW);
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  graphics_watch_ = nullptr;
+  graphics_channel_ = nullptr;
   display_wake_ = nullptr;
   video_window_ = nullptr;
   passthrough_channel_ = nullptr;
@@ -445,6 +555,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == kMediaCommandMessage) {
     SendMediaCommand(static_cast<SystemMedia::Command>(wparam),
                      static_cast<int64_t>(lparam));
+    return 0;
+  }
+
+  if (message == kGraphicsLostMessage) {
+    OnGraphicsLost();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kGraphicsTimer) {
+    AwaitCard();
     return 0;
   }
 

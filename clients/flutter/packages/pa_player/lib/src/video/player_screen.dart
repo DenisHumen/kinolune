@@ -695,6 +695,7 @@ class PlayerScreenState extends State<PlayerScreen>
     pip.dismissals.addListener(_onPipDismissed);
     pip.active.addListener(_syncDimming);
     windowFullscreen.addListener(_onWindowFullscreen);
+    if (_isDesktop) unawaited(openWindowFullscreen(this));
     if (_fullscreen) _syncDimming();
     _watchPip();
     _loadNext = widget.loadNext;

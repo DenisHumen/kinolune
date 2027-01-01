@@ -119,6 +119,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _list(BuildContext context, List<Widget> children) => Focus(
     focusNode: _rows,
+    // BUG-713: a node around all the rows is cut at the edge as they scroll,
+    // and Windows counts its rows from the cut: a screen reader would see
+    // them stand still.
+    includeSemantics: false,
     child: FocusTraversalGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

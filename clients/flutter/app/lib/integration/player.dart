@@ -56,6 +56,7 @@ export 'package:pa_player/pa_player.dart'
         // SUB-023 the sound of an achievement
         playShortSound,
         // TWI-029 the Twitch embed's fullscreen on desktops
+        nextViewerFillsWindow,
         setWindowFullscreen,
         windowFullscreen,
         ownsWindowFullscreen,
