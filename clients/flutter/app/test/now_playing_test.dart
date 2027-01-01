@@ -293,6 +293,19 @@ void main() {
     final first = next();
     final a = first[0], b = first[1], c = first[2], d = first[3];
     expect(heard(), startsWith(a));
+    Color? ink(String button, int at) => t
+        .widget<Icon>(
+          find.descendant(
+            of: find.byKey(ValueKey('queue-$button-$at')),
+            matching: find.byType(Icon),
+          ),
+        )
+        .color;
+    expect(
+      ink('remove', 1),
+      isNot(ink('remove', 2)),
+      reason: 'dark on the white row',
+    );
 
     // Into the row, and back out of it.
     await pressKey(t, LogicalKeyboardKey.arrowRight);
@@ -314,6 +327,11 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await settle(t, 4);
     expect(next().take(4), [b, c, a, d]);
+    expect(
+      ink('move', 3),
+      isNot(ink('move', 2)),
+      reason: 'lit in its new place',
+    );
     await pressKey(t, LogicalKeyboardKey.arrowUp);
     await settle(t, 4);
     expect(next().take(4), [b, a, c, d]);

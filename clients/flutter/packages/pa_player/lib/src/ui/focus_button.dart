@@ -61,8 +61,23 @@ class FocusIconButton extends StatefulWidget {
   State<FocusIconButton> createState() => _FocusIconButtonState();
 }
 
+/// The colour of the words of a row, for the buttons in it: dark while the
+/// row is white under the focus.
+class _RowInk extends InheritedWidget {
+  const _RowInk({required this.ink, required super.child});
+
+  final Color ink;
+
+  static Color? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RowInk>()?.ink;
+
+  @override
+  bool updateShouldNotify(_RowInk old) => old.ink != ink;
+}
+
 class _FocusIconButtonState extends State<FocusIconButton> {
-  bool _focused = false;
+  // A song that is moved is built anew with the focus already in it.
+  late bool _focused = widget.focusNode?.hasFocus ?? false;
   bool _hovered = false;
 
   Widget _withRing(bool active, Widget sign) => widget.ring
@@ -95,7 +110,7 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         ? PaTokens.focusLabel
         : widget.active
         ? PaTokens.accent
-        : PaTokens.text;
+        : _RowInk.of(context) ?? PaTokens.text;
     final colour = widget.onPressed == null ? PaTokens.textSecondary : fg;
     final glyphSize = widget.iconSize ?? widget.size * 0.55;
     // UI-021: at least 48×48 to touch and for a screen reader, whatever
@@ -216,6 +231,8 @@ class _FocusListRowState extends State<FocusListRow> {
   void initState() {
     super.initState();
     _node = (widget.focusNode ?? (_own = FocusNode()))..addListener(_onFocus);
+    _focused = _node.hasPrimaryFocus;
+    _inside = _node.hasFocus && !_focused;
   }
 
   @override
@@ -424,7 +441,7 @@ class _FocusListRowState extends State<FocusListRow> {
                     padding: const EdgeInsets.only(left: 8),
                     child: IconTheme(
                       data: IconThemeData(color: fg, size: 20),
-                      child: widget.trailing!,
+                      child: _RowInk(ink: fg, child: widget.trailing!),
                     ),
                   )
                 else if (widget.selected)
