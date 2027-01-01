@@ -1042,7 +1042,13 @@ void watchCloudSync(
       front = now;
       if (!now) return c.onHide();
       // Kinolune+ bought or ended elsewhere meanwhile.
-      unawaited(account.refreshIfOlder(const Duration(minutes: 15)));
+      unawaited(
+        account.refreshIfOlder(
+          account.cloudAllowed
+              ? const Duration(minutes: 15)
+              : const Duration(seconds: 30),
+        ),
+      );
       c.onResume();
     },
   );

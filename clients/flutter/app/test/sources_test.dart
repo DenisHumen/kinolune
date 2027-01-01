@@ -703,7 +703,11 @@ void main() {
       await _tapText(tester, en.sourcesFormEncryptionRequired);
       await _submit(tester);
 
-      final d = _fake(services).drafts.single;
+      // BUG-793: shared with the other devices only once it opened.
+      final [d, shared] = _fake(services).drafts;
+      expect(d.sync, SourceSyncMode.off);
+      expect(shared.sync, SourceSyncMode.password);
+      expect(shared.password, isNull);
       expect(d.type, SourceType.smb);
       expect(d.address, 'smb://nas.local/media/Movies');
       expect(d.name, 'Movies');
@@ -737,7 +741,8 @@ void main() {
       expect(_fake(services).drafts, isEmpty);
       await _enter(tester, 'source-tls-pin', 'f' * 64);
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.last;
+      expect(d.sync, SourceSyncMode.password);
       expect(d.type, SourceType.webdav);
       expect(d.address, 'https://nas.local/dav/media');
       expect(d.tlsPin, 'sha256:${'f' * 64}');
@@ -812,7 +817,7 @@ void main() {
           '-----END OPENSSH PRIVATE KEY-----';
       await _enter(tester, 'source-ssh-key', key);
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.first;
       expect(d.type, SourceType.sftp);
       expect(d.address, 'sftp://nas.local/srv/media');
       expect(d.username, 'anna');
@@ -859,7 +864,7 @@ void main() {
       await _tapText(tester, en.sourcesFormAdvanced);
       await _enter(tester, 'source-tls-pin', 'a' * 64);
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.first;
       expect(d.type, SourceType.ftp);
       expect(d.address, 'ftpes://nas.local/video');
       expect(d.tlsPin, 'sha256:${'a' * 64}');
@@ -883,7 +888,7 @@ void main() {
       expect(_fake(services).drafts, isEmpty);
       await _enter(tester, 'source-user', '1000:100');
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.first;
       expect(d.type, SourceType.nfs);
       expect(d.address, 'nfs://nas.local/volume1/Video');
       expect(d.username, '1000:100');
@@ -902,7 +907,7 @@ void main() {
       await tester.tap(toggle);
       await tester.pump();
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.first;
       expect(d.autoScan, isFalse);
       expect(
         services.managedSource(services.sources.last.id)!.autoScan,
@@ -940,7 +945,7 @@ void main() {
       await settle(tester, 4);
       await capture(tester, 'sync-010/01-smb-form-sync-desktop');
       await _submit(tester);
-      final d = _fake(services).drafts.single;
+      final d = _fake(services).drafts.last;
       expect(d.sync, SourceSyncMode.password);
       final smb = services.sources.firstWhere((s) => s.kind == SourceKind.smb);
       expect(services.managedSource(smb.id)!.sync, SourceSyncMode.password);

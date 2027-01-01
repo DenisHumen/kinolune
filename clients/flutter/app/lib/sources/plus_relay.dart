@@ -192,7 +192,15 @@ class PlusRelayController extends ChangeNotifier {
   bool _retried = false;
   Timer? _retry;
   static const _retryAfter = Duration(minutes: 1);
-  static const _onTheWay = {'network', 'server', 'unreachable'};
+
+  /// `not_configured`: this device is not registered yet, right after a
+  /// sign-in (BUG-801).
+  static const _onTheWay = {
+    'network',
+    'server',
+    'unreachable',
+    'not_configured',
+  };
   Timer? _timer;
 
   /// BUG-349: our relay is used up. Asked again when it works again, and

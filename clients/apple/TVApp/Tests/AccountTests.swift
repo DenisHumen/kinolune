@@ -107,7 +107,7 @@ final class AccountTests: XCTestCase {
 
     override func setUp() async throws { FakeAccountServer.reset() }
 
-    private func model(pauses: [Duration] = [.seconds(60)]) -> AccountModel {
+    private func model(pauses: [Duration] = [.seconds(60)], endPause: TimeInterval = 60) -> AccountModel {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeAccountServer.self]
         let backend = HTTPAccountBackend(baseURL: URL(string: "https://account.invalid")!, configuration: configuration)
@@ -115,7 +115,7 @@ final class AccountTests: XCTestCase {
         return AccountModel(
             backend: backend, keys: keys,
             store: SessionStore(load: { box.value }, save: { box.value = $0 }),
-            pauses: pauses
+            pauses: pauses, endPause: endPause
         )
     }
 
@@ -285,6 +285,46 @@ final class AccountTests: XCTestCase {
             await cloud.setEnabled(false)
             await account.signOut()
         }
+    }
+
+    /// BUG-801: the period ends while the app is open, and the renewal comes late.
+    func testARenewedSubscriptionIsNoticed() async throws {
+        plus()
+        let account = model(endPause: 0.05)
+        account.signIn(.apple)
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        let end = Int64(Date().addingTimeInterval(0.3).timeIntervalSince1970 * 1000)
+        let call = "GET /v1/entitlement"
+        FakeAccountServer.answer(
+            call, .init(body: #"{"plan":"plus","until_ms":\#(end)}"#), .init(body: #"{"plan":"free"}"#),
+            .init(body: #"{"plan":"plus","until_ms":4102444800000}"#)
+        )
+        await account.refresh()
+        XCTAssertTrue(account.cloudAllowed)
+        let asked = FakeAccountServer.count(call)
+        try await until("ended") { !account.cloudAllowed }
+        try await until("renewed") { account.cloudAllowed }
+        XCTAssertEqual(FakeAccountServer.count(call), asked + 2)
+        // And then it is quiet.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(FakeAccountServer.count(call), asked + 2)
+        await account.signOut()
+    }
+
+    /// A subscription that is over is not asked about for ever.
+    func testAnEndedSubscriptionIsAskedAboutAFewTimes() async throws {
+        plus()
+        let account = model(endPause: 0.02)
+        account.signIn(.apple)
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        let end = Int64(Date().addingTimeInterval(0.1).timeIntervalSince1970 * 1000)
+        let call = "GET /v1/entitlement"
+        FakeAccountServer.answer(call, .init(body: #"{"plan":"plus","until_ms":\#(end)}"#), .init(body: #"{"plan":"free"}"#))
+        await account.refresh()
+        let asked = FakeAccountServer.count(call)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(FakeAccountServer.count(call), asked + 7)
+        await account.signOut()
     }
 
     /// BUG-727: the same for a registration lost long after the sign-in.

@@ -1072,8 +1072,47 @@ class AccountController extends ChangeNotifier {
   /// bought, ended or taken away elsewhere shows here without a restart.
   Future<void> refreshIfOlder(Duration age) async {
     final at = _refreshedAtMs;
-    if (_busy || (at != null && _nowMs() - at < age.inMilliseconds)) return;
+    final end = _subscription.expiresAtMs;
+    final ended = at != null && end != null && end > at && end <= _nowMs();
+    if (_busy || (at != null && !ended && _nowMs() - at < age.inMilliseconds)) {
+      return;
+    }
     await refresh();
+  }
+
+  /// BUG-801: a renewed subscription has a later end, and only the backend
+  /// knows it. Asked when the known one is over; a renewal may reach the
+  /// backend a little late, so a few times.
+  Timer? _endTimer;
+  int? _endsAtMs;
+  int _endTry = 0;
+  static const _endTries = 6;
+
+  void _followEnd() {
+    _endTimer?.cancel();
+    if (_token == null || _account?.ban != null || _disposed) {
+      _endsAtMs = null;
+      return;
+    }
+    final known = _subscription.status.entitles
+        ? _subscription.expiresAtMs
+        : null;
+    if (known != null && known > _nowMs()) {
+      _endsAtMs = known;
+      _endTry = 0;
+    }
+    final end = _endsAtMs;
+    if (end == null || _endTry >= _endTries) return;
+    final left = Duration(milliseconds: end - _nowMs());
+    // Nobody keeps the app in front that long: a return to it asks anyway.
+    if (left > const Duration(days: 1)) return;
+    if (left <= Duration.zero) _endTry++;
+    _endTimer = Timer(
+      left > Duration.zero
+          ? left + const Duration(seconds: 1)
+          : const Duration(seconds: 10),
+      () => unawaited(refresh()),
+    );
   }
 
   /// The device got a network, or another one: what was lost is asked now.
@@ -1159,7 +1198,10 @@ class AccountController extends ChangeNotifier {
         if (_lost(e)) lost = e;
       }
     } finally {
-      if (!stale()) _askLater(lost);
+      if (!stale()) {
+        _askLater(lost);
+        _followEnd();
+      }
       _end(work);
     }
   }
@@ -1651,6 +1693,7 @@ class AccountController extends ChangeNotifier {
     _readTimer?.cancel();
     _keyTimer?.cancel();
     _askTimer?.cancel();
+    _endTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }
@@ -1716,6 +1759,8 @@ class AccountController extends ChangeNotifier {
     _keyTry = 0;
     _askTimer?.cancel();
     _askTry = 0;
+    _endTimer?.cancel();
+    _endsAtMs = null;
     _deviceLost = null;
     _deviceLater = false;
     _token = null;

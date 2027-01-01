@@ -85,12 +85,19 @@ final class AccountModel: ObservableObject {
     private var tries = 0
     private var retrying: Task<Void, Never>?
     private var started = false
+    /// BUG-801: the last known end of the paid time, and how often the backend
+    /// was asked after it without naming a later one.
+    private var ends: Date?
+    private var endTries = 0
+    private var ending: Task<Void, Never>?
+    private let endPause: TimeInterval
 
     init(
         backend: AccountBackend? = nil, keys: DeviceKeys = CoreDeviceKeys(), store: SessionStore = .core,
         now: @escaping @Sendable () -> Date = { Date() },
-        pauses: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(60)]
+        pauses: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(60)], endPause: TimeInterval = 10
     ) {
+        self.endPause = endPause
         self.backend = backend
         self.keys = keys
         self.store = store
@@ -238,6 +245,7 @@ final class AccountModel: ObservableObject {
             if thumbprint == nil { refreshed = nil }
         }
         askAgain()
+        followEnd()
         onChange?()
     }
 
@@ -255,6 +263,29 @@ final class AccountModel: ObservableObject {
         retrying = Task { [weak self] in
             guard (try? await Task.sleep(for: pause)) != nil else { return }
             // Not in the task that waited: the next try cancels this one.
+            Task { await self?.refresh() }
+        }
+    }
+
+    /// BUG-801: a renewed subscription has a later end, and only the backend
+    /// knows it. Asked when the known one is over; a renewal may reach the
+    /// backend a little late.
+    private func followEnd() {
+        ending?.cancel()
+        ending = nil
+        guard phase == .signedIn, account?.banReason == nil else {
+            ends = nil
+            return
+        }
+        if plus.plus, let until = plus.until, until > now() { (ends, endTries) = (until, 0) }
+        guard let ends, endTries < 6 else { return }
+        var pause = ends.timeIntervalSince(now()) + 1
+        if pause <= 1 {
+            pause = endPause
+            endTries += 1
+        }
+        ending = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
             Task { await self?.refresh() }
         }
     }
@@ -293,6 +324,8 @@ final class AccountModel: ObservableObject {
         tries = 0
         retrying?.cancel()
         retrying = nil
+        ending?.cancel()
+        (ending, ends) = (nil, nil)
         phase = .signedOut
         keep(nil)
     }
@@ -333,7 +366,7 @@ final class AccountModel: ObservableObject {
             // The account still works, only the paid services do not.
             thumbprint = nil
             // A full account stays full; a backend that restarts does not.
-            deviceLater = e.code == "server" || e.code == "not_configured"
+            deviceLater = ["server", "not_configured", "rate_limited"].contains(e.code)
             print("Device not registered: \(e.code)")
             return
         }

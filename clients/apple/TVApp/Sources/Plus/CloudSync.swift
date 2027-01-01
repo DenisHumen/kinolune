@@ -242,7 +242,8 @@ final class CloudSync: ObservableObject {
         listen()
         go()
         Task {
-            await account.refreshIfOlder(than: 15 * 60)
+            // BUG-801: bought or renewed a moment ago on the phone.
+            await account.refreshIfOlder(than: account.cloudAllowed ? 15 * 60 : 30)
             if !settled { await join() }
         }
     }

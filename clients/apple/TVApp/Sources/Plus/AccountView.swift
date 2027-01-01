@@ -39,7 +39,14 @@ struct AccountView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .v2Background()
-        .task { await account.refreshIfOlder(than: 60) }
+        .task {
+            await account.refreshIfOlder(than: 60)
+            // BUG-801: bought on the phone while this page is open.
+            while (try? await Task.sleep(for: .seconds(30))) != nil {
+                guard account.phase == .signedIn, !account.cloudAllowed else { continue }
+                await account.refreshIfOlder(than: 25)
+            }
+        }
         .onDisappear { account.cancelSignIn() }
         .onChange(of: account.phase == .signedIn) { _, signedIn in
             // BUG-723: the button that had the focus is gone. Without this it
