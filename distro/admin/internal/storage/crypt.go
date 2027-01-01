@@ -305,15 +305,20 @@ func (c *Creator) unlock(ctx context.Context, f Found) (opened []Disk, err error
 			return nil, err
 		}
 	}
+	// A disk that was replaced long ago may be here with an older key: the key
+	// has to open one disk, and the pool itself says if too few are left.
 	for _, d := range f.Disks {
 		if _, err := c.cryptsetup(ctx, "open", "--test-passphrase", "--type", "luks2", "--key-file", c.Paths.keyFile(id), d.Device); err != nil {
-			return opened, &RefusedError{RefuseKeyWrong}
+			continue
 		}
 		at, err := c.openVolume(ctx, id, d.Device)
 		if err != nil {
 			return opened, err
 		}
 		opened = append(opened, Disk{Path: at, Size: d.Size})
+	}
+	if len(opened) == 0 {
+		return nil, &RefusedError{RefuseKeyWrong}
 	}
 	// Its volumes, or an array on them, have to be known by what is in them.
 	_, _ = c.Run.Run(ctx, "", "udevadm", "settle", "--timeout=10")
@@ -458,14 +463,30 @@ func tidyVolumes(ctx context.Context, run Runner, p Paths, x Pool) {
 	}
 	c := &Creator{Run: run, Paths: p}
 	var gone []Disk
+	var empty []string
 	for _, v := range vs {
 		at := filepath.Join(p.Mapper, v.Name)
-		if real, err := filepath.EvalSymlinks(at); err != nil || !slices.Contains(used, real) {
-			gone = append(gone, Disk{Path: at})
+		real, err := filepath.EvalSymlinks(at)
+		if err == nil && slices.Contains(used, real) {
+			continue
+		}
+		gone = append(gone, Disk{Path: at})
+		if dev := Backing(at); err == nil && dev != "" {
+			if out, _ := run.Run(ctx, "", "blkid", "-p", "-s", "TYPE", "-o", "value", at); strings.TrimSpace(out) == "" {
+				empty = append(empty, dev)
+			}
 		}
 	}
-	if len(gone) < len(vs) {
-		c.forgetVolumes(ctx, x.Crypt, gone)
+	if len(gone) == len(vs) {
+		return
+	}
+	c.forgetVolumes(ctx, x.Crypt, gone)
+	// Nothing of the pool is left on them. With its header such a disk would
+	// still pass for one of the pool, and with a key that is no longer good.
+	for _, dev := range empty {
+		if _, err := c.cryptsetup(ctx, "luksErase", "--batch-mode", dev); err == nil {
+			_, _ = run.Run(ctx, "", "wipefs", "-a", dev)
+		}
 	}
 }
 

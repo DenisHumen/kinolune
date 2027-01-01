@@ -3,8 +3,7 @@
 """Encrypted pools (DIST-063), inside pools-container.sh crypt.
 
 Asks alpha-admin-priv over its socket like the web daemon and looks at the disks
-themselves: LUKS, crypttab and the keys are real, only udev is missing here
-(python3 stdlib only).
+themselves: LUKS, crypttab and the keys are real (python3 stdlib only).
 """
 
 import glob
@@ -204,6 +203,8 @@ def main():
     run("touch -d '-20 min' /etc/crypttab; /usr/libexec/alpha/alpha-notify health")
     if len(volumes()) != 2 or listed() != volumes():
         fail(f"the disk that was taken out is still open: {volumes()} {listed()}")
+    if opens(a, key) or sh(f"blkid -p {a}")[1]:
+        fail("the disk that was taken out still passes for one of the pool")
     same("films", "changes of the disks")
 
     # One disk dies while the computer is off.

@@ -37,8 +37,7 @@ cp -a /src/distro/i18n /var/lab/i18n
 mkdir -p /usr/libexec/alpha /var/lib/alpha/backup
 cd /var/lab/admin
 # Scripts of this test find /usr/local/bin first, as programs under systemd do: see chcon, lsblk.
-# No udev here: libdevmapper has to make its nodes itself.
-sed -i 's|"PATH=/usr/sbin:|"DM_DISABLE_UDEV=1", "PATH=/usr/local/bin:/usr/sbin:|' internal/privhelper/privhelper.go
+sed -i 's|"PATH=/usr/sbin:|"PATH=/usr/local/bin:/usr/sbin:|' internal/privhelper/privhelper.go
 grep -q 'PATH=/usr/local/bin:' internal/privhelper/privhelper.go
 CGO_ENABLED=1 go build -tags pam -o /usr/libexec/alpha/alpha-admin-priv ./cmd/alpha-admin-priv
 CGO_ENABLED=0 go build -o /usr/libexec/alpha/alpha-notify ./cmd/alpha-notify
@@ -57,13 +56,16 @@ mkdir -p /usr/local/bin
 printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/chcon; chmod 0755 /usr/local/bin/chcon
 
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
+# /dev of a container has no nodes of its own for opened LUKS disks either.
+dm=$(awk '$2=="device-mapper"{print $1}' /proc/devices)
+for i in $(seq 0 31); do [[ -z "$dm" || -e "/dev/dm-$i" ]] || mknod "/dev/dm-$i" b "$dm" "$i"; done
 mount --make-rshared / # as systemd does on a machine
 : > /var/lab/devs
 for i in 1 2 3 4; do
     truncate -s 8G "/var/lab/d$i"
     losetup -f --show "/var/lab/d$i" >> /var/lab/devs
 done
-# Loop devices stand for disks, and nobody makes the links of udev here. Other loop
+# Loop devices stand for disks, and udev makes no links of their new filesystems in time. Other loop
 # devices of the host are not ours to look at.
 cat > /usr/local/bin/lsblk <<'EOF'
 #!/bin/bash
@@ -72,7 +74,6 @@ cat > /usr/local/bin/lsblk <<'EOF'
 EOF
 chmod 0755 /usr/local/bin/lsblk
 mkdir -p /dev/disk/by-uuid
-systemctl set-environment DM_DISABLE_UDEV=1
 # The pools may keep their keys when the system disk is encrypted: here it only says so.
 install -d -m 0700 /etc/cryptsetup-keys.d
 head -c 32 /dev/urandom > /etc/cryptsetup-keys.d/kinolune-root.key

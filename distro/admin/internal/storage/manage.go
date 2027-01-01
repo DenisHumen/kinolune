@@ -327,7 +327,8 @@ const labelPrefix = "kinolune-"
 // FindPools looks for pools of Kinolune OS that no mount unit knows: taken off
 // here, or from another computer.
 func FindPools(ctx context.Context, run Runner, p Paths) ([]Found, error) {
-	js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,MODEL,SERIAL,MOUNTPOINTS")
+	// Without NAME lsblk makes no tree: an array would not be inside its disks.
+	js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,MODEL,SERIAL,MOUNTPOINTS")
 	if err != nil {
 		return nil, fmt.Errorf("lsblk: %w", err)
 	}
