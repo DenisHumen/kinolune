@@ -4088,6 +4088,7 @@ name = "pa-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "pa-dsd",
  "pa-probe",
  "pa-vfs",
  "ringbuf",
@@ -4603,6 +4604,7 @@ name = "pa-scanner"
 version = "0.1.0"
 dependencies = [
  "lofty",
+ "pa-dsd",
  "pa-library",
  "pa-model",
  "pa-vfs",
