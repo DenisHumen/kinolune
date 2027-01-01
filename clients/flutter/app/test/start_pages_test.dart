@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
@@ -216,9 +217,18 @@ void main() {
             ),
           );
       await settle(t);
-      expect(t.widget<KButton>(buy).lens, invite);
-      expect(_white(t), 1);
-      if (invite) expect(t.getCenter(buy).dx, closeTo(195, 1));
+      if (invite) {
+        expect(t.widget<KButton>(buy).lens, isTrue);
+        expect(_white(t), 1);
+        expect(t.getCenter(buy).dx, closeTo(195, 1));
+      } else {
+        // DSN-076: a row in the card of the account, no white button.
+        expect(
+          find.ancestor(of: buy, matching: find.byType(AccountCard)),
+          findsOneWidget,
+        );
+        expect(_white(t), 0);
+      }
     }
   });
 
