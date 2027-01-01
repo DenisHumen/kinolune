@@ -697,6 +697,42 @@ void main() {
     });
   }
 
+  for (final (name, progress, number) in [
+    ('a new season', const <Progress>[], 1),
+    (
+      'the 90th episode is next',
+      [for (var e = 1; e < 90; e++) _watched(e)],
+      90,
+    ),
+  ]) {
+    testWidgets('BUG-692: TV, $name: «Все серии» opens with the focus on the '
+        'episode, OK plays it', (t) async {
+      await _open(t, FormFactor.tv, _tv, progress: progress);
+      await t.tap(find.byKey(detailMoreKey));
+      await settle(t, 8);
+      await t.tap(find.byKey(showAllEpisodesKey));
+      await settle(t, 20);
+      final page = find.byType(SeasonEpisodesScreen);
+      final card = find.descendant(of: page, matching: _card(number));
+      expect(card, findsOneWidget);
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(
+        find
+            .ancestor(
+              of: find.byElementPredicate((e) => e == focused),
+              matching: _card(number),
+            )
+            .evaluate(),
+        isNotEmpty,
+      );
+      _expectInView(t, card, _tv);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(t, 8);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await _close(t);
+    });
+  }
+
   for (final (name, ff, size) in const [
     ('phone', FormFactor.phone, Size(390, 844)),
     ('tablet', FormFactor.phone, Size(820, 1180)),
