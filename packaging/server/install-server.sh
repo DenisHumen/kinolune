@@ -2360,6 +2360,8 @@ deps() {
 # GitHub release downloads sometimes answer an error such as 618 jwt:expired
 # that plain --retry does not repeat: retry every error where curl (7.71+) can.
 fetch() {
+    # A folder with the files of a release, for the tests.
+    [ -z "${KINOLUNE_RELEASES:-}" ] || { cp "$KINOLUNE_RELEASES/${1##*/}" "$2"; return; }
     retry_all=
     curl --help all 2>/dev/null | grep -q -- '--retry-all-errors' && retry_all=--retry-all-errors
     # shellcheck disable=SC2086 # $retry_all is one option or nothing
@@ -2384,9 +2386,11 @@ get_from_release() {
     base=https://github.com/$REPO/releases/download/server-v$version
     step "Downloading Kinolune server $version ($target)" "Скачиваю сервер Kinolune $version ($target)" "Завантажую сервер Kinolune $version ($target)"
     fetch "$base/$name.tar.gz" "$work/$name.tar.gz"
-    fetch "$base/SHA256SUMS" "$work/SHA256SUMS"
+    if [ -n "${KINOLUNE_SUMS:-}" ]; then cp "$KINOLUNE_SUMS" "$work/SHA256SUMS"; else fetch "$base/SHA256SUMS" "$work/SHA256SUMS"; fi
     # Every release has a signature: one that is not there is as bad as a wrong one.
-    if command -v cosign >/dev/null 2>&1; then
+    if [ -n "${KINOLUNE_SUMS:-}" ]; then
+        : # At night the signature was checked already.
+    elif command -v cosign >/dev/null 2>&1; then
         fetch "$base/SHA256SUMS.cosign.bundle" "$work/SHA256SUMS.cosign.bundle" ||
             die "the signature of SHA256SUMS cannot be downloaded: not installing" "не удалось скачать подпись SHA256SUMS: не устанавливаю" "не вдалося завантажити підпис SHA256SUMS: не встановлюю"
         cosign verify-blob --bundle "$work/SHA256SUMS.cosign.bundle" \
@@ -3247,18 +3251,14 @@ still_free() {
 # For the nightly run: it does not try this version again.
 did_not_start() { [ -z "${KINOLUNE_NIGHT:-}" ] || : > "$NIGHT/did-not-start"; }
 
-night_fetch() {
-    if [ -n "${KINOLUNE_RELEASES:-}" ]; then cp "$KINOLUNE_RELEASES/${1##*/}" "$2" 2>/dev/null; else fetch "$1" "$2" 2>/dev/null; fi
-}
-
 # The newest release, if it is newer than $1. A released version does not go
 # over to test versions.
 night_newer() {
-    night_fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$work/releases?per_page=100" || return 1
+    fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$work/releases" 2>/dev/null || return 1
     only=.
     case $1 in *-*) ;; *) only='^[0-9.]*$' ;; esac
     # «~» sorts before the end of a line: 0.1.0~alpha.5 is older than 0.1.0.
-    newest=$(sed -n 's/.*"tag_name": *"server-v\([0-9][0-9A-Za-z.-]*\)".*/\1/p' "$work/releases?per_page=100" | grep -- "$only" | tr - '~' | sort -V | tail -n 1)
+    newest=$(sed -n 's/.*"tag_name": *"server-v\([0-9][0-9A-Za-z.-]*\)".*/\1/p' "$work/releases" | grep -- "$only" | tr - '~' | sort -V | tail -n 1)
     [ "$(printf '%s\n%s\n' "$(printf %s "$1" | tr - '~')" "$newest" | sort -V | tail -n 1 | tr '~' -)" != "$1" ] || newest=
     version=$(printf %s "$newest" | tr '~' -)
 }
@@ -3319,7 +3319,7 @@ night_run() {
     echo "$have -> $version"
     base=https://github.com/$REPO/releases/download/server-v$version
     for f in SHA256SUMS SHA256SUMS.cosign.bundle install-server.sh; do
-        night_fetch "$base/$f" "$work/$f" || { night_says unverified "$have" "$version"; echo "no $f in the release"; return 0; }
+        fetch "$base/$f" "$work/$f" 2>/dev/null || { night_says unverified "$have" "$version"; echo "no $f in the release"; return 0; }
     done
     night_cosign || { night_says unreachable "$have" "$version"; echo "cosign cannot be downloaded"; return 0; }
     if ! night_signed; then
@@ -3344,7 +3344,7 @@ night_run() {
 
     # The installer of that release: it knows its server best.
     rc=0
-    KINOLUNE_NIGHT=1 KINOLUNE_IMAGE_DIGEST=$digest sh "$work/install-server.sh" "--$mode" --version "$version" --yes --no-open --no-firewall || rc=$?
+    KINOLUNE_NIGHT=1 KINOLUNE_IMAGE_DIGEST=$digest KINOLUNE_SUMS=$work/SHA256SUMS sh "$work/install-server.sh" "--$mode" --version "$version" --yes --no-open --no-firewall || rc=$?
     case $rc in
     0)
         night_server || true
