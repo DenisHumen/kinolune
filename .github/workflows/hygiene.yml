@@ -70,13 +70,12 @@ jobs:
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-      # The action is a container; the self-hosted image has the same tool.
-      - name: REUSE licences (self-hosted)
-        if: ${{ runner.environment == 'self-hosted' }}
-        run: reuse lint
+      # Not fsfe/reuse-action: it is a container, and the self-hosted image,
+      # which has the tool, runs no Docker. The same version in both places.
       - name: REUSE licences
-        if: ${{ runner.environment != 'self-hosted' }}
-        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+        run: |
+          if command -v reuse >/dev/null; then reuse lint
+          else pipx run --spec "reuse[charset-normalizer]==6.3.0" reuse lint; fi
       - name: Install gitleaks (pinned, checksum-verified)
         id: gitleaks
         if: ${{ !cancelled() }}
