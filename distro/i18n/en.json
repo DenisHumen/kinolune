@@ -2430,7 +2430,7 @@
   "first.pool_text": "This is the place for files. Choose the disks, the server does the rest.",
   "first.no_disk": "Insert a disk for files: a button to create storage will appear here.",
   "first.title": "All set. Add the first films",
-  "first.text": "Put them into the “Media” folder from a computer. The server finds descriptions and posters by itself.",
+  "first.text": "Put them into the “Films” folder from a computer. The server finds descriptions and posters by itself.",
   "may.none": "None",
   "may.read": "View",
   "may.write": "Change",
