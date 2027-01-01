@@ -129,7 +129,9 @@ struct PlayerView: View {
             .animation(.easeOut(duration: 0.25), value: model.activeSkip?.startMs)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.upNextVisible)
 
-            if model.buffering {
+            // BUG-802: a film that opens over a slow network is not a black
+            // screen without a word.
+            if model.buffering || model.isOpening {
                 ProgressView()
                     .scaleEffect(1.6)
                     .tint(palette.text)
