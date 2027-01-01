@@ -712,193 +712,188 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       // DSN-031: by default it follows the system «reduce transparency»
       // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
       // value in effect.
-      final Widget page = ValueListenableBuilder<bool>(
+      Widget glass(Widget child) => ValueListenableBuilder<bool>(
         valueListenable: _services.reduceTransparency,
-        builder: (context, reduceTransparency, _) => PaGlassSettings(
+        builder: (context, reduceTransparency, child) => PaGlassSettings(
           // DSN-030: the glass of the active palette (№12 by default).
           scheme: KColors.glass,
           performance: widget.performance,
           reduceTransparency: reduceTransparency,
-          // DSN-030: PaCard / PaCardHover in the palette and this density.
-          child: PaCardTheme(
-            style: PaCardStyle(
-              radius: KDensity.forFactor(_formFactor).cardRadius,
-              progressFill: KColors.accent,
-              progressTrack: KColors.scheme.cardProgressTrack,
-            ),
-            child: AppMenuBar(
-              enabled: widget.menuBar,
-              // TV-005: a computer keeps its keyboard.
-              shortcuts: tv && !_services.tvMode.on ? false : widget.shortcuts,
-              os: widget.desktopOs,
-              child: KeepFocusVisible(
-                enabled: !tv,
-                // TV-002: the D-pad moves by rows and remembers each row's place.
-                child: TvFocusEngine(
-                  enabled: tv,
-                  above: _leaveDemoFocus,
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _services,
-                      PlayerScreen.anyOpen,
-                    ]),
-                    builder: (context, _) {
-                      _openWaitingTaps();
-                      final l = context.l10n;
-                      // BUG-014: episodes without a title of their own are named
-                      // in the UI language («Серия 13»).
-                      UntitledEpisode.title = (n) =>
-                          l.showEpisodeUntitled(n ?? 0);
-                      // UI-015: App Lock covers everything until the PIN; the app
-                      // under it keeps its state but takes no focus.
-                      final profiles = _services.profileControl;
-                      final locked = _services.loaded && profiles.locked;
-                      // UI-081: nor do the menus and shortcuts reach it.
-                      AppMenuModel.instance.locked = locked;
-                      if (locked) {
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: ExcludeFocus(
-                                child: ExcludeSemantics(
-                                  child: TickerMode(
-                                    enabled: false,
+          child: child!,
+        ),
+        child: child,
+      );
+      // DSN-030: PaCard / PaCardHover in the palette and this density.
+      final Widget page = PaCardTheme(
+        style: PaCardStyle(
+          radius: KDensity.forFactor(_formFactor).cardRadius,
+          progressFill: KColors.accent,
+          progressTrack: KColors.scheme.cardProgressTrack,
+        ),
+        child: AppMenuBar(
+          enabled: widget.menuBar,
+          // TV-005: a computer keeps its keyboard.
+          shortcuts: tv && !_services.tvMode.on ? false : widget.shortcuts,
+          os: widget.desktopOs,
+          child: KeepFocusVisible(
+            enabled: !tv,
+            // TV-002: the D-pad moves by rows and remembers each row's place.
+            child: TvFocusEngine(
+              enabled: tv,
+              above: _leaveDemoFocus,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_services, PlayerScreen.anyOpen]),
+                builder: (context, _) {
+                  _openWaitingTaps();
+                  final l = context.l10n;
+                  // BUG-014: episodes without a title of their own are named
+                  // in the UI language («Серия 13»).
+                  UntitledEpisode.title = (n) => l.showEpisodeUntitled(n ?? 0);
+                  // UI-015: App Lock covers everything until the PIN; the app
+                  // under it keeps its state but takes no focus.
+                  final profiles = _services.profileControl;
+                  final locked = _services.loaded && profiles.locked;
+                  // UI-081: nor do the menus and shortcuts reach it.
+                  AppMenuModel.instance.locked = locked;
+                  if (locked) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: TickerMode(enabled: false, child: child!),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Overlay(
+                            initialEntries: [
+                              OverlayEntry(
+                                builder: (_) =>
+                                    AppLockScreen(controller: profiles),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  // CORE-007: once, after the first-run setup.
+                  final secretNotice =
+                      _services.loaded &&
+                      !_services.onboardingPending &&
+                      _services.secretNoticePending;
+                  // PKG-018: always in the tree of full builds, empty until the
+                  // daily check finds a release.
+                  // UI-076: the place of the banners is always there, so
+                  // the page under them is not moved in the tree.
+                  final updates = AppFlavor.selfUpdate
+                      ? _services.updates
+                      : null;
+                  // BUG-016: nothing over the video while a player is open; the
+                  // banners come back when it closes, unless dismissed.
+                  // BUG-275: the navigator stays where it is in the tree
+                  // whatever banners there are. Moved by its global key, it
+                  // made the pages under the player ask for the focus again,
+                  // and the first film got no keys.
+                  final banners = !PlayerScreen.anyOpen.value;
+                  final libmpvWarning = banners && _showLibmpvWarning;
+                  final demoBanner = banners && _inDemo;
+                  final secretBanner = banners && secretNotice;
+                  // PKG-022: the capsule announces a new release too (with
+                  // its changelog), not a notice card. DSN-054: it stands
+                  // in the corner of all notices and waits for the banners
+                  // at the top of the window.
+                  final standing =
+                      banners &&
+                          updates != null &&
+                          !libmpvWarning &&
+                          !demoBanner
+                      ? _updateBanner(updates)
+                      : null;
+                  // UI-076: known only once the secret store is open,
+                  // after the first screen. It takes a strip under the
+                  // page on every screen, as on TV: above, the page
+                  // would jump; over the page, it would hide the title
+                  // and the Back button until it is dismissed.
+                  final secrets = secretBanner
+                      ? _TopBanner(
+                          key: const ValueKey('secret-fallback-notice'),
+                          icon: Icons.lock_open_outlined,
+                          text: secretFallbackNotice(
+                            l,
+                            _services.secretStorage,
+                          ),
+                          action: l.secretsNoticeOk,
+                          below: true,
+                          onAction: () =>
+                              unawaited(_services.dismissSecretNotice()),
+                        )
+                      : null;
+                  return _notices(
+                    standing: standing,
+                    Column(
+                      children: [
+                        if (libmpvWarning)
+                          _TopBanner(
+                            icon: Icons.warning_amber_rounded,
+                            text: l.appLibmpvMissing(kAppName),
+                            action: l.commonDismiss,
+                            onAction: () =>
+                                setState(() => _showLibmpvWarning = false),
+                          ),
+                        // PKG-013: what is on screen is not the
+                        // user's, and the way back.
+                        if (demoBanner)
+                          _TopBanner(
+                            key: const ValueKey('demo-banner'),
+                            icon: Icons.auto_awesome_outlined,
+                            iconColor: KColors.accent,
+                            text: l.demoBanner,
+                            action: l.demoLeave,
+                            actionKey: const ValueKey('demo-leave'),
+                            actionFocus: _leaveDemoFocus,
+                            safeTop: !libmpvWarning,
+                            onAction: _leaveDemo,
+                          ),
+                        Expanded(
+                          key: const ValueKey('app-pages'),
+                          // BUG-604: a route hides from a screen reader
+                          // all that is drawn before it. In a container
+                          // of its own it does not reach the banners.
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: MediaQuery.removePadding(
+                                    context: context,
+                                    // The banner above has taken the status
+                                    // bar's space.
+                                    removeTop: libmpvWarning || demoBanner,
+                                    // The strip below pads for the edge of
+                                    // the screen.
+                                    removeBottom: !tv && secrets != null,
                                     child: child!,
                                   ),
                                 ),
-                              ),
+                                // On a TV the slot is page, not a strip.
+                                if (secrets != null)
+                                  tv
+                                      ? ColoredBox(
+                                          color: KColors.bgBase,
+                                          child: secrets,
+                                        )
+                                      : secrets,
+                              ],
                             ),
-                            Positioned.fill(
-                              child: Overlay(
-                                initialEntries: [
-                                  OverlayEntry(
-                                    builder: (_) =>
-                                        AppLockScreen(controller: profiles),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-                      // CORE-007: once, after the first-run setup.
-                      final secretNotice =
-                          _services.loaded &&
-                          !_services.onboardingPending &&
-                          _services.secretNoticePending;
-                      // PKG-018: always in the tree of full builds, empty until the
-                      // daily check finds a release.
-                      // UI-076: the place of the banners is always there, so
-                      // the page under them is not moved in the tree.
-                      final updates = AppFlavor.selfUpdate
-                          ? _services.updates
-                          : null;
-                      // BUG-016: nothing over the video while a player is open; the
-                      // banners come back when it closes, unless dismissed.
-                      // BUG-275: the navigator stays where it is in the tree
-                      // whatever banners there are. Moved by its global key, it
-                      // made the pages under the player ask for the focus again,
-                      // and the first film got no keys.
-                      final banners = !PlayerScreen.anyOpen.value;
-                      final libmpvWarning = banners && _showLibmpvWarning;
-                      final demoBanner = banners && _inDemo;
-                      final secretBanner = banners && secretNotice;
-                      // PKG-022: the capsule announces a new release too (with
-                      // its changelog), not a notice card. DSN-054: it stands
-                      // in the corner of all notices and waits for the banners
-                      // at the top of the window.
-                      final standing =
-                          banners &&
-                              updates != null &&
-                              !libmpvWarning &&
-                              !demoBanner
-                          ? _updateBanner(updates)
-                          : null;
-                      // UI-076: known only once the secret store is open,
-                      // after the first screen. It takes a strip under the
-                      // page on every screen, as on TV: above, the page
-                      // would jump; over the page, it would hide the title
-                      // and the Back button until it is dismissed.
-                      final secrets = secretBanner
-                          ? _TopBanner(
-                              key: const ValueKey('secret-fallback-notice'),
-                              icon: Icons.lock_open_outlined,
-                              text: secretFallbackNotice(
-                                l,
-                                _services.secretStorage,
-                              ),
-                              action: l.secretsNoticeOk,
-                              below: true,
-                              onAction: () =>
-                                  unawaited(_services.dismissSecretNotice()),
-                            )
-                          : null;
-                      return _notices(
-                        standing: standing,
-                        Column(
-                          children: [
-                            if (libmpvWarning)
-                              _TopBanner(
-                                icon: Icons.warning_amber_rounded,
-                                text: l.appLibmpvMissing(kAppName),
-                                action: l.commonDismiss,
-                                onAction: () =>
-                                    setState(() => _showLibmpvWarning = false),
-                              ),
-                            // PKG-013: what is on screen is not the
-                            // user's, and the way back.
-                            if (demoBanner)
-                              _TopBanner(
-                                key: const ValueKey('demo-banner'),
-                                icon: Icons.auto_awesome_outlined,
-                                iconColor: KColors.accent,
-                                text: l.demoBanner,
-                                action: l.demoLeave,
-                                actionKey: const ValueKey('demo-leave'),
-                                actionFocus: _leaveDemoFocus,
-                                safeTop: !libmpvWarning,
-                                onAction: _leaveDemo,
-                              ),
-                            Expanded(
-                              key: const ValueKey('app-pages'),
-                              // BUG-604: a route hides from a screen reader
-                              // all that is drawn before it. In a container
-                              // of its own it does not reach the banners.
-                              child: Semantics(
-                                container: true,
-                                explicitChildNodes: true,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                      child: MediaQuery.removePadding(
-                                        context: context,
-                                        // The banner above has taken the status
-                                        // bar's space.
-                                        removeTop: libmpvWarning || demoBanner,
-                                        // The strip below pads for the edge of
-                                        // the screen.
-                                        removeBottom: !tv && secrets != null,
-                                        child: child!,
-                                      ),
-                                    ),
-                                    // On a TV the slot is page, not a strip.
-                                    if (secrets != null)
-                                      tv
-                                          ? ColoredBox(
-                                              color: KColors.bgBase,
-                                              child: secrets,
-                                            )
-                                          : secrets,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      );
-                    },
-                  ),
-                ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -907,23 +902,28 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       // DSN-054: every short message of the app is the same capsule.
       final app = KMessenger(child: page);
       // BUG-276: under the bars on every Android, not only from 15 on.
-      return AndroidSystemBars(
-        enabled: !tv,
-        // DSN-061: a TV box draws on the same canvas as a computer in the TV
-        // mode, and both have the frame of the mode around their pages.
-        child: tv || _services.tvMode.supported
-            ? TvModeScale(
-                enabled: tv,
-                interfaceSize: _services.tvMode.interfaceSize,
-                child: TvRoot(
-                  key: _tvRoot,
+      // BUG-669: the glass is set above the frame of the TV mode, whose menus
+      // lie over the pages: without it they took the spare scheme, a white
+      // veil under white words.
+      return glass(
+        AndroidSystemBars(
+          enabled: !tv,
+          // DSN-061: a TV box draws on the same canvas as a computer in the TV
+          // mode, and both have the frame of the mode around their pages.
+          child: tv || _services.tvMode.supported
+              ? TvModeScale(
                   enabled: tv,
-                  keys: _services.tvMode.on,
-                  locked: _services.loaded && _services.profileControl.locked,
-                  child: app,
-                ),
-              )
-            : app,
+                  interfaceSize: _services.tvMode.interfaceSize,
+                  child: TvRoot(
+                    key: _tvRoot,
+                    enabled: tv,
+                    keys: _services.tvMode.on,
+                    locked: _services.loaded && _services.profileControl.locked,
+                    child: app,
+                  ),
+                )
+              : app,
+        ),
       );
     },
     home: ListenableBuilder(

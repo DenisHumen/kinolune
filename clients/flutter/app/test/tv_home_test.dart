@@ -346,6 +346,18 @@ void main() {
     final size = t.getSize(tile);
     expect(size.width / size.height, closeTo(2 / 3, .01));
     await capture(t, 'dsn-065-all-of-shelf');
+
+    // BUG-672: the section opens and stays, with the focus on its page.
+    Focus.of(t.element(find.text('Все · $films'))).requestFocus();
+    await settle(t, 4);
+    await _press(t, LogicalKeyboardKey.enter);
+    await settle(t, 40);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    expect(shell.section, Section.movies);
+    expect(shell.menuFocus.values.any((n) => n.hasFocus), isFalse);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    await _press(t, LogicalKeyboardKey.escape);
+    expect(shell.menuFocus[Section.movies]!.hasFocus, isTrue);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

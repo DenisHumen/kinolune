@@ -63,6 +63,7 @@ import '../shell/app_shell.dart';
 import '../sources/cloud_link.dart' show CloudRedirects;
 import '../sources/server_notice.dart'
     show serverAddressOfSetupLink, serverIdOfSetupLink;
+import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'open_files.dart';
@@ -560,13 +561,23 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);
       nav?.popUntil((r) => r.isFirst);
-      unawaited(
-        nav?.push(
-          MaterialPageRoute<void>(
-            builder: (_) => SearchScreen(initialQuery: query),
-          ),
+      final closed = nav?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SearchScreen(initialQuery: query),
         ),
       );
+      // BUG-670: the page under it never had the focus: the remote goes back
+      // to the menu, not to nowhere.
+      closed?.then((_) {
+        if (!shell.mounted || !KDensity.of(shell.context).isTv) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final now = FocusManager.instance.primaryFocus;
+          if (now != null && now is! FocusScopeNode) return;
+          if (!shell.mounted || shell.section != Section.search) return;
+          shell.menuFocus[Section.search]?.requestFocus();
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }).ignore();
     case ChannelLink(:final login):
       if (!await start.uncover(shell.context)) return;
       final nav = homeNav();
