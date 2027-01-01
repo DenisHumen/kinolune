@@ -1220,11 +1220,13 @@ impl SyncService {
     /// receiver ([`pa_pairing::mail`]). The mark changes when the others
     /// have to hear of something. `None` without a family.
     pub fn family_mail(&self) -> Result<Option<(String, String)>> {
-        let state = lock(&self.inner.state);
-        let Some(family) = state.family.as_ref() else {
+        let Some(family) = self.inner.family_copy() else {
             return Ok(None);
         };
-        let text = account::letter(family)?;
+        // A round of the cloud begins: whatever became of the home network,
+        // the library seals with the key of the family it is in (BUG-705).
+        self.inner.library.set_seal_key(Some(seal_key(&family)));
+        let text = account::letter(&family)?;
         Ok(Some((family.mark(), text)))
     }
 

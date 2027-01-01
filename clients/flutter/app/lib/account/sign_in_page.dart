@@ -400,13 +400,18 @@ class SignInWaiting extends StatelessWidget {
     final copyFirst = phone && code != null && !opened;
     final browser = url != null && canBrowse(context);
     final last = _MoonAndWords.wordsLast(context);
-    final about = copyFirst ? l.accountPageCopyFirst : l.accountPageOpened;
+    final about = copyFirst
+        ? l.accountPageCopyFirst
+        : code == null
+        ? l.accountPageNoCode
+        : l.accountPageOpened;
     return _MoonAndWords(
       moon: moon,
       small: true,
       needs: 480,
       aside:
           url == null ||
+              !controller.pendingAnywhere ||
               (phone && MediaQuery.sizeOf(context).shortestSide < 600)
           ? null
           : _Qr(url: url),

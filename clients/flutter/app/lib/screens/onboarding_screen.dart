@@ -74,7 +74,11 @@ Future<void> openOnboarding(
       initialStep: step,
       onFinish: () {
         unawaited(Services.read(route).completeOnboarding());
-        Navigator.of(route).pop();
+        // BUG-707: «Смотреть» after the devices were found goes to the first
+        // page by itself. One more pop would take Home away.
+        if (ModalRoute.of(route)?.isActive ?? false) {
+          Navigator.of(route).pop();
+        }
       },
     ),
   ),

@@ -7,7 +7,9 @@ use std::sync::Arc;
 use pa_pairing::account::is_account;
 use pa_pairing::{DeviceKind, Error, Family};
 
-use super::{Inner, Result, ServiceError, ServiceEvent, SyncService, kind_of, lock, now_ms};
+use super::{
+    Inner, Result, ServiceError, ServiceEvent, SyncService, kind_of, lock, now_ms, seal_key,
+};
 use crate::account::{AccountOffer, AccountPeer, AccountState};
 
 /// Exists while this device stays out of the account's family
@@ -161,7 +163,7 @@ impl AccountPeer for SyncService {
 
 impl Inner {
     async fn take_next(self: &Arc<Self>, next: Next) -> Result<()> {
-        {
+        let key = {
             let _io = lock(&self.family_io);
             let now = self.family_copy();
             let same = now.as_ref().map(Family::mark) == next.from;
@@ -187,6 +189,7 @@ impl Inner {
                 Family::forget(self.store.as_ref(), &self.config.roster_path())?;
             }
             self.save_family(&family)?;
+            let key = seal_key(&family);
             let mut state = lock(&self.state);
             state.family = Some(family);
             if next.joins {
@@ -195,12 +198,19 @@ impl Inner {
                 state.asking = None;
                 state.host = None;
             }
-        }
+            key
+        };
+        // The cloud needs no node on the home network.
+        self.library.set_seal_key(Some(key));
         if next.joins {
             // Who is there already is no news here.
             self.note_members();
         }
-        self.restart().await?;
+        // The family is there, whatever the home network says: a step that
+        // failed now would be taken for one that is still to be done.
+        if let Err(e) = self.restart().await {
+            tracing::warn!(error = %e, "sync: not on the home network after joining");
+        }
         self.emit(&ServiceEvent::DevicesChanged);
         Ok(())
     }
