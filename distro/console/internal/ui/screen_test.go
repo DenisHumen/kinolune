@@ -320,7 +320,7 @@ func TestTexts(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit", "mouse"} {
+	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit", "mouse", "size"} {
 		used["tui.h."+k] = true
 	}
 	for _, lang := range i18n.Langs {
