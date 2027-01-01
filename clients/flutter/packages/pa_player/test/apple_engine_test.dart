@@ -611,7 +611,8 @@ void main() {
       'film.en.srt',
     ]);
     await e.dispose();
-  });
+    // The engine of Apple devices: a path with «\\» never comes to it.
+  }, skip: Platform.isWindows);
 
   test('statistics are read only while somebody looks', () async {
     final e = make();
