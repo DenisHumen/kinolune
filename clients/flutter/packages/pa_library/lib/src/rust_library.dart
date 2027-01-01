@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data' show Uint8List;
 
@@ -390,11 +391,15 @@ class RustLibrary
       Directory(p.dirname(dbPath)).createSync(recursive: true);
     }
     final core = await CoreLibrary.open(path: path);
-    final lib = RustLibrary._(
-      core,
-      tempDir,
-      metadataCacheDir ?? p.join(p.dirname(path), 'provider-cache'),
-    );
+    final cacheDir =
+        metadataCacheDir ?? p.join(p.dirname(path), 'provider-cache');
+    final lib = RustLibrary._(core, tempDir, cacheDir);
+    try {
+      await core.shareReady(dir: cacheDir);
+    } catch (e) {
+      // SYNC-027: without it the files are read and described here.
+      developer.log('ready library not shared: $e', name: 'pa_library');
+    }
     if (secretsDir != null) await lib.connectSources(secretsDir);
     try {
       lib._streamBase = await core.streamBaseUrl();

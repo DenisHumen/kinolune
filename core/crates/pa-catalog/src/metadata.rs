@@ -4701,6 +4701,9 @@ impl Catalog {
         cancel: &CancelToken,
         on_progress: &mut dyn FnMut(&MetadataProgress),
     ) -> Result<MetadataReport, Error> {
+        // SYNC-027: answers on their way from another device are not asked
+        // for.
+        self.ready_wait(std::time::Duration::from_secs(60), cancel);
         let joined = providers.with_joined_mappings();
         let providers = joined.as_ref().unwrap_or(providers);
         let report = self.fetch_provider_metadata(providers, options, cancel, on_progress)?;

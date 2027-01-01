@@ -17,6 +17,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::de::DeserializeOwned;
 
+use crate::fill::Body;
 use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::ClientProfile;
 use crate::model::{
@@ -361,24 +362,29 @@ pub(crate) fn status_error(response: Response) -> Error {
     }
 }
 
-/// The body of an answer to a `Range` request of `len` bytes at `offset`.
-fn ranged_body(response: Response, offset: u64, len: u64) -> Result<Vec<u8>> {
+/// The bytes of a range answer as they come, at most `len`.
+fn ranged(response: Response, offset: u64, len: u64) -> Result<Body> {
+    use std::io::Read as _;
     match response.status() {
-        StatusCode::PARTIAL_CONTENT => read_body(response, len),
+        StatusCode::PARTIAL_CONTENT => Ok(Box::new(response.take(len))),
         // The whole file: a server that ignored the range.
-        StatusCode::OK if offset == 0 => {
-            use std::io::Read as _;
-            let mut body = Vec::new();
-            response
-                .take(len)
-                .read_to_end(&mut body)
-                .map_err(|e| Error::Network(e.to_string()))?;
-            Ok(body)
-        }
-        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Vec::new()),
+        StatusCode::OK if offset == 0 => Ok(Box::new(response.take(len))),
+        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Box::new(std::io::empty())),
         StatusCode::OK => Err(Error::Decode("the server ignored the byte range".into())),
         _ => Err(status_error(response)),
     }
+}
+
+/// The body of a range answer: at most `len` bytes.
+fn ranged_body(response: Response, offset: u64, len: u64) -> Result<Vec<u8>> {
+    whole(ranged(response, offset, len)?)
+}
+
+fn whole(mut from: Body) -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    from.read_to_end(&mut body)
+        .map_err(|e| Error::Network(e.to_string()))?;
+    Ok(body)
 }
 
 #[derive(Default)]
@@ -983,13 +989,17 @@ impl Client {
     }
 
     fn range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        whole(self.open_range(path, offset, len)?)
+    }
+
+    fn open_range(&self, path: &str, offset: u64, len: u64) -> Result<Body> {
         if len == 0 {
-            return Ok(Vec::new());
+            return Ok(Box::new(std::io::empty()));
         }
         let url = self.url(path);
         let range = format!("bytes={offset}-{}", offset + len - 1);
         let response = self.send(&|h| h.request(Method::GET, &url).header(RANGE, &range))?;
-        ranged_body(response, offset, len)
+        ranged(response, offset, len)
     }
 
     /// Makes a stream link of media file `id` (direct play, SRV-007): a
@@ -1019,8 +1029,13 @@ impl Client {
     /// access token (fewer at the end). An expired link or an ended
     /// session gives [`Error::Unauthorized`]: make a new link.
     pub fn read_stream(&self, link: &StreamLink, offset: u64, len: u64) -> Result<Vec<u8>> {
+        whole(self.open_stream(link, offset, len)?)
+    }
+
+    /// [`read_stream`](Self::read_stream), the bytes as they come.
+    pub(crate) fn open_stream(&self, link: &StreamLink, offset: u64, len: u64) -> Result<Body> {
         if len == 0 {
-            return Ok(Vec::new());
+            return Ok(Box::new(std::io::empty()));
         }
         let range = format!("bytes={offset}-{}", offset + len - 1);
         let response = self
@@ -1029,7 +1044,7 @@ impl Client {
             .header(RANGE, &range)
             .send()
             .map_err(|e| network(&e))?;
-        ranged_body(response, offset, len)
+        ranged(response, offset, len)
     }
 
     /// How to play media file `id` with a player that can open `profile`
@@ -1126,6 +1141,40 @@ impl Client {
         ranged_body(response, offset, len)
     }
 
+    /// The whole answer to a link path the server gave (a part of an HLS
+    /// transcode), and its length when the server says it.
+    pub(crate) fn open_stream_url(&self, path: &str) -> Result<(Option<u64>, Body)> {
+        let response = self
+            .http
+            .get(self.url(path))
+            .send()
+            .map_err(|e| network(&e))?;
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        Ok((response.content_length(), Box::new(response)))
+    }
+
+    /// [`read_file`](Self::read_file), the bytes as they come.
+    pub(crate) fn open_file(&self, id: i64, offset: u64, len: u64) -> Result<Body> {
+        self.open_range(&format!("/api/v1/files/{id}"), offset, len)
+    }
+
+    /// [`read_optimized`](Self::read_optimized), the bytes as they come.
+    pub(crate) fn open_optimized(
+        &self,
+        id: i64,
+        bitrate_kbps: u32,
+        offset: u64,
+        len: u64,
+    ) -> Result<Body> {
+        self.open_range(
+            &format!("/api/v1/files/{id}/optimized/{bitrate_kbps}"),
+            offset,
+            len,
+        )
+    }
+
     /// Bytes `offset..offset + len` of media file `id` (fewer at the end).
     pub fn read_file(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/files/{id}"), offset, len)
@@ -1169,6 +1218,17 @@ impl Client {
     /// Bytes `offset..offset + len` of clip `name` of disc `id`.
     pub fn read_disc_clip(&self, id: &str, name: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&Self::disc_clip(id, name), offset, len)
+    }
+
+    /// [`read_disc_clip`](Self::read_disc_clip), the bytes as they come.
+    pub(crate) fn open_disc_clip(
+        &self,
+        id: &str,
+        name: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Body> {
+        self.open_range(&Self::disc_clip(id, name), offset, len)
     }
 
     // --- optimized copies (SRV-012) ---------------------------------------------
