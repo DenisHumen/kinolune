@@ -40,7 +40,11 @@ void main() {
     }
   }
 
+  var forward = 0;
+  setUp(() => forward = 0);
+
   AccountController make({OpenSignInPort? open}) => AccountController(
+    comeForward: () => forward++,
     backend: HttpAccountBackend(server.baseUrl),
     store: MemorySecureStore(),
     entitlements: MemoryEntitlements(),
@@ -68,6 +72,7 @@ void main() {
     expect(done, isTrue);
     expect(c.phase, AccountPhase.signedIn);
     expect(codes, 0);
+    expect(forward, 1, reason: 'over the browser, once');
     expect(browser.single.queryParameters['hl'], 'ru');
     final (status, page) = pages.single;
     expect(status, 200);

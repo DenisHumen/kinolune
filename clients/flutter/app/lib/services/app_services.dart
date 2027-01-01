@@ -2214,6 +2214,7 @@ class AppServices extends ChangeNotifier {
       case SyncEventKind.devicesChanged ||
           SyncEventKind.paired ||
           SyncEventKind.inviteClosed:
+        _setupNotAgain();
         notifyListeners();
       case SyncEventKind.cloudPending ||
           SyncEventKind.pairingFailed ||
@@ -3578,6 +3579,16 @@ class AppServices extends ChangeNotifier {
       ..clearLiveImages();
     notifyListeners();
   }
+
+  /// BUG-715: this device is with the person's others: the setup on screen
+  /// says so, and the next start has nothing left to ask.
+  void _setupNotAgain() {
+    if (!_onboardingPending || _setupKept || !sync.paired) return;
+    _setupKept = true;
+    unawaited(preferences.write(Preferences.onboardingDone, 'true'));
+  }
+
+  bool _setupKept = false;
 
   /// Ends the first-run setup (finished or skipped); it is not shown on
   /// start again. Settings can open it again.
