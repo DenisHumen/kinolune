@@ -6,6 +6,8 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/integration/library.dart' show ItemKind;
+import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 
@@ -48,6 +50,36 @@ void main() {
           await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         }
         expect(await _frames(t), 0);
+      });
+    }
+  }
+
+  for (final form in [FormFactor.tv, FormFactor.desktop]) {
+    for (final kind in [ItemKind.movie, ItemKind.show]) {
+      testWidgets('${form.name}: the page of a ${kind.name} at rest', (
+        t,
+      ) async {
+        final tv = form == FormFactor.tv;
+        setSurface(
+          t,
+          tv ? const Size(960, 540) : const Size(1280, 800),
+          dpr: tv ? 2 : 1,
+        );
+        final s = await demoServices();
+        await t.pumpWidget(testApp(s, formFactor: form));
+        await settle(t, 8);
+        final of = kind == ItemKind.movie
+            ? s.library.movies()
+            : s.library.shows();
+        final shell = t.state<AppShellState>(find.byType(AppShell));
+        openAppLink(shell, ItemLink((await of.first).first.id)).ignore();
+        await settle(t, 12);
+        expect(find.byType(AppShell), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await settle(t, 4);
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        // The picture of a show drifts away and back first.
+        expect(await _frames(t, settles: const Duration(seconds: 55)), 0);
       });
     }
   }
