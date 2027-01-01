@@ -1500,6 +1500,25 @@ class AppServices extends ChangeNotifier {
   /// install that already has sources goes straight to the library.
   bool get onboardingPending => _onboardingPending;
 
+  /// The app was opened for the first time on this device: in this run it
+  /// still gets its library.
+  bool get firstRun => _firstRun;
+  bool _firstRun = false;
+
+  /// BUG-718: an iPhone keeps who it is when the app is taken off. Whether
+  /// this one is among its own already is known a moment after the start; the
+  /// setup is not shown and taken away again meanwhile.
+  bool get setupUnsure =>
+      _onboardingPending && identityOutlivesApp && !joined && !_setupSure;
+  bool _setupSure = false;
+  Timer? _setupTimer;
+
+  @visibleForTesting
+  static bool identityOutlivesApp = Platform.isIOS;
+
+  /// The setup does not wait longer than this for [setupUnsure].
+  static const _setupWaits = Duration(seconds: 4);
+
   bool _secretNoticePending = false;
 
   /// Whether to show the one-time notice that passwords are in the
@@ -1846,6 +1865,7 @@ class AppServices extends ChangeNotifier {
     _onboardingPending =
         await preferences.read(Preferences.onboardingDone) != 'true' &&
         _sources.isEmpty;
+    _firstRun = _onboardingPending;
     _loaded = true;
     notifyListeners();
   }
@@ -1857,6 +1877,12 @@ class AppServices extends ChangeNotifier {
 
   /// UI-076: the rest, after the first screen and after [join].
   Future<void> initRest() async {
+    if (setupUnsure) {
+      _setupTimer = Timer(_setupWaits, () {
+        _setupSure = true;
+        if (_onboardingPending) notifyListeners();
+      });
+    }
     // EXT-005: the watch reads the library without waiting for the family.
     watchRemote
       ..library = WatchLibrary(this)
@@ -1874,6 +1900,11 @@ class AppServices extends ChangeNotifier {
     } finally {
       // Nobody waits for what failed.
       if (!joined) _joining!.complete();
+      // BUG-718: signed in and among its own since before the app was taken
+      // off: there is nothing to set up.
+      if (_onboardingPending && identityOutlivesApp && sync.paired) {
+        await completeOnboarding();
+      }
       // TWI-053: what was being deleted when the app was closed.
       unawaited(_finishForgets());
       notifyListeners();
@@ -2546,8 +2577,16 @@ class AppServices extends ChangeNotifier {
     }
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
-    // BUG-640: signed in again, and the old error goes at once.
-    if (!isNew) unawaited(_checkAgain(added.id));
+    // BUG-640: signed in again, and the old error goes at once. BUG-717: and
+    // the films come without another press.
+    if (!isNew) {
+      _forgetOldWayIn(added.id);
+      unawaited(
+        _checkAgain(added.id).then((_) {
+          if (added.scanIntoLibrary) return scan(sourceId: added.id);
+        }),
+      );
+    }
     return added;
   }
 
@@ -2796,6 +2835,13 @@ class AppServices extends ChangeNotifier {
   /// Own servers that have just come and may not know this device; until it
   /// was asked twice again.
   final _strangers = <String>{};
+
+  /// Whether every source scanned in this run was read without an error after
+  /// [at], and there is one.
+  bool scannedWellSince(DateTime? at) =>
+      at != null &&
+      sessionScans.isNotEmpty &&
+      sessionScans.values.every((s) => s.error == null && s.at.isAfter(at));
 
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
@@ -3800,6 +3846,7 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     tvMode.dispose();
+    _setupTimer?.cancel();
     for (final look in _looks.values) {
       look.cancel();
     }

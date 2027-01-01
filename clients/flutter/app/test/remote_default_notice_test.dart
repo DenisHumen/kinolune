@@ -16,6 +16,7 @@ import 'package:kinolune/notices/remote_default_notice.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/screens/server_manage_screen.dart';
+import 'package:kinolune/screens/server_remote_section.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -55,6 +56,7 @@ void main() {
     bool kid = false,
     FormFactor form = FormFactor.phone,
     String lang = 'ru',
+    FamilyAccess? family,
   }) async {
     final lib = FakeLibrary(scanStepDelay: Duration.zero);
     final manager = FakeSourceManager(lib);
@@ -69,7 +71,7 @@ void main() {
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.onboardingDone, 'true');
     if (kid) await prefs.write(Preferences.profilesPickerOnStart, 'false');
-    final remote = FakeRemoteAccess(state);
+    final remote = FakeRemoteAccess(state)..others = family;
     final services = AppServices(
       library: lib,
       secureStore: MemorySecureStore(),
@@ -126,6 +128,25 @@ void main() {
       });
     }
   }
+
+  testWidgets('a server that learned to let the other devices in asks once '
+      '(BUG-717)', (t) async {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    final (s, remote) = await open(
+      t,
+      const RemoteAccessState(enabled: true),
+      family: (allowed: false, canChange: true),
+    );
+    expect(find.text(l.serverFamilyAsk), findsOneWidget);
+    await t.tap(find.text(l.serverFamilyAskYes));
+    await settle(t, 8);
+    await t.tap(find.byKey(const ValueKey('server-family-yes')));
+    await settle(t, 8);
+    expect(remote.calls, contains(startsWith('letFamilyIn ')));
+    final id = s.managedSources.single.id;
+    expect(await s.preferences.read(familyAskedKey(id)), 'true');
+    await t.pump(const Duration(seconds: 30));
+  });
 
   testWidgets('already told: only the server follows', (t) async {
     final (_, remote) = await open(

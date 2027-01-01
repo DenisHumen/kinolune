@@ -343,7 +343,7 @@ void main() {
       if (f is! File || !f.path.endsWith('.dart')) continue;
       if (f.path.endsWith('.g.dart')) continue;
       final n = f.readAsLinesSync().where(literal.hasMatch).length;
-      if (n > 0) counts[f.path.replaceAll(r'\\', '/')] = n;
+      if (n > 0) counts[f.path.replaceAll(r'\', '/')] = n;
     }
     expect(counts, legacy);
   });

@@ -5,6 +5,8 @@
 // `app.kinolune/links` is mocked) and routing to an item, a channel, Search
 // and a file.
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show
@@ -56,6 +58,10 @@ Future<Object?> _open(WidgetTester t, List<String> args) async {
   );
   return reply;
 }
+
+/// [path] as a `file:` URI gives it on this system.
+String _ofUri(String path) =>
+    Platform.isWindows ? path.replaceAll('/', r'\') : path;
 
 void main() {
   tearDown(() {
@@ -145,7 +151,7 @@ void main() {
     test('links, file URIs and absolute paths', () {
       expect(AppLink.fromArgument('kinolune://item/m1'), isA<ItemLink>());
       final uri = AppLink.fromArgument('file:///home/u/Видео/a%20b.mkv');
-      expect((uri! as FileLink).path, '/home/u/Видео/a b.mkv');
+      expect((uri! as FileLink).path, _ofUri('/home/u/Видео/a b.mkv'));
       expect((uri as FileLink).name, 'a b.mkv');
       final linux = AppLink.fromArgument('/media/music/song.FLAC');
       expect((linux! as FileLink).audio, isTrue);
@@ -205,7 +211,7 @@ void main() {
       expect((links.first as FileLink).paths, [
         '/a/b.mp4',
         '/a/c.mp4',
-        '/a/c.srt',
+        _ofUri('/a/c.srt'),
       ]);
     });
   });
