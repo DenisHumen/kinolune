@@ -151,6 +151,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.certificateUnknown => l.sourcesErrorCertificateUnknown,
       SourceErrorCode.notEncrypted => l.sourcesErrorNotEncrypted,
       SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
+      SourceErrorCode.serverOld => l.sourcesErrorServerOld,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
       SourceErrorCode.unreachable => l.sourcesErrorUnreachable,

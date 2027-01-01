@@ -7,7 +7,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_remote::access::{
     Direct, Lan, Opened, OurRelay, Reach, Relay, Relayed, Tunnel, health_reach,
@@ -266,6 +266,61 @@ fn free_transports_never_ask_entitlements() {
         let _ = t.connect(&target());
     }
     assert!(!Transport::OurRelay.is_free());
+}
+
+/// Answers at home after `delay`, or fails then.
+fn slow_home(delay: Duration, ok: bool) -> Arc<dyn RemoteAccess> {
+    Arc::new(Lan(Arc::new(move |_: &str, _: Trust| {
+        thread::sleep(delay);
+        if ok { Ok(()) } else { Err("timed out".into()) }
+    })))
+}
+
+fn with_relay(home: Arc<dyn RemoteAccess>, tunnel: &Arc<FakeTunnel>) -> Access {
+    Access::new(vec![
+        home,
+        Arc::new(OurRelay {
+            entitlements: Arc::new(Subscriber::default()),
+            tunnel: Some(Arc::clone(tunnel) as Arc<dyn Tunnel>),
+            url: Some("https://relay.example".into()),
+        }),
+    ])
+}
+
+/// BUG-716: on mobile data the address of the house just keeps silent.
+#[test]
+fn a_silent_home_does_not_hold_the_way_from_outside() {
+    let tunnel = FakeTunnel::new(false);
+    let access = with_relay(slow_home(Duration::from_secs(4), false), &tunnel);
+    let began = Instant::now();
+    let route = access.connect(&target()).unwrap();
+    assert_eq!(route.transport, Transport::OurRelay);
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+}
+
+#[test]
+fn a_home_that_answers_a_bit_late_still_wins() {
+    let tunnel = FakeTunnel::new(false);
+    let access = with_relay(slow_home(Duration::from_millis(1000), true), &tunnel);
+    let route = access.connect(&target()).unwrap();
+    assert_eq!(route.transport, Transport::Lan);
+    // The tunnel that is not needed is closed.
+    assert_eq!(tunnel.alive.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn every_failure_is_told_in_order() {
+    let tunnel = FakeTunnel::new(true);
+    let access = with_relay(slow_home(Duration::from_millis(900), false), &tunnel);
+    let Err(AccessError::Unreachable(tries)) = access.connect(&target()) else {
+        panic!("nothing answers");
+    };
+    let order: Vec<_> = tries.iter().map(|(t, _)| *t).collect();
+    assert_eq!(order, [Transport::Lan, Transport::OurRelay]);
 }
 
 #[test]

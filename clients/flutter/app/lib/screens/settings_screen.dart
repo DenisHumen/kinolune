@@ -2007,7 +2007,11 @@ class _ScanTile extends StatelessWidget {
     final l = context.l10n;
     final at = s.lastCheck;
     if (at == null) return l.settingsAutoCheckNotYet;
-    if (s.lastCheckError case final e?) return l.settingsAutoCheckFailed(e);
+    if (s.lastCheckError case final e?) {
+      return l.settingsAutoCheckFailed(
+        sourceErrorText(l, classifySourceMessage(e)),
+      );
+    }
     final ago = DateTime.now().difference(at);
     return l.settingsAutoCheckLast(
       ago < const Duration(minutes: 1)
@@ -2088,7 +2092,13 @@ class _ScanTile extends StatelessWidget {
                   ),
                 ValueListenableBuilder<RecognitionStatus?>(
                   valueListenable: services.recognitionStatus,
-                  builder: (context, s, _) => s == null
+                  // BUG-717: while it runs, and after it went well, what an
+                  // older check by itself said is no news.
+                  builder: (context, s, _) =>
+                      s == null ||
+                          scanning ||
+                          (s.lastCheckError != null &&
+                              services.scannedWellSince(s.lastCheck))
                       ? const SizedBox.shrink()
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
