@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+
+/* One disk: its bay, its check, erasing it. A folder on its way to another storage. */
+
+.dk-face { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--shelf); }
+.dk-face .art { width: 56px; flex: none; }
+.dk-face > div { min-width: 0; overflow-wrap: anywhere; }
+.dk-face b, .dk-face small { display: block; }
+
+.dk-bays li { display: grid; grid-template-columns: 36px minmax(0, 1fr) 140px 128px; gap: 14px; align-items: center; min-height: 68px; border-top: 1px solid var(--seam); }
+.dk-bays li:first-child { border: 0; }
+.dk-bays .art { width: 36px; }
+.dk-bays li > div { min-width: 0; overflow-wrap: anywhere; }
+.dk-bays b, .dk-bays small { display: block; }
+.dk-bays select { width: 100%; }
+
+.dk-said, .fm-run { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.dk-said > .btn, .fm-run > .btn { flex: none; }
+.fm-run > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+
+@media (max-width: 640px) {
+  .dk-bays li { grid-template-columns: 36px minmax(0, 1fr); padding: 12px 0; gap: 10px 14px; }
+  .dk-bays li > select, .dk-bays li > .btn { grid-column: 2; }
+  .dk-bays li > .btn { justify-self: start; }
+  .dk-said, .fm-run { flex-direction: column; align-items: stretch; }
+  .dk-said > .btn, .fm-run > .btn { align-self: flex-start; }
+}
+
+.dk-work .bar, .fm-run .bar { display: block; width: 100%; max-width: none; }

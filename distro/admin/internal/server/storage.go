@@ -14,6 +14,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // StorageCandidate is a disk a pool may be built on.
@@ -75,6 +76,9 @@ func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []
 		if d.System || d.Removable && !removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
+		if d.Erase != nil && d.Erase.State == tasks.Running {
+			continue // zeros are written over it
+		}
 		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
 			return len(b.MountPoints) > 0 || b.Usage == "raid" || b.UUID != "" && taken[b.UUID]
 		})
@@ -99,7 +103,7 @@ func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []
 
 // storageInfo is GET /api/v1/storage: goals, pools, candidate disks.
 func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
@@ -228,7 +232,7 @@ type storageRequest struct {
 
 // chosen maps candidate ids to the disks.
 func (s *Server) chosen(w http.ResponseWriter, r *http.Request, ids []string) ([]StorageCandidate, bool) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return nil, false

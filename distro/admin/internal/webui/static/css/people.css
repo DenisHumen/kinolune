@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+
+/* ---- tasks: the page and the panel below ---- */
+.tasks > .btn { margin-top: 16px; }
+.tasks .state > span { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tasks .bar { width: 120px; margin: 0; }
+.tasks .state .mk, .tasks .state .i { flex: none; }
+.dock .tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: 0 32px 12px; scrollbar-width: thin; }
+.dock .tasks .tbl { overflow: visible; padding: 0; flex: none; }
+.dock .tasks > .btn { align-self: flex-start; flex: none; }
+.log tbody .when { color: var(--ink-2); padding-right: 24px; }
+@media (max-width: 899px) {
+  .tasks .bar { width: 160px; }
+}
+
+/* ---- what is open to a person ---- */
+.maylist .everything { background: var(--well); border-radius: 16px; padding: 0 16px; margin: 0 -16px 8px; }
+.maylist .everything + li { border-top: 0; }
+.maylist .everything .pic { display: grid; place-items: center; color: var(--ink-2); }
+fieldset.access { border: 0; margin: 0; padding: 0; min-width: 0; }
+.access legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
+.access .maylist { margin-top: 8px; }
+.access .maylist li { min-height: 52px; }
+.access .maylist .pic { width: 32px; }
+.access .maylist .everything { margin: 0 0 4px; padding: 0 12px; }
+@media (max-width: 899px) {
+  .maylist .everything, .access .maylist .everything { padding: 12px; margin: 0 0 8px; }
+}
+/* The whole line is the tick, not only its little square. */
+.field.check > label { grid-column: 1 / -1; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 12px; min-height: inherit; cursor: pointer; }

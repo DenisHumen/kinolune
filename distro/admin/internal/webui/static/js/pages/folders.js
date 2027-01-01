@@ -5,8 +5,9 @@
 import { register, registerCreate } from '../actions.js';
 import { ApiError, del, post, put } from '../api.js';
 import { poolTitle, store } from '../store.js';
-import { art, bytes, button, closeMenus, confirmDialog, copyText, dialog, errText, facts, field, fold, formDialog, h, icon, obj, percent, t, tn, toast, uid } from '../ui.js';
+import { art, bytes, button, closeMenus, confirmDialog, copyText, dialog, errText, facts, field, fold, formDialog, h, icon, obj, t, tn, toast, uid } from '../ui.js';
 import { placeOf } from './files-api.js';
+import { moveFolder, moveState } from './folder-move.js';
 
 const enc = encodeURIComponent;
 const API = '/api/v1/sharing/folders';
@@ -77,8 +78,8 @@ export function mayList({ value, onChange }) {
 export function folderState(share) {
   const f = share.folder, st = share.state || {};
   if (!f) return null;
-  if (f.move_to) return { level: 'busy', word: st.moved ? t('folder.moving_n', { p: percent(st.moved) }) : t('folder.moving'), text: t('folder.moving_text', { pool: poolTitle(f.move_to) }), part: st.moved || 0 };
   if (st.away) return { level: 'bad', word: t('folder.away'), text: t('folder.away_text', { pool: poolTitle(f.pool) }) };
+  if (f.move_to || f.carry) return moveState(share);
   if (f.move_error) return { level: 'warn', word: t('folder.not_moved'), text: f.move_error === 'no_room' ? t('folder.no_room') : t('folder.move_failed') };
   return null;
 }
@@ -112,7 +113,7 @@ function folderError(e) {
   })[e.message] || errText(e);
 }
 /** Runs a change of a folder with its errors in words; the code of the server stays in e.code. */
-async function call(fn) {
+export async function call(fn) {
   try { return await fn(); } catch (e) {
     if (e instanceof ApiError && e.code !== 'wrong_admin_password' && e.status !== 401) throw Object.assign(new Error(folderError(e)), { code: e.message });
     throw e;
@@ -128,7 +129,7 @@ export async function saveFolder(f, part) {
 
 /* ---- windows ---- */
 
-const pools = () => (store.data('storage')?.pools || []).filter((p) => p.mounted);
+export const pools = () => (store.data('storage')?.pools || []).filter((p) => p.mounted);
 const poolPick = (p) => ({ value: p.name, label: p.title || p.name, note: t('folder.free', { free: bytes(p.free, { zero: true }) }), sign: obj('pool', 'ok', 'x24') });
 const known = (ctx, keys) => Promise.all(keys.filter((k) => !store.data(k)).map((k) => ctx.refresh([k])));
 
@@ -212,17 +213,6 @@ async function renameFolder(ctx, f) {
   if (v && v.name !== f.name && ctx.alive() && location.hash.startsWith(href(f.name))) ctx.navigate(href(v.name));
 }
 
-async function moveFolder(f) {
-  const to = pools().filter((p) => p.name !== f.pool);
-  let pool = to[0]?.name;
-  await confirmDialog({
-    title: t('folder.move_title', { name: f.name }), ok: t('folder.move'), testid: 'folder-move-form',
-    extra: h('div.stack', picks({ label: t('folder.move_to'), options: to.map(poolPick), value: pool, testid: 'folder-pool', onChange: (v) => { pool = v; } }),
-      h('ul.points', [['check', t('folder.move_same')], ['lock', t('folder.move_read')], ['history', t('folder.move_versions')]].map(([i, x]) => h('li', icon(i), h('span', x))))),
-    run: async () => { await call(() => post(`${API}/${f.id}/move`, { pool }, { label: t('folder.task_move', { name: f.name }), timeout: SLOW })); await store.refresh(['sharing', 'places']); },
-  });
-}
-
 async function removeFolder(ctx, f) {
   let files = 'keep';
   const go = await dialog({
@@ -264,7 +254,7 @@ register('share', (ctx, s) => {
     ],
     f ? [
       { id: 'rename', label: t('files.rename'), icon: 'edit', why: wait, testid: 'folder-change', run: () => renameFolder(ctx, f) },
-      { id: 'move', label: t('folder.move_other'), icon: 'hard-drive', why: wait || (pools().some((p) => p.name !== f.pool) ? undefined : t('folder.move_one_pool')), testid: 'folder-move', run: () => moveFolder(f) },
+      { id: 'move', label: t('folder.move_other'), hint: t('folder.move_hint'), icon: 'swap', why: wait || (f.carry ? t('folder.err_carrying') : pools().some((p) => p.name !== f.pool) ? undefined : t('folder.move_one_pool')), testid: 'folder-move', run: () => moveFolder(f) },
     ] : null,
     f ? [{ id: 'remove', label: t('folder.remove_it'), icon: 'delete', danger: true, why: wait, testid: 'folder-remove', run: () => removeFolder(ctx, f) }] : null,
   ];

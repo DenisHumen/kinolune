@@ -3,13 +3,15 @@
 // and one port of the server (#/network/<iface>).
 
 import { register } from '../actions.js';
-import { post, put } from '../api.js';
+import { ApiError, post, put } from '../api.js';
 import { hostname } from '../objects.js';
 import { levels, store } from '../store.js';
 import {
   alert, art, blank, button, confirmDialog, copyButton, facts, fold, h, icon, keepFocus, kv, linkButton, live, nameCell, obj, page, panel, points, say, settingRow, switchEl, t, table, uid, withMark,
 } from '../ui.js';
 import { addressPanel, changeAddress, pending } from './address.js';
+import { checkNetwork } from './network-check.js';
+import { chooseWifi, forgetWifi, joinSaved, wifiIsOnlyWay, wifiPanel, wifiSignal } from './network-wifi.js';
 
 // --- words ----------------------------------------------------------------------------------
 
@@ -38,6 +40,8 @@ const mainDevice = () => devices().find((d) => d.state === 'activated' && d.gate
 /** The connection whose address can be changed here. */
 const editable = (name) => connections().find((c) => c.device === name && c.address_editable) || null;
 const mayChange = (d) => d && editable(d.interface) && !pending(store.data('network')?.address_change);
+/** Wi-Fi is there and on: a network can be chosen. */
+const wifiReady = () => { const n = store.data('network'); return Boolean(n?.wireless_enabled && n.wireless_hardware_enabled !== false && devices().some((d) => kindOf(d.type) === 'wifi' && d.state !== 'unmanaged')); };
 const change = (ctx, d) => changeAddress(ctx, editable(d.interface), d);
 
 // --- actions --------------------------------------------------------------------------------
@@ -58,13 +62,17 @@ register('network', (ctx) => {
   const d = mainDevice();
   return [[
     mayChange(d) ? { id: 'address', label: t('net.addr.change'), hint: t('net.addr.change_hint'), icon: 'globe', run: () => change(ctx, d) } : null,
+    wifiReady() ? { id: 'wifi', label: t('wifi.connect'), hint: t('wifi.connect_hint'), icon: 'wifi', run: () => chooseWifi(ctx) } : null,
+  ], [
+    { id: 'check', label: t('chk.title'), hint: t('chk.hint'), icon: 'pulse', run: () => checkNetwork() },
     { id: 'doors', label: t('net.doors'), hint: t('net.doors_hint'), icon: 'shield', href: '#/network/doors' },
   ]];
 });
 register('device', (ctx, d) => {
   const on = connections().find((c) => c.device === d.interface && c.active);
   return [
-    [mayChange(d) ? { id: 'address', label: t('net.addr.change'), hint: t('net.addr.change_hint'), icon: 'globe', testid: 'address-change', run: () => change(ctx, d) } : null],
+    [mayChange(d) ? { id: 'address', label: t('net.addr.change'), hint: t('net.addr.change_hint'), icon: 'globe', testid: 'address-change', run: () => change(ctx, d) } : null,
+      kindOf(d.type) === 'wifi' && wifiReady() ? { id: 'choose', label: t('wifi.connect'), hint: t('wifi.connect_hint'), icon: 'wifi', run: () => chooseWifi(ctx) } : null],
     [on ? { id: 'down', label: t('net.down'), hint: connName(on.id), icon: 'offline', danger: true, run: () => connDown(ctx, on) } : null],
   ];
 });
@@ -75,10 +83,15 @@ function wifiRow(ctx, net) {
   const noteId = uid('wifin');
   const hw = net.wireless_hardware_enabled !== false;
   const d = devices().find((x) => kindOf(x.type) === 'wifi');
-  const note = !hw ? t('net.wifi_hw_off') : !net.wireless_enabled ? t('net.wifi_off_text') : d?.state === 'activated' ? `${connName(d.connection)}, ${bare(listOr(d.ipv4))}` : t('net.wifi_idle');
-  return h('li', { 'data-testid': 'wifi-control' }, icon('wifi'), h('span', h('b', { id }, t('net.wifi')), h('small', { id: noteId }, note)), switchEl({
+  const note = !hw ? t('net.wifi_hw_off') : !net.wireless_enabled ? t('net.wifi_off_text') : d?.state === 'activated' ? [connName(d.connection), wifiSignal().toLowerCase(), bare(listOr(d.ipv4))].filter(Boolean).join(', ') : t('net.wifi_idle');
+  return h('li', { 'data-testid': 'wifi-control' }, icon('wifi'), h('span', h('b', { id }, t('net.wifi')), h('small', { id: noteId }, note)),
+  wifiReady() ? button({ label: t('wifi.choose'), small: true, testid: 'wifi-choose', onClick: () => chooseWifi(ctx) }) : null, switchEl({
     checked: Boolean(net.wireless_enabled), disabled: !hw, labelledby: id, describedby: noteId, testid: 'wifi',
-    onChange: async (on) => { await put('/api/v1/network/wireless', { enabled: on }, { label: on ? t('net.wifi_on') : t('net.wifi_off') }); await again(ctx); },
+    onChange: async (on) => {
+      if (!on && wifiIsOnlyWay() && !(await confirmDialog({ title: t('wifi.off_q'), ok: t('net.wifi_off'), danger: true, testid: 'confirm-wifi-off', points: [['offline', t('wifi.off_lost')], ['server', t('wifi.off_back')]] }))) throw new ApiError(0, 'aborted', 'aborted');
+      await put('/api/v1/network/wireless', { enabled: on }, { label: on ? t('net.wifi_on') : t('net.wifi_off') });
+      await again(ctx);
+    },
   }));
 }
 
@@ -105,7 +118,7 @@ function overview(body, ctx) {
     const ip = bare(d?.ipv4?.[0]);
     const name = store.data('system')?.hostname;
     return [
-      panel({ title: cut ? t('net.where_cut') : t('net.way') }, way(net)),
+      panel({ title: cut ? t('net.where_cut') : t('net.way'), tools: cut ? null : button({ label: t('chk.title'), small: true, testid: 'net-check', onClick: () => checkNetwork() }) }, way(net)),
       cut ? panel({ title: t('net.what_check') }, points(cut === 'net'
         ? [['check', t('net.check_home')], ['refresh', t('net.check_router')], ['clock', t('net.check_call')]]
         : [['server', t('net.check_cable')], ['refresh', t('net.check_router')]])) : null,
@@ -186,10 +199,14 @@ function savedTable(ctx) {
       { key: 'state', label: t('net.state'), status: true, render: (c) => say(c.active ? 'ok' : 'off', c.active ? t('net.active') : t('net.inactive')) },
       { key: 'address', label: t('net.col.address'), opt: true, render: (c) => methodWord(c.ipv4_method) },
     ],
-    actions: (c) => button({
+    actions: (c) => (kindOf(c.type) === 'wifi' ? [
+      c.active ? { id: 'down', label: t('net.down'), icon: 'offline', testid: 'conn-down', onSelect: () => connDown(ctx, c) }
+        : wifiReady() ? { id: 'up', label: t('net.up_btn'), icon: 'wifi', testid: 'conn-up', onSelect: () => joinSaved(ctx, c.uuid, c.id) } : null,
+      { id: 'forget', label: t('wifi.forget'), icon: 'delete', danger: true, testid: 'wifi-forget', onSelect: () => forgetWifi(ctx, c.uuid, c.id) },
+    ].filter(Boolean) : button({
       label: c.active ? t('net.down') : t('net.up_btn'), small: true, testid: c.active ? 'conn-down' : 'conn-up', ariaLabel: c.active ? t('net.down_named', { name: connName(c.id) }) : t('net.up_named', { name: connName(c.id) }),
       onClick: () => (c.active ? connDown(ctx, c) : connUp(ctx, c)),
-    }),
+    })),
   });
 }
 /** Saved networks, all or those a port can use (NetworkManager names a port only for the ones in use). */
@@ -215,7 +232,7 @@ function head() {
   const d = mainDevice();
   const cut = cutAt(net, d);
   const tech = [bare(d?.ipv4?.[0]), d?.interface].filter(Boolean).join(', ');
-  const retry = button({ label: t('net.check_again'), icon: 'refresh', kind: 'primary', testid: 'net-retry', onClick: () => store.refresh(['network', 'connections']) });
+  const retry = button({ label: t('chk.title'), icon: 'pulse', kind: 'primary', testid: 'net-retry', onClick: async () => { await checkNetwork(); await store.refresh(['network', 'connections']); } });
   if (cut === 'router') return { art: withMark(art.router(), 'bad'), level: 'bad', state: t('net.head_no_router'), text: t('net.head_no_router_text'), main: retry, tech };
   if (cut) return { art: withMark(art.router(), levels.connectivity(net)), level: levels.connectivity(net), state: net.connectivity === 'portal' ? t('net.conn.portal') : cut === 'net' ? t('trouble.net_limited') : t('trouble.net_none'), text: t('net.head_no_net_text'), main: retry, tech };
   return { art: art.router(), level: net.connectivity === 'full' ? 'ok' : 'unknown', state: net.connectivity === 'full' ? t('net.head_ok') : t('net.head_unsure'), text: t('net.head_text'), tech };
@@ -228,7 +245,7 @@ export function network(main, ctx, tab = 'summary') {
     ctx, ref: 'network/all', keys: ['network', 'connections', 'system'], head, active: tab, testid: 'network-page',
     tabs: [{ id: 'summary', label: t('tab.summary') }, { id: 'doors', label: t('net.doors'), count: open || null }, { id: 'details', label: t('node.details') }],
   });
-  if (tab === 'summary') body.append(addressPanel(ctx));
+  if (tab === 'summary') body.append(addressPanel(ctx), wifiPanel(ctx));
   TABS[tab](body, ctx);
 }
 
@@ -250,7 +267,7 @@ export async function iface(main, ctx) {
       return { art: withMark(art.router(), level), name, level, state: stateWord(d.state), text: [kindWord(d.type), d.connection ? connName(d.connection) : ''].filter(Boolean).join(', '), tech: bare(d.ipv4?.[0]) };
     },
   });
-  body.append(addressPanel(ctx), panel({ title: t('net.details') }, live(ctx, ['network', 'connections'], (net) => {
+  body.append(addressPanel(ctx), wifiPanel(ctx), panel({ title: t('net.details') }, live(ctx, ['network', 'connections'], (net) => {
     const d = find();
     const part = connections().find((c) => c.device === name && c.controller);
     return d ? [kindOf(d.type) === 'wifi' ? h('ul.facts', wifiRow(ctx, net)) : null, sheetOf(d), part ? h('p.caption', { 'data-testid': 'iface-controller' }, t('net.addr.port_of', { name: part.controller })) : null] : null;

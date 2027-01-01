@@ -11,6 +11,9 @@ import * as apps from './apps.js';
 import * as catalog from './catalog.js';
 import * as compose from './compose.js';
 import * as people from './people.js';
+import * as person from './person.js';
+import * as setup from './setup.js';
+import * as tasks from './tasks.js';
 import * as node from './node.js';
 import * as storage from './storage.js';
 import * as archives from './archives.js';
@@ -22,15 +25,16 @@ import * as backups from './backups.js';
 
 export const ROUTES = [
   { path: 'home', page: 'home', view: home.home },
+  { path: 'setup/:step?', page: 'setup', feature: 'firstSteps', view: setup.view },
   { path: 'all', page: 'all', phone: true, view: home.everything },
-  { path: 'tasks', page: 'tasks', view: home.taskPage },
+  { path: 'tasks', page: 'tasks', view: tasks.view },
   { path: 'library', page: 'library', feature: 'media', view: library.view },
   { path: 'apps/:id/:tab?', page: 'apps', feature: 'apps', view: apps.app },
   { path: 'apps', page: 'apps', feature: 'apps', view: apps.group },
   { path: 'catalog/:id', page: 'apps', feature: 'apps', view: catalog.one },
   { path: 'catalog', page: 'apps', feature: 'apps', view: catalog.shelf },
   { path: 'build', page: 'apps', feature: 'apps', view: compose.build },
-  { path: 'people/:name/:tab?', page: 'people', feature: 'users', view: people.person },
+  { path: 'people/:name/:tab?', page: 'people', feature: 'users', view: person.view },
   { path: 'people', page: 'people', feature: 'users', view: people.group },
   { path: 'node/:tab?', page: 'node', view: node.view },
   { path: 'storage/drives', page: 'storage', view: storage.drives },
@@ -51,7 +55,7 @@ export const ROUTES = [
   { path: 'backups/versions/:pool/:subvolume', page: 'backups', feature: 'backups', view: backups.versions },
   { path: 'backups/restore', page: 'backups', feature: 'backups', view: (main, ctx) => backups.group(main, ctx, 'restore') },
   { path: 'backups', page: 'backups', feature: 'backups', view: backups.group },
-  ...['updates', 'services', 'access', 'notices'].map((tab) => ({ path: `services/${tab}`, page: 'services', view: (main, ctx) => services.system(main, ctx, tab) })),
+  ...['updates', 'services', 'access', 'notices', 'settings'].map((tab) => ({ path: `services/${tab}`, page: 'services', view: (main, ctx) => services.system(main, ctx, tab) })),
   { path: 'services/:unit/:tab?', page: 'services', view: services.service },
   { path: 'services', page: 'services', view: services.system },
   ...['doors', 'details'].map((tab) => ({ path: `network/${tab}`, page: 'network', view: (main, ctx) => network.network(main, ctx, tab) })),

@@ -15,6 +15,8 @@ import { driveName, driveWord } from './words.js';
 
 /** What people can read on the label of a disk: the last four characters of its number. */
 export const tailOf = (d) => String(d?.serial || d?.id || '').replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase();
+/** On its picture: the number of its bay (DIST-070), or the end of its own number. */
+export const labelOf = (d) => (d?.bay ? String(d.bay) : tailOf(d));
 export const diskKind = (d) => (d?.bus === 'usb' || d?.removable ? 'usb' : d?.rotation_rpm > 0 ? 'hdd' : 'ssd');
 
 /** The glyph on a box: by its app of the catalog, then by nothing. */
@@ -43,8 +45,8 @@ export const systemDisks = () => (store.data('disks')?.drives || []).filter((d) 
 export function bay(ref, { used = 0, small = false } = {}) {
   const d = find(ref);
   const level = levelOf(ref);
-  const word = [driveName(d), d && bytes(d.size), driveWord(d)].filter(Boolean).join(', ');
-  const picture = small ? art.plate({ s: level, label: tailOf(d).slice(-3), kind: diskKind(d) }) : art.disk({ used, s: level, label: tailOf(d), kind: diskKind(d) });
+  const word = [d?.bay ? t('disk.bay_n', { n: d.bay }) : '', driveName(d), d && bytes(d.size), driveWord(d)].filter(Boolean).join(', ');
+  const picture = small ? art.plate({ s: level, label: labelOf(d).slice(-3), kind: diskKind(d) }) : art.disk({ used, s: level, label: labelOf(d), kind: diskKind(d) });
   return h('a.bay', { href: hrefOf(ref), 'data-obj': ref, 'aria-label': word, title: small ? word : null }, withMark(picture, level));
 }
 /** The place of a disk that is gone: the mark of its storage is on it. */

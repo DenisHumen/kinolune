@@ -15,7 +15,8 @@ export function stem(w) {
 }
 
 /**
- * How well q (after norm) fits: 0 the name begins so, 1 words of the name, 2 the note, 3 another word for it;
+ * How well q (after norm) fits: 0 the name begins so, 1 words of the name, 2 the note, 3 another word for it,
+ * and a half more in the middle of a word;
  * null: not at all. Every word of q has to be found somewhere.
  */
 export function rank(q, name, note = '', words = '') {
@@ -25,9 +26,10 @@ export function rank(q, name, note = '', words = '') {
   let worst = 0;
   for (const w of q.split(' ')) {
     const s = stem(w);
-    const at = fields.findIndex((f) => f.split(' ').some((x) => x.startsWith(s)) || (s.length > 3 && bare(f).includes(s)));
-    if (at < 0) return null;
-    worst = Math.max(worst, at + 1);
+    // In the middle of a word it counts for less: a key (ключ) is hardly meant by подключить.
+    const fit = fields.map((f, i) => (f.split(' ').some((x) => x.startsWith(s)) ? i + 1 : s.length > 3 && bare(f).includes(s) ? i + 1.5 : null)).filter(Boolean);
+    if (!fit.length) return null;
+    worst = Math.max(worst, Math.min(...fit));
   }
   return worst;
 }

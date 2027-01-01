@@ -785,8 +785,9 @@ option { background: var(--tray); color: var(--ink); }
   .tbl.log .when { grid-row: 3; grid-column: 1; width: auto; padding-left: 36px; font-size: 14px; line-height: 20px; }
   .tbl .log .when { padding-left: 36px; }
   .log .nm small { display: block; }
-  .log .state { padding-left: 32px !important; }
-  .log .when { padding-left: 32px !important; padding-top: 6px !important; }
+  .log .nm b::after { content: none; }
+  .log .state { padding-left: 36px !important; }
+  .log .when { padding-left: 36px !important; padding-top: 6px !important; }
   .log .state small { display: block; margin-left: 0; }
   .log .acts { grid-row: 1 / 4; }
   .filter { height: 44px; border-radius: 22px; }

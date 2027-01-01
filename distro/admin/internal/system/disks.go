@@ -39,11 +39,13 @@ type Drive struct {
 	Devices   []string `json:"devices,omitempty"`
 	// What a person does with the disk (DIST-070). Bay: the number of its bay,
 	// 0 for none; HasBay: it can have one. Spare: it waits for a broken one.
-	// Check: the last check of its own, also the one that runs.
+	// Check: the last check of its own, also the one that runs. Erase: the
+	// last time zeros were written over all of it, the same way.
 	Bay    int         `json:"bay,omitempty"`
 	HasBay bool        `json:"has_bay"`
 	Spare  bool        `json:"spare"`
 	Check  *tasks.Task `json:"check,omitempty"`
+	Erase  *tasks.Task `json:"erase,omitempty"`
 	Names  disks.Names `json:"-"`
 }
 
