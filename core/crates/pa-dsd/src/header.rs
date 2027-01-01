@@ -52,6 +52,9 @@ pub struct DsdHeader {
 
 /// More is not music.
 const MAX_CHANNELS: usize = 8;
+/// DSD1024 of the 48 kHz family. A filter for more would be a damaged header
+/// asking for hundreds of megabytes.
+const MAX_RATE: u32 = 49_152_000;
 /// Chunks of one DSDIFF level; a file of more is damaged.
 const MAX_CHUNKS: usize = 4096;
 
@@ -75,7 +78,7 @@ impl DsdHeader {
         if header.channels == 0 || header.channels > MAX_CHANNELS {
             return Err(DsdError::Broken("channels"));
         }
-        if header.rate == 0 {
+        if header.rate == 0 || header.rate > MAX_RATE {
             return Err(DsdError::Broken("sample rate"));
         }
         Ok(header)
@@ -199,6 +202,11 @@ fn chunk_at(src: &dyn ByteSource, at: u64, end: u64) -> Result<Option<Chunk>, Ds
     }
     let mut head = [0u8; 12];
     src.read_exact_at(at, &mut head)?;
+    // Zeros of a file that was not written to its end: every step through
+    // them would be a read over the network.
+    if !head[..4].iter().all(|b| matches!(b, b' '..=b'~')) {
+        return Ok(None);
+    }
     let len = u64::from_be_bytes(bytes(&head, 4)).min(end - at - 12);
     Ok(Some((bytes(&head, 0), at + 12, len)))
 }

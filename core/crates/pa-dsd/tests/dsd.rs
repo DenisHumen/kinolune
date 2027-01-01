@@ -441,6 +441,40 @@ fn a_damaged_file_never_panics() {
     assert_eq!(open(cut).bytes(), 3000);
 }
 
+/// A rate no DSD has would ask for a filter of hundreds of megabytes, and the
+/// zeros of a half-written file for a read each.
+#[test]
+fn a_damaged_header_costs_nothing() {
+    #[derive(Debug)]
+    struct Counted(Vec<u8>, std::sync::atomic::AtomicUsize);
+    impl ByteSource for Counted {
+        fn size(&self) -> u64 {
+            self.0.len() as u64
+        }
+        fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let from = &self.0[(offset as usize).min(self.0.len())..];
+            let n = buf.len().min(from.len());
+            buf[..n].copy_from_slice(&from[..n]);
+            Ok(n)
+        }
+    }
+    let quiet = vec![vec![0x69; 64]];
+    for rate in [1_411_200 * 3_000, u32::MAX] {
+        for file in [dsf(rate, 512, &quiet, &[]), dff(rate, &quiet)] {
+            assert!(matches!(
+                DsdFile::open(Arc::new(Counted(file, 0.into()))),
+                Err(DsdError::Broken("sample rate"))
+            ));
+        }
+    }
+    let mut cut = dff(2_822_400, &quiet);
+    cut.resize(cut.len() + 200_000, 0);
+    let cut = Arc::new(Counted(cut, 0.into()));
+    assert_eq!(DsdFile::open(cut.clone()).unwrap().bytes(), 64);
+    assert!(cut.1.load(std::sync::atomic::Ordering::Relaxed) < 20);
+}
+
 #[test]
 fn names() {
     for yes in ["a.dsf", "/m/Album.1/b.DFF"] {
