@@ -5,6 +5,8 @@
 # SSH: ssh -i distro/.work/vm_key -p $VM_SSH_PORT root@127.0.0.1
 # Set VM_UEFI=1 to boot with OVMF instead of SeaBIOS (the generic image supports both).
 # VM_EXTRA_DISKS="a.raw b.raw" attaches more virtio disks (vdb, vdc, ...).
+# VM_DISK_NAMES=1 gives them serial numbers and device ids, both the name of the file: with the
+#   monitor "device_del NAME" pulls a disk out of a running machine (DIST-070).
 # VM_SMB_PORT=N also forwards 127.0.0.1:N to SMB (445) in the VM.
 # VM_ADMIN_PORT=N also forwards 127.0.0.1:N to alpha-admin (443) in the VM.
 # VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:N-10.0.2.50:22,..." adds more forwards (DIST-039: another address of the VM).
@@ -54,7 +56,12 @@ fi
 
 extra=()
 for d in ${VM_EXTRA_DISKS:-}; do
-    extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
+    if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then
+        n="$(basename "${d}" .raw)"
+        extra+=(-drive "file=${d},format=raw,if=none,id=f-${n},cache=unsafe" -device "virtio-blk-pci,drive=f-${n},id=${n},serial=${n}")
+    else
+        extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
+    fi
 done
 
 disc=()
