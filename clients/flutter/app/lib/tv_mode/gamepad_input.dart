@@ -6,7 +6,8 @@
 //
 // * the D-pad and the left stick move (held — they repeat, faster after a
 //   second);
-// * A — OK, held — the menu of the card; B — Back;
+// * A — OK, held — the menu of the card; B — Back; the other way round for
+//   who is used to that (DSN-073);
 // * X — the menu of the card, where there is none — the music; in the
 //   player — play / pause;
 // * Y — Search;
@@ -68,6 +69,12 @@ Stream<String> systemPadLost() => Gamepads.onDisconnected
     .map((e) => e.gamepadId)
     .handleError((Object e) => debugPrint('Gamepad: $e'));
 
+/// A gamepad was connected. One that was there before the app is told of too,
+/// at once.
+Stream<void> systemPadFound() => Gamepads.onConnected
+    .map<void>((_) {})
+    .handleError((Object e) => debugPrint('Gamepad: $e'));
+
 /// What does not become a key.
 abstract class PadActions {
   /// [by] −1 or 1: the section before or after.
@@ -87,6 +94,12 @@ abstract class PadActions {
 
   /// The video player is open.
   bool get playing;
+
+  /// «OK» is the right button and Back the lower one (DSN-073).
+  bool get okRight;
+
+  /// A gamepad was connected while the app runs.
+  void padFound();
 
   /// A gamepad that was used is gone; [drove]: the last thing the person
   /// pressed was on it.
@@ -122,6 +135,10 @@ class _Pad {
 
   /// Buttons and triggers that are down.
   final pressed = <Object>{};
+
+  /// What «A» and «B» were when they went down: the setting may change under
+  /// the thumb.
+  final meant = <GamepadButton, GamepadButton>{};
   Timer? view;
 }
 
@@ -131,12 +148,15 @@ class GamepadInput {
     this._input,
     this._lost,
     this._runsOut,
+    this._found,
     this.focused,
+    this.now = DateTime.now,
   });
 
   final PadActions actions;
   final Stream<PadInput>? _input;
   final Stream<String>? _lost;
+  final Stream<void>? _found;
 
   /// Whether the battery of some gamepad runs out; null: the system tells,
   /// unless the input is a test's.
@@ -147,6 +167,8 @@ class GamepadInput {
 
   StreamSubscription<PadInput>? _sub;
   StreamSubscription<String>? _lostSub;
+  StreamSubscription<void>? _foundSub;
+  final DateTime Function() now;
   AppLifecycleListener? _lifecycle;
 
   /// What is held, by the button. There is one arrow at a time, [_move]; only
@@ -171,6 +193,8 @@ class GamepadInput {
 
   /// How often the battery is asked for.
   static const batteryEvery = Duration(minutes: 2);
+  /// The system tells of gamepads that were there all along within this time.
+  static const alreadyThere = Duration(seconds: 5);
 
   static const firstRepeat = Duration(milliseconds: 400);
   static const nextRepeat = Duration(milliseconds: 110);
@@ -240,6 +264,14 @@ class GamepadInput {
       if (_latest == gamepad) gamepadDrives.value = false;
       actions.padLost(drove: drove);
     });
+    final started = now();
+    final found = _found ?? (_input == null ? systemPadFound() : null);
+    _foundSub = found?.listen((_) {
+      // Behind another window it is for a game.
+      if (_front && now().difference(started) >= alreadyThere) {
+        actions.padFound();
+      }
+    });
     // Behind another window the buttons may not be reported at all.
     _lifecycle = AppLifecycleListener(
       onStateChange: (_) {
@@ -256,6 +288,8 @@ class GamepadInput {
     gamepadDrives.value = false;
     unawaited(_sub?.cancel());
     unawaited(_lostSub?.cancel());
+    unawaited(_foundSub?.cancel());
+    _foundSub = null;
     _lifecycle?.dispose();
     _sub = null;
     _lostSub = null;
@@ -281,7 +315,7 @@ class GamepadInput {
     if (!_front) return _letAllGo();
     final pad = _pads.putIfAbsent(e.gamepad, () => _Pad(e.gamepad));
     if (e.axis case final axis?) return _axis(pad, axis, e.value);
-    final button = e.button!;
+    final button = _meant(pad, e.button!, down: e.value >= .5);
     final arrow = switch (button) {
       GamepadButton.dpadLeft => _left,
       GamepadButton.dpadRight => _right,
@@ -308,6 +342,18 @@ class GamepadInput {
       if (button == GamepadButton.back) pad.view?.cancel();
       _letGoOf(pad, button);
     }
+  }
+
+  GamepadButton _meant(_Pad pad, GamepadButton button, {required bool down}) {
+    if (button != GamepadButton.a && button != GamepadButton.b) return button;
+    final now = !actions.okRight
+        ? button
+        : button == GamepadButton.a
+        ? GamepadButton.b
+        : GamepadButton.a;
+    return down
+        ? pad.meant.putIfAbsent(button, () => now)
+        : pad.meant.remove(button) ?? now;
   }
 
   /// Notes that [control] is down on [pad]. True when it was not, there and

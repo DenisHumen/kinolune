@@ -177,6 +177,7 @@ class PlayerScreen extends StatefulWidget {
     this.tvActions,
     this.tvChanges,
     this.gamepad,
+    this.gamepadOkRight = false,
     this.onSubtitleSettings,
     this.arrowChapters = false,
     this.onArrowDown,
@@ -316,6 +317,9 @@ class PlayerScreen extends StatefulWidget {
 
   /// Whether a gamepad is what the person presses now; null: there is none.
   final ValueListenable<bool>? gamepad;
+
+  /// «OK» of that gamepad is its right button, not the lower one.
+  final bool gamepadOkRight;
 
   /// When [tvActions] may be others.
   final Listenable? tvChanges;
@@ -3605,6 +3609,7 @@ class _SkipButtonLayer extends StatelessWidget {
             focusNode: state._skipFocus,
             lit: tv,
             gamepad: state.widget.gamepad?.value ?? false,
+            okRight: state.widget.gamepadOkRight,
           ),
         );
       },

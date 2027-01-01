@@ -16024,5 +16024,33 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
+  },
+  "tvHints": "Hints",
+  "@tvHints": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvOpenOnDevice": "Open when a gamepad or a TV is connected",
+  "@tvOpenOnDevice": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvOpenOnPad": "Open when a gamepad is connected",
+  "@tvOpenOnPad": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOk": "OK on the gamepad",
+  "@tvPadOk": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkLower": "Lower button",
+  "@tvPadOkLower": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkRight": "Right button",
+  "@tvPadOkRight": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPersonalTabOff": "When off, it opens from the profile screen",
+  "@tvPersonalTabOff": {
+    "description": "DSN-073: a row of Settings, TV mode."
   }
 }
