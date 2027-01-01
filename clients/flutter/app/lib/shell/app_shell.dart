@@ -921,23 +921,21 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _modeFocus?.cancel();
     _modeFocus = Timer(const Duration(milliseconds: 500), () {
       if (!mounted || !KDensity.of(context).isTv) return;
-      final now = FocusManager.instance.primaryFocus;
-      if (now != null &&
-          now is! FocusScopeNode &&
-          (now.context?.mounted ?? false)) {
-        return;
-      }
       final page = _observers[_section]!.top;
       final at = page is ModalRoute && page.isCurrent
           ? page.subtreeContext
           : null;
-      // A window or a panel over the page has the remote.
-      final free =
-          at != null &&
-          (now == null ||
-              FocusScope.of(at).ancestors.contains(now) ||
-              identical(FocusScope.of(at), now));
-      final first = free ? TvFocus.firstIn(FocusScope.of(at)) : null;
+      final scope = at == null ? null : FocusScope.of(at);
+      final now = FocusManager.instance.primaryFocus;
+      // Nothing has it when it is on what the page stands in: its route, the
+      // navigator, the window. A button, a panel over the page keep it.
+      final nowhere =
+          now == null ||
+          !(now.context?.mounted ?? false) ||
+          identical(now, scope) ||
+          (scope?.ancestors.contains(now) ?? false);
+      if (!nowhere) return;
+      final first = scope == null ? null : TvFocus.firstIn(scope);
       if (first != null) return first.requestFocus();
       if (looks > 1) _focusOfMode(looks - 1);
     });
