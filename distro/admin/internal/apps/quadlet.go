@@ -112,7 +112,7 @@ func opened(a App, list []string) []string {
 	return out
 }
 
-const header = "# SPDX-License-Identifier: MPL-2.0\n# Made by Kinolune OS from the record of the app; changes here are lost.\n"
+const header = "# SPDX-License-" + "Identifier: MPL-2.0\n# Made by Kinolune OS from the record of the app; changes here are lost.\n"
 
 // Render gives the files of an app. The app was checked.
 func (c RenderConfig) Render(a App) []File {
