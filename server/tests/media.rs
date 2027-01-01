@@ -591,11 +591,12 @@ async fn the_cover_inside_a_song_is_its_image() {
     media(&root, "Music/Artist/Bare/01 - Two.mp3", 2);
     let server = start(&tmp.path().join("data"), &root).await;
     let (_, member) = accounts(&server).await;
-    let r = server.get("/api/v1/items?kind=track", &member).await;
-    let items = r.json()["items"].as_array().unwrap().clone();
-    assert_eq!(items.len(), 2, "{}", r.text());
-    for item in items {
-        let covered = item["title"] == "One";
+    for (title, covered) in [("One", true), ("Two", false)] {
+        let r = server
+            .get(&format!("/api/v1/search?q={title}"), &member)
+            .await;
+        let item = r.json()["items"][0].clone();
+        assert_eq!(item["title"], title, "{}", r.text());
         assert_eq!(item["has_poster"], covered, "{item}");
         let id = item["id"].as_str().unwrap();
         let r = server
