@@ -143,7 +143,7 @@ own = sh("ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1")
 for at in (gate, own):
     out = inside(W, f"wget -q -T 4 -O - http://{at}:8790/ || echo closed", check=False)
     ok(f"the app does not reach this computer at {at}", out.endswith("closed"), out)
-ok("it reaches the internet", "closed" not in inside(W, "wget -q -T 15 -O /dev/null http://1.1.1.1/ && echo open || echo closed", check=False))
+ok("it reaches the internet by name", "closed" not in inside(W, "wget -q -T 15 -O /dev/null http://example.com/ && echo open || echo closed", check=False))
 sh("ip netns add far; ip link add far0 type veth peer name far1 netns far; ip addr add 203.0.113.1/24 dev far0; ip link set far0 up;"
    "ip netns exec far ip addr add 203.0.113.9/24 dev far1; ip netns exec far ip link set far1 up; ip netns exec far ip route add default via 203.0.113.1")
 ok("a stranger from outside does not reach the app", sh("ip netns exec far curl -s -m 4 http://203.0.113.1:8099/ || echo closed").endswith("closed"))

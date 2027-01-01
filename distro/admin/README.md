@@ -49,6 +49,19 @@ DIST-027, решение — [ADR-NNNN](../../docs/adr/NNNN-pool-snapshots-and-b
 
 Вручную на сервере: `systemctl start alpha-snapshots.service`, `systemctl start alpha-backup@<id>.service`, журнал — `journalctl -u 'alpha-backup@*'`.
 
+## Приложения в контейнерах
+
+DIST-050, решение — [ADR-NNNN](../../docs/adr/NNNN-kinolune-os-apps-podman-quadlet.md). `internal/apps` ведёт приложения: запись в `/var/lib/alpha/apps/<id>.json` (только root, пароли рядом в `*.env`), из неё делаются юниты Quadlet и systemd. Запускает Podman, следит systemd, постоянной своей службы нет.
+
+- **Откуда.** Каталог — файлы Compose с полем `x-kinolune` в `internal/apps/catalog/`; новый файл проверяет `go test ./internal/apps`. Свой Compose читает тот же код: чего дать нельзя (`privileged`, сокет Docker, сеть машины), он называет по имени.
+- **Данные** — сабволюм `/var/srv/pools/<пул>/apps/<id>` и копия записи рядом. Удалённое приложение оставляет данные, его можно вернуть одной кнопкой, и на другом сервере с этими дисками тоже.
+- **Работа в фоне.** Установка, обновление, возврат и перенос идут в `kinolune-appjob-<id>.service`, шаг записан в `phase`. После выключения света `alpha-apps.service` доводит начатое до конца или возвращает как было.
+- **Обновление** нажимает человек. Перед ним делается снимок данных; версия, которая не запустилась за отведённое время, возвращается вместе с данными. `alpha-apps-newer.timer` раз в день смотрит, есть ли новее.
+- **Папки** открывает помощник, не идя по ссылкам, и монтирует в `/run/kinolune-apps/<id>`. Номера пользователей внутри на машине ничьи, файлы в общих папках принадлежат группе `alpha-users`.
+- **Сеть.** `/usr/share/alpha/apps.nft`: к портам приложений пускают только из домашней сети, приложениям закрыта сама машина, кроме имён.
+
+Проверка: `distro/admin/tests/apps-container.sh` — systemd, Podman и два пула btrfs в контейнере. SELinux и firewalld она не проверяет, это делает QEMU. На сервере: `systemctl list-units 'kinolune-app*'`, `journalctl -u 'kinolune-app*'`.
+
 ## Сессии и защита
 
 | Что | Как |
@@ -85,6 +98,7 @@ DIST-027, решение — [ADR-NNNN](../../docs/adr/NNNN-pool-snapshots-and-b
 | `GET\|POST /api/v1/snapshots`, `GET …/{пул}/{сабволюм}/{id}/files` | да | версии файлов в пулах (DIST-027): список, сделать сейчас, папка версии в сравнении с нынешним |
 | `PUT …/{сабволюм}/policy`, `POST /api/v1/snapshots/{пул}/resume`, `DELETE …/{id}` | да + `admin_password` | сколько хранить; продолжить чистку после «необычно много изменений»; удалить версию |
 | `POST /api/v1/restore/file\|subvolume\|backup` | да (+ `admin_password` для замены, всей папки и копии) | вернуть файл рядом или на место; всю папку пула; папку из резервной копии |
+| `GET\|POST /api/v1/apps`, `GET …/catalog`, `POST …/compose`, `PUT\|DELETE …/{id}`, `POST …/{id}/{действие}`, `GET …/{id}/log` | да (+ `admin_password`, чтобы увидеть пароли или стереть данные) | приложения в контейнерах (DIST-050): каталог, свой Compose, запуск, обновление и возврат, перенос на другой пул, журнал |
 | `/api/v1/backups…` | да (+ `admin_password` для всего, что меняет место, состав или ключ) | резервные копии: диски, создать, подключиться по ключу восстановления, подтвердить ключ, запустить, остановить, новый ключ, забыть |
 | `POST /api/v1/storage/pools/{name}/replace` | да + `admin_password` | замена диска (DIST-017). `GET /api/v1/storage` отдаёт у пула `health`: `ok`, `degraded`, `rebuilding` с долей готового, диски со статусом (`failed`, `missing`, …). `ok` — только у пула, который смонтирован, полон и проверен; `checking` — в пул вернулся диск со старыми данными, обе копии сравниваются; `down` с полем `problem` — все диски на месте, но пул не смонтирован; `old_disks` — заменённые диски, которые ещё в машине (BUG-396). mdadm — по sysfs, btrfs — по `filesystem show`, `device stats` и `replace status`; диск, пропавший из `/dev`, считается выбывшим. Замена: новый диск проверяется и стирается, у mdadm отказавшие и пропавшие удаляются из массива и добавляется новый (`--add`), у btrfs — `btrfs replace start` пропавшего devid. Замена, вторая копия и сравнение копий btrfs идут в своих юнитах `kinolune-replace-*`, `kinolune-mirror-*` и `kinolune-check-*`; единственное место, которое их запускает, — `poolScript` в `internal/storage/health.go`, и перед началом он сверяет точку монтирования и UUID. Восстановление идёт в фоне, страница «Диски» показывает прогресс. Пулы btrfs без диска дают уведомление (`alpha-pool-health.timer`, каждые 5 минут); у массивов mdadm это делает `mdmonitor`, и его событие о конце восстановления снимает уведомление |
 | `GET …/storage/archives/found`, `POST …/archives/attach`, `PUT\|DELETE …/archives/{name}`, `POST …/archives/{name}/add\|replace\|sync\|detach` | да (+ `admin_password`, кроме имени и обычной защиты) | медиа-архив (DIST-023): диски разного размера, один защищает остальные. Создаётся как пул с целью `archive`; состояние — `archives` в `GET /api/v1/storage` |
