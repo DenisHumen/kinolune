@@ -12,7 +12,7 @@ import { changeView, memberName, needsDisk, notNow, progress, swapItem, wornMemb
 import { contentsOf, keptContents, partsOf } from './storage-contents.js';
 import { keyWaits, renewKey } from './storage-key.js';
 import {
-  disksOf, driveOf, enc, exclusive, free, goalOf, isArray, layoutLabel, poolHref, pools, shortDev, there, warnLine, wayName, wayText,
+  disksOf, driveOf, enc, exclusive, free, goalOf, isArray, keeps, layoutLabel, poolHref, pools, shortDev, there, warnLine, wayName, wayText,
 } from './storage-parts.js';
 
 const members = (p) => p.health?.members || [];
