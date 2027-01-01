@@ -41,7 +41,7 @@ tools/recognition-eval/corpus/gen/baselines.sh          # офлайн; отчё
 
 ```bash
 python tools/recognition-eval/external/baselines/versus.py                              # скан на русском, заводские настройки
-python tools/recognition-eval/external/baselines/versus.py --runs ru,en,ru+mixed,ru+anidb
+python tools/recognition-eval/external/baselines/versus.py --runs ru,en,ru+mixed,en+mixed   # скан каждого — около получаса
 python tools/recognition-eval/external/baselines/versus.py --offline                    # пересчитать отчёт по записанным ответам
 ```
 
@@ -52,7 +52,7 @@ python tools/recognition-eval/external/baselines/versus.py --offline            
 - **Ключ TMDB.** Если в окружении есть `TMDB_API_KEY`, Kinolune тоже ищет в настоящем TMDB; его ответы остаются в `.tmdb-tapes/` и не публикуются. Без ключа он ищет в синтетическом TMDB корпуса, и отчёт говорит об этом прямо.
 - **Часть корпуса.** `--limit N` берёт N кейсов с наименьшим SHA-256 от номера: подобрать выгодные имена нельзя.
 - **Plex, Infuse и другие.** Ответы, записанные в том же виде, добавляются столбцом: `--offline --extra "Plex=plex.predictions.jsonl"`.
-- **AniDB.** Прогон, где плагин получил данные меньше чем по половине сериалов аниме (AniDB ограничивает частые запросы), отмечается как «не измерено».
+- **AniDB.** AniDB ограничивает частые запросы. Прогон, где плагин получил данные меньше чем по половине сериалов аниме или неудачных запросов больше 50, отмечается как «не измерено»: так вышло 01.01.2027 (272 неудачных, 163 сериала из 274).
 
 Ниже — прежний порядок META-004 по шагам: он нужен, чтобы повторить именно тот замер.
 

@@ -1811,7 +1811,7 @@
  "systems": [
   {
    "about": {
-    "commit": "75fd5fe5c",
+    "commit": "b0afc1846",
     "date": "2027-01-01",
     "language": "ru-RU",
     "threshold": 0.92,
@@ -2540,6 +2540,75 @@
     "silent": 53,
     "undecided": 57
    }
+  },
+  {
+   "about": {
+    "anidb_plugin": "13.0.0.0",
+    "anidb_series": [
+     163,
+     274
+    ],
+    "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+    "date": "2027-01-01",
+    "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+    "fetchers": {
+     "mixed (anime): Episode": [
+      "AniDB"
+     ],
+     "mixed (anime): Movie": [
+      "AniDB",
+      "TheMovieDb"
+     ],
+     "mixed (anime): Season": [
+      "AniDB"
+     ],
+     "mixed (anime): Series": [
+      "AniDB",
+      "TheMovieDb"
+     ],
+     "mixed: Episode": [],
+     "mixed: Movie": [
+      "TheMovieDb"
+     ],
+     "mixed: Season": [],
+     "mixed: Series": [
+      "TheMovieDb"
+     ],
+     "movies (anime): Movie": [
+      "AniDB",
+      "TheMovieDb"
+     ],
+     "movies: Movie": [
+      "TheMovieDb"
+     ],
+     "tvshows (anime): Episode": [
+      "AniDB"
+     ],
+     "tvshows (anime): Season": [
+      "AniDB"
+     ],
+     "tvshows (anime): Series": [
+      "AniDB",
+      "TheMovieDb"
+     ],
+     "tvshows: Episode": [],
+     "tvshows: Season": [],
+     "tvshows: Series": [
+      "TheMovieDb"
+     ]
+    },
+    "image": "jellyfin/jellyfin:12.4",
+    "language": "en-US",
+    "libraries": 61,
+    "provider_errors": 272,
+    "run": "en+mixed+anidb",
+    "scan_minutes": 25.1,
+    "valid": false,
+    "version": "12.4.0"
+   },
+   "measured": false,
+   "name": "Jellyfin, en+mixed+anidb",
+   "reason": "неудачных запросов к источникам: 272, AniDB ответил только по 163 сериалам из 274 (он ограничивает частые запросы); ответы записаны, но по ним нельзя судить о Jellyfin"
   },
   {
    "about": {

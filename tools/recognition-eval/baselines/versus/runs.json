@@ -19,7 +19,6 @@
   "provider_errors": 1,
   "run": "en",
   "scan_minutes": 24.7,
-  "valid": true,
   "version": "12.4.0"
  },
  {
@@ -50,7 +49,69 @@
   "provider_errors": 0,
   "run": "en+mixed",
   "scan_minutes": 21.3,
-  "valid": true,
+  "version": "12.4.0"
+ },
+ {
+  "anidb_plugin": "13.0.0.0",
+  "anidb_series": [
+   163,
+   274
+  ],
+  "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+  "date": "2027-01-01",
+  "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "fetchers": {
+   "mixed (anime): Episode": [
+    "AniDB"
+   ],
+   "mixed (anime): Movie": [
+    "AniDB",
+    "TheMovieDb"
+   ],
+   "mixed (anime): Season": [
+    "AniDB"
+   ],
+   "mixed (anime): Series": [
+    "AniDB",
+    "TheMovieDb"
+   ],
+   "mixed: Episode": [],
+   "mixed: Movie": [
+    "TheMovieDb"
+   ],
+   "mixed: Season": [],
+   "mixed: Series": [
+    "TheMovieDb"
+   ],
+   "movies (anime): Movie": [
+    "AniDB",
+    "TheMovieDb"
+   ],
+   "movies: Movie": [
+    "TheMovieDb"
+   ],
+   "tvshows (anime): Episode": [
+    "AniDB"
+   ],
+   "tvshows (anime): Season": [
+    "AniDB"
+   ],
+   "tvshows (anime): Series": [
+    "AniDB",
+    "TheMovieDb"
+   ],
+   "tvshows: Episode": [],
+   "tvshows: Season": [],
+   "tvshows: Series": [
+    "TheMovieDb"
+   ]
+  },
+  "image": "jellyfin/jellyfin:12.4",
+  "language": "en-US",
+  "libraries": 61,
+  "provider_errors": 272,
+  "run": "en+mixed+anidb",
+  "scan_minutes": 25.1,
   "version": "12.4.0"
  },
  {
@@ -73,7 +134,6 @@
   "provider_errors": 0,
   "run": "ru",
   "scan_minutes": 32.0,
-  "valid": true,
   "version": "12.4.0"
  },
  {
@@ -104,7 +164,6 @@
   "provider_errors": 0,
   "run": "ru+mixed",
   "scan_minutes": 25.9,
-  "valid": true,
   "version": "12.4.0"
  }
 ]

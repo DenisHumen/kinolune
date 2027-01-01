@@ -174,8 +174,12 @@ def build(cases, split_of, taxonomy, kinolune, jellyfin, extra, real, corpus):
         if info["valid"]:
             row.update(cuts(items, split_of, codes))
         else:
-            row["reason"] = ("AniDB ответил только по {} сериалам из {}: адрес ограничен за частые "
-                             "запросы").format(*info["anidb_series"])
+            row["reason"] = f"неудачных запросов к источникам: {info['provider_errors']}"
+            if "anidb_series" in info:
+                named, series = info["anidb_series"]
+                row["reason"] += (f", AniDB ответил только по {named} сериалам из {series} "
+                                  "(он ограничивает частые запросы)")
+            row["reason"] += "; ответы записаны, но по ним нельзя судить о Jellyfin"
         systems.append(row)
     for name, items in extra.items():
         systems.append({"name": name, "measured": True, "about": {},

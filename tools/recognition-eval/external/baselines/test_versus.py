@@ -72,6 +72,12 @@ class JellyfinSetupTest(unittest.TestCase):
         self.assertIn("""'/media/L0/movies/Movies/It'"'"'s $(x).mkv'""", text)
         self.assertIn(": > /media/L0/movies/Movies/b.nfo", scripts["first.sh"])
 
+    def test_a_run_without_the_answers_of_providers_is_not_a_measurement(self):
+        self.assertTrue(versus.is_measurement({"provider_errors": 1}))
+        self.assertFalse(versus.is_measurement({"provider_errors": 272, "anidb_series": [163, 274]}))
+        self.assertFalse(versus.is_measurement({"provider_errors": 0, "anidb_series": [26, 443]}))
+        self.assertFalse(versus.is_measurement({"provider_errors": 0, "anidb_series": [0, 0]}))
+
     def test_lost_answers_of_providers_are_counted(self):
         logs = ("[INF] ok\n[ERR] System.Net.Http.HttpRequestException: 503\n"
                 "[ERR] TooManyRequests\n")
@@ -141,7 +147,7 @@ class ReportTest(unittest.TestCase):
         r = self.build([item("c1", "a.mkv", "correct")], [item("c1", "a.mkv", "correct")],
                        more=[{"run": "ru+anidb", "valid": False, "anidb_series": [3, 100]}])
         self.assertNotIn("all", r["systems"][2])
-        self.assertIn("Не измерено — AniDB ответил только по 3 сериалам из 100", report.markdown(r))
+        self.assertIn("AniDB ответил только по 3 сериалам из 100", report.markdown(r))
 
 
 if __name__ == "__main__":

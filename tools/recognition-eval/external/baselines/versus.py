@@ -70,6 +70,9 @@ REAL = {"date": "2026-12-24", "reports": {"test": "tmdb-real-test-t092.md",
 # Below this share of anime series with an AniDB id the plugin was blocked by
 # AniDB (it says nothing about it), and the run is not a measurement.
 ANIDB_MIN_SHARE = 0.5
+# More failed requests than this, and Jellyfin decided without the answers of
+# its providers: its errors would be those of the network.
+MAX_FAILED = 50
 
 
 def log(text):
@@ -297,6 +300,12 @@ def provider_errors(logs):
     return sum(bool(words.search(line)) for line in logs.splitlines())
 
 
+def is_measurement(info):
+    named, series = info.get("anidb_series", (1, 1))
+    return (info["provider_errors"] <= MAX_FAILED and series > 0
+            and named / series >= ANIDB_MIN_SHARE)
+
+
 def measure_jellyfin(run, manifest, corpus, records, minutes):
     language, *extras = run.split("+")
     plugin = "anidb" in extras
@@ -328,7 +337,6 @@ def measure_jellyfin(run, manifest, corpus, records, minutes):
                           stderr=subprocess.STDOUT, encoding="utf-8", errors="replace").stdout
     info["provider_errors"] = provider_errors(logs)
     info["libraries"] = len(manifest["libraries"])
-    info["valid"] = True
     if plugin:
         # Path is /media/L0/tvshows/Anime/...: the libraries the plugin serves.
         series = [i for i in items if i["Type"] == "Series" and
@@ -336,7 +344,6 @@ def measure_jellyfin(run, manifest, corpus, records, minutes):
         named = sum(any(k.casefold() == "anidb" for k in i.get("ProviderIds") or {})
                     for i in series)
         info["anidb_series"] = [named, len(series)]
-        info["valid"] = bool(series) and named / len(series) >= ANIDB_MIN_SHARE
     docker("rm", "-f", "-v", SERVER)
     dump = {"media_root": "/media", "items": items}
     os.makedirs(records, exist_ok=True)
@@ -492,6 +499,8 @@ def main(argv=None):
             finally:
                 clean_up()
         # Every recording of this very corpus goes into the report.
+        for info in known.values():
+            info["valid"] = is_measurement(info)
         if not known.get(runs[0], {}).get("valid", True):
             raise SystemExit(f"{runs[0]} is not a measurement: put another run first")
         names = runs + sorted(r for r in known if r not in runs)
