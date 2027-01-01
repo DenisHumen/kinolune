@@ -6,8 +6,10 @@ import { createItems } from '../actions.js';
 import { put } from '../api.js';
 import { hostname, refs } from '../objects.js';
 import { store } from '../store.js';
-import { art, button, caseOf, h, icon, linkButton, live, obj, points, t, tasks, tn } from '../ui.js';
+import { art, button, caseOf, h, icon, linkButton, live, obj, points, t, tasks, tn, toast } from '../ui.js';
+import { errText } from '../words.js';
 import { pick, uploading } from './files-upload.js';
+import { filmFolder, filmPlace } from './film-place.js';
 import { addressOf, filmPlaces, qrOf, serverAddress } from './home-jobs.js';
 
 const IDS = ['storage', 'films', 'folder', 'phone'];
@@ -64,9 +66,10 @@ const VIEWS = {
   films(x) {
     if (x.state === 'done') return { title: t('setup.films_done'), lead: t('setup.films_done_text') };
     const place = films();
+    const at = filmFolder();
     const n = uploading();
-    return { title: t('setup.films_title'), lead: t('setup.films_text'), body: [h('p', t('home.films_how')), filmPlaces(), waits(n ? tn('setup.films_going', n) : t('setup.films_wait'))],
-      main: place ? button({ label: t('setup.films_pick'), icon: 'upload', kind: 'primary', testid: 'setup-do', onClick: () => pick('media', '') }) : null };
+    return { title: t('setup.films_title'), lead: t('setup.films_text'), body: [at ? [h('p', t('home.films_how')), filmPlaces(at)] : null, waits(n ? tn('setup.films_going', n) : t('setup.films_wait'))],
+      main: place && at ? button({ label: t('setup.films_pick'), icon: 'upload', kind: 'primary', testid: 'setup-do', onClick: () => pick('media', at) }) : null };
   },
   folder(x) {
     if (x.state === 'done') return { title: t('setup.folder_done'), lead: t('setup.folder_done_text') };
@@ -114,7 +117,7 @@ export function view(main, ctx) {
   const seen = { net: null };
   const right = h('div');
   const skip = async () => { await tell({ skipped: [...new Set([...info().steps.filter((x) => x.state === 'skipped').map((x) => x.id), at])] }); ctx.navigate(next()); };
-  const left = live(ctx, ['firstSteps', 'storage', 'sharing', 'places', 'tasks'], () => {
+  const left = live(ctx, ['firstSteps', 'storage', 'sharing', 'places', 'tasks', 'libraryStatus'], () => {
     const x = stepOf(at);
     const v = n < 0 ? finish() : VIEWS[at](x, seen);
     const ahead = x.state === 'done' ? linkButton({ label: t('setup.next'), href: next(), kind: 'primary', testid: 'setup-next' })
@@ -130,6 +133,7 @@ export function view(main, ctx) {
   main.append(h('div.setup', h('div.lft', h('header', h('img', { src: '/static/icon.svg', alt: '', width: 32, height: 32 }), h('b', 'Kinolune OS')), left,
     h('footer', n < 0 ? null : linkButton({ label: t('setup.later'), href: '#/home', small: true, testid: 'setup-later' }))), right));
   ctx.watch(['firstSteps', 'storage', 'disks', 'apps', ...(ctx.features.media ? ['recent'] : [])], () => { const s = server(); if (!right.firstChild?.isEqualNode(s)) right.replaceChildren(s); });
+  if (at === 'films' && ctx.features.media && stepOf('films').state !== 'done') store.refresh(['libraryStatus']).then(filmPlace).catch((e) => toast(errText(e), 'bad'));
   if (at === 'phone') return serverAddress().then((net) => { seen.net = net; if (ctx.alive()) store.touch('firstSteps'); });
   return undefined;
 }

@@ -91,6 +91,7 @@ Future<void> openOnboarding(
 
         return OnboardingScreen(
           initialStep: step,
+          reopened: true,
           onFinish: close,
           onWatch: () {
             close();
@@ -111,6 +112,7 @@ class OnboardingScreen extends StatefulWidget {
     this.onWatch,
     this.onTryDemo,
     this.initialStep = OnboardingStep.welcome,
+    this.reopened = false,
   });
 
   /// "Open home" on the last step or "Skip" on any.
@@ -125,6 +127,9 @@ class OnboardingScreen extends StatefulWidget {
   final VoidCallback? onTryDemo;
 
   final OnboardingStep initialStep;
+
+  /// Opened by the person later ([openOnboarding]), not the first run.
+  final bool reopened;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -185,6 +190,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   CloudSyncController? _cloud;
 
+  /// BUG-796: a page opened again on a device that had joined already is not
+  /// closed by that; only by joining while it is open.
+  late bool _closesWhenJoined = !widget.reopened;
+
   @override
   void initState() {
     super.initState();
@@ -203,8 +212,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// the account let this one in since. «Готово» over this page says it
   /// itself.
   void _arrived() {
-    if (!mounted || _cloud?.step != AccountStep.joined) return;
+    final cloud = _cloud;
+    if (!mounted || cloud == null) return;
+    if (cloud.step != AccountStep.joined) {
+      _closesWhenJoined = true;
+      return;
+    }
+    if (!_closesWhenJoined) return;
     if (ModalRoute.of(context)?.isCurrent ?? true) {
+      // BUG-795: the people of the account may come after this.
+      Services.read(context).profileControl.askWhenOthersCome(cloud);
       (widget.onWatch ?? widget.onFinish)();
     }
   }

@@ -389,6 +389,8 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       username: login.guest ? null : login.username,
       password: login.guest ? null : login.password,
       smb: login.smb,
+      // BUG-793: as the other forms do, it follows the user.
+      sync: SourceSyncMode.password,
       lanName: _picked?.host == _host ? _picked?.name : null,
     );
     final saved = await services.createSource(draft);

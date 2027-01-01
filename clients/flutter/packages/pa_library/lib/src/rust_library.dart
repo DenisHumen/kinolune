@@ -3999,7 +3999,7 @@ class _RustLiveQuality implements LiveQuality {
   @override
   Future<ServerWay> way() async {
     final w = await _core.kinoluneAway(sourceId: _sourceId);
-    return ServerWay(away: w.away, kbps: w.linkKbps);
+    return ServerWay(away: w.away, kbps: w.linkKbps, known: w.known);
   }
 
   @override

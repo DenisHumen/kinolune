@@ -25,6 +25,8 @@
 - **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`.
 - **Медиа** (SRV-006): `/api/v1/items[/{id}]`, картинки `/api/v1/items/{id}/images/{kind}`, `/api/v1/search`, `/api/v1/libraries`, файлы и субтитры `/api/v1/files/{id}`, `/api/v1/sidecars/{id}`, прогресс `/api/v1/progress[/{key}]`, профиль `/api/v1/profile`.
 - **Воспроизведение и поток** (SRV-007, SRV-008, SRV-012): `POST /api/v1/files/{id}/stream` — короткоживущая ссылка прямого воспроизведения (`/api/v1/stream/{token}/{name}`), `POST /api/v1/files/{id}/playback` — как играть файл (прямо или HLS в fMP4 `/api/v1/hls/{token}/{name}`, конец транскода — `DELETE /api/v1/hls/{token}`), оптимизированные копии для загрузки — `/api/v1/files/{id}/optimize`, `/optimized[/{bitrate_kbps}]`.
+- **Открытые входы человека** (DIST-052, API 1.32): `sessions` в `GET /api/v1/users` — в скольких приложениях и браузерах он сейчас вошёл.
+- **Язык описаний** (BUG-771, API 1.32): `GET /api/v1/system/language` — на каком языке ищутся названия и описания, любому вошедшему; `PUT` — администратору, найденное обновится само.
 - **Имя сервера** (BUG-761, API 1.31): `GET /api/v1/system/name` — как сервер зовут, любому вошедшему; менять его (`PUT`) может только владелец.
 - **Диск в приводе сервера** (PLAY-020, API 1.30): `GET /api/v1/discs` — незащищённый Blu-ray или DVD с тем, что он играет; защищённый диск и аудио-CD только названы. Клипы — `/api/v1/discs/{id}/clips/{name}` с `Range`; место просмотра — обычный прогресс с ключом `file:<id диска>`.
 - **Медиатеки для администратора** (SRV-005): `/api/v1/libraries` (добавить, изменить, удалить, `scan`, `status`), обзор папок `/api/v1/folders[/roots]`.

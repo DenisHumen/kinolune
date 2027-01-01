@@ -5,6 +5,8 @@
 # SSH: ssh -i distro/.work/vm_key -p $VM_SSH_PORT root@127.0.0.1
 # Set VM_UEFI=1 to boot with OVMF instead of SeaBIOS (the generic image supports both).
 # VM_EXTRA_DISKS="a.raw b.raw" attaches more virtio disks (vdb, vdc, ...).
+# VM_DISK_NAMES=1 gives them serial numbers and device ids, both the name of the file: with the
+#   monitor "device_del NAME" pulls a disk out of a running machine (DIST-070).
 # VM_SMB_PORT=N also forwards 127.0.0.1:N to SMB (445) in the VM.
 # VM_ADMIN_PORT=N also forwards 127.0.0.1:N to alpha-admin (443) in the VM.
 # VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:N-10.0.2.50:22,..." adds more forwards (DIST-039: another address of the VM).
@@ -52,9 +54,20 @@ if [[ -n "${VM_EXTRA_FWD:-}" ]]; then
     fwd+=",${VM_EXTRA_FWD}"
 fi
 
+system=(-drive "file=${DISK},format=raw,if=virtio,cache=unsafe")
+if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then # the named ones come first, and it would start from them
+    # shellcheck disable=SC2054 # the commas belong to QEMU
+    system=(-drive "file=${DISK},format=raw,if=none,id=f-system,cache=unsafe" -device virtio-blk-pci,drive=f-system,bootindex=0)
+fi
 extra=()
 for d in ${VM_EXTRA_DISKS:-}; do
-    extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
+    if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then
+        n="$(basename "${d}" .raw)"
+        extra+=(-drive "file=${d},format=raw,if=none,id=f-${n},cache=unsafe" -device "pcie-root-port,id=p-${n},chassis=$((${#extra[@]} + 1))"
+                -device "virtio-blk-pci,drive=f-${n},id=${n},serial=${n},bus=p-${n}") # only a port lets go of a disk
+    else
+        extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
+    fi
 done
 
 disc=()
@@ -91,7 +104,7 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     -enable-kvm -machine q35 -cpu host \
     -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
     "${firmware[@]}" \
-    -drive "file=${DISK},format=raw,if=virtio,cache=unsafe" \
+    "${system[@]}" \
     "${extra[@]}" "${disc[@]}" \
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \

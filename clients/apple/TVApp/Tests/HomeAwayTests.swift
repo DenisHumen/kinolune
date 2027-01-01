@@ -79,6 +79,10 @@ final class HomeAwayTests: XCTestCase {
         let away = away(account)
         XCTAssertTrue(HomeAway.current === away)
         let service = FixtureSetup(hasPhone: false)
+        // BUG-799: each grant is told to those who wait for a server.
+        var reachable = 0
+        away.onReachable = { reachable += 1 }
+        defer { XCTAssertEqual(reachable, 3) }
         await away.open(service)
         let log = service.relayLog
         let told = try XCTUnwrap(log.firstIndex(of: "allowed true"))

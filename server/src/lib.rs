@@ -45,6 +45,7 @@ pub mod jobs;
 #[cfg(unix)]
 pub mod keeper;
 pub mod landlock;
+mod language;
 pub mod libraries;
 pub mod logging;
 mod machine;

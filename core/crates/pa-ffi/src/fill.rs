@@ -230,6 +230,9 @@ impl CoreLibraryBrowser {
                 check,
             });
         }
+        // BUG-793: only now that it opened, see `share_new`. If this fails,
+        // the source still works on this device.
+        let _ = manager.share_new(source.id);
         self.sources_edited();
         Ok(AddedSource {
             source_id: Some(source.id),

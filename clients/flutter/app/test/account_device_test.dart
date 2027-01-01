@@ -191,6 +191,48 @@ void main() {
     expect(again.deviceError, isNull);
   });
 
+  // BUG-801: the period ends while the app is open, the renewed one goes on.
+  test('the end of a paid period is asked about', () async {
+    final c = await signedIn();
+    addTearDown(c.dispose);
+    int end(Duration d) => DateTime.now().add(d).millisecondsSinceEpoch;
+    server.entitlement = {
+      'plan': 'plus',
+      'until_ms': end(const Duration(milliseconds: 300)),
+    };
+    await c.refresh();
+    expect(c.cloudAllowed, isTrue);
+    final requests = server.requests.length;
+    server.entitlement = {'plan': 'plus', 'until_ms': 4102444800000};
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(server.requests, hasLength(requests));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    expect(server.requests.length, greaterThan(requests));
+    expect(c.subscription.expiresAtMs, 4102444800000);
+    // And then it is quiet.
+    final after = server.requests.length;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(server.requests, hasLength(after));
+  });
+
+  test('back in the app after the period ended: asked at once', () async {
+    final c = await signedIn();
+    addTearDown(c.dispose);
+    server.entitlement = {
+      'plan': 'plus',
+      'until_ms': DateTime.now()
+          .add(const Duration(milliseconds: 200))
+          .millisecondsSinceEpoch,
+    };
+    await c.refresh();
+    server.entitlement = {'plan': 'plus', 'until_ms': 4102444800000};
+    await c.refreshIfOlder(const Duration(minutes: 15));
+    expect(c.subscription.expiresAtMs, isNot(4102444800000));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await c.refreshIfOlder(const Duration(minutes: 15));
+    expect(c.subscription.expiresAtMs, 4102444800000);
+  });
+
   // BUG-727: one lost request must not leave the phone without Kinolune+.
   group('a request lost right after the sign-in', () {
     const plus = {'plan': 'plus', 'until_ms': 4102444800000};

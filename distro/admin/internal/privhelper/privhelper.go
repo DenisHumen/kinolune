@@ -475,6 +475,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return Response{Settings: &s, FolderStates: h.folderStates(s)}, err
 	case OpFolderCreate, OpFolderSet, OpFolderMove, OpFolderDelete:
 		return h.folderOp(ctx, req)
+	case OpFilmsFolder:
+		return h.filmsFolder(ctx, req)
 	case OpLibraryMove, OpLibraryMoveStart, OpLibraryMoveSwitched, OpLibraryMoveStop:
 		return h.libraryOp(ctx, req)
 	case OpSharingSet:

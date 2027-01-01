@@ -1272,9 +1272,23 @@ class PlayerScreenState extends State<PlayerScreen>
       final link = await source.link();
       if (!mounted || !identical(source, _governed)) return;
       final s = engine.state.value;
-      // The lower quality did not open: the film as it is.
-      if (governor.kbps != null && s.error != null) {
-        governor.refused(_qualityNow, stays: null);
+      final error = s.error;
+      if (governor.kbps != null && error != null) {
+        // BUG-791: the network lost it, so the same quality opens again.
+        if (error.code == PlaybackErrorCode.sourceAway &&
+            (link.away || !link.known)) {
+          if (!governor.lost(_qualityNow, link: link)) return;
+          if (governor.kbps != null) {
+            _wantedInner = _carriedSubtitle;
+            _noLines = 0;
+            await retry();
+            governor.opened(_qualityNow);
+            return;
+          }
+        } else {
+          governor.refused(_qualityNow, stays: null);
+        }
+        // The lower quality did not open: the film as it is.
         await _playQuality(full, inner: _qualitySubtitle);
         return;
       }
@@ -1305,13 +1319,20 @@ class PlayerScreenState extends State<PlayerScreen>
       }
       final audio = s.audioTracks.where((t) => !t.external).toList();
       final index = audio.indexWhere((t) => t.id == s.audioTrack?.id);
-      final uri = await source.uriAt(
-        move.kbps!,
-        // The lower quality has one audio track, the chosen one: the next
-        // step takes the same.
-        audio: before == null ? (index < 0 ? null : index) : _qualityAudio,
-        subtitle: _qualitySubtitle,
-      );
+      final String? uri;
+      try {
+        uri = await source.uriAt(
+          move.kbps!,
+          // The lower quality has one audio track, the chosen one: the next
+          // step takes the same.
+          audio: before == null ? (index < 0 ? null : index) : _qualityAudio,
+          subtitle: _qualitySubtitle,
+        );
+      } catch (e) {
+        debugPrint('Quality away from home not reached: ${e.runtimeType}');
+        governor.missed(_qualityNow, stays: before);
+        return;
+      }
       if (!mounted || !identical(source, _governed)) return;
       if (uri == null) {
         governor.refused(_qualityNow, stays: before);
@@ -1322,10 +1343,7 @@ class PlayerScreenState extends State<PlayerScreen>
         'Quality away from home: ${move.kbps} kbit/s '
         '(link ${link.kbps ?? '?'} kbit/s)',
       );
-      await _playQuality(
-        uri,
-        inner: _qualitySubtitle == null || _drawnTrack != null ? null : 0,
-      );
+      await _playQuality(uri, inner: _carriedSubtitle);
     } catch (e) {
       debugPrint('Quality away from home not changed: $e');
     } finally {
@@ -1343,6 +1361,10 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Those subtitles, when they are pictures drawn into the lower quality.
   MediaTrack? _drawnTrack;
 
+  /// Their position in the lower quality; null: no track of it.
+  int? get _carriedSubtitle =>
+      _qualitySubtitle == null || _drawnTrack != null ? null : 0;
+
   /// The subtitles that are a part of the video now, not a track of it.
   MediaTrack? get drawnSubtitle =>
       _fullUri == null || request.uri == _fullUri ? null : _drawnTrack;
@@ -1357,13 +1379,19 @@ class PlayerScreenState extends State<PlayerScreen>
     _qualitySubtitle = null;
     if (source == null || full == null || kbps == null) return;
     String? uri;
+    var reached = true;
     try {
       uri = await source.uriAt(kbps, audio: _qualityAudio);
     } catch (e) {
-      debugPrint('Quality away from home without subtitles: $e');
+      reached = false;
+      debugPrint('Quality away from home without subtitles: ${e.runtimeType}');
     }
     if (!mounted || !identical(source, _governed)) return;
-    if (uri == null) _governor?.refused(_qualityNow, stays: null);
+    if (!reached) {
+      _governor?.missed(_qualityNow, stays: null);
+    } else if (uri == null) {
+      _governor?.refused(_qualityNow, stays: null);
+    }
     await _playQuality(uri ?? full);
   }
 

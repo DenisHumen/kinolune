@@ -125,9 +125,6 @@ class _AccountScreenState extends State<AccountScreen> {
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  /// The way whose page is being opened.
-  AccountProvider? _opening;
-
   /// The sign-in page was opened on this device.
   bool _opened = false;
 
@@ -144,7 +141,11 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!_c.busy) _c.avatar.lookNow();
     if (widget.start case final way? when _c.phase == AccountPhase.signedOut) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_c.busy) unawaited(_signIn(way));
+        if (!mounted) return;
+        // BUG-794: one of an earlier page still asks for its session. The same
+        // way goes on, for it is approved already; another one replaces it.
+        if (_c.reconnecting && _c.signingInWith != way) _c.cancelSignIn();
+        if (!_c.busy) unawaited(_signIn(way));
       });
     }
   }
@@ -163,10 +164,7 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _signIn(AccountProvider provider) async {
-    setState(() {
-      _opening = provider;
-      _opened = false;
-    });
+    setState(() => _opened = false);
     final ok = await _c.signIn(
       provider,
       (url) async {
@@ -184,9 +182,12 @@ class _AccountScreenState extends State<AccountScreen> {
       browserHere: !KDensity.of(context).isTv,
     );
     if (!mounted) return;
-    setState(() => _opening = null);
     // What went wrong stands on the page itself ([SignInChoice]).
-    if (!ok) return;
+    if (!ok) {
+      // The ways may have been lost with it, or changed (BUG-794).
+      if (_c.error != null) unawaited(_c.loadSignInWays());
+      return;
+    }
     final l = context.l10n;
     _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
   }
@@ -526,7 +527,7 @@ class _AccountScreenState extends State<AccountScreen> {
             controller: _c,
             moon: _moon,
             onSignIn: _signIn,
-            openingWith: _c.busy ? _opening : null,
+            openingWith: _c.busy ? _c.signingInWith : null,
             errorText: switch (_c.error) {
               null => null,
               final e => signInErrorText(l, e),

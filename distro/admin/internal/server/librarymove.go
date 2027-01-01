@@ -61,12 +61,7 @@ func (s *Server) startLibraryMove(w http.ResponseWriter, r *http.Request, sess *
 		Libraries []mediaLibrary `json:"libraries"`
 	}
 	if err := s.Media.Do(r.Context(), sess.User, http.MethodGet, "libraries/status", nil, &all); err != nil {
-		s.log().Error("media server", "err", err)
-		if errors.Is(err, mediaproxy.ErrDown) {
-			writeError(w, http.StatusServiceUnavailable, "media_unavailable", "the media server does not answer")
-		} else {
-			writeError(w, http.StatusBadGateway, "media_failed", "the media server failed")
-		}
+		s.mediaFailed(w, err)
 		return
 	}
 	var lib *mediaLibrary

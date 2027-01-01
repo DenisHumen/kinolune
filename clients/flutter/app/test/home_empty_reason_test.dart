@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // BUG-683: Home without films says what is the matter with the folder that
-// was added, not «show a folder» once more.
+// was added, not «show a folder» once more. BUG-792: and that the library is
+// on its way from the other devices.
 
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart' show AccountException;
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -19,6 +21,8 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -42,6 +46,7 @@ Future<(AppServices, _Folder)> _open(
   Size size = const Size(390, 844),
   List<String> names = const ['NAS'],
   Section section = Section.home,
+  DeviceSync? sync,
 }) async {
   final library = _Folder();
   final s = AppServices(
@@ -52,7 +57,7 @@ Future<(AppServices, _Folder)> _open(
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     sourceManager: FakeSourceManager(library),
     discovery: const StaticSourceDiscovery([]),
-    sync: FakeDeviceSync.demo(),
+    sync: sync ?? FakeDeviceSync.demo(),
     clock: () => demoNow,
     imageCache: demoImageCache(),
   );
@@ -66,6 +71,37 @@ Future<(AppServices, _Folder)> _open(
   await t.pumpWidget(testApp(s, formFactor: ff, section: section));
   await settle(t);
   return (s, library);
+}
+
+/// The cloud of a device whose account has just answered [step]; its first
+/// round waits for [round].
+Future<(FakeDeviceSync, CloudSyncController)> _joined(
+  Completer<String> round, {
+  AccountStep step = AccountStep.joined,
+}) async {
+  final sync = FakeDeviceSync.demo()
+    ..cloud = const CloudSyncState(enabled: true)
+    ..accountSteps = [step];
+  var tokens = 0;
+  final cloud = CloudSyncController(
+    sync: sync,
+    accountId: () => 'acc-1',
+    // The first one is for the step, the next for the round.
+    syncToken: () => tokens++ == 0 ? Future.value('svc') : round.future,
+    baseUrl: () => Uri.parse('https://api.example.org'),
+  );
+  await cloud.load();
+  expect(cloud.step, step);
+  expect(cloud.busy, isTrue);
+  cloudSyncOfApp.value = cloud;
+  addTearDown(() => cloudSyncOfApp.value = null);
+  return (sync, cloud);
+}
+
+Future<void> _close(WidgetTester t, CloudSyncController cloud) async {
+  cloudSyncOfApp.value = null;
+  await t.pumpWidget(const SizedBox());
+  cloud.dispose();
 }
 
 /// One scan of everything; it ends with [last].
@@ -145,5 +181,71 @@ void main() {
     await library.events.close();
     await settle(t);
     expect(find.text(_en.homeEmptyTrouble('NAS')), findsOneWidget);
+  });
+
+  group('joined the other devices, nothing came yet (BUG-792)', () {
+    for (final (ff, size) in [
+      (FormFactor.phone, const Size(390, 844)),
+      (FormFactor.desktop, const Size(1280, 800)),
+      (FormFactor.tv, const Size(960, 540)),
+    ]) {
+      testWidgets('$ff: the library is on its way, until the first round has '
+          'brought nothing', (t) async {
+        final round = Completer<String>();
+        final (sync, cloud) = await _joined(round);
+        await _open(t, ff: ff, size: size, names: const [], sync: sync);
+        final usual = ff == FormFactor.tv
+            ? _en.tvEmptyTitle
+            : _en.homeEmptyTitle;
+        expect(find.text(_en.homeEmptySearching), findsOneWidget);
+        expect(find.text(_en.findDevicesDoneHint), findsOneWidget);
+        expect(find.text(usual), findsNothing);
+        expect(find.text(_en.homeEmptyMessage), findsNothing);
+        expect(find.byKey(const ValueKey('home-try-demo')), findsNothing);
+        expect(find.byKey(const ValueKey('home-add-source')), findsOneWidget);
+
+        round.complete('svc');
+        await settle(t, 2);
+        await settle(t);
+        expect(cloud.state.lastSync, isNotNull);
+        expect(find.text(_en.homeEmptySearching), findsNothing);
+        expect(find.text(usual), findsOneWidget);
+        await _close(t, cloud);
+      });
+    }
+
+    testWidgets('a round that fails: it will be tried again', (t) async {
+      final round = Completer<String>();
+      final (sync, cloud) = await _joined(round);
+      await _open(t, names: const [], sync: sync);
+      round.completeError(const AccountException('network'));
+      await settle(t, 2);
+      await settle(t);
+      expect(cloud.blocked, 'network');
+      expect(find.text(_en.homeEmptySearching), findsOneWidget);
+      expect(find.text(_en.accountCloudSyncFailed), findsOneWidget);
+      expect(find.text(_en.homeEmptyMessage), findsNothing);
+      await _close(t, cloud);
+    });
+
+    testWidgets('the library says the same', (t) async {
+      final (sync, cloud) = await _joined(Completer<String>());
+      await _open(t, names: const [], sync: sync, section: Section.movies);
+      expect(find.text(_en.homeEmptySearching), findsOneWidget);
+      expect(find.text(_en.findDevicesDoneHint), findsOneWidget);
+      expect(find.text(_en.libraryNoMovies), findsNothing);
+      await _close(t, cloud);
+    });
+
+    testWidgets('the first device of an account waits for nobody', (t) async {
+      final (sync, cloud) = await _joined(
+        Completer<String>(),
+        step: AccountStep.created,
+      );
+      await _open(t, names: const [], sync: sync);
+      expect(find.text(_en.homeEmptyTitle), findsOneWidget);
+      expect(find.text(_en.homeEmptySearching), findsNothing);
+      await _close(t, cloud);
+    });
   });
 }

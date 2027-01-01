@@ -36588,11 +36588,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreAway dco_decode_core_away(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return CoreAway(
-      away: dco_decode_bool(arr[0]),
-      linkKbps: dco_decode_opt_box_autoadd_u_32(arr[1]),
+      known: dco_decode_bool(arr[0]),
+      away: dco_decode_bool(arr[1]),
+      linkKbps: dco_decode_opt_box_autoadd_u_32(arr[2]),
     );
   }
 
@@ -46402,9 +46403,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   CoreAway sse_decode_core_away(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_known = sse_decode_bool(deserializer);
     var var_away = sse_decode_bool(deserializer);
     var var_linkKbps = sse_decode_opt_box_autoadd_u_32(deserializer);
-    return CoreAway(away: var_away, linkKbps: var_linkKbps);
+    return CoreAway(known: var_known, away: var_away, linkKbps: var_linkKbps);
   }
 
   @protected
@@ -59214,6 +59216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_core_away(CoreAway self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.known, serializer);
     sse_encode_bool(self.away, serializer);
     sse_encode_opt_box_autoadd_u_32(self.linkKbps, serializer);
   }
@@ -68998,14 +69001,16 @@ class CoreLibraryImpl extends RustOpaque implements CoreLibrary {
       .crateApiLibraryCoreLibraryItemTags(that: this, itemId: itemId);
 
   /// How the server of source `source_id` is reached now and how fast it
-  /// sends. Asks nothing over the network; for other sources, not away.
+  /// sends. Asks nothing over the network, except that after the device
+  /// changed networks it may connect again; for other sources, not known.
   Future<CoreAway> kinoluneAway({required PlatformInt64 sourceId}) => RustLib
       .instance
       .api
       .crateApiLibraryCoreLibraryKinoluneAway(that: this, sourceId: sourceId);
 
   /// Size of film `rel_path` of the own server `source_id` in bytes, as
-  /// the server lists it; `None` for other sources or files.
+  /// the library knows it, else as the server lists it; `None` for other
+  /// sources or files.
   Future<BigInt?> kinoluneFileSize({
     required PlatformInt64 sourceId,
     required String relPath,

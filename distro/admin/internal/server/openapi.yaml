@@ -232,6 +232,7 @@ components:
         trash: {type: boolean, description: "What is deleted can be taken back for 30 days"}
         versions: {type: boolean}
         moving: {type: boolean, description: "On its way to another pool: read only"}
+        top_closed: {type: boolean, description: "Media with storages: nobody writes beside them, only in them"}
     FileEntry:
         dir: {type: boolean}
         size: {type: integer, format: int64}
@@ -1380,6 +1381,39 @@ paths:
       responses:
         "200": {description: OK}
         "404": {$ref: "#/components/responses/Error"}
+  /api/v1/library-films:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: The library films go to; the first one is made if there is none (DIST-048)
+      description: |
+        A new library begins with a folder on a storage (a media archive
+        before a pool), or on the system disk while there is no storage. Then
+        nobody writes beside the storages in Media any more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, description: of a new folder and library}
+                language: {type: string, enum: [ru, en, uk], description: films are described in it from then on}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: {type: string, description: "below Media, as tank/Films"}
+                  made: {type: boolean}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
   /api/v1/first-steps:
     get:
       summary: The way from a fresh system to the first film on a phone (DIST-052)

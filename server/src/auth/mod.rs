@@ -195,6 +195,10 @@ pub struct UserInfo {
     pub has_pin: bool,
     /// Created, Unix ms.
     pub created_ms: i64,
+    /// Open sign-ins: apps and browsers the account is signed in on, with a
+    /// password or a paired device (API 1.32).
+    #[schema(minimum = 0)]
+    pub sessions: u32,
 }
 
 impl From<&User> for UserInfo {
@@ -206,6 +210,7 @@ impl From<&User> for UserInfo {
             has_password: u.password_hash.is_some(),
             has_pin: u.pin_hash.is_some(),
             created_ms: u.created_ms,
+            sessions: 0,
         }
     }
 }
@@ -1165,7 +1170,8 @@ impl Auth {
             tracing::info!(user = %user.id, "auth: first administrator created");
             this.accounts_changed();
             let tokens = this.open_session(Some(&user), None, Method::Password)?;
-            Ok((UserInfo::from(&user), tokens))
+            let info = Self::info(&this.store(), &user)?;
+            Ok((info, tokens))
         })
         .await
     }
@@ -1221,6 +1227,7 @@ impl Auth {
     fn info(store: &Store, user: &User) -> Result<UserInfo, AuthError> {
         let mut info = UserInfo::from(user);
         info.has_password |= store.system_name(&user.id)?.is_some();
+        info.sessions = store.open_sessions(&user.id, now_ms())?;
         Ok(info)
     }
 

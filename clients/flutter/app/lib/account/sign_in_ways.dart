@@ -69,14 +69,19 @@ List<SignInWay> signInWaysFor(
   ];
 }
 
-/// [signInWaysFor] of this build and device.
-List<SignInWay> signInWaysHere(Set<AccountProvider>? offered) {
+/// [signInWaysFor] of this build and device. [lost]: the backend was asked
+/// and no answer came. An Apple device then keeps both ways, as on the first
+/// page (BUG-794); one that is off says so when it is pressed.
+List<SignInWay> signInWaysHere(
+  Set<AccountProvider>? offered, {
+  bool lost = false,
+}) {
   final appleDevice =
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
   return signInWaysFor(
-    offered,
+    lost && appleDevice ? AccountProvider.values.toSet() : offered,
     appleDevice: appleDevice,
     store: !AppFlavor.isFull,
   );

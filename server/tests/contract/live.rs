@@ -303,6 +303,27 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             ],
         ),
         (
+            "GET /api/v1/system/language",
+            vec![call("GET", "/api/v1/system/language", 401)],
+        ),
+        (
+            "PUT /api/v1/system/language",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/system/language",
+                    r#"{"language":"uk-UA"}"#,
+                    200,
+                ),
+                json(
+                    "PUT",
+                    "/api/v1/system/language",
+                    r#"{"language":"uk"}"#,
+                    400,
+                ),
+            ],
+        ),
+        (
             "GET /api/v1/system/machine",
             vec![call("GET", "/api/v1/system/machine", 200)],
         ),

@@ -50,6 +50,27 @@ final class SetupModel: ObservableObject {
     private var reloadAgain = false
     /// Between two rounds.
     private let reloadPause: Duration
+    /// The app is in front.
+    private var front = false
+    /// BUG-799: the scan that runs is a check of every source that nobody
+    /// asked for: its steps and errors are not shown.
+    private var quiet = false
+    /// The last step of the scan that runs, shown or not.
+    private var latest: FillProgress?
+    /// When every source was last looked through.
+    private var checkedAt: Date?
+    private let checkEvery: TimeInterval
+    private let now: () -> Date
+    /// Sources may wait to be read: a video or a check was in the way.
+    private var putOff = false
+    /// BUG-799: the next try of a source that did not answer.
+    private var retry: Task<Void, Never>?
+    private var tries = 0
+    /// Sources tried since the app came to the front.
+    private var tried: Set<Int64> = []
+    private let retryPauses: [Duration]
+    /// A video or another page is over the tabs: nothing is read by itself.
+    var isCovered: @MainActor () -> Bool = { false }
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
     /// SYNC-023: own changes wait for the cloud.
@@ -61,7 +82,19 @@ final class SetupModel: ObservableObject {
 
     var isPaired: Bool { devices.contains { !$0.thisDevice } }
 
-    init(reloadPause: Duration = .seconds(1)) { self.reloadPause = reloadPause }
+    /// The first pause is longer than the minute for which the core does not
+    /// ask an own server again that refused this device.
+    nonisolated static let retryPauses: [Duration] = [65, 120, 180, 300, 300, 600].map { .seconds($0) }
+
+    init(
+        reloadPause: Duration = .seconds(1), retryPauses: [Duration] = SetupModel.retryPauses,
+        checkEvery: TimeInterval = 15 * 60, now: @escaping () -> Date = Date.init
+    ) {
+        self.reloadPause = reloadPause
+        self.retryPauses = retryPauses
+        self.checkEvery = checkEvery
+        self.now = now
+    }
 
     private final class Changes: FamilyListener, @unchecked Sendable {
         let tell: @Sendable (FamilyChange) -> Void
@@ -150,18 +183,24 @@ final class SetupModel: ObservableObject {
 
     func foreground() async {
         guard let service else { return }
+        front = true
         devices = await Task.detached {
             service.setForeground(true)
             service.start()
             return service.devices
         }.value
+        stopRetrying()
         asked = []
+        tried = []
         stoppedByHand = false
         await fillArrived()
     }
 
     /// tvOS suspends the app: the others should not wait for it.
     func background() {
+        front = false
+        stopRetrying()
+        stopChecking()
         guard let service else { return }
         Task.detached {
             service.setForeground(false)
@@ -215,15 +254,85 @@ final class SetupModel: ObservableObject {
             return
         }
         if newly { asked.remove(id) }
-        await fillArrived()
+        // Asked for on the Sources page, maybe from its password sheet.
+        await fillArrived(covered: false)
     }
 
     /// A source that another device added, or a scan the app did not finish.
     /// The core names a source whose server did not answer again (BUG-266).
-    func fillArrived() async {
+    func fillArrived(covered: Bool? = nil) async {
         guard let service else { return }
+        // The core names every source that a check is reading, too.
+        guard !(covered ?? isCovered()), !quiet else {
+            putOff = true
+            return
+        }
+        putOff = false
         let waiting = await Task.detached { service.sourcesToFill() }.value
-        for id in waiting where asked.insert(id).inserted { fill(source: id) }
+        if waiting.isEmpty { tries = 0 }
+        for id in waiting where asked.insert(id).inserted {
+            if tried.insert(id).inserted { retryAnew() }
+            fill(source: id)
+        }
+    }
+
+    // MARK: Sources that did not answer (BUG-799)
+
+    /// The core says then which ones are still to be read; none: that was
+    /// the last try.
+    private func retryLater() {
+        guard retry == nil, front, !stoppedByHand, let last = retryPauses.last else { return }
+        let pause = tries < retryPauses.count ? retryPauses[tries] : last
+        tries += 1
+        retry = Task { [weak self] in
+            guard (try? await Task.sleep(for: pause)) != nil, !Task.isCancelled, let self else { return }
+            self.retry = nil
+            self.asked = []
+            await self.fillArrived()
+        }
+    }
+
+    private func stopRetrying() {
+        retry?.cancel()
+        retry = nil
+        tries = 0
+    }
+
+    /// A source not tried before does not wait as long as the others.
+    private func retryAnew() {
+        let waits = retry != nil
+        stopRetrying()
+        if waits { retryLater() }
+    }
+
+    /// There may be a way to a server now: another network, our relay.
+    func tryAgain() async {
+        guard retry != nil else { return }
+        stopRetrying()
+        asked = []
+        await fillArrived()
+    }
+
+    // MARK: New files (BUG-799)
+
+    private var checkIsDue: Bool {
+        guard service != nil, front, !filling, !stoppedByHand, !isCovered() else { return false }
+        return checkedAt.map { now().timeIntervalSince($0) >= checkEvery } ?? true
+    }
+
+    /// Called every now and then: files come and go on a server without a
+    /// word to this Apple TV, so it looks through the sources again.
+    func checkAll(hasSources: () async -> Bool = { true }) async {
+        if putOff, front, !stoppedByHand { await fillArrived() }
+        guard checkIsDue, await hasSources(), checkIsDue else { return }
+        fill(source: nil, quiet: true)
+    }
+
+    /// A video starts: the check goes on after it.
+    func stopChecking() {
+        guard filling, quiet else { return }
+        stopping = true
+        tellStop()
     }
 
     /// A source got a password here: a try with the one before does not
@@ -303,18 +412,33 @@ final class SetupModel: ObservableObject {
     // MARK: Reading the files
 
     /// One scan at a time: what is asked meanwhile follows it.
-    func fill(source: Int64? = nil) {
+    func fill(source: Int64? = nil) { fill(source: source, quiet: false) }
+
+    private func fill(source: Int64?, quiet: Bool) {
         guard let service else { return }
         guard !filling else {
+            if self.quiet, source == nil, !stopping {
+                // The same scan, now asked for: it is shown.
+                self.quiet = false
+                report = nil
+                progress = latest
+                return
+            }
             again.insert(source)
+            stopChecking()
             return
         }
         filling = true
+        self.quiet = quiet
         current = source
-        stoppedByHand = false
         stopping = false
-        report = nil
-        progress = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
+        latest = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
+        if source == nil { checkedAt = now() }
+        if !quiet {
+            stoppedByHand = false
+            report = nil
+            progress = latest
+        }
         let listener = Progress { [weak self] step in
             Task { @MainActor in await self?.step(step) }
         }
@@ -322,17 +446,27 @@ final class SetupModel: ObservableObject {
             let result = await Task.detached(priority: .utility) {
                 Result { try service.fill(source: source, listener: listener) }
             }.value
+            let hidden = self.quiet
             filling = false
+            self.quiet = false
+            latest = nil
             progress = nil
-            switch result {
-            case let .success(done): report = done
+            let done = switch result {
+            case let .success(read): read
             case let .failure(error):
-                report = FillReport(files: 0, errors: [String(describing: error)], cancelled: false)
+                FillReport(files: 0, errors: [String(describing: error)], cancelled: false)
             }
-            for error in report?.errors ?? [] {
+            for error in done.errors {
                 Self.logger.error("not read: \(error, privacy: .private)")
             }
+            if !hidden {
+                report = done
+            } else if done.cancelled {
+                checkedAt = nil
+            }
             await onLibraryChanged?()
+            // A check comes again by itself.
+            if !hidden, !done.cancelled, !done.errors.isEmpty { retryLater() }
             if !again.isEmpty {
                 let next: Int64? = again.count == 1 ? again.first ?? nil : nil
                 again = []
@@ -340,6 +474,8 @@ final class SetupModel: ObservableObject {
             } else if !answered.isEmpty {
                 asked.subtract(answered)
                 answered = []
+                await fillArrived()
+            } else if putOff, !done.cancelled {
                 await fillArrived()
             }
         }
@@ -349,12 +485,14 @@ final class SetupModel: ObservableObject {
         guard filling else { return }
         if stopping { tellStop() }
         // The titles are there before their posters.
-        let files = step.stage == .details && progress?.stage != .details
-        progress = step
+        let files = step.stage == .details && latest?.stage != .details
+        latest = step
+        if !quiet { progress = step }
         if files { await onLibraryChanged?() }
     }
 
     func stopFilling() {
+        stopRetrying()
         again = []
         answered = []
         guard filling else { return }

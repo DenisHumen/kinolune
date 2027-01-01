@@ -151,7 +151,7 @@ final class TVAppUITests: XCTestCase {
     // TV-007: Movies is a poster grid of the whole library; the remote moves
     // through it and Select opens the movie.
     /// BUG-100: a movie gone from the library says so on its page, and its
-    /// card is not on Home after Menu.
+    /// card is not on Home after «Back» (BUG-800: the button says what it does).
     func testACardOfAGoneMovieLeavesHome() {
         let app = launch(["-fixture-library", "-fixture-movie-vanishes"])
         let card = app.buttons["card-m3"]
@@ -162,7 +162,10 @@ final class TVAppUITests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["detail-missing"].waitForExistence(timeout: 10))
 
-        remote.press(.menu)
+        let back = app.buttons["detail-missing-refresh"]
+        XCTAssertTrue(back.takesFocus())
+        XCTAssertEqual(back.label, "Back")
+        remote.press(.select)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["card-m14"].waitForExistence(timeout: 10))
         XCTAssertFalse(card.exists)
