@@ -1517,6 +1517,33 @@ pub(crate) async fn library_sidecars(
     marked(&headers, &page)
 }
 
+/// The cover beside an album (`cover.jpg`) is no asset of a file group: it is
+/// listed as the sidecar with this much more than the id of its album.
+const ALBUM_COVERS: i64 = 1 << 40;
+
+/// Library and path of sidecar `id`.
+pub(crate) fn sidecar_row(
+    conn: &Connection,
+    id: i64,
+) -> pa_library::rusqlite::Result<Option<(i64, String)>> {
+    let (sql, id) = if id > ALBUM_COVERS {
+        (
+            "SELECT art_source_id, art_path FROM music_albums
+             WHERE id = ?1 AND art_kind = 'folder'",
+            id - ALBUM_COVERS,
+        )
+    } else {
+        (
+            "SELECT g.source_id, a.path FROM group_assets a
+             JOIN file_groups g ON g.id = a.group_id
+             WHERE a.id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')",
+            id,
+        )
+    };
+    conn.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+}
+
 fn sidecars_page(
     conn: &Connection,
     source: i64,
@@ -1529,11 +1556,14 @@ fn sidecars_page(
          JOIN file_groups g ON g.id = a.group_id
          WHERE g.source_id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')
            AND a.id > ?2 AND a.id <= ?4
-         ORDER BY a.id LIMIT ?3",
+         UNION ALL
+         SELECT ?5 + id, art_path, 'art', 0 FROM music_albums
+         WHERE art_source_id = ?1 AND art_kind = 'folder' AND id > ?2 - ?5 AND id <= ?4 - ?5
+         ORDER BY 1 LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let mut sidecars: Vec<MediaSidecar> = stmt
-        .query_map(params![source, after, fetch, until], |r| {
+        .query_map(params![source, after, fetch, until, ALBUM_COVERS], |r| {
             Ok(MediaSidecar {
                 id: r.get(0)?,
                 path: r.get::<_, String>(1)?.trim_start_matches('/').to_owned(),
@@ -1549,9 +1579,12 @@ fn sidecars_page(
             .prepare_cached(
                 "SELECT 1 FROM group_assets a JOIN file_groups g ON g.id = a.group_id
                  WHERE g.source_id = ?1 AND a.file_id IS NULL
-                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2 LIMIT 1",
+                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2
+                 UNION ALL
+                 SELECT 1 FROM music_albums
+                 WHERE art_source_id = ?1 AND art_kind = 'folder' AND id > ?2 - ?3 LIMIT 1",
             )?
-            .exists(params![source, until])?;
+            .exists(params![source, until, ALBUM_COVERS])?;
     let next = next_page(sidecars.last().map(|s| s.id), more, until, behind);
     Ok(MediaSidecarPage { sidecars, next })
 }
@@ -1587,18 +1620,7 @@ pub(crate) async fn sidecar(
     headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
-    let row = library
-        .with(move |conn| {
-            conn.query_row(
-                "SELECT g.source_id, a.path FROM group_assets a
-                 JOIN file_groups g ON g.id = a.group_id
-                 WHERE a.id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')",
-                [id],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()
-        })
-        .await?;
+    let row = library.with(move |conn| sidecar_row(conn, id)).await?;
     let Some((source, rel)) = row else {
         return Err(AuthError::NotFound("no such sidecar"));
     };
