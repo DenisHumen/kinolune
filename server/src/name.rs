@@ -26,7 +26,8 @@ use crate::http::PeerAddr;
 /// The longest name, characters.
 const MAX: usize = 40;
 
-/// Body of `PUT /api/v1/system/name`, and what the file keeps.
+/// The name as `/api/v1/system/name` takes and gives it, and as the file
+/// keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ServerNameBody {
     /// Up to 40 characters on one line; empty: the name given when the
@@ -127,6 +128,27 @@ impl ServerName {
         });
         Ok(())
     }
+}
+
+/// The name of the server, for anybody who signed in: every device of the
+/// family calls it the same (BUG-761).
+#[utoipa::path(
+    get,
+    path = "/api/v1/system/name",
+    tag = "system",
+    operation_id = "serverName",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The name now", body = ServerNameBody),
+        (status = 401, description = "Sign-in required", body = ApiError),
+    )
+)]
+pub(crate) async fn get(
+    State(name): State<ServerName>,
+    who: Option<Extension<Principal>>,
+) -> Result<Json<ServerNameBody>, AuthError> {
+    who.ok_or(AuthError::Unauthorized("sign-in required"))?;
+    Ok(Json(ServerNameBody { name: name.get() }))
 }
 
 /// Changes the name of the server.

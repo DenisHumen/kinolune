@@ -766,6 +766,20 @@ impl Client {
         })?)
     }
 
+    /// What the server is called (API 1.31), for anybody who signed in;
+    /// `None` for a server that does not say it yet.
+    pub fn server_name(&self) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Named {
+            name: String,
+        }
+        match self.get_json::<Named>("/api/v1/system/name") {
+            Ok(n) => Ok(Some(n.name).filter(|n| !n.trim().is_empty())),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Renames the server (UI-086); an empty name goes back to the one given
     /// when it was installed. The name now.
     pub fn rename_server(&self, name: &str) -> Result<String> {
