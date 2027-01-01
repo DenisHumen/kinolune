@@ -24,9 +24,6 @@ namespace {
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
-/// The app's background (#0B0B0F, as the Linux runner's) for the title bar.
-constexpr COLORREF kCaptionColor = RGB(0x0B, 0x0B, 0x0F);
-
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
@@ -292,7 +289,7 @@ void Win32Window::UpdateTheme(HWND const window) {
   BOOL enable_dark_mode = TRUE;
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                         &enable_dark_mode, sizeof(enable_dark_mode));
-  COLORREF caption = kCaptionColor;
+  COLORREF caption = kWindowBackground;
   DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption,
                         sizeof(caption));
 }
