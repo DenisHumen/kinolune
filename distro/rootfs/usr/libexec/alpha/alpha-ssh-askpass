@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# Hands ssh the password of another NAS, once, to put our key there
+# (DIST-027, internal/backup/sftp.go). The file is root's, in memory.
+exec cat -- "${KINOLUNE_ASKPASS_FILE:?}"

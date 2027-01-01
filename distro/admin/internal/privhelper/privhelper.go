@@ -213,6 +213,7 @@ type Response struct {
 	// RecoveryKey of a copy or of an encrypted pool: it is told once.
 	RecoveryKey string             `json:"recovery_key,omitempty"`
 	Folders     []string           `json:"folders,omitempty"`
+	Host        *backup.OtherHost  `json:"host,omitempty"`
 	Inspection  *backup.Inspection `json:"inspection,omitempty"`
 	Restore     *backup.Restore    `json:"restore,omitempty"`
 	// Notify: where notices go, without the password (DIST-073).

@@ -117,6 +117,7 @@ var taskOf = map[string]taskRule{
 
 // noTask: these change nothing a person would look for later.
 var noTask = []string{
+	"POST /api/v1/backups/host",                      // only looks at another NAS
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
 	"POST /api/v1/network/address-change/confirm",                                  // belongs to net_address
 	"POST /api/v1/network/wifi/trial/confirm", "DELETE /api/v1/network/wifi/trial", // belong to wifi_connect
