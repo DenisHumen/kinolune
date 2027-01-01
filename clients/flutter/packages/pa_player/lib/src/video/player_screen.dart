@@ -482,7 +482,11 @@ class PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _seekEngine(Duration target) {
     // Subtitles drawn into the picture are there already.
-    if (drawnSubtitle == null) _captions?.skip(engine.state.value, target);
+    // In a lower quality a track may be another stream of the server: a pause
+    // in the middle of the line would be worse than the line missed.
+    if (drawnSubtitle == null && _governor?.kbps == null) {
+      _captions?.skip(engine.state.value, target);
+    }
     final sought = engine.seek(target);
     _progress?.onSeek(target);
     return sought;
