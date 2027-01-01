@@ -5,6 +5,8 @@
 import { ApiError, put } from '../api.js';
 import { store } from '../store.js';
 import { confirmDialog, copyButton, errorBox, facts, h, icon, keepFocus, linkButton, num, panel, say, settingRow, t, tn } from '../ui.js';
+import { keys as sshKeys, keysPanel, keysWord, addKey } from './access-keys.js';
+import { endOthers, loginsPanel, sessionsPanel } from './access-sessions.js';
 import { cockpitUrl, openingOf } from './server-power.js';
 
 const sshWord = (d) => {
@@ -21,7 +23,7 @@ function ssh(ctx) {
     onChange: async (on) => {
       if (on && !(await confirmDialog({
         title: t('node.ssh_on_q'), text: t('ssh.confirm_text'), ok: t('node.ssh_turn_on'), testid: 'confirm-ssh',
-        points: [['key', t('ssh.point_key')], ['home', t('ssh.point_home')]],
+        points: [['key', t('ssh.point_key')], ['home', t('ssh.point_home')], sshKeys().length ? null : ['info', t('ssh.point_none')]],
       }))) throw new ApiError(0, 'aborted', 'aborted'); // the switch goes back without a message
       await put('/api/v1/ssh', { enabled: on }, { label: on ? t('node.task_ssh_on') : t('node.task_ssh_off') });
       await store.refresh(['ssh', 'firewall']);
@@ -35,7 +37,7 @@ function ssh(ctx) {
     if (!st.data) { if (st.error) box.replaceChildren(errorBox(st.error, () => store.refresh(['ssh']))); return; }
     if (row.parentNode !== box) box.replaceChildren(row);
     state.replaceChildren(sshWord(st.data));
-    keys.textContent = t('ssh.keys', { n: num(st.data.authorized_keys ?? 0) });
+    keys.textContent = keysWord(st.data);
     if (input.getAttribute('aria-busy') !== 'true') input.checked = Boolean(st.data.enabled);
   });
   return box;
@@ -68,6 +70,12 @@ function certificate(ctx) {
   return box;
 }
 
+/** Found by the search and in the list of what can be done with the system. */
+export const accessActions = (ctx) => [[
+  ctx.features.ssh ? { id: 'ssh-key', label: t('key.add'), hint: t('key.add_hint'), icon: 'key', run: () => addKey(ctx) } : null,
+  { id: 'sign-out', label: t('ses.others_act'), hint: t('ses.others_hint'), icon: 'sign-out', run: () => endOthers(ctx) },
+]];
+
 /** The tab: access(body, ctx). */
 export function access(body, ctx) {
   const me = ctx.session?.user;
@@ -82,6 +90,8 @@ export function access(body, ctx) {
   });
   body.append(
     panel({ title: t('acc.sign_in') }, first),
+    sessionsPanel(ctx), loginsPanel(ctx),
     panel({ title: t('acc.master') }, h('div.s-rows', ctx.features.ssh ? ssh(ctx) : null, cockpit(ctx), certificate(ctx))),
+    ...(ctx.features.ssh ? [keysPanel(ctx)] : []),
   );
 }

@@ -43,6 +43,8 @@ TEXT = """() => {
     const w = r.getBoundingClientRect(), v = e.getBoundingClientRect(); // a cut name ends with its element
     const b = new DOMRect(Math.max(w.x, v.x), w.y, Math.min(w.right, v.right) - Math.max(w.x, v.x), w.height);
     if (b.width < 2 || b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth) continue;
+    const box = e.closest('.dialog-body')?.getBoundingClientRect(); // scrolled away under the buttons of a window
+    if (box && (b.top < box.top || b.bottom > box.bottom)) continue;
     const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
     if (!at || !(at.contains(e) || e.contains(at))) continue;
     c.clearRect(0, 0, 1, 1); c.fillStyle = getComputedStyle(e).color; c.fillRect(0, 0, 1, 1);
@@ -59,7 +61,7 @@ SMALL = """() => [...document.querySelectorAll('a, button, input, select, textar
   }).filter((x) => !x[3] && x[1] && (x[2] < 44 || x[1] < 44)).map((x) => x.slice(0, 3))"""
 # A key shown in place of its string, and values that code printed by mistake.
 RAW = r"""() => (document.body.innerText.match(/\b(?:undefined|NaN|\[object \w+\])|(?:^|\s)[a-z]{2,}(?:\.[a-z_]{2,})+(?=\s|$)/gm) || []).map((x) => x.trim())
-  .filter((x) => !/\.(service|socket|timer|lan|local|txt|json|example|yaml|xlsx|odt|jpg|net|com|org)$|^immich\.app$/.test(x))"""
+  .filter((x) => !/\.(service|socket|timer|lan|local|txt|json|example|yaml|xlsx|odt|jpg|net|com|org|sh)$|^immich\.app$/.test(x))"""
 
 
 def lum(c):

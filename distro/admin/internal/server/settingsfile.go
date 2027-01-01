@@ -30,9 +30,16 @@ import (
 // for is done by the same requests to the helpers as from the pages, each
 // with their own checks, never by writing it anywhere.
 
+// machineResponse tells the clock as well: a wrong one is seen only next to
+// another one.
+type machineResponse struct {
+	*privhelper.Machine
+	Now time.Time `json:"now"`
+}
+
 func (s *Server) machine(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	if resp, ok := s.do(w, r, sess, privhelper.Request{Op: privhelper.OpMachine}, false); ok {
-		writeJSON(w, http.StatusOK, resp.Machine)
+		writeJSON(w, http.StatusOK, machineResponse{resp.Machine, s.now().UTC()})
 	}
 }
 
@@ -42,7 +49,7 @@ func (s *Server) setMachine(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return
 	}
 	if resp, ok := s.do(w, r, sess, privhelper.Request{Op: privhelper.OpMachineSet, Machine: &m}, true); ok {
-		writeJSON(w, http.StatusOK, resp.Machine)
+		writeJSON(w, http.StatusOK, machineResponse{resp.Machine, s.now().UTC()})
 	}
 }
 

@@ -3,7 +3,7 @@
 // choice of disks, a window that asks for the password, requests that run for minutes.
 
 import { ApiError, post } from '../api.js';
-import { membersOf } from '../case.js';
+import { labelOf, membersOf } from '../case.js';
 import { store } from '../store.js';
 import {
   art, blank, button, bytes, dialog, diskKind, driveName, driveWord, errText, failed, field, h, icon, keepFocus, linkButton, niche, num, obj, spinner, t, table, tailOf, tn, uid,
@@ -28,9 +28,9 @@ export const pools = () => data().pools || [];
 export const archives = () => data().archives || [];
 export const everyStorage = () => [...pools(), ...archives()];
 export const bytesOf = (x) => bytes(Math.max(0, x.size - (x.free || 0)), { zero: true });
-/** Disks a storage may take, as the server lists them. */
-export const free = () => data().disks || [];
 export const drives = () => (store.data('disks') || {}).drives || [];
+/** Disks a storage may take, as the server lists them. One that is being erased is not ready for that. */
+export const free = () => (data().disks || []).filter((c) => fullDrive(c).erase?.state !== 'running');
 export const refresh = () => store.refresh(['storage', 'disks', 'sharing']);
 
 /** The drive that holds a device (by device or partition name). */
@@ -75,10 +75,10 @@ export function layoutLabel(s) {
 // --- disks -----------------------------------------------------------------------------------
 
 /** "WD Red Pro, …GXXX5N": the end of the number is on the label of the disk. */
-export const diskTitle = (d) => (d ? [driveName(d), tailOf(d)].filter(Boolean).join(', …') : t('pools.disk_gone'));
+export const diskTitle = (d) => (d ? [[driveName(d), tailOf(d)].filter(Boolean).join(', …'), d.bay ? t('disk.in_bay', { n: d.bay }) : ''].filter(Boolean).join(', ') : t('pools.disk_gone'));
 /** What is on a free disk. */
-export const onDisk = (c) => (c.copies ? t('pools.has_copies') : c.has_data ? t('pools.has_files') : t('pools.is_empty'));
-export const diskArt = (d, { level = 'ok', used = 0 } = {}) => art.disk({ used, s: level, label: tailOf(d), kind: diskKind(d) });
+export const onDisk = (c) => (fullDrive(c).spare ? t('disk.is_spare') : c.copies ? t('pools.has_copies') : c.has_data ? t('pools.has_files') : t('pools.is_empty'));
+export const diskArt = (d, { level = 'ok', used = 0 } = {}) => art.disk({ used, s: level, label: labelOf(d), kind: diskKind(d) });
 
 /** A red or yellow line with a sign: what a choice costs. */
 export const warnLine = (text, bad = false) => h(`p.st-warn${bad ? '.bad' : ''}`, icon('info'), h('span', text));
@@ -113,8 +113,8 @@ export const nowThen = (rows, testid) => table({
   testid, label: t('poolact.plan'), rows, key: (r) => r[0],
   columns: [
     { key: 'what', label: t('pools.what'), sr: true, render: (r) => r[0] },
-    { key: 'now', label: t('poolact.now'), num: true, render: (r) => r[1], stLabel: t('poolact.now') },
-    { key: 'then', label: t('poolact.then'), num: true, render: (r) => h(r[1] === r[2] ? 'span' : 'b', r[2]), stLabel: t('poolact.then') },
+    { key: 'now', label: t('poolact.now'), num: true, render: (r) => r[1], meta: (r) => (r[1] === r[2] ? '' : `${t('poolact.now')}: ${r[1]}`), stLabel: t('poolact.now') },
+    { key: 'then', label: t('poolact.then'), num: true, render: (r) => h(r[1] === r[2] ? 'span' : 'b', r[2]), meta: (r) => (r[1] === r[2] ? r[2] : `${t('poolact.then')}: ${r[2]}`), stLabel: t('poolact.then') },
   ],
 });
 

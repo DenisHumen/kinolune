@@ -47,7 +47,7 @@ define('network', one(() => t('tree.network'), 'network', '#/network'));
 define('system', one(() => t('tree.system'), 'system', '#/services'));
 define('pool', { list: () => data('storage', 'pools'), id: (p) => p.name, name: (p) => p.title || p.name, href: (id) => `#/storage/pool/${enc(id)}` });
 define('archive', { list: () => data('storage', 'archives'), id: (p) => p.name, name: (p) => p.title || p.name, sign: () => 'pool', href: (id) => `#/storage/archive/${enc(id)}` });
-define('disk', { list: () => data('disks', 'drives'), id: (d) => d.id, name: driveName, href: (id) => `#/storage/drive/${enc(id)}` });
+define('disk', { list: () => data('disks', 'drives'), id: (d) => d.id, name: (d) => (d.bay ? t('disk.numbered', { n: d.bay }) : driveName(d)), href: (id) => `#/storage/drive/${enc(id)}` });
 define('share', { list: () => data('sharing', 'shares'), id: (s) => s.name, name: (s) => shareTitle(s.name), sign: () => 'folder', href: (id) => `#/shares/${enc(id)}` });
 define('container', { list: () => data('apps', 'apps'), id: (a) => a.id, name: (a) => a.title || a.id, href: (id) => `#/apps/${enc(id)}` });
 define('service', { list: () => data('services', 'services'), id: (u) => u.name, name: (u) => svcTitle(u.name), sign: () => 'system', href: (id) => `#/services/${enc(id)}` });
@@ -75,7 +75,7 @@ export function refAt(path) {
   }[`${s[0]}/${s[1]}`];
   if (by) return by;
   // Tabs of the system and of the network are not their children (units have a dot, ports are never called so).
-  if ((s[0] === 'services' && ['updates', 'services', 'access', 'notices'].includes(s[1])) || (s[0] === 'network' && ['doors', 'details'].includes(s[1]))) s.length = 1;
+  if ((s[0] === 'services' && ['updates', 'services', 'access', 'notices', 'settings'].includes(s[1])) || (s[0] === 'network' && ['doors', 'details'].includes(s[1]))) s.length = 1;
   if (s[1]) return { shares: `share/${s[1]}`, apps: `container/${s[1]}`, services: `service/${s[1]}`, network: `device/${s[1]}`, people: `person/${s[1]}`, node: 'server/all', library: 'library/all' }[s[0]] || null;
   return { home: 'datacenter/all', node: 'server/all', library: 'library/all', network: 'network/all', services: 'system/all' }[s[0]] || null;
 }

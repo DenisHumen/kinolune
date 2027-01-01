@@ -1,7 +1,7 @@
 [
   {"name": "node", "to": "#/node", "do": ["full"]},
   {"name": "node-tablet", "to": "#/node", "size": "tablet"},
-  {"name": "node-phone", "to": "#/node", "size": "phone", "do": ["full"]},
+  {"name": "node-phone", "to": "#/node", "size": "phone", "do": ["key:End", "full"]},
   {"name": "updates", "to": "#/node/updates", "do": ["full"]},
   {"name": "updates-phone", "to": "#/node/updates", "size": "phone", "do": ["full"]},
   {"name": "access", "to": "#/node/access"},

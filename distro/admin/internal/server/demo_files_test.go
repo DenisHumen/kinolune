@@ -119,23 +119,42 @@ func (d *demoFolders) Do(ctx context.Context, req privhelper.Request) (privhelpe
 	s, states := d.f.settings, map[string]privhelper.FolderState{}
 	for _, f := range s.Folders {
 		if t, ok := d.moved[f.ID]; ok {
-			states[f.ID] = privhelper.FolderState{Moved: time.Since(t).Seconds() / demoMoveTime.Seconds()}
+			states[f.ID] = privhelper.FolderState{Moved: demoMoved(time.Since(t), f)}
 		}
 	}
 	return privhelper.Response{OK: true, Settings: &s, FolderStates: states}, nil
 }
 
-// tick ends the moves whose time has come.
+// tick moves the folders on: copied while people work in them, closed for the
+// last look, then in their place with the versions coming after (DIST-072).
 func (d *demoFolders) tick() {
 	for i, f := range d.f.settings.Folders {
-		if t, ok := d.moved[f.ID]; ok && time.Since(t) > demoMoveTime {
-			delete(d.moved, f.ID)
-			to := f
-			to.Pool, to.MoveTo = f.MoveTo, ""
-			if os.MkdirAll(filepath.Dir(to.Path(d.pools)), 0o770) == nil && os.Rename(f.Path(d.pools), to.Path(d.pools)) == nil {
-				d.f.settings.Folders[i] = to
-			}
+		t, ok := d.moved[f.ID]
+		if !ok {
+			continue
 		}
+		list := slices.Clone(d.f.settings.Folders)
+		switch age := time.Since(t); {
+		case age > demoMoveTime:
+			delete(d.moved, f.ID)
+			list[i].Carry = nil
+			fallthrough
+		case age > demoCarryAt:
+			if f.MoveTo == "" {
+				break
+			}
+			to := f.Settled()
+			to.Pool = f.MoveTo
+			if os.MkdirAll(filepath.Dir(to.Path(d.pools)), 0o770) == nil && os.Rename(f.Path(d.pools), to.Path(d.pools)) == nil {
+				if f.Versions && age <= demoMoveTime {
+					to.Carry = &samba.Carry{Pool: f.Pool, Dir: f.Dir}
+				}
+				list[i] = to
+			}
+		case age > demoCloseAt:
+			list[i].MoveClosed = true
+		}
+		d.f.settings.Folders = list
 	}
 }
 

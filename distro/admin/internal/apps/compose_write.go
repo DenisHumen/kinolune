@@ -414,6 +414,12 @@ var fields = []field{
 		}
 		return strconv.FormatFloat(s.CPUs, 'f', -1, 64)
 	}), "cpus"),
+	{key: "init", of: func(s Service) any { return s.Init }, lines: func(s Service) []string {
+		if !s.Init {
+			return nil
+		}
+		return []string{"init: true"}
+	}},
 	one("shm_size", func(s Service) string { return bytesOf(s.Shm) }),
 	{key: "devices", of: func(s Service) any { return s.GPU }, lines: func(s Service) []string {
 		if !s.GPU {
