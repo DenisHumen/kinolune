@@ -38,10 +38,22 @@ const kOpenSubtitlesUrl = 'https://www.opensubtitles.com';
 Uri privacyPolicyUrl(String language) => _sitePage(language, 'privacy');
 Uri plusTermsUrl(String language) => _sitePage(language, 'terms');
 
-Uri _sitePage(String language, String page) {
-  final lang = const {'en', 'uk', 'ru'}.contains(language) ? language : 'en';
-  return Uri.parse('${KinoluneEndpoints.plannedSite}/$lang/$page/');
-}
+/// The pages that the tour «Films on another computer?» sends to (UI-058).
+/// They must exist: docs/dev/app-links.md, checked in CI.
+Uri tourServerUrl(String language) => _sitePage(language, 'download/server');
+Uri tourOsUrl(String language) => _sitePage(language, 'download/os');
+
+/// Page [page] of the user guide (docs/user/), until the site has it.
+Uri userGuideUrl(String language, String page) => Uri.parse(
+  '$kRepoUrl/blob/main/docs/user/${_guideLanguage(language)}/$page.md',
+);
+
+String _guideLanguage(String language) =>
+    const {'en', 'uk', 'ru'}.contains(language) ? language : 'en';
+
+Uri _sitePage(String language, String page) => Uri.parse(
+  '${KinoluneEndpoints.plannedSite}/${_guideLanguage(language)}/$page/',
+);
 
 /// Third-party notices in the repository.
 const kThirdPartyNoticesUrl =

@@ -58,6 +58,7 @@ import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
 import 'server_setup_screen.dart' show FoundKinoluneServers;
+import 'server_tour_screen.dart';
 
 /// Steps of the setup, in order.
 enum OnboardingStep { welcome, sources, done }
@@ -1158,6 +1159,21 @@ class _SourcesStepState extends State<_SourcesStep> {
     );
     void address() =>
         unawaited(_thenOnward(() => showAddSourceDialog(context)));
+    // UI-058: nobody is left at «nothing found» with an address to type.
+    Future<void> tour() async {
+      var ready = false;
+      await _thenOnward(() async => ready = await openServerTour(context));
+      if (ready) widget.onServerReady?.call();
+    }
+
+    final steps = SettingsTile(
+      key: const ValueKey('onboarding-tour'),
+      icon: Icons.live_help_outlined,
+      title: l.tourEntry,
+      subtitle: l.tourEntryHint,
+      subtitleLines: 2,
+      onTap: () => unawaited(tour()),
+    );
     final shown = {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
@@ -1256,6 +1272,8 @@ class _SourcesStepState extends State<_SourcesStep> {
           ],
           _Panel(
             children: [
+              // Nothing to add in sight: how to get there comes first.
+              if (alone) steps,
               if (!alone || byAddress)
                 SettingsTile(
                   key: const ValueKey('onboarding-local'),
@@ -1276,6 +1294,7 @@ class _SourcesStepState extends State<_SourcesStep> {
                   subtitleLines: 2,
                   onTap: address,
                 ),
+              if (!alone) steps,
             ],
           ),
           if (widget.only && added.isNotEmpty) ...[
