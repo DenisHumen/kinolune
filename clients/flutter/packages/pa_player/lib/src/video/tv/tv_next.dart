@@ -73,6 +73,8 @@ class _TvNextCapsuleState extends State<TvNextCapsule> {
     return PromptEntrance(
       child: Semantics(
         button: true,
+        focusable: true,
+        focused: _focused,
         label: widget.said,
         excludeSemantics: true,
         onTap: widget.onPressed,

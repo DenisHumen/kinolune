@@ -38,6 +38,16 @@ Future<void> _done(WidgetTester t, AppServices s) async {
   await settle(t, 2);
 }
 
+/// The remote on the song [title] of the queue.
+void _row(WidgetTester t, String title) => Focus.of(
+  t.element(
+    find.descendant(
+      of: find.byType(NowPlayingQueue),
+      matching: find.text(title),
+    ),
+  ),
+).requestFocus();
+
 void main() {
   setUpAll(loadAppFonts);
   for (final (name, size, form, styleKey) in [
@@ -256,6 +266,69 @@ void main() {
     s.music.jumpTo(3);
     await settle(t, 6);
     expect(heard(), startsWith(songs[4].title), reason: 'its song plays');
+    semantics.dispose();
+    await _done(t, s);
+  });
+
+  testWidgets('TV: the queue opens with the remote in it, a song is moved and '
+      'removed without a finger (BUG-769)', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final semantics = t.ensureSemantics();
+    final s = await demoServices();
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([for (final x in tracks.take(6)) musicRequest(x)]);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    openNowPlaying(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    await t.tap(find.byKey(const ValueKey('np-show-queue')));
+    await settle(t, 20);
+    String heard() => [
+      for (final n in find.semantics.byFlag(SemanticsFlag.isFocused).evaluate())
+        n.label,
+    ].join('|');
+    List<String> next() => [
+      for (final e in s.music.queue.upNextEntries) e.request.title,
+    ];
+    final [a, b, c, d, ...] = next();
+    expect(heard(), startsWith(a));
+
+    // Into the row, and back out of it.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(heard(), contains('Remove from queue'));
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(heard(), contains('Move'));
+    await pressKey(t, LogicalKeyboardKey.arrowLeft);
+    expect(heard(), contains('Remove from queue'));
+    await pressKey(t, LogicalKeyboardKey.arrowLeft);
+    expect(heard(), startsWith(a));
+
+    // Taken up, two places down, one up, put down.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    expect(heard(), contains('Move with Up and Down'));
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    expect(next().take(4), [b, c, a, d]);
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    await settle(t, 4);
+    expect(next().take(4), [b, a, c, d]);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    expect(next().take(4), [b, a, c, d], reason: 'it lies');
+
+    // Removed: the next one has the remote.
+    _row(t, a);
+    await settle(t, 4);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 4);
+    expect(next().take(3), [b, c, d]);
+    expect(heard(), startsWith(c));
     semantics.dispose();
     await _done(t, s);
   });

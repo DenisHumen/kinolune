@@ -339,6 +339,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       onFullscreen: _openFullscreen,
                     ),
                     _Beside.queue => NowPlayingQueue(
+                      tv: widget.tv,
                       controller: controller,
                       onSave: widget.onSaveQueue,
                     ),

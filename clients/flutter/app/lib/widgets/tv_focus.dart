@@ -851,6 +851,34 @@ abstract final class TvFocus {
       });
       return (line.first, false);
     }
+    // At the end of the line: what lies inside the element, as the ✕ of a
+    // song of the queue, and from there back out to it (BUG-769).
+    if (right) {
+      final inside = [
+        for (final n in from.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              !n.rect.isEmpty &&
+              n.rect.center.dx > r.center.dx)
+            n,
+      ];
+      if (inside.isNotEmpty) {
+        return (
+          inside.reduce((a, b) => b.rect.left < a.rect.left ? b : a),
+          false,
+        );
+      }
+    } else {
+      for (final n in from.ancestors) {
+        if (n is FocusScopeNode) break;
+        // A row, not the page round it.
+        if (n.canRequestFocus &&
+            !n.skipTraversal &&
+            n.rect.height < r.height * 4) {
+          return (n, false);
+        }
+      }
+    }
     final row = rowOf(fromCtx);
     // Off a row the line's end is no trap: the nearest element that way on
     // the page, above or below («Try the demo» left of «Get started»), or

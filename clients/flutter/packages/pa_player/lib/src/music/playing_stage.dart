@@ -1269,6 +1269,8 @@ class _StagePillState extends State<_StagePill> {
     final motion = PaMotion.of(context);
     return Semantics(
       button: true,
+      focusable: true,
+      focused: _focused,
       selected: widget.selected,
       label: widget.label,
       excludeSemantics: true,
