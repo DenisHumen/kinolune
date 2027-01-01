@@ -167,6 +167,7 @@ mod news;
 pub mod numbering;
 mod offline;
 pub mod pending;
+mod people;
 mod personal;
 mod play;
 mod probe;
@@ -269,6 +270,7 @@ pub use pa_scanner::CancelToken;
 pub use pa_sync;
 pub use pa_translate;
 pub use pending::PendingWork;
+pub use people::Person;
 pub use personal::{
     ContentType, Lock, LockKind, PersonalFilter, PersonalFolder, PersonalItem, PersonalLibraryInfo,
     PersonalPosition, PersonalSort,

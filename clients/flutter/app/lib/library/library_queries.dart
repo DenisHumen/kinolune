@@ -248,6 +248,7 @@ class MemoryLibraryQueries implements LibraryQueries {
     this.library, {
     this.supportsFilters = false,
     this.genresOf,
+    this.peopleOf,
     this.isFavorite,
     this.badgeSource,
     this.defaultSort = const LibrarySort(),
@@ -260,6 +261,9 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   /// Genres of an item (filters and facets).
   final List<String> Function(LibraryItem item)? genresOf;
+
+  /// Names of the people of an item, for [LibraryFilter.people].
+  final Iterable<String> Function(LibraryItem item)? peopleOf;
 
   /// For [LibraryFilter.favorites].
   final bool Function(LibraryItem item)? isFavorite;
@@ -336,6 +340,7 @@ class MemoryLibraryQueries implements LibraryQueries {
       all,
       badges,
       genresOf: genresOf,
+      peopleOf: peopleOf,
       isFavorite: isFavorite,
     );
     _cache = (q, all, badges, out);
@@ -468,6 +473,7 @@ List<LibraryItem> applyQuery(
   List<LibraryItem> all,
   Map<String, ItemBadge> badges, {
   List<String> Function(LibraryItem item)? genresOf,
+  Iterable<String> Function(LibraryItem item)? peopleOf,
   bool Function(LibraryItem item)? isFavorite,
 }) {
   final f = query.filter;
@@ -482,6 +488,8 @@ List<LibraryItem> applyQuery(
     for (final i in all)
       if (!fileFilter &&
           (!f.favorites || (isFavorite?.call(i) ?? false)) &&
+          (f.people.isEmpty ||
+              (peopleOf?.call(i) ?? const <String>[]).any(f.people.contains)) &&
           (genres.isEmpty ||
               (genresOf?.call(i) ?? const <String>[]).any(
                 (g) => genres.contains(g.toLowerCase()),

@@ -43,6 +43,7 @@ import '../widgets/waiting.dart';
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
+import 'detail_sections.dart' show PersonPhoto;
 import 'playback.dart';
 import 'routes.dart';
 import 'search_model.dart';
@@ -56,6 +57,7 @@ import 'twitch_screen.dart' show ChannelTile;
 String searchSectionTitle(AppLocalizations l, SearchSection s) => switch (s) {
   SearchSection.movies => l.navMovies,
   SearchSection.shows => l.navShows,
+  SearchSection.people => l.searchGroupPeople,
   SearchSection.episodes => l.searchEpisodes,
   SearchSection.artists => l.musicSectionArtists,
   SearchSection.albums => l.musicSectionAlbums,
@@ -69,6 +71,7 @@ String searchSectionTitle(AppLocalizations l, SearchSection s) => switch (s) {
 enum SearchKind {
   movies({SearchSection.movies}),
   shows({SearchSection.shows, SearchSection.episodes}),
+  people({SearchSection.people}),
   music({SearchSection.artists, SearchSection.albums, SearchSection.tracks});
 
   const SearchKind(this.sections);
@@ -78,6 +81,7 @@ enum SearchKind {
   String title(AppLocalizations l) => switch (this) {
     movies => l.navMovies,
     shows => l.navShows,
+    people => l.searchGroupPeople,
     music => l.navMusic,
   };
 }
@@ -847,6 +851,18 @@ Widget _card(
         onTap: () => remember(() => openItem(context, it)),
         onContextMenu: (p) => _menu(context, it, p),
       );
+    case SearchSection.people:
+      final p = item as LibraryPerson;
+      return PersonCard(
+        key: key,
+        person: p,
+        width: width ?? d.albumWidth,
+        onTap: () => remember(
+          () =>
+              personOpener(context)
+                  ?.call(CreditPerson(name: p.name, photoUrl: p.photoUrl)),
+        ),
+      );
     case SearchSection.episodes:
       final e = item as LibraryItem;
       return WatchedEpisodeBuilder(
@@ -1059,6 +1075,74 @@ class SearchGroupView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A person of the library: the photo, the name, in how many titles.
+class PersonCard extends StatelessWidget {
+  const PersonCard({
+    super.key,
+    required this.person,
+    required this.width,
+    required this.onTap,
+  });
+
+  final LibraryPerson person;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final titles = context.l10n.personTitles(person.titles);
+    return SizedBox(
+      width: width,
+      child: Column(
+        children: [
+          KFocusable(
+            onActivate: onTap,
+            focusScale: d.focusScalePoster,
+            radius: 999,
+            lift: true,
+            semanticLabel: '${person.name}, $titles',
+            builder: (context, _) => AspectRatio(
+              aspectRatio: 1,
+              child: ExcludeSemantics(
+                child: ClipOval(
+                  child: PersonPhoto(name: person.name, url: person.photoUrl),
+                ),
+              ),
+            ),
+          ),
+          // The name opens the page too, as under every other card.
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Column(
+                children: [
+                  SizedBox(height: d.isTv ? 10 : 8),
+                  Text(
+                    person.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.titleSmall,
+                  ),
+                  Text(
+                    titles,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

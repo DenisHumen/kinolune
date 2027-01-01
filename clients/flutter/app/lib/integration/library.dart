@@ -208,6 +208,8 @@ export 'package:pa_library/pa_library.dart'
         stableShuffle,
         // LIB-020 discs and split movies
         LibraryParts,
+        LibraryPeople,
+        LibraryPerson,
         Unplayable,
         // PLAY-017 Blu-ray and DVD folders and images
         DiscPlayback,

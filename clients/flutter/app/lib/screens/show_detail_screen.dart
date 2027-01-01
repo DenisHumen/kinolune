@@ -79,6 +79,7 @@ import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
+import 'search_start.dart' show personOpener;
 import 'season_art.dart';
 import 'fix_match_dialog.dart';
 import 'followed_item.dart';
@@ -1190,7 +1191,10 @@ class _ShowDetailState extends State<_ShowDetail> {
                     d.isTv,
                     DetailSection(
                       title: l.detailCastCrew,
-                      child: CreditsRow(credits: cast),
+                      child: CreditsRow(
+                        credits: cast,
+                        onPerson: personOpener(context),
+                      ),
                     ),
                   ),
                 ),

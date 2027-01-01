@@ -446,6 +446,18 @@ pub struct CoreSearchGroup {
     pub items: Vec<CoreItem>,
 }
 
+/// A person of the library, [`CoreLibrary::people`].
+#[derive(Debug, Clone)]
+pub struct CorePerson {
+    pub name: String,
+    /// A photo of the provider's CDN.
+    pub profile_url: Option<String>,
+    /// Titles with the person, as an actor or in the crew.
+    pub titles: u32,
+    /// In how many of them the person acts.
+    pub acts: u32,
+}
+
 fn items(v: Vec<c::Item>) -> Vec<CoreItem> {
     v.into_iter().map(Into::into).collect()
 }
@@ -1332,6 +1344,24 @@ impl CoreLibrary {
             .map(|g| CoreSearchGroup {
                 kind: g.kind.into(),
                 items: items(g.items),
+            })
+            .collect())
+    }
+
+    /// People of the library whose name has every word of `text` at the
+    /// beginning of a word (UI-087), best first; their titles are a query
+    /// with [`CoreLibraryFilter::people`].
+    pub fn people(&self, text: String, limit: u32) -> Result<Vec<CorePerson>> {
+        let small = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(self
+            .catalog
+            .people(&text, usize::try_from(limit).unwrap_or(usize::MAX))?
+            .into_iter()
+            .map(|p| CorePerson {
+                name: p.name,
+                profile_url: p.profile_url,
+                titles: small(p.titles),
+                acts: small(p.acts),
             })
             .collect())
     }
