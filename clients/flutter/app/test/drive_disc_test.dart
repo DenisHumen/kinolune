@@ -383,6 +383,18 @@ void main() {
       d.dispose();
     });
 
+    test('a disc found before anybody listens is told about later', () async {
+      final lib = _Drives();
+      final d = discs(lib, MemoryPreferences());
+      lib.put([_bluRay()]);
+      await pumpEventQueue();
+      final told = <String>[];
+      d.found.listen((x) => told.add(x.id));
+      await d.tell();
+      expect(told, ['abc']);
+      d.dispose();
+    });
+
     test('a server on this computer sees the same drive', () async {
       final lib = _Drives();
       final d = discs(lib, MemoryPreferences());

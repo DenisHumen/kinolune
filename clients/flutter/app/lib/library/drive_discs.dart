@@ -127,9 +127,18 @@ class DriveDiscs extends ChangeNotifier {
     await _tell(from, now);
   }
 
+  /// Who listens to [found] is there now: what is in the drives already.
+  Future<void> tell() async {
+    for (final MapEntry(:key, :value) in _discs.entries.toList()) {
+      await _tell(key, value);
+    }
+  }
+
   /// [found] for the discs not told about yet. What was told is kept until
   /// the drive is seen without the disc.
   Future<void> _tell(String? from, List<DriveDisc> now) async {
+    // Nobody to hear it yet: [tell] does it then.
+    if (!_found.hasListener) return;
     final key = Preferences.discTold(from ?? 'here');
     final told = (await preferences.read(key))?.split(' ') ?? const [];
     final ids = [for (final d in now) d.id];

@@ -30,7 +30,7 @@ import 'playback.dart' show ProgressWriter, discChapters;
 
 /// How long the banner of a disc waits: who put it in is on the way back to
 /// the sofa.
-const discNoticeStays = Duration(seconds: 30);
+const discNoticeStays = Duration(seconds: 20);
 
 String driveDiscTitle(AppLocalizations l, DriveDisc d) {
   final name = discName(d.name);
@@ -75,6 +75,7 @@ class DriveDiscNotices {
     _subs
       ..add(discs.found.listen(_found))
       ..add(discs.gone.listen((d) => services.notices.remove(_id(d))));
+    unawaited(discs.tell());
   }
 
   void _found(DriveDisc d) {
