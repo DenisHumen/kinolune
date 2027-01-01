@@ -118,6 +118,35 @@ void main() {
     expect(c.phase, AccountPhase.signedOut);
   });
 
+  test('a television, or no browser here: the page with the code', () async {
+    final tv = make();
+    expect(
+      await tv.signIn(
+        AccountProvider.google,
+        (url) async => true,
+        browserHere: false,
+      ),
+      isTrue,
+    );
+    expect(server.challenge, isNull);
+    expect(server.returnPort, isNull);
+
+    final c = make();
+    final codes = <String?>{};
+    c.addListener(() => codes.add(c.pendingCode));
+    final opened = <Uri>[];
+    expect(
+      await c.signIn(AccountProvider.google, (url) async {
+        opened.add(url);
+        return false;
+      }),
+      isTrue,
+    );
+    expect(opened, hasLength(2));
+    expect(server.challenge, isNull, reason: 'the second page has a code');
+    expect(codes, contains(server.userCode));
+  });
+
   test('no port, an older backend, or Apple: the page with the code', () async {
     Future<void> signsIn(AccountController c, AccountProvider way) async {
       browser.clear();

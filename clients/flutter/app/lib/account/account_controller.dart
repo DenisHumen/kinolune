@@ -484,11 +484,13 @@ class AccountController extends ChangeNotifier {
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
   /// the user finishes there. Apple on its own devices has a system window,
   /// which comes first (SUB-046). The page is in [language]. Returns whether
-  /// the user is now signed in.
+  /// the user is now signed in. [browserHere]: the page opens on this device.
+  /// A television shows it to a phone, which cannot answer to a port here.
   Future<bool> signIn(
     AccountProvider provider,
     AccountUrlOpener openUrl, {
     String? language,
+    bool browserHere = true,
   }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
@@ -507,7 +509,7 @@ class AccountController extends ChangeNotifier {
         language,
         attempt,
       );
-      if (page == null && done == null) {
+      if (page == null && done == null && browserHere) {
         (page, done) = await _signInAtPort(
           backend,
           provider,
@@ -642,7 +644,10 @@ class AccountController extends ChangeNotifier {
       if (!request.toApp) return (request, null);
       final deadline = DateTime.now().add(request.expiresIn);
       _wait(request);
-      await openUrl(request.url);
+      // No browser opened: the page with the code can go to a phone.
+      if (!await openUrl(request.url)) {
+        return attempt == _attempt ? (null, null) : (null, false);
+      }
       while (attempt == _attempt) {
         final link = await here.link
             .then<Uri?>((l) => l)

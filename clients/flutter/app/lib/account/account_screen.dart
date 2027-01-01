@@ -162,17 +162,22 @@ class _AccountScreenState extends State<AccountScreen> {
       _opening = provider;
       _opened = false;
     });
-    final ok = await _c.signIn(provider, (url) async {
-      if (!mounted) return false;
-      // A phone shows the code first, a TV is signed in from a phone.
-      final byHand =
-          KDensity.of(context).isTv ||
-          FormFactorScope.of(context) == FormFactor.phone &&
-              _c.pendingCode != null;
-      if (byHand) return true;
-      _opened = true;
-      return _browse(url);
-    }, language: Localizations.localeOf(context).languageCode);
+    final ok = await _c.signIn(
+      provider,
+      (url) async {
+        if (!mounted) return false;
+        // A phone shows the code first, a TV is signed in from a phone.
+        final byHand =
+            KDensity.of(context).isTv ||
+            FormFactorScope.of(context) == FormFactor.phone &&
+                _c.pendingCode != null;
+        if (byHand) return true;
+        _opened = true;
+        return _browse(url);
+      },
+      language: Localizations.localeOf(context).languageCode,
+      browserHere: !KDensity.of(context).isTv,
+    );
     if (!mounted) return;
     setState(() => _opening = null);
     // What went wrong stands on the page itself ([SignInChoice]).
