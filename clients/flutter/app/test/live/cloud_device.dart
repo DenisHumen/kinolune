@@ -105,6 +105,9 @@ class _Device {
       );
       await library.scan().last;
     }
+    // As the app does at start, before the sync: the sources of the other
+    // devices need the secret store.
+    await library.connectSources(dataDir: dir.path);
     final sync = await CoreDeviceSync.open(
       library: library,
       dataDir: '${dir.path}/sync',
@@ -179,6 +182,22 @@ class _Device {
       'middle': middle,
     };
   }
+
+  Future<CoreSources> openSources(Directory dir) async {
+    if (sources case final open?) return open;
+    return sources = await CoreSources.open(
+      dbPath: '${dir.path}/library.db',
+      dataDir: dir.path,
+    );
+  }
+
+  Map<String, Object?> step() => {
+    'step': cloud.step?.name,
+    'keys': cloud.keys,
+    'asks': cloud.asks,
+    'failed': cloud.keysFailed,
+    'on': cloud.state.enabled,
+  };
 
   Map<String, Object?> state() => {
     'phase': account.phase.name,
@@ -419,13 +438,53 @@ void main() {
             'services': services,
             'forged': res.statusCode,
           };
+        case 'step':
+          // SUB-051: how the account and this device stand.
+          return d.step();
+        case 'say':
+          // What the person answers to that, or the switch of the account.
+          switch (c['what']) {
+            case 'agree':
+              await d.cloud.agree();
+            case 'move':
+              await d.cloud.move();
+            case 'alone':
+              await d.cloud.alone();
+            case 'look':
+              await d.cloud.look();
+            case 'keys':
+              await d.cloud.setKeys(c['on'] == true);
+            default:
+              throw ArgumentError('say ${c['what']}');
+          }
+          return d.step();
+        case 'nas_add':
+          // A network folder with a password, shared to the other devices.
+          final nas = await (await d.openSources(dir)).create(
+            input: CoreSourceInput(
+              kind: 'smb',
+              name: 'NAS',
+              address: 'smb://nas.invalid/films',
+              username: 'anna',
+              password: '${c['password']}',
+              options: await CoreSourceOptions.default_(),
+              scanIntoLibrary: false,
+              autoScan: false,
+              enabled: true,
+              sync_: 'password',
+            ),
+          );
+          return nas.id;
+        case 'nas':
+          final all = await (await d.openSources(dir)).list();
+          return [
+            for (final s in all)
+              if (s.kind == 'smb')
+                {'name': s.name, 'user': s.username, 'password': s.hasPassword},
+          ];
         case 'home_add':
           // SUB-011: the own server, added at home; it uses our relay.
-          final sources = d.sources = await CoreSources.open(
-            dbPath: '${dir.path}/library.db',
-            dataDir: dir.path,
-          );
-          await d.library.connectSources(dataDir: dir.path);
+          final sources = await d.openSources(dir);
           final server = await sources.kinoluneProbe(
             address: '${c['address']}',
           );

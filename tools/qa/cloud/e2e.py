@@ -1007,9 +1007,80 @@ def before(r: Run) -> None:
     check("the account works", s["phase"] == "signedIn" and not s["error"], s)
 
 
+def account_key(r: Run) -> None:
+    """Signed in on a new device while all the others are off: everything is there (SUB-051)."""
+    login, secret = f"{r.login}-key", "e2e-nas-password"  # gitleaks:allow (made up)
+    pc, phone, tablet = r.device("KeyPC"), r.device("KeyPhone"), r.device("KeyTablet")
+
+    def step(d: Device, want: str, secs: float = 30) -> None:
+        until(f"{d.name}: {want}", lambda: d("step")["step"] == want, secs)
+
+    # The first device of the account makes room for the others by itself.
+    pc.sign_in(login)
+    check("without Kinolune+ nothing is asked", pc("step")["step"] is None and not pc.proxy.count("/v1/sync/key"))
+    pc("profile_add", name="Ключевая Анна")
+    pc("watch", film=0, ms=2471200)
+    pc("nas_add", password=secret)
+    check("Kinolune+", "until" in pc("redeem", code=r.stand("gift", "1")))
+    until("the keys lie at the backend", lambda: pc("step")["keys"], 30)
+    until("cloud sync is on by itself", lambda: pc("step")["on"], 30)
+    s = pc("round")
+    check("everything is written", s["cloud"]["error"] is None and s["cloud"]["last"], s)
+    hits = readable(bytes(pc.proxy.wire), [secret, "nas.invalid", "Ключевая"])
+    check("neither the password nor a name can be read on the way", not hits, hits)
+    pc.stop()
+
+    # Nobody else is on: no code, nothing to confirm.
+    began = time.time()
+    phone.sign_in(login)
+    until("the phone joined", lambda: phone("step")["step"] in ("joined", "ready"), 30)
+    until("the profile is on the phone", lambda: "Ключевая Анна" in phone("profiles"), 30)
+    until("the position too", lambda: phone("progress", film=0) == 2471200, 30)
+    until("the folder with its password", lambda: phone("nas") == [{"name": "NAS", "user": "anna", "password": True}], 30)
+    print(f"  everything there {time.time() - began:.1f} s after the sign-in began")
+    check("one family", sorted(phone("family")) == ["KeyPC", "KeyPhone"], phone("family"))
+    phone("watch", film=1, ms=1111000)
+    phone("round")
+    phone.stop()
+
+    # And back, still never on one network.
+    pc = r.device("KeyPC")
+    until("the computer knows the phone", lambda: pc("round") and "KeyPhone" in pc("family"), 30, 1)
+    until("and has what was watched there", lambda: pc("progress", film=1) == 1111000, 30)
+
+    # Off: the keys go at once, the next device has to be let in by another.
+    s = pc("say", what="keys", on=False)
+    check("switched off", s["step"] == "off" and not s["keys"] and not s["failed"], s)
+    tablet.sign_in(login)
+    step(tablet, "off")
+    check("a new device gets nothing by itself", "Ключевая Анна" not in tablet("profiles"), tablet("profiles"))
+    phone = r.device("KeyPhone")
+    pc("watch", film=0, ms=3000000)
+    pc("round")
+    until("the two go on", lambda: phone("round") and phone("progress", film=0) == 3000000, 40, 1)
+
+    # On again: the tablet has everything as well.
+    s = pc("say", what="keys", on=True)
+    check("switched on", s["keys"] and not s["failed"], s)
+    tablet("say", what="look")
+    until("the tablet has the profile", lambda: "Ключевая Анна" in tablet("profiles"), 40)
+
+    # Removed: out, and not back by itself.
+    pc("round")
+    until("the computer knows the tablet", lambda: pc("round") and "KeyTablet" in pc("family"), 30, 1)
+    pc("unpair", name="KeyTablet")
+    pc("profile_add", name="После планшета")
+    pc("round")
+    until("the tablet is out", lambda: tablet("round") and tablet("family") == [], 40, 1)
+    tablet.stop()
+    tablet = r.device("KeyTablet")
+    step(tablet, "removed")
+    check("and reads nothing new", "После планшета" not in tablet("profiles"), tablet("profiles"))
+
+
 SCENARIOS = [
     accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
-    no_plus, patched, ciphertext, rates, avatar, before,
+    no_plus, patched, ciphertext, rates, avatar, before, account_key,
 ]
 
 
