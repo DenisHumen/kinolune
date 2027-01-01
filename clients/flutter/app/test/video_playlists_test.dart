@@ -5,6 +5,7 @@
 // playlist plays in its own order.
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -144,6 +145,46 @@ void main() {
     await t.tap(_key('snack-undo'));
     await settle(t, 8);
     expect(await ids(), [b, a, c]);
+    await close(t);
+  });
+
+  testWidgets('the focus stays with the row that moves (BUG-688)', (t) async {
+    await openPage(t, FormFactor.desktop, const Size(1280, 1000));
+    final [a, b, c] = [for (final v in videos) v.id];
+    bool on(String id) {
+      final row = t.element(_key('video-playlist-item-$id'));
+      var inside = false;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        inside = e == row;
+        return !inside;
+      });
+      return inside;
+    }
+
+    Future<void> pick(String entry) async {
+      await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(t, 6);
+      await t.tap(_key('item-menu-$entry'));
+      await settle(t, 8);
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 2);
+    expect(on(a), isTrue);
+
+    await pick('playlistDown');
+    expect(await ids(), [b, a, c]);
+    expect(on(a), isTrue);
+    await pick('playlistDown');
+    expect(await ids(), [b, c, a]);
+    expect(on(a), isTrue);
+
+    // Taken out at the end: the row before it.
+    await pick('playlistRemove');
+    expect(await ids(), [b, c]);
+    expect(on(c), isTrue);
+    await t.tap(_key('snack-undo'));
+    await settle(t, 8);
     await close(t);
   });
 
