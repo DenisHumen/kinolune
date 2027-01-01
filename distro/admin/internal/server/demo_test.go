@@ -98,6 +98,7 @@ func demoEnv(t *testing.T) *env {
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
+	e.srv.Load = demoLoad()
 	demoPool(t, e)
 	demoJournal(t, e)
 	return e
@@ -392,4 +393,36 @@ func demoJournal(t *testing.T, e *env) {
 		return
 	}
 	sd.Journalctl = bin
+}
+
+// demoLoad is a day of a home server: a film in the evening, photos that an
+// app looks through at night, an app that was put in at noon.
+func demoLoad() *metrics.Load {
+	l := &metrics.Load{}
+	now := time.Now().Truncate(time.Minute)
+	var pts []metrics.LoadPoint
+	for i := 0; i < 24*60; i++ {
+		at := now.Add(time.Duration(i-24*60) * time.Minute)
+		h := float64(at.Hour()) + float64(at.Minute())/60
+		wave := 0.5 + 0.5*math.Sin(float64(i)/37)
+		film, photos := 0.0, 0.0
+		if h >= 19 && h < 22.5 {
+			film = 1
+		}
+		if h >= 2 && h < 4 {
+			photos = 1
+		}
+		use := map[string]metrics.Use{
+			metrics.GroupMedia:  {CPU: 0.01 + film*(0.16+0.05*wave), Memory: uint64((0.4 + 0.7*film) * 1e9), Cache: uint64(film * 2e9)},
+			metrics.GroupFiles:  {CPU: 0.004 + 0.01*wave, Memory: 9e7, Cache: 6e8},
+			metrics.GroupSystem: {CPU: 0.02 + 0.01*wave, Memory: uint64((1.1 + 0.1*wave) * 1e9)},
+			"app:immich":        {CPU: 0.01 + 0.45*photos, Memory: uint64((1.9 + 1.2*photos) * 1e9), Cache: 4e8},
+		}
+		if i > 12*60 {
+			use["app:nextcloud"] = metrics.Use{CPU: 0.015 * wave, Memory: 776e6, Cache: 2e8}
+		}
+		pts = append(pts, metrics.LoadPoint{T: at.Unix(), Temp: math.Round(41 + 9*film + 21*photos + 2*wave), Use: use})
+	}
+	l.Seed(pts)
+	return l
 }
