@@ -375,7 +375,8 @@ void main() {
         testApp(services, section: Section.twitch, formFactor: FormFactor.tv),
       );
       await settle(t);
-      expect(find.byType(PaCrescent), findsOne);
+      // DSN-074: one large phrase and no picture.
+      expect(find.byType(PaCrescent), findsNothing);
       expect(white(t), lessThanOrEqualTo(1));
       await _close(t);
     });
