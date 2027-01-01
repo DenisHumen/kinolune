@@ -23,6 +23,7 @@
 import '../account/account_controller.dart';
 import '../account/account_entry.dart';
 import '../account/start_sign_in.dart';
+import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -68,37 +69,56 @@ import 'server_tour_screen.dart';
 enum OnboardingStep { welcome, sources, done }
 
 /// Opens the setup again (Settings, the library). It closes itself when
-/// done or skipped. [step]: where it starts — the library opens it at what
-/// was found on the network.
+/// done or skipped; «Смотреть» goes to Home from wherever it was opened.
+/// [step]: where it starts — the library opens it at what was found on the
+/// network.
 Future<void> openOnboarding(
   BuildContext context, {
   OnboardingStep step = OnboardingStep.welcome,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (route) => OnboardingScreen(
-      initialStep: step,
-      onFinish: () {
-        unawaited(Services.read(route).completeOnboarding());
-        // BUG-707: «Смотреть» after the devices were found goes to the first
-        // page by itself. One more pop would take Home away.
-        if (ModalRoute.of(route)?.isActive ?? false) {
-          Navigator.of(route).pop();
+}) {
+  final shell = context.findAncestorStateOfType<AppShellState>();
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (route) {
+        void close() {
+          unawaited(Services.read(route).completeOnboarding());
+          // BUG-707: «Смотреть» after the devices were found goes to the first
+          // page by itself. One more pop would take Home away.
+          if (ModalRoute.of(route)?.isActive ?? false) {
+            Navigator.of(route).pop();
+          }
         }
+
+        return OnboardingScreen(
+          initialStep: step,
+          onFinish: close,
+          onWatch: () {
+            close();
+            if (shell == null || !shell.mounted) return;
+            shell.select(Section.home);
+            shell.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
+          },
+        );
       },
     ),
-  ),
-);
+  );
+}
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.onFinish,
+    this.onWatch,
     this.onTryDemo,
     this.initialStep = OnboardingStep.welcome,
   });
 
   /// "Open home" on the last step or "Skip" on any.
   final VoidCallback onFinish;
+
+  /// «Смотреть»: this device is among the person's others, there is something
+  /// to watch. Null: [onFinish].
+  final VoidCallback? onWatch;
 
   /// Loads the built-in demo library (open films) to look around;
   /// null hides the button (setup opened again later).
@@ -152,7 +172,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
-  void _next() => _last || _only ? widget.onFinish() : _go(1);
+  void _next() {
+    // BUG-748: the last button is «Открыть главную», also from Settings.
+    if (_last) {
+      (widget.onWatch ?? widget.onFinish)();
+    } else {
+      _only ? widget.onFinish() : _go(1);
+    }
+  }
 
   void _back() => _go(-1);
 
@@ -177,7 +204,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// itself.
   void _arrived() {
     if (!mounted || _cloud?.step != AccountStep.joined) return;
-    if (ModalRoute.of(context)?.isCurrent ?? true) widget.onFinish();
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      (widget.onWatch ?? widget.onFinish)();
+    }
   }
 
   @override
@@ -272,7 +301,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       moon: _moon,
                                       onStart: _next,
                                       onTryDemo: widget.onTryDemo,
-                                      onSetupDone: widget.onFinish,
+                                      onSetupDone:
+                                          widget.onWatch ?? widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
                                       only: _only,
@@ -580,10 +610,10 @@ class _BottomRow extends StatelessWidget {
             focusNode: nextFocus,
             // While nothing is added the page's own action comes first
             // ([_SourcesStep]): one OK must not skip the only question.
-            autofocus: !d.isPhone && (last || services.sources.isNotEmpty),
+            autofocus: !d.isPhone && (last || services.shownSources.isNotEmpty),
             // One white action (DSN-054): while there is something to add,
             // that is «Добавить». A TV keeps white for the focus.
-            primary: !d.isTv && services.sources.isNotEmpty,
+            primary: !d.isTv && services.shownSources.isNotEmpty,
             lens: last,
             icon: last
                 ? Icons.play_arrow_rounded
@@ -1091,11 +1121,11 @@ class _SourcesStepState extends State<_SourcesStep> {
   /// The first source is there: so the main action is «Далее» now, and a
   /// remote that still stands where it added goes there too.
   Future<void> _thenOnward(Future<void> Function() add) async {
-    final before = Services.read(context).sources.isEmpty;
+    final before = Services.read(context).shownSources.isEmpty;
     final at = FocusManager.instance.primaryFocus;
     await add();
     if (!mounted || !before || !KDensity.of(context).isTv) return;
-    if (Services.read(context).sources.isEmpty) return;
+    if (Services.read(context).shownSources.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final now = FocusManager.instance.primaryFocus;
       if (!mounted || widget.onward.context == null) return;
@@ -1207,7 +1237,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty || _server
+    final main = services.shownSources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1215,7 +1245,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && !_server && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.shownSources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1244,7 +1274,7 @@ class _SourcesStepState extends State<_SourcesStep> {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
     final others = [
-      for (final s in services.sources)
+      for (final s in services.shownSources)
         if (!shown.contains(s.id)) s,
     ];
     final headline = <Widget>[
@@ -1283,7 +1313,7 @@ class _SourcesStepState extends State<_SourcesStep> {
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
           FoundKinoluneServers(
             onSetUp: widget.onServerReady,
-            main: services.sources.isEmpty,
+            main: services.shownSources.isEmpty,
             onFound: (there) => setState(() => _server = there),
           ),
           if (found.isNotEmpty) ...[

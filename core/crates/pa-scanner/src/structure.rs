@@ -725,13 +725,17 @@ fn classify_group(
     }));
 
     // Optional duration rule: in a folder with exactly one long item the
-    // short ones are extras.
+    // short ones are extras. Not the episodes of a series whose long film is
+    // in the same folder (BUG-755).
     let max = items.iter().filter_map(Candidate::longest).max();
     let is_long = |c: &Candidate<'_, '_>| c.longest().is_none_or(|d| !short(Some(d), max));
     let long_items = items.iter().filter(|c| is_long(c)).count() + usize::from(in_disc);
+    let is_extra = |c: &Candidate<'_, '_>| {
+        long_items == 1 && !is_long(c) && !c.files.iter().any(|(it, _)| has_episode_number(it.stem))
+    };
     let mut playable = 0;
     for c in &items {
-        let extra = long_items == 1 && !is_long(c);
+        let extra = is_extra(c);
         if !extra {
             playable += 1;
         }
@@ -750,7 +754,7 @@ fn classify_group(
     }
     let mains: Vec<&Item<'_>> = items
         .iter()
-        .filter(|c| !(long_items == 1 && !is_long(c)))
+        .filter(|c| !is_extra(c))
         .filter_map(|c| c.files.first().map(|(it, _)| *it))
         .collect();
     let single_main = (mains.len() == 1).then(|| mains[0]);
@@ -979,6 +983,43 @@ fn split_number(token: &str) -> (&str, bool) {
         letters = head.trim_end_matches(|c: char| c.is_ascii_digit());
     }
     (letters, has_number)
+}
+
+/// The name carries the number of an episode: `Title - 02 [720p]`, `S01E02`,
+/// `1x02`, `E02`, `Title [02]`, `02 серия`.
+fn has_episode_number(stem: &str) -> bool {
+    let lower = stem.to_lowercase();
+    let digits = |t: &str, min: usize, max: usize| {
+        (min..=max).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
+    };
+    let number = |t: &str| digits(t.split_once('v').map_or(t, |(n, _)| n), 2, 4);
+    // `s01e02`, `e02`, `e01e02`: what stands before the first `e`.
+    let marked = |t: &str| {
+        t.split_once('e').is_some_and(|(season, episode)| {
+            let season_ok =
+                season.is_empty() || season.strip_prefix('s').is_some_and(|d| digits(d, 1, 4));
+            let n = episode.bytes().take_while(u8::is_ascii_digit).count();
+            season_ok && (2..=4).contains(&n)
+        }) || t
+            .split_once('x')
+            .is_some_and(|(season, episode)| digits(season, 1, 2) && digits(episode, 2, 3))
+    };
+    let tokens: Vec<&str> = lower
+        .split([' ', '.', '_', '[', ']', '(', ')'])
+        .filter(|t| !t.is_empty())
+        .collect();
+    let bracketed = lower
+        .split('[')
+        .skip(1)
+        .filter_map(|b| b.split_once(']'))
+        .any(|(inner, _)| digits(inner, 2, 3));
+    bracketed
+        || tokens.iter().any(|t| marked(t))
+        || tokens.windows(2).any(|w| {
+            (w[0] == "-" && number(w[1]))
+                || (digits(w[0], 1, 4) && matches!(w[1], "серия" | "серія"))
+                || (matches!(w[0], "серия" | "серія" | "episode" | "ep") && digits(w[1], 1, 4))
+        })
 }
 
 /// The part marker of a name: `cd2`, `CD 2`, `part1`, `Part.2`, `pt1`,
@@ -1769,6 +1810,33 @@ mod tests {
         ]);
         let g = analyze(&unknown, &StructureOptions::default());
         assert!(g[0].entries.iter().all(|e| e.role == Role::Main));
+    }
+
+    #[test]
+    fn episode_numbers_in_names() {
+        for yes in [
+            "[GJM] Violet Evergarden - 02 [720p]",
+            "[Grp] Title - 03v2 [1080p]",
+            "Title.S01E02.1080p",
+            "Title 1x02",
+            "Title.E05E06",
+            "[Studio] Title [03] [1080p]",
+            "Тайтл - 7 серия",
+            "Title Episode 4",
+        ] {
+            assert!(has_episode_number(yes), "{yes}");
+        }
+        for no in [
+            "Title (2020) [BD 720p]",
+            "Title - Making Of",
+            "Title 2",
+            "Deleted Scene 1",
+            "Blade Runner 2049",
+            "Title 1920x1080",
+            "Title [1080p] [8 из 12]",
+        ] {
+            assert!(!has_episode_number(no), "{no}");
+        }
     }
 
     #[test]

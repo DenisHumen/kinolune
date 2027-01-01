@@ -158,7 +158,6 @@
 "None" = "Нет";
 "Status" = "Состояние";
 "Sources are added and scanned in Kinolune on a phone or a computer." = "Источники добавляют и проверяют в Kinolune на телефоне или компьютере.";
-"Unreachable: %@" = "Недоступен: %@";
 "Scanned %@" = "Проверен: %@";
 "Scanning…" = "Проверяется…";
 "Not scanned" = "Не проверялся";
@@ -406,3 +405,7 @@
 "Join again" = "Подключить снова";
 "Your account needs an answer." = "Аккаунту нужен ваш ответ.";
 "Open account" = "Открыть аккаунт";
+"Could not connect. Check the address, the username and the password." = "Не удалось подключиться. Проверьте адрес, имя пользователя и пароль.";
+"Not everything could be read. Look in Settings → Sources." = "Прочитано не всё. Загляните в «Настройки» → «Источники».";
+"The profile could not be opened. Try again." = "Не удалось открыть профиль. Попробуйте ещё раз.";
+"That did not work. Try again." = "Не получилось. Попробуйте ещё раз.";

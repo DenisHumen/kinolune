@@ -14,8 +14,10 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/library/disc_film.dart';
 import 'package:kinolune/library/drive_discs.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/drive_disc.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -45,9 +47,13 @@ final _film = DiscTitle(
   ],
 );
 
-DriveDisc _bluRay({String? server, bool extras = false}) => DriveDisc(
+DriveDisc _bluRay({
+  String? server,
+  bool extras = false,
+  String name = 'MY_HOLIDAY',
+}) => DriveDisc(
   id: 'abc',
-  name: 'MY_HOLIDAY',
+  name: name,
   kind: DriveDiscKind.bluRay,
   sourceId: server,
   playback: DiscPlayback(
@@ -369,6 +375,69 @@ void main() {
     await end(t);
   });
 
+  testWidgets('a disc with ordinary videos: a list, and each goes on from '
+      'its own place', (t) async {
+    DiscTitle file(String id) => DiscTitle(
+      id: id,
+      durationMs: 0,
+      angles: [
+        ['http://127.0.0.1:1/t/-1/abc/$id'],
+      ],
+    );
+    final disc = DriveDisc(
+      id: 'abc',
+      name: 'SHOWS',
+      kind: DriveDiscKind.files,
+      playback: DiscPlayback(
+        bluRay: false,
+        main: file('One.mkv'),
+        extras: [file('Two.mkv')],
+      ),
+    );
+    final (_, lib, engines) = await app(t);
+    lib.put([disc]);
+    await settle(t);
+    await t.tap(_watch);
+    await settle(t);
+    expect(find.text('One'), findsOneWidget);
+    expect(find.text('Two'), findsOneWidget);
+    await capture(t, 'play-020-files');
+    await t.tap(find.text('Two'));
+    await settle(t);
+    final request = t.state<PlayerScreenState>(_player).request;
+    expect(request.title, 'Two');
+    expect(engines.last.uris, ['http://127.0.0.1:1/t/-1/abc/Two.mkv']);
+    await engines.last.seek(const Duration(minutes: 20));
+    await settle(t);
+    expect(lib.places.keys, ['abc/Two.mkv']);
+
+    Navigator.of(t.element(_player)).pop();
+    await settle(t);
+    await t.tap(_row);
+    await settle(t);
+    expect(find.textContaining('Two · '), findsOneWidget);
+    expect(find.text('One'), findsOneWidget);
+    await end(t);
+  });
+
+  test('videos in several folders are told apart', () {
+    DiscTitle file(String id) =>
+        DiscTitle(id: id, durationMs: 0, angles: const []);
+    DriveDisc disc(List<String> ids) => DriveDisc(
+      id: 'abc',
+      kind: DriveDiscKind.files,
+      playback: DiscPlayback(
+        bluRay: false,
+        main: file(ids.first),
+        extras: [for (final id in ids.skip(1)) file(id)],
+      ),
+    );
+    final one = disc(['S1/01.mkv', 'S1/02.mkv']);
+    expect(discFileName(one, one.files.last), '02');
+    final two = disc(['S1/01.mkv', 'S2/01.mkv']);
+    expect(discFileName(two, two.files.last), 'S2 / 01');
+  });
+
   testWidgets('a child profile hears nothing of a disc', (t) async {
     final (s, lib, _) = await app(t, kid: true);
     lib.put([_bluRay()]);
@@ -456,6 +525,85 @@ void main() {
       await pumpEventQueue();
       expect(gone, ['abc']);
       d.dispose();
+    });
+
+    test('a film known for certain gives the disc its name', () async {
+      final lib = _Drives();
+      final prefs = MemoryPreferences();
+      final asked = <(String, int?)>[];
+      var answer = [
+        const DiscFilm(title: 'The Quiet Orbit', year: 2019, posterUrl: 'p'),
+        const DiscFilm(title: 'The Quiet Orbit II', year: 2022),
+      ];
+      DriveDiscs make() => DriveDiscs(
+        library: lib,
+        preferences: prefs,
+        hasDrives: true,
+        lookup: (title, year) async {
+          asked.add((title, year));
+          return answer;
+        },
+      )..start();
+      final disc = _bluRay(name: 'THE_QUIET_ORBIT_DISC_1');
+      var d = make();
+      String? told;
+      d.found.listen((x) => told = d.filmOf(x)?.title);
+      lib.put([disc]);
+      await pumpEventQueue();
+      expect(asked, [('the quiet orbit', null)]);
+      expect(told, 'The Quiet Orbit', reason: 'the banner has the name');
+      expect(d.filmOf(disc)?.posterUrl, 'p');
+      d.dispose();
+
+      // The next start: nobody is asked.
+      answer = [];
+      d = make();
+      lib.put([disc]);
+      await pumpEventQueue();
+      expect(asked, hasLength(1));
+      expect(d.filmOf(disc)?.year, 2019);
+      d.dispose();
+    });
+
+    test('no answer, no network: the disc keeps its own name', () async {
+      final lib = _Drives();
+      final d = DriveDiscs(
+        library: lib,
+        preferences: MemoryPreferences(),
+        hasDrives: true,
+        lookup: (_, _) async => throw StateError('offline'),
+      )..start();
+      final told = <String>[];
+      d.found.listen((x) => told.add(x.id));
+      lib.put([_bluRay()]);
+      await pumpEventQueue();
+      expect(told, ['abc']);
+      expect(d.filmOf(_bluRay()), isNull);
+      d.dispose();
+    });
+
+    test('what a volume is asked for', () {
+      expect(discQuestion('QUIET_ORBIT_2019'), (
+        title: 'quiet orbit',
+        year: 2019,
+      ));
+      expect(discQuestion('QUIET_ORBIT_UHD_D2')?.title, 'quiet orbit');
+      for (final nobodys in ['DVD_VIDEO', 'BDMV', 'NEW', '20190412', '', 'X']) {
+        expect(discQuestion(nobodys), isNull, reason: nobodys);
+      }
+    });
+
+    test('a doubt is no answer', () {
+      const old = DiscFilm(title: 'Dune', year: 1984);
+      const now = DiscFilm(title: 'Dune', year: 2021);
+      expect(theFilm((title: 'dune', year: null), [old, now]), isNull);
+      expect(theFilm((title: 'dune', year: 2021), [old, now]), same(now));
+      expect(theFilm((title: 'dun', year: null), [now]), isNull);
+      const marks = DiscFilm(title: "Ocean's: Eleven & Co.");
+      expect(
+        theFilm((title: 'oceans eleven and co', year: null), [marks]),
+        same(marks),
+      );
     });
 
     test('names as people write them', () {

@@ -1715,7 +1715,7 @@ void main() {
       ('No such file or directory (os error 2)', en.serverManageFolderMissing),
       ('Access is denied. (os error 5)', en.serverManageFolderDenied),
       ('connection timed out', en.serverManageFolderSlow),
-      ('disk quota', en.serverManageFolderUnread('disk quota')),
+      ('disk quota', en.serverManageFolderUnread),
     ]) {
       expect(serverFolderProblem(en, raw), words, reason: raw);
     }

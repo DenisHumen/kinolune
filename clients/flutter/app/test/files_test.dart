@@ -17,12 +17,14 @@ import 'dart:io' show Directory;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/fakes/fake_source_files.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/files/files_controller.dart';
 import 'package:kinolune/files/files_screen.dart';
 import 'package:kinolune/files/share_intake.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -53,6 +55,19 @@ Future<void> _tapKey(WidgetTester t, String key, [int frames = 6]) async {
 /// Sources get numeric ids, as the core's.
 class _Manager extends FakeSourceManager {
   _Manager(super.library) : super(numericIds: true);
+}
+
+/// Every source of it holds [files] files.
+class _Holding extends FakeLibrary implements LibraryHoldings {
+  _Holding() : super(scanStepDelay: Duration.zero);
+
+  int files = 0;
+
+  @override
+  Future<Map<String, SourceContents>> sourceHoldings() async => {
+    for (final s in await sources())
+      s.id: (files: files, titles: const <String>{}),
+  };
 }
 
 class _Env {
@@ -881,6 +896,7 @@ void main() {
     Future<(AppServices, FakeSourceFiles, FakePersonalMedia, Directory)> start(
       WidgetTester t, {
       required bool filesAppFolder,
+      FakeLibrary? library,
     }) async {
       final docs = await t.runAsync(
         () => Directory.systemTemp.createTemp('bug096'),
@@ -890,6 +906,7 @@ void main() {
       final personal = FakePersonalMedia();
       final s = await t.runAsync(
         () => demoServices(
+          library: library,
           personal: personal,
           sourceManager: _Manager.new,
           files: files,
@@ -929,6 +946,35 @@ void main() {
       await t.runAsync(s.linkFilesAppFolder);
       expect(files.exists(device, name), isTrue);
       expect((await personal.libraries()).single.folders, hasLength(1));
+    });
+
+    testWidgets('empty, it is not in the lists; a folder of the person is', (
+      t,
+    ) async {
+      final library = _Holding();
+      final (s, _, _, docs) = await start(
+        t,
+        filesAppFolder: true,
+        library: library,
+      );
+      final own = '${await s.filesControl!.deviceSourceId()}';
+      final films = (await t.runAsync(
+        () => s.createSource(
+          SourceDraft(
+            type: SourceType.local,
+            name: 'Films',
+            address: '${docs.path}-films',
+          ),
+        ),
+      ))!;
+      expect(s.managedSources.map((m) => m.id), containsAll([own, films.id]));
+      expect(s.shownManagedSources.map((m) => m.id), [films.id]);
+      expect(s.shownSources.map((m) => m.id), [films.id]);
+
+      // The first file brings it into the lists.
+      library.files = 1;
+      await t.runAsync(s.refreshSources);
+      expect(s.shownSources.map((m) => m.id), containsAll([own, films.id]));
     });
 
     testWidgets('other platforms: nothing is made at start', (t) async {

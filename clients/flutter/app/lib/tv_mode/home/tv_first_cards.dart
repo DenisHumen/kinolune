@@ -15,6 +15,7 @@ import '../../screens/home_live_shelf.dart';
 import '../../screens/library_item_menu.dart';
 import '../../screens/playback.dart';
 import '../../screens/routes.dart';
+import '../../screens/search_start.dart' show searchCardMenu;
 import '../../screens/season_art.dart' show tvShowBackdrop;
 import '../../screens/twitch/twitch_browse.dart' show openTwitchChannel;
 import '../../screens/twitch/twitch_play.dart' show playTwitch;
@@ -211,7 +212,8 @@ TvFirstCard _added(BuildContext context, LibraryItem i) {
     ring: false,
     onPlay: () => openItem(context, i),
     onDetails: () => openItem(context, i),
-    onMenu: (p) => showLibraryItemMenu(context, i, position: p),
+    // BUG-747: it knows whether the title is watched.
+    onMenu: (p) => searchCardMenu(context, i, p),
   );
 }
 

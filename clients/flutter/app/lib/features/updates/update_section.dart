@@ -302,7 +302,7 @@ String updateProblemText(BuildContext context, UpdateController c) {
     UpdateProblem.aborted => l.updatesErrorAborted,
     UpdateProblem.notWritable => l.updatesErrorNotWritable,
     UpdateProblem.killed => l.updatesErrorKilled,
-    UpdateProblem.installFailed => l.updatesErrorInstall(c.detail ?? '?'),
+    UpdateProblem.installFailed => l.updatesErrorNotInstalled,
   };
 }
 
