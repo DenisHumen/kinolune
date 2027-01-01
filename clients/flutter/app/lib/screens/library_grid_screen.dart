@@ -706,22 +706,35 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
     final t = _toolbar;
+    final cleared = !_filter.isEmpty;
     return [
-      if (_tvMarks.length > 1)
+      if (cleared || _tvMarks.length > 1)
         (
           '',
           [
-            TvChoice(
-              id: 'go-to',
-              label: l.libraryJumpTo,
-              chosen: false,
-              onTap: () => showTvChoices(
-                context,
-                title: l.libraryJumpTo,
-                changes: _tvChoice,
-                groups: () => _tvGoTo(l),
+            // BUG-686: all of them at once, and back to the wall.
+            if (cleared)
+              TvChoice(
+                id: 'filter-clear',
+                label: l.libraryFilterClear,
+                chosen: false,
+                onTap: () {
+                  TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+                  _setFilter(const LibraryFilter());
+                },
               ),
-            ),
+            if (_tvMarks.length > 1)
+              TvChoice(
+                id: 'go-to',
+                label: l.libraryJumpTo,
+                chosen: false,
+                onTap: () => showTvChoices(
+                  context,
+                  title: l.libraryJumpTo,
+                  changes: _tvChoice,
+                  groups: () => _tvGoTo(l),
+                ),
+              ),
           ],
         ),
       (

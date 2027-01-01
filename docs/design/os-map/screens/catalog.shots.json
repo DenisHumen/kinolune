@@ -1,0 +1,8 @@
+[
+  ["y-catalog", "#catalog", 1440, 900, ["full"]],
+  ["y-catalog-app", "#catalog/qbittorrent", 1440, 900, []],
+  ["y-catalog-win", "#catalog/qbittorrent", 1440, 900, [".one .main", ".else summary"]],
+  ["yp-catalog", "#catalog", 390, 844, ["full"]],
+  ["yp-catalog-app", "#catalog/immich", 390, 844, ["full"]],
+  ["yp-catalog-win", "#catalog/immich", 390, 844, [".one .main"]]
+]

@@ -1,0 +1,21 @@
+[
+  ["x-sys", "#system", 1440, 900, []],
+  ["x-sys-t", "#system/updates", 1024, 768, []],
+  ["x-sys-updates", "#system/updates", 1440, 900, ["full"]],
+  ["x-sys-ready", "?state=ready#system/updates", 1440, 900, []],
+  ["x-sys-rolled", "?state=rolled#system/updates", 1440, 900, ["full"]],
+  ["x-sys-services", "#system/services", 1440, 900, []],
+  ["x-sys-access", "#system/access", 1440, 900, ["full"]],
+  ["x-sys-notices", "#system/notices", 1440, 900, ["full"]],
+  ["x-sys-log", "#system/log", 1440, 900, []],
+  ["x-sys-error", "?state=error#system", 1440, 900, []],
+  ["x-sys-update", "#system", 1440, 900, [".head .main"]],
+  ["x-sys-ssh", "#system/access", 1440, 900, ["[data-do=\"dialog:system/ssh\"]"]],
+  ["x-sys-reset", "#system/access", 1440, 900, ["[data-do=\"dialog:system/reset\"]"]],
+  ["xp-sys", "#system", 390, 844, ["full"]],
+  ["xp-sys-updates", "#system/updates", 390, 844, ["full"]],
+  ["xp-sys-access", "#system/access", 390, 844, ["full"]],
+  ["xp-sys-notices", "#system/notices", 390, 844, ["full"]],
+  ["xp-sys-services", "#system/services", 390, 844, ["full"]],
+  ["xp-sys-ready", "?state=ready#system/updates", 390, 844, ["full"]]
+]
