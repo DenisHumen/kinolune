@@ -66,37 +66,39 @@ class _Monitor extends StatelessWidget {
       radius: 14,
       semanticLabel: name == size ? size : '$name, $size',
       onActivate: () => Navigator.of(context).pop(display.id),
-      builder: (context, _) => AspectRatio(
-        aspectRatio: (display.width / math.max(1, display.height)).clamp(
-          .8,
-          2.4,
-        ),
-        child: MatteSurface(
-          borderRadius: radius,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: text.titleMedium,
-                  ),
-                ),
-                if (name != size)
-                  Text(
-                    size,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall?.copyWith(
-                      color: KColors.textSecondary,
+      builder: (context, _) => ExcludeSemantics(
+        child: AspectRatio(
+          aspectRatio: (display.width / math.max(1, display.height)).clamp(
+            .8,
+            2.4,
+          ),
+          child: MatteSurface(
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: text.titleMedium,
                     ),
                   ),
-              ],
+                  if (name != size)
+                    Text(
+                      size,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

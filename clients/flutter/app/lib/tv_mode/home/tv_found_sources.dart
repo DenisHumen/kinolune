@@ -104,56 +104,62 @@ class _TvFoundSourcesState extends State<TvFoundSources> {
                     '${l.onboardingFindAdd}',
                 builder: (context, focused) {
                   final ink = TvMatte.ink(focused: focused);
-                  return TvMatte(
-                    focused: focused,
-                    radius: tvPx(24),
-                    padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
-                    // Large text of the system makes the line higher.
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: tvPx(104)),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  d.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.titleMedium?.copyWith(
-                                    fontSize: tvPx(29),
-                                    color: ink,
+                  return ExcludeSemantics(
+                    child: TvMatte(
+                      focused: focused,
+                      radius: tvPx(24),
+                      padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
+                      // Large text of the system makes the line higher.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: tvPx(104)),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    d.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.titleMedium?.copyWith(
+                                      fontSize: tvPx(29),
+                                      color: ink,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  sourceTypeLabel(l, d.type),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodyMedium?.copyWith(
-                                    fontSize: tvPx(25),
-                                    color: focused
-                                        ? TvColours.onFocusSecond
-                                        : TvColours.textSecond,
+                                  Text(
+                                    sourceTypeLabel(l, d.type),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodyMedium?.copyWith(
+                                      fontSize: tvPx(25),
+                                      color: focused
+                                          ? TvColours.onFocusSecond
+                                          : TvColours.textSecond,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(width: tvPx(24)),
-                          if (identical(_busy, d))
-                            SizedBox.square(
-                              dimension: tvPx(36),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
+                            SizedBox(width: tvPx(24)),
+                            if (identical(_busy, d))
+                              SizedBox.square(
+                                dimension: tvPx(36),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: ink,
+                                ),
+                              )
+                            else
+                              Icon(
+                                Icons.add_rounded,
+                                size: tvPx(40),
                                 color: ink,
                               ),
-                            )
-                          else
-                            Icon(Icons.add_rounded, size: tvPx(40), color: ink),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   );

@@ -670,7 +670,8 @@ class _Volume extends StatelessWidget {
               key: const ValueKey('tv-quick-volume'),
               height: tvPx(88),
               radius: tvPx(24),
-              semanticLabel: '${l.tvVolume}, ${level.round()} %',
+              // The value of the slider says how loud it is.
+              semanticLabel: l.tvVolume,
               onTap: loudness.toggle,
               builder: (context, ink, second) => Row(
                 children: [
@@ -765,10 +766,14 @@ class _Line extends StatelessWidget {
         constraints: BoxConstraints(minHeight: height),
         child: Padding(
           padding: padding ?? EdgeInsets.symmetric(horizontal: tvPx(24)),
-          child: builder(
-            context,
-            TvMatte.ink(focused: focused),
-            focused ? TvColours.onFocusSecond : TvColours.textSecond,
+          // The name of the line says the words in it (BUG-814).
+          child: ExcludeSemantics(
+            excluding: semanticLabel != null,
+            child: builder(
+              context,
+              TvMatte.ink(focused: focused),
+              focused ? TvColours.onFocusSecond : TvColours.textSecond,
+            ),
           ),
         ),
       ),
