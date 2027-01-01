@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -40,7 +41,8 @@ func TestFirstSteps(t *testing.T) {
 	}
 
 	// The media server: a library without files, a phone that was sent away.
-	var libraries, devices atomic.Value
+	var libraries, devices, users atomic.Value
+	users.Store(`{"users":[{"name":"anna","sessions":0},{"name":"old"}]}`)
 	libraries.Store(`{"libraries":[{"files":0}]}`)
 	devices.Store(`{"devices":[{"kind":"server"},{"kind":"phone","revoked_ms":5}]}`)
 	dir, err := os.MkdirTemp("", "door")
@@ -60,6 +62,8 @@ func TestFirstSteps(t *testing.T) {
 			_, _ = w.Write([]byte(libraries.Load().(string)))
 		case r.URL.Path == "/api/v1/devices":
 			_, _ = w.Write([]byte(devices.Load().(string)))
+		case r.URL.Path == "/api/v1/users":
+			_, _ = w.Write([]byte(users.Load().(string)))
 		}
 	})}
 	go func() { _ = m.Serve(ln) }()
@@ -78,6 +82,12 @@ func TestFirstSteps(t *testing.T) {
 		t.Errorf("an archive: %+v", x)
 	}
 	e.srv.archives = nil
+	// An app with a name and a password is no paired device, but is in.
+	users.Store(`{"users":[{"name":"anna","sessions":0},{"name":"boris","sessions":1}]}`)
+	if x := e.srv.lookAtStep(httptest.NewRequest("GET", "/", nil), &auth.Session{User: "anna"}, StepPhone); x.State != StepDone {
+		t.Errorf("signed in with a password: %+v", x)
+	}
+	users.Store(`{"users":[]}`)
 	// Done on other pages: it counts, a skipped step too.
 	pools = []storage.Pool{{Name: "tank"}}
 	libraries.Store(`{"libraries":[{"files":0},{"files":12}]}`)

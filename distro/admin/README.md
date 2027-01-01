@@ -220,6 +220,7 @@ DIST-067. **Ключи SSH** лежат там, где их ищет `sshd`: `~/
 | `GET /api/v1/users` | да | люди (UID ≥ 1000): администратор, пользователь NAS, есть ли пароль Samba |
 | `POST /api/v1/users`, `PUT /api/v1/users/{name}/password\|admin`, `DELETE /api/v1/users/{name}` | да + `admin_password` | создать пользователя NAS (группа `alpha-users`, пароль ОС и Samba, папки в `Users` и `TimeMachine`), сменить пароль, дать или снять права администратора, удалить (папки сохраняются как `deleted-<имя>-<время>` для `root:wheel`) |
 | `GET\|PUT /api/v1/sharing` | да | общие папки Samba: `media_guest_read` (чтение `Media` без пароля, по умолчанию выключено), `time_machine`; конфиг проверяется `testparm` и перечитывается |
+| `POST /api/v1/library-films` | да | куда класть фильмы (DIST-048): `{name}` → `{path, made}`. Есть медиатека фильмов — её папка; нет — папка `name` на медиа-архиве, на первом хранилище или, без них, на системном диске, и медиатека в ней |
 | `GET\|PUT /api/v1/ssh` | да | SSH (по умолчанию выключен, только ключи): включить или выключить `sshd` вместе с открытием `ssh` в firewall |
 | `GET\|PUT /api/v1/machine` | да | имя, часовой пояс, язык (DIST-068) |
 | `GET /api/v1/settings-file`, `POST …/restore` | да | файл настроек и возврат из него, с паролем администратора |

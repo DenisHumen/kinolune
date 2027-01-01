@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.31"
+    "version": "1.32"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -13738,7 +13738,8 @@
           "role",
           "has_password",
           "has_pin",
-          "created_ms"
+          "created_ms",
+          "sessions"
         ],
         "properties": {
           "created_ms": {
@@ -13765,6 +13766,12 @@
           "role": {
             "$ref": "#/components/schemas/Role",
             "description": "Role."
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Open sign-ins: apps and browsers the account is signed in on, with a\npassword or a paired device (API 1.32).",
+            "minimum": 0
           }
         }
       },
