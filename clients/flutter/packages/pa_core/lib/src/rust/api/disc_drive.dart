@@ -53,7 +53,7 @@ class CoreDriveDisc {
   /// Name of the volume (`MY_MOVIE`); may be empty.
   final String name;
 
-  /// `bluray`, `dvd` or `audio_cd`.
+  /// `bluray`, `dvd`, `audio_cd` or `files`.
   final String kind;
 
   /// `aacs`, `bdplus` or `css`: the disc is protected and is not played.

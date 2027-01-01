@@ -617,6 +617,7 @@
   "driveDiscAudio": "[Ţĥíš íš á ɱúšíç ðíšç. Ķíñóļúñé çáñ'ţ þļáý áúðíó ÇÐš ýéţ.·······················]",
   "driveDiscAudioCd": "[Åúðíó ÇÐ····]",
   "driveDiscExtra": "[Éẋţŕá·· {number} · {length}]",
+  "driveDiscFiles": "[Ðíšç ŵíţĥ ṽíðéóš·······]",
   "driveDiscFound": "[Ðíšç ƒóúñð····]",
   "driveDiscFoundNamed": "[Ðíšç ƒóúñð:····· {name}]",
   "driveDiscFromStart": "[Ƒŕóɱ ţĥé ƀéĝíññíñĝ········]",

@@ -8742,7 +8742,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`bluray`, `dvd` or `audio_cd`; more may come."
+            "description": "`bluray`, `dvd`, `audio_cd` or `files` (ordinary video files: each is a\ntitle with a position of its own); more may come."
           },
           "main": {
             "oneOf": [
@@ -8819,12 +8819,12 @@
           "duration_ms": {
             "type": "integer",
             "format": "int64",
-            "description": "Length, ms.",
+            "description": "Length, ms; 0: unknown until it plays.",
             "minimum": 0
           },
           "id": {
             "type": "string",
-            "description": "Playlist (`00800`) or title set (`VTS_01`)."
+            "description": "Playlist (`00800`), title set (`VTS_01`) or the path of the file on a\ndisc of the kind `files`."
           },
           "is_3d": {
             "type": "boolean",

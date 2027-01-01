@@ -11,6 +11,9 @@
 //! and none at all of a protected disc. There is no way here to read a disc as
 //! a whole, and nothing gets around a protection.
 //!
+//! A disc with ordinary video files (MKV, MP4) plays them: each file is a title
+//! whose id is its path on the disc.
+//!
 //! The position is the progress of the key `file:<disc id>`
 //! ([`Catalog::save_disc_progress`]), so it is kept per profile, goes to the
 //! user's other devices with the rest, and is there when the disc comes back.
@@ -42,6 +45,9 @@ pub enum DriveDiscKind {
     BluRay,
     Dvd,
     AudioCd,
+    /// Ordinary video files. What they play is unknown until they play: no
+    /// length, no tracks.
+    Files,
 }
 
 impl DriveDiscKind {
@@ -52,6 +58,7 @@ impl DriveDiscKind {
             Self::BluRay => "bluray",
             Self::Dvd => "dvd",
             Self::AudioCd => "audio_cd",
+            Self::Files => "files",
         }
     }
 }
@@ -78,6 +85,31 @@ impl DriveDisc {
     #[must_use]
     pub fn playable(&self) -> bool {
         self.playback.as_ref().is_some_and(|p| p.main.is_some())
+    }
+
+    /// The files its titles play.
+    fn files(&self) -> impl Iterator<Item = &DiscFile> {
+        self.playback
+            .iter()
+            .flat_map(|p| p.main.iter().chain(&p.extras))
+            .flat_map(|t| t.angles.iter().flatten())
+    }
+
+    /// The name [`DiscShelf::open_clip`] knows `file` by. The clips of a film
+    /// are in one folder and keep theirs; ordinary files may have one name in
+    /// two folders, so they are numbered.
+    #[must_use]
+    pub fn clip_name(&self, file: &DiscFile) -> String {
+        let name = file.rel_path.rsplit('/').next().unwrap_or_default();
+        if self.kind != DriveDiscKind::Files {
+            return name.to_owned();
+        }
+        let number = self
+            .files()
+            .position(|f| f.rel_path == file.rel_path)
+            .unwrap_or_default();
+        let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext);
+        format!("{number}.{ext}")
     }
 }
 
@@ -249,7 +281,10 @@ impl DiscShelf {
             }
         };
         let root = VfsPath::root();
-        let plan = pa_scanner::disc::plan(vfs.as_ref(), &root).ok()??;
+        let Some(plan) = pa_scanner::disc::plan(vfs.as_ref(), &root).ok()? else {
+            let disc = video_files(vfs.as_ref(), volume.name, loaded)?;
+            return Some((disc, Some(vfs)));
+        };
         let protection = plan
             .protection
             .or_else(|| sealed(vfs.as_ref(), &plan).then_some(Protection::Css));
@@ -289,8 +324,7 @@ impl DiscShelf {
             .cloned()
     }
 
-    /// [`open`](Self::open) by the name of the clip alone (`00010.m2ts`): the
-    /// clips of a disc are in one folder.
+    /// [`open`](Self::open) by [`DriveDisc::clip_name`] (`00010.m2ts`).
     ///
     /// # Errors
     ///
@@ -298,13 +332,9 @@ impl DiscShelf {
     pub fn open_clip(&self, id: &str, name: &str) -> pa_vfs::Result<Arc<dyn ByteSource>> {
         let path = self
             .disc(id)
-            .and_then(|d| d.playback)
-            .and_then(|p| {
-                p.main
-                    .iter()
-                    .chain(&p.extras)
-                    .flat_map(|t| t.angles.iter().flatten())
-                    .find(|f| f.rel_path.rsplit('/').next() == Some(name))
+            .and_then(|d| {
+                d.files()
+                    .find(|f| d.clip_name(f) == name)
                     .and_then(|f| VfsPath::parse(f.rel_path.strip_prefix(id)?).ok())
             })
             .ok_or_else(|| VfsError::new(ErrorKind::NotFound, "no such clip"))?;
@@ -359,6 +389,88 @@ fn sealed(vfs: &dyn Vfs, plan: &DiscPlan) -> bool {
     (0..4).all(|i| {
         let at = film.size / 2048 * i / 4 * 2048;
         file.read_exact_at(at, &mut pack).is_err()
+    })
+}
+
+/// Folders below the root of a disc that are looked into for videos.
+const DEPTH: usize = 4;
+/// More folders or videos than this is an archive, not a shelf of films: the
+/// rest is left out. Every folder is a move of the head.
+const MAX_FOLDERS: usize = 300;
+const MAX_FILES: usize = 300;
+
+/// A disc with ordinary video files; `None`: no video on it.
+fn video_files(vfs: &dyn Vfs, name: String, loaded: &Loaded) -> Option<DriveDisc> {
+    let mut found: Vec<(VfsPath, u64)> = Vec::new();
+    let mut folders = vec![(VfsPath::root(), 0)];
+    let mut next = 0;
+    while next < folders.len() && found.len() < MAX_FILES {
+        let (dir, depth) = folders[next].clone();
+        next += 1;
+        // One folder that cannot be read does not hide the others.
+        for e in vfs.list(&dir).unwrap_or_default() {
+            let Ok(path) = dir.join(&e.name) else {
+                continue;
+            };
+            let hidden = e.name.starts_with(['.', '$']);
+            match e.metadata.kind {
+                _ if hidden => {}
+                EntryKind::Dir if depth < DEPTH && folders.len() < MAX_FOLDERS => {
+                    folders.push((path, depth + 1));
+                }
+                EntryKind::File
+                    if e.metadata.size > 0
+                        && !e.name.to_ascii_lowercase().ends_with(".strm")
+                        && pa_scanner::media_kind(&e.name)
+                            == Some(pa_scanner::MediaKind::Video) =>
+                {
+                    found.push((path, e.metadata.size));
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort_by(|(a, _), (b, _)| crate::audiobooks::natural(a.as_str(), b.as_str()));
+    found.truncate(MAX_FILES);
+    if found.is_empty() {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    hash.update(disc_id(vfs, &name));
+    for (path, size) in &found {
+        hash.update(format!("\n{} {size}", path.as_str().to_uppercase()));
+    }
+    let id = hex(&hash.finalize());
+    let mut titles = found.into_iter().map(|(path, size)| DiscTitleFiles {
+        id: path.as_str().trim_start_matches('/').to_owned(),
+        duration_ms: 0,
+        angles: vec![vec![DiscFile {
+            rel_path: format!("{id}{}", path.as_str()),
+            local_path: None,
+            size,
+            start_ms: None,
+            length_ms: None,
+        }]],
+        chapters_ms: Vec::new(),
+        streams: Vec::new(),
+        uhd: false,
+        is_3d: false,
+    });
+    let playback = DiscPlayback {
+        kind: DiscKind::Dvd,
+        protection: None,
+        volume_id: name.clone(),
+        main: titles.next(),
+        extras: titles.collect(),
+        menu: false,
+    };
+    Some(DriveDisc {
+        id,
+        name,
+        drive: loaded.drive.clone(),
+        kind: DriveDiscKind::Files,
+        protection: None,
+        playback: Some(playback),
     })
 }
 
@@ -427,6 +539,7 @@ pub(crate) fn of_server(d: pa_remote::model::Disc) -> Option<DriveDisc> {
         "bluray" => DriveDiscKind::BluRay,
         "dvd" => DriveDiscKind::Dvd,
         "audio_cd" => DriveDiscKind::AudioCd,
+        "files" => DriveDiscKind::Files,
         _ => return None,
     };
     let protection = d.protection.as_deref().map(|p| match p {
@@ -473,10 +586,10 @@ pub(crate) fn of_server(d: pa_remote::model::Disc) -> Option<DriveDisc> {
         is_3d: t.is_3d,
     };
     let playback = d.main.map(|main| DiscPlayback {
-        kind: if kind == DriveDiscKind::Dvd {
-            DiscKind::Dvd
-        } else {
+        kind: if kind == DriveDiscKind::BluRay {
             DiscKind::BluRay
+        } else {
+            DiscKind::Dvd
         },
         protection: None,
         volume_id: d.name.clone(),
@@ -499,10 +612,15 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The key of the position on a disc, or of one file of it:
+/// `<disc id>/<title id>` ([`DriveDiscKind::Files`]).
 fn disc_key(id: &str) -> Result<MediaKey, Error> {
-    let key = MediaKey::File {
-        fingerprint: id.to_owned(),
+    let fingerprint = if id.contains('/') {
+        hex(&Sha256::digest(id))
+    } else {
+        id.to_owned()
     };
+    let key = MediaKey::File { fingerprint };
     if key.is_valid() {
         Ok(key)
     } else {
