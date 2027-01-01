@@ -402,7 +402,17 @@ class _ServerTourScreenState extends State<ServerTourScreen> {
             padding: EdgeInsets.symmetric(vertical: 18),
             child: Center(child: KWaiting(key: ValueKey('tour-wait'))),
           ),
-        if (way == TourWay.os) FormNote(l.tourOsMedia),
+        if (way == TourWay.os) ...[
+          // Nobody gets past the setup without it: the system shows it
+          // nowhere by itself.
+          TerminalCommand(
+            name: 'tour-os-code',
+            words: l.tourOsCode,
+            command: kOsSetupCodeCommand,
+          ),
+          const SizedBox(height: 14),
+          FormNote(l.tourOsMedia),
+        ],
         _help(
           l,
           way,
@@ -418,15 +428,6 @@ class _ServerTourScreenState extends State<ServerTourScreen> {
                 icon: Icons.privacy_tip_outlined,
               ),
             if (way == TourWay.linux) FormNote(l.tourLinux4Help),
-            if (way == TourWay.os)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: TerminalCommand(
-                  name: 'tour-os-code',
-                  words: l.tourOsCode,
-                  command: kOsSetupCodeCommand,
-                ),
-              ),
           ],
           place: 'check',
           open: quiet && !any,
@@ -481,7 +482,8 @@ class _Errand extends StatelessWidget {
     final url = command ? tourServerUrl(language) : tourOsUrl(language);
     final address = addressToType(url);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      // A row of its own follows the folds of the command.
+      padding: EdgeInsets.only(bottom: command ? 0 : 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

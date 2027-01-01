@@ -14,6 +14,8 @@ One source can hold everything mixed together: movies, shows, anime, music, audi
 2. At the top, under "On this network", Kinolune lists the shared folders and servers it found. Pick one and the address is filled in. If the list is empty, choose a type under "Add manually".
 3. Fill in the form and press "Add and scan". Kinolune checks the connection, scans the files and starts recognising titles. Progress is shown in the side menu, in Settings and on the Sources screen.
 
+The films are on another computer and the list is empty? Press **"Films on another computer?"** at the bottom of the window: Kinolune shows step by step how to share them from Windows, a Mac or a NAS, or to set up a server on Linux, and then finds them on the network ([the same in words](13-server.md)).
+
 Supported: folder on this device, SMB (Windows, NAS), WebDAV, SFTP, FTP/FTPS, NFS, Plex, Jellyfin, Emby, Subsonic (Navidrome), DLNA/UPnP servers and M3U playlists.
 
 ### Common form fields

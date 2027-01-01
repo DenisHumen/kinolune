@@ -73,7 +73,7 @@ enum TourWay {
   Uri more(String language) => switch (this) {
     linux => tourServerUrl(language),
     os => tourOsUrl(language),
-    _ => userGuideUrl(language, '02-sources'),
+    _ => userGuideUrl(language, '13-server'),
   };
 
   /// The steps before the last one, which looks for what was set up.

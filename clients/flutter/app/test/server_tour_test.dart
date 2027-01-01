@@ -193,6 +193,19 @@ List<String> _clipboard(WidgetTester t) {
   return copied;
 }
 
+/// What was handed to the share menu.
+List<String> _shareMenu(WidgetTester t, {required bool works}) {
+  const channel = MethodChannel('app.kinolune/share');
+  final shared = <String>[];
+  final messenger = t.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(channel, (call) async {
+      shared.add(call.arguments as String);
+      return works;
+    });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  return shared;
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -229,11 +242,13 @@ void main() {
             expect(copied, [kServerInstallCommand]);
             expect(find.text(l.serverFolderCommandCopied), findsOneWidget);
           case FormFactor.phone:
-            // No share menu in a test: the address is copied instead.
             expect(find.text(addressToType(page)), findsOneWidget);
             expect(find.text(kServerInstallCommand), findsNothing);
+            // Without a share menu (here in Ukrainian) the address is copied.
+            final shared = _shareMenu(t, works: lang != 'uk');
             await _tap(t, 'tour-send');
-            expect(copied, ['$page']);
+            expect(shared, ['$page']);
+            expect(copied, lang == 'uk' ? ['$page'] : isEmpty);
             await _tap(t, 'tour-show-command');
             expect(find.text(kServerInstallCommand), findsOneWidget);
           case FormFactor.tv:
@@ -335,6 +350,7 @@ void main() {
     expect(s.managedSources.single.type, SourceType.smb);
     expect(find.text(en.tourDoneTitle), findsOneWidget);
     await _tap(t, 'tour-done');
+    await settle(t, 6);
     expect(find.byType(ServerTourScreen), findsNothing);
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(_key('onboarding-add-smb-192.168.1.31'), findsOneWidget);

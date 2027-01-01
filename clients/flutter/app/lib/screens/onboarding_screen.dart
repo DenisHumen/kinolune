@@ -10,7 +10,8 @@
 //    one-tap «Добавить», plus «Папка на этом устройстве» and «Ввести
 //    адрес» (the add flow of UI-005); no question about the content type
 //    (ADR-0099); an added source is scanned at once and the home screen
-//    fills while it runs;
+//    fills while it runs. Nothing there yet: «Фильмы на другом
+//    компьютере?» shows how to connect it (UI-058, server_tour_screen);
 // 3. done — the scan, and pairing with another device (UI-019) if wanted.
 // DSN-054: one glass moon is the lamp of all three. It stands beside the
 // hello, looks round while the network is searched and has the first films

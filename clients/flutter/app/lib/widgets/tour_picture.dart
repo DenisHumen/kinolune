@@ -95,7 +95,7 @@ class _Pane extends StatelessWidget {
 
   Widget _line(String line, TextTheme theme, {required bool lit}) {
     final words = Text(
-      terminal && lit ? '$line▌' : line,
+      line,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       textDirection: terminal ? TextDirection.ltr : null,
