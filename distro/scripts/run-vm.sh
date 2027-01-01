@@ -54,6 +54,10 @@ if [[ -n "${VM_EXTRA_FWD:-}" ]]; then
     fwd+=",${VM_EXTRA_FWD}"
 fi
 
+system=(-drive "file=${DISK},format=raw,if=virtio,cache=unsafe")
+if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then # the named ones come first, and it would start from them
+    system=(-drive "file=${DISK},format=raw,if=none,id=f-system,cache=unsafe" -device virtio-blk-pci,drive=f-system,bootindex=0)
+fi
 extra=()
 for d in ${VM_EXTRA_DISKS:-}; do
     if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then
@@ -98,7 +102,7 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     -enable-kvm -machine q35 -cpu host \
     -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
     "${firmware[@]}" \
-    -drive "file=${DISK},format=raw,if=virtio,cache=unsafe" \
+    "${system[@]}" \
     "${extra[@]}" "${disc[@]}" \
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \
