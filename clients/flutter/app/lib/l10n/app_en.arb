@@ -2802,6 +2802,14 @@
       }
     }
   },
+  "familyJoinedNewsMany": "{count, plural, one{{count} new device of yours} other{{count} new devices of yours}}",
+  "@familyJoinedNewsMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "familyJoinedNotMe": "It is not me",
   "@familyJoinedNotMe": {
     "description": "SUB-043: button: removes that device again (a question follows)."

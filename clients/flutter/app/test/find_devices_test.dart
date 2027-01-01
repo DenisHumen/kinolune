@@ -606,6 +606,45 @@ void main() {
     expect(home, findsOneWidget);
   });
 
+  testWidgets('several new devices are one window (BUG-706)', (t) async {
+    final (:pc, laptop: _) = _home();
+    final services = await _services(pc);
+    pc.fresh.addAll([
+      for (final (id, name, kind) in const [
+        ('a', 'Phone', SyncDeviceKind.phone),
+        ('b', 'Tablet', SyncDeviceKind.tablet),
+        ('c', 'Laptop', SyncDeviceKind.desktop),
+      ])
+        NewFamilyDevice(
+          deviceId: id,
+          name: name,
+          kind: kind,
+          letInBy: id == 'a' ? 'TV' : null,
+        ),
+    ]);
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    expect(find.text(en.familyJoinedNewsMany(3)), findsOneWidget);
+    for (final name in ['Phone', 'Tablet', 'Laptop']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.text(en.familyJoinedNewsBy('TV')), findsOneWidget);
+    await capture(t, 'bug-706-news-desktop');
+    // One of them is a stranger; the others stay.
+    await t.tap(_key('family-not-me-b'));
+    await settle(t);
+    await t.tap(_key('family-new-device-remove'));
+    await settle(t);
+    expect(find.text('Tablet'), findsNothing);
+    expect(pc.fresh.map((d) => d.deviceId), ['a', 'c']);
+    await t.tap(_key('family-new-device-ok'));
+    await settle(t);
+    expect(pc.fresh, isEmpty);
+    expect(_key('family-new-devices'), findsNothing);
+    expect(_key('family-new-device'), findsNothing);
+  });
+
   testWidgets('a device let in elsewhere is told of once', (t) async {
     final (:pc, laptop: _) = _home();
     final services = await _services(pc);
@@ -616,11 +655,6 @@ void main() {
         kind: SyncDeviceKind.phone,
         letInBy: 'TV',
       ),
-      NewFamilyDevice(
-        deviceId: 'b',
-        name: 'Tablet',
-        kind: SyncDeviceKind.tablet,
-      ),
     ]);
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(services));
@@ -630,7 +664,15 @@ void main() {
     await capture(t, 'sub-043-news-desktop');
     await t.tap(_key('family-new-device-ok'));
     await settle(t);
-    // The next one; this one is a stranger.
+    // Another one later; this one is a stranger.
+    pc.comes(
+      const NewFamilyDevice(
+        deviceId: 'b',
+        name: 'Tablet',
+        kind: SyncDeviceKind.tablet,
+      ),
+    );
+    await settle(t);
     expect(find.text(en.familyJoinedNews('Tablet')), findsOneWidget);
     await t.tap(_key('family-new-device-not-me'));
     await settle(t);
