@@ -121,10 +121,13 @@ no_screen() { # what was there instead
     die "$1"
 }
 # The entry of the version in use, and a way to break its start.
+# shellcheck disable=SC2016 # expands in the VM
 entry() { vm 'grep -l "$(grep -o "ostree=[^ ]*" /proc/cmdline)" /boot/loader/entries/*.conf | head -1'; }
+# The quiet start writes nothing to the serial line, the only thing read here, so a broken
+# entry gets it as its console.
 restart_broken() { # SED: what is changed in the first entry
     mark
-    vm "mount -o remount,rw /boot 2>/dev/null; cp '${first}' /root/entry && sed -i '$1' '${first}' && sync"
+    vm "mount -o remount,rw /boot 2>/dev/null; cp '${first}' /root/entry && sed -i -e '$1' -e '/^options /s/\$/ console=tty0 console=ttyS0/' '${first}' && sync"
     vm systemctl reboot || true
 }
 
