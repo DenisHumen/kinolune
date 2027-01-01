@@ -754,6 +754,16 @@ fn a_cover_inside_a_song_is_the_cover() {
     );
     assert_eq!(cover("Bare"), None);
 
+    // A cover put there later changes no song, and is found all the same.
+    std::fs::write(root.join("Music/Artist/Bare/folder.jpg"), b"later").unwrap();
+    scan_all(&cat);
+    let bare = cat.tracks().unwrap();
+    let bare = bare.iter().find(|t| t.rel_path.contains("Bare")).unwrap();
+    assert_eq!(
+        bare.local_poster.as_deref(),
+        Some("Music/Artist/Bare/folder.jpg")
+    );
+
     let opener = pa_catalog::SourceOpener::new(std::sync::Arc::clone(&cat));
     let source = cat.sources().unwrap()[0].id;
     let path = |rel: &str| pa_vfs::VfsPath::parse(rel).unwrap();
