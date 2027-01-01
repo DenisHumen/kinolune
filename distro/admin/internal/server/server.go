@@ -27,6 +27,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/webui"
 )
@@ -127,6 +128,8 @@ type Server struct {
 	Backups Accounts
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
+	// Tasks: the history of what was done (DIST-066); nil: none is kept.
+	Tasks *tasks.Store
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
 	// AdminNow re-checks on every request that the session's user still
@@ -146,6 +149,7 @@ type Server struct {
 	mux     *http.ServeMux
 	mu      sync.Mutex
 	confirm map[string]pendingAction
+	names   map[string]string // of folders and copies by id, for the history
 }
 
 func (s *Server) now() time.Time {
@@ -240,6 +244,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
 
+	m.HandleFunc("GET /api/v1/tasks", s.admin(s.listTasks))
+	m.HandleFunc("POST /api/v1/tasks/{id}/stop", s.admin(s.stopTask))
 	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
 	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
@@ -311,7 +317,7 @@ func (s *Server) authed(h handler, needAdmin bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := s.check(w, r, needAdmin)
 		if ok {
-			h(w, r, sess)
+			s.asTask(w, r, sess, func(w http.ResponseWriter) { h(w, r, sess) })
 		}
 	}
 }

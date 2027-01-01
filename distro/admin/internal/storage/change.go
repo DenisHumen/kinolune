@@ -863,6 +863,16 @@ func (c *Creator) growArray(ctx context.Context, x Pool, ch *Change) error {
 	return err
 }
 
+// ChangeProgress of the change that runs in pool, 0–1; -1: not known.
+func ChangeProgress(ctx context.Context, run Runner, p Paths, pool string) float64 {
+	x := info(p, pool)
+	ch := LoadChange(p, x)
+	if ch == nil {
+		return -1
+	}
+	return changing(ctx, run, p, x, ch).Progress
+}
+
 // changing fills in how far the noted change of a pool is.
 func changing(ctx context.Context, run Runner, p Paths, x Pool, ch *Change) *Changing {
 	out := &Changing{Change: *ch, Progress: -1}
