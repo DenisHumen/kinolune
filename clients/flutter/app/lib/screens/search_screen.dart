@@ -41,7 +41,7 @@ import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
 import '../widgets/work_page.dart' show WorkWaiting;
-import 'music/music_pages.dart' show openAlbum, openArtist;
+import 'music/music_pages.dart' show openAlbum, openArtist, showTrackMenu;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
 import 'detail_sections.dart' show PersonPhoto;
@@ -975,6 +975,13 @@ Widget _tile(
         track: tracks[i],
         showArt: true,
         onTap: () => remember(() => playTracks(context, tracks, i)),
+        // BUG-739: the menu of the lists of the music.
+        onContextMenu: (at) => showTrackMenu(
+          context,
+          libraryMusic(Services.read(context).library),
+          MusicTrack.fromItem(tracks[i]),
+          position: at,
+        ),
       );
     case SearchSection.personal:
       final hit = item as PersonalHit;

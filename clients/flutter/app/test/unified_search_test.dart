@@ -14,6 +14,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/voice_input.dart';
+import 'package:kinolune/screens/music/music_widgets.dart' show TrackTile;
 import 'package:kinolune/screens/search_model.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
@@ -309,6 +310,30 @@ void main() {
       await settle(t, 6);
       // The results are read again without a new query.
       expect(find.byKey(const ValueKey('search-personal')), findsOneWidget);
+      await settle(t, 60);
+    });
+
+    testWidgets('BUG-739: a long press on a found song opens its menu and '
+        'does not play it', (t) async {
+      setSurface(t, const Size(402, 1600));
+      final services = await demoServices();
+      await t.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      await t.enterText(find.byType(TextField), 'Neon Rain');
+      await settle(t, 6);
+      final song = find.byType(TrackTile).first;
+      await t.ensureVisible(song);
+      await settle(t, 2);
+      await t.longPress(song);
+      await settle(t, 6);
+      expect(find.byKey(const ValueKey('track-menu-next')), findsOneWidget);
+      expect(services.music.current, isNull);
       await settle(t, 60);
     });
 
