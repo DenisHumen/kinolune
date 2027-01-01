@@ -211,10 +211,16 @@ func (h *Helper) become(req *Request) (string, []Place, error) {
 		return "", nil, err
 	}
 	a, ok := h.Accounts.Account(user)
-	family, member := a.Groups[samba.UsersGroup]
+	// As over Samba: the administrators too, in the group of the family or not.
+	member := slices.ContainsFunc(samba.NASGroups, func(g string) bool { _, in := a.Groups[g]; return in })
 	if !ok || a.UID != uid || !member {
 		return user, nil, authhelper.ErrTicket // deleted since, or made anew
 	}
+	family, ok := h.Accounts.GroupID(samba.UsersGroup)
+	if !ok {
+		return user, nil, errors.New("no group " + samba.UsersGroup)
+	}
+	a.Groups[samba.UsersGroup] = family // the "force group" of the shares
 	s, err := h.Settings()
 	if err != nil {
 		return user, nil, err
