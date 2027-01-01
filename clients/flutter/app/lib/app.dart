@@ -95,6 +95,7 @@ import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
+import 'tv_mode/tv_quality.dart' show TvQuality;
 import 'tv_mode/tv_root.dart';
 import 'widgets/secret_storage_text.dart';
 
@@ -964,6 +965,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           child: tv || _services.tvMode.supported
               ? TvCurtain(
                   mode: _services.tvMode,
+                  trial: TvQuality.timesFrames,
                   child: TvModeScale(
                     enabled: tv,
                     interfaceSize: _services.tvMode.interfaceSize,
