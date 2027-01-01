@@ -8,7 +8,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -213,16 +212,9 @@ void main() {
     final (s, lib, _) = await app(t);
     lib.put([_bluRay(extras: true)]);
     await settle(t);
-    // The pointer opens the capsule into the card with both buttons.
-    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(t.getCenter(_banner));
-    await settle(t);
-    expect(find.text(_en.driveDiscNotNow), findsOneWidget);
     await t.tap(_notNow);
     await settle(t);
     expect(_banner, findsNothing);
-    await mouse.removePointer();
 
     Navigator.of(
       t.element(find.byType(AppShell)),
@@ -286,6 +278,11 @@ void main() {
       contains(s.managedSources.first.name),
     );
     await capture(t, 'ui-048-phone');
+    // Under a finger both ways are in words.
+    await t.tap(find.byKey(const ValueKey('notice-more')));
+    await settle(t);
+    expect(find.text(_en.driveDiscNotNow), findsOneWidget);
+    await capture(t, 'ui-048-phone-open');
     // Through a relay a film of a disc does not fit.
     lib.relayed = true;
     await t.tap(_watch);
