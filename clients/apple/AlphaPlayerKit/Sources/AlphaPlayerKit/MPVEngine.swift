@@ -154,6 +154,9 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         // BUG-265: joins the half-frames of DVDs and TV recordings; other
         // frames are not touched (as in the Flutter player, PLAY-DSK-007).
         optional("deinterlace", "auto")
+        // BUG-802: a segment of a film from home waits for the network instead
+        // of being left out; the core refuses at most every two seconds.
+        optional("demuxer-lavf-o", "seg_max_retry=300")
         try required("hwdec", config.hardwareDecoding ? "auto-safe" : "no")
         switch config.videoOutput {
         case .none:

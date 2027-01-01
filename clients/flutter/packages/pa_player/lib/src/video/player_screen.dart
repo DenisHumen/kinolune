@@ -25,6 +25,7 @@ import '../engine/playback_error.dart';
 import '../engine/playback_stats.dart';
 import '../engine/player_engine.dart';
 import '../engine/quality_governor.dart';
+import '../engine/source_check.dart';
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../subtitles/subtitle_overlay.dart';
@@ -1763,6 +1764,74 @@ class PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// How the source of a film that stopped is asked (BUG-802).
+  @visibleForTesting
+  static Future<SourceAnswer> Function(String uri) ask = askSource;
+  static const _askEvery = Duration(seconds: 5);
+
+  /// So long the film waits for its source by itself.
+  static const _askFor = Duration(minutes: 30);
+  Timer? _sourceTimer;
+  bool _asksSource = false;
+  Duration _sourceWaited = Duration.zero;
+
+  /// Where the film went on by itself the last time.
+  Duration? _wentOnAt;
+  bool _sourceWasAway = false;
+
+  /// The network took the film away: as soon as its source gives it again,
+  /// it goes on by itself, as if «Try again» was pressed (BUG-802).
+  void _watchSource() {
+    final code = playbackError?.code;
+    final lost =
+        !_live &&
+        !_closing &&
+        request.uri.startsWith('http') &&
+        (code == PlaybackErrorCode.interrupted ||
+            // A lower quality that does not open has its own way back.
+            code == PlaybackErrorCode.sourceAway && _governor?.kbps == null);
+    if (!lost) {
+      _sourceTimer?.cancel();
+      _sourceTimer = null;
+      if (code == null && engine.state.value.playing) {
+        _sourceWaited = Duration.zero;
+      }
+      return;
+    }
+    if (_sourceTimer != null || _asksSource || _sourceWaited >= _askFor) return;
+    _sourceWaited += _askEvery;
+    _sourceTimer = Timer(_askEvery, _askAgain);
+  }
+
+  Future<void> _askAgain() async {
+    _sourceTimer = null;
+    _asksSource = true;
+    final uri = request.uri;
+    final answer = await ask(uri);
+    _asksSource = false;
+    if (!mounted || _closing) return;
+    if (uri == request.uri && playbackError != null) {
+      if (answer != SourceAnswer.gives) {
+        _sourceWasAway = true;
+      } else {
+        // The source is there and the film stops at the same place again:
+        // the file is broken, not the network.
+        final at = engine.state.value.position;
+        final before = _wentOnAt;
+        if (!_sourceWasAway &&
+            before != null &&
+            (at - before).abs() < const Duration(seconds: 10)) {
+          return;
+        }
+        _sourceWasAway = false;
+        _wentOnAt = at;
+        _governor?.opened(_qualityNow);
+        await retry();
+      }
+    }
+    if (mounted) _watchSource();
+  }
+
   void _onEngine() {
     final s = engine.state.value;
     // An error does not go away with the controls: their timer stands still,
@@ -1771,6 +1840,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.playing = s.playing && !failed;
     if (_failed && !failed) _focusAfterFrame();
     _failed = failed;
+    _watchSource();
     _captions?.tick(s);
     _syncFilmHaptics();
     _syncSystem(s);
@@ -2194,6 +2264,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _qualityTimer?.cancel();
+    _sourceTimer?.cancel();
     widget.loudness?.removeListener(_onLoudness);
     if (_engineUnavailable) {
       _disposeUnavailable();

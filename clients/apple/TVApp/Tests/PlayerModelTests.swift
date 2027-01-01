@@ -596,6 +596,32 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertNil(m.panel)
     }
 
+    func testAFilmGoesOnByItselfWhenItsSourceIsBack() async {
+        let m = model(pace: .init(ask: .milliseconds(20)))
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        XCTAssertEqual(backend.opened.count, 1)
+        library.check = .ready
+        await until("it goes on") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 900_000)
+        // It stops there again although the source is there: a broken file.
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        XCTAssertEqual(backend.opened.count, 2)
+        m.stop()
+    }
+
     /// The library gives no place for the first 2 % and the last 5 %.
     func testTryAgainKeepsAPlaceTheLibraryDoesNotGive() async {
         for place: UInt64 in [30000, 2_900_000] {

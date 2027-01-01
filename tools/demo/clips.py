@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -43,6 +44,8 @@ TEXTS = ("id", "file", "title", "overview", "director", "poster", "backdrop", "l
 AUDIO_KBPS = 96
 HEIGHT = 540
 USER_AGENT = "kinolune-demo-clips/1"
+#: Seconds between the tries to download a source.
+PAUSES = (10, 30, 60, 120)
 
 
 class ClipError(Exception):
@@ -134,9 +137,18 @@ def verify(path: Path, source: dict) -> None:
 
 
 def download(source: dict, dest: Path) -> None:
-    request = urllib.request.Request(source["url"], headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response, dest.open("wb") as out:
-        shutil.copyfileobj(response, out, 1 << 20)
+    """The site refuses a build machine now and then: it is asked again."""
+    for pause in (*PAUSES, None):
+        request = urllib.request.Request(source["url"], headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response, dest.open("wb") as out:
+                shutil.copyfileobj(response, out, 1 << 20)
+            break
+        except OSError as error:
+            if pause is None:
+                raise
+            print(f"{error}, again in {pause} s", flush=True)
+            time.sleep(pause)
     verify(dest, source)
 
 
