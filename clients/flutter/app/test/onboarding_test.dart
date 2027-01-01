@@ -90,6 +90,14 @@ class _RefusedLibrary extends FakeLibrary {
   }
 }
 
+/// Films of the person's other devices: this one has no source of its own.
+class _OthersLibrary extends FakeLibrary {
+  _OthersLibrary(super.items) : super.items();
+
+  @override
+  Future<List<MediaSource>> sources() async => const [];
+}
+
 Future<AppServices> _services({
   Preferences? prefs,
   SourceDiscovery discovery = demoDiscovery,
@@ -155,6 +163,23 @@ void main() {
     expect(find.text(en.onboardingStep(1, 3)), findsOneWidget);
     expect(find.text(en.onboardingTryDemo), findsOneWidget);
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
+  });
+
+  testWidgets('films that came from other devices: no setup after the app '
+      'was closed before «Watch» (BUG-715)', (tester) async {
+    final services = await _services(
+      library: _OthersLibrary(const [
+        LibraryItem(
+          id: 'm1',
+          kind: ItemKind.movie,
+          title: 'Copper Lantern',
+          filePath: '',
+        ),
+      ]),
+    );
+    expect(services.onboardingPending, isFalse);
+    await _start(tester, services);
+    expect(find.byType(AppShell), findsOneWidget);
   });
 
   testWidgets('Skip ends the setup and it is not shown again', (tester) async {

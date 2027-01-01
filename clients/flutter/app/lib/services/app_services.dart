@@ -1471,8 +1471,9 @@ class AppServices extends ChangeNotifier {
   bool _onboardingPending = false;
 
   /// Whether the app starts in the first-run setup (UI-004): it was never
-  /// finished or skipped and there is nothing to show yet (no sources). An
-  /// install that already has sources goes straight to the library.
+  /// finished or skipped and there is nothing to show yet (no sources, no
+  /// titles of other devices). An install that already has them goes straight
+  /// to the library.
   bool get onboardingPending => _onboardingPending;
 
   bool _secretNoticePending = false;
@@ -1815,9 +1816,24 @@ class AppServices extends ChangeNotifier {
     _sources = await library.sources();
     _onboardingPending =
         await preferences.read(Preferences.onboardingDone) != 'true' &&
-        _sources.isEmpty;
+        _sources.isEmpty &&
+        !await _hasTitles();
     _loaded = true;
     notifyListeners();
+  }
+
+  /// BUG-715: films came from the person's other devices, and the app was
+  /// closed before «Watch»: there is nothing left to set up.
+  Future<bool> _hasTitles() async {
+    try {
+      for (final kind in const [ItemKind.movie, ItemKind.show]) {
+        final first = await library.recentlyAdded(kind: kind, limit: 1).first;
+        if (first.isNotEmpty) return true;
+      }
+    } catch (e) {
+      debugPrint('First-run setup: titles not read: $e');
+    }
+    return false;
   }
 
   /// Longer than the keychain's own deadlines; the scan and the sync start
