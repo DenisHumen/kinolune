@@ -276,7 +276,9 @@ final class ProfileModel: ObservableObject {
             pinError = String(localized: "This profile is gone.")
             await refresh()
         case let .failure(.failed(details)):
-            pinError = details
+            // The words of the core are English: for the log only.
+            print("Profile not entered: \(details)")
+            pinError = String(localized: "The profile could not be opened. Try again.")
         }
     }
 

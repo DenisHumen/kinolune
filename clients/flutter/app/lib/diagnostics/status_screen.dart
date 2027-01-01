@@ -308,7 +308,7 @@ class _SpeedSection extends StatelessWidget {
     final l = context.l10n;
     final services = Services.of(context);
     final canTest = services.sourceManager.canSpeedTest;
-    final sources = services.managedSources;
+    final sources = services.shownManagedSources;
     return SettingsSection(
       key: const ValueKey('status-speed'),
       icon: Icons.speed_rounded,

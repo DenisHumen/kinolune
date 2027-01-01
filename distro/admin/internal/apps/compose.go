@@ -260,7 +260,7 @@ func (c *composer) start(services *yaml.Node) {
 }
 
 // Keys that change nothing here.
-var ignored = []string{"labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "init", "annotations", "attach", "platform", "stop_signal", "domainname", "mac_address"}
+var ignored = []string{"labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "annotations", "attach", "platform", "stop_signal", "domainname", "mac_address"}
 
 // Keys that reach for the computer itself: the text says why not.
 var refused = []string{"privileged", "network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup", "cgroup_parent", "cap_add", "security_opt", "device_cgroup_rules", "volumes_from", "sysctls", "runtime", "gpus"}
@@ -317,6 +317,8 @@ func (c *composer) service(name string, n *yaml.Node) {
 		case "depends_on": // in start
 		case "mem_limit":
 			s.Memory = c.size(where, v)
+		case "init":
+			s.Init = c.boolean(where, v)
 		case "shm_size":
 			s.Shm = c.size(where, v)
 		case "cpus":

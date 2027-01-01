@@ -131,12 +131,15 @@ extension TwitchError {
             case "usher_403": String(localized: "This broadcast is only for subscribers or not available in your region.")
             default: String(localized: "This broadcast is not available now.")
             }
-        case let .Failed(details): details
+        case .Failed: String(localized: "That did not work. Try again.")
         }
     }
 
+    /// The words of the core are English: for the log only (BUG-734).
     static func message(_ error: Error) -> String {
-        (error as? TwitchError)?.message ?? BrowseModel.describe(error)
+        guard let twitch = error as? TwitchError else { return BrowseModel.describe(error) }
+        if case let .Failed(details) = twitch { print("Twitch failed: \(details)") }
+        return twitch.message
     }
 }
 

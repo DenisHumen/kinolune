@@ -4,7 +4,7 @@
 // in the form into it, line by line (POST /apps/compose/text); here is only where to show what.
 
 import { post } from '../api.js';
-import { store } from '../store.js';
+import { onSignOut, store } from '../store.js';
 import { blank, button, copyText, dialog, h, icon, listPage, select, t, toast } from '../ui.js';
 import { ask, coresWord, doorOf, enc, freePort, limitWord, memorySteps, pickFolder, poolOptions, pools, problemText, save, title as titleOf } from './apps-parts.js';
 
@@ -503,7 +503,8 @@ function record(st) {
 
 /* ---- #/build ---- */
 
-let draft = null; // stays while the page "Create" is left and opened again
+let draft = null; // stays while the page "Create" is left and opened again; there may be passwords in it
+onSignOut(() => { draft = null; });
 
 export async function build(main, ctx) {
   await store.refresh(['apps', 'storage'].filter((k) => !store.data(k)));

@@ -7,7 +7,7 @@ import { bay } from '../case.js';
 import { hrefOf } from '../objects.js';
 import { levels, store } from '../store.js';
 import {
-  archiveWord, art, blank, button, bytes, driveName, h, icon, keepFocus, listPage, live, nameCell, num, panel, say, t, table, tabBar, tailOf, tn,
+  archiveWord, art, blank, button, bytes, driveName, failed, h, icon, keepFocus, listPage, live, nameCell, num, panel, say, t, table, tabBar, tailOf, tn,
 } from '../ui.js';
 import { archiveFoundRow, archiveSwap, foundArchives } from './archives.js';
 import { baysWindow } from './disk-actions.js';
@@ -126,8 +126,10 @@ export function group(main, ctx) {
     return [all.length ? h('section.st-pools', { 'data-testid': 'pools' }, all)
       : blank({ art: niceEmpty(), title: t('pools.none'), text: free().length ? t('pools.none_text') : t('pools.none_disks'), action: free().length ? null : createButton(ctx, { primary: false, testid: 'pool-add-empty' }) }),
     findings(), spare(ctx, guess())];
-  }, { title: t('pools.unread'), text: t('pools.unread_text'), cls: 'st-body' }));
+  }, { title: t('pools.unread'), text: t('pools.unread_text'), off: noStorage, cls: 'st-body' }));
 }
+/** This server does not tell about its disks: say so, an empty page looks broken. */
+const noStorage = () => failed({ title: t('pools.unread'), text: t('pools.unread_text') });
 const niceEmpty = () => h('span.st-two', art.slot(), art.slot());
 
 // --- the list of disks -------------------------------------------------------------------------
@@ -159,6 +161,6 @@ function drivesPage(main, ctx) {
     tbl.update(d.drives || []);
     other.update(d.other || []);
     return [h('section.panel', { 'data-testid': 'drives-panel' }, tbl), (d.other || []).length ? panel({ title: t('pools.others'), testid: 'other-panel' }, h('p.mut', t('pools.others_text')), other) : null];
-  }, { title: t('pools.disks_unread'), text: t('pools.unread_text'), cls: 'st-body' }));
+  }, { title: t('pools.disks_unread'), text: t('pools.unread_text'), off: noStorage, cls: 'st-body' }));
 }
 export { drivesPage as drives };

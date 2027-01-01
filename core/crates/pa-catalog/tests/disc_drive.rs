@@ -263,6 +263,63 @@ fn music_and_other_discs() {
 }
 
 #[test]
+fn a_disc_with_ordinary_files_plays_each_of_them() {
+    let r = room(&[
+        ("Season 1/Show 10.mkv".into(), b"ten".to_vec()),
+        ("Season 1/Show 2.mkv".into(), b"two!".to_vec()),
+        ("Season 2/Show 2.mkv".into(), b"second".to_vec()),
+        ("$RECYCLE.BIN/old.mkv".into(), b"gone".to_vec()),
+        ("readme.txt".into(), b"text".to_vec()),
+    ]);
+    r.drive.insert("SHOWS", r.dir.path());
+    r.shelf.refresh();
+    let disc = r.shelf.discs().remove(0);
+    assert_eq!(disc.kind, DriveDiscKind::Files);
+    assert!(disc.playable());
+    let play = disc.playback.clone().unwrap();
+    let titles: Vec<_> = play.main.iter().chain(&play.extras).collect();
+    let ids: Vec<&str> = titles.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "Season 1/Show 2.mkv",
+            "Season 1/Show 10.mkv",
+            "Season 2/Show 2.mkv"
+        ]
+    );
+    // One name in two folders: two clips.
+    for (t, want) in titles.iter().zip([&b"two!"[..], b"ten", b"second"]) {
+        let file = &t.angles[0][0];
+        let clip = r.shelf.open_clip(&disc.id, &disc.clip_name(file)).unwrap();
+        let mut got = vec![0; want.len()];
+        clip.read_exact_at(0, &mut got).unwrap();
+        assert_eq!(got, want);
+    }
+    let other = VfsPath::parse("/readme.txt").unwrap();
+    assert!(r.shelf.open(&disc.id, &other).is_err(), "only the videos");
+
+    // Every file has its own place.
+    let db = tempfile::tempdir().unwrap();
+    let cat = Catalog::open(db.path().join("library.db")).unwrap();
+    let place = |t: &str| format!("{}/{t}", disc.id);
+    cat.save_disc_progress(&place(ids[1]), 60_000, 600_000, 1)
+        .unwrap();
+    let at = |t: &str| cat.disc_progress(&place(t)).unwrap().map(|p| p.position_ms);
+    assert_eq!((at(ids[0]), at(ids[1])), (None, Some(60_000)));
+
+    // The same disc again, and another one of the same name.
+    r.drive.eject();
+    r.shelf.refresh();
+    r.drive.insert("SHOWS", r.dir.path());
+    r.shelf.refresh();
+    assert_eq!(r.shelf.discs()[0].id, disc.id);
+    let second = room(&[("Film.mp4".into(), b"film".to_vec())]);
+    second.drive.insert("SHOWS", second.dir.path());
+    second.shelf.refresh();
+    assert_ne!(second.shelf.discs()[0].id, disc.id);
+}
+
+#[test]
 fn the_shelf_follows_the_drive() {
     let r = room(&blu_ray());
     let (tx, rx) = mpsc::channel();

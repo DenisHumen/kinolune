@@ -190,8 +190,7 @@ class _DownloadTile extends StatelessWidget {
         _stateLabel(l, item.state),
         ?item.partLabel,
         if (item.bytesDone > 0) _size(item.bytesDone),
-        ?item.waitingFor,
-        ?item.error,
+        ?twitchJobTrouble(l, waitingFor: item.waitingFor, error: item.error),
       ].join(' · '),
       detailLines: failed ? 3 : 2,
       actions: [

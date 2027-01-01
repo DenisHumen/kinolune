@@ -38,14 +38,15 @@ export const ghosts = (rows = 4) => h('section.ghosts', { 'aria-busy': 'true' },
 export function live(ctx, keys, view, { title, text, off, rows = 3, cls } = {}) {
   keys = [].concat(keys);
   const box = h(`div.live${cls ? `.${cls}` : ''}`, ghosts(rows));
-  ctx.watch(keys, () => {
+  // The view may move a node it keeps (a table) into the new drawing: that takes focus away too, so it runs inside keepFocus.
+  ctx.watch(keys, () => keepFocus(box, () => {
     const s = store.get(keys[0]);
     const retry = () => store.refresh(keys);
     const nodes = s.status === 'off' ? [off ? off() : null]
       : s.data ? [s.status === 'error' && !store.health.offline ? stale({ title: title || t('state.stale'), text: t('state.stale_text', { time: time(s.at) }), onRetry: retry }) : null, view(s.data, store)]
         : s.error ? [failed({ title, text, error: s.error, onRetry: retry })] : null;
-    if (nodes) keepFocus(box, () => box.replaceChildren(...[nodes].flat(3).filter(Boolean)));
-  });
+    if (nodes) box.replaceChildren(...[nodes].flat(3).filter(Boolean));
+  }));
   return box;
 }
 

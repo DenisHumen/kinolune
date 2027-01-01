@@ -1009,10 +1009,9 @@ h1:focus { outline: none; }
 .stack.tight { gap: 6px; }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
 .spacer { flex: 1; }
-.num, .tabular { font-variant-numeric: tabular-nums; }
-.nowrap { white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
-.muted, .faint, .caption { color: var(--ink-2); }
+.caption { color: var(--ink-2); }
 .caption { font-size: 13px; line-height: 18px; text-wrap: pretty; max-width: 720px; }
 .warn-text { color: var(--warn); }
 
@@ -1098,7 +1097,7 @@ body:has(> dialog[open]) .app .btn[aria-busy="true"] { opacity: 1; }
   .tbl tbody .meta { display: block; grid-column: 1; grid-row: 3; color: var(--ink-2); font-size: 14px; line-height: 20px; padding-left: 36px; margin-top: 4px; overflow-wrap: anywhere; }
   .tbl .first:has(.plain) ~ .meta { padding-left: 0; }
   .tbl .acts { grid-row: 1 / 4; }
-  .alert a:not(.btn), .linkish { display: block; width: fit-content; min-height: 44px; align-content: center; }
+  .alert a:not(.btn) { display: block; width: fit-content; min-height: 44px; align-content: center; }
   .setting:has(select, .s-times) { flex-wrap: wrap; gap: 8px 16px; }
   .setting:has(select, .s-times) .setting-text { flex-basis: 100%; }
   .tbl .only-phone { display: inline; color: var(--ink-2); }

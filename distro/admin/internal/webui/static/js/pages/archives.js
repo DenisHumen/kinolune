@@ -43,7 +43,7 @@ async function giveDisk(a, lost) {
   };
   await ask({
     title, testid: 'archive-disk', ok: lost ? t('pools.swap') : t('pools.add'), watch: freeKey, waiting: t('pools.working'),
-    idle: () => !free().length, chosen: () => list().length > 0, ready: () => list().length,
+    idle: () => !free().length, chosen: () => list().length > 0, ready: () => list().length, erase: list,
     draw: (w) => {
       first();
       const rows = free().length ? h('div.st-group', { role: 'radiogroup', 'aria-label': t('pool.new_disk') }, diskRows({ list: free(), picked, why, testid: 'archive-disk', onChange: w.redraw })) : waitDisk(t('pools.insert_new'));

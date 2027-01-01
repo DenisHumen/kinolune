@@ -197,7 +197,7 @@ async function run(ctx, { only } = {}) {
   await closed;
   seq++;
   // Closed while the server works: it goes on, and its key must still be told.
-  if (work) await work;
+  if (work) await work.catch(() => {}); // the button has told why
   off();
   if (!made) return;
   if (made.key) await showKey(made.key, made.name);

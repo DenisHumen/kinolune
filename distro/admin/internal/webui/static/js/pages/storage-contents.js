@@ -3,11 +3,13 @@
 // for a while and asked again only when a person is about to lose something.
 
 import { ApiError, get } from '../api.js';
+import { onSignOut } from '../store.js';
 import { bytes, h, icon, num, obj, t, tn } from '../ui.js';
 import { enc, warnLine } from './storage-parts.js';
 
 const KEEP = 5 * 60 * 1000;
 const kept = new Map(); // name → { at, c } or { wait }
+onSignOut(() => kept.clear());
 
 /** The contents, or null when the server cannot say: the storage may be broken. */
 export async function contentsOf(name, { fresh = false } = {}) {

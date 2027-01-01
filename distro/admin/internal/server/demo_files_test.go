@@ -308,7 +308,7 @@ func demoFiles(t *testing.T, e *env) {
 func demoFileHelper(t *testing.T, e *env, root string, d *demoFolders) {
 	passwd, group := filepath.Join(root, "passwd"), filepath.Join(root, "group")
 	if os.WriteFile(passwd, []byte("anna:x:1000:1000::/:/bin/sh\nboris:x:1001:1001::/:/bin/sh\n"), 0o600) != nil ||
-		os.WriteFile(group, []byte("anna:x:1000:\nboris:x:1001:\nwheel:x:10:anna\nalpha-users:x:980:anna,boris\n"), 0o600) != nil {
+		os.WriteFile(group, []byte("anna:x:1000:\nboris:x:1001:\nwheel:x:10:anna\nalpha-users:x:980:boris\n"), 0o600) != nil {
 		t.Fatal("demo accounts")
 	}
 	key := bytes.Repeat([]byte{7}, 32)

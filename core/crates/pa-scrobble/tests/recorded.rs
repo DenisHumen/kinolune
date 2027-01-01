@@ -4,7 +4,10 @@
 //! the requests, the offline queue and its retries.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use pa_scrobble::key::LastFmKey;
 use pa_scrobble::{
@@ -81,7 +84,7 @@ fn song(n: u32) -> Track {
 }
 
 /// Plays `track` from 0 to `to_ms`, reporting every 5 s.
-fn listen<T: Transport>(s: &mut Scrobbler<T>, id: &str, track: Track, start: u64, to_ms: u64) {
+fn listen<T: Transport>(s: &Scrobbler<T>, id: &str, track: Track, start: u64, to_ms: u64) {
     s.track_started(id, track, 0, start);
     let mut pos = 0;
     while pos < to_ms {
@@ -161,7 +164,7 @@ fn signature_matches_a_known_value() {
 #[test]
 fn now_playing_then_scrobble_at_half_to_both_services() {
     let script = Script::default();
-    let mut s = Scrobbler::new(&script, None);
+    let s = Scrobbler::new(&script, None);
     s.configure(Config {
         lastfm: Some(LastFmConfig {
             key: key(),
@@ -221,7 +224,7 @@ fn offline_queue_retries_in_order_and_survives_a_restart() {
         listenbrainz: Some("lb-token".into()),
     };
     let script = Script::default();
-    let mut s = Scrobbler::new(&script, Some(dir.path()));
+    let s = Scrobbler::new(&script, Some(dir.path()));
     s.configure(config.clone());
     // Offline: now playing and scrobbles all fail.
     for n in 1..=2 {
@@ -229,7 +232,7 @@ fn offline_queue_retries_in_order_and_survives_a_restart() {
             script.offline();
         }
         listen(
-            &mut s,
+            &s,
             &format!("t{n}"),
             song(n),
             T0 + u64::from(n) * 200_000,
@@ -247,7 +250,7 @@ fn offline_queue_retries_in_order_and_survives_a_restart() {
 
     // A restart: the queues are on disk.
     drop(s);
-    let mut s = Scrobbler::new(&script, Some(dir.path()));
+    let s = Scrobbler::new(&script, Some(dir.path()));
     s.configure(config);
     // Last.fm is down for maintenance, ListenBrainz rate-limits.
     script.answer(200, "lastfm-error-11");
@@ -280,7 +283,7 @@ fn offline_queue_retries_in_order_and_survives_a_restart() {
 #[test]
 fn revoked_accounts_hold_the_queue_and_filtered_scrobbles_drop() {
     let script = Script::default();
-    let mut s = Scrobbler::new(&script, None);
+    let s = Scrobbler::new(&script, None);
     let lastfm_only = Config {
         lastfm: Some(LastFmConfig {
             key: key(),
@@ -291,7 +294,7 @@ fn revoked_accounts_hold_the_queue_and_filtered_scrobbles_drop() {
     s.configure(lastfm_only.clone());
     script.offline();
     script.answer(200, "lastfm-error-9");
-    listen(&mut s, "t1", song(1), T0, 100_000);
+    listen(&s, "t1", song(1), T0, 100_000);
     assert!(s.status().lastfm_needs_auth);
     assert_eq!(s.status().lastfm_pending, 1);
     script.take();
@@ -325,7 +328,7 @@ fn revoked_accounts_hold_the_queue_and_filtered_scrobbles_drop() {
     });
     script.offline();
     script.answer(401, "listenbrainz-401");
-    listen(&mut s, "t2", song(2), T0 + 20_000_000, 100_000);
+    listen(&s, "t2", song(2), T0 + 20_000_000, 100_000);
     assert!(s.status().listenbrainz_needs_auth);
     script.answer(200, "listenbrainz-validate-ok");
     assert_eq!(s.listenbrainz_user("good").unwrap(), "listener");
@@ -339,7 +342,7 @@ fn revoked_accounts_hold_the_queue_and_filtered_scrobbles_drop() {
     s.configure(Config::default());
     assert_eq!(s.status(), Status::default());
     script.take();
-    listen(&mut s, "t3", song(3), T0 + 30_000_000, 200_000);
+    listen(&s, "t3", song(3), T0 + 30_000_000, 200_000);
     assert!(
         script.take().is_empty(),
         "nothing goes out without accounts"
@@ -349,7 +352,7 @@ fn revoked_accounts_hold_the_queue_and_filtered_scrobbles_drop() {
 #[test]
 fn short_tracks_never_scrobble() {
     let script = Script::default();
-    let mut s = Scrobbler::new(&script, None);
+    let s = Scrobbler::new(&script, None);
     s.configure(Config {
         lastfm: None,
         listenbrainz: Some("t".into()),
@@ -359,8 +362,85 @@ fn short_tracks_never_scrobble() {
         duration_ms: Some(25_000),
         ..song(9)
     };
-    listen(&mut s, "j", jingle, T0, 25_000);
+    listen(&s, "j", jingle, T0, 25_000);
     let sent = script.take();
     assert_eq!(sent.len(), 1, "now playing only");
     assert_eq!(s.status(), Status::default());
+}
+
+/// ListenBrainz that takes everything; the first scrobble waits for `go`.
+struct Slow {
+    sent: Mutex<Vec<Request>>,
+    hold: AtomicBool,
+    asked: Mutex<Sender<()>>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl Transport for Slow {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        if !body(request).contains("playing_now") {
+            self.sent.lock().unwrap().push(request.clone());
+            if self.hold.swap(false, Ordering::SeqCst) {
+                self.asked.lock().unwrap().send(()).unwrap();
+                let _ = self.go.lock().unwrap().recv();
+            }
+        }
+        Ok(Response {
+            status: 200,
+            headers: Vec::new(),
+            body: fixture("listenbrainz-ok"),
+        })
+    }
+}
+
+#[test]
+fn a_slow_request_holds_nobody_up_and_loses_nothing() {
+    const WAIT: Duration = Duration::from_secs(5);
+    let (asked, was_asked) = channel();
+    let (go, gone) = channel();
+    let slow = Arc::new(Slow {
+        sent: Mutex::default(),
+        hold: AtomicBool::new(true),
+        asked: Mutex::new(asked),
+        go: Mutex::new(gone),
+    });
+    let s = Arc::new(Scrobbler::new(Shared(Arc::clone(&slow)), None));
+    s.configure(Config {
+        lastfm: None,
+        listenbrainz: Some("t".into()),
+    });
+    let first = std::thread::spawn({
+        let s = Arc::clone(&s);
+        move || listen(&s, "t1", song(1), T0, 100_000)
+    });
+    was_asked.recv_timeout(WAIT).expect("the first scrobble");
+
+    // The next song counts while the request of the first is on its way.
+    let (done, is_done) = channel();
+    std::thread::spawn({
+        let s = Arc::clone(&s);
+        move || {
+            listen(&s, "t2", song(2), T0 + 200_000, 100_000);
+            let _ = done.send(s.status().listenbrainz_pending);
+        }
+    });
+    let pending = is_done.recv_timeout(WAIT);
+    go.send(()).unwrap();
+    assert_eq!(pending, Ok(2), "waited for the network");
+
+    first.join().unwrap();
+    assert_eq!(s.status(), Status::default());
+    let sent = slow.sent.lock().unwrap();
+    assert_eq!(sent.len(), 2, "each goes out once");
+    assert!(body(&sent[0]).contains("Song 1"));
+    assert!(body(&sent[1]).contains("Song 2"));
+}
+
+/// The transport of a test that looks into it later.
+struct Shared(Arc<Slow>);
+
+impl Transport for Shared {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        self.0.send(request)
+    }
 }

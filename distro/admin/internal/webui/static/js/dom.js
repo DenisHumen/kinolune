@@ -2,6 +2,12 @@
 // The ground of the page: elements, ids, the width of the screen. Text of the
 // server always goes in as text; draw() is for our own constant drawings only.
 
+/** An address inside the admin or a page of the web; never one that runs code (javascript:, data:). Browsers skip spaces and control characters in a scheme. */
+export function safeHref(v) {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(String(v).replace(/[\u0000-\u0020]/g, ''));
+  return !scheme || ['http', 'https', 'blob'].includes(scheme[1].toLowerCase());
+}
+
 /**
  * h('div.panel#id', {onclick, attrs…}, children…) — creates an element.
  * Children: strings (text), nodes, arrays, null/false/undefined (skipped).
@@ -29,7 +35,7 @@ export function h(tag, props, ...children) {
     else if (k === 'value') el.value = v;
     else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'hidden') el[k] = Boolean(v);
     else if (k === 'tabIndex') el.tabIndex = v;
-    else if (k === 'href' && /^\s*javascript:/i.test(v)) console.error('a link that runs code', v);
+    else if (k === 'href' && !safeHref(v)) console.error('not a link to a page', v);
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   append(el, children);
@@ -71,10 +77,16 @@ export function afterAnimation(el, fn, ms = 320) {
   setTimeout(go, ms);
 }
 
+/** What a control says: its name for a reader, else its address, else its words. */
+export const says = (el) => el.getAttribute('aria-label') || el.getAttribute('href') || el.textContent;
+/** The elements of a box that say the same as this one. */
+const alike = (box, a) => [...box.querySelectorAll(a.tagName)].filter((x) => says(x) === says(a));
+
 /**
  * Runs fn (which rebuilds part of `box`) and gives focus back, so polling never
- * steals the keyboard focus: to the element with the same data-testid, else
- * the new H1 (a rebuilt object header), else — when the focused row went away
+ * steals the keyboard focus: to the element with the same data-testid in the
+ * same row, else to the one that says the same, else the new H1 (a rebuilt
+ * object header), else — when the focused row went away
  * or its control changed (a notice marked as read) — the same place in the
  * list (the next row, or the previous one at the end), else the panel.
  */
@@ -86,10 +98,15 @@ export function keepFocus(box, fn) {
   const row = inside ? a.closest('[data-key]') : null;
   const rowTag = row ? row.tagName.toLowerCase() : '';
   const idx = row ? [...row.parentNode.children].indexOf(row) : -1;
+  const nth = inside ? alike(box, a).indexOf(a) : -1;
+  const said = inside ? says(a) : '';
   fn();
   if (!inside || (a.isConnected && document.activeElement === a)) return;
-  let n = tid ? box.querySelector(`[data-testid="${CSS.escape(tid)}"]`) : null;
+  // Rows may repeat a data-testid: the one that says the same goes first.
+  const all = tid ? [...box.querySelectorAll(`[data-testid="${CSS.escape(tid)}"]`)] : [];
+  let n = all.find((x) => says(x) === said) || (row && all.length > 1 ? null : all[0]) || null;
   if (!n && wasH1) n = box.querySelector('h1');
+  if (!n && nth >= 0) n = alike(box, a)[nth];
   if (!n && row) {
     const rows = box.querySelectorAll(`${rowTag}[data-key]`);
     const r = rows.length ? rows[Math.min(idx, rows.length - 1)] : null;

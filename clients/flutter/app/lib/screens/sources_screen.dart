@@ -196,7 +196,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final manager = services.sourceManager;
     final d = KDensity.of(context);
     final l = context.l10n;
-    final sources = services.managedSources;
+    final sources = services.shownManagedSources;
     final secretWarning = manager.secretWarning;
     final listError = services.managedSourcesError;
     final compact = d.isCompact(context);

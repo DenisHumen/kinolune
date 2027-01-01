@@ -4,7 +4,7 @@
 
 import { ApiError, del, get, post } from '../api.js';
 import { currentLang, has, t, time } from '../i18n.js';
-import { store } from '../store.js';
+import { onSignOut, store } from '../store.js';
 import { tasks } from '../tasks.js';
 import { errText } from '../words.js';
 
@@ -72,6 +72,7 @@ const label = (word, name) => ({
 /** Works under way: { id, label, progress, stopping }; the sheet of uploads shows them too. */
 export const works = new Map();
 const watchers = new Set();
+let person = 0; // grows when somebody signs out: the works of the one before are not followed
 export const onWorks = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
 const told = () => { for (const fn of watchers) fn(); };
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -80,6 +81,7 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 async function follow(work, text) {
   const id = tasks.start({ label: text });
   const mine = { id: work.id, label: text };
+  const whose = person;
   let misses = 0;
   while (!work.ended) {
     const p = work.progress;
@@ -88,6 +90,7 @@ async function follow(work, text) {
     told();
     tasks.update(id, { progress: mine.progress });
     await wait(1000);
+    if (whose !== person) return { ...work, failed: [] };
     try {
       const now = ((await get('/api/v1/file-tasks')).tasks || []).find((x) => x.id === work.id);
       misses = 0;
@@ -127,6 +130,7 @@ export async function stopWork(id) {
 
 /** Works begun before this page was loaded come back to the dock. */
 let adopted = false;
+onSignOut(() => { person += 1; adopted = false; works.clear(); told(); });
 export async function adoptWorks() {
   if (adopted) return;
   adopted = true;

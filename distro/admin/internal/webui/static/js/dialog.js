@@ -83,8 +83,8 @@ export function dialog({ title, body, buttons = [], testid, wide = false }) {
         wrap.addEventListener('keydown', (ev) => {
           if (ev.key !== 'Enter' || !(ev.target instanceof HTMLInputElement) || ['checkbox', 'radio', 'button'].includes(ev.target.type)) return;
           ev.preventDefault();
-          const last = buttons[buttons.length - 1];
-          if (last && last.kind === 'primary' && !btns[btns.length - 1].disabled) btns[btns.length - 1].click();
+          const last = btns.at(-1); // a window may turn its button to `danger` while it is open
+          if (last?.classList.contains('main') && !last.disabled) last.click();
         });
         return wrap;
       },
@@ -220,14 +220,4 @@ export function formDialog({ title, intro, fields, submit, testid, wide, onSubmi
       },
     ],
   });
-}
-
-/** Asks for the administrator's own password (DIST-018 re-authentication). Resolves the password or null. */
-export async function askAdminPassword(intro) {
-  const r = await formDialog({
-    title: t('users.confirm_title'), intro,
-    fields: [{ name: 'pw', label: t('users.your_password'), type: 'password', autocomplete: 'current-password', testid: 'admin-password', validate: (v) => (v ? '' : t('users.password_required')) }],
-    submit: { label: t('common.continue'), kind: 'primary', testid: 'confirm' },
-  });
-  return r ? r.pw : null;
 }

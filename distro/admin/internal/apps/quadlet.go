@@ -203,7 +203,10 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 	if c.LocalTime && !slices.ContainsFunc(s.Env, func(e Env) bool { return e.Name == "TZ" }) {
 		p("Timezone=local")
 	}
-	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nRunInit=true\nLogDriver=journald")
+	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nLogDriver=journald")
+	if s.Init {
+		p("RunInit=true")
+	}
 	p("EnvironmentFile=%s", c.envFile(a.ID, s.Name))
 	if len(s.Entrypoint) > 0 {
 		e, _ := json.Marshal(opened(a, s.Entrypoint))

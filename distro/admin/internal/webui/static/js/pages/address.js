@@ -5,6 +5,7 @@
 
 import { ApiError, del, post, put } from '../api.js';
 import { hostname } from '../objects.js';
+import { onSignOut } from '../store.js';
 import { button, confirmDialog, dialog, errText, field, fold, h, icon, keepFocus, linkButton, mark, num, ring, say, select, t } from '../ui.js';
 
 export const pending = (c) => Boolean(c && (c.state === 'applying' || c.state === 'waiting'));
@@ -17,6 +18,7 @@ const FIELD = {
 
 /** The change this page saw last: {change, until, whole}; the countdown goes on without the server. */
 let seen = null;
+onSignOut(() => { seen = null; });
 
 const url = (a) => `https://${a.includes(':') ? `[${a}]` : a}`;
 const V6 = () => [{ value: 'auto', label: t('net.addr.v6_auto') }, { value: 'disabled', label: t('net.method.disabled') }];

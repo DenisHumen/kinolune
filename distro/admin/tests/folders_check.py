@@ -205,9 +205,9 @@ def main():
     bare = lambda text: [x for x in text.splitlines() if not x.startswith((". ", "./late.txt "))]  # noqa: E731
     before = ls(top)
     good(ask(STORAGE, "folder_move", folder={"id": f["id"], "pool": "two"}), "folder_move")
+    may("boris", "put v1 late.txt", "write during the move")
     # A version by the clock of the new pool, while only a part of the files is there.
     mid = good(ask(STORAGE, "snapshot_create", pool="two", subvolume="shares"), "a version during the move")["done"]
-    may("boris", "put v1 late.txt", "write during the move")
     may("carl", "get docs/report.txt got", "read during the move")
     for op, extra in (("folder_set", f), ("folder_delete", {"id": f["id"]})):
         if ask(STORAGE, op, folder=extra).get("ok"):

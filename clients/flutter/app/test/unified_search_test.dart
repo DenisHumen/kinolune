@@ -14,6 +14,8 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/voice_input.dart';
+import 'package:kinolune/screens/music/music_pages.dart' show AlbumScreen;
+import 'package:kinolune/screens/music/music_widgets.dart' show TrackTile;
 import 'package:kinolune/screens/search_model.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/search_sources.dart';
@@ -22,7 +24,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/screens/media_delete_ui.dart'
     show mediaDeletePermanentKey;
 import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
-import 'package:kinolune/widgets/cards.dart' show PosterCard;
+import 'package:kinolune/widgets/cards.dart' show AlbumCard, PosterCard;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -48,6 +50,18 @@ SearchSource _source(
   delay: delay,
   search: (q, limit) async => [cutHits(section, await found(q), limit)],
 );
+
+class _CountingLibrary extends FakeLibrary {
+  _CountingLibrary() : super.items(const [_pictured]);
+
+  int searches = 0;
+
+  @override
+  Future<List<SearchGroup>> searchGrouped(String query, {int perGroup = 20}) {
+    searches++;
+    return super.searchGrouped(query, perGroup: perGroup);
+  }
+}
 
 class _FakeVoice extends VoiceInput {
   _FakeVoice(this.text);
@@ -312,6 +326,70 @@ void main() {
       await settle(t, 60);
     });
 
+    testWidgets('BUG-739: a long press on a found song opens its menu and '
+        'does not play it', (t) async {
+      setSurface(t, const Size(402, 1600));
+      final services = await demoServices();
+      await t.pumpWidget(
+        testApp(
+          services,
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      await t.enterText(find.byType(TextField), 'Neon Rain');
+      await settle(t, 6);
+      final song = find.byType(TrackTile).first;
+      await t.ensureVisible(song);
+      await settle(t, 2);
+      await t.longPress(song);
+      await settle(t, 6);
+      expect(find.byKey(const ValueKey('track-menu-next')), findsOneWidget);
+      expect(services.music.current, isNull);
+      await settle(t, 60);
+    });
+
+    testWidgets('a long press on a found album, its cover or its name, opens '
+        'the album menu and not the album', (t) async {
+      setSurface(t, const Size(402, 1600));
+      await t.pumpWidget(
+        testApp(
+          await demoServices(),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      await t.enterText(find.byType(TextField), 'velvet');
+      await settle(t, 6);
+      final card = find
+          .descendant(
+            of: find.byKey(const ValueKey('search-albums')),
+            matching: find.byType(AlbumCard),
+          )
+          .first;
+      await t.ensureVisible(card);
+      await settle(t, 2);
+      final name = find.descendant(
+        of: card,
+        matching: find.text(t.widget<AlbumCard>(card).title),
+      );
+      for (final at in [
+        t.getTopLeft(card) + const Offset(40, 40),
+        t.getCenter(name),
+      ]) {
+        await t.longPressAt(at);
+        await settle(t, 6);
+        expect(find.byKey(const ValueKey('album-menu-play')), findsOneWidget);
+        expect(find.byType(AlbumScreen), findsNothing);
+        await t.binding.handlePopRoute();
+        await settle(t, 6);
+        expect(find.byKey(const ValueKey('album-menu-play')), findsNothing);
+      }
+      await settle(t, 60);
+    });
+
     testWidgets('BUG-486: a title added lately has the menu too, and leaves '
         'the row with it', (t) async {
       setSurface(t, const Size(402, 1600));
@@ -386,6 +464,55 @@ void main() {
       root.pop();
       await settle(t, 8);
       expect(find.byKey(key), findsOneWidget);
+    });
+
+    testWidgets('found titles under a player are not searched again', (
+      t,
+    ) async {
+      setSurface(t, const Size(402, 1600));
+      final library = _CountingLibrary();
+      await t.pumpWidget(
+        testApp(
+          await demoServices(library: library),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(t, 6);
+      await t.enterText(
+        find.descendant(
+          of: find.byType(SearchScreen),
+          matching: find.byType(TextField),
+        ),
+        'new',
+      );
+      await settle(t, 6);
+      final root = Navigator.of(
+        t.element(find.byType(SearchScreen)),
+        rootNavigator: true,
+      );
+      unawaited(
+        root.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+      );
+      await settle(t, 8);
+      final before = library.searches;
+      for (var i = 0; i < 3; i++) {
+        // With a picture: the notice of a new title waits for one.
+        library.addItems([
+          LibraryItem(
+            id: 'new $i',
+            kind: ItemKind.movie,
+            title: 'new $i',
+            filePath: '/m/new $i',
+            posterUrl: '${kDemoArtScheme}poster/new',
+          ),
+        ]);
+        await settle(t, 15);
+      }
+      expect(library.searches, before);
+      root.pop();
+      await settle(t, 20);
+      expect(library.searches, before + 1);
     });
 
     testWidgets('BUG-731: «Все» that was not read says so and can be read '
@@ -598,7 +725,11 @@ void main() {
         voice.failure = failure;
         _field(t).focusNode!.requestFocus();
         await settle(t, 2);
-        await t.tap(mic);
+        // With the remote: a list that is still on its way to the field takes
+        // no touches.
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+        expect(_focusIn(mic), isTrue);
+        await pressKey(t, LogicalKeyboardKey.select);
         await settle(t, 8);
         expect(find.text(words), findsOneWidget, reason: failure.name);
         expect(_focusIn(mic), isTrue);

@@ -3,7 +3,7 @@
 // on the page of the library and in the dock, and how it ended.
 
 import { ApiError, del, get, post } from '../api.js';
-import { poolTitle, store } from '../store.js';
+import { onSignOut, poolTitle, store } from '../store.js';
 import { tasks } from '../tasks.js';
 import { alert, bar, button, bytes, closeMenus, confirmDialog, errText, h, icon, obj, panel, percent, t, tn } from '../ui.js';
 import { picks } from './folders.js';
@@ -15,6 +15,7 @@ const TASK = 'library-move';
 let move = null; // the move the server told of last
 let timer = 0;
 const watchers = new Set();
+onSignOut(() => { clearTimeout(timer); move = null; });
 const going = (m) => Boolean(m) && !['done', 'failed'].includes(m.phase);
 
 const libraries = () => store.data('libraryStatus')?.libraries || [];
@@ -87,9 +88,9 @@ export async function startMove(id) {
 async function stop() {
   const m = move;
   if (!await confirmDialog({ title: t('library.stop_title'), points: [['folder', t('library.stop_text', { name: m.title })]], ok: t('library.stop'), testid: 'library-stop-ask' })) return;
-  take((await del(API, { label: t('library.task_stop') })).move);
+  take((await del(API, undefined, { label: t('library.task_stop') })).move);
 }
-const putAway = async () => take((await del(API, { label: t('library.task_away') })).move);
+const putAway = async () => take((await del(API, undefined, { label: t('library.task_away') })).move);
 
 const said = (level, text, b) => { const el = alert(level, text); el.classList.add('said'); el.append(b); return el; };
 function view() {

@@ -546,6 +546,10 @@ class _AccountScreenState extends State<AccountScreen> {
           ScrollFade(
             extent: 28,
             child: ListView(
+              // BUG-756: an index makes a node around all the rows; cut at the edge as
+              // they scroll, it holds them still for a screen reader on Windows.
+              addSemanticIndexes: false,
+
               padding: EdgeInsets.fromLTRB(
                 d.pageInsets.left,
                 8,

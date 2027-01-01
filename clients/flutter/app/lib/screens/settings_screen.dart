@@ -378,7 +378,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     column(search),
                     // First run: the main action stays on the first screen
                     // (it lives in the Library group otherwise).
-                    if (query.isEmpty && Services.of(context).sources.isEmpty)
+                    if (query.isEmpty &&
+                        Services.of(context).shownSources.isEmpty)
                       column(const _FirstSourceButton()),
                     column(
                       found ??
@@ -454,7 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         // SUB-002: the account place, hidden until M13.
         if (found == null) const KinolunePlusAccountSlot(),
-        if (found == null && Services.of(context).sources.isEmpty)
+        if (found == null && Services.of(context).shownSources.isEmpty)
           const _FirstSourceButton(),
         found ??
             _GroupList(
@@ -1027,7 +1028,7 @@ String? _groupAnswer(BuildContext context, SettingsGroup group) {
   final l = context.l10n;
   switch (group) {
     case SettingsGroup.library:
-      final n = services.sources.length;
+      final n = services.shownSources.length;
       return n == 0 ? null : l.settingsSourcesCount(n);
     case SettingsGroup.interface:
       return _languageName(l, services.locale.value);
@@ -1281,7 +1282,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) l.placeName(s.name),
+        for (final s in services.shownSources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1902,12 +1903,12 @@ class _LibrarySection extends StatelessWidget {
       title: l.settingsLibrarySourcesTitle,
       rowIcons: true,
       children: [
-        if (services.sources.isEmpty)
+        if (services.shownSources.isEmpty)
           SettingsNote(
             '${l.settingsNoSources}\n'
             '${l.settingsSourcesSubtitle(kAppName)}',
           ),
-        for (final s in services.sources) _SourceTile(source: s),
+        for (final s in services.shownSources) _SourceTile(source: s),
         SettingsTile(
           key: const ValueKey('settings-add-source'),
           icon: Icons.add,

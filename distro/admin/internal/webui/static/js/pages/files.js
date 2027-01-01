@@ -6,7 +6,7 @@ import { art, blank, button, closeMenus, failed, ghosts, h, icon, obj, openMenu,
 import { busy } from '../controls.js';
 import { currentLang, time } from '../i18n.js';
 import { nav } from '../dom.js';
-import { store } from '../store.js';
+import { onSignOut, store } from '../store.js';
 import { adoptWorks, baseOf, day, download, fileError, fileUrl, glyphOf, join, list, placeGlyph, placeName, placeOf, places, shownAs } from './files-api.js';
 import { erase, move, newFolder, past, remove, rename, restore } from './files-do.js';
 import { addFiles, dropped, onUploaded, onUploads, pick, sheetHidden, showSheet, uploading } from './files-upload.js';
@@ -18,6 +18,7 @@ const PICTURE_MAX = 12 * 1024 * 1024; // the server makes no small pictures: lar
 
 /** Lists seen in this session, so that going back is at once: key → { entries, more, at }. */
 const kept = new Map();
+onSignOut(() => kept.clear());
 const keep = (key, x) => { kept.delete(key); kept.set(key, x); if (kept.size > 30) kept.delete(kept.keys().next().value); };
 
 const compare = (key, dir) => {

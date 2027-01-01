@@ -645,6 +645,27 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
 Future<void> showClear(WidgetTester tester, Finder finder) =>
     Scrollable.ensureVisible(tester.element(finder), alignment: .4);
 
+/// Scrolls Home from its top until [finder] is on the screen; to the end
+/// when it is not there.
+Future<void> lookOnHomeFor(WidgetTester tester, Finder finder) async {
+  final page = find
+      .descendant(
+        of: find.byKey(const ValueKey('home-list')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  final p = tester.state<ScrollableState>(page).position;
+  p.jumpTo(0);
+  await settle(tester, 2);
+  while (finder.evaluate().isEmpty && p.pixels < p.maxScrollExtent) {
+    p.jumpTo((p.pixels + 300).clamp(0, p.maxScrollExtent));
+    await settle(tester, 2);
+  }
+  if (finder.evaluate().isEmpty) return;
+  await showClear(tester, finder);
+  await settle(tester, 2);
+}
+
 /// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
 /// the first card.
 Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {

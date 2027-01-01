@@ -4,7 +4,7 @@
 
 import { moreButton, together } from './actions.js';
 import { busy, busyRuns, button, spoken } from './controls.js';
-import { h } from './dom.js';
+import { h, says } from './dom.js';
 import { currentLang, t } from './i18n.js';
 import { icon, obj as sign } from './icons.js';
 import { menuButton } from './menu.js';
@@ -123,7 +123,7 @@ export function table({ columns, rows = [], key, href, obj, actions, actionsLabe
 
   function drawBody() {
     const was = tbody.contains(document.activeElement) ? document.activeElement : null;
-    const at = was && { key: was.closest('tr')?.dataset.key, testid: was.dataset.testid, pick: was.dataset.pick, more: was.matches('.acts .ico'), i: [...tbody.children].indexOf(was.closest('tr')) };
+    const at = was && { key: was.closest('tr')?.dataset.key, testid: was.dataset.testid, said: says(was), pick: was.dataset.pick, more: was.matches('.acts .ico'), i: [...tbody.children].indexOf(was.closest('tr')) };
     const list = shown();
     tbody.replaceChildren(...list.map(drawRow));
     tbl.hidden = !list.length;
@@ -140,11 +140,11 @@ export function table({ columns, rows = [], key, href, obj, actions, actionsLabe
   }
 
   /** Focus comes back to the same control, else to the row, else to the row now in its place. */
-  function giveBack({ key: k, testid: tid, pick, more, i }) {
+  function giveBack({ key: k, testid: tid, said, pick, more, i }) {
     const all = [...tbody.querySelectorAll('tr[data-key]')];
     const same = all.find((r) => r.dataset.key === k);
     const row = same || all[Math.min(Math.max(i, 0), all.length - 1)];
-    const to = row && ((same && tid && row.querySelector(`[data-testid="${CSS.escape(tid)}"]`)) || (pick && row.querySelector('[data-pick]')) || (more && row.querySelector('.acts .ico')) || row.querySelector('.acts button, .acts a') || row.querySelector('a[href], button, input'));
+    const to = row && ((same && tid && row.querySelector(`[data-testid="${CSS.escape(tid)}"]`)) || (pick && row.querySelector('[data-pick]')) || (same && [...row.querySelectorAll('a, button')].find((x) => says(x) === said)) || (more && row.querySelector('.acts .ico')) || row.querySelector('.acts button, .acts a') || row.querySelector('a[href], button, input'));
     if (to) { to.focus({ preventScroll: true }); return; }
     const head = el.closest('section')?.querySelector('h2') || document.querySelector('#main h1');
     if (head) { if (!head.hasAttribute('tabindex')) head.tabIndex = -1; head.focus({ preventScroll: true }); }

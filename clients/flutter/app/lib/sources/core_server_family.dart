@@ -71,6 +71,7 @@ FamilyCatalogSnapshot _snapshot(CoreFamilyCatalog c) => FamilyCatalogSnapshot(
         name: s.name,
         address: s.address,
         serverId: s.serverId,
+        ownName: s.ownName,
         state: _state(s.state),
       ),
   ],

@@ -6,7 +6,7 @@ import { put } from '../api.js';
 import { moreButton } from '../actions.js';
 import { levelOf } from '../objects.js';
 import { poolTitle, store } from '../store.js';
-import { alert, art, blank, button, facts, h, linkButton, listPage, live, page, panel, say, spoken, switchEl, t, tabBar, table, toast, when } from '../ui.js';
+import { alert, art, bar, blank, button, facts, h, keepFocus, linkButton, listPage, live, page, panel, say, spoken, switchEl, t, tabBar, table, toast, when } from '../ui.js';
 import { browser, filesHead, needPlaces, newest } from './files.js';
 import { createButton, faces, folderState, href, mayList, placeFor, saveFolder, ways, whoOpens } from './folders.js';
 import { moveNote } from './folder-move.js';
@@ -132,7 +132,7 @@ function overview(body, ctx, now) {
     if (!s) return;
     const own = folderState(s);
     const sick = smbAlert();
-    notes.replaceChildren(...[sick, own ? moveNote(s, own) : null].filter(Boolean));
+    keepFocus(notes, () => notes.replaceChildren(...[sick, own ? moveNote(s, own) : null].filter(Boolean)));
     notes.hidden = !notes.firstChild;
     const p = placeFor(s);
     if (p && newestFor !== p.id) { newestFor = p.id; fresh.replaceChildren(newest(ctx, p, (path) => `${href(s.name, 'files')}${path ? `/${encodeURIComponent(path)}` : ''}`)); }
@@ -150,9 +150,7 @@ function overview(body, ctx, now) {
       f ? setting({ ic: 'history', name: t('folder.versions'), text: t('folder.versions_text'), on: f.versions, testid: 'folder-versions', set: (v) => saveFolder(now().folder, { versions: v }) }) : null,
       f ? setting({ ic: 'delete', name: t('folder.trash'), text: t('folder.trash_text'), on: f.trash, testid: 'folder-trash', set: (v) => saveFolder(now().folder, { trash: v }) }) : null,
     ].filter(Boolean);
-    const at = care.contains(document.activeElement) ? document.activeElement.dataset.testid : null;
-    care.replaceChildren(rows.length ? panel({ title: f || s.name === 'Users' ? t('folder.care') : t('share.settings'), testid: 'folder-settings' }, facts(rows)) : '');
-    if (at) care.querySelector(`[data-testid="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+    keepFocus(care, () => care.replaceChildren(rows.length ? panel({ title: f || s.name === 'Users' ? t('folder.care') : t('share.settings'), testid: 'folder-settings' }, facts(rows)) : ''));
   });
 }
 

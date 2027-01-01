@@ -220,6 +220,28 @@ void main() {
     expect(find.byKey(const ValueKey('nextcloud-address')), findsOneWidget);
   });
 
+  testWidgets('adding that failed can be pressed again', (tester) async {
+    final link = FakeNextcloudLink()..finishFails = true;
+    final services = await demoServices(nextcloud: link);
+    await _openForm(tester, services, []);
+    await tester.enterText(
+      find.byKey(const ValueKey('nextcloud-address')),
+      'cloud.example',
+    );
+    await tester.tap(find.byKey(const ValueKey('nextcloud-continue')));
+    await settle(tester, 4);
+    await _poll(tester);
+    for (var i = 0; i < 2; i++) {
+      final add = find.byKey(const ValueKey('nextcloud-add'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await settle(tester, 6);
+    }
+    expect(link.calls.where((c) => c == 'finish -'), hasLength(2));
+    expect(link.calls, isNot(contains('cancel')));
+    expect(find.byType(NextcloudSourceForm), findsNothing);
+  });
+
   testWidgets('editing signs the source in again', (tester) async {
     final link = FakeNextcloudLink();
     final services = await demoServices(nextcloud: link);

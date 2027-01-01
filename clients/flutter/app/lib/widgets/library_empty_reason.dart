@@ -6,7 +6,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart'
     show ManagedSource, classifySourceMessage;
-import '../sources/source_text.dart' show sourceErrorText;
+import '../sources/source_text.dart' show sourceErrorText, sourceSpokenName;
 import 'scan_status.dart' show scanStatusText;
 
 /// [trouble]: something is wrong with the source. [searching]: the films are
@@ -21,7 +21,7 @@ typedef LibraryEmptyReason = ({
 /// Null: nothing was added, or nobody looked yet.
 LibraryEmptyReason? whyLibraryEmpty(AppServices services, AppLocalizations l) {
   final sources = [
-    for (final s in services.managedSources)
+    for (final s in services.shownManagedSources)
       if (s.enabled && s.scanIntoLibrary && s.type.indexable) s,
   ];
   if (sources.isEmpty) return null;
@@ -48,7 +48,7 @@ LibraryEmptyReason? whyLibraryEmpty(AppServices services, AppLocalizations l) {
     final e = error(s);
     if (e == null) continue;
     return (
-      title: l.homeEmptyTrouble(l.placeName(s.name)),
+      title: l.homeEmptyTrouble(sourceSpokenName(l, s.name, s.type)),
       message: sourceErrorText(l, classifySourceMessage(e)),
       trouble: true,
       searching: false,

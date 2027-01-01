@@ -45,6 +45,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/disc_film.dart';
 import '../library/drive_discs.dart';
 import '../library/for_you.dart';
 import '../library/library_queries.dart';
@@ -429,6 +430,14 @@ class AppServices extends ChangeNotifier {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS,
+    lookup: (title, year) async => [
+      for (final c in await liveUploads.link.search(
+        LiveUploadKind.movie,
+        title,
+        year,
+      ))
+        DiscFilm(title: c.title, year: c.year, posterUrl: c.posterUrl),
+    ],
   );
 
   /// LIB-028: the grey cards of files on their way into the library, on
@@ -1555,6 +1564,49 @@ class AppServices extends ChangeNotifier {
   /// [sources] with settings and status, from [sourceManager].
   List<ManagedSource> get managedSources => _managed;
 
+  /// The folder the app made for itself on this device, while the library
+  /// has nothing from it: nobody asked for it, so the lists leave it out.
+  String? _emptyOwnFolder;
+  int _ownFolderLook = 0;
+
+  /// [sources] for the lists people see, without the empty own folder.
+  List<MediaSource> get shownSources => _emptyOwnFolder == null
+      ? _sources
+      : [
+          for (final s in _sources)
+            if (s.id != _emptyOwnFolder) s,
+        ];
+
+  /// [managedSources], as [shownSources].
+  List<ManagedSource> get shownManagedSources => _emptyOwnFolder == null
+      ? _managed
+      : [
+          for (final s in _managed)
+            if (s.id != _emptyOwnFolder) s,
+        ];
+
+  Future<void> _lookAtOwnFolder() async {
+    final look = ++_ownFolderLook;
+    String? empty;
+    final own = _sources
+        .where(
+          (s) => s.kind == SourceKind.localFolder && isOwnFolderName(s.name),
+        )
+        .firstOrNull;
+    if (own != null) {
+      try {
+        final held = await libraryHoldingsOf(library)?.sourceHoldings();
+        if (held?[own.id]?.files == 0) empty = own.id;
+      } catch (e) {
+        debugPrint('The own folder is not looked at: $e');
+        return;
+      }
+    }
+    if (look != _ownFolderLook || empty == _emptyOwnFolder) return;
+    _emptyOwnFolder = empty;
+    notifyListeners();
+  }
+
   bool _managedRead = false;
 
   /// UI-076: false while an empty [managedSources] only means that the
@@ -1578,6 +1630,22 @@ class AppServices extends ChangeNotifier {
   bool _scanRunning = false;
   ScanProgress? get scanProgress => _scan;
   bool get scanning => _scanRunning;
+
+  /// Nothing big is on its way into the library: no scan, no recognition,
+  /// no source of another device that was never read here.
+  bool get librarySettled =>
+      joined &&
+      !_scanRunning &&
+      !(recognitionStatus.value?.running ?? false) &&
+      !_managed.any(
+        (s) =>
+            s.sync != SourceSyncMode.off &&
+            s.enabled &&
+            s.scanIntoLibrary &&
+            s.type.indexable &&
+            s.status.lastScanFinishedAt == null &&
+            !sessionScans.containsKey(s.id),
+      );
 
   /// Automatic recognition (LIB-024): last automatic check, what is still
   /// waiting; null for a library that does not recognise on its own. A
@@ -2348,7 +2416,12 @@ class AppServices extends ChangeNotifier {
     final lib = library;
     if (_recognitionSub == null && lib is LibraryAutoRecognition) {
       _recognitionSub = (lib as LibraryAutoRecognition).recognitionStatusChanges
-          .listen((s) => recognitionStatus.value = s);
+          .listen((s) {
+            final checked = s.lastCheck != recognitionStatus.value?.lastCheck;
+            recognitionStatus.value = s;
+            // The first file put into the own folder brings it into the lists.
+            if (checked) unawaited(_lookAtOwnFolder());
+          });
     }
     try {
       await library.startWatching(scanOnStart: scanOnStart);
@@ -2371,6 +2444,7 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> _loadManaged() async {
+    await _lookAtOwnFolder();
     try {
       _managed = await sourceManager.list();
       _withDownloads.addAll(_managed.map((m) => m.id));

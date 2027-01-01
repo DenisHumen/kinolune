@@ -108,7 +108,7 @@ async function swapDisk(p, devid) {
   await ask({
     title: t('pools.swap_title'), testid: 'replace-wizard', ok: t('pools.swap'), close: t('common.cancel'), watch: freeKey,
     idle: () => !free().length, chosen: () => picked.size > 0,
-    ready: () => picked.size && (lost || fits(x)),
+    ready: () => picked.size && (lost || fits(x)), erase: list,
     draw: (win) => {
       w = win;
       first();
@@ -143,7 +143,7 @@ export async function addDisk(p, ids = []) {
   count();
   await ask({
     title: t('pools.add_title', { name: titleOf(p) }), testid: 'pool-change', ok: t('pools.add'), watch: freeKey,
-    idle: () => !free().length, chosen: () => picked.size > 0, ready: () => picked.size && fits(x),
+    idle: () => !free().length, chosen: () => picked.size > 0, ready: () => picked.size && fits(x), erase: list,
     draw: (win) => {
       w = win;
       if (!free().length) return waitDisk();
@@ -195,7 +195,7 @@ async function guard(p) {
   const more = () => picked.size || ['too_few', 'no_room'].includes(x?.plan?.refuse);
   await ask({
     title: t('pools.how_keep'), testid: 'pool-change', ok: () => (less() ? t('pools.guard_drop') : t('poolact.change')), danger: less, watch: freeKey,
-    idle: () => goal === was, ready: () => goal !== was && fits(x),
+    idle: () => goal === was, ready: () => goal !== was && fits(x), erase: list,
     draw: (win) => {
       w = win;
       return [h('ul.picks', { role: 'radiogroup', 'aria-label': t('pools.how_keep') }, ['mirror', 'safe', 'max_space'].map((g) => h('li', h('label',

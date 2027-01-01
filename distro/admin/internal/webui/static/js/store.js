@@ -62,6 +62,9 @@ let healthCache = null;
 let lost = 0; // answers in a row that did not come: from LOST on there is no connection
 const LOST = 3;
 let healthVersion = -1;
+const forgets = new Set();
+/** fn() runs when a person signs out or the session ends: a module drops what it keeps of theirs, the next one to sign in may be somebody else. */
+export const onSignOut = (fn) => { forgets.add(fn); };
 const pendingNotify = new Set();
 let notifyQueued = false;
 
@@ -190,6 +193,7 @@ export const store = {
     listeners.clear();
     lost = 0;
     version++;
+    for (const fn of forgets) fn();
   },
 
   get features() { return features; },

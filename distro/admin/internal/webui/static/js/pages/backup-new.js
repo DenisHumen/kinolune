@@ -184,6 +184,7 @@ async function wizard(connect, first) {
   let found = [];
   let folder = '';
   let named = false;
+  let work = null;
   f.name.control.addEventListener('input', () => { named = true; });
 
   const where = () => {
@@ -205,7 +206,7 @@ async function wizard(connect, first) {
   };
   const place = () => (to === 's3' ? { kind: 's3', ...Object.fromEntries(['endpoint', 'bucket', 'prefix', 'region', 'access_key', 'secret_key'].map((k) => [k, val(k)])) } : { kind: 'usb', disk: to.slice(4), folder });
 
-  const create = (path, extra, label) => attempt(async (password) => {
+  const create = (path, extra, label) => (work = attempt(async (password) => {
     const d = blank();
     if (d) {
       const r = await post('/api/v1/backups/disks/format', { disk: d.id, ...(d.copies ? { erase_copies: true } : {}), admin_password: password }, { label: t('bk.task_format'), timeout: SLOW });
@@ -214,7 +215,7 @@ async function wizard(connect, first) {
       to = `usb:${r.uuid}`;
     }
     return post(path, { name: val('name'), ...place(), sources: [...picked], ...sch.get(), ...extra, admin_password: password }, { label, timeout: SLOW });
-  }, pw, say);
+  }, pw, say));
 
   const last = connect ? {
     title: t('bk.connect_key_title'), about: () => t('bk.connect_key_about'), ok: t('bk.connect_do'), focus: '[data-testid="connect-key"]',
@@ -258,8 +259,10 @@ async function wizard(connect, first) {
       w.redraw();
     } catch { /* the next time */ }
   }, 5000);
-  const made = await w.done;
+  let made = await w.done;
   clearInterval(timer);
+  // Closed while the server works: it goes on, and the recovery key must still be told.
+  if (!made && work) made = await work.catch(() => null) || null;
   await store.refresh(['backups']);
   return made;
 }

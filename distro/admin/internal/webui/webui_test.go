@@ -92,12 +92,12 @@ func TestStylesLinked(t *testing.T) {
 }
 
 // The judgement of what is wrong is plain JavaScript without a page, so node can test it.
-func TestHealth(t *testing.T) {
+func TestPages(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	if out, err := exec.Command(node, "--test", "health_test.mjs").CombinedOutput(); err != nil {
+	if out, err := exec.Command(node, "--test", "health_test.mjs", "dom_test.mjs").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

@@ -4,7 +4,7 @@
 
 import { ApiError, put } from '../api.js';
 import { store } from '../store.js';
-import { confirmDialog, copyButton, errorBox, facts, h, icon, linkButton, panel, say, settingRow, t, tn } from '../ui.js';
+import { confirmDialog, copyButton, errorBox, facts, h, icon, keepFocus, linkButton, num, panel, say, settingRow, t, tn } from '../ui.js';
 import { keys as sshKeys, keysPanel, keysWord, addKey } from './access-keys.js';
 import { endOthers, loginsPanel, sessionsPanel } from './access-sessions.js';
 import { cockpitUrl, openingOf } from './server-power.js';
@@ -54,7 +54,7 @@ function cockpit(ctx) {
       h('div.setting-text', h('div.setting-title', t('fw.cockpit')), h('div.setting-desc', bad ? [say('bad', t('node.cockpit_failed')), ' '] : null, open ? t('adv.cockpit_text') : t('adv.cockpit_closed'))),
       h('div.setting-ctl', open ? linkButton({ label: t('adv.open'), href: cockpitUrl(), external: true, small: true, testid: 'cockpit-open' })
         : linkButton({ label: t('node.cockpit_enable'), href: '#/network/doors', small: true, testid: 'cockpit-enable' })));
-    if (!box.firstChild?.isEqualNode(next)) box.replaceChildren(next);
+    if (!box.firstChild?.isEqualNode(next)) keepFocus(box, () => box.replaceChildren(next));
   });
   return box;
 }
@@ -81,7 +81,7 @@ export function access(body, ctx) {
   const me = ctx.session?.user;
   const password = me && ctx.features.users ? ['key', t('acc.password'), t('acc.password_text', { name: me }), linkButton({ label: t('act.open'), href: `#/people/${encodeURIComponent(me)}`, small: true })] : null;
   const first = h('div');
-  const draw = (rows) => { const next = facts(rows.filter(Boolean)); if (!first.firstChild?.isEqualNode(next)) first.replaceChildren(next); };
+  const draw = (rows) => { const next = facts(rows.filter(Boolean)); if (!first.firstChild?.isEqualNode(next)) keepFocus(first, () => first.replaceChildren(next)); };
   draw([password]);
   ctx.watch(['firewall'], () => {
     const list = (store.data('firewall')?.openings || []).filter((o) => o.name !== 'ssh');

@@ -400,6 +400,12 @@ abstract class Preferences {
   /// the drive: of the server with the source [place], or `here`.
   static String discTold(String place) => 'disc_told_$place';
 
+  /// BUG-761: what the server of the source [id] called itself last.
+  static String serverSaid(String id) => 'server_said_$id';
+
+  /// PLAY-020: the film found for the disc [id], JSON (`DiscFilm`).
+  static String discFilm(String id) => 'disc_film_$id';
+
   /// UI-047: the profile is in the "just watch" mode (`true`; absent = off).
   static String profileJustWatch(String syncId) =>
       'profiles_just_watch_$syncId';

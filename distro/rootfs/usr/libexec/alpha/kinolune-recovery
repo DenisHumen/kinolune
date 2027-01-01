@@ -85,6 +85,27 @@ karg() { # NAME: the last value on the kernel command line
     printf '%s' "${v//\"/}"
 }
 
+# --- the system disk ------------------------------------------------------
+
+dev="${KINOLUNE_RECOVERY_DEV:-/dev}"
+device() { # UUID=… or LABEL=… or a path
+    case "$1" in
+    UUID=*) printf '%s' "${dev}/disk/by-uuid/${1#UUID=}" ;;
+    LABEL=*) printf '%s' "${dev}/disk/by-label/${1#LABEL=}" ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+# systemd unmounts /sysroot on the way to this screen, so the disk is mounted again, in a
+# place of our own, to see whether its files can be read.
+sysroot="${KINOLUNE_RECOVERY_SYSROOT:-/run/kinolune-recovery/root}"
+mount_root() {
+    local flags
+    [[ "${mode}" == start && -z "${KINOLUNE_RECOVERY_SYSROOT:-}" ]] || return 0
+    flags="$(karg rootflags)"
+    mkdir -p "${sysroot}"
+    mount -o "ro${flags:+,${flags}}" "$(device "$(karg root)")" "${sysroot}" 2>/dev/null
+}
+
 # --- the boot partition ---------------------------------------------------
 
 # It is the one GRUB itself searches for: label "boot". Without one the folder on the system
@@ -99,9 +120,10 @@ mount_boot() { # ro|rw
         mount -t ext4 -o "$1,nodev,nosuid,noexec" /dev/disk/by-label/boot "${boot}" 2>/dev/null
     else
         local base=/
-        [[ "${mode}" == start ]] && base=/sysroot
-        [[ -d "${base}/boot/grub2" ]] && mount --bind "${base}/boot" "${boot}" 2>/dev/null &&
-            { [[ "$1" == ro ]] || mount -o remount,rw "${base}" 2>/dev/null; }
+        [[ "${mode}" == start ]] && base="${sysroot}"
+        [[ -d "${base}/boot/grub2" ]] && # writable first: a bind keeps the flags it was made with
+            { [[ "$1" == ro ]] || mount -o remount,rw "${base}" 2>/dev/null; } &&
+            mount --bind "${base}/boot" "${boot}" 2>/dev/null
     fi && [[ -d "${boot}/grub2" ]]
 }
 release_boot() { [[ -n "${KINOLUNE_RECOVERY_BOOT:-}" ]] || umount "${boot}" 2>/dev/null; }
@@ -136,14 +158,6 @@ EOF
 
 # --- what went wrong --------------------------------------------------------
 
-dev="${KINOLUNE_RECOVERY_DEV:-/dev}"
-device() { # UUID=… or LABEL=… or a path
-    case "$1" in
-    UUID=*) printf '%s' "${dev}/disk/by-uuid/${1#UUID=}" ;;
-    LABEL=*) printf '%s' "${dev}/disk/by-label/${1#LABEL=}" ;;
-    *) printf '%s' "$1" ;;
-    esac
-}
 reason() {
     local root luks
     if [[ "${mode}" == emergency ]]; then echo part; return; fi
@@ -153,7 +167,7 @@ reason() {
     if [[ -n "${luks}" && ! -e "${dev}/disk/by-uuid/${luks}" ]]; then echo disk
     elif [[ -n "${root}" && ! -e "$(device "${root}")" ]]; then
         if [[ -n "${luks}" ]]; then echo locked; else echo disk; fi
-    elif [[ -d "${KINOLUNE_RECOVERY_SYSROOT:-/sysroot}/ostree" ]]; then echo version
+    elif [[ -d "${sysroot}/ostree" ]]; then echo version
     else echo files
     fi
 }
@@ -161,6 +175,7 @@ reason() {
 # --- the screen -------------------------------------------------------------
 
 lang='' previous=0 recovered=''
+mount_root
 if mount_boot ro || mount_boot rw; then # a running system may have it open for writing
     lang="$(getenv kinolune_lang)"
     # shellcheck disable=SC2034 # read below

@@ -28,6 +28,9 @@ class FakeNextcloudLink implements NextcloudLink {
 
   /// So many polls do not reach the server.
   int lostPolls = 0;
+
+  /// The first [finish] fails.
+  bool finishFails = false;
   int _polls = 0;
   int _handles = 0;
 
@@ -112,6 +115,10 @@ class FakeNextcloudLink implements NextcloudLink {
     String? sourceId,
   }) async {
     calls.add(sourceId == null ? 'finish ${name ?? '-'}' : 'relink $sourceId');
+    if (finishFails) {
+      finishFails = false;
+      throw const SourceException(SourceErrorCode.other, 'not saved');
+    }
     return ManagedSource(
       id: sourceId ?? '88',
       type: SourceType.nextcloud,

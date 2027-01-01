@@ -20,6 +20,7 @@ import '../account/start_sign_in.dart';
 import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/while_seen.dart';
 import '../platform/picked_playlist.dart';
 import '../plus/plus_free_end.dart';
 import '../profiles/grown_ups_only.dart';
@@ -31,7 +32,7 @@ import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sources/source_manager.dart' show SourceType;
-import '../sources/source_text.dart' show sourcePlaceIcon;
+import '../sources/source_text.dart' show sourcePlaceIcon, sourceSpokenName;
 import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -68,10 +69,12 @@ import 'home_feed.dart';
 import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
+import 'music/album_menu.dart' show showAlbumMenuOf;
 import 'onboarding_screen.dart' show FoundNearbyButton, openOnboarding;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
+import 'search_start.dart' show searchCardMenu;
 import 'server_setup_screen.dart' show ServerFoundBanner;
 import 'sources_screen.dart';
 import 'title_banner.dart';
@@ -141,6 +144,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// All of the favourites, for the wall behind their shelf (DSN-065).
   final _starred = ValueNotifier<List<LibraryItem>?>(null);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
+
+  /// A wall of a TV is over Home and shows its lists.
+  final _wallOpen = ValueNotifier(false);
 
   /// The library changed: rows of this screen were read again.
   late final _rowsRead = Listenable.merge([_continue, _next, _recent]);
@@ -217,27 +223,36 @@ class _HomeScreenState extends State<HomeScreen> {
             watchedLast: services.watchedLast,
             hidden: services.continueHidden,
           );
-    _movies = homeTitles(lib, ItemKind.movie, family);
-    _shows = homeTitles(lib, ItemKind.show, family);
-    _tracks = lib.tracks();
+    _movies = whileSeen(context, () => homeTitles(lib, ItemKind.movie, family));
+    _shows = whileSeen(context, () => homeTitles(lib, ItemKind.show, family));
+    _tracks = whileSeen(context, lib.tracks);
     // One subscription for the hero and the Continue row (QA-006: the
     // row leaves and re-enters the list while scrolling).
     unawaited(_continueSub?.cancel());
     _continue.value = const [];
-    _continueSub = _feed
-        .continueRow(extra: widget.continueSources?.call() ?? const [])
-        .listen((v) {
+    final feed = _feed;
+    _continueSub =
+        whileSeen(
+          context,
+          () => feed.continueRow(
+            extra: widget.continueSources?.call() ?? const [],
+          ),
+          kept: _wallOpen,
+        ).listen((v) {
           _continue.value = v;
           _continueKnown();
         }, onError: (Object _) => _continueKnown());
     unawaited(_nextSub?.cancel());
-    _nextSub = _follow(_feed.upNext(), _next);
+    _nextSub = _follow(whileSeen(context, feed.upNext, kept: _wallOpen), _next);
     unawaited(_shelvesSub?.cancel());
     unawaited(_recentSub?.cancel());
-    _recentSub = _follow(_feed.recentShelves(), _recent);
-    _shelvesSub = _follow(_feed.moreShelves(), _shelves);
+    _recentSub = _follow(whileSeen(context, feed.recentShelves), _recent);
+    _shelvesSub = _follow(whileSeen(context, feed.moreShelves), _shelves);
     unawaited(_starredSub?.cancel());
-    _starredSub = _follow(_feed.allFavorites(), _starred);
+    _starredSub = _follow(
+      whileSeen(context, feed.allFavorites, kept: _wallOpen),
+      _starred,
+    );
   }
 
   @override
@@ -255,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _next.dispose();
     _shelves.dispose();
     _starred.dispose();
+    _wallOpen.dispose();
     _mainAction.dispose();
     super.dispose();
   }
@@ -619,8 +635,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         // SYNC-003: a title another paired device plays right now.
         const HandoffBanner(),
-        // META-034: unsure recognitions, one tap from home.
-        const GrownUpsOnly(child: HomeReviewBanner()),
         // META-011: names an AniDB hash overrode, said once.
         const GrownUpsOnly(child: HashNoticesBanner()),
         // META-042: frames go to trace.moe — said once, before the first.
@@ -681,10 +695,13 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           },
         ),
+        // META-034: unsure recognitions, one tap from home; under the films,
+        // never the first thing a new person meets.
+        const GrownUpsOnly(child: HomeReviewBanner()),
         _Watch<List<LibraryItem>>(
           key: const ValueKey('home-favorites'),
           identity: feed,
-          create: feed.favorites,
+          create: () => whileSeen(context, feed.favorites),
           builder: (context, items) => (items == null || items.isEmpty)
               ? const SizedBox.shrink()
               : ValueListenableBuilder<List<LibraryItem>?>(
@@ -784,6 +801,8 @@ class _HomeScreenState extends State<HomeScreen> {
               title: albums[i].title,
               subtitle: albums[i].artist,
               onTap: () => playTracks(context, albums[i].tracks, 0),
+              onContextMenu: (p) =>
+                  showAlbumMenuOf(context, albums[i].tracks, position: p),
             ),
           ),
           SizedBox(height: d.rowGap),
@@ -815,32 +834,30 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Object> _tvEntries({bool all = false}) =>
       tvFirstEntries(_continue.value, _next.value ?? const [], all: all);
 
-  void _openStarred() => Navigator.of(context)
-      .push(
-        MaterialPageRoute<void>(
-          builder: (_) => TvWallPage(
-            title: (context, n) => '${context.l10n.homeFavorites} · $n',
-            changes: _starred,
-            cards: (context) =>
-                tvTitleCards(context, _starred.value ?? const []),
-          ),
-        ),
-      )
-      .ignore();
+  Future<void> _openWall(TvWallPage wall) async {
+    _wallOpen.value = true;
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => wall));
+    if (mounted) _wallOpen.value = false;
+  }
+
+  void _openStarred() => _openWall(
+    TvWallPage(
+      title: (context, n) => '${context.l10n.homeFavorites} · $n',
+      changes: _starred,
+      cards: (context) => tvTitleCards(context, _starred.value ?? const []),
+    ),
+  ).ignore();
 
   /// DSN-065: what the first row had no place for is there too.
-  void _openStarted() => Navigator.of(context)
-      .push(
-        MaterialPageRoute<void>(
-          builder: (_) => TvWallPage(
-            title: (context, n) => context.l10n.tvAllStarted(n),
-            changes: Listenable.merge([_continue, _next]),
-            cards: (context) =>
-                tvFirstCards(context, _tvEntries(all: true), const []),
-          ),
-        ),
-      )
-      .ignore();
+  void _openStarted() => _openWall(
+    TvWallPage(
+      title: (context, n) => context.l10n.tvAllStarted(n),
+      changes: Listenable.merge([_continue, _next]),
+      cards: (context) =>
+          tvFirstCards(context, _tvEntries(all: true), const []),
+    ),
+  ).ignore();
 
   Widget _tvFirst(
     BuildContext context,
@@ -1311,8 +1328,8 @@ class _PosterShelf extends StatelessWidget {
           preview: false,
           onTap: () => openItem(context, items[i]),
           // UI-012: «Исправить распознавание» right from the home screen.
-          onContextMenu: (p) =>
-              showLibraryItemMenu(context, items[i], position: p),
+          // BUG-747: it knows whether the title is watched.
+          onContextMenu: (p) => searchCardMenu(context, items[i], p),
         ),
       ),
     );
@@ -1330,7 +1347,7 @@ class _SourcesRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sources = Services.of(context).sources;
+    final sources = Services.of(context).shownSources;
     if (sources.isEmpty) return const SizedBox.shrink();
     final d = KDensity.of(context);
     final l = context.l10n;
@@ -1378,12 +1395,13 @@ class _SourceCard extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final type = Services.of(context).managedSource(source.id)?.type;
+    final name = sourceSpokenName(context.l10n, source.name, type);
     return SizedBox(
       width: width,
       height: height(d, MediaQuery.textScalerOf(context)),
       child: KFocusable(
         onActivate: () => _browse(context),
-        semanticLabel: context.l10n.placeName(source.name),
+        semanticLabel: name,
         light: false,
         builder: (context, focused) => DecoratedBox(
           decoration: BoxDecoration(
@@ -1407,7 +1425,7 @@ class _SourceCard extends StatelessWidget {
                     children: [
                       ExcludeSemantics(
                         child: Text(
-                          context.l10n.placeName(source.name),
+                          name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,

@@ -155,6 +155,7 @@ export async function call(fn) {
  *   chosen() false: something must be chosen first, the password is asked for after that
  *   danger   true or a function            typed   the name to be typed before the button works
  *   run(pw)  does the work; an error stays in the window, a wrong password at its field
+ *   erase()  the chosen disks: with backup copies on one of them the button waits for a tick
  *   waiting  said while the work runs      watch   the window is drawn again when this changes: () => string
  * Resolves what run() gave (true for nothing) or null. Closed in the middle of the work, it does not stop it.
  */
@@ -166,16 +167,23 @@ export function ask(o) {
   const pwField = pw ? field({ label: t('users.your_password'), control: pw }) : null;
   const err = h('div.alert.bad', { hidden: true, role: 'alert', 'data-testid': 'ask-error' });
   const wait = h('p.wait', { hidden: true, role: 'status' }, spinner(), o.waiting || '');
-  const body = h('div.stack.st-win', area, typedField, pwField, wait, err);
+  const agreed = h('input', { type: 'checkbox', 'data-testid': 'erase-copies' });
+  const agree = h('div.st-erase', { hidden: true }, h('label', agreed, t('pool.copies_erase')));
+  const body = h('div.stack.st-win', area, agree, typedField, pwField, wait, err);
   let btn = null;
+  let copied = '';
   const w = {
     sync() {
+      // The tick is for these disks; another choice asks again.
+      const copies = (o.erase ? o.erase() : []).filter((c) => c.copies).map((c) => c.id).join(' ');
+      if (copies !== copied) { copied = copies; agreed.checked = false; }
+      agree.hidden = !copies;
       btn = btn || body.closest('dialog')?.querySelector('.barrow [data-testid="confirm"]');
       if (!btn) return;
       const idle = Boolean(o.idle && o.idle());
       if (pwField) pwField.hidden = idle || Boolean(o.chosen && !o.chosen());
       btn.hidden = idle;
-      btn.disabled = idle || (name && name.value.trim() !== o.typed) || (pw && !pw.value) || Boolean(o.ready && !o.ready());
+      btn.disabled = idle || (name && name.value.trim() !== o.typed) || (pw && !pw.value) || Boolean(copies && !agreed.checked) || Boolean(o.ready && !o.ready());
       if (typeof o.danger === 'function') { btn.classList.toggle('danger', o.danger()); btn.classList.toggle('main', !o.danger()); }
       if (typeof o.ok === 'function') btn.querySelector('.label').textContent = o.ok();
     },

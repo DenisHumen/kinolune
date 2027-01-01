@@ -4,12 +4,13 @@
 //   addFiles(place, dir, [{ file, rel }])   pick(place, dir) asks for files   dropped(event) → files and folders
 //   onUploaded(fn(place, dir))              a file has come into that folder
 
-import { ApiError, del, get, onLoggedOut, send } from '../api.js';
+import { ApiError, del, get, send } from '../api.js';
 import { button } from '../controls.js';
 import { h } from '../dom.js';
 import { bytes, percent, t, tn } from '../i18n.js';
 import { icon } from '../icons.js';
 import { bar } from '../kit.js';
+import { onSignOut } from '../store.js';
 import { tasks } from '../tasks.js';
 import { dirOf, fileError, glyphOf, join, onWorks, stopWork, uploadUrl, works } from './files-api.js';
 
@@ -243,5 +244,5 @@ function sync() {
 // New work of the server opens the sheet; work that only goes on leaves it as the person set it.
 const seen = new Set();
 onWorks(() => { for (const id of works.keys()) if (!seen.has(id)) { seen.add(id); hidden = false; } draw(true); });
-onLoggedOut(() => { for (const x of items) { x.state = 'gone'; x.stop?.abort(); } items = []; draw(true); });
+onSignOut(() => { for (const x of items) { x.state = 'gone'; x.stop?.abort(); } items = []; draw(true); });
 addEventListener('beforeunload', (ev) => { if (count(...ACTIVE)) ev.preventDefault(); });

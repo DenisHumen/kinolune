@@ -47,3 +47,9 @@ cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-twitch/src/auth.rs:gener
 5248eb9859088bee65ea360b7d3fc87a0967872f:core/crates/pa-secrets/src/key.rs:generic-api-key:121
 # SUB-048 (#1552) PR-branch commit: false positive, the made-up test key of core/crates/pa-sync/src/seal.rs; the squash on main does not carry it
 3c93381cfacd799fe2d321f0e62fdc9187e76d3e:clients/flutter/app/ios/RunnerTests/PushTextTests.swift:generic-api-key:10
+# DIST-071 and DIST-063 (reviewed 2027-01-01): the made-up password of the virtual access points
+# in wifi-vm.sh, and the name of a field in a systemd unit. PR-branch commits and their squashes on main
+3609758b1a13e5f79a816c3e0dd64deda930cf3a:distro/admin/internal/system/wifi_lab_test.go:generic-api-key:39
+6e1ddcba49294393c1d8754dbd19930f131f7e25:distro/admin/internal/system/wifi_lab_test.go:generic-api-key:39
+015a8a1c31f9fc1664b2c8ed4d3e36c7e3723056:distro/admin/internal/storage/crypt.go:generic-api-key:32
+46d7ca85089f7a21dc0d080548950e4b85155f7f:distro/admin/internal/storage/crypt.go:generic-api-key:32

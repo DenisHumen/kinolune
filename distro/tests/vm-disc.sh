@@ -49,11 +49,12 @@ s.sendall(sys.argv[2].encode() + b"\n")
 time.sleep(1)
 print(s.recv(65536).decode(errors="replace"))' "${MON}" "$1"
 }
-# The door of the media server for the system: whoever the header names is signed in.
+# The door of the media server for the system: only alpha-admin gets in, and whoever the
+# header names is signed in.
 api() { # PATH [CURL OPTIONS]
     local path="$1"
     shift
-    vm curl -sS --unix-socket /run/alpha-media/door.sock -H "'X-Kinolune-System-User: anna'" "$@" "'http://localhost${path}'"
+    vm runuser -u alpha-admin -- curl -sS --unix-socket /run/alpha-media/door.sock -H "'X-Kinolune-System-User: anna'" "$@" "'http://localhost${path}'"
 }
 discs() { api /api/v1/discs; }
 field() { python3 -c 'import json,sys; d=json.load(sys.stdin)["discs"]; print(eval(sys.argv[1]))' "$1"; }
@@ -81,7 +82,7 @@ vm systemctl is-system-running --wait >/dev/null || true
 [[ "$(vm getenforce)" == Enforcing ]] || die "SELinux is not enforcing"
 vm test -b /dev/sr0 || die "no drive in the VM"
 vm useradd -m -G wheel anna
-vm "curl -fsS --unix-socket /run/alpha-media/door.sock -X PUT -H 'Content-Type: application/json' \
+vm "runuser -u alpha-admin -- curl -fsS --unix-socket /run/alpha-media/door.sock -X PUT -H 'Content-Type: application/json' \
     -d '{\"users\":[{\"name\":\"anna\",\"admin\":true}]}' http://localhost/system/users" || die "no anna at the media server"
 
 # --- 1. seen ---------------------------------------------------------------------------------

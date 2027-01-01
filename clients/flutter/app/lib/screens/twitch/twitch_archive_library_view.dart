@@ -869,6 +869,13 @@ class _PartCard extends StatelessWidget {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
+            // As on the picture: a long press opens the menu.
+            onLongPressStart: onMenu == null
+                ? null
+                : (e) => onMenu!(e.globalPosition),
+            onSecondaryTapUp: onMenu == null
+                ? null
+                : (e) => onMenu!(e.globalPosition),
             excludeFromSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

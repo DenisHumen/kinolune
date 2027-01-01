@@ -30,6 +30,7 @@ import 'package:flutter/services.dart'
     show Clipboard, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/friendly_errors.dart';
 import '../l10n/l10n.dart';
 import '../platform/app_menu.dart' show AppMenuModel;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
@@ -195,7 +196,7 @@ String serverErrorText(
   bool owner = false,
   bool folders = false,
 }) {
-  if (e is! ServerAdminException) return l.serverSetupErrorOther('$e');
+  if (e is! ServerAdminException) return errorTextOf(l, e);
   return switch (e.code) {
     ServerErrorCode.forbidden when owner => l.serverSetupErrorCode,
     ServerErrorCode.forbidden when folders => l.serverSetupErrorOutside,
@@ -209,7 +210,10 @@ String serverErrorText(
     ServerErrorCode.locked => l.serverSetupErrorLocked,
     ServerErrorCode.unauthorized => l.serverSetupErrorSignIn,
     ServerErrorCode.incompatible => l.serverSetupErrorUpdate,
-    _ => l.serverSetupErrorOther(e.message),
+    ServerErrorCode.notFound => l.errorNotFound,
+    ServerErrorCode.invalid => l.errorInvalid,
+    ServerErrorCode.forbidden => l.errorDenied,
+    ServerErrorCode.other => l.errorInternal,
   };
 }
 
@@ -248,7 +252,7 @@ String serverFolderProblem(AppLocalizations l, String raw) {
   ])) {
     return l.serverManageFolderSlow;
   }
-  return l.serverManageFolderUnread(raw);
+  return l.serverManageFolderUnread;
 }
 
 /// The label of a folder type.

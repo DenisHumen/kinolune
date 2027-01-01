@@ -37341,14 +37341,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreFamilyServer dco_decode_core_family_server(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CoreFamilyServer(
       sourceId: dco_decode_i_64(arr[0]),
       name: dco_decode_String(arr[1]),
       address: dco_decode_String(arr[2]),
       serverId: dco_decode_opt_String(arr[3]),
       state: dco_decode_String(arr[4]),
+      ownName: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -47257,12 +47258,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_address = sse_decode_String(deserializer);
     var var_serverId = sse_decode_opt_String(deserializer);
     var var_state = sse_decode_String(deserializer);
+    var var_ownName = sse_decode_opt_String(deserializer);
     return CoreFamilyServer(
       sourceId: var_sourceId,
       name: var_name,
       address: var_address,
       serverId: var_serverId,
       state: var_state,
+      ownName: var_ownName,
     );
   }
 
@@ -59879,6 +59882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.address, serializer);
     sse_encode_opt_String(self.serverId, serializer);
     sse_encode_String(self.state, serializer);
+    sse_encode_opt_String(self.ownName, serializer);
   }
 
   @protected
@@ -70608,7 +70612,8 @@ class CoreNextcloudImpl extends RustOpaque implements CoreNextcloud {
 
   /// Adds the signed-in account as a source named `name` (default:
   /// `Nextcloud · <user>`), or with `source_id` signs that source in
-  /// again (a revoked app password). The sign-in ends.
+  /// again (a revoked app password). The sign-in ends unless this
+  /// fails.
   Future<CoreManagedSource> finish({
     required BigInt handle,
     String? name,

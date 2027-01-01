@@ -109,7 +109,10 @@ HealthItem sourcesHealth(AppLocalizations l, List<ManagedSource> all) {
       id: 'sources', // l10n-ignore
       level: HealthLevel.problem,
       status: l.healthSourcesFailing(failing.length, sources.length),
-      text: l.healthSourceError(first.name, sourceErrorText(l, code)),
+      text: l.healthSourceError(
+        sourceSpokenName(l, first.name, first.type),
+        sourceErrorText(l, code),
+      ),
       fix: sourceErrorFix(code),
       source: first,
     );
@@ -450,7 +453,7 @@ class _HealthScreenState extends State<HealthScreen> {
   List<HealthItem> _items(BuildContext context, AppServices services) {
     final l = context.l10n;
     return [
-      sourcesHealth(l, services.managedSources),
+      sourcesHealth(l, services.shownManagedSources),
       storageHealth(
         l,
         Localizations.localeOf(context),

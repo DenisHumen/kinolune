@@ -116,7 +116,14 @@ abstract interface class LibraryDisc {
 }
 
 /// What a disc in a drive is.
-enum DriveDiscKind { bluRay, dvd, audioCd }
+enum DriveDiscKind {
+  bluRay,
+  dvd,
+  audioCd,
+
+  /// Ordinary video files; each is a title whose id is its path on the disc.
+  files,
+}
 
 /// A disc in a drive of this computer or of the own server (PLAY-020). It is
 /// not a title of the library: taken out, it is gone.
@@ -148,6 +155,16 @@ class DriveDisc {
 
   /// The film of the disc; null: nothing to watch.
   DiscTitle? get film => protection == null ? playback?.main : null;
+
+  /// The videos of a disc with ordinary files, in order; else none.
+  List<DiscTitle> get files => kind == DriveDiscKind.files
+      ? [?playback?.main, ...?playback?.extras]
+      : const [];
+
+  /// The id of the place on [title]: a film has one for the whole disc,
+  /// ordinary files have one each.
+  String placeOf(DiscTitle title) =>
+      kind == DriveDiscKind.files ? '$id/${title.id}' : id;
 }
 
 /// A library that knows the discs in the drives (PLAY-020).

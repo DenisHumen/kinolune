@@ -481,6 +481,7 @@ async function log(body, ctx, a) {
   let service = '';
   let only = false;
   let list = [];
+  let drawn = '';
   const box = h('ol.lines', { 'data-testid': 'app-log', tabIndex: 0, 'aria-label': t('app.log') });
   const note = h('p.mut', { role: 'status' }, t('common.loading'));
   const chip = (label, on, run) => h('button.chip', { type: 'button', 'aria-pressed': String(on), onclick: run }, label);
@@ -494,6 +495,10 @@ async function log(body, ctx, a) {
     chips.children[i]?.focus?.();
   };
   const draw = () => {
+    // Text that a person has selected stays while there is nothing new.
+    const now = JSON.stringify([list, only, service]);
+    if (now === drawn) return;
+    drawn = now;
     const rows = logLines(list.map((x) => ({ ...x, time: x.at ? time(x.at, { seconds: true }) : '' })), { service: a.services.length > 1 && !service }).filter((li) => !only || li.className);
     const low = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
     note.hidden = rows.length > 0;

@@ -6,6 +6,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/media_delete_ui.dart'
+    show mediaDeletePermanentKey;
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/search_start.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -71,6 +73,39 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('a long press on a title of a person opens its menu; a deleted '
+      'one leaves the page', (t) async {
+    setSurface(t, const Size(402, 1600));
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.search),
+    );
+    await settle(t, 8);
+    await t.enterText(find.byType(EditableText).first, 'vey');
+    await settle(t, 12);
+    final person = find.byKey(const ValueKey('search-people-0'));
+    await t.ensureVisible(person);
+    await settle(t, 4);
+    t.widget<PersonCard>(person).onTap();
+    await settle(t, 12);
+    final card = find
+        .descendant(
+          of: find.byType(PersonScreen),
+          matching: find.byType(PosterCard),
+        )
+        .first;
+    final id = t.widget<PosterCard>(card).item.id;
+    await t.longPress(card);
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('item-menu-deleteMedia')));
+    await settle(t, 6);
+    await t.tap(find.byKey(mediaDeletePermanentKey));
+    await settle(t, 10);
+    expect(find.byType(PersonScreen), findsOneWidget);
+    expect(_posters(t), isNot(contains(id)));
+    await settle(t, 60);
+  });
 
   test('one letter asks for nobody', () async {
     final s = await demoServices();

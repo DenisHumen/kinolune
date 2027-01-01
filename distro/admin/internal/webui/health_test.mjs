@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Tests of static/js/health.js; TestHealth of webui_test.go runs them with node.
+// Tests of static/js/health.js; TestPages of webui_test.go runs them with node.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
