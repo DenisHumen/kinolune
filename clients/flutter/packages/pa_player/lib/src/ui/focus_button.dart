@@ -76,9 +76,38 @@ class _RowInk extends InheritedWidget {
 }
 
 class _FocusIconButtonState extends State<FocusIconButton> {
-  // A song that is moved is built anew with the focus already in it.
-  late bool _focused = widget.focusNode?.hasFocus ?? false;
+  bool _focused = false;
   bool _hovered = false;
+
+  /// A button built anew with the focus already in it (a song that is moved,
+  /// a page laid out again) hears of neither its coming nor its going from
+  /// [FocusableActionDetector]: its node tells.
+  @override
+  void initState() {
+    super.initState();
+    _focused = widget.focusNode?.hasFocus ?? false;
+    widget.focusNode?.addListener(_onNode);
+  }
+
+  @override
+  void didUpdateWidget(FocusIconButton old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode == widget.focusNode) return;
+    old.focusNode?.removeListener(_onNode);
+    widget.focusNode?.addListener(_onNode);
+    _focused = widget.focusNode?.hasFocus ?? _focused;
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode?.removeListener(_onNode);
+    super.dispose();
+  }
+
+  void _onNode() {
+    final on = widget.focusNode?.hasFocus ?? false;
+    if (mounted && on != _focused) setState(() => _focused = on);
+  }
 
   Widget _withRing(bool active, Widget sign) => widget.ring
       ? PaMoonRing(
