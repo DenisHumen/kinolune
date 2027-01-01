@@ -28,7 +28,8 @@ ExternalLibrary openBuiltCoreLibrary() {
     if (!dir.existsSync()) continue;
     candidates.addAll(
       dir
-          .listSync(recursive: true, followLinks: false)
+          // On our runner the build of the core is a link to the cache (CI-023).
+          .listSync(recursive: true)
           .whereType<File>()
           .where((f) => f.uri.pathSegments.last == _libraryFileName)
           // Skip cargo's intermediate copy in target/<triple>/<mode>/deps.
