@@ -175,6 +175,10 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- BUG-676: the sign-in page opens as a browser tab inside the app. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
+        </intent>
         <!-- UI-045: voice search opens the system speech recognizer (VoiceBridge). -->
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH"/>
