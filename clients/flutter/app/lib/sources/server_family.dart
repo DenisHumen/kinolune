@@ -390,7 +390,47 @@ class ServerFamily extends ChangeNotifier {
   List<FamilyTitle> _read(ItemKind kind) {
     final c = _catalogs[kind];
     if (c == null) unawaited(refresh(kind));
-    return c?.titles ?? const [];
+    final titles = c?.titles ?? const <FamilyTitle>[];
+    return withoutDeleted(titles);
+  }
+
+  /// [titles] of a server without what was deleted here ([deleted]).
+  List<FamilyTitle> withoutDeleted(List<FamilyTitle> titles) => _deleted.isEmpty
+      ? titles
+      : [
+          for (final t in titles)
+            if (!_deleted.containsKey((t.kind, t.key))) t,
+        ];
+
+  /// What the person deleted while a server still names it, and since when.
+  final _deleted = <(ItemKind, String), DateTime>{};
+
+  /// A server that names a title this long after it was deleted still has it.
+  static const _deletedFor = Duration(minutes: 10);
+
+  /// [items] were deleted in the app (BUG-759). Their servers are asked once
+  /// a minute, and until then a film would come back as the card of a server.
+  void deleted(Iterable<LibraryItem> items) {
+    if (_disposed) return;
+    final now = DateTime.now();
+    final had = _deleted.length;
+    for (final MapEntry(key: kind, value: c) in _catalogs.entries) {
+      for (final t in c.titles) {
+        if (items.any((i) => _same(i, t))) _deleted[(kind, t.key)] = now;
+      }
+    }
+    if (_deleted.length != had) notifyListeners();
+  }
+
+  /// A title the server no longer names may come again as a new one.
+  void _forgetDeleted(ItemKind kind, FamilyCatalogSnapshot answer) {
+    if (_deleted.isEmpty) return;
+    final named = {for (final t in answer.titles) t.key};
+    final old = DateTime.now().subtract(_deletedFor);
+    _deleted.removeWhere(
+      (k, since) =>
+          k.$1 == kind && !named.contains(k.$2) || since.isBefore(old),
+    );
   }
 
   /// Reads [kind] again (now, or joins a read that runs). The titles come
@@ -424,6 +464,7 @@ class ServerFamily extends ChangeNotifier {
 
   void _take(ItemKind kind, FamilyCatalogSnapshot answer) {
     if (_disposed) return;
+    _forgetDeleted(kind, answer);
     final before = _catalogs[kind];
     final next = before == null ? answer : _withSilent(before, answer);
     _catalogs[kind] = next;

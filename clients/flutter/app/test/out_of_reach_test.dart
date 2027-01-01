@@ -23,6 +23,7 @@ import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/reach_art.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -162,25 +163,25 @@ void main() {
     Future<void> open(
       WidgetTester t, {
       FormFactor device = FormFactor.phone,
+      SourceType type = SourceType.smb,
     }) async {
+      final address = type == SourceType.smb
+          ? 'smb://nas/media'
+          : 'https://nas:8487';
       final now = DateTime(2026, 11, 14, 12);
       film = LibraryItem(
         id: 'm-alpha',
         kind: ItemKind.movie,
         title: 'Alpha Station',
         year: 1995,
-        filePath: 'smb://nas/media/Alpha Station.mkv',
+        filePath: '$address/Alpha Station.mkv',
         durationMs: 100 * 60000,
         addedAt: now,
       );
       final lib = _Library([film]);
       final manager = FakeSourceManager(lib);
       nas = (await manager.create(
-        const SourceDraft(
-          type: SourceType.smb,
-          name: 'NAS',
-          address: 'smb://nas/media',
-        ),
+        SourceDraft(type: type, name: 'NAS', address: address),
       )).id;
       lib.only = nas;
       monitor = FakeAvailability([_target(nas, Availability.available)]);
@@ -250,29 +251,33 @@ void main() {
       });
     }
 
-    testWidgets('the page names the server; nothing starts; it comes back', (
-      t,
-    ) async {
-      await open(t);
-      Navigator.of(t.element(find.byType(AppShell))).push(
-        MaterialPageRoute<void>(builder: (_) => MovieDetailScreen(item: film)),
-      );
-      await settle(t, 10);
-      expect(find.text(l.outOfReachServer('NAS')), findsNothing);
-      monitor.targets = [_target(nas, Availability.unavailable)];
-      await t.pump(const Duration(seconds: 11));
-      await settle(t, 6);
-      expect(find.text(l.outOfReachServer('NAS')), findsOneWidget);
-      await t.tap(find.text(l.commonPlay));
-      await settle(t, 8);
-      expect(find.byType(MovieDetailScreen), findsOneWidget);
-      expect(find.text(l.outOfReachServer('NAS')), findsNWidgets(2));
-      expect(monitor.retried, contains('source:$nas'));
-      monitor.targets = [_target(nas, Availability.available)];
-      await settle(t, 8);
-      expect(find.byKey(const ValueKey('out-of-reach-notice')), findsNothing);
-      await close(t);
-    });
+    for (final type in [SourceType.smb, SourceType.kinolune]) {
+      testWidgets('the page names the server; nothing starts; it comes back '
+          '(${type.name}, BUG-760)', (t) async {
+        await open(t, type: type);
+        Navigator.of(t.element(find.byType(AppShell))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MovieDetailScreen(item: film),
+          ),
+        );
+        await settle(t, 10);
+        expect(find.text(l.outOfReachServer('NAS')), findsNothing);
+        monitor.targets = [_target(nas, Availability.unavailable)];
+        await t.pump(const Duration(seconds: 11));
+        await settle(t, 6);
+        expect(find.text(l.outOfReachServer('NAS')), findsOneWidget);
+        await t.tap(find.text(l.commonPlay));
+        await settle(t, 8);
+        expect(find.byType(MovieDetailScreen), findsOneWidget);
+        expect(find.byType(PlayerScreen), findsNothing);
+        expect(find.text(l.outOfReachServer('NAS')), findsNWidgets(2));
+        expect(monitor.retried, contains('source:$nas'));
+        monitor.targets = [_target(nas, Availability.available)];
+        await settle(t, 8);
+        expect(find.byKey(const ValueKey('out-of-reach-notice')), findsNothing);
+        await close(t);
+      });
+    }
 
     testWidgets('a refused password says so and asks for it (BUG-517)', (
       t,

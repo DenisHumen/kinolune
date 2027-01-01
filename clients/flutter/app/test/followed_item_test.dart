@@ -38,6 +38,11 @@ class _Library extends FakeLibrary {
 
   @override
   Future<LibraryItem?> item(String id) async => now[id] ?? await super.item(id);
+
+  List<MediaVersion> found = const [];
+
+  @override
+  Future<List<MediaVersion>> versions(String itemId) async => found;
 }
 
 ReviewEntry _doubt(String itemId, String kind) => ReviewEntry(
@@ -88,6 +93,34 @@ Future<void> _pick(WidgetTester t, String id) async {
 
 void main() {
   setUpAll(loadAppFonts);
+
+  testWidgets('a second version that came is asked about on the open page '
+      '(BUG-758)', (t) async {
+    final film = _title('m7', 'Dragnet', 1951);
+    final (library, inbox) = await _open(t, film);
+    library.now['m7'] = film.withFile(film.filePath, versionCount: 2);
+    library.found = [
+      MediaVersion(
+        id: '/media/m7.mkv',
+        label: 'SD',
+        filePath: '/media/m7.mkv',
+        resolution: 'SD',
+        isDefault: true,
+      ),
+      MediaVersion(
+        id: '/media/m7-4k.mkv',
+        label: '4K',
+        filePath: '/media/m7-4k.mkv',
+        resolution: '4K',
+      ),
+    ];
+    inbox.addFromMetadataRun(const []);
+    await settle(t, 6);
+    await t.tap(find.byKey(detailPlayKey));
+    await settle(t, 6);
+    expect(find.text('4K'), findsWidgets);
+    expect(find.text('SD'), findsWidgets);
+  });
 
   testWidgets('a show recognised anew changes on its open page', (t) async {
     final show = _title('s7', 'Dragnet', 1951, kind: ItemKind.show);

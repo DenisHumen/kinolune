@@ -42,12 +42,14 @@ ManagedSource? ownServerOf(AppServices services, LibraryItem item) => services
 /// Whether to go on with what the person asked of [server]. False only when
 /// they are surely away, no way answered and the window told them so;
 /// «Повторить» in it asks again. [busy] runs before a question that takes a
-/// while, [answered] before the window comes.
+/// while, [answered] before the window comes, [off] when the server is at home
+/// and does not answer: it is switched off, going on leads nowhere (BUG-760).
 Future<bool> reachOwnServer(
   BuildContext context,
   ManagedSource? server, {
   VoidCallback? busy,
   VoidCallback? answered,
+  VoidCallback? off,
 }) async {
   final services = Services.read(context);
   final link = services.remoteAccess;
@@ -55,11 +57,17 @@ Future<bool> reachOwnServer(
       server.type != SourceType.kinolune ||
       link == null ||
       services.profileControl.restricted) {
+    if (server != null &&
+        services.availability.ofSource(server.id)?.status ==
+            Availability.unavailable) {
+      off?.call();
+    }
     return true;
   }
   final availability = services.availability;
   while (true) {
-    switch (availability.ofSource(server.id)?.status) {
+    final status = availability.ofSource(server.id)?.status;
+    switch (status) {
       case Availability.unavailable || Availability.unknown:
         break;
       // It answers, is not watched, or something else is the matter.
@@ -74,7 +82,10 @@ Future<bool> reachOwnServer(
     );
     // It was silent at home already: it is switched off, and nothing here
     // would wake it.
-    if (!away || await services.homeMemory.silentAtHome(server.id)) return true;
+    if (!away || await services.homeMemory.silentAtHome(server.id)) {
+      if (status == Availability.unavailable) off?.call();
+      return true;
+    }
     busy?.call();
     final RemoteAccessState state;
     try {
