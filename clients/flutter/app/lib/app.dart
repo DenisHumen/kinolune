@@ -77,6 +77,7 @@ import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
 import 'start/start_trace.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/k_waiting.dart';
 import 'widgets/local_pictures.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
@@ -993,6 +994,12 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
             _services.profileControl.pickerPending ||
             _services.profileControl.justWatchActive) {
           StartTrace.instance.mark('home');
+        }
+        if (_services.setupUnsure) {
+          return const Scaffold(
+            key: ValueKey('setup-unsure'),
+            body: Center(child: KWaiting(size: 32)),
+          );
         }
         if (_services.onboardingPending) {
           return OnboardingScreen(

@@ -17,6 +17,7 @@
 # 3. The next site is published; `apt upgrade` / `dnf upgrade` must bring
 #    0.0.2, the beta channel must offer 0.0.3-rc.1 and the tampered or
 #    unsigned repositories must be refused (client.sh upgrade).
+# 4. The package is removed: nothing of it stays (client.sh remove).
 #
 # Env: PA_TEST_PREFIX  container/network name prefix (default pa-test-pkg023);
 #      PA_TEST_DISTROS images to test (default "ubuntu:24.04 debian:13 fedora:latest");
@@ -132,5 +133,9 @@ docker exec -u "$uidgid" "$builder" sh -c 'rm -rf /w/www/repo.new && cp -a /w/si
 for c in "${clients[@]}"; do
     echo "== $c: upgrade"
     docker exec "$c" sh /client.sh upgrade "$url"
+done
+for c in "${clients[@]}"; do
+    echo "== $c: remove"
+    docker exec "$c" sh /client.sh remove "$url"
 done
 echo "== all repository tests passed: $distros"
