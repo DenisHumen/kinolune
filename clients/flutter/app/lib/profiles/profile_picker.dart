@@ -16,7 +16,10 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../theme/tv_colours.dart';
 import '../screens/detail_sections.dart' show heroTitleStyle;
-import '../tv_mode/shell/tv_top_bar.dart' show TvTopBar;
+import '../platform/app_menu.dart' show AppMenuModel;
+import '../shell/app_shell.dart' show Section;
+import '../tv_mode/parts/tv_parts.dart' show TvMatte, tvPx;
+import '../tv_mode/shell/tv_top_bar.dart' show TvMattePlace, TvTopBar;
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart' show onCanvas;
 import 'profile_avatar.dart';
@@ -25,10 +28,17 @@ import 'profile_flows.dart';
 /// The picker as a whole screen: at start ([onDone] closes it) or pushed
 /// from Settings (pops after a switch).
 class ProfilePickerScreen extends StatelessWidget {
-  const ProfilePickerScreen({super.key, this.atStart = false});
+  const ProfilePickerScreen({
+    super.key,
+    this.atStart = false,
+    this.canLeave = true,
+  });
 
   /// Shown instead of the app at start; otherwise a pushed page.
   final bool atStart;
+
+  /// False: pushed right after joining, there is nowhere to go back to.
+  final bool canLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +82,7 @@ class ProfilePickerScreen extends StatelessWidget {
                   }
                 },
               ),
+              if (d.isTv && !atStart) const _PersonalButton(),
             ],
           ),
         ),
@@ -80,8 +91,63 @@ class ProfilePickerScreen extends StatelessWidget {
     return Scaffold(
       key: ValueKey(atStart ? 'profile-picker-start' : 'profile-picker'),
       // The page says itself what it is: only the way back above it.
-      appBar: atStart ? null : AppBar(),
+      appBar: atStart || !canLeave ? null : AppBar(),
       body: picker,
+    );
+  }
+}
+
+/// DSN-073: the way to «Personal» on a TV, where it is no tab of the bar.
+class _PersonalButton extends StatelessWidget {
+  const _PersonalButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = AppMenuModel.instance.shell;
+    final services = Services.of(context);
+    if (shell == null ||
+        !shell.mounted ||
+        !shell.showPersonal ||
+        services.profileControl.guest ||
+        services.tvMode.personalTab.value) {
+      return const SizedBox.shrink();
+    }
+    final label = context.l10n.navPersonal;
+    return Padding(
+      padding: EdgeInsets.only(top: tvPx(64)),
+      child: KFocusable(
+        key: const ValueKey('profile-personal'),
+        onActivate: () {
+          Navigator.of(context).pop();
+          shell.openSection(Section.personal);
+        },
+        radius: 999,
+        focusScale: 1,
+        light: false,
+        shadow: false,
+        frame: false,
+        semanticLabel: label,
+        builder: (context, focused) => TvMattePlace(
+          focused: focused,
+          chosen: true,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tvPx(36),
+              vertical: tvPx(16),
+            ),
+            child: ExcludeSemantics(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: tvPx(29),
+                  fontWeight: FontWeight.w500,
+                  color: TvMatte.ink(focused: focused),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -66,7 +66,7 @@ impl Pace {
     };
 
     /// The seam for the Kinolune cloud relay outside home (SUB-011,
-    /// ECO-009, not built): the same frames, sealed with the family key
+    /// not built): the same frames, sealed with the family key
     /// ([`seal_frame`]), at most once a second whoever watches.
     pub const CLOUD: Self = Self {
         watched_ms: 1_000,

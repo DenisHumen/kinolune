@@ -164,6 +164,8 @@ impl Catalog {
                 out.push(text(body)?);
             }
         }
+        // SYNC-027: the same message carries the ready library.
+        out.extend(self.ready_hello()?);
         Ok(out)
     }
 
@@ -173,11 +175,11 @@ impl Catalog {
             mut lines,
             heads: changed,
         } = std::mem::take(&mut *lock(&self.chat.news));
+        let mut out = self.ready_news()?;
         if lines.is_empty() && changed.is_empty() {
-            return Ok(Vec::new());
+            return Ok(out);
         }
         let conn = chat::connect(self.path())?;
-        let mut out = Vec::new();
         for (id, p) in chat::synced_profiles(&conn)? {
             let mut bodies = Vec::new();
             if changed.contains(&p) {
@@ -201,6 +203,9 @@ impl Catalog {
     pub fn chat_receive(&self, body: &str) -> Result<Vec<String>, Error> {
         if body.len() > MAX_BODY_LEN {
             return Err(Error::Invalid("chat message".into()));
+        }
+        if crate::ready::is_ours(body) {
+            return self.ready_receive(body);
         }
         let body: Body =
             serde_json::from_str(body).map_err(|_| Error::Invalid("chat message".into()))?;

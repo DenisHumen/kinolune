@@ -154,6 +154,7 @@ Future<void> _open(
   AccountController account, {
   FormFactor form = FormFactor.desktop,
   VoidCallback? onWatch,
+  CloudSyncController? cloudSync,
 }) async {
   await t.pumpWidget(testApp(services, formFactor: form));
   await settle(t);
@@ -161,6 +162,7 @@ Future<void> _open(
     openFindDevices(
       t.element(find.byType(Navigator).first).navigator,
       account: account,
+      cloudSync: cloudSync,
       onWatch: onWatch,
     ),
   );
@@ -387,6 +389,39 @@ void main() {
     await settle(t);
     expect(laptop.finding, isFalse);
     expect(pc.requests, isEmpty);
+  });
+
+  // BUG-721: a computer of somebody else nearby hid the advice, and the page
+  // searched for ever.
+  testWidgets('the account waits for its other device: it says so at once', (
+    t,
+  ) async {
+    final (:pc, :laptop) = _home(kind: SyncDeviceKind.phone);
+    pc
+      ..accountId = null
+      ..pictured = false;
+    laptop
+      ..pictured = false
+      ..accountSteps = [AccountStep.waiting];
+    final cloud = _cloud(laptop, MemoryPreferences());
+    addTearDown(cloud.dispose);
+    final services = await _services(laptop);
+    setSurface(t, const Size(390, 844));
+    await _open(
+      t,
+      services,
+      await _signedIn(_Backend(plus: true)),
+      form: FormFactor.phone,
+      cloudSync: cloud,
+    );
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
+    expect(find.text(en.findDevicesNobody), findsOneWidget);
+    expect(find.text(en.findDevicesNobodyPlus), findsOneWidget);
+    expect(_key('find-devices-near'), findsNothing);
+    await capture(t, 'bug-721-waits-phone');
+    await t.tap(_key('find-devices-skip'));
+    await settle(t);
   });
 
   // BUG-488: the version of the computer knows no account yet, and nothing
@@ -758,10 +793,13 @@ void main() {
         deviceId: 'b',
         name: 'Tablet',
         kind: SyncDeviceKind.tablet,
+        // The account itself (BUG-723): not a device of that name.
+        letInBy: 'Kinolune+',
       ),
     );
     await settle(t);
     expect(find.text(en.familyJoinedNews('Tablet')), findsOneWidget);
+    expect(find.text(en.familyJoinedNewsAccount), findsOneWidget);
     await t.tap(_key('family-new-device-not-me'));
     await settle(t);
     await t.tap(_key('family-new-device-remove'));

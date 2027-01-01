@@ -38,7 +38,8 @@
 //! source that other devices already know leaves them with a
 //! `source.delete` when it becomes personal (UI-034).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard};
 
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_secrets::{Backend, SecretError, SecretKey, SecretStore, SecretString};
@@ -46,7 +47,7 @@ use pa_sync::seal::{self, SealKey};
 use pa_sync::{Hlc, Op, OpBody, OpId, Stamp};
 use serde::{Deserialize, Serialize};
 
-use crate::manager::{new_secret_key, non_empty, options_json};
+use crate::manager::{non_empty, options_json};
 use crate::{Error, Result, SourceKind, SourceOptions, SourceSync, address, now_ms};
 
 /// Settings of a source in a `source.upsert` op. Never holds credentials.
@@ -268,8 +269,8 @@ fn set_tombstone(conn: &Connection, sync_id: &str, stamp: &Stamp) -> Result<()> 
 /// and sealed with `seal`; without a key (not paired) or a store, the op
 /// carries no password and the receivers keep theirs.
 ///
-/// The keychain may take seconds to answer: hand over a [`ReadAhead`], so
-/// that the transaction does not hold up other writers meanwhile.
+/// The keychain may take seconds to answer: hand over a [`Later`], so that
+/// the transaction does not hold up anyone meanwhile.
 pub fn reconcile(
     conn: &Connection,
     secrets: Option<&dyn SecretStore>,
@@ -370,51 +371,132 @@ fn synced_rows(conn: &Connection) -> Result<Vec<Row>> {
         .collect::<std::result::Result<_, _>>()?)
 }
 
-/// A secret store that already holds the passwords [`reconcile`] is about to
-/// send, read before its transaction (BUG-412). One that is missing is
-/// remembered too and not asked for again. A password changed since has a key
-/// of its own and is asked of the store itself.
-#[derive(Debug)]
-pub struct ReadAhead<'a> {
-    store: &'a dyn SecretStore,
-    read: HashMap<String, Option<SecretString>>,
+/// The passwords [`reconcile`] is about to send: read them before, without
+/// any lock ([`Later::read`]). With `all` also those already sent.
+pub fn passwords_due(
+    conn: &Connection,
+    seal: Option<&SealKey>,
+    all: bool,
+) -> Result<Vec<SecretKey>> {
+    let mut keys = Vec::new();
+    for row in synced_rows(conn)? {
+        let due = all || row.seen.as_deref() != Some(seen_of(&row, seal).as_str());
+        if let (true, SourceSync::WithPassword, Some(_), Some(cred)) =
+            (due, row.mode, seal, &row.credential_ref)
+        {
+            keys.push(SecretKey::new(cred.clone())?);
+        }
+    }
+    Ok(keys)
 }
 
-impl<'a> ReadAhead<'a> {
-    /// Reads them from `store`.
-    pub fn new(
-        conn: &Connection,
-        store: &'a dyn SecretStore,
-        seal: Option<&SealKey>,
-    ) -> Result<Self> {
-        let mut read = HashMap::new();
-        for row in synced_rows(conn)? {
-            let due = row.seen.as_deref() != Some(seen_of(&row, seal).as_str());
-            if let (true, SourceSync::WithPassword, Some(_), Some(cred)) =
-                (due, row.mode, seal, row.credential_ref)
-            {
-                let password = store.get(&SecretKey::new(cred.clone())?)?;
-                read.insert(cred, password);
-            }
+/// A secret store for use under the lock of the library (BUG-412, BUG-735).
+/// It never asks the real one there: the keychain of a phone answers on the
+/// interface thread, which may be waiting for that very lock.
+///
+/// A password it does not hold and one that is not saved yet give an error,
+/// so the transaction is rolled back. [`Later::settle`] then does what was
+/// asked, without locks, and the same work runs again. What is deleted goes
+/// in [`Later::finish`], after the commit.
+#[derive(Debug)]
+pub struct Later<'a> {
+    store: &'a dyn SecretStore,
+    state: Mutex<LaterState>,
+}
+
+#[derive(Debug, Default)]
+struct LaterState {
+    read: HashMap<String, Option<SecretString>>,
+    saved: HashSet<String>,
+    ask: Vec<SecretKey>,
+    save: Vec<(SecretKey, SecretString)>,
+    used: HashSet<String>,
+    delete: Vec<SecretKey>,
+}
+
+impl<'a> Later<'a> {
+    /// Nothing is read yet.
+    pub fn new(store: &'a dyn SecretStore) -> Self {
+        Self {
+            store,
+            state: Mutex::default(),
         }
-        Ok(Self { store, read })
+    }
+
+    fn state(&self) -> MutexGuard<'_, LaterState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Reads `keys` now. Call it without locks.
+    pub fn read(&self, keys: Vec<SecretKey>) -> Result<()> {
+        for key in keys {
+            let password = self.store.get(&key)?;
+            self.state().read.insert(key.as_str().to_owned(), password);
+        }
+        Ok(())
+    }
+
+    /// Does what the last run asked for; `false` if it asked for nothing.
+    /// Call it without locks, then run again.
+    pub fn settle(&self) -> Result<bool> {
+        let (ask, save) = {
+            let mut s = self.state();
+            s.used.clear();
+            s.delete.clear();
+            (std::mem::take(&mut s.ask), std::mem::take(&mut s.save))
+        };
+        let asked = !ask.is_empty() || !save.is_empty();
+        self.read(ask)?;
+        for (key, password) in save {
+            self.store.set(&key, &password)?;
+            self.state().saved.insert(key.as_str().to_owned());
+        }
+        Ok(asked)
+    }
+
+    /// The end, without locks: deletes what the work that was `done` let go,
+    /// and what was saved for nothing. A failure leaves an orphan.
+    pub fn finish(self, done: bool) {
+        let mut s = self.state.into_inner().unwrap_or_else(|e| e.into_inner());
+        if !done {
+            s.used.clear();
+            s.delete.clear();
+        }
+        let unused = s.saved.iter().filter(|k| !s.used.contains(*k));
+        let unused = unused.filter_map(|k| SecretKey::new(k.clone()).ok());
+        for key in s.delete.iter().cloned().chain(unused) {
+            let _ = self.store.delete(&key);
+        }
     }
 }
 
-impl SecretStore for ReadAhead<'_> {
+fn not_now() -> SecretError {
+    SecretError::Unavailable("not under the lock of the library".into())
+}
+
+impl SecretStore for Later<'_> {
     fn get(&self, key: &SecretKey) -> std::result::Result<Option<SecretString>, SecretError> {
-        match self.read.get(key.as_str()) {
-            Some(password) => Ok(password.clone()),
-            None => self.store.get(key),
+        let mut s = self.state();
+        if let Some(password) = s.read.get(key.as_str()) {
+            return Ok(password.clone());
         }
+        s.ask.push(key.clone());
+        Err(not_now())
     }
 
     fn set(&self, key: &SecretKey, value: &SecretString) -> std::result::Result<(), SecretError> {
-        self.store.set(key, value)
+        let mut s = self.state();
+        if s.saved.contains(key.as_str()) {
+            s.used.insert(key.as_str().to_owned());
+            return Ok(());
+        }
+        s.save.push((key.clone(), value.clone()));
+        Err(not_now())
     }
 
     fn delete(&self, key: &SecretKey) -> std::result::Result<bool, SecretError> {
-        self.store.delete(key)
+        self.state().delete.push(key.clone());
+        Ok(true)
     }
 
     fn backend(&self) -> Backend {
@@ -689,7 +771,12 @@ fn upsert(
     };
     let old_cred = row.as_ref().and_then(|r| r.credential_ref.clone());
     let (cred, new_secret) = match (&password, secrets) {
-        (Some(p), Some(_)) if !p.is_empty() => (Some(new_secret_key()?), Some(p)),
+        // The key comes from the op: the same one when the work runs again
+        // ([`Later`]).
+        (Some(p), Some(_)) if !p.is_empty() => {
+            let key = SecretKey::source_password(&stamp.1.0.simple().to_string())?;
+            (Some(key), Some(p))
+        }
         _ => (None, None),
     };
     // BUG-040: the local password belongs to the address and the account
@@ -769,7 +856,7 @@ fn upsert(
     };
     if let (Some(key), Some(p), Some(store)) = (&cred, new_secret, secrets) {
         store.set(key, p)?;
-        if let Some(old) = old_cred {
+        if let Some(old) = old_cred.filter(|old| old != key.as_str()) {
             // The row no longer points at it; a failure leaves an orphan.
             let _ = SecretKey::new(old).map(|k| store.delete(&k));
         }

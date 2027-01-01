@@ -336,7 +336,7 @@ struct Taken {
 
 impl Round<'_> {
     fn run(&mut self) -> Result<(), Stop> {
-        let mut files = pages::list(self.vfs)?;
+        let mut files = pages::CHAT.list(self.vfs)?;
         let wanted: BTreeSet<String> = self.profiles.iter().map(|(_, p)| p.clone()).collect();
         if !wanted.is_subset(&self.st.profiles) || self.st.key != self.ours {
             // Something in the files was passed over: read them again.
@@ -346,7 +346,7 @@ impl Round<'_> {
 
         if self.profiles.is_empty() {
             // Sync was turned off: what this device wrote goes.
-            pages::remove(self.vfs, self.me)?;
+            pages::CHAT.remove(self.vfs, self.me)?;
             self.release(self.me)?;
             self.st.own = None;
             return Ok(());
@@ -411,7 +411,7 @@ impl Round<'_> {
                     // The key has changed since, nobody can read it.
                     self.release(&f.device)?;
                     self.st.peers.remove(&f.device);
-                    match pages::remove(self.vfs, &f.device).map_err(Stop::from) {
+                    match pages::CHAT.remove(self.vfs, &f.device).map_err(Stop::from) {
                         Err(e) if !denied(&e) => return Err(e),
                         _ => {}
                     }
@@ -442,7 +442,7 @@ impl Round<'_> {
             return Ok(());
         }
         let floor = known.map_or(0, |p| p.floor);
-        let r = pages::read(self.vfs, self.key, &f.device, known.map(|p| &p.at))?;
+        let r = pages::CHAT.read(self.vfs, self.key, &f.device, known.map(|p| &p.at))?;
         if r.other_epoch.is_some_and(|e| e > self.key.epoch()) {
             return Err(Stop::NewerKey);
         }
@@ -531,12 +531,12 @@ impl Round<'_> {
             && self.st.restored == self.restored
             && own.at.offset == f.size
             && ((own.modified_ms.is_some() && own.modified_ms == f.modified_ms)
-                || pages::generation(self.vfs, self.me)? == Some(own.at.generation))
+                || pages::CHAT.generation(self.vfs, self.me)? == Some(own.at.generation))
         {
             own.modified_ms = f.modified_ms;
             return Ok(false);
         }
-        let r = pages::read(self.vfs, self.key, self.me, None)?;
+        let r = pages::CHAT.read(self.vfs, self.key, self.me, None)?;
         if r.other_epoch.is_some_and(|e| e > self.key.epoch()) {
             return Err(Stop::NewerKey);
         }
@@ -560,12 +560,12 @@ impl Round<'_> {
     /// user deleted in any profile, and the text a moderator deleted. The
     /// rest of the file stays, also what this device cannot use.
     fn sweep(&mut self, device: &str) -> Result<(), Stop> {
-        let r = pages::read(self.vfs, self.key, device, None)?;
+        let r = pages::CHAT.read(self.vfs, self.key, device, None)?;
         match r.other_epoch {
             Some(e) if e > self.key.epoch() => return Err(Stop::NewerKey),
             // Of a key nobody has any more: nothing in it can be read.
             Some(_) => {
-                pages::remove(self.vfs, device)?;
+                pages::CHAT.remove(self.vfs, device)?;
                 self.release(device)?;
                 self.st.peers.remove(device);
                 return Ok(());
@@ -598,7 +598,7 @@ impl Round<'_> {
         }
         if dirty {
             let generation = next_generation(r.cursor.generation);
-            pages::rewrite(self.vfs, self.key, device, generation, &out)?;
+            pages::CHAT.rewrite(self.vfs, self.key, device, generation, &out)?;
             // Read again by the next round, like any file written anew.
             self.st.peers.remove(device);
         }
@@ -679,7 +679,7 @@ impl Round<'_> {
         let Some(own) = self.st.own.clone() else {
             return Ok(false);
         };
-        let at = pages::append(self.vfs, self.key, self.me, &own.at, &out)?;
+        let at = pages::CHAT.append(self.vfs, self.key, self.me, &own.at, &out)?;
         let mut profiles = own.profiles;
         profiles.extend(told);
         self.st.own = Some(Own {
@@ -714,7 +714,7 @@ impl Round<'_> {
         let mut size = 0;
         for (id, sync_id) in &self.profiles {
             for head in self.heads(*id, sync_id, floor)? {
-                size += pages::page_size(self.key, &head)?;
+                size += pages::CHAT.page_size(self.key, &head)?;
             }
         }
         let mut pages = Vec::new();
@@ -726,7 +726,7 @@ impl Round<'_> {
                 return Ok(true);
             }
             let page = json(&sheet_of(&self.profiles[n].1, &lines))?;
-            size += pages::page_size(self.key, &page)?;
+            size += pages::CHAT.page_size(self.key, &page)?;
             if size > limit {
                 open[n] = lines;
                 return Ok(false);
@@ -769,7 +769,7 @@ impl Round<'_> {
             return Ok(());
         }
         let generation = next_generation(old.at.generation);
-        let at = pages::rewrite(self.vfs, self.key, self.me, generation, &out)?;
+        let at = pages::CHAT.rewrite(self.vfs, self.key, self.me, generation, &out)?;
         self.st.own = Some(Own {
             at,
             modified_ms: None,

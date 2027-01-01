@@ -31,6 +31,10 @@ class TvModeSettingsSection extends StatelessWidget {
         tv.livingStills,
         tv.captionsAfterSkip,
         tv.denseHome,
+        tv.personalTab,
+        tv.openOnDevice,
+        tv.padOkRight,
+        tv.hints,
         services.uiSounds.enabled,
         services.reduceTransparencyMode,
       ]),
@@ -83,6 +87,33 @@ class TvModeSettingsSection extends StatelessWidget {
             value: tv.captionsAfterSkip.value,
             onChanged: tv.setCaptionsAfterSkip,
           ),
+          if (services.personal != null)
+            SettingsSwitchTile(
+              key: const ValueKey('settings-tv-personal-tab'),
+              icon: Icons.folder_special_outlined,
+              title: l.tvPersonalTab,
+              subtitle: l.tvPersonalTabOff,
+              value: tv.personalTab.value,
+              onChanged: tv.setPersonalTab,
+            ),
+          SettingsSwitchTile(
+            key: const ValueKey('settings-tv-hints'),
+            icon: Icons.lightbulb_outline_rounded,
+            title: l.tvHints,
+            value: tv.hints.value,
+            onChanged: tv.setHints,
+          ),
+          // Android gives the buttons of a gamepad by itself.
+          if (tv.supported)
+            SettingsChoiceTile<bool>(
+              key: const ValueKey('settings-tv-pad-ok'),
+              icon: Icons.sports_esports_outlined,
+              title: l.tvPadOk,
+              value: tv.padOkRight.value,
+              options: const [false, true],
+              label: (right) => right ? l.tvPadOkRight : l.tvPadOkLower,
+              onChanged: tv.setPadOkRight,
+            ),
           // A TV box has them in a section of their own, with phones.
           if (services.soundsOfTvMode && services.uiSounds.backend.available)
             SettingsSwitchTile(
@@ -120,6 +151,14 @@ class TvModeSettingsSection extends StatelessWidget {
               title: l.tvModeOnStart,
               value: tv.onStart.value,
               onChanged: tv.setOnStart,
+            ),
+          if (tv.supported)
+            SettingsSwitchTile(
+              key: const ValueKey('settings-tv-open-on-device'),
+              icon: Icons.cable_rounded,
+              title: tv.displays == null ? l.tvOpenOnPad : l.tvOpenOnDevice,
+              value: tv.openOnDevice.value,
+              onChanged: tv.setOpenOnDevice,
             ),
         ],
       ),

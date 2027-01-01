@@ -325,6 +325,8 @@ impl CoreLibraryBrowser {
                 }
             })?,
         );
+        // SUB-053: the own server away from home, as the phone has it.
+        crate::away::install();
         self.catalog
             .set_connector(Arc::new(c::SourcesConnector::new(Arc::clone(&manager))));
         *self.sources.lock().unwrap_or_else(PoisonError::into_inner) = Some(manager);
@@ -449,7 +451,7 @@ impl CoreLibraryBrowser {
         }
     }
 
-    fn source_row(&self, id: i64) -> Option<c::Source> {
+    pub(crate) fn source_row(&self, id: i64) -> Option<c::Source> {
         self.catalog
             .sources()
             .ok()?

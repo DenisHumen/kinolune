@@ -12,6 +12,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
@@ -25,6 +27,7 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -33,9 +36,11 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/source_text.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/sign_in_backend.dart';
 import 'support/test_app.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
@@ -176,6 +181,35 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(prefs.values[Preferences.onboardingDone], 'true');
     expect((await _services(prefs: prefs)).onboardingPending, isFalse);
+  });
+
+  testWidgets('let in by the account after a restart: the setup goes away '
+      '(BUG-721)', (tester) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.waiting, AccountStep.joined];
+    final services = await _services(sync: sync);
+    final cloud = CloudSyncController(
+      sync: sync,
+      accountId: () => 'acc-1',
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      preferences: MemoryPreferences(),
+    );
+    cloudSyncOfApp.value = cloud;
+    addTearDown(() {
+      cloudSyncOfApp.value = null;
+      cloud.dispose();
+    });
+    await _start(tester, services);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.waiting);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.joined);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(services.onboardingPending, isFalse);
   });
 
   group('an iPhone that was signed in before the app was taken off', () {
@@ -660,6 +694,32 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('signed in, the last step does not offer pairing', (t) async {
+    final account = AccountController(
+      backend: SignInBackend()..done = true,
+      store: MemorySecureStore(),
+      entitlements: MemoryEntitlements(),
+    );
+    await t.runAsync(
+      () => account.signIn(AccountProvider.google, (_) async => true),
+    );
+    while (account.phase != AccountPhase.signedIn) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+    final services = await _services();
+    await _start(t, services);
+    await _next(t);
+    debugKinolunePlusLaunched = true;
+    addTearDown(() => debugKinolunePlusLaunched = null);
+    debugSharedAccount = account;
+    addTearDown(() => debugSharedAccount = null);
+    await _next(t);
+    expect(find.byKey(const ValueKey('onboarding-account')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-pair')), findsNothing);
   });
 
   group('let into the family on the first step (BUG-700)', () {

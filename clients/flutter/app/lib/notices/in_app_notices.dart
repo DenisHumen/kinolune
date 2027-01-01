@@ -44,9 +44,16 @@ enum InAppNoticeKind {
   /// The own server is reachable away from home by default now (SRV-029).
   remoteDefault,
 
+  /// A disc was put into a drive, or taken out of it while it played
+  /// (UI-048).
+  disc,
+
   /// A Twitch stream on another device: its chat here, or a link sent to
   /// this phone (TWI-038).
   twitchChat,
+
+  /// A short message with an action on a TV, «Removed · Undo» (BUG-687).
+  message,
 }
 
 /// A text of a notice in the current UI language.

@@ -115,6 +115,66 @@ abstract interface class LibraryDisc {
   Future<DiscPlayback?> discPlayback(LibraryItem item);
 }
 
+/// What a disc in a drive is.
+enum DriveDiscKind { bluRay, dvd, audioCd }
+
+/// A disc in a drive of this computer or of the own server (PLAY-020). It is
+/// not a title of the library: taken out, it is gone.
+class DriveDisc {
+  const DriveDisc({
+    required this.id,
+    required this.kind,
+    this.name = '',
+    this.protection,
+    this.sourceId,
+    this.playback,
+  });
+
+  /// The same every time the disc is put in, on every device.
+  final String id;
+  final DriveDiscKind kind;
+
+  /// Name of the volume (`MY_MOVIE`); may be empty.
+  final String name;
+
+  /// `aacs`, `bdplus` or `css`: the disc is protected and is not played.
+  final String? protection;
+
+  /// The source of the server it is in; null: a drive of this computer.
+  final String? sourceId;
+
+  /// Null for an audio CD and a protected disc.
+  final DiscPlayback? playback;
+
+  /// The film of the disc; null: nothing to watch.
+  DiscTitle? get film => protection == null ? playback?.main : null;
+}
+
+/// A library that knows the discs in the drives (PLAY-020).
+abstract interface class LibraryDriveDiscs {
+  /// The discs in the drives of this computer: now, and after every change.
+  /// Followed while it is listened to.
+  Stream<List<DriveDisc>> driveDiscs();
+
+  /// The source of an own server whose discs may have changed: ask
+  /// [serverDiscs].
+  Stream<String> get serverDiscChanges;
+
+  /// The discs in the drives of the server [sourceId].
+  Future<List<DriveDisc>> serverDiscs(String sourceId);
+
+  /// Whether [disc] would come through a relay now: a film of a disc is far
+  /// too much for one.
+  Future<bool> discThroughRelay(DriveDisc disc);
+
+  /// Where the active profile was on the disc [id] (`itemId` is the id of
+  /// the disc); null: never seen.
+  Future<Progress?> discProgress(String id);
+
+  /// Records it.
+  Future<void> saveDiscProgress(Progress progress);
+}
+
 /// A library that can show the menus of Blu-ray discs (PLAY-018).
 abstract interface class LibraryDiscMenu {
   /// The menu of the disc of [item]; null: it has none to show. The

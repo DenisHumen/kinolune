@@ -205,8 +205,13 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       _quietly(_sync.findOwnStop());
       return _joined();
     }
-    if (step == AccountStep.created) _first();
+    if (step == AccountStep.created) return _first();
+    // BUG-721: the others are there, and one of them has to be opened.
+    setState(() {});
   }
+
+  /// The account has others, which have not handed it their key yet.
+  bool get _waits => widget.cloudSync?.step == AccountStep.waiting;
 
   /// The account has no other devices yet: nothing to wait for here.
   void _first() {
@@ -333,7 +338,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     if (several) {
       unawaited(
         nav.push(
-          MaterialPageRoute<void>(builder: (_) => const ProfilePickerScreen()),
+          MaterialPageRoute<void>(
+            builder: (_) => const ProfilePickerScreen(canLeave: false),
+          ),
         ),
       );
     }
@@ -404,6 +411,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       OwnSearchState.choose => _choose(context),
       OwnSearchState.asking => _asking(context),
       OwnSearchState.refused => _refused(context),
+      _ when _waits => _nobodyThere(context),
       _ when _near => _nearby(context),
       _ when _refusedBy != null => _full(context, _refusedBy!),
       _ => _nobody ? _nobodyThere(context) : _looking(context),
@@ -509,7 +517,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
         plus ? l.findDevicesNobodyPlus : l.findDevicesNobodyHome,
         if (apple && !plus) l.findDevicesNetworkApple,
       ],
-      below: const FoundKinoluneServers(main: true),
+      below: FoundKinoluneServers(main: !_waits),
       actions: [
         _skip(l),
         KButton(

@@ -515,20 +515,8 @@ SUBSCRIPTION_MILESTONES = frozenset({13})
 #: main plan, the redesign and the launch. Files of Blu-ray stay in the main plan.
 DISC_MILESTONES = frozenset({14})
 
-#: Kinolune Social (M15, owner 2026-11-22): public profiles, friends, their
-#: watching and achievements, E2E file transfer between friends — on the
-#: cloud account of M13, after the subscription, so it has its own bar.
-SOCIAL_MILESTONES = frozenset({15})
-
-#: The app ecosystem (M16, owner 2026-11-23): the server announces itself,
-#: provider apps (Universal Video Downloader, Kinolune desktop) pair once and
-#: send downloads to it. Started only on the owner's command; own bar.
-ECOSYSTEM_MILESTONES = frozenset({16})
-
 #: Milestones outside the main ("Система") bar.
-SIDE_MILESTONES = (
-    EXPERIMENTAL_MILESTONES | SUBSCRIPTION_MILESTONES | DISC_MILESTONES | SOCIAL_MILESTONES | ECOSYSTEM_MILESTONES
-)
+SIDE_MILESTONES = EXPERIMENTAL_MILESTONES | SUBSCRIPTION_MILESTONES | DISC_MILESTONES
 
 #: Found bugs (owner 2026-11-19): the BUG workstream is tracked as tasks but
 #: has its own bar, so fixing bugs does not inflate the system bar.
@@ -564,7 +552,7 @@ THEMES: list[tuple[str, tuple[str, ...]]] = [
 
 #: The cross-cutting bar of the features that need our cloud backend
 #: (owner 2026-12-03): every live `[cloud]` task of any milestone or track,
-#: so they show up in it besides their own bar (Система, Подписка, Экосистема…).
+#: so they show up in it besides their own bar (Система, Подписка…).
 CLOUD_LABEL = "Облачные функции (Kinolune+)"
 
 
@@ -756,8 +744,6 @@ def tree_lines(
     exp = [t for t in live if t.milestone in EXPERIMENTAL_MILESTONES]
     sub = [t for t in live if t.milestone in SUBSCRIPTION_MILESTONES]
     disc = [t for t in live if t.milestone in DISC_MILESTONES]
-    social = [t for t in live if t.milestone in SOCIAL_MILESTONES]
-    eco = [t for t in live if t.milestone in ECOSYSTEM_MILESTONES]
     cloud = cloud_tasks(live)
     ready = ready_tasks(main)
     rows: list[tuple[str, str, str]] = []  # (prefix + label, bar, note)
@@ -818,8 +804,6 @@ def tree_lines(
     node("├─ ", CLOUD_LABEL, cloud,
          f"[cloud] во всех вехах ({milestones(cloud)}) · объём {pct(cd, ct)}% · {sizes(cloud)}"
          if cloud else "[cloud] во всех вехах")
-    node("├─ ", "Социальное", social, "M15, после подписки")
-    node("├─ ", "Экосистема", eco, "M16, по команде владельца")
     node("├─ ", "Диски", disc, "M14, последним")
     open_bugs = [b for b in bugs if not b.done]
     by_p = {p: sum(1 for b in open_bugs if (m := BUG_PRIORITY_RE.search(b.title)) and m.group(1) == p) for p in ("P0", "P1", "P2")}

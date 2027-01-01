@@ -19,9 +19,13 @@
 // pause, at the end, on exit and when the app leaves the foreground (the
 // same write as the other apps, LIB-001/SYNC); the family hears it at once
 // (SYNC-023, LivePlayback).
+// SUB-053: a film of the own server away from home opens as it is; when the
+// way is too narrow, the server makes a lower quality (``AwayQuality``) and
+// libmpv goes on with that from the same place.
 import AlphaPlayerKit
 import CoreGraphics
 import Foundation
+import OSLog
 import PACore
 import SwiftUI
 
@@ -54,6 +58,8 @@ final class PlayerModel: ObservableObject {
         var username: String?
         /// The last password was refused.
         var refused = false
+        /// A typed password is being tried.
+        var checking = false
     }
 
     enum Panel: String, CaseIterable, Identifiable {
@@ -62,6 +68,31 @@ final class PlayerModel: ObservableObject {
     }
 
     enum Direction { case left, right, up, down }
+
+    /// When the quality away from home is looked at (tests make it quick).
+    struct QualityPace {
+        /// A file that did not open for this long is too much for a relay.
+        var slowOpen: Duration = .seconds(10)
+        var tick: Duration = .seconds(1)
+        /// A lower quality that breaks again within these seconds is given up.
+        var mend: TimeInterval = 60
+        /// Seconds that only go forward.
+        var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    /// The chosen tracks, by their place among the tracks inside the file:
+    /// the server and another engine know them by that.
+    private struct ChosenTracks {
+        var audioID: String?
+        var subtitleID: String?
+        var audio: Int?
+        var subtitle: Int?
+        /// The title of a subtitle file beside the film.
+        var sidecar: String?
+
+        /// The server makes the same film for both.
+        func sameStreams(as other: ChosenTracks) -> Bool { audio == other.audio && subtitle == other.subtitle }
+    }
 
     /// Skip Mode step.
     static let skipStepMs: UInt64 = 10000
@@ -101,13 +132,16 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var scrubPreview: CGImage?
 
     private(set) var itemID: String
-    /// EXT-002: where another device of the family is in the first title; its
-    /// saved place may still be on the way.
+    /// EXT-002: where another device of the family is in the first title (its
+    /// saved place may still be on the way), or 0: from the beginning. Kept
+    /// for ``retry()`` until a place of this player is saved.
     private var startAt: UInt64?
     let library: PlaybackLibrary
     private let makeBackend: (PlayTarget) throws -> PlayerBackend
     private(set) var backend: PlayerBackend?
     private var hubToken: Int?
+    /// Changes with the engine: reports of a dropped one may still be queued.
+    private var engineNumber = 0
     private let now: () -> Date
     private let autosaveInterval: TimeInterval
     private let osdHideDelay: TimeInterval
@@ -138,6 +172,45 @@ final class PlayerModel: ObservableObject {
     /// that was being prepared when it left.
     private var inBackground = false
     private var previewTask: Task<Void, Never>?
+
+    // SUB-053: the lower quality away from home.
+    private let makeMPV: () throws -> PlayerBackend
+    private let reconnect: @MainActor () async -> Bool
+    private let pace: QualityPace
+    private var rule: AwayQuality?
+    /// The film as the server makes it; nil: the file plays. Carries the
+    /// proxy's token: never print it.
+    private var liveURI: String?
+    /// The server is asked for a quality now.
+    private var changing = false
+    /// Changes with everything that is opened: an answer for what played
+    /// before is dropped.
+    private var opening = 0
+    /// The engines that played the file before a lower quality.
+    private var fileEngines: [EngineKind] = []
+    /// The track lists are those of the file while a lower quality plays.
+    private var fileTracksKnown = false
+    /// The tracks the lower quality was asked with.
+    private var liveTracks: ChosenTracks?
+    /// Tracks to choose again once the engine lists them.
+    private var wantedTracks: ChosenTracks?
+    /// Where the film was opened again, until the engine reports a place.
+    private var reopenedAt: UInt64?
+    /// The person wants it to play, also while it opens.
+    private var wantsPlay = true
+    /// Opens again in the middle: it still counts as playing.
+    private var keepsPlaying = false
+    /// The lower quality broke off: the server is asked for it once more, and
+    /// the engine's reports count for nothing until it is opened again.
+    private var mending = false
+    /// When it was last opened again after that.
+    private var mendedAt: TimeInterval?
+    /// The lower quality that was given up for the file, kbit/s.
+    private var givenUp: UInt32?
+    /// How often the file took too long to open.
+    private var slowTries = 0
+    private var qualityTask: Task<Void, Never>?
+    private var slowTask: Task<Void, Never>?
     private let saveQueue = DispatchQueue(label: "app.kinolune.tv.player.progress", qos: .utility)
     private(set) var previews: SeekPreviews?
     /// Called when the player should close (Menu at the top level, the end
@@ -157,7 +230,10 @@ final class PlayerModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         autosaveInterval: TimeInterval = 1,
         osdHideDelay: TimeInterval = PaTokens.osdAutohideDelay,
-        remote: RemoteLink? = nil
+        remote: RemoteLink? = nil,
+        makeMPV: @escaping () throws -> PlayerBackend = { try PlayerBackends.make([.mpv]) },
+        reconnect: @escaping @MainActor () async -> Bool = { await HomeAway.current?.grant(force: true) ?? false },
+        pace: QualityPace = QualityPace()
     ) {
         self.remote = remote ?? .shared
         self.itemID = itemID
@@ -167,6 +243,9 @@ final class PlayerModel: ObservableObject {
         self.now = now
         self.autosaveInterval = autosaveInterval
         self.osdHideDelay = osdHideDelay
+        self.makeMPV = makeMPV
+        self.reconnect = reconnect
+        self.pace = pace
     }
 
     // MARK: Derived
@@ -178,6 +257,10 @@ final class PlayerModel: ObservableObject {
 
     /// [playNext] works.
     var hasNext: Bool { target?.next != nil }
+
+    /// A film runs: the system screen saver would cover and pause it. libmpv
+    /// draws by itself, so tvOS does not know of it (BUG-734).
+    var keepsAwake: Bool { phase == .playing && playing }
 
     /// The skippable segment under the playhead (not credits when Next Up
     /// takes over), unless it was skipped already.
@@ -191,9 +274,9 @@ final class PlayerModel: ObservableObject {
 
     var remainingMs: UInt64 { durationMs > positionMs ? durationMs - positionMs : 0 }
 
-    /// When the item ends at the current rate.
+    /// When the item ends at the current rate; nil at its very end.
     var endsAt: Date? {
-        guard durationMs > 0 else { return nil }
+        guard remainingMs >= 1000 else { return nil }
         return now().addingTimeInterval(Double(remainingMs) / 1000 / max(rate, 0.1))
     }
 
@@ -227,18 +310,38 @@ final class PlayerModel: ObservableObject {
         guard !cancelled, !Task.isCancelled else { return }
         switch loaded {
         case let .failure(error):
-            fail(Self.describe(error))
-        case let .success((stored, check)):
+            fail(Self.notOpened, details: Self.describe(error))
+        case let .success((stored, first)):
+            var check = first
+            // SUB-053: away from home our relay may have to let us in first.
+            if case .unreachable = first, await reconnect() {
+                guard !cancelled, !Task.isCancelled else { return }
+                check = await Task.detached { library.checkPlay(stored) }.value
+            }
+            guard !cancelled, !Task.isCancelled else { return }
             var target = stored
             if let startAt, target.durationMs == 0 || startAt < target.durationMs {
                 target.startPositionMs = startAt
             }
-            startAt = nil
             self.target = target
             durationMs = target.durationMs
             positionMs = target.startPositionMs
             handle(check, target: target)
         }
+    }
+
+    /// «Try again» on the error page: the same item once more, with a new
+    /// engine.
+    func retry() async {
+        guard case .failed = phase, !cancelled else { return }
+        // The library gives no place for the first 2 % and the last 5 % of a
+        // film: the one of this player counts.
+        if lastTickMs > 0 { startAt = lastTickMs }
+        if let backend { drop(backend) }
+        panel = nil
+        playing = false
+        buffering = false
+        await start()
     }
 
     private func resetItemState() {
@@ -255,11 +358,36 @@ final class PlayerModel: ObservableObject {
         previews = nil
         lastError = nil
         lastTickMs = 0
+        resetQuality()
+    }
+
+    /// The next film starts as the file it is.
+    private func resetQuality() {
+        opening += 1
+        qualityTask?.cancel()
+        slowTask?.cancel()
+        rule = nil
+        liveURI = nil
+        changing = false
+        fileTracksKnown = false
+        liveTracks = nil
+        wantedTracks = nil
+        reopenedAt = nil
+        keepsPlaying = false
+        mending = false
+        mendedAt = nil
+        givenUp = nil
+        slowTries = 0
     }
 
     /// Nothing plays: the card says `message`, the device that asked for the
-    /// title hears `why` (EXT-005).
-    private func fail(_ message: String, why: String = "failed") {
+    /// title hears `why` (EXT-005). `details` are English words of the core or
+    /// the engine, maybe with a path: only for the log (BUG-734).
+    private func fail(_ message: String, why: String = "failed", details: String? = nil) {
+        if let details {
+            lastError = details
+            Self.logger.error("not played: \(details, privacy: .private)")
+        }
         phase = .failed(message)
         remote.failed(itemID: itemID, why: why)
     }
@@ -276,21 +404,24 @@ final class PlayerModel: ObservableObject {
     }
 
     /// EXT-005: why `itemID` cannot open here, before what plays is closed;
-    /// nil: it can. A source that is silent for `limit` counts as off.
+    /// nil: it can. A source that is silent for `limit` counts as off. Away
+    /// from home our relay may have to let us in first, as in ``start()``.
     static func refusal(
-        of itemID: String, in library: PlaybackLibrary, limit: Duration = .seconds(20)
+        of itemID: String, in library: PlaybackLibrary, limit: Duration = .seconds(20),
+        reconnect: @escaping @MainActor () async -> Bool = { await HomeAway.current?.grant(force: true) ?? false }
     ) async -> String? {
         await withCheckedContinuation { continuation in
             let first = FirstAnswer(continuation)
             // The core's call cannot be cancelled: a late answer is dropped.
-            Task.detached {
-                let why: String?
-                do {
-                    why = try Self.why(library.checkPlay(library.playTarget(itemID: itemID)))
-                } catch {
-                    why = "failed"
+            Task {
+                let ask = {
+                    await Task.detached { () -> PlayCheck? in
+                        try? library.checkPlay(library.playTarget(itemID: itemID))
+                    }.value
                 }
-                await first.give(why)
+                var check = await ask()
+                if case .unreachable? = check, await reconnect() { check = await ask() }
+                if let check { first.give(Self.why(check)) } else { first.give("failed") }
             }
             Task {
                 try? await Task.sleep(for: limit)
@@ -310,22 +441,25 @@ final class PlayerModel: ObservableObject {
             ))
             remote.failed(itemID: itemID, why: why)
         case let .unreachable(details):
-            fail(String(localized: "The source «\(target.sourceName)» does not answer. Check that it is on and on this network. (\(details))"), why: why)
+            fail(String(localized: "«\(target.sourceName)» does not answer. Check that it is on."), why: why, details: details)
         case let .notFound(details):
-            fail(String(localized: "The file is no longer on «\(target.sourceName)». (\(details))"), why: why)
+            fail(String(localized: "The file is no longer on «\(target.sourceName)»."), why: why, details: details)
         case let .failed(details):
-            fail(details, why: why)
+            fail(Self.notOpened, why: why, details: details)
         }
     }
 
     /// Stores the password typed on the remote and tries again.
     func submitPassword(_ password: String) async {
-        guard case let .needsPassword(request) = phase, let target else { return }
+        guard case var .needsPassword(request) = phase, !request.checking, let target else { return }
         guard !password.isEmpty else { return }
+        request.checking = true
+        phase = .needsPassword(request)
         let library = library
+        let sourceID = request.sourceID
         let result: Result<PlayCheck, Error> = await Task.detached {
             Result {
-                try library.setSourcePassword(sourceID: request.sourceID, password: password)
+                try library.setSourcePassword(sourceID: sourceID, password: password)
                 return library.checkPlay(target)
             }
         }.value
@@ -334,7 +468,7 @@ final class PlayerModel: ObservableObject {
         case let .success(check):
             handle(check, target: target, refused: true)
         case let .failure(error):
-            fail(Self.describe(error))
+            fail(String(localized: "The password could not be saved."), details: Self.describe(error))
         }
     }
 
@@ -349,30 +483,25 @@ final class PlayerModel: ObservableObject {
             let reused = backend != nil
             let backend = try backend ?? makeBackend(target)
             if self.backend == nil {
-                self.backend = backend
-                hubToken = backend.hub.add { [weak self] event, state in
-                    Task { @MainActor in self?.apply(event, state) }
-                }
+                listen(to: backend)
             }
             // A new item starts clean even if reports of the old one came
             // in while it was being prepared.
             countdownTask?.cancel()
             upNextVisible = false
             upNextDismissed = false
-            lastTickMs = target.startPositionMs
+            // Not the start when the next engine takes over a film that was
+            // opened again in the middle.
+            let start = reopenedAt ?? target.startPositionMs
+            lastTickMs = start
             waitingForLoad = reused
-            try backend.open(OpenRequest(
-                items: [MediaSource(uri: Self.mediaURI(target, for: backend), title: target.title)],
-                index: 0, startPositionMs: target.startPositionMs, play: !inBackground
-            ))
-            if inBackground { backend.setVideoSuspended(true) }
-            for sub in target.subtitles {
-                try? backend.addSidecarSubtitle(uri: sub.uri, title: sub.title, language: sub.language)
-            }
-            if subtitleDelayMs != 0 { try? backend.setSubtitleDelay(milliseconds: subtitleDelayMs) }
+            if reopenedAt == nil { wantsPlay = true }
+            if inBackground { wantsPlay = false }
+            try load(target, from: start, play: wantsPlay, on: backend)
             lastSave = nil
-            lastSavedPosition = target.startPositionMs
+            lastSavedPosition = start
             phase = .playing
+            watchOpening(target)
             showOSD()
             let library = library
             remote.attach(self, posterURL: target.posterUrl)
@@ -384,28 +513,58 @@ final class PlayerModel: ObservableObject {
                 }
             }
         } catch {
-            fail(Self.describe(error))
+            fail(Self.notOpened, details: Self.describe(error))
         }
+    }
+
+    /// The engine whose reports count from now on; it goes on with the speed
+    /// and the volume of the one before.
+    private func listen(to next: PlayerBackend) {
+        backend = next
+        engineNumber += 1
+        let number = engineNumber
+        hubToken = next.hub.add { [weak self] event, state in
+            Task { @MainActor in
+                guard let self, self.engineNumber == number else { return }
+                self.apply(event, state)
+            }
+        }
+        if rate != 1 { try? next.setRate(rate) }
+        if volume != 100 { try? next.setVolume(volume) }
+    }
+
+    /// Gives `backend` the film, or its lower quality, and its subtitles.
+    private func load(_ target: PlayTarget, from start: UInt64, play: Bool, on backend: PlayerBackend) throws {
+        opening += 1
+        // An answer for what played before is dropped.
+        changing = false
+        mending = false
+        try backend.open(OpenRequest(
+            items: [MediaSource(uri: liveURI ?? Self.mediaURI(target, for: backend), title: target.title)],
+            index: 0, startPositionMs: start, play: play
+        ))
+        if inBackground { backend.setVideoSuspended(true) }
+        for sub in target.subtitles {
+            try? backend.addSidecarSubtitle(uri: sub.uri, title: sub.title, language: sub.language)
+        }
+        if subtitleDelayMs != 0 { try? backend.setSubtitleDelay(milliseconds: subtitleDelayMs) }
     }
 
     /// The engine could not open the file: the next one takes it over.
     private func fallBack(to make: () throws -> PlayerBackend, for target: PlayTarget, reason: String) {
         if let backend { drop(backend) }
         do {
-            let next = try make()
-            backend = next
-            hubToken = next.hub.add { [weak self] event, state in
-                Task { @MainActor in self?.apply(event, state) }
-            }
+            listen(to: try make())
             open(target)
         } catch {
-            fail(reason)
+            fail(Self.notOpened, details: reason)
         }
     }
 
     private func drop(_ old: PlayerBackend) {
         if let hubToken { old.hub.remove(hubToken) }
         hubToken = nil
+        engineNumber += 1
         old.close()
         backend = nil
     }
@@ -434,6 +593,9 @@ final class PlayerModel: ObservableObject {
         hideTask?.cancel()
         countdownTask?.cancel()
         previewTask?.cancel()
+        opening += 1
+        qualityTask?.cancel()
+        slowTask?.cancel()
         remote.detach(self)
         guard backend != nil else { return }
         // At the end the position was saved as watched already.
@@ -453,7 +615,7 @@ final class PlayerModel: ObservableObject {
         inBackground = true
         guard let backend else { return }
         if phase == .playing {
-            try? backend.pause()
+            pauseEngine()
             saveProgress(force: true)
         }
         backend.setVideoSuspended(true)
@@ -473,6 +635,8 @@ final class PlayerModel: ObservableObject {
         // Between items (Next Up preparing the next one) and after close
         // the engine still reports the old file.
         guard phase == .playing, !cancelled else { return }
+        if mending { return }
+        if liveBroke(event) { return mendLive() }
         if waitingForLoad {
             switch event {
             case .loaded: waitingForLoad = false
@@ -483,18 +647,38 @@ final class PlayerModel: ObservableObject {
         if case .loaded = event { fileOpened = true }
         // A file that opens is at 0 for the engine until its first report of
         // a position: the place to start from stays on screen and in saves.
-        if case .position = event { positionMs = state.positionMs }
-        if state.durationMs > 0 { durationMs = state.durationMs }
+        if case .position = event {
+            if let reopenedAt, reopenedAt > 0, state.positionMs == 0 { return }
+            // The end report of a lower quality that broke off is no place.
+            if liveURI != nil, state.durationMs > 0, state.positionMs >= state.durationMs, !reachedTheEnd { return }
+            reopenedAt = nil
+            positionMs = state.positionMs
+        }
+        // The length is the file's, not that of a lower quality.
+        if state.durationMs > 0, liveURI == nil || durationMs == 0 { durationMs = state.durationMs }
         bufferedMs = state.bufferedMs
         buffering = state.buffering
         rate = state.rate
         volume = state.volume
-        audioTracks = state.audioTracks
-        subtitleTracks = state.subtitleTracks
-        audioTrack = state.audioTrack
-        subtitleTrack = state.subtitleTrack
+        if showsFileTracks {
+            addLateSidecars(state.subtitleTracks)
+        } else {
+            audioTracks = state.audioTracks
+            subtitleTracks = state.subtitleTracks
+            audioTrack = state.audioTrack
+            subtitleTrack = state.subtitleTrack
+        }
         if let w = state.videoWidth, let h = state.videoHeight { videoSize = (w, h) }
-        if state.playing != playing {
+        switch event {
+        case .playingChanged:
+            keepsPlaying = false
+            wantsPlay = state.playing
+        case .ended, .error:
+            keepsPlaying = false
+        default:
+            break
+        }
+        if !keepsPlaying, state.playing != playing {
             playing = state.playing
             if !playing {
                 saveProgress(force: true)
@@ -507,6 +691,9 @@ final class PlayerModel: ObservableObject {
         switch event {
         case .loaded:
             remote.loaded(itemID: itemID)
+            loadedForQuality()
+        case .tracksChanged:
+            chooseWantedTracks(state)
         case .position:
             // The end report is clamped to the duration; the ticks before
             // it say how far the file really played.
@@ -536,9 +723,9 @@ final class PlayerModel: ObservableObject {
             if !fileOpened, let target, let next = backend?.fallback {
                 fallBack(to: next, for: target, reason: message)
             } else if lastTickMs == 0, !playing {
-                fail(message)
+                fail(Self.notOpened, details: message)
             } else {
-                playbackStopped(message)
+                playbackStopped(error)
             }
         default:
             break
@@ -557,18 +744,20 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Playback cannot go on: the place is saved and the player says why.
-    private func playbackStopped(_ reason: String?) {
+    /// nil: the file ended too early.
+    private func playbackStopped(_ error: Error?) {
         positionMs = lastTickMs
         if lastTickMs > 0 { saveProgress(force: true) }
         countdownTask?.cancel()
         upNextVisible = false
         let source = target?.sourceName ?? ""
-        let at = TimeText.clock(lastTickMs)
-        let place = durationMs > 0
-            ? String(localized: "Playback stopped at \(at) of \(TimeText.clock(durationMs)).")
-            : String(localized: "Playback stopped at \(at).")
-        let why = reason ?? String(localized: "«\(source)» stopped sending the file: check that it is on and on this network.")
-        fail("\(place) \(why) " + String(localized: "Your place is saved."))
+        var bySource = error == nil
+        if case .Source? = error as? EngineError { bySource = true }
+        let what = bySource && !source.isEmpty
+            ? String(localized: "«\(source)» stopped sending the file.")
+            : String(localized: "Playback stopped.")
+        let saved = lastTickMs > 0 ? " " + String(localized: "Your place is saved.") : ""
+        fail(what + saved, details: error.map { Self.describe($0) })
     }
 
     // MARK: Progress
@@ -586,6 +775,7 @@ final class PlayerModel: ObservableObject {
         if !force, positionMs == 0 || lastSavedPosition == positionMs { return }
         lastSave = t
         lastSavedPosition = positionMs
+        startAt = nil
         let library = library
         let id = target.itemId
         let position = positionMs
@@ -642,13 +832,14 @@ final class PlayerModel: ObservableObject {
     }
 
     func playPause() {
-        guard phase == .playing, let backend else { return }
+        guard phase == .playing, backend != nil else { return }
         if let scrub = scrubMs {
             commitScrub(scrub)
             return
         }
-        if playing { try? backend.pause() } else if !inBackground { try? backend.play() }
-        showOSD(autoHide: !playing)
+        let pausing = playing
+        if pausing { pauseEngine() } else if !inBackground { playEngine() }
+        showOSD(autoHide: !pausing)
     }
 
     func move(_ direction: Direction) {
@@ -665,6 +856,21 @@ final class PlayerModel: ObservableObject {
             openPanel(.info)
         case .up:
             showOSD(autoHide: playing)
+        }
+    }
+
+    private func playEngine() {
+        wantsPlay = true
+        try? backend?.play()
+    }
+
+    private func pauseEngine() {
+        wantsPlay = false
+        try? backend?.pause()
+        // The engine says nothing about a film that is still opening.
+        if keepsPlaying {
+            keepsPlaying = false
+            playing = false
         }
     }
 
@@ -695,8 +901,7 @@ final class PlayerModel: ObservableObject {
             ? min(positionMs + Self.skipStepMs, durationMs > 0 ? durationMs : .max)
             : (positionMs > Self.skipStepMs ? positionMs - Self.skipStepMs : 0)
         try? backend.seek(to: target)
-        positionMs = target
-        lastTickMs = target
+        moved(to: target)
         showOSD(autoHide: playing)
     }
 
@@ -753,9 +958,9 @@ final class PlayerModel: ObservableObject {
 
     /// «Play» or «pause» of a phone: the same key twice does not toggle.
     func setPlaying(_ on: Bool) {
-        guard phase == .playing, let backend else { return }
+        guard phase == .playing, backend != nil else { return }
         if let scrub = scrubMs { commitScrub(scrub) }
-        if on, !inBackground { try? backend.play() } else { try? backend.pause() }
+        if on, !inBackground { playEngine() } else { pauseEngine() }
         showOSD(autoHide: on)
     }
 
@@ -769,8 +974,7 @@ final class PlayerModel: ObservableObject {
 
     private func commitScrub(_ position: UInt64) {
         try? backend?.seek(to: position)
-        positionMs = position
-        lastTickMs = position
+        moved(to: position)
         endScrub()
         showOSD(autoHide: playing)
     }
@@ -779,8 +983,14 @@ final class PlayerModel: ObservableObject {
         guard let s = segment ?? activeSkip else { return }
         skipped.insert(s.startMs)
         try? backend?.seek(to: s.endMs)
-        positionMs = s.endMs
-        lastTickMs = s.endMs
+        moved(to: s.endMs)
+    }
+
+    private func moved(to position: UInt64) {
+        positionMs = position
+        lastTickMs = position
+        // The player waits for data there in any case.
+        rule?.moved(at: pace.uptime())
     }
 
     // MARK: Panel
@@ -796,6 +1006,10 @@ final class PlayerModel: ObservableObject {
     }
 
     func selectAudio(_ id: String?) {
+        if showsFileTracks, id != nil {
+            audioTrack = id
+            return tracksPicked()
+        }
         try? backend?.setAudioTrack(id)
         audioTrack = id
     }
@@ -827,6 +1041,11 @@ final class PlayerModel: ObservableObject {
     }
 
     func selectSubtitle(_ id: String?) {
+        if showsFileTracks {
+            subtitleTrack = id
+            return tracksPicked()
+        }
+        wantedTracks = nil
         try? backend?.setSubtitleTrack(id)
         subtitleTrack = id
     }
@@ -840,6 +1059,276 @@ final class PlayerModel: ObservableObject {
     func setRate(_ rate: Double) {
         try? backend?.setRate(rate)
         self.rate = rate
+    }
+
+    // MARK: Quality away from home (SUB-053)
+
+    private var showsFileTracks: Bool { liveURI != nil && fileTracksKnown }
+
+    /// The file opened: how the server is reached decides whether its quality
+    /// is looked after. Nothing to do at home, for other sources and for a
+    /// split movie.
+    private func loadedForQuality() {
+        slowTask?.cancel()
+        if liveURI == nil { slowTries = 0 }
+        guard let target, target.uris.count == 1 else { return }
+        guard rule == nil else {
+            rule?.moved(at: pace.uptime())
+            return
+        }
+        let library = library
+        let number = opening
+        Task { [weak self] in
+            let (link, size) = await Task.detached(priority: .utility) { () -> (AwayLink, UInt64?) in
+                let link = library.awayLink(sourceID: target.sourceId)
+                return (link, link.away ? library.serverFileSize(target) : nil)
+            }.value
+            guard let self, link.away, self.isCurrent(number), self.rule == nil else { return }
+            self.beginQuality(link, fileKbps: Self.kbps(bytes: size, durationMs: self.durationMs))
+        }
+    }
+
+    /// Bytes times 8 over milliseconds are kbit/s.
+    private static func kbps(bytes: UInt64?, durationMs: UInt64) -> UInt32? {
+        guard let bytes, durationMs > 0 else { return nil }
+        return UInt32(clamping: UInt64(Double(bytes) * 8 / Double(durationMs)))
+    }
+
+    /// A file that does not open over a relay is too much for it, also one
+    /// that a lower quality was given up for; each try waits longer.
+    private func watchOpening(_ target: PlayTarget) {
+        slowTask?.cancel()
+        guard target.uris.count == 1, liveURI == nil else { return }
+        let library = library
+        let number = opening
+        let wait = pace.slowOpen * (1 << min(slowTries, 5))
+        slowTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: wait)) != nil else { return }
+            let link = await Task.detached(priority: .utility) { library.awayLink(sourceID: target.sourceId) }.value
+            guard !Task.isCancelled, let self, self.isCurrent(number), !self.fileOpened else { return }
+            self.slowTries += 1
+            guard let rule = self.rule else {
+                if link.relayed { self.beginQuality(link, fileKbps: nil) }
+                return
+            }
+            guard link.relayed else { return self.watchOpening(target) }
+            // nil: the file is small enough for the relay.
+            guard let step = rule.first(link) else { return }
+            self.changeQuality(to: min(step, self.givenUp ?? step))
+        }
+    }
+
+    private func beginQuality(_ link: AwayLink, fileKbps: UInt32?) {
+        var rule = AwayQuality(fileKbps: fileKbps)
+        rule.opened(kbps: nil, at: pace.uptime())
+        self.rule = rule
+        if let step = rule.first(link) { changeQuality(to: step) }
+        qualityTask?.cancel()
+        qualityTask = Task { [weak self, tick = pace.tick] in
+            while (try? await Task.sleep(for: tick)) != nil {
+                guard let self else { return }
+                await self.lookAtQuality()
+            }
+        }
+    }
+
+    /// What `opening` was is still what plays.
+    private func isCurrent(_ number: Int) -> Bool { opening == number && !cancelled && phase == .playing }
+
+    private func lookAtQuality() async {
+        guard phase == .playing, fileOpened, !changing, rule != nil, let target else { return }
+        let library = library
+        let number = opening
+        let link = await Task.detached(priority: .utility) { library.awayLink(sourceID: target.sourceId) }.value
+        guard isCurrent(number), fileOpened, !changing else { return }
+        let at = pace.uptime()
+        guard let step = rule?.sample(at: at, playing: playing, buffering: buffering, link: link) else { return }
+        changeQuality(to: step)
+    }
+
+    /// Asks the server for the film at `kbps` with the chosen tracks and goes
+    /// on with that from the same place. Without an answer nothing changes.
+    private func changeQuality(to kbps: UInt32) {
+        guard !changing, let target, isCurrent(opening) else { return }
+        changing = true
+        let library = library
+        let number = opening
+        Task {
+            var tracks = chosenTracks()
+            while true {
+                let audio = tracks.audio.map { UInt32($0) }, subtitle = tracks.subtitle.map { UInt32($0) }
+                let uri = await Task.detached(priority: .userInitiated) {
+                    library.liveURI(target, kbps: kbps, audio: audio, subtitle: subtitle)
+                }.value
+                // Something else was opened meanwhile: that took care of `changing`.
+                guard opening == number, !cancelled else { return }
+                guard phase == .playing else {
+                    changing = false
+                    mending = false
+                    return
+                }
+                let chosen = chosenTracks()
+                if uri != nil, !chosen.sameStreams(as: tracks) {
+                    tracks = chosen
+                    continue
+                }
+                changing = false
+                let at = pace.uptime()
+                guard let uri else {
+                    if mending { return backToFile() }
+                    rule?.refused(at: at)
+                    if !fileOpened { watchOpening(target) }
+                    if showsFileTracks, let liveTracks {
+                        audioTrack = liveTracks.audioID
+                        subtitleTrack = liveTracks.subtitleID
+                    }
+                    return
+                }
+                if liveURI == nil {
+                    fileEngines = backend?.engines ?? []
+                    fileTracksKnown = fileOpened && !(audioTracks.isEmpty && subtitleTracks.isEmpty)
+                }
+                rule?.opened(kbps: kbps, at: at)
+                if mending { mendedAt = at }
+                liveURI = uri
+                liveTracks = chosen
+                reopen(target, tracks: chosen)
+                return
+            }
+        }
+    }
+
+    /// The lower quality does not play on: an error, or an end before the end.
+    private func liveBroke(_ event: EngineEvent) -> Bool {
+        guard liveURI != nil else { return false }
+        switch event {
+        case .error: return true
+        case .ended: return !waitingForLoad && !reachedTheEnd
+        default: return false
+        }
+    }
+
+    /// A lower quality that played well may have lost only the connection: the
+    /// server is asked for it once more. The file, which is known not to fit,
+    /// comes when that fails or breaks again at once.
+    private func mendLive() {
+        let again = mendedAt.map { pace.uptime() - $0 < pace.mend } ?? false
+        guard fileOpened, !again, let kbps = rule?.kbps else { return backToFile() }
+        mending = true
+        // The screen and the phones see a film that loads.
+        keepsPlaying = playing && wantsPlay
+        buffering = true
+        // An answer that is on the way already does as well.
+        changeQuality(to: kbps)
+    }
+
+    /// The file again, from the same place.
+    private func backToFile() {
+        guard let target else { return }
+        givenUp = rule?.kbps ?? givenUp
+        let tracks = fileTracksKnown ? chosenTracks() : nil
+        let at = pace.uptime()
+        rule?.opened(kbps: nil, at: at)
+        rule?.refused(at: at)
+        liveURI = nil
+        liveTracks = nil
+        fileTracksKnown = false
+        reopen(target, tracks: tracks)
+    }
+
+    /// Opens ``liveURI``, or the file without it, where the film is now.
+    private func reopen(_ target: PlayTarget, tracks: ChosenTracks?) {
+        changing = false
+        let place = lastTickMs
+        positionMs = place
+        // The screen and the phones see one film that loads, not a pause.
+        if place > 0 { saveProgress(force: true) }
+        let play = wantsPlay && !inBackground
+        do {
+            let backend = try engine(for: target)
+            wantedTracks = tracks
+            reopenedAt = place
+            fileOpened = false
+            waitingForLoad = true
+            keepsPlaying = playing && play
+            buffering = true
+            try load(target, from: place, play: play, on: backend)
+            watchOpening(target)
+        } catch {
+            if liveURI != nil { backToFile() } else { playbackStopped(error) }
+        }
+    }
+
+    /// libmpv for a lower quality; for the file the engine that had it.
+    private func engine(for target: PlayTarget) throws -> PlayerBackend {
+        if let backend, liveURI != nil ? backend.engines.first == .mpv : backend.engines == fileEngines {
+            return backend
+        }
+        let made = try liveURI != nil ? makeMPV() : makeBackend(target)
+        if let backend { drop(backend) }
+        listen(to: made)
+        return made
+    }
+
+    private func chosenTracks() -> ChosenTracks {
+        var tracks = ChosenTracks(audioID: audioTrack, subtitleID: subtitleTrack)
+        // Before the file opened the lists are those of another one.
+        guard liveURI == nil ? fileOpened : fileTracksKnown else { return tracks }
+        tracks.audio = audioTracks.filter { !$0.external }.firstIndex { $0.id == audioTrack }
+        tracks.subtitle = subtitleTracks.filter { !$0.external }.firstIndex { $0.id == subtitleTrack }
+        tracks.sidecar = subtitleTracks.first { $0.external && $0.id == subtitleTrack }?.title
+        return tracks
+    }
+
+    /// Another track of the file was picked while a lower quality plays: the
+    /// server makes the film with it. A subtitle file is the engine's own.
+    private func tracksPicked() {
+        guard let playing = liveTracks, let kbps = rule?.kbps else { return }
+        let tracks = chosenTracks()
+        guard tracks.sameStreams(as: playing) else { return changeQuality(to: kbps) }
+        liveTracks = tracks
+        wantedTracks = tracks
+        if fileOpened, let state = backend?.hub.state { chooseWantedTracks(state) }
+    }
+
+    /// The tracks that were chosen before the film was opened again.
+    private func chooseWantedTracks(_ state: EngineState) {
+        guard var tracks = wantedTracks, let backend else { return }
+        let live = liveURI != nil
+        if !live, let at = tracks.audio {
+            let inner = state.audioTracks.filter { !$0.external }
+            if inner.indices.contains(at) { try? backend.setAudioTrack(inner[at].id) }
+            tracks.audio = nil
+        }
+        if let title = tracks.sidecar {
+            guard let found = state.subtitleTracks.first(where: { $0.external && $0.title == title }) else {
+                // Subtitle files come a moment after the film.
+                wantedTracks = tracks
+                return
+            }
+            try? backend.setSubtitleTrack(found.id)
+        } else if let at = tracks.subtitle {
+            let inner = state.subtitleTracks.filter { !$0.external }
+            // The server sends only the one it was asked for; subtitles that
+            // are pictures are in the video.
+            let place = live ? 0 : at
+            if inner.indices.contains(place) { try? backend.setSubtitleTrack(inner[place].id) }
+        } else {
+            try? backend.setSubtitleTrack(nil)
+        }
+        wantedTracks = nil
+    }
+
+    /// Subtitle files that came after the change belong into the list too.
+    private func addLateSidecars(_ tracks: [Track]) {
+        for t in tracks where t.external {
+            guard !subtitleTracks.contains(where: { $0.external && $0.title == t.title }) else { continue }
+            // The ids of two engines may be the same.
+            subtitleTracks.append(Track(
+                id: "late-" + t.id, title: t.title, language: t.language, codec: t.codec, channels: t.channels,
+                external: true, default: t.default, forced: t.forced
+            ))
+        }
     }
 
     // MARK: Next Up
@@ -899,11 +1388,16 @@ final class PlayerModel: ObservableObject {
         try? backend?.pause()
         phase = .preparing
         itemID = next.itemId
+        startAt = nil
         Task { await start() }
     }
 
     // MARK: Errors
 
+    private static let logger = Logger(subsystem: "app.kinolune.tv", category: "player")
+    private static var notOpened: String { String(localized: "This file could not be opened.") }
+
+    /// The raw words of an error: for the log, never for the screen.
     static func describe(_ error: Error) -> String {
         switch error {
         case let e as LibraryBrowseError:

@@ -108,6 +108,7 @@ final class CloudSync: ObservableObject {
         joining = true
         defer { joining = false }
         var lookAgain = true
+        let synced = status.enabled
         do {
             let token = try await account.cloudToken()
             let step = try await Task.detached(priority: .userInitiated) {
@@ -118,7 +119,12 @@ final class CloudSync: ObservableObject {
             lookAgain = step == .waiting
             if step == .joined || step == .created {
                 await readFamily()
-                if status.enabled { await runNow() } else { await setEnabled(true) }
+                if status.enabled {
+                    await runNow()
+                } else if !synced {
+                    // Else the person switched it off meanwhile.
+                    await setEnabled(true)
+                }
             }
         } catch { print("Account step: \(error)") }
         guard lookAgain, foreground else { return }
@@ -148,6 +154,8 @@ final class CloudSync: ObservableObject {
         tick()
         await runNow()
         listen()
+        // BUG-727: switched off here, this Apple TV did not join either.
+        if on, status.enabled, !settled { await join() }
     }
 
     /// One round now; during a round, one more right after it.

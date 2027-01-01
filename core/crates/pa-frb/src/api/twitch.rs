@@ -466,6 +466,9 @@ pub struct CoreTwitch {
     /// Shared with the live monitor's notification gate (TWI-009), which
     /// re-reads the active profile on the monitor thread.
     conn: Arc<Mutex<Connection>>,
+    /// The database file; `None` in memory. Kept apart from `conn`, whose
+    /// lock may be held through a long write (BUG-735).
+    db_path: Option<String>,
     rt: tokio::runtime::Runtime,
     api: Option<Api>,
     pending: Mutex<Option<tw::DeviceAuthorization>>,
@@ -481,6 +484,11 @@ fn now_ms() -> i64 {
 /// Dart has no unsigned 64-bit int: counts and offsets go as `i64`.
 fn signed(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+/// The file behind `conn`; `None` for a database in memory.
+fn file_of(conn: &Connection) -> Option<String> {
+    conn.path().and_then(non_empty)
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -653,6 +661,7 @@ impl CoreTwitch {
             _ => None,
         };
         Ok(Self {
+            db_path: file_of(&conn),
             conn: Arc::new(Mutex::new(conn)),
             rt,
             api,
@@ -683,6 +692,7 @@ impl CoreTwitch {
         helix: Option<Arc<tw::HelixClient>>,
     ) -> TwitchResult<CoreTwitch> {
         Ok(Self {
+            db_path: file_of(&conn),
             conn: Arc::new(Mutex::new(conn)),
             rt: runtime()?,
             api: helix.map(Api::Plain),
@@ -1325,8 +1335,8 @@ impl CoreTwitch {
 
     // ----- local (no network) --------------------------------------------------
 
-    /// A cached channel.
-    #[frb(sync)]
+    /// A cached channel. Not `sync`: a batch of writes may hold the
+    /// database (BUG-735).
     pub fn cached_user(&self, user_id: String) -> TwitchResult<Option<CoreTwitchUser>> {
         Ok(lt::streamer(&self.db(), &user_id)?.map(Into::into))
     }
@@ -1633,7 +1643,6 @@ impl CoreTwitch {
 
     /// Whether the active profile may get "X is live" notifications: not a
     /// kid profile and no parental filter (UI-015 hides Twitch for them).
-    #[frb(sync)]
     pub fn live_notifications_allowed(&self) -> TwitchResult<bool> {
         alerts_allowed(&self.db())
     }
@@ -1688,10 +1697,7 @@ impl CoreTwitch {
     }
 
     fn db_path(&self) -> Option<String> {
-        self.db()
-            .path()
-            .filter(|p| !p.is_empty())
-            .map(str::to_owned)
+        self.db_path.clone()
     }
 
     /// The live monitor of the running app (EventSub + polling, TWI-009);
@@ -2008,6 +2014,33 @@ mod tests {
             notify: true,
         };
         assert!(core.check_live_once(vec![channel], 600).unwrap().is_empty());
+    }
+
+    /// BUG-735: Dart makes the monitor on the UI thread, which must not
+    /// wait for a write of another call.
+    #[test]
+    fn live_monitor_does_not_wait_for_the_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("library.db");
+        let helix = tw::HelixClient::new(
+            tw::HelixConfig::new(tw::ClientId::new("testclientid0000000000000000000").unwrap()),
+            Arc::new(FixtureTransport::new()),
+        );
+        let conn = pa_library::open(&file).unwrap();
+        let core = Arc::new(CoreTwitch::with_helix(conn, Some(Arc::new(helix))).unwrap());
+
+        let busy = core.db();
+        let (done, made) = std::sync::mpsc::channel();
+        let other = Arc::clone(&core);
+        std::thread::spawn(move || {
+            let _ = done.send((other.live_monitor().is_ok(), other.db_path()));
+        });
+        let (ok, path) = made
+            .recv_timeout(Duration::from_secs(5))
+            .expect("live_monitor waits for the database");
+        assert!(ok);
+        assert_eq!(path.as_deref(), busy.path());
+        assert!(path.is_some_and(|p| p.ends_with("library.db")));
     }
 
     #[test]

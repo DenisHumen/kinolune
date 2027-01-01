@@ -80,6 +80,10 @@ abstract interface class ExclusiveDevice {
   /// The device is free again, after [shared] is set.
   Future<void> give();
 
+  /// Those of [wanted] that the device this player has taken plays in stereo
+  /// with 24 bits or more (MUS-010). Null: only the system itself can say.
+  List<int>? takesRates(List<int> wanted);
+
   /// How long a silent player keeps the device. A new track, too, starts
   /// with a short «not playing».
   Duration get linger;
@@ -103,6 +107,9 @@ class MpvExclusiveDevice implements ExclusiveDevice {
 
   @override
   Future<void> give() async {}
+
+  @override
+  List<int>? takesRates(List<int> wanted) => null;
 
   @override
   Duration get linger => const Duration(milliseconds: 300);
@@ -227,6 +234,7 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
   final DBusClient Function() _bus;
   DBusClient? _client;
   String? _reserved;
+  int? _card;
   final _held = Stopwatch();
 
   /// WirePlumber needs a moment to put the card away; asked for it back
@@ -345,6 +353,7 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
         await give();
         return null;
       }
+      _card = output.card;
       return {'audio-device': 'alsa/${output.pcm}'};
     } catch (e) {
       debugPrint('pa_player: the audio device is not reserved: $e');
@@ -400,12 +409,67 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
   }
 
   @override
+  List<int> takesRates(List<int> wanted) => switch (_card) {
+    final card? => usbRates(card, wanted),
+    null => const [],
+  };
+
+  /// What a USB device says about itself (`/proc/asound/card1/stream0`).
+  /// Nothing for the others: DACs that know DoP are USB ones.
+  @visibleForTesting
+  static List<int> usbRates(
+    int card,
+    List<int> wanted, {
+    String proc = '/proc',
+  }) {
+    try {
+      final streams = [
+        for (final f in Directory('$proc/asound/card$card').listSync())
+          if (RegExp(r'[/\\]stream\d+$').hasMatch(f.path))
+            File(f.path).readAsStringSync(),
+      ];
+      return [
+        for (final rate in wanted)
+          if (streams.any((s) => usbStreamTakes(s, rate))) rate,
+      ];
+    } on FileSystemException catch (e) {
+      debugPrint('pa_player: $e');
+      return const [];
+    }
+  }
+
+  /// Whether one of the playback settings in [stream] is stereo at [rate]
+  /// with 24 bits or more.
+  @visibleForTesting
+  static bool usbStreamTakes(String stream, int rate) {
+    final playback = stream.split('Capture:').first;
+    for (final setting in playback.split(RegExp(r'Altset \d+')).skip(1)) {
+      String value(String name) =>
+          RegExp('$name:(.*)').firstMatch(setting)?[1]?.trim() ?? '';
+      if (!RegExp(r'\bS(24|32)_').hasMatch(value('Format'))) continue;
+      if (value('Channels') != '2') continue;
+      final rates = value('Rates');
+      final numbers = [
+        for (final n in RegExp(r'\d+').allMatches(rates)) int.parse(n[0]!),
+      ];
+      // «44100, 48000, 176400» or «8000 - 192000 (continuous)».
+      if (rates.contains('continuous')
+          ? numbers.length == 2 && numbers[0] <= rate && rate <= numbers[1]
+          : numbers.contains(rate)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
   Map<String, String> get shared => const {'audio-device': 'auto'};
 
   @override
   Future<void> give() async {
     final client = _client, name = _reserved;
     _client = _reserved = null;
+    _card = null;
     if (client == null) return;
     try {
       if (name != null) {

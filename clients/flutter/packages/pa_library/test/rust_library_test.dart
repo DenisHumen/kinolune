@@ -688,6 +688,30 @@ void main() {
     expect(after.episodes.last.unseen, isTrue);
   });
 
+  test('marking a show watched at once asks for its achievements '
+      '(BUG-731)', () async {
+    final lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
+    addTearDown(lib.close);
+    await addMedia(lib);
+    await lib.scan().drain<void>();
+    await pumpEventQueue();
+    final show = (await lib.shows().first).single;
+    final ids = [for (final e in await lib.episodes(show.id).first) e.id];
+    var due = 0;
+    final sub = lib.achievementsDue.listen((_) => due++);
+    addTearDown(sub.cancel);
+
+    final marks = watchMarksOf(lib)!;
+    expect(await marks.setWatchedMany(ids, watched: true), hasLength(2));
+    await pumpEventQueue();
+    expect(due, 1);
+    // Nothing changed, or nothing was watched: nothing to earn.
+    await marks.setWatchedMany(ids, watched: true);
+    await marks.setWatchedMany(ids, watched: false);
+    await pumpEventQueue();
+    expect(due, 1);
+  });
+
   test(
     'a burst of changes from another device does not hold up a show (BUG-115)',
     () async {

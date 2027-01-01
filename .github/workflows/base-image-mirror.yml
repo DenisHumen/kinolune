@@ -14,7 +14,7 @@ name: base-image-mirror
 
 on:
   schedule:
-    - cron: "17 4 * * 1"   # weekly: keep the current :45 in the mirror
+    - cron: "17 4 * * 1"   # weekly: keep the current :<major> in the mirror
   push:
     branches: [main]
     paths:
@@ -22,6 +22,11 @@ on:
       - "distro/installer/Containerfile"
       - ".github/workflows/base-image-mirror.yml"
   workflow_dispatch:
+    inputs:
+      major:
+        description: "Also mirror this Fedora, before anything pins it (docs/dev/os-fedora-major.md)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -53,8 +58,11 @@ jobs:
         run: printf '%s' "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Copy pinned digests and the current tag
+        env:
+          NEXT: ${{ inputs.major }}
         run: |
           set -euo pipefail
+          [[ "${NEXT}" =~ ^([0-9]{2})?$ ]] || { echo "::error::major is a number like 46"; exit 1; }
           # Pinned digests: "fedora-bootc:<major>@sha256:<hex>" from the Containerfiles.
           mapfile -t pins < <(sed -n 's|^ARG BASE_IMAGE=.*fedora-bootc:\([0-9]*\)@\(sha256:[0-9a-f]\{64\}\).*|\1 \2|p' \
             distro/Containerfile distro/installer/Containerfile | sort -u)
@@ -78,18 +86,21 @@ jobs:
             echo "- \`${MIRROR}@${d}\` (pinned)" >> "$GITHUB_STEP_SUMMARY"
           done
           # Current upstream tag, so the next re-pin is already mirrored.
-          cur="$(skopeo inspect --raw "docker://${UPSTREAM}:${major}" | sha256sum | cut -d' ' -f1)"
-          if ! skopeo inspect --raw "docker://${MIRROR}@sha256:${cur}" >/dev/null 2>&1; then
-            copy "${UPSTREAM}:${major}" "${MIRROR}:${major}-${cur:0:12}"
-          fi
-          skopeo copy --all --preserve-digests "docker://${MIRROR}@sha256:${cur}" "docker://${MIRROR}:${major}"
-          echo "- \`${MIRROR}:${major}\` = \`sha256:${cur}\` (current upstream)" >> "$GITHUB_STEP_SUMMARY"
+          for major in $(printf '%s\n' "${major}" "${NEXT:-${major}}" | sort -u); do
+            cur="$(skopeo inspect --raw "docker://${UPSTREAM}:${major}" | sha256sum | cut -d' ' -f1)"
+            if ! skopeo inspect --raw "docker://${MIRROR}@sha256:${cur}" >/dev/null 2>&1; then
+              copy "${UPSTREAM}:${major}" "${MIRROR}:${major}-${cur:0:12}"
+            fi
+            skopeo copy --all --preserve-digests "docker://${MIRROR}@sha256:${cur}" "docker://${MIRROR}:${major}"
+            echo "- \`${MIRROR}:${major}\` = \`sha256:${cur}\` (current upstream)" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Anonymous pull works (package must be public)
         run: |
           set -euo pipefail
           skopeo logout ghcr.io || true
-          if skopeo inspect --raw "docker://${MIRROR}:45" >/dev/null 2>&1; then
+          major="$(sed -n 's|^ARG BASE_IMAGE=.*fedora-bootc:\([0-9]*\)@.*|\1|p' distro/Containerfile)"
+          if skopeo inspect --raw "docker://${MIRROR}:${major}" >/dev/null 2>&1; then
             echo "anonymous pull OK"
           else
             echo "::warning::${MIRROR} is not public yet: make the package public once in GitHub → Packages → fedora-bootc → Package settings"

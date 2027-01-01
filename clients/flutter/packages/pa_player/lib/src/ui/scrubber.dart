@@ -25,6 +25,7 @@ class Scrubber extends StatefulWidget {
     required this.duration,
     this.buffer = Duration.zero,
     required this.onSeek,
+    this.onDragging,
     this.focusNode,
     this.height = 6,
     this.showTimes = true,
@@ -43,6 +44,9 @@ class Scrubber extends StatefulWidget {
   final Duration duration;
   final Duration buffer;
   final ValueChanged<Duration> onSeek;
+
+  /// The line is held (true) and let go (false).
+  final ValueChanged<bool>? onDragging;
   final FocusNode? focusNode;
 
   /// How far one swipe of a screen reader goes (BUG-442).
@@ -107,6 +111,7 @@ class _ScrubberState extends State<Scrubber> {
 
   @override
   void dispose() {
+    if (_drag != null) widget.onDragging?.call(false);
     _loader?.dispose();
     super.dispose();
   }
@@ -155,6 +160,15 @@ class _ScrubberState extends State<Scrubber> {
     setState(() => _drag = to);
     _hapticBetween(from, to);
     _preview();
+  }
+
+  /// Ends the drag; where it was, null if there was none.
+  double? _letGo() {
+    final held = _drag;
+    if (held == null) return null;
+    setState(() => _drag = null);
+    widget.onDragging?.call(false);
+    return held;
   }
 
   /// Felt steps of the bar while dragging (UI-062): every 1/20 of it.
@@ -218,14 +232,16 @@ class _ScrubberState extends State<Scrubber> {
           onTapUp: (d) {
             widget.onSeek(_at(d.localPosition.dx / w));
           },
-          onHorizontalDragStart: (d) => _update(d.localPosition, w),
+          onHorizontalDragStart: (d) {
+            _update(d.localPosition, w);
+            widget.onDragging?.call(true);
+          },
           onHorizontalDragUpdate: (d) => _update(d.localPosition, w),
           onHorizontalDragEnd: (_) {
-            final v = _drag;
-            setState(() => _drag = null);
+            final v = _letGo();
             if (v != null) widget.onSeek(_at(v));
           },
-          onHorizontalDragCancel: () => setState(() => _drag = null),
+          onHorizontalDragCancel: _letGo,
           child: SizedBox(
             // UI-021: the inline bar is as tall as a finger needs.
             height: widget.inline ? 48 : 28,

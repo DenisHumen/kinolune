@@ -111,6 +111,10 @@ packaging/app/windows/package.sh clients/flutter/app/build/windows/x64/runner/Re
 - Смоук: распакованное приложение запускается, второй запуск выходит, через 30 с процесс жив, в
   журналах нет `Unhandled Exception`, снимок экрана.
 
+## Microsoft Store (PKG-007)
+
+`tools/release/msix.py` делает из zip варианта `store` пакет MSIX без подписи: манифест и слова — в [`msix/`](msix), картинки — из `design/brand/export/windows/msix`. Собирает и проверяет `microsoft-store.yml`. Что остаётся владельцу — [docs/dev/microsoft-store.md](../../../docs/dev/microsoft-store.md). winget ставит обычный установщик: [packaging/winget](../../winget/README.md).
+
 ## Не сделано
 
 - Подпись кода и установщик с автообновлением — PKG-005 (решение владельца: SignPath или Certum).

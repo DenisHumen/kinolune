@@ -10,7 +10,7 @@
 |---|---|---|
 | Rust (ядро, сервер) | крейт [`pa-endpoints`](../../core/crates/pa-endpoints/src/lib.rs) | `pa-update` (манифесты обновлений) и `pa-remote-config` (зеркала конфига) берут адреса отсюда |
 | Flutter | [`lib/endpoints.dart`](../../clients/flutter/app/lib/endpoints.dart) (`KinoluneEndpoints`) | `branding.dart` (оплата Kinolune+ на сайте), `twitch/twitch_embed.dart` (`parent` страницы Twitch) |
-| Swift (tvOS) | — | адресов наших сервисов в коде нет; модуль заводится вместе с первым таким адресом |
+| Swift (tvOS) | [`KinoluneSite.swift`](../../clients/apple/TVApp/Sources/Settings/KinoluneSite.swift) (`KinoluneSite`) | `PrivacyPolicyView.swift` (политика конфиденциальности) |
 
 Проверка `tools/ci/check_domain.py` (workflow «Hygiene», job `domain`) падает, если `kinolune.com` встречается в `core/`, `clients/`, `server/` или `distro/` вне этих модулей и их тестов. Markdown и `docs/` не проверяются. Новый адрес добавляется в модуль, а не в код рядом.
 

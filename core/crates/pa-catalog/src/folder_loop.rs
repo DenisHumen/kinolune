@@ -68,7 +68,9 @@ pub fn folder_round(catalog: &Catalog, peer: &dyn FolderPeer) -> Result<FolderSy
         // A broken connection is not kept for the next round (SYNC-014).
         catalog.forget_folder_connection();
     }
-    if run.changed > 0 {
+    // BUG-725: films of a ready library are no ops.
+    let shown = catalog.take_ready_shown();
+    if run.changed > 0 || shown {
         peer.library_changed();
     }
     Ok(run.status)
