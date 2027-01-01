@@ -9,10 +9,13 @@
 // «OK» on a card with the ring plays at once. «Up» from it is the capsule
 // «Details» over the card; it is there only while the focus is on it.
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
@@ -25,9 +28,12 @@ import '../../widgets/hero_art.dart';
 import '../../widgets/tv_focus.dart' show TvFocus;
 import '../parts/tv_about.dart';
 import '../parts/tv_aside.dart';
+import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
+import '../parts/tv_shade.dart';
 import '../title/tv_raise.dart';
 import 'tv_alive.dart';
+import 'tv_dense.dart';
 
 /// A card of the row.
 @immutable
@@ -88,12 +94,15 @@ class TvFirstCard {
 /// and leaves the picture its window.
 @immutable
 class TvFirstPlan {
-  const TvFirstPlan(this.size, {this.allWide = false});
+  const TvFirstPlan(this.size, {this.allWide = false, this.dense = false});
 
   final Size size;
 
   /// Streams: every card is wide, its name under it.
   final bool allWide;
+
+  /// «Больше полок» ([TvDense]): no picture, the first card is a poster too.
+  final bool dense;
 
   /// The name of the next shelf and the edge of its cards.
   static final next = tvPx(96);
@@ -102,22 +111,30 @@ class TvFirstPlan {
   /// From the lower edge of the row to that of the screen.
   static final _below = tvPx(262);
 
-  double get height => size.height - next;
-  double get rowHeight =>
-      math.min(tvPx(306), tvPx(306) - (tvPx(1080) - size.height) * .34);
-  double get rowTop => size.height - _below - rowHeight;
+  /// The words under the row and the air before the next shelf.
+  static final _words = tvPx(154);
+
+  double get height => dense ? rowTop + rowHeight + _words : size.height - next;
+  double get rowHeight => dense
+      ? TvDense.posterHeight(size.height)
+      : math.min(tvPx(306), tvPx(306) - (tvPx(1080) - size.height) * .34);
+  double get rowTop =>
+      dense ? TvDense.rowTop : size.height - _below - rowHeight;
   double get wide => rowHeight * 540 / 306;
   double get poster => rowHeight * 204 / 306;
-  double get captionTop => rowTop + rowHeight + tvPx(26);
+  double get captionTop => rowTop + rowHeight + tvPx(dense ? 28 : 26);
   double get detailsTop => rowTop - tvPx(94);
 
   /// The left edge of card [i] in the row, without the margin of the page.
   double left(int i) => allWide
       ? i * (wide + gap)
+      : dense
+      ? i * (poster + gap)
       : i == 0
       ? 0
       : wide + gap + (i - 1) * (poster + gap);
-  double width(int i) => allWide || i == 0 ? wide : poster;
+  bool isWide(int i) => allWide || (i == 0 && !dense);
+  double width(int i) => isWide(i) ? wide : poster;
 
   /// How far the row has to be scrolled for card [i]: it stands while the
   /// card and one neighbour are whole, then it goes under the focus.
@@ -136,9 +153,13 @@ class TvFirstRow extends StatefulWidget {
     required this.cards,
     required this.label,
     this.allWide = false,
+    this.dense = false,
   });
 
   final List<TvFirstCard> cards;
+
+  /// «Больше полок».
+  final bool dense;
 
   /// What the row is, for a screen reader: nothing is written over it.
   final String label;
@@ -158,7 +179,6 @@ class _TvFirstRowState extends State<TvFirstRow>
   bool get wantKeepAlive => true;
 
   final _scroll = ScrollController();
-  final _swap = Debouncer(const Duration(milliseconds: 200));
 
   /// Of the cards by their ids: a film that was watched moves to the front of
   /// the row, and the focus with it.
@@ -170,7 +190,8 @@ class _TvFirstRowState extends State<TvFirstRow>
   /// The card the words are about, by its id: the row may change under it.
   late String _at = widget.cards.first.id;
 
-  /// The card the picture is of; it follows when the focus has stood.
+  /// The card the picture is of; how it follows a walk is up to
+  /// [TvLargePicture].
   late String _picture = _at;
   bool _inRow = false, _onDetails = false;
 
@@ -217,11 +238,13 @@ class _TvFirstRowState extends State<TvFirstRow>
       _afterFrame(() => _reveal(_index(_at)));
     }
     _afterFrame(() {
-      _nodes.removeWhere((id, node) {
-        if (widget.cards.any((c) => c.id == id)) return false;
-        node.dispose();
-        return true;
-      });
+      for (final nodes in [_nodes, _words]) {
+        nodes.removeWhere((id, node) {
+          if (widget.cards.any((c) => c.id == id)) return false;
+          node.dispose();
+          return true;
+        });
+      }
     });
   }
 
@@ -252,8 +275,7 @@ class _TvFirstRowState extends State<TvFirstRow>
   @override
   void dispose() {
     _scroll.dispose();
-    _swap.dispose();
-    for (final n in _nodes.values) {
+    for (final n in [..._nodes.values, ..._words.values]) {
       n.dispose();
     }
     super.dispose();
@@ -268,17 +290,82 @@ class _TvFirstRowState extends State<TvFirstRow>
       _moved = _moved || _last != null;
       _inRow = true;
       _at = card.id;
+      if (card.words == null) _picture = card.id;
       _last = FocusManager.instance.primaryFocus;
-    });
-    _swap(() {
-      if (mounted && card.words == null) setState(() => _picture = _at);
     });
     _toTop();
     _reveal(_index(card.id));
+    _lightNeighbours();
   }
 
-  TvFirstPlan get _plan =>
-      TvFirstPlan(MediaQuery.sizeOf(context), allWide: widget.allWide);
+  /// The light of where one press leads is known before it is pressed.
+  void _lightNeighbours() {
+    final at = _index(_at);
+    for (final i in [at + 1, at - 1, at + 2]) {
+      if (i < 0 || i >= widget.cards.length || widget.dense) continue;
+      final c = widget.cards[i];
+      if (c.words != null) continue;
+      unawaited(
+        TvSoftMap.of(
+          (c.wideUrl ?? '').isEmpty ? c.posterUrl : c.wideUrl,
+          c.seed,
+        ),
+      );
+    }
+  }
+
+  /// «Details» in the line of facts, where there is no room for the capsule
+  /// over the card. It is below the card, and «Up» leads to it as the word
+  /// says, so no arrow finds it by its place.
+  final _words = <String, FocusNode>{};
+  FocusNode _wordOf(String id) => _words[id] ??= FocusNode(
+    debugLabel: 'tv details $id',
+    skipTraversal: true,
+  );
+
+  KeyEventResult _fromCard(FocusNode node, KeyEvent event) {
+    final card = widget.cards[_index(_at)];
+    if (!widget.dense ||
+        !_inRow ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+        !card.ring ||
+        card.onDetails == null) {
+      return KeyEventResult.ignored;
+    }
+    _wordOf(card.id).requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Down is the card again; the other ways go on from the card, not from
+  /// where the word happens to be.
+  KeyEventResult _fromWord(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final down = key == LogicalKeyboardKey.arrowDown;
+    if (!down &&
+        key != LogicalKeyboardKey.arrowUp &&
+        key != LogicalKeyboardKey.arrowLeft &&
+        key != LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.ignored;
+    }
+    _last?.requestFocus();
+    if (down) return KeyEventResult.handled;
+    // The shell and the page go on with the key, and look where the focus is.
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    return KeyEventResult.ignored;
+  }
+
+  void _onWord(bool on) {
+    setState(() => _onDetails = on);
+    if (on) _toTop();
+  }
+
+  TvFirstPlan get _plan => TvFirstPlan(
+    MediaQuery.sizeOf(context),
+    allWide: widget.allWide,
+    dense: widget.dense,
+  );
 
   /// The row goes only as far as card [i] needs.
   void _reveal(int i) {
@@ -336,23 +423,24 @@ class _TvFirstRowState extends State<TvFirstRow>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              right: 0,
-              height: size.height,
-              // The film lights the page below it.
-              child: ArtRoomSource(
-                backdropUrl: picture.wideUrl,
-                posterUrl: picture.posterUrl,
-                seed: picture.seed,
-                child: _Picture(
-                  card: picture,
-                  plan: plan,
-                  stands: _moved && _inRow && picture.id == _at,
+            if (!widget.dense)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: size.height,
+                // The film lights the page below it.
+                child: ArtRoomSource(
+                  backdropUrl: picture.wideUrl,
+                  posterUrl: picture.posterUrl,
+                  seed: picture.seed,
+                  child: _Picture(
+                    card: picture,
+                    plan: plan,
+                    stands: _moved && _inRow && picture.id == _at,
+                  ),
                 ),
               ),
-            ),
             Positioned(
               left: 0,
               right: 0,
@@ -363,32 +451,38 @@ class _TvFirstRowState extends State<TvFirstRow>
                 container: true,
                 explicitChildNodes: true,
                 label: widget.label,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: margin,
-                    vertical: _air,
-                  ),
-                  child: Row(
-                    children: [
-                      for (final (i, c) in cards.indexed) ...[
-                        if (i > 0) SizedBox(width: TvFirstPlan.gap),
-                        SizedBox(
-                          key: ValueKey('tv-first-${c.id}'),
-                          width: plan.width(i),
-                          height: plan.rowHeight,
-                          child: TvFilmCard(
-                            card: c,
-                            wide: widget.allWide || i == 0,
-                            node: _nodeOf(c.id),
-                            name: widget.allWide,
-                            onFocus: (f) => _focused(c, f),
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onKeyEvent: _fromCard,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: margin,
+                      vertical: _air,
+                    ),
+                    child: Row(
+                      children: [
+                        for (final (i, c) in cards.indexed) ...[
+                          if (i > 0) SizedBox(width: TvFirstPlan.gap),
+                          SizedBox(
+                            key: ValueKey('tv-first-${c.id}'),
+                            width: plan.width(i),
+                            height: plan.rowHeight,
+                            child: TvFilmCard(
+                              card: c,
+                              wide: plan.isWide(i),
+                              node: _nodeOf(c.id),
+                              name: widget.allWide,
+                              onFocus: (f) => _focused(c, f),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -411,7 +505,8 @@ class _TvFirstRowState extends State<TvFirstRow>
                         child: child,
                       ),
                     ),
-                    if (card.onDetails case final open?)
+                    // Its place is the bar's there: [_Word] has it.
+                    if (card.onDetails case final open? when !widget.dense)
                       Positioned(
                         left: x,
                         top: plan.detailsTop,
@@ -419,10 +514,7 @@ class _TvFirstRowState extends State<TvFirstRow>
                           last: () => _last,
                           child: _Details(
                             reachable: _inRow || _onDetails,
-                            onFocus: (f) {
-                              setState(() => _onDetails = f);
-                              if (f) _toTop();
-                            },
+                            onFocus: _onWord,
                             onTap: open,
                           ),
                         ),
@@ -434,7 +526,27 @@ class _TvFirstRowState extends State<TvFirstRow>
                 child: _Caption(
                   card: card,
                   named: !widget.allWide,
-                  more: card.ring && card.onDetails != null && !_onDetails,
+                  more:
+                      !widget.dense &&
+                      card.ring &&
+                      card.onDetails != null &&
+                      !_onDetails,
+                  word: !widget.dense || card.onDetails == null || !card.ring
+                      ? null
+                      : Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          includeSemantics: false,
+                          onKeyEvent: _fromWord,
+                          child: TvAside(
+                            last: () => _last,
+                            child: _Word(
+                              node: _wordOf(card.id),
+                              onFocus: _onWord,
+                              onTap: card.onDetails!,
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -486,15 +598,24 @@ class _Picture extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            PaAnimatedSwap(
-              fit: StackFit.expand,
-              child: TvRaised(
-                key: ValueKey('tv-first-picture-${card.id}'),
-                id: card.seed,
-                child: HeroArt(
-                  backdropUrl: card.wideUrl,
-                  posterUrl: card.posterUrl,
-                  seed: card.seed,
+            TvLargePicture(
+              // Two episodes of a show have one picture, and it stands.
+              id: '${card.wideUrl}|${card.posterUrl}|${card.seed}',
+              url: (card.wideUrl ?? '').isEmpty ? card.posterUrl : card.wideUrl,
+              seed: card.seed,
+              child: TvTamed(
+                url: (card.wideUrl ?? '').isEmpty
+                    ? card.posterUrl
+                    : card.wideUrl,
+                seed: card.seed,
+                child: TvRaised(
+                  id: card.seed,
+                  url: card.wideUrl,
+                  child: HeroArt(
+                    backdropUrl: card.wideUrl,
+                    posterUrl: card.posterUrl,
+                    seed: card.seed,
+                  ),
                 ),
               ),
             ),
@@ -604,19 +725,23 @@ class TvFilmCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  card.art ??
-                      Artwork(
-                        url: wide
-                            ? card.wideUrl ?? card.posterUrl
-                            : card.posterUrl,
-                        seed: card.seed,
-                        style: wide ? ArtStyle.backdrop : ArtStyle.poster,
-                        // The name stands under the wide one, and the ring on it.
-                        // In the focus it is under the poster too.
-                        title: wide || (card.ring && focused)
-                            ? null
-                            : card.title,
-                      ),
+                  TvShade(
+                    focused: focused,
+                    child:
+                        card.art ??
+                        Artwork(
+                          url: wide
+                              ? card.wideUrl ?? card.posterUrl
+                              : card.posterUrl,
+                          seed: card.seed,
+                          style: wide ? ArtStyle.backdrop : ArtStyle.poster,
+                          // The name stands under the wide one, and the ring on it.
+                          // In the focus it is under the poster too.
+                          title: wide || (card.ring && focused)
+                              ? null
+                              : card.title,
+                        ),
+                  ),
                   if (wide)
                     if (card.about case final words? when words.isNotEmpty)
                       TvAbout(words: words, shown: focused, ring: card.ring),
@@ -711,7 +836,15 @@ class _Leaves extends StatelessWidget {
 
 /// The name, large, and one line under it.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.card, required this.more, required this.named});
+  const _Caption({
+    required this.card,
+    required this.more,
+    required this.named,
+    this.word,
+  });
+
+  /// In place of the quiet words: one can stand on it.
+  final Widget? word;
 
   /// The name is here; else it stands under every card.
   final bool named;
@@ -729,27 +862,30 @@ class _Caption extends StatelessWidget {
       height: 36 / 29,
       color: TvColours.textSecond,
     );
-    return ExcludeSemantics(
-      child: AnimatedSwitcher(
-        duration: PaMotion.of(context)
-            .duration(const Duration(milliseconds: 160)),
-        reverseDuration: PaMotion.of(context)
-            .duration(const Duration(milliseconds: 80)),
-        layoutBuilder: (now, before) => Stack(
-          alignment: AlignmentDirectional.topStart,
-          children: [...before, ?now],
-        ),
-        child: Column(
-          key: ValueKey(card.id),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (named) _Name(card.title) else SizedBox(height: tvPx(46)),
-            SizedBox(height: tvPx(4)),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
+    return AnimatedSwitcher(
+      duration: PaMotion.of(context)
+          .duration(const Duration(milliseconds: 160)),
+      // The last name goes at once: it stood under another card.
+      reverseDuration: Duration.zero,
+      layoutBuilder: (now, before) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [...before, ?now],
+      ),
+      child: Column(
+        key: ValueKey(card.id),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (named)
+            ExcludeSemantics(child: _Name(card.title))
+          else
+            SizedBox(height: tvPx(46)),
+          SizedBox(height: tvPx(4)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: ExcludeSemantics(
                   child: saved == null
                       ? _facts(null, quiet)
                       : LiveProgress(
@@ -757,8 +893,15 @@ class _Caption extends StatelessWidget {
                           builder: (_, live) => _facts(live ?? saved, quiet),
                         ),
                 ),
-                if (card.onDetails case final open? when card.ring)
-                  Opacity(
+              ),
+              if (word case final word?)
+                Padding(
+                  padding: EdgeInsets.only(left: tvPx(32)),
+                  child: word,
+                )
+              else if (card.onDetails case final open? when card.ring)
+                ExcludeSemantics(
+                  child: Opacity(
                     opacity: more ? 1 : 0,
                     child: GestureDetector(
                       key: const ValueKey('tv-first-more'),
@@ -776,10 +919,10 @@ class _Caption extends StatelessWidget {
                       ),
                     ),
                   ),
-              ],
-            ),
-          ],
-        ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -858,6 +1001,74 @@ class _Under extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_Under old) => old.x != x || old.margin != margin;
+}
+
+/// «▲ Details» in the line of facts, white once the remote is on it: it
+/// lights up where one has just read it, and nothing moves.
+class _Word extends StatelessWidget {
+  const _Word({required this.node, required this.onFocus, required this.onTap});
+
+  final FocusNode node;
+  final ValueChanged<bool> onFocus;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final word = context.l10n.homeDetails;
+    final style = TextStyle(
+      fontSize: tvPx(25),
+      height: 36 / 25,
+      color: TvColours.textSecond,
+    );
+    return KFocusable(
+      key: const ValueKey('tv-first-details'),
+      focusNode: node,
+      onActivate: onTap,
+      onFocusChange: onFocus,
+      radius: tvPx(24),
+      focusScale: 1,
+      light: false,
+      shadow: false,
+      frame: false,
+      clip: false,
+      semanticLabel: word,
+      builder: (context, focused) => ExcludeSemantics(
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Opacity(
+              opacity: focused ? 0 : 1,
+              child: Text('▲ $word', maxLines: 1, style: style),
+            ),
+            if (focused)
+              Positioned(
+                left: -tvPx(16),
+                right: -tvPx(16),
+                top: -tvPx(6),
+                bottom: -tvPx(6),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: TvColours.focus,
+                    borderRadius: BorderRadius.circular(tvPx(24)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      word,
+                      maxLines: 1,
+                      style: style.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: TvColours.onFocus,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Over the card: one «Up» away, and seen only while the focus is on it.

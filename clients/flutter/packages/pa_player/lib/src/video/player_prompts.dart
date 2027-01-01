@@ -229,7 +229,11 @@ class SkipPrompt extends StatefulWidget {
     this.total = 5,
     this.focusNode,
     this.lit = false,
+    this.gamepad = false,
   });
+
+  /// With [lit]: a gamepad is in the hands, so the sign is of its button.
+  final bool gamepad;
 
   /// A TV (DSN-068): «OK» presses it wherever the focus is, so it looks like
   /// the focus and wears the sign of the button.
@@ -330,7 +334,9 @@ class _SkipPromptState extends State<SkipPrompt> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (widget.lit) ...[
-                              const _OkSign(),
+                              widget.gamepad
+                                  ? const PadSign()
+                                  : const _OkSign(),
                               const SizedBox(width: 12),
                             ],
                             Flexible(
@@ -391,6 +397,44 @@ class _OkSign extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The lower one of the four buttons under the right thumb. No letter: it is
+/// «A» on one gamepad and a cross on another, but always in this place.
+class PadSign extends StatelessWidget {
+  const PadSign({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    key: ValueKey('osd-pad-sign'),
+    dimension: 30,
+    child: CustomPaint(painter: _PadSignPainter()),
+  );
+}
+
+class _PadSignPainter extends CustomPainter {
+  const _PadSignPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final way = size.shortestSide * .3;
+    final quiet = Paint()
+      ..color = PaTokens.focusLabel
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    for (final at in [Offset(0, -way), Offset(-way, 0), Offset(way, 0)]) {
+      canvas.drawCircle(c + at, size.shortestSide * .13, quiet);
+    }
+    canvas.drawCircle(
+      c + Offset(0, way),
+      size.shortestSide * .19,
+      Paint()..color = PaTokens.focusLabel,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PadSignPainter old) => false;
 }
 
 /// The next episode: its picture, its name, the white capsule whose ring

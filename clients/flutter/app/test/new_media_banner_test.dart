@@ -168,7 +168,6 @@ void main() {
   final targets = <(String, FormFactor, Size, double)>[
     ('phone', FormFactor.phone, const Size(390, 844), 2),
     ('desktop', FormFactor.desktop, const Size(1440, 900), 1),
-    ('tv', FormFactor.tv, const Size(960, 540), 2),
   ];
 
   group('one title', () {
@@ -352,16 +351,16 @@ void main() {
       expect(find.text('Dune: Part Two'), findsOneWidget);
     });
 
-    testWidgets('TV: the remote lands on the page; Left/Right turn it, '
+    testWidgets('keys: F6 lands on the page; Left/Right turn it, '
         'Down reaches the buttons, OK opens', (t) async {
-      final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
+      final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
       await _openCard(t);
       await pressKey(t, LogicalKeyboardKey.f6);
       expect(_focusLabel, 'notice media');
       await settle(t, 4);
-      await capture(t, 'after-tv-focused');
+      await capture(t, 'after-keys-focused');
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
@@ -382,9 +381,9 @@ void main() {
       expect(_card, findsNothing);
     });
 
-    testWidgets('TV: the pages stay put while the focus is on the buttons; '
+    testWidgets('keys: the pages stay put while the focus is on the buttons; '
         'OK on «Open» opens the page shown', (t) async {
-      final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
+      final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
       await _openCard(t);
@@ -631,7 +630,6 @@ void main() {
     for (final (name, ff, size) in const [
       ('phone', FormFactor.phone, Size(390, 844)),
       ('desktop', FormFactor.desktop, Size(1280, 800)),
-      ('tv', FormFactor.tv, Size(960, 540)),
     ]) {
       testWidgets('new in the library banner, $name', (t) async {
         final s = await _app(t, ff: ff, size: size, empty: true);

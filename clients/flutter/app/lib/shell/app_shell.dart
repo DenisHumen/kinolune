@@ -156,6 +156,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         if (!mounted) return;
         barsBack.value = false;
         _syncScrolled();
+        _services?.tvMode.quality.pageChanged();
         setState(() {});
       }),
   };
@@ -330,6 +331,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (s != _section) {
       UiSounds.play(UiSound.page);
       VideoOpening.drop();
+      _services?.tvMode.quality.pageChanged();
     }
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
     setState(() => _section = s);
@@ -600,6 +602,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (!launchLinksPlatform) return;
     _links = LaunchLinks(
       onLink: (link) async => AppLinkQueue.instance.add(link),
+      onTvMode: () => _services?.tvMode.enter(),
     );
     _links!.start().ignore();
   }

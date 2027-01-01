@@ -131,4 +131,86 @@ void main() {
     await pump(PaPerformanceProfile.reduced);
     expect(ring, paints..arc());
   });
+
+  group('a ring that lives (a TV)', () {
+    test('half a turn at once, then a turn in 16 seconds, then rest', () {
+      var turned = 0.0;
+      const dt = .001;
+      for (var s = 0.0; s < PaRingPace.answers; s += dt) {
+        turned += (PaRingPace.walk + PaRingPace.answer(s)) * dt;
+      }
+      expect(turned, closeTo(.5, .01));
+      expect(PaRingPace.answer(PaRingPace.answers), 0);
+      expect(PaRingPace.calm(7.9), 1);
+      expect(PaRingPace.calm(9.5), 0);
+    });
+
+    late ChangeNotifier presses;
+    setUp(() => presses = ChangeNotifier());
+    tearDown(() => presses.dispose());
+
+    Widget ring({
+      bool active = true,
+      bool still = false,
+      PaPerformanceProfile performance = PaPerformanceProfile.full,
+    }) =>
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: still),
+          child: PaGlassSettings(
+            performance: performance,
+            child: Center(
+              child: SizedBox.square(
+                dimension: 40,
+                child: PaMoonRing(
+                  progress: .4,
+                  active: active,
+                  awake: presses,
+                ),
+              ),
+            ),
+          ),
+        );
+    Future<void> wait(WidgetTester t, double seconds) async {
+      for (var i = 0; i < seconds * 20; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    // ignore: invalid_use_of_protected_member
+    void press() => presses.notifyListeners();
+
+    testWidgets('it comes with the focus on it, rests, and a press wakes it',
+        (t) async {
+      await t.pumpWidget(ring());
+      expect(t.hasRunningAnimations, isTrue);
+      await wait(t, 7);
+      expect(t.hasRunningAnimations, isTrue);
+      press();
+      await wait(t, 7);
+      expect(t.hasRunningAnimations, isTrue, reason: 'pressed since');
+      await wait(t, 3);
+      expect(t.hasRunningAnimations, isFalse);
+      press();
+      await t.pump();
+      expect(t.hasRunningAnimations, isTrue);
+      await t.pumpWidget(ring(active: false));
+      await wait(t, .2);
+      expect(t.hasRunningAnimations, isFalse, reason: 'the focus has left');
+      press();
+      await t.pump();
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('it stands with less motion and on a weak device', (t) async {
+      await t.pumpWidget(ring(still: true));
+      press();
+      await t.pump();
+      expect(t.hasRunningAnimations, isFalse);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(ring(performance: PaPerformanceProfile.reduced));
+      press();
+      await t.pump();
+      expect(t.hasRunningAnimations, isFalse);
+    });
+  });
 }
