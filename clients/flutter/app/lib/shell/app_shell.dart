@@ -915,23 +915,30 @@ class AppShellState extends State<AppShell> with FirstFramePart {
 
   /// The pages that were open before the TV mode have had their `autofocus`.
   /// One that leaves the remote without a place to start from gets its first
-  /// row lit, once the window and the curtain are still (BUG-762).
+  /// row lit, once the window and the curtain are still (BUG-762). What has
+  /// the focus already keeps it, wherever it is.
   void _focusOfMode([int looks = 3]) {
     _modeFocus?.cancel();
     _modeFocus = Timer(const Duration(milliseconds: 500), () {
       if (!mounted || !KDensity.of(context).isTv) return;
       final now = FocusManager.instance.primaryFocus;
-      final onPage =
-          now != null && now is! FocusScopeNode && _tvPageScope(now) != null;
-      final at = _observers[_section]!.top;
-      // A window over the page has the remote.
-      if (!onPage && at is ModalRoute && at.isCurrent) {
-        final inside = at.subtreeContext;
-        final first = inside == null
-            ? null
-            : TvFocus.firstIn(FocusScope.of(inside));
-        first?.requestFocus();
+      if (now != null &&
+          now is! FocusScopeNode &&
+          (now.context?.mounted ?? false)) {
+        return;
       }
+      final page = _observers[_section]!.top;
+      final at = page is ModalRoute && page.isCurrent
+          ? page.subtreeContext
+          : null;
+      // A window or a panel over the page has the remote.
+      final free =
+          at != null &&
+          (now == null ||
+              FocusScope.of(at).ancestors.contains(now) ||
+              identical(FocusScope.of(at), now));
+      final first = free ? TvFocus.firstIn(FocusScope.of(at)) : null;
+      if (first != null) return first.requestFocus();
       if (looks > 1) _focusOfMode(looks - 1);
     });
   }
