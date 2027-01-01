@@ -150,8 +150,7 @@ class FakeLibrary
         );
       }
     }
-    return (found.values.toList()
-          ..sort((a, b) => b.titles.compareTo(a.titles)))
+    return (found.values.toList()..sort((a, b) => b.titles.compareTo(a.titles)))
         .take(limit)
         .toList();
   }
