@@ -161,6 +161,10 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# The low-pass over DSD (MUS-010) is slower than the music without it.
+[profile.dev.package.pa-dsd]
+opt-level = 3
+
 # Ed25519 signs and checks every line of a shared-folder journal (BUG-040);
 # unoptimized, the folder sync tests take minutes.
 [profile.dev.package.curve25519-dalek]
