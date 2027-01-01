@@ -122,6 +122,19 @@ void main() {
       await capture(t, '$lang/app-folder');
     });
 
+    testWidgets('an address by hand in $lang', (t) async {
+      final context = await open(t);
+      showAddSourceDialog(context, type: SourceType.smb).ignore();
+      await settle(t, 8);
+      await t.enterText(
+        find.byKey(const ValueKey('smb-server')),
+        '192.168.0.10',
+      );
+      await settle(t, 4);
+      expect(find.text(l.sourcesSmbSetupServerField), findsOneWidget);
+      await capture(t, '$lang/app-address');
+    });
+
     testWidgets('a media server in $lang', (t) async {
       final context = await open(t);
       showAddSourceDialog(context).ignore();
