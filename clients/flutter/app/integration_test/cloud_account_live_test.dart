@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // SUB-012, SYNC-022 live: the REAL app (`main()`) signs in to a running
-// account backend, redeems a gift code, joins the other instance's family,
-// turns cloud sync on; then the two are on different networks and a profile
-// made on one appears on the other. Two instances run at once, one per role.
+// account backend, redeems a gift code and is in one family with the other
+// instance by itself (SUB-051); then the two are on different networks and a
+// profile made on one appears on the other. Two instances run at once, one per role.
 //
 // Not for CI: run through tools/qa/cloud/app.py (it builds the app with
 // `KINOLUNE_ACCOUNT_URL`, does the browser's part of the sign-in and takes
@@ -194,35 +194,18 @@ void main() {
     }
     await back();
 
-    // The family: a code shown on one, typed on the other.
-    await open(const DevicesScreen());
-    // DSN-054: one button, its window asks which way.
-    await tap(key('devices-add'));
-    if (phone) {
-      await tap(key('devices-show-code'));
-      // Sources with a password: the question about them comes first.
-      if (shown(key('devices-code-do'))) await tap(key('devices-code-do'));
-      await until('a code', () => shown(key('devices-invite-code')));
-      await shot('invite');
-      final code = tester.widget<Text>(key('devices-invite-code')).data!;
-      tell('invite', code.replaceAll(' ', ''));
-    } else {
-      await tap(key('devices-enter-code'));
-      await type('devices-code', await hear('invite'));
-      await tap(key('devices-connect'));
-    }
+    // The family comes with the account (SUB-051): no code, no question.
     await until(
-      'one family',
-      () => services.sync.devices().length == 2,
+      'one family by the account',
+      () => cloud.keys && services.sync.devices().length == 2,
       secs: 60,
     );
-    await until('linked', () => shown(key('devices-linked-done')));
+    await open(const DevicesScreen());
     await shot('family');
-    await tap(key('devices-linked-done'));
     await back();
 
     await open(AccountScreen(controller: account, cloudSync: cloud));
-    await tap(key('account-cloud-sync'));
+    expect(cloud.state.enabled, isTrue, reason: 'on since Kinolune+');
     await until(
       'a round of cloud sync',
       () => cloud.state.lastSync != null && cloud.state.error == null,

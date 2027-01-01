@@ -567,14 +567,17 @@ def chat(r: Run) -> None:
     files = pages(tv)
     check("the TV has a file of its own", len(files) == 2, files)
     tvs = max(files, key=lambda n: files[n]["updated_ms"])
+    ours = set(cloud_files(tv))
     for name in files:
         status, body = cloud_read(tv, name)
         sealed = [json.loads(l) for l in body.splitlines()[1:]]
         check(f"{len(body)} bytes: sealed pages only", status == 200 and sealed and all(
             list(p) == ["sealed"] and p["sealed"].startswith("sb1.") for p in sealed), (status, body[:200]))
 
-    # The same account without the key of the family: the browser's sign-in
-    # is not enough.
+    # The same account while new devices do not join by themselves (SUB-051
+    # switched off): the browser's sign-in is not enough.
+    tv("say", what="keys", on=False)
+    until("the account has no key", lambda: not tv("step")["keys"], 30)
     bare = r.device("Keyless")
     bare.sign_in(r.login)
     bare("chat_sync", on=True)
@@ -585,6 +588,8 @@ def chat(r: Run) -> None:
     seen = b"".join(cloud_read(bare, n)[1] for n in files)
     check("and what it can load is not readable", seen and not readable(seen, CHAT_SECRETS), readable(seen, CHAT_SECRETS))
     bare.stop()
+    tv("say", what="keys", on=True)
+    until("the account has the key again", lambda: tv("step")["keys"], 30)
 
     # Another account, with Kinolune+ and a family of its own.
     other = r.device("Stranger")
@@ -593,7 +598,7 @@ def chat(r: Run) -> None:
     other("chat_sync", on=True)
     other("cloud", on=True)
     other("round")
-    check("another account sees no files", cloud_files(other) == {}, cloud_files(other))
+    check("another account sees none of these files", not ours & set(cloud_files(other)), cloud_files(other))
     for name in files:
         status, body = cloud_read(other, name)
         check("nor reads one by its name", status == 404, (status, body[:80]))
