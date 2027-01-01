@@ -6,6 +6,7 @@ enable alpha-admin-auth.socket
 enable alpha-admin-console.socket
 enable alpha-admin-priv.socket
 enable alpha-admin-storage.socket
+enable alpha-admin-files.socket
 enable alpha-samba-config.service
 enable alpha-ssh-firstboot.service
 enable alpha-updated.service
@@ -39,6 +40,9 @@ enable alpha-apps.service
 enable alpha-apps-newer.timer
 disable podman-auto-update.timer
 disable podman.socket
+# DIST-076: the uninterruptible power supply; NUT's own services stay off.
+enable kinolune-ups.service
+disable nut*
 # DIST-043: progress of an update on the screen while the machine goes down.
 enable kinolune-boot-progress.service
 # DIST-022: the TPM opens the encrypted disk again after a firmware update.

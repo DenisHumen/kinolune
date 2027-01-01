@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -666,15 +667,38 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 		}
 		for _, f := range s.Folders {
 			if f.Pool == p.Name && f.MoveTo == "" {
-				h.emptyTrash(ctx, root, path.Join(f.Dir, samba.Trash))
+				h.tidyTrash(ctx, filepath.Join(h.sharesDir(p.Name), f.Dir))
 			}
 		}
 		root.Close()
 	}
+	h.tidyTrash(ctx, h.Paths.Media)
+	// The films of each pool are a file system of their own in there.
+	for _, p := range storage.List(h.Storage) {
+		h.tidyTrash(ctx, filepath.Join(h.Paths.Media, p.Name))
+	}
+	people, _ := os.ReadDir(h.Paths.Users)
+	for _, e := range people {
+		if e.IsDir() {
+			h.tidyTrash(ctx, filepath.Join(h.Paths.Users, e.Name()))
+		}
+	}
+}
+
+// tidyTrash of one place. It is opened by itself: whoever may write there
+// could make the trash a link, and nothing outside may be erased by that.
+func (h *Helper) tidyTrash(ctx context.Context, dir string) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	h.emptyTrash(ctx, root, samba.Trash)
 }
 
 // emptyTrash erases files deleted more than a month ago (vfs_recycle sets the
-// time of access then), and folders that became empty.
+// time of access then), uploads that nobody finishes, and folders that became
+// empty.
 func (h *Helper) emptyTrash(ctx context.Context, root *os.Root, dir string) {
 	d, err := root.Open(dir)
 	if err != nil {
@@ -698,7 +722,7 @@ func (h *Helper) emptyTrash(ctx context.Context, root *os.Root, dir string) {
 			}
 			continue
 		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok && h.now().Sub(time.Unix(st.Atim.Unix())) > trashAge {
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && h.now().Sub(time.Unix(st.Atim.Unix())) > trashAge || files.Leftover(fi, h.now()) {
 			if err := root.Remove(at); err != nil {
 				h.log().Warn("trash", "err", err)
 			}

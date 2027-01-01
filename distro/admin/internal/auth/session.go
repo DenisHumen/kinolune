@@ -17,13 +17,17 @@ import (
 	"time"
 )
 
-// Role of a logged-in user. The admin UI is for administrators only
-// (maintainer decision on DIST-013): there is one role, kept in the API so a
-// later role (e.g. family members) does not change the session format.
+// Role of a logged-in user. The system is managed by administrators only
+// (maintainer decision on DIST-013).
 type Role string
 
-// RoleAdmin is the only role: members of an admin group.
-const RoleAdmin Role = "admin"
+const (
+	// RoleAdmin: members of an admin group.
+	RoleAdmin Role = "admin"
+	// RoleUser: everybody else with an account; their own files only
+	// (DIST-049).
+	RoleUser Role = "user"
+)
 
 // DefaultAdminGroups make a user an administrator (05 §5.2: admin = wheel).
 var DefaultAdminGroups = []string{"wheel", "alpha-admin"}
@@ -48,6 +52,8 @@ type Session struct {
 	Created  time.Time `json:"created"`
 	LastSeen time.Time `json:"last_seen"`
 	Addr     string    `json:"-"`
+	// Ticket opens the files of this person (authhelper.NewTicket).
+	Ticket string `json:"-"`
 
 	key string
 }
@@ -97,10 +103,10 @@ func hashToken(token string) string {
 }
 
 // Create starts a session and returns its secret token.
-func (s *Store) Create(user string, uid int, role Role, addr string) (string, *Session) {
+func (s *Store) Create(user string, uid int, role Role, addr, ticket string) (string, *Session) {
 	token := RandomToken(32)
 	now := s.now()
-	sess := &Session{User: user, UID: uid, Role: role, CSRF: RandomToken(32), Created: now, LastSeen: now, Addr: addr, key: hashToken(token)}
+	sess := &Session{User: user, UID: uid, Role: role, CSRF: RandomToken(32), Created: now, LastSeen: now, Addr: addr, Ticket: ticket, key: hashToken(token)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sessions == nil {

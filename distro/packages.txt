@@ -44,6 +44,9 @@ netavark
 aardvark-dns
 container-selinux
 nftables
+# The uninterruptible power supply on USB (DIST-076): only the drivers and the scanner
+# are used (internal/ups), its own services stay off. GPL-2.0-or-later, separate programs.
+nut
 
 # Health checks for automatic rollback (wired up in DIST-011)
 greenboot
