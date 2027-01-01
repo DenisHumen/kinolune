@@ -83,6 +83,10 @@ var (
 		{regexp.MustCompile(`-----BEGIN[^-]*-----[\s\S]*?(-----END[^-]*-----|$)`), "[key]"},
 		// name=value and "name": "value" of anything that sounds secret.
 		{regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|recovery[_-]?key|authorization|cookie|credential|private)[a-z0-9_.-]*["']?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|(?:(?:bearer|basic)\s+)?[^\s,;&}]+)`), "$1[secret]"},
+		// Whoever tried to sign in may be nobody of this server, and a password
+		// typed in the wrong field stands there too.
+		{regexp.MustCompile(`(?i)(\b(?:r|l|e)?user(?:name)?["']?(?:=|:\s*))("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;&}()]+)`), "$1[name]"},
+		{regexp.MustCompile(`(?i)\b((?:invalid|illegal|unknown) user|(?:for|from|by|of) user|password for(?: invalid user)?|user) ("[^"]*"|'[^']*'|[^\s:;,()]+)(\(uid=\d+\))? (from|by|on|at|not|logged|unknown)\b`), "$1 [name]$3 $4"},
 		{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[a-z0-9+/=._~-]{6,}`), "$1 [secret]"},
 		{regexp.MustCompile(`\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`), "[address]"},
 		{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`), "[mail]"},

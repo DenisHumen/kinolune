@@ -249,7 +249,9 @@ def main_checks():
         fail(f"the daemon knows the old name: {info}")
     code, f, h = admin.call("GET", "/api/v1/settings-file")
     expect(code, 200, "settings file", f)
-    if "attachment" not in h.get("Content-Disposition", "") or not {"anna", "boris"} <= {p["name"] for p in f["people"]}:
+    # boris was made past Kinolune: nobody of this server, and yet his name in
+    # the journal of a refused login must not go out below.
+    if "attachment" not in h.get("Content-Disposition", "") or not {"anna", "carla"} <= {p["name"] for p in f["people"]}:
         fail(f"settings file: {f}")
     code, b, _ = admin.call("POST", "/api/v1/settings-file/restore", {"admin_password": PASSWORD, "file": f})
     expect(code, 200, "restore", b)
