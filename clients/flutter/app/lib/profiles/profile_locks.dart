@@ -37,24 +37,44 @@ class SectionLock extends StatelessWidget {
           LockKind.search => ctl.searchLocked,
         };
         if (!locked) return child;
-        // A page of its own for the remote: without it Left from «1» was on
-        // the top menu, and «Movies» opened (BUG-730).
-        return FocusScope(
-          child: _LockedPage(kind: kind, controller: ctl),
-        );
+        return _LockedPage(kind: kind, controller: ctl);
       },
     );
   }
 }
 
-class _LockedPage extends StatelessWidget {
+class _LockedPage extends StatefulWidget {
   const _LockedPage({required this.kind, required this.controller});
 
   final LockKind kind;
   final ProfileController controller;
 
   @override
-  Widget build(BuildContext context) {
+  State<_LockedPage> createState() => _LockedPageState();
+}
+
+class _LockedPageState extends State<_LockedPage> {
+  /// A page of its own for the remote: without it Left from «1» was on the
+  /// top menu, and «Movies» opened (BUG-730). Up still leaves for the menu.
+  final _scope = FocusScopeNode(
+    debugLabel: 'profiles-gate',
+    skipTraversal: true,
+    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+
+  @override
+  void dispose() {
+    _scope.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusScope(node: _scope, child: _page(context));
+
+  Widget _page(BuildContext context) {
+    final kind = widget.kind;
+    final controller = widget.controller;
     final l = context.l10n;
     final d = KDensity.of(context);
     return Material(
