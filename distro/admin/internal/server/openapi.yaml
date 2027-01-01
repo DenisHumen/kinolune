@@ -344,7 +344,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, wifi_connect, wifi_forget, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -637,6 +637,64 @@ components:
               ipv6: {type: array, items: {type: string}}
         address_change:
           $ref: "#/components/schemas/AddressChange"
+    WifiState:
+      type: object
+      required: [enabled, networks, saved]
+      properties:
+        device: {type: string, description: "missing: there is no Wi-Fi port"}
+        enabled: {type: boolean}
+        blocked: {type: boolean, description: a switch on the case keeps the radio off}
+        networks:
+          type: array
+          items:
+            type: object
+            required: [id, ssid, strength, bands, security]
+            properties:
+              id: {type: string, description: the name in hex}
+              ssid: {type: string}
+              strength: {type: integer, minimum: 0, maximum: 100}
+              bands: {type: array, items: {type: string, enum: ["2.4", "5", "6"]}}
+              security: {type: string, enum: [open, password, enterprise, wep], description: "enterprise and wep cannot be joined here"}
+              saved: {type: string, format: uuid, description: the profile of a known network}
+              active: {type: boolean}
+        saved:
+          type: array
+          items:
+            type: object
+            properties:
+              uuid: {type: string, format: uuid}
+              ssid: {type: string}
+        trial: {$ref: "#/components/schemas/WifiTrial"}
+    WifiTrial:
+      type: object
+      required: [ssid, device, state, confirm, expires_in]
+      properties:
+        ssid: {type: string}
+        device: {type: string}
+        state: {type: string, enum: [connecting, waiting, kept, returned, failed]}
+        why: {type: string, enum: [password, not_found, no_address, failed]}
+        address: {type: string, description: the server in the new network}
+        confirm: {type: boolean, description: "without trial/confirm the old network comes back"}
+        expires_in: {type: integer, description: seconds}
+    NetworkCheck:
+      type: object
+      required: [broken, steps]
+      properties:
+        broken: {type: string, enum: ["", cable, address, router, internet, names]}
+        steps:
+          type: array
+          items:
+            type: object
+            required: [what, state]
+            properties:
+              what: {type: string, enum: [cable, address, router, internet, names]}
+              state: {type: string, enum: [ok, bad, skipped, unknown]}
+              why: {type: string, enum: [portal, none, local], description: "portal: the network wants a log-in on a page; none: no router in the settings; local: the port made up an address itself"}
+              device: {type: string}
+              kind: {type: string, enum: [ethernet, wifi]}
+              speed: {type: integer, description: Mbit/s}
+              address: {type: string}
+              ms: {type: integer}
     AddressChange:
       type: object
       description: |
@@ -1081,6 +1139,99 @@ paths:
                 properties:
                   address_change: {$ref: "#/components/schemas/AddressChange"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/wifi:
+    get:
+      summary: Wi-Fi networks around, the known ones and the running trial (DIST-071)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WifiState"}
+  /api/v1/network/wifi/scan:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Look for networks anew; takes some seconds
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WifiState"}
+  /api/v1/network/wifi/connect:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Try a network
+      description: >-
+        Beside a working cable the network stays as soon as it works. If Wi-Fi
+        is the only way to the server, it waits a minute for
+        trial/confirm, then the old network comes back by itself. 400
+        password_required, password_invalid; 409 wifi_none, wifi_off,
+        wifi_not_found, wifi_unsupported, address_pending.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: "id of the list, or ssid of a hidden network"
+              properties:
+                id: {type: string}
+                ssid: {type: string, maxLength: 32}
+                password: {type: string, description: "may be left out for a known or an open network"}
+      responses:
+        "202":
+          description: The trial has begun
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WifiTrial"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/wifi/trial:
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Go back to the old network now
+      responses:
+        "200":
+          description: The old network is back
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WifiTrial"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/wifi/trial/confirm:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: The new network is right, keep it
+      responses:
+        "200":
+          description: Kept
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WifiTrial"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/wifi/saved/{uuid}:
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Forget a known network with its password
+      parameters:
+        - {name: uuid, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Forgotten}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/check:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Where the connection breaks, from the cable outwards
+      description: >-
+        The internet is asked by opening a connection to a public name server
+        (9.9.9.9, 1.1.1.1, 8.8.8.8) and closing it; nothing is sent.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NetworkCheck"}
   /api/v1/network/wireless:
     put:
       security: [{session: [], csrf: []}]

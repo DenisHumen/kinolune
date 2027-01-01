@@ -65,6 +65,15 @@ DIST-027, решение — [ADR-NNNN](../../docs/adr/NNNN-pool-snapshots-and-b
 
 Вручную на сервере: `systemctl start alpha-snapshots.service`, `systemctl start alpha-backup@<id>.service`, журнал — `journalctl -u 'alpha-backup@*'`.
 
+## Wi-Fi и проверка связи
+
+DIST-071, `internal/system/wifi.go` и `netcheck.go`.
+
+- **Новая сеть только пробуется.** NetworkManager держит точку возврата и откатывается сам, даже если управление упало. Пока работает кабель, сеть остаётся, как только заработала. Без кабеля она ждёт подтверждения минуту, потом возвращается прежняя.
+- **Пароль Wi-Fi** до подтверждения живёт только в памяти NetworkManager; в журнал и ответы не попадает.
+- **Чего нельзя.** Забыть сеть, через которую сервер только и доступен. Сети с входом по логину организации и WEP здесь не подключаются.
+- **Проверка связи** идёт от кабеля наружу и называет первый обрыв: нет кабеля, нет адреса, не отвечает роутер, нет интернета, не находятся имена сайтов. Интернет проверяет помощник копий: открывает и сразу закрывает соединение с 9.9.9.9, 1.1.1.1 или 8.8.8.8, ничего не отправляя. Сама служба управления в интернет ходить не может.
+
 ## Уведомления наружу
 
 DIST-073, `internal/notify/outside.go` и `mail.go`. Уведомление записывает тот, кто его поднял. Отправляет отдельная служба: `kinolune-notify.path` запускает её сразу, `kinolune-notify.timer` каждые 5 минут для того, что ждёт.
@@ -148,6 +157,8 @@ DIST-066. `GET /api/v1/tasks` отдаёт всё, что делалось на 
 | `GET /api/v1/network`, `GET /api/v1/network/connections` | да | состояние NetworkManager, интерфейсы и адреса; сохранённые подключения (без секретов) |
 | `POST /api/v1/network/connections/{uuid}/up\|down`, `PUT /api/v1/network/wireless` | да | включить/выключить подключение, радио Wi-Fi |
 | `PUT /api/v1/network/connections/{uuid}/address`, `POST /api/v1/network/address-change/confirm`, `DELETE /api/v1/network/address-change` | да | сменить адрес (DIST-039): DHCP или вручную, IPv6 включить или выключить. С кодом подтверждения, как перезагрузка; затем новые настройки действуют 60 с и без `confirm` возвращаются сами: точка возврата NetworkManager, на диск они до подтверждения не пишутся. Второй адрес сети и её свои DNS-серверы остаются. Ход, ответ роутера и поиск имён — `address_change` в `GET /api/v1/network`. Подробно — [console-tui-spec.md §5.4](../../docs/design/console-tui-spec.md) |
+| `GET /api/v1/network/wifi`, `POST …/scan\|connect`, `POST …/trial/confirm`, `DELETE …/trial`, `DELETE …/saved/{uuid}` | да | сети Wi-Fi вокруг, подключиться, оставить, вернуть старую, забыть (DIST-071) |
+| `POST /api/v1/network/check` | да | где обрыв: кабель, адрес, роутер, интернет, имена сайтов |
 | `GET /api/v1/firewall`, `PUT /api/v1/firewall/openings/{name}` | да | зоны firewalld; открыть или закрыть наше: `media` (8487/tcp), `smb` (445/tcp; старый сервис `samba` считается открытым и убирается при закрытии), `discovery` (mDNS, WS-Discovery), `cockpit`, `ssh` — сразу и после перезагрузки. http/https админки из админки не закрываются |
 | `GET /api/v1/users` | да | люди (UID ≥ 1000): администратор, пользователь NAS, есть ли пароль Samba |
 | `POST /api/v1/users`, `PUT /api/v1/users/{name}/password\|admin`, `DELETE /api/v1/users/{name}` | да + `admin_password` | создать пользователя NAS (группа `alpha-users`, пароль ОС и Samba, папки в `Users` и `TimeMachine`), сменить пароль, дать или снять права администратора, удалить (папки сохраняются как `deleted-<имя>-<время>` для `root:wheel`) |

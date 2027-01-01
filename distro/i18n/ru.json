@@ -417,6 +417,8 @@
   "task.k.disk_spare": "Запасной диск",
   "task.k.disk_bays": "Номера отсеков",
   "task.k.notify": "Настройки уведомлений",
+  "task.k.wifi_connect": "Подключение к Wi-Fi",
+  "task.k.wifi_forget": "Забыта сеть Wi-Fi",
   "task.k.power": "Питание сервера",
   "task.k.update_check": "Проверка обновлений",
   "task.k.update_download": "Загрузка обновления",

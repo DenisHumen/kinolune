@@ -417,6 +417,8 @@
   "task.k.disk_spare": "Spare disk",
   "task.k.disk_bays": "Numbers of the bays",
   "task.k.notify": "Settings of notices",
+  "task.k.wifi_connect": "Joining Wi-Fi",
+  "task.k.wifi_forget": "Wi-Fi network forgotten",
   "task.k.power": "Server power",
   "task.k.update_check": "Update check",
   "task.k.update_download": "Update download",

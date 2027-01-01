@@ -209,6 +209,8 @@ type Response struct {
 	Restore     *backup.Restore    `json:"restore,omitempty"`
 	// Notify: where notices go, without the password (DIST-073).
 	Notify *NotifyState `json:"notify,omitempty"`
+	// DIST-071.
+	NetProbe *NetProbe `json:"net_probe,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
@@ -487,6 +489,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if req.Op == OpNetProbe {
+			return Response{NetProbe: probeInternet(ctx, probeAddresses)}, nil
+		}
 		if slices.Contains(NotifyOps, req.Op) {
 			return h.notifyOp(ctx, req)
 		}
