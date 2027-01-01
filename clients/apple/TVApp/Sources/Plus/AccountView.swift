@@ -9,6 +9,7 @@ import SwiftUI
 struct AccountView: View {
     @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var cloud: CloudSync
+    @EnvironmentObject private var router: AppRouter
     @State private var deleting = false
     @FocusState private var exitFocus: Exit?
     private enum Exit { case signOut, delete }
@@ -39,6 +40,9 @@ struct AccountView: View {
         .v2Background()
         .task { await account.refreshIfOlder(than: 60) }
         .onDisappear { account.cancelSignIn() }
+        .onChange(of: cloud.step) { _, step in
+            if Self.leadsHome(step) { router.close(.account, in: .home, visit: router.visit(of: .account)) }
+        }
         .alert("Delete the account?", isPresented: $deleting) {
             Button("Delete account", role: .destructive) { Task { await account.deleteAccount() } }
             Button("Cancel", role: .cancel) {}
@@ -151,6 +155,15 @@ struct AccountView: View {
             .focusSection()
             // Down from the switch lands on «Sign out», not on the nearer «Delete».
             .defaultFocus($exitFocus, .signOut, priority: .userInitiated)
+        }
+    }
+
+    /// BUG-712: a sign-in begun on Home goes back there by itself once nothing
+    /// is asked any more; the library comes there.
+    static func leadsHome(_ step: FamilyAccount?) -> Bool {
+        switch step {
+        case .ready, .joined, .created, .waiting: true
+        default: false
         }
     }
 
