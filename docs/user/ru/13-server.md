@@ -143,7 +143,7 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 Если ключ потерян, устройства придётся подключать к серверу заново. Если ваша резервная копия забирает все тома Docker разом, держите ключ отдельным файлом (Docker secret) — см. `packaging/server/README.md`.
 
 - Сервер работает в сети хоста (`network_mode: host`), чтобы приложения находили его сами.
-- **Обновить:** `docker compose pull && docker compose up -d` или команда установки с ` --docker` в конце: она сначала копирует данные, меняет номер версии в вашем `compose.yaml` и возвращает всё назад, если новая не запустилась. С ` --nightly on` это происходит само, ночью. **Журнал:** `docker compose logs -f`.
+- **Обновить:** `docker compose pull && docker compose up -d` или команда установки с ` --docker` в конце: она сначала копирует данные, меняет номер версии в вашем `compose.yaml` и возвращает всё назад, если новая не запустилась. С ` --nightly on` это происходит само, ночью. Сам `docker compose pull` копию не делает, а старая версия не откроет данные новой: сначала скопируйте папку данных. **Журнал:** `docker compose logs -f`.
 - **Код настройки.** При первом запуске сервер пишет в журнал (`docker compose logs kinolune-server`), что код лежит в `/var/lib/kinolune-server/setup-code.txt`. Показать код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Приложение спросит его, когда вы добавите сервер.
 - Видеокарта Intel или AMD: уберите `#` у блока `devices` в `compose.yaml` ([подробнее](#ускорение-видео-видеокартой)).
 - **Сервер поставлен раньше, без ключа?** Скачайте новый `compose.yaml` и выполните `docker compose up -d`. Сервер сам создаст ключ, перешифрует им секреты и удалит старый ключ из тома данных.
