@@ -15,7 +15,6 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:kinolune/widgets/thing_row.dart';
@@ -30,11 +29,10 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 
 /// The demo library that answers when the test says so.
 class _Held extends FakeLibrary {
-  _Held({this.titles = true, this.rest = true})
-    : super.demo(scanStepDelay: Duration.zero);
+  _Held({this.titles = true}) : super.demo(scanStepDelay: Duration.zero);
 
-  /// What is held back: the titles; the episodes and the details.
-  final bool titles, rest;
+  /// The titles too, not only the episodes and the details.
+  final bool titles;
   final _open = Completer<void>();
 
   void answer() => _open.complete();
@@ -57,11 +55,11 @@ class _Held extends FakeLibrary {
 
   @override
   Stream<ShowEpisodes> showEpisodes(String showId, {EpisodeOrder? order}) =>
-      _late(rest, () => super.showEpisodes(showId, order: order));
+      _late(true, () => super.showEpisodes(showId, order: order));
 
   @override
   Future<ItemDetails> details(String itemId) async {
-    if (rest) await _open.future;
+    await _open.future;
     return super.details(itemId);
   }
 }
