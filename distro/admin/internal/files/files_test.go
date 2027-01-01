@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package files
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+)
+
+func place(t *testing.T, kind string) *FS {
+	t.Helper()
+	dir := t.TempDir()
+	f, err := Open(Place{ID: kind, Kind: kind, Write: true, Trash: true, Versions: true, path: dir, file: 0o660, dir: 0o770 | fs.ModeSetgid}, "anna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.Close)
+	return f
+}
+
+func put(t *testing.T, f *FS, name, text string) {
+	t.Helper()
+	p := filepath.Join(f.path, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o770); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o660); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func text(t *testing.T, f *FS, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(f.path, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func names(list []Entry) string {
+	var out []string
+	for _, e := range list {
+		n := e.Name
+		if e.Dir {
+			n += "/"
+		}
+		out = append(out, n)
+	}
+	return strings.Join(out, " ")
+}
+
+func quiet(Progress) {}
+
+func TestPlacesFollowTheSettings(t *testing.T) {
+	s := samba.Settings{Folders: []samba.Folder{
+		{ID: "all", Name: "All", Pool: "tank", Dir: "all", Everyone: samba.Write, Trash: true},
+		{ID: "read", Name: "Read", Pool: "tank", Dir: "read", Everyone: samba.Read, People: map[string]string{"anna": samba.None, "ben": samba.Write}},
+		{ID: "hers", Name: "Hers", Pool: "tank", Dir: "hers", Everyone: samba.None, People: map[string]string{"anna": samba.Write}},
+		{ID: "moves", Name: "Moves", Pool: "tank", Dir: "moves", Everyone: samba.Write, MoveTo: "two"},
+	}}
+	see := func(user string) string {
+		var out []string
+		for _, p := range Places(s, user) {
+			a := p.ID
+			if p.Write {
+				a += "+"
+			}
+			out = append(out, a)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := see("anna"); got != "home+ media+ all+ hers+ moves" {
+		t.Error(got)
+	}
+	if got := see("ben"); got != "home+ media+ all+ read+ moves" {
+		t.Error(got)
+	}
+	if got := see("eve"); got != "home+ media+ all+ read moves" {
+		t.Error(got)
+	}
+}
+
+// Nothing outside the folder is read, written, moved or erased.
+func TestNoWayOut(t *testing.T) {
+	f := place(t, KindFolder)
+	out := t.TempDir()
+	if err := os.WriteFile(filepath.Join(out, "secret"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	put(t, f, "a/b", "b")
+	for name, to := range map[string]string{"abs": out, "up": "../" + filepath.Base(out), "file": filepath.Join(out, "secret")} {
+		if err := os.Symlink(to, filepath.Join(f.path, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := []string{"..", "../x", "a/../../x", "/../x", "a/..", "./a", "a//b", "a\x00b", "abs/secret", "up/secret", "file", ".trash", ".trash/ben/x", "a/.snapshots", ".kinolune-upload-1"}
+	for _, p := range bad {
+		if r, _, err := f.File(p); err == nil {
+			r.Close()
+			t.Errorf("read %q", p)
+		}
+		if _, _, err := f.Put(Upload{Path: p + "/new", Size: 1}, 0, strings.NewReader("x")); err == nil {
+			t.Errorf("written below %q", p)
+		}
+		if err := f.Mkdir(p, "new"); err == nil && p != "" {
+			t.Errorf("folder below %q", p)
+		}
+		if _, err := f.Move(context.Background(), "a/b", f, p, "", false, Ask, quiet); err == nil {
+			t.Errorf("moved to %q", p)
+		}
+	}
+	list, _, err := f.List("")
+	if err != nil || names(list) != "a/" {
+		t.Errorf("links that lead out are shown: %s %v", names(list), err)
+	}
+	// A link itself may be thrown away; what it points at stays.
+	if err := f.Delete("abs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Erase("abs"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadDir(out); len(got) != 1 {
+		t.Fatalf("outside: %v", got)
+	}
+}
+
+func TestNames(t *testing.T) {
+	for _, n := range []string{"", ".", "..", "a/b", "a\\b", "CON:", "a\nb", ".trash", ".kinolune-x", "x ", " x", "x.", "a?", "\xff", strings.Repeat("a", 256)} {
+		if ValidName(n) == nil {
+			t.Errorf("%q", n)
+		}
+	}
+	for _, n := range []string{"Фільм (2007).mkv", ".env", "a b", "日本", "it's"} {
+		if err := ValidName(n); err != nil {
+			t.Errorf("%q: %v", n, err)
+		}
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	f := place(t, KindFolder)
+	put(t, f, "a", "a")
+	w := place(t, KindHome)
+	f.Write = false
+	ctx := context.Background()
+	for what, err := range map[string]error{
+		"mkdir":  f.Mkdir("", "x"),
+		"delete": f.Delete("a"),
+		"erase":  f.Erase(""),
+		"upload": func() error { _, _, err := f.Put(Upload{Path: "x", Size: 1}, 0, strings.NewReader("x")); return err }(),
+		"have":   func() error { _, _, err := f.Have(Upload{Path: "x", Size: 1}); return err }(),
+		"move":   func() error { _, err := f.Move(ctx, "a", w, "", "", false, Ask, quiet); return err }(),
+		"into":   func() error { _, err := w.Move(ctx, "a", f, "", "", true, Ask, quiet); return err }(),
+		"back":   func() error { _, err := f.Restore("a"); return err }(),
+	} {
+		if !errors.Is(err, ErrReadOnly) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, err := f.Move(ctx, "a", w, "", "", true, Ask, quiet); err != nil {
+		t.Errorf("a copy out of it: %v", err)
+	}
+}
+
+func TestUploadGoesOn(t *testing.T) {
+	f := place(t, KindFolder)
+	when := time.Date(2026, 5, 4, 3, 2, 1, 0, time.UTC)
+	u := Upload{Path: "Films/New/film.mkv", Size: 10, Time: when}
+	if have, done, err := f.Have(u); have != 0 || done || err != nil {
+		t.Fatal(have, done, err)
+	}
+	// The network goes after four bytes.
+	have, name, err := f.Put(u, 0, io.MultiReader(strings.NewReader("0123"), broken{}))
+	if have != 4 || name != "" || err == nil {
+		t.Fatal(have, name, err)
+	}
+	list, _, _ := f.List("Films/New")
+	if len(list) != 0 {
+		t.Fatalf("a part is shown: %v", list)
+	}
+	if have, _, err = f.Have(u); have != 4 || err != nil {
+		t.Fatal(have, err)
+	}
+	// From the wrong place: told where to go on.
+	if have, _, err = f.Put(u, 6, strings.NewReader("6789")); have != 4 || !errors.Is(err, ErrOffset) {
+		t.Fatal(have, err)
+	}
+	// More bytes than the file has are not taken.
+	if have, name, err = f.Put(u, 4, strings.NewReader("456789 and more")); have != 10 || name != u.Path || err != nil {
+		t.Fatal(have, name, err)
+	}
+	if got := text(t, f, u.Path); got != "0123456789" {
+		t.Fatal(got)
+	}
+	fi, _ := os.Stat(filepath.Join(f.path, u.Path))
+	if !fi.ModTime().Equal(when) || fi.Mode().Perm() != 0o660 {
+		t.Errorf("%v %v", fi.ModTime(), fi.Mode())
+	}
+	// The same file again: done. Another one with this name: asked.
+	if have, done, err := f.Have(u); have != 10 || !done || err != nil {
+		t.Error(have, done, err)
+	}
+	other := Upload{Path: u.Path, Size: 3, Time: when}
+	if _, _, err := f.Have(other); !errors.Is(err, ErrExists) {
+		t.Error(err)
+	}
+	if _, _, err := f.Put(other, 0, strings.NewReader("new")); !errors.Is(err, ErrExists) {
+		t.Error(err)
+	}
+	other.Taken = Keep
+	if _, name, err := f.Put(other, 3, strings.NewReader("")); name != "Films/New/film (2).mkv" || err != nil {
+		t.Error(name, err)
+	}
+	other.Taken = Replace
+	if _, name, err := f.Put(other, 0, strings.NewReader("new")); name != u.Path || err != nil || text(t, f, u.Path) != "new" {
+		t.Error(name, err)
+	}
+	if in, _, err := f.InTrash("Films/New"); names(in) != "film.mkv" || err != nil {
+		t.Errorf("the replaced one: %v %v", in, err)
+	}
+	if _, _, err := f.Have(Upload{Path: "big", Size: 1 << 44}); !errors.Is(err, ErrNoRoom) {
+		t.Error(err)
+	}
+	if _, name, err := f.Put(Upload{Path: "empty"}, 0, strings.NewReader("")); name != "empty" || err != nil {
+		t.Error(name, err)
+	}
+	// Given up: nothing is left.
+	gone := Upload{Path: "gone", Size: 9}
+	_, _, _ = f.Put(gone, 0, strings.NewReader("123"))
+	if err := f.Forget(gone); err != nil {
+		t.Error(err)
+	}
+	for _, e := range f.names(".trash/anna") {
+		if strings.HasPrefix(e.Name(), uploadPrefix) {
+			t.Errorf("left: %s", e.Name())
+		}
+	}
+}
+
+type broken struct{}
+
+func (broken) Read([]byte) (int, error) { return 0, errors.New("the network went") }
+
+func TestTrash(t *testing.T) {
+	f := place(t, KindFolder)
+	put(t, f, "Docs/a.txt", "one")
+	put(t, f, "Docs/sub/b.txt", "b")
+	old := time.Now().AddDate(-1, 0, 0)
+	for _, p := range []string{"Docs/a.txt", "Docs/sub/b.txt"} {
+		if err := os.Chtimes(filepath.Join(f.path, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if in, _, err := f.InTrash(""); len(in) != 0 || err != nil {
+		t.Fatal(in, err)
+	}
+	check(f.Delete("Docs/a.txt"))
+	put(t, f, "Docs/a.txt", "two")
+	check(f.Delete("Docs/a.txt"))
+	in, _, err := f.InTrash("Docs")
+	check(err)
+	if names(in) != "a (2).txt a.txt" {
+		t.Fatal(names(in))
+	}
+	// The month counts from now, and the time of the file is its own.
+	fi, err := os.Stat(filepath.Join(f.path, ".trash/anna/Docs/a.txt"))
+	check(err)
+	if !fi.ModTime().Equal(old.Truncate(time.Nanosecond)) || time.Since(accessed(fi)) > time.Minute {
+		t.Errorf("%v %v", fi.ModTime(), accessed(fi))
+	}
+	to, err := f.Restore("Docs/a.txt")
+	check(err)
+	if to != "Docs/a.txt" || text(t, f, to) != "one" {
+		t.Fatal(to)
+	}
+	if to, err = f.Restore("Docs/a (2).txt"); err != nil || to != "Docs/a (2).txt" {
+		t.Fatal(to, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.path, ".trash/anna/Docs")); err == nil {
+		t.Error("an empty folder is left in the trash")
+	}
+	// A whole folder, and back to a place that is taken by now.
+	check(f.Delete("Docs"))
+	if fi, err := os.Stat(filepath.Join(f.path, ".trash/anna/Docs/sub/b.txt")); err != nil || time.Since(accessed(fi)) > time.Minute {
+		t.Errorf("a file deep in it would be erased at once: %v", err)
+	}
+	put(t, f, "Docs/a.txt", "three")
+	if to, err = f.Restore("Docs"); err != nil || to != "Docs (2)" || text(t, f, "Docs (2)/sub/b.txt") != "b" {
+		t.Fatal(to, err)
+	}
+	check(f.Delete("Docs"))
+	check(f.Delete("Docs (2)"))
+	check(f.Erase("Docs"))
+	if in, _, _ := f.InTrash(""); names(in) != "Docs (2)/" {
+		t.Error(names(in))
+	}
+	check(f.Erase(""))
+	if in, _, _ := f.InTrash(""); len(in) != 0 {
+		t.Error(names(in))
+	}
+	if f.Delete("") == nil || f.Delete("no-such") == nil {
+		t.Error("deleted what is not there")
+	}
+	// A folder without a trash erases at once.
+	f.Place.Trash = false
+	put(t, f, "x", "x")
+	check(f.Delete("x"))
+	if in, _, _ := f.InTrash(""); len(in) != 0 {
+		t.Error(names(in))
+	}
+}
+
+func TestMove(t *testing.T) {
+	a, b := place(t, KindFolder), place(t, KindHome)
+	b.Place.file, b.Place.dir = 0o600, 0o700
+	ctx := context.Background()
+	put(t, a, "one/x.txt", "x")
+	put(t, a, "one/two/y.txt", "y")
+	for _, dir := range []string{"one", "one/two"} {
+		if _, err := a.Move(ctx, "one", a, dir, "", false, Ask, quiet); !errors.Is(err, ErrInside) {
+			t.Errorf("into itself: %v", err)
+		}
+		if _, err := a.Move(ctx, "one", a, dir, "", true, Ask, quiet); !errors.Is(err, ErrInside) {
+			t.Errorf("a copy into itself: %v", err)
+		}
+	}
+	// A new name.
+	if to, err := a.Move(ctx, "one/x.txt", a, "one", "z.txt", false, Ask, quiet); to != "one/z.txt" || err != nil {
+		t.Fatal(to, err)
+	}
+	// A copy beside it, and with the progress.
+	var last Progress
+	if to, err := a.Move(ctx, "one", a, "", "", true, Ask, func(p Progress) { last = p }); to != "one (2)" || err != nil || last.Done != 2 || last.Total != 2 {
+		t.Fatal(to, err, last)
+	}
+	put(t, b, "one/x", "theirs")
+	if _, err := a.Move(ctx, "one", b, "", "", false, Ask, quiet); !errors.Is(err, ErrExists) {
+		t.Fatal(err)
+	}
+	if to, err := a.Move(ctx, "one", b, "", "", false, Keep, quiet); to != "one (2)" || err != nil || text(t, b, "one (2)/two/y.txt") != "y" {
+		t.Fatal(to, err)
+	}
+	fi, _ := os.Stat(filepath.Join(b.path, "one (2)/two/y.txt"))
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("the family still reads it: %v", fi.Mode())
+	}
+	if _, err := os.Stat(filepath.Join(a.path, "one")); err == nil {
+		t.Error("it is still there")
+	}
+	if to, err := a.Move(ctx, "one (2)", b, "", "one", true, Replace, quiet); to != "one" || err != nil || text(t, b, "one/z.txt") != "x" {
+		t.Fatal(to, err)
+	}
+	if in, _, _ := b.InTrash("one"); names(in) != "x" {
+		t.Errorf("the replaced folder: %v", in)
+	}
+	// Stopped: nothing half-made stays.
+	stop, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := a.Move(stop, "one (2)", b, "", "three", true, Ask, quiet); !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+	if list := b.names(".trash/anna"); slices.ContainsFunc(list, func(e fs.DirEntry) bool { return strings.HasPrefix(e.Name(), copyPrefix) }) {
+		t.Errorf("%v", list)
+	}
+}
+
+func TestZip(t *testing.T) {
+	f := place(t, KindFolder)
+	put(t, f, "d/a/x.txt", "x")
+	put(t, f, "d/y.txt", "y")
+	put(t, f, "d/.trash/anna/old", "old")
+	_ = os.Symlink("/etc/passwd", filepath.Join(f.path, "d/a/passwd"))
+	var b bytes.Buffer
+	if err := f.Zip(context.Background(), "d", []string{"a", "y.txt"}, &b); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range z.File {
+		got = append(got, e.Name)
+	}
+	if strings.Join(got, " ") != "a/ a/x.txt y.txt" {
+		t.Error(got)
+	}
+	for _, n := range []string{"..", "a/x.txt", ".trash", ""} {
+		if f.Zip(context.Background(), "d", []string{n}, io.Discard) == nil {
+			t.Errorf("%q", n)
+		}
+	}
+}
+
+func TestVersions(t *testing.T) {
+	f := place(t, KindMedia)
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i, s := range []struct{ id, text string }{{"20260102T000000Z", "one"}, {"20260103T000000Z", "one"}, {"20260104T000000Z", "other"}, {"20260105T000000Z", "now!!"}} {
+		p := "tank/.snapshots/" + s.id + "/Docs/a.txt"
+		put(t, f, p, s.text)
+		when := old.AddDate(0, 0, max(1, i))
+		_ = os.Chtimes(filepath.Join(f.path, p), when, when)
+	}
+	put(t, f, "tank/Docs/a.txt", "now!!")
+	_ = os.Chtimes(filepath.Join(f.path, "tank/Docs/a.txt"), old, old.AddDate(0, 0, 3))
+	list, err := f.VersionsOf("tank/Docs/a.txt")
+	if err != nil || len(list) != 2 || list[0].Size != 5 || list[1].ID != "20260103T000000Z" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	r, _, err := f.Version("tank/Docs/a.txt", list[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if b, _ := io.ReadAll(r); string(b) != "one" {
+		t.Errorf("%s", b)
+	}
+	if _, _, err := f.Version("tank/Docs/a.txt", ".."); err == nil {
+		t.Error("a version by a path")
+	}
+	if list, err := f.VersionsOf("on-the-system-disk"); len(list) != 0 || err != nil {
+		t.Error(list, err)
+	}
+}
+
+func TestPrepare(t *testing.T) {
+	f := place(t, KindFolder)
+	put(t, f, "a", "a")
+	if err := f.Prepare("a", os.Getgid()); err != nil && os.Getuid() == 0 {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(filepath.Join(f.path, ".trash")); err != nil || !fi.IsDir() {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(f.path, ".trash"))
+	put(t, f, ".trash", "a file of somebody")
+	if f.Prepare("a", os.Getgid()) == nil || f.Delete("a") == nil {
+		t.Error("the trash is a file")
+	}
+	if text(t, f, "a") != "a" {
+		t.Error("lost")
+	}
+}
+
+func accessed(fi fs.FileInfo) time.Time {
+	return time.Unix(fi.Sys().(*syscall.Stat_t).Atim.Unix())
+}

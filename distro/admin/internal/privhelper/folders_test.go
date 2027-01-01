@@ -281,3 +281,42 @@ func TestTrashIsEmptied(t *testing.T) {
 		}
 	}
 }
+
+// Of films and of people's own folders too, and never through a link that
+// somebody put in place of the trash.
+func TestTrashOfFilmsAndPeople(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Paths.Media, h.Paths.Users = t.TempDir(), t.TempDir()
+	old := func(at string, age int) string {
+		t.Helper()
+		must(t, os.MkdirAll(filepath.Dir(at), 0o700))
+		must(t, os.WriteFile(at, nil, 0o600))
+		when := h.now().AddDate(0, 0, -age)
+		must(t, os.Chtimes(at, when, when))
+		return at
+	}
+	gone := []string{
+		old(filepath.Join(h.Paths.Media, ".trash/anna/film"), 31),
+		old(filepath.Join(h.Paths.Media, "tank/.trash/anna/film"), 31),
+		old(filepath.Join(h.Paths.Users, "anna/.trash/anna/letter"), 31),
+		old(filepath.Join(h.Paths.Media, ".trash/anna/.kinolune-upload-0123"), 8),
+	}
+	stay := []string{
+		old(filepath.Join(h.Paths.Media, "film"), 90),
+		old(filepath.Join(h.Paths.Media, ".trash/anna/.kinolune-upload-4567"), 6),
+		old(filepath.Join(h.Paths.Users, "boris/dear/letter"), 90),
+	}
+	must(t, os.MkdirAll(filepath.Join(h.Paths.Users, "eve"), 0o700))
+	must(t, os.Symlink("../boris", filepath.Join(h.Paths.Users, "eve/.trash")))
+	h.TidyFolders(ctx)
+	for _, p := range gone {
+		if _, err := os.Stat(p); err == nil {
+			t.Error("stays:", p)
+		}
+	}
+	for _, p := range stay {
+		if _, err := os.Stat(p); err != nil {
+			t.Error(err)
+		}
+	}
+}
