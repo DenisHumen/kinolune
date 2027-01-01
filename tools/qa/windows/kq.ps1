@@ -488,7 +488,11 @@ function Tree-With($run, [string]$text) {
         $v = $all.view
         # Scroll the pane under the element's column: the left rail does not scroll.
         $x = [math]::Max($v[0] + 10, [math]::Min($target.X + 20, $v[0] + $v[2] - 10))
-        $notches = if ($target.Y -lt $v[1]) { 3 } else { -3 }
+        # As far as the element is from the middle, so that a short window is
+        # not scrolled past it; one notch is about 100 points.
+        $far = $v[1] + $v[3] / 2 - $target.Y
+        $notches = [int][math]::Max(-3, [math]::Min(3, [math]::Round($far / 100)))
+        if ($notches -eq 0) { $notches = if ($far -lt 0) { -1 } else { 1 } }
         [KqNative]::Front($all.hwnd)
         [KqNative]::Wheel($x, $v[1] + [int]($v[3] / 2), $notches)
         Start-Sleep -Milliseconds 350

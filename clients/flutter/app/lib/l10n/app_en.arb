@@ -4216,8 +4216,29 @@
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
   "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptyNothing": "No movies in “{name}” yet",
+  "@homeEmptyNothing": {
+    "description": "Empty Home: the only source was read and holds no movies",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeEmptyNothingHint": "Put movies into it or show another folder or server",
+  "homeEmptyNothingSeveral": "No movies in your folders yet",
+  "homeEmptySearching": "Looking for your movies…",
   "homeEmptySignIn": "Sign in to bring everything over from your other devices",
   "homeEmptyTitle": "This is where your movies will be",
+  "homeEmptyTrouble": "“{name}” does not open",
+  "@homeEmptyTrouble": {
+    "description": "Empty Home: a source cannot be opened; the reason is below",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
   "@homeFavorites": {
