@@ -3,14 +3,10 @@
 package notify
 
 import (
-	"bytes"
-	"context"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // FromMdadm turns an event of `mdadm --monitor` (its PROGRAM gets the
@@ -101,6 +97,7 @@ var texts = map[string]map[string][2]string{
 		CodeDiskCheck:         {"Диск {disk} не прошёл проверку", "Он может сломаться в любой день. Сделайте копию важного и замените диск: в веб-управлении сказано как."},
 		CodeSpareUsed:         {"Сломался диск в хранилище {pool}, запасной встал на его место", "Файлы целы и доступны. Они переписываются на диск {disk}, это займёт несколько часов. Сломанный диск можно вынуть, когда хранилище снова станет целым."},
 		CodeSpareFailed:       {"Запасной диск не встал на место сломанного в хранилище {pool}", "Файлы целы, но защиты от поломки сейчас нет. Откройте хранилище в веб-управлении и замените диск."},
+		CodeTest:              {"Проверочное уведомление", "Сервер {server} может сообщать сюда о важном. Делать ничего не нужно."},
 		CodePoolChange:        {"Изменение хранилища {pool} остановилось", "Файлы целы и доступны. Откройте хранилище в веб-управлении: там сказано, что мешает, и можно продолжить или вернуть как было."},
 		CodeArchiveDegraded:   {"В архиве {pool} не стало диска", "Недоступны только файлы, которые лежали на нём; остальные открываются как обычно. Поставьте новый диск и выберите «Заменить диск»: файлы вернутся. Пока диска нет, не удаляйте файлы из архива."},
 		CodeArchiveHeld:       {"Из архива {pool} пропало много файлов: {files}", "Защита архива остановилась, чтобы их ещё можно было вернуть. Если вы удалили их сами, подтвердите это на странице архива."},
@@ -137,6 +134,7 @@ var texts = map[string]map[string][2]string{
 		CodeDiskCheck:         {"Диск {disk} не пройшов перевірку", "Він може зламатися будь-якого дня. Зробіть копію важливого й замініть диск: у вебкеруванні сказано як."},
 		CodeSpareUsed:         {"Зламався диск у сховищі {pool}, запасний став на його місце", "Файли цілі й доступні. Вони переписуються на диск {disk}, це займе кілька годин. Зламаний диск можна вийняти, коли сховище знову стане цілим."},
 		CodeSpareFailed:       {"Запасний диск не став на місце зламаного у сховищі {pool}", "Файли цілі, але захисту від поломки зараз немає. Відкрийте сховище у вебкеруванні й замініть диск."},
+		CodeTest:              {"Перевірне сповіщення", "Сервер {server} може повідомляти сюди про важливе. Робити нічого не потрібно."},
 		CodePoolChange:        {"Зміна сховища {pool} зупинилася", "Файли цілі й доступні. Відкрийте сховище у вебкеруванні: там сказано, що заважає, і можна продовжити або повернути як було."},
 		CodeArchiveDegraded:   {"В архіві {pool} не стало диска", "Недоступні лише файли, що лежали на ньому; решта відкривається як завжди. Поставте новий диск і виберіть «Замінити диск»: файли повернуться. Поки диска немає, не видаляйте файли з архіву."},
 		CodeArchiveHeld:       {"З архіву {pool} зникло багато файлів: {files}", "Захист архіву зупинився, щоб їх іще можна було повернути. Якщо ви видалили їх самі, підтвердьте це на сторінці архіву."},
@@ -173,6 +171,7 @@ var texts = map[string]map[string][2]string{
 		CodeDiskCheck:         {"Disk {disk} failed its check", "It may break any day. Make a copy of what matters and replace the disk: the web admin says how."},
 		CodeSpareUsed:         {"A disk of pool {pool} broke, the spare one took its place", "Files are safe and can be used. They are being written to disk {disk}, this takes several hours. Take the broken disk out when the pool is whole again."},
 		CodeSpareFailed:       {"The spare disk did not take the place of the broken one in pool {pool}", "Files are safe, but nothing protects them from another failure now. Open the pool in the web admin and replace the disk."},
+		CodeTest:              {"Test notice", "Server {server} can tell you here about what matters. There is nothing to do."},
 		CodePoolChange:        {"The change of pool {pool} has stopped", "Files are safe and can be used. Open the pool in the web admin: it says what is in the way, and you can go on or take the change back."},
 		CodeArchiveDegraded:   {"Archive {pool} has lost a disk", "Only the files that were on it are away, the others open as usual. Put in a new disk and choose “Replace disk”: the files come back. Until then, delete nothing from the archive."},
 		CodeArchiveHeld:       {"Many files are gone from archive {pool}: {files}", "The protection of the archive has stopped, so that they can still be brought back. If you deleted them yourself, say so on the page of the archive."},
@@ -216,29 +215,4 @@ func Text(n Notice, lang string) (title, body string) {
 		return s
 	}
 	return fill(pair[0]), fill(pair[1])
-}
-
-// SendNtfy posts n to an ntfy topic URL (https://ntfy.sh/<topic> or one's
-// own server), worded in lang.
-func SendNtfy(ctx context.Context, url string, n Notice, lang string) error {
-	title, body := Text(n, lang)
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBufferString(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Title", title)
-	prio := map[string]string{Critical: "urgent", Warning: "high", Info: "default"}[n.Level]
-	req.Header.Set("Priority", prio)
-	req.Header.Set("Tags", "kinolune,"+n.Level)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("ntfy: %s", resp.Status)
-	}
-	return nil
 }

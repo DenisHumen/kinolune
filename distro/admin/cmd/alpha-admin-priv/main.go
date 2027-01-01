@@ -55,11 +55,12 @@ func main() {
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps, privhelper.BackupOps, privhelper.AppOps)
+		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps, privhelper.BackupOps, privhelper.NotifyOps, privhelper.AppOps)
 	case "storage":
 		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps)
 	case "backup":
-		h.Only = privhelper.BackupOps
+		// It has the network, and so can send a letter.
+		h.Only = slices.Concat(privhelper.BackupOps, privhelper.NotifyOps)
 	case "apps":
 		h.Only = privhelper.AppOps
 	default:

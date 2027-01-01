@@ -164,6 +164,47 @@ components:
             memory: {type: integer, format: int64}
             cpu: {type: integer, format: int64, description: "nanoseconds since the start"}
             services: {type: object, additionalProperties: {type: object}}
+    NotifyError:
+      type: string
+      enum: [auth, address, connect, tls, failed]
+      description: >-
+        auth: the service does not take the name or the password; address: it
+        refused the letter; connect: no connection; tls: no safe connection
+    NotifySettings:
+      type: object
+      properties:
+        ntfy_url: {type: string, description: "https://ntfy.sh/<topic> or an own server; http only at home"}
+        mail:
+          type: object
+          required: [to, host, port, user]
+          properties:
+            to: {type: string, format: email}
+            host: {type: string, example: smtp.gmail.com}
+            port: {type: integer, description: "465, or another one with STARTTLS"}
+            user: {type: string}
+            password: {type: string, writeOnly: true}
+        off: {type: array, description: "what not to tell; what concerns the disks is always told", items: {type: string, enum: [copies, space, power]}}
+        quiet:
+          type: object
+          description: by the clock of the server; trouble with the disks is told all the same
+          required: [from, to]
+          properties:
+            from: {type: string, example: "23:00"}
+            to: {type: string, example: "08:00"}
+    Notify:
+      type: object
+      required: [settings, password, ways]
+      properties:
+        settings: {$ref: "#/components/schemas/NotifySettings"}
+        password: {type: boolean, description: a password of the mailbox is kept}
+        ways:
+          type: object
+          description: by mail and ntfy
+          additionalProperties:
+            type: object
+            properties:
+              last: {type: string, format: date-time, description: the last one that went out}
+              error: {$ref: "#/components/schemas/NotifyError"}
     FilePlace:
         id: {type: string, description: "home, media or the id of a shared folder"}
         kind: {type: string, enum: [home, media, folder]}
@@ -303,7 +344,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -1596,6 +1637,58 @@ paths:
       responses:
         "202": {description: Asked}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/notify:
+    get:
+      summary: Where notices go besides the page (DIST-073)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Notify"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Say where notices go; the whole of it, what is missing is off
+      description: >-
+        mail.password may be left out while host, port and user stay the same.
+        400 has one of the codes mail_to, mail_host, mail_user, mail_password,
+        ntfy, quiet, topic as its message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NotifySettings"}
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Notify"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/notify/test:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Send a test notice with these settings, saved or not
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [by, settings]
+              properties:
+                by: {type: string, enum: [mail, ntfy]}
+                settings: {$ref: "#/components/schemas/NotifySettings"}
+      responses:
+        "200":
+          description: It went out, or error says why not
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {$ref: "#/components/schemas/NotifyError"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/notices:
     get:
       summary: Notices of the system (DIST-016), newest first

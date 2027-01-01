@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# What did not go out (no network, quiet hours) goes later.
+[Unit]
+Description=Kinolune OS: notices that wait (DIST-073)
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

@@ -40,6 +40,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -141,6 +142,9 @@ type Request struct {
 	Bays map[string]int `json:"bays,omitempty"`
 	// Apps (DIST-050).
 	App *AppRequest `json:"app,omitempty"`
+	// Notify: OpNotifySet, OpNotifyTest (By: one of its ways), DIST-073.
+	Notify *notify.Settings `json:"notify,omitempty"`
+	By     string           `json:"by,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
 }
@@ -203,6 +207,8 @@ type Response struct {
 	Folders     []string           `json:"folders,omitempty"`
 	Inspection  *backup.Inspection `json:"inspection,omitempty"`
 	Restore     *backup.Restore    `json:"restore,omitempty"`
+	// Notify: where notices go, without the password (DIST-073).
+	Notify *NotifyState `json:"notify,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
@@ -250,6 +256,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Notify        string // notify.SettingsPath
+	NotifySent    string // notify.SentPath
 	Disks         string // disks.File
 	DiskLinks     string // disks.Dir, "" for the real one (tests)
 	// Lock serialises every change to users across the helper processes
@@ -279,6 +287,8 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Notify:       notify.SettingsPath,
+	NotifySent:   notify.SentPath,
 	Disks:        disks.File,
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
@@ -311,6 +321,8 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// Out: how notices leave the machine (tests).
+	Out notify.Out
 	// DiskNotices: nil for the real ones (DIST-070).
 	DiskNotices *snapshots.Notices
 	// AppManager: nil for the real system (DIST-050).
@@ -475,6 +487,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if slices.Contains(NotifyOps, req.Op) {
+			return h.notifyOp(ctx, req)
+		}
 		if slices.Contains(diskOps, req.Op) {
 			return h.diskOp(ctx, req)
 		}

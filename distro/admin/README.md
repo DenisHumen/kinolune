@@ -65,6 +65,17 @@ DIST-027, решение — [ADR-NNNN](../../docs/adr/NNNN-pool-snapshots-and-b
 
 Вручную на сервере: `systemctl start alpha-snapshots.service`, `systemctl start alpha-backup@<id>.service`, журнал — `journalctl -u 'alpha-backup@*'`.
 
+## Уведомления наружу
+
+DIST-073, `internal/notify/outside.go` и `mail.go`. Уведомление записывает тот, кто его поднял. Отправляет отдельная служба: `kinolune-notify.path` запускает её сразу, `kinolune-notify.timer` каждые 5 минут для того, что ждёт.
+
+- **Куда.** Почта (свой ящик и пароль приложения, только шифрованное соединение) и тема ntfy. Настройки в `/etc/alpha/notify.json`, читает только root; пароль почты наружу не отдаётся ни страницей, ни журналом. Если сменить сервер почты, пароль надо ввести заново.
+- **О чём.** Копии, место и батарею можно отключить. Про диски сообщается всегда.
+- **Тихие часы** по часам сервера. Критичное и всё про диски приходит и ночью, остальное утром, одним письмом.
+- **Сбой.** Попытки всё реже, от 5 минут до 6 часов: почта запирает ящик, если часто пробовать неверный пароль. Старше суток не отправляется. Что уже ушло, записано в `/var/lib/alpha/notify-sent.json`.
+
+На сервере: `journalctl -u kinolune-notify`.
+
 ## Действия с диском
 
 DIST-070, `internal/disks` и `internal/privhelper/disks.go`. Настройки лежат в `/var/lib/alpha/disks.json`.
@@ -142,6 +153,7 @@ DIST-066. `GET /api/v1/tasks` отдаёт всё, что делалось на 
 | `POST /api/v1/users`, `PUT /api/v1/users/{name}/password\|admin`, `DELETE /api/v1/users/{name}` | да + `admin_password` | создать пользователя NAS (группа `alpha-users`, пароль ОС и Samba, папки в `Users` и `TimeMachine`), сменить пароль, дать или снять права администратора, удалить (папки сохраняются как `deleted-<имя>-<время>` для `root:wheel`) |
 | `GET\|PUT /api/v1/sharing` | да | общие папки Samba: `media_guest_read` (чтение `Media` без пароля, по умолчанию выключено), `time_machine`; конфиг проверяется `testparm` и перечитывается |
 | `GET\|PUT /api/v1/ssh` | да | SSH (по умолчанию выключен, только ключи): включить или выключить `sshd` вместе с открытием `ssh` в firewall |
+| `GET\|PUT /api/v1/notify`, `POST …/test` | да | куда сообщать (DIST-073): почта, ntfy, темы, тихие часы; проверочное уведомление |
 | `GET /api/v1/disks`, `POST /api/v1/disks/{dev}/mount\|unmount` | да | диски, разделы, сводка SMART (ATA и NVMe: статус, температура, часы, плохие сектора); монтирование файловых систем с данными. Файловые системы самой ОС (из `install.json` и смонтированные в `/`, `/sysroot`, `/boot`, `/var`…) не трогаются; отмонтировать можно только то, что под `/var/srv`, `/srv`, `/run/media`, `/media` |
 | `POST /api/v1/disks/{dev}/check`, `PUT …/{lamp\|spare}`, `POST …/{erase\|overwrite}`, `PUT /api/v1/disks/bays` | да (+ `admin_password` для запасного и стирания) | действия с диском (DIST-070). В теле `id` диска из списка: имя `sdb` могло перейти к другому |
 | `GET /api/v1/storage`, `POST /api/v1/storage/plan`, `POST /api/v1/storage/pools` | да (+ `admin_password` для пула) | пулы данных (DIST-015). Пользователь выбирает цель, не уровень RAID: `max_space` (btrfs single), `mirror` (btrfs raid1), `balanced` (mdadm RAID 5 под btrfs; на двух дисках — зеркало), `safe` (btrfs raid1c3 на трёх, mdadm RAID 6 на четырёх и больше). План показывает ёмкость, как её посчитает btrfs, сколько дисков может отказать и сколько места не войдёт. Создание: диски ещё раз проверяет помощник (целые, без ОС, не смонтированы, не в массиве), `wipefs`, массив, `mkfs.btrfs`, сабволюмы `media`, `photos`, `backups`, юниты `var-srv-pools-<имя>.mount` и `var-srv-media-<имя>.mount` (`multi-user.target`: сбой диска с данными не мешает загрузке). Сабволюм `media` сразу виден как `/var/srv/media/<имя>`: в общей папке Media и в медиатеке сервера. Делает отдельный помощник `alpha-admin-storage@.service` (тот же бинарник с `-ops storage`: доступ к дискам и `mount`, больше ничего); помощник пользователей пулы не трогает |
