@@ -14,7 +14,7 @@ On the Mac with the films: "System Settings → General → Sharing → File Sha
 
 **What appears:** the switch next to "File Sharing" is on.
 
-**Didn't work?** An older Mac has it in "System Preferences → Sharing".
+**If it didn't work.** An older Mac has it in "System Preferences → Sharing".
 
 ## 2. Add the folder
 
@@ -24,7 +24,7 @@ Press the "i" beside File Sharing, then "+" under "Shared Folders", and choose t
 
 **What appears:** the folder in the list "Shared Folders".
 
-**Didn't work?** The films are on an external disk? Add the folder on that disk, and keep the disk connected.
+**If it didn't work.** The films are on an external disk? Add the folder on that disk, and keep the disk connected.
 
 ## 3. Add yourself
 
@@ -34,7 +34,7 @@ In the same window press "Options…" and tick your name under "Windows File Sha
 
 **What appears:** a tick next to your name. Press "Done".
 
-**Didn't work?** Don't skip this step: without your name ticked there, the Mac says the password is wrong.
+**If it didn't work.** Don't skip this step: without your name ticked there, the Mac says the password is wrong.
 
 ## 4. Keep the computer on
 
@@ -44,7 +44,7 @@ While it is off or asleep, the films on it can't be watched. In "System Settings
 
 **What appears:** nothing new. The computer just stays awake.
 
-**Didn't work?** A laptop also sleeps when its lid is closed. Leave it open.
+**If it didn't work.** A laptop also sleeps when its lid is closed. Leave it open.
 
 ## 5. Find it in Kinolune
 
@@ -54,7 +54,7 @@ Open Kinolune on the TV, a phone or another computer and choose "Settings → Li
 
 **What appears:** the name of that Mac under "On this network". Press it.
 
-**Didn't work?** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
+**If it didn't work.** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
 
 ## 6. Sign in
 
@@ -64,7 +64,7 @@ Enter your name and password on that Mac.
 
 **What appears:** the shared folders, after you press "Connect".
 
-**Didn't work?** "Wrong user name or password"? Go back to step 3. The name can also be the short one: it is the name of your home folder in Finder.
+**If it didn't work.** "Wrong user name or password"? Go back to step 3. The name can also be the short one: it is the name of your home folder in Finder.
 
 ## 7. Choose the folder
 
@@ -74,7 +74,7 @@ Open the folder with the films and press "Use this folder".
 
 **What appears:** the films on Home. They show up one after another: Kinolune looks for their names and posters.
 
-**Didn't work?** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
+**If it didn't work.** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
 
 ## Done
 

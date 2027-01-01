@@ -12,7 +12,7 @@ Plex, Jellyfin or Emby has to be running on its computer.
 
 **What appears:** its page opens in the browser of that computer, as usual.
 
-**Didn't work?** Doesn't open? Restart that computer. Kinolune can only show what the server gives it.
+**If it didn't work.** Doesn't open? Restart that computer. Kinolune can only show what the server gives it.
 
 ## 2. Stay in the same network
 
@@ -22,7 +22,7 @@ Connect the TV or the phone to the router that the server is connected to.
 
 **What appears:** the same name of the network on both devices.
 
-**Didn't work?** Wi-Fi and cable of one router are one network. A guest Wi-Fi and a VPN are not.
+**If it didn't work.** Wi-Fi and cable of one router are one network. A guest Wi-Fi and a VPN are not.
 
 ## 3. Find it in Kinolune
 
@@ -32,7 +32,7 @@ Open Kinolune on the TV, a phone or another computer and choose "Settings → Li
 
 **What appears:** the name of your server under "On this network". Press it.
 
-**Didn't work?** Press "Media server", choose yours and type its address as in the browser: for Jellyfin and Emby usually `http://192.168.0.10:8096` with your numbers. Plex needs no address.
+**If it didn't work.** Press "Media server", choose yours and type its address as in the browser: for Jellyfin and Emby usually `http://192.168.0.10:8096` with your numbers. Plex needs no address.
 
 ## 4. Sign in as usual
 
@@ -42,7 +42,7 @@ Open Kinolune on the TV, a phone or another computer and choose "Settings → Li
 
 **What appears:** your films and shows on Home.
 
-**Didn't work?** Jellyfin without a password at hand: choose "Quick Connect". Emby Connect doesn't work, you need a user of the server itself. Plex says the code has expired? Press "New code".
+**If it didn't work.** Jellyfin without a password at hand: choose "Quick Connect". Emby Connect doesn't work, you need a user of the server itself. Plex says the code has expired? Press "New code".
 
 ## Done
 

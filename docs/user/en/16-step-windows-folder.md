@@ -14,7 +14,7 @@ On the computer with the films, right-click their folder and choose "Properties"
 
 **What appears:** a small window with tabs at the top.
 
-**Didn't work?** A whole disk or a library such as "Videos" is shared differently. Choose an ordinary folder inside it.
+**If it didn't work.** A whole disk or a library such as "Videos" is shared differently. Choose an ordinary folder inside it.
 
 ## 2. Open sharing
 
@@ -24,7 +24,7 @@ On the "Sharing" tab press "Share…".
 
 **What appears:** a list of the people who may open the folder. Your name is already in it.
 
-**Didn't work?** The button is grey? You are inside a library or a cloud folder. Move the films into an ordinary folder, for example `C:\Films`.
+**If it didn't work.** The button is grey? You are inside a library or a cloud folder. Move the films into an ordinary folder, for example `C:\Films`.
 
 ## 3. Press "Share"
 
@@ -34,17 +34,17 @@ There is nothing to add to the list. Only people with this computer's password w
 
 **What appears:** the words that the folder is shared. Close the window with the button "Done".
 
-**Didn't work?** Windows asks for an administrator? Sign in to Windows as the person who set the computer up and repeat.
+**If it didn't work.** Windows asks for an administrator? Sign in to Windows as the person who set the computer up and repeat.
 
 ## 4. Tell Windows that the network is yours
 
-In "Settings → Network & internet" open your connection and choose "Private network". In a public network Windows hides the computer.
+In "Settings → Network & internet" open your connection and choose "Private network". Windows may hide the computer in a public network.
 
 !["Private network" is chosen](../../screenshots/steps/en/win-network.svg)
 
 **What appears:** a mark next to "Private network".
 
-**Didn't work?** No such choice? Open "Wi-Fi" or "Ethernet" first and press the name of your network.
+**If it didn't work.** No such choice? Open "Wi-Fi" or "Ethernet" first and press the name of your network.
 
 ## 5. Keep the computer on
 
@@ -54,7 +54,7 @@ While it is off or asleep, the films on it can't be watched. In "Settings → Sy
 
 **What appears:** nothing new. The computer just stays awake.
 
-**Didn't work?** A laptop also sleeps when its lid is closed. Leave it open.
+**If it didn't work.** A laptop also sleeps when its lid is closed. Leave it open.
 
 ## 6. Find it in Kinolune
 
@@ -64,7 +64,7 @@ Open Kinolune on the TV, a phone or another computer and choose "Settings → Li
 
 **What appears:** the name of that computer under "On this network". Press it.
 
-**Didn't work?** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
+**If it didn't work.** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
 
 ## 7. Sign in
 
@@ -74,7 +74,7 @@ Enter the name and the password of that computer. Its PIN won't do.
 
 **What appears:** the shared folders, after you press "Connect".
 
-**Didn't work?** "Wrong user name or password"? If you sign in to Windows with an e-mail, the name is that e-mail and the password is the one of the Microsoft account, not the PIN. An account without a password can't be used: set one first.
+**If it didn't work.** "Wrong user name or password"? If you sign in to Windows with an e-mail, the name is that e-mail and the password is the one of the Microsoft account, not the PIN. An account without a password can't be used: set one first.
 
 ## 8. Choose the folder
 
@@ -84,7 +84,7 @@ Open the folder with the films and press "Use this folder".
 
 **What appears:** the films on Home. They show up one after another: Kinolune looks for their names and posters.
 
-**Didn't work?** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
+**If it didn't work.** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
 
 ## Done
 

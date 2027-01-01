@@ -8,11 +8,11 @@ Kinolune OS makes a home server of a spare computer: an old laptop, a mini PC. I
 
 ## 1. Take a computer you can erase
 
-Everything on its disk will be gone. It needs an Intel or AMD processor, 4 GB of memory and a disk of 20 GB or more.
+Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 20 GB or more.
 
 **What appears:** nothing yet. Copy what you need from that computer now.
 
-**Didn't work?** No such computer? One with Linux does too, and nothing is erased there: [the server in Docker](21-step-server-docker.md).
+**If it didn't work.** No such computer? One with Linux does too, and nothing is erased there: [the server in Docker](21-step-server-docker.md).
 
 ## 2. Download Kinolune OS
 
@@ -20,7 +20,7 @@ On the other computer open [kinolune.com/en/download/os](https://kinolune.com/en
 
 **What appears:** a file that ends with `.iso` in the folder of downloads. It is smaller than 2 GB.
 
-**Didn't work?** The download broke off? Start it again, or take the torrent on the same page.
+**If it didn't work.** The download broke off? Start it again, or take the torrent on the same page.
 
 ## 3. Open the program that writes the stick
 
@@ -32,9 +32,9 @@ The free [balenaEtcher](https://etcher.balena.io) works the same on Windows, mac
 
 **What appears:** a window with three buttons in a row.
 
-**Didn't work?** The program doesn't start? On Windows take [Rufus](https://rufus.ie) and choose "DD" when it asks for the mode. On Linux there is a command: ["Write it to a USB stick"](14-nas-os.md#write-it-to-a-usb-stick).
+**If it didn't work.** The program doesn't start? On Windows take [Rufus](https://rufus.ie) and choose "DD" when it asks for the mode. On Linux there is a command: ["Write it to a USB stick"](14-nas-os.md#write-it-to-a-usb-stick).
 
-## 4. Write the system to the stick
+## 4. Write the system to a USB stick
 
 "Flash from file": the downloaded `.iso`. "Select target": your stick, and look at its size. Then "Flash!". Everything on the stick will be erased.
 
@@ -42,7 +42,7 @@ The free [balenaEtcher](https://etcher.balena.io) works the same on Windows, mac
 
 **What appears:** "Flash Complete!" in 5–15 minutes. On the way the computer may ask for your password.
 
-**Didn't work?** Windows offers to format the stick? Press "Cancel": it doesn't know this system, the stick is fine. Copying the file to the stick is not enough: the computer won't start from it.
+**If it didn't work.** Windows offers to format the stick? Press "Cancel": it doesn't know this system, the stick is fine. Copying the file to the stick is not enough: the computer won't start from it.
 
 ## 5. Start from the stick
 
@@ -52,7 +52,7 @@ Connect the spare computer to the router with a cable. Put the stick in, switch 
 
 **What appears:** "Kinolune OS" and a list of languages.
 
-**Didn't work?** No stick in the list? Turn on UEFI in the settings of the computer, also called BIOS (Del or F2 when it starts).
+**If it didn't work.** No stick in the list? Turn on UEFI in the settings of the computer, also called BIOS (Del or F2 when it starts).
 
 ## 6. Choose the language
 
@@ -62,7 +62,7 @@ The arrows move, Enter goes on, Esc goes back. It is so on every page of the ins
 
 **What appears:** "System disk".
 
-**Didn't work?** No keyboard? The first screen shows an address and a PIN. Open the address on a phone and answer there.
+**If it didn't work.** No keyboard? The first screen shows an address and a PIN. Open the address on a phone and answer there.
 
 ## 7. Choose the disk
 
@@ -72,7 +72,7 @@ The size helps to recognise it. Remember its name, such as `sda`: you will type 
 
 **What appears:** "Computer name". Leave `kinolune` and press Enter.
 
-**Didn't work?** The disk is not in the list? Under "Not offered" it is written why: too small, for example.
+**If it didn't work.** The disk is not in the list? Under "Not offered" it is written why: too small, for example.
 
 ## 8. Make up a name and a password
 
@@ -82,7 +82,7 @@ You can leave the name `admin`. The password is at least 8 characters, type it t
 
 **What appears:** "Check and confirm".
 
-**Didn't work?** "The passwords do not match"? Type both once more.
+**If it didn't work.** "The passwords do not match"? Type both once more.
 
 ## 9. Confirm
 
@@ -92,7 +92,7 @@ This is the last chance to stop: after it the disk is erased. Type the name of t
 
 **What appears:** a list of steps and the time that is left: 5–15 minutes.
 
-**Didn't work?** The name doesn't match? It is written right above the field, without `/dev/`.
+**If it didn't work.** The name doesn't match? It is written right above the field, without `/dev/`.
 
 ## 10. Restart
 
@@ -102,7 +102,7 @@ Choose "Reboot" and take the stick out when the screen goes dark.
 
 **What appears:** a sign-in prompt on the screen. You don't need the monitor any more.
 
-**Didn't work?** The installer again? The stick is still in. Take it out and switch the computer off and on.
+**If it didn't work.** The installer again? The stick is still in. Take it out and switch the computer off and on.
 
 ## 11. Put the films into the folder Media
 
@@ -112,7 +112,7 @@ From your usual computer, with the name and the password from the installer. On 
 
 **What appears:** the folder `Media`. Copy the films into it.
 
-**Didn't work?** Doesn't open? Check the cable, or find the computer in the list of devices of your router and type its numbers instead of `kinolune.local`.
+**If it didn't work.** Doesn't open? Check the cable, or find the computer in the list of devices of your router and type its numbers instead of `kinolune.local`.
 
 ## 12. Make up a name and a password
 
@@ -122,7 +122,7 @@ On a phone or a computer in the same network open `https://kinolune.local:8487`.
 
 **What appears:** "Where are your films?" and a list of folders.
 
-**Didn't work?** The page asks for a setup code? On the spare computer itself sign in with the name and the password from the installer and run this command, it shows the code:
+**If it didn't work.** The page asks for a setup code? On the spare computer itself sign in with the name and the password from the installer and run this command, it shows the code:
 
 ```bash
 sudo cat /var/lib/alpha-media/setup-code.txt
@@ -134,9 +134,9 @@ The server of Kinolune OS shows the folder `media`, the same one where you put t
 
 ![The folder "Films" and the button to add it](../../screenshots/steps/en/web-folder.webp)
 
-**What appears:** the folder in the list "Chosen folders". Then press "Find films".
+**What appears:** "Added" on the button, and the folder below it. Then press "Find films".
 
-**Didn't work?** A lock on the folder means that the server is not allowed to read it. Press the folder and run the command it shows in the terminal.
+**If it didn't work.** A lock on the folder means that the server is not allowed to read it. Press the folder and run the command it shows in the terminal.
 
 ## 14. Open Kinolune on the TV or the phone
 
@@ -146,7 +146,7 @@ It finds the server by itself. Sign in with the same name and password. On a pho
 
 **What appears:** your films on Home.
 
-**Didn't work?** The server isn't there? Go through ["The app does not see the server"](24-step-not-found.md).
+**If it didn't work.** The server isn't there? Go through ["The app does not see the server"](24-step-not-found.md).
 
 ## Later
 

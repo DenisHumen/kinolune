@@ -16,7 +16,7 @@ It has to be on the same router as the TV or the phone.
 
 **What appears:** its light stops blinking when it is ready.
 
-**Didn't work?** A NAS may need a few minutes to start. Wait.
+**If it didn't work.** A NAS may need a few minutes to start. Wait.
 
 ### 2. See that SMB is on
 
@@ -26,7 +26,7 @@ That is how a NAS shares folders, and it is usually on already. Look among the f
 
 **What appears:** SMB is marked as on.
 
-**Didn't work?** It may also be called Samba or Windows sharing.
+**If it didn't work.** It may also be called Samba or Windows sharing.
 
 ### 3. Check the right to the folder
 
@@ -34,7 +34,7 @@ In the settings of the folder with the films, the user you will sign in with nee
 
 **What appears:** "Read" or "Read/write" next to the user.
 
-**Didn't work?** You have only the administrator? He can read everything, sign in with him. Better make a separate user for films later.
+**If it didn't work.** You have only the administrator? He can read everything, sign in with him. Better make a separate user for films later.
 
 ## A router with a disk
 
@@ -46,7 +46,7 @@ Put the disk or the stick with the films into the USB port of the router.
 
 **What appears:** a light near the USB port or a mention of the disk in the settings of the router.
 
-**Didn't work?** The router doesn't see the disk? It may have too little power for it: take a disk with its own power supply or a stick. Some routers read only FAT32 or NTFS.
+**If it didn't work.** The router doesn't see the disk? It may have too little power for it: take a disk with its own power supply or a stick. Some routers read only FAT32 or NTFS.
 
 ### 2. Open the settings of the router
 
@@ -54,7 +54,7 @@ Type `192.168.0.1` or `192.168.1.1` into the address line of the browser. The ri
 
 **What appears:** the page of the router asks for a password.
 
-**Didn't work?** Doesn't open? Your device must be in the Wi-Fi of this very router, with mobile data and the VPN off.
+**If it didn't work.** Doesn't open? Your device must be in the Wi-Fi of this very router, with mobile data and the VPN off.
 
 ### 3. Turn on sharing and set a password
 
@@ -64,7 +64,7 @@ Look for "USB", "File sharing" or "Samba". Turn SMB on and make up a name and a 
 
 **What appears:** SMB is marked as on.
 
-**Didn't work?** There is no such section? This router can't share a disk. Plug it into a computer: [Windows](16-step-windows-folder.md), [Mac](17-step-mac-folder.md), [Linux](18-step-linux-folder.md).
+**If it didn't work.** There is no such section? This router can't share a disk. Plug it into a computer: [Windows](16-step-windows-folder.md), [Mac](17-step-mac-folder.md), [Linux](18-step-linux-folder.md).
 
 ## In Kinolune
 
@@ -76,7 +76,7 @@ Open Kinolune on the TV, a phone or another computer and choose "Settings → Li
 
 **What appears:** the NAS or the router under "On this network". Press it.
 
-**Didn't work?** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
+**If it didn't work.** Wait half a minute: the search goes on while the window is open. Still empty? Go through ["The app does not see the server"](24-step-not-found.md), it also shows how to enter the address by hand.
 
 ### 2. Sign in
 
@@ -86,7 +86,7 @@ Enter the name and the password of the NAS, or the ones you made up in the route
 
 **What appears:** the shared folders, after you press "Connect".
 
-**Didn't work?** An old router may know only the old SMB 1, and Kinolune may not connect to it. Update the router or use its FTP: "Add source → Computer or NAS → FTP".
+**If it didn't work.** An old router may know only the old SMB 1, and Kinolune may not connect to it. Update the router or use its FTP: "Add source → Computer or NAS → FTP".
 
 ### 3. Choose the folder
 
@@ -96,7 +96,7 @@ Open the folder with the films and press "Use this folder".
 
 **What appears:** the films on Home. They show up one after another: Kinolune looks for their names and posters.
 
-**Didn't work?** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
+**If it didn't work.** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
 
 ## Done
 

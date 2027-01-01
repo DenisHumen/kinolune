@@ -14,7 +14,7 @@ On the computer with the films press Ctrl+Alt+T.
 
 **What appears:** a window for commands.
 
-**Didn't work?** Nothing opened? Find Terminal or Konsole among the apps of the computer.
+**If it didn't work.** Nothing opened? Find Terminal or Konsole among the apps of the computer.
 
 ## 2. Install Samba
 
@@ -28,7 +28,7 @@ On Fedora it is `sudo dnf install samba`; there answer `y` and Enter.
 
 **What appears:** many lines, and then `$` again with an empty place for the next command.
 
-**Didn't work?** "Unable to locate package"? Run `sudo apt update` and repeat.
+**If it didn't work.** "Unable to locate package"? Run `sudo apt update` and repeat.
 
 ## 3. Name the folder
 
@@ -40,7 +40,7 @@ printf '\n[films]\npath = %s\nread only = yes\n' "$HOME/Videos" | sudo tee -a /e
 
 **What appears:** three lines: `[films]`, `path = …` with your folder, `read only = yes`.
 
-**Didn't work?** The folder in the line `path` is wrong? Run the command again with the right one: the last one counts.
+**If it didn't work.** The folder in the line `path` is wrong? Run the command again with the right one: the last one counts.
 
 ## 4. Make up a password for the folder
 
@@ -54,7 +54,7 @@ sudo smbpasswd -a "$USER"
 
 **What appears:** "Added user" and your name.
 
-**Didn't work?** "Mismatch"? The two passwords differ. Repeat the command.
+**If it didn't work.** "Mismatch"? The two passwords differ. Repeat the command.
 
 ## 5. Start the sharing
 
@@ -72,9 +72,9 @@ sudo firewall-cmd --permanent --add-service=samba && sudo firewall-cmd --reload
 sudo systemctl enable smb && sudo systemctl restart smb
 ```
 
-**What appears:** no red words, only `$` again.
+**What appears:** a line or two about the service, and then `$` again.
 
-**Didn't work?** A firewall is on (ufw)? Let Samba through: `sudo ufw allow samba`.
+**If it didn't work.** A firewall is on (ufw)? Let Samba through: `sudo ufw allow samba`.
 
 ## 6. Look up the address
 
@@ -86,7 +86,7 @@ hostname -I
 
 **What appears:** numbers such as `192.168.0.10`. You need the first ones.
 
-**Didn't work?** Nothing at all? The computer is not in the network: check the cable or Wi-Fi.
+**If it didn't work.** Nothing at all? The computer is not in the network: check the cable or Wi-Fi.
 
 ## 7. Enter the address in Kinolune
 
@@ -96,7 +96,7 @@ Open Kinolune on the TV or the phone: "Settings → Library & sources → Add so
 
 **What appears:** the window with the name and the password.
 
-**Didn't work?** "The server cannot be reached"? Go through ["The app does not see the server"](24-step-not-found.md).
+**If it didn't work.** "The server cannot be reached"? Go through ["The app does not see the server"](24-step-not-found.md).
 
 ## 8. Sign in
 
@@ -106,7 +106,7 @@ Enter your name on that computer and the password from step 4.
 
 **What appears:** the shared folders, after you press "Connect".
 
-**Didn't work?** You don't remember the name? The command `whoami` in the terminal shows it. You don't remember the password? Repeat step 4.
+**If it didn't work.** You don't remember the name? The command `whoami` in the terminal shows it. You don't remember the password? Repeat step 4.
 
 ## 9. Choose the folder
 
@@ -116,7 +116,7 @@ Open the folder with the films and press "Use this folder".
 
 **What appears:** the films on Home. They show up one after another: Kinolune looks for their names and posters.
 
-**Didn't work?** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
+**If it didn't work.** The folder is empty? You opened another one: press "Up" and choose again. Films have wrong names? See ["Recognition"](03-recognition.md).
 
 ## Done
 

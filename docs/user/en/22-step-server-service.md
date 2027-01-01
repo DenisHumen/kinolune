@@ -14,7 +14,7 @@ On the computer with the films press Ctrl+Alt+T.
 
 **What appears:** a window for commands.
 
-**Didn't work?** Nothing opened? Find Terminal or Konsole among the apps of the computer.
+**If it didn't work.** Nothing opened? Find Terminal or Konsole among the apps of the computer.
 
 ## 2. Paste the command
 
@@ -28,7 +28,7 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 
 **What appears:** a few lines: the command says what it will do. Nothing is installed yet.
 
-**Didn't work?** The terminal doesn't know "curl"? Install the package curl, on Ubuntu with `sudo apt install curl`, and paste the command again. It doesn't find the package? First `sudo apt update`.
+**If it didn't work.** The terminal doesn't know "curl"? Install the package curl, on Ubuntu with `sudo apt install curl`, and paste the command again. It doesn't find the package? First `sudo apt update`.
 
 ## 3. Agree: press Enter
 
@@ -38,7 +38,7 @@ If it wants a password, type the one of your computer: the letters stay hidden. 
 
 **What appears:** lines that begin with `==>`. It takes about a minute.
 
-**Didn't work?** It stopped? Its last lines say what to do. The command can be run again as often as you like.
+**If it didn't work.** It stopped? Its last lines say what to do. The command can be run again as often as you like.
 
 ## 4. Don't close the window
 
@@ -48,7 +48,7 @@ At the end an address and a setup code appear in it. You need them in the next s
 
 **What appears:** a QR code and the line "Setup code:".
 
-**Didn't work?** Lost the code? Paste the same command again: it shows the code once more and deletes nothing.
+**If it didn't work.** Lost the code? Paste the same command again: it shows the code once more and deletes nothing.
 
 ## 5. Open the address
 
@@ -58,7 +58,7 @@ On the same computer the page often opens by itself. If not, open `http://localh
 
 **What appears:** "Create your account".
 
-**Didn't work?** The phone doesn't open `localhost`? That address works on the server's computer only, take the second one. The second one doesn't open either? See ["The app does not see the server"](24-step-not-found.md).
+**If it didn't work.** The phone doesn't open `localhost`? That address works on the server's computer only, take the second one. The second one doesn't open either? See ["The app does not see the server"](24-step-not-found.md).
 
 ## 6. Make up a name and a password
 
@@ -68,17 +68,17 @@ On another device the page also asks for the setup code from the terminal. Then 
 
 **What appears:** "Where are your films?" and a list of folders.
 
-**Didn't work?** "The setup code does not match"? Check the letters, or show the code again: the terminal has the line "To show it again" with a command.
+**If it didn't work.** "The setup code does not match"? Check the letters, or show the code again: the terminal has the line "To show it again" with a command.
 
 ## 7. Choose the folder with the films
 
-Open your folders one after another: on Linux they usually are in `home` and your name. In the folder with the films press "Add …".
+Your home folder and its "Videos" are at the top of the list; the other disks are under "Whole computer". Open the folder with the films and press "Add …".
 
 ![The folder "Films" and the button to add it](../../screenshots/steps/en/web-folder.webp)
 
-**What appears:** the folder in the list "Chosen folders". Then press "Find films".
+**What appears:** "Added" on the button, and the folder below it. Then press "Find films".
 
-**Didn't work?** A lock on the folder means that the server is not allowed to read it. Press the folder and run the command it shows in the terminal.
+**If it didn't work.** A lock on the folder means that the server is not allowed to read it. Press the folder and run the command it shows in the terminal.
 
 ## 8. Open Kinolune on the TV or the phone
 
@@ -88,7 +88,13 @@ It finds the server by itself. Sign in with the same name and password. On a pho
 
 **What appears:** your films on Home.
 
-**Didn't work?** The server isn't there? Go through ["The app does not see the server"](24-step-not-found.md).
+**If it didn't work.** The server isn't there? Go through ["The app does not see the server"](24-step-not-found.md).
+
+## Without the browser
+
+Steps 5–7 can be done in the app instead: open Kinolune in the same network and press "Set up" at the server it has found. Enter the code, a name and a password, and choose the folder on the same page.
+
+![The setup of a new server in the app](../../screenshots/steps/en/app-server.webp)
 
 ## Later
 
@@ -101,6 +107,6 @@ It finds the server by itself. Sign in with the same name and password. On a pho
   ```
 
 - **Remove everything:** ` --uninstall --purge` at the end. Your films stay.
-- **What the server writes:** `journalctl -u kinolune-server -f`.
+- **What the server writes:** `sudo journalctl -u kinolune-server`.
 
 More about the server: ["Your own server"](13-server.md).

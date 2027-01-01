@@ -101,7 +101,7 @@ def chip(x, y, w, h, label, kind):
     return (
         box(x, y, w, h, "#1c1c21", 18)
         + f'<g transform="translate({x + w / 2} {y + 46})" fill="none" stroke="#f2f2f5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">{sign}</g>'
-        + text(x + w / 2, y + h - 18, label, 14, "#c9c9d1", 500, "middle")
+        + text(x + w / 2, y + h - 18, label, 13, "#c9c9d1", 500, "middle")
     )
 
 
