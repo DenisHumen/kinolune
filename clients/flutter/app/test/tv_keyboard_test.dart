@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' as made;
+import 'package:kinolune/profiles/pin_pad.dart';
+import 'package:kinolune/profiles/profile_controller.dart' show PinCheck;
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -394,6 +396,42 @@ void main() {
     );
     await close(t);
   });
+
+  for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
+    testWidgets('BUG-731: «OK» twice at once opens one window ($ff)', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(testApp(await demoServices(), formFactor: ff));
+      await settle(t);
+      var opened = 0;
+      await show(
+        t,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              autofocus: true,
+              onPressed: () {
+                opened++;
+                showPinDialog(
+                  context,
+                  title: 'PIN',
+                  check: (_) async => PinCheck.wrong,
+                ).ignore();
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t, 10);
+      expect(opened, 1);
+      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      await close(t);
+    });
+  }
 
   test('the rows: twelve letters each, and nothing twice', () {
     for (final kind in TvKeysKind.values) {

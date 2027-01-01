@@ -43,10 +43,12 @@ import 'package:flutter/services.dart'
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
+        KeyUpEvent,
         LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../platform/key_press.dart' show keyPressFirst;
 import '../tv_mode/keyboard/tv_system_keys.dart';
 import 'focusable.dart' show clearOfBar, wholeOnTv;
 import 'popup_route_watch.dart';
@@ -80,12 +82,16 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     super.initState();
     FocusManager.instance.addListener(_remember);
     HardwareKeyboard.instance.addHandler(_keySound);
+    FocusManager.instance.addEarlyKeyEventHandler(_early);
+    keyPressFirst.add(_late);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_remember);
     HardwareKeyboard.instance.removeHandler(_keySound);
+    FocusManager.instance.removeEarlyKeyEventHandler(_early);
+    keyPressFirst.remove(_late);
     super.dispose();
   }
 
@@ -133,6 +139,51 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
       return false;
     }
     UiSounds.play(UiSound.select);
+    return false;
+  }
+
+  /// Keys that went down on a covered page: their «up» is for nobody.
+  final _dropped = <LogicalKeyboardKey>{};
+
+  KeyEventResult _early(KeyEvent e) =>
+      _late(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  /// A window takes the focus a moment after it opened. The second press of a
+  /// quick «OK, OK» was still for the button under it, and two windows stood
+  /// one over the other (BUG-731).
+  bool _late(KeyEvent e) {
+    if (!_selectKeys.contains(e.logicalKey)) return false;
+    if (e is! KeyDownEvent) {
+      return e is KeyUpEvent
+          ? _dropped.remove(e.logicalKey)
+          : _dropped.contains(e.logicalKey);
+    }
+    _dropped.remove(e.logicalKey);
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null ||
+        !ctx.mounted ||
+        ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null ||
+        !_coveredPage(ctx)) {
+      return false;
+    }
+    _dropped.add(e.logicalKey);
+    return true;
+  }
+
+  /// Whether something stands over the page of [context], or over the page
+  /// its navigator is in.
+  static bool _coveredPage(BuildContext context) {
+    for (
+      var route = ModalRoute.of(context);
+      route != null;
+      route = switch (route.navigator?.context) {
+        final c? => ModalRoute.of(c),
+        null => null,
+      }
+    ) {
+      if (route.isActive && !route.isCurrent) return true;
+    }
     return false;
   }
 
