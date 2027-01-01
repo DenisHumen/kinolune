@@ -36,7 +36,13 @@ enum UiSound {
 
   /// An achievement unlocked (SUB-023): has its own setting and plays over
   /// a film too, see `UiSounds.playOver`.
-  unlock(['unlock.wav'], 7);
+  unlock(['unlock.wav'], 7),
+
+  /// The TV mode of a computer begins, with the lights going down (DSN-073).
+  lightsDown(['lights_down.wav'], 8),
+
+  /// It ends.
+  lightsUp(['lights_up.wav'], 8);
 
   const UiSound(
     this.files,

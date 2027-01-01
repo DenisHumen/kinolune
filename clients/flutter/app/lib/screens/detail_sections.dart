@@ -29,6 +29,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_light.dart' show TvTamed;
 import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
@@ -612,7 +613,9 @@ class _DetailHeroState extends State<DetailHero> {
           top: 0,
           start: -ShellBleed.startOf(context),
           end: 0,
-          height: heroHeight,
+          // DSN-061: on a TV it stands exactly where Home had it, and does
+          // not move between the two; its end goes under the next shelf.
+          height: d.isTv ? screen.height : heroHeight,
           // DSN-053: the picture is the lamp of the page.
           child: ArtRoomSource(
             backdropUrl:
@@ -789,12 +792,17 @@ class DetailBackdrop extends StatelessWidget {
     final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
-      child: TvRaised(
-        id: item.id,
-        child: HeroArt(
-          backdropUrl: a.backdropUrl,
-          posterUrl: a.posterUrl,
-          seed: item.id,
+      child: TvTamed(
+        url: _has(a.backdropUrl) ? a.backdropUrl : a.posterUrl,
+        seed: item.id,
+        child: TvRaised(
+          id: item.id,
+          url: a.backdropUrl,
+          child: HeroArt(
+            backdropUrl: a.backdropUrl,
+            posterUrl: a.posterUrl,
+            seed: item.id,
+          ),
         ),
       ),
     );

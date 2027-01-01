@@ -268,7 +268,10 @@ void main() {
     await _files(t, source);
     s.notices.post(_notice);
     await settle(t);
-    // DSN-054: under the bar of the sections.
-    expect(t.getRect(_card).top, 92);
+    // Under the bar of the sections (docs/design/tv-mode.md 10.12).
+    expect(
+      t.getRect(find.byKey(const ValueKey('tv-message'))).top,
+      closeTo(78, 1),
+    );
   });
 }

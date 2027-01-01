@@ -15,6 +15,7 @@ import '../../screens/home_live_shelf.dart';
 import '../../screens/library_item_menu.dart';
 import '../../screens/playback.dart';
 import '../../screens/routes.dart';
+import '../../screens/season_art.dart' show tvShowBackdrop;
 import '../../screens/twitch/twitch_browse.dart' show openTwitchChannel;
 import '../../screens/twitch/twitch_play.dart' show playTwitch;
 import '../../services/app_services.dart';
@@ -143,7 +144,7 @@ TvFirstCard _started(BuildContext context, ContinueEntry e) {
     ]),
     seed: page!.id,
     film: page,
-    wideUrl: page.backdropUrl ?? e.imageUrl,
+    wideUrl: tvShowBackdrop(page, e.imageUrl),
     posterUrl: posterOf(context, page),
     about: _about(context, page, episode ? item : null),
     progress: e.progress,
@@ -175,7 +176,13 @@ TvFirstCard _next(BuildContext context, UpNextEntry e) {
     ]),
     seed: e.show.id,
     film: e.show,
-    wideUrl: e.show.backdropUrl ?? e.episode.backdropUrl,
+    wideUrl: tvShowBackdrop(
+      e.show,
+      // Not the still of an episode nobody saw yet.
+      episode && Services.read(context).hideSpoilers.value
+          ? null
+          : e.episode.backdropUrl,
+    ),
     posterUrl: posterOf(context, e.show),
     about: _about(context, e.show, episode ? e.episode : null),
     onPlay: () => playVideo(context, e.episode),

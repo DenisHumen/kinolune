@@ -161,6 +161,7 @@ class RemoteTarget {
 
   void dispose() {
     unawaited(_sub?.cancel());
+    _letArrowGo();
     handoff.session.removeListener(_onSession);
     allowed.removeListener(_onSession);
     if (_opening case final o?) _finish(o, RemoteNo.failed);
@@ -523,11 +524,73 @@ class RemoteTarget {
     if (_done.length > 32) _done.removeAt(0);
   }
 
+  /// The arrow the phone holds down over a film: a key of its own, down until
+  /// the repeats stay away, so the film runs as under a real remote (DSN-068).
+  KeyPair? _arrow;
+  Timer? _arrowEnd;
+
+  /// The repeats come every 160 ms; a busy network may hold some back.
+  static const _arrowGap = Duration(milliseconds: 600);
+
+  void _holdArrow(KeyPair key) {
+    final (logical, physical) = key;
+    if (_arrow != key) {
+      _letArrowGo();
+      _arrow = key;
+      sendKeyEvent(
+        KeyDownEvent(
+          physicalKey: physical,
+          logicalKey: logical,
+          timeStamp: Duration.zero,
+        ),
+      );
+    }
+    sendKeyEvent(
+      KeyRepeatEvent(
+        physicalKey: physical,
+        logicalKey: logical,
+        timeStamp: Duration.zero,
+      ),
+    );
+    _arrowEnd?.cancel();
+    _arrowEnd = Timer(_arrowGap, _letArrowGo);
+  }
+
+  void _letArrowGo() {
+    _arrowEnd?.cancel();
+    _arrowEnd = null;
+    final key = _arrow;
+    if (key == null) return;
+    _arrow = null;
+    sendKeyEvent(
+      KeyUpEvent(
+        physicalKey: key.$2,
+        logicalKey: key.$1,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+
   /// Does [c] here.
   Future<void> run(RemoteCommand c) async {
     final engine = _engine;
     // DSN-061: a button of the phone is input like any other.
     TvInputSignal.instance.report();
+    final arrow = switch (c.button) {
+      RemoteButton.left => (
+        LogicalKeyboardKey.arrowLeft,
+        PhysicalKeyboardKey.arrowLeft,
+      ),
+      RemoteButton.right => (
+        LogicalKeyboardKey.arrowRight,
+        PhysicalKeyboardKey.arrowRight,
+      ),
+      _ => null,
+    };
+    if (arrow != null && c.held && PlayerScreen.anyOpen.value) {
+      return _holdArrow(arrow);
+    }
+    _letArrowGo();
     switch (c.button) {
       case RemoteButton.play:
         await engine?.play();

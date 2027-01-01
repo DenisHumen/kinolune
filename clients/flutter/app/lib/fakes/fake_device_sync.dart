@@ -916,6 +916,12 @@ class FakeDeviceSync implements DeviceSync {
   @override
   Future<List<NewFamilyDevice>> newDevices() async => List.unmodifiable(fresh);
 
+  /// One more was let in elsewhere.
+  void comes(NewFamilyDevice device) {
+    fresh.add(device);
+    _events.add(const SyncEvent(SyncEventKind.newDevices));
+  }
+
   @override
   Future<void> newDeviceSeen(String deviceId) async =>
       fresh.removeWhere((d) => d.deviceId == deviceId);
