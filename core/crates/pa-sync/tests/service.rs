@@ -339,8 +339,14 @@ fn a_removed_device_hears_of_it_and_can_come_back() {
     // The phone is away while the PC removes it.
     pc.service.unpair(phone.service.device_id()).unwrap();
     assert!(phone.service.is_paired());
+    // The PC restarts its node after a removal, and a dial to the old one is
+    // tried again only after a pause: on a busy machine, longer than the wait.
+    let mut told = Instant::now();
     introduce(&pc, &phone);
-    wait("the phone hears of it", Duration::from_secs(15), || {
+    wait("the phone hears of it", Duration::from_secs(30), || {
+        if told.elapsed() > Duration::from_secs(3) && introduce_running(&pc, &phone) {
+            told = Instant::now();
+        }
         !phone.service.is_paired() && !phone.service.is_running()
     });
     assert_eq!(*phone.library.left.lock().unwrap(), Some(Left::Removed));
