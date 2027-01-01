@@ -140,6 +140,8 @@ utoipa = { version = "6.0.0", default-features = false, features = ["macros"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29", default-features = false, features = ["std", "v7"] }
 webpki-roots = "1.0"
+# Questions to WASAPI (pa-frb, MUS-010); already in the lock through cpal.
+windows = { version = "0.62.2", default-features = false, features = ["std"] }
 windows-native-keyring-store = { version = "1.1", default-features = false }
 x25519-dalek = { version = "3.0", default-features = false, features = ["precomputed-tables", "static_secrets", "zeroize"] }
 # Desktop notifications over the session bus (pa-server-notice, SRV-023);
