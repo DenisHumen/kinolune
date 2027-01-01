@@ -567,7 +567,8 @@ POOL
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
     pool_luks() { # every disk of the pool is LUKS, the array is on the opened volumes
         check "$1: the three disks of the pool are LUKS" test "$(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}' | xargs -n1 blkid -p -s TYPE -o value" | sort | uniq -c | xargs)" = "3 crypto_LUKS"
-        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -c 'active sync  */dev/\(dm-\|mapper/\)'")" = 3
+        # A new RAID 5 computes its last disk: "spare rebuilding" until then.
+        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -cE '(active sync|spare rebuilding) +/dev/(dm-|mapper/)'")" = 3
         check "$1: one key file, for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d/kinolune-pool-*.key")" = "600 root"
     }
     if [[ "${VM_ENCRYPT}" == 1 ]]; then
