@@ -21,6 +21,7 @@ media_kit в релизе 0.1 ([ADR-0012](../../docs/adr/0012-release-0-1-player
 | `build.sh` | Точка входа: `list`, `fetch`, `<target>`, `sources` |
 | `lib/mpv.sh` | **Единственное место** с опциями meson для mpv и libplacebo и списком запрещённых (GPL) возможностей |
 | `check-license.sh`, `check_libmpv.c` | Лицензионная проверка: `config.h`, строки в бинарниках, вызов `mpv_client_api_version()` |
+| `check_dop.c` | Проверка тишины и меток DoP из нашего патча 0010 (MUS-010) |
 | `bundle.sh` | Хук для упаковки: кладёт libmpv туда, откуда её берёт media_kit (Linux-бандл, Android `jniLibs`) |
 | `docker/Dockerfile`, `docker-build.sh` | Сборочный образ Ubuntu 24.04 (Linux, Windows через mingw-w64, Android с NDK) |
 | `patches/<пакет>/*.patch` | Наши патчи к исходникам (применяются по алфавиту) |
@@ -122,6 +123,12 @@ python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/
 **Точный вывод на USB-ЦАП, Android (MUS-009).** Патч `patches/mpv/0009-…` добавляет опцию `aaudio-pcm-format`
 (`auto`, `s16`, `s24`, `s32`). Без неё mpv просит у AAudio только s16 или s32, а многие ЦАП объявляют 24 бита в трёх
 байтах, и Android отдаёт их мимо микшера, лишь если формат потока совпал. s24 и s32 есть с API 31, ниже опция ничего не меняет.
+
+**Тишина DSD для ЦАП (MUS-010).** DSD внутри PCM (DoP) — обычные 24-битные сэмплы с метками, но паузы, перемотку и стык
+файлов mpv заполняет нулями без меток, и ЦАП выходит из режима DSD со щелчком. Патч `patches/mpv/0010-…` добавляет опцию
+`audio-dop`: mpv узнаёт DoP по меткам, заполняет промежутки тишиной DSD (0x69), не сбивает чередование меток и ждёт
+150 мс, пока ЦАП переключится. Обычная музыка не меняется. `check_dop.c` проверяет это при сборке для своей системы.
+Собственный DoP в mpv 0.42 (`audio-spdif=dsd`) умеет только WASAPI и молчит нулями, поэтому не используется.
 
 GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca`, `direct3d`,
 `rubberband`) при `-Dgpl=false` выключены. Поэтому на Linux **нет X11-окна mpv**: libmpv

@@ -64,6 +64,27 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('does not come when the hints are off', (t) async {
+    final prefs = MemoryPreferences()
+      ..values[Preferences.profilesPickerOnStart] = 'false';
+    final s = await demoServices(preferences: prefs);
+    await s.tvMode.setHints(false);
+    setSurface(t, const Size(960, 540), dpr: 2);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.movies),
+    );
+    await settle(t);
+    for (var i = 0; i < 6 && !onCard(); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(onCard(), isTrue);
+    await t.pump(TvHoldHint.after);
+    await settle(t, 6);
+    expect(find.byKey(_hint), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('the picked circle flies to the place in the bar', (t) async {
     final s = await demoServices(
       preferences: MemoryPreferences(),

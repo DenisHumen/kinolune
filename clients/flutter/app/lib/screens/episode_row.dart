@@ -45,6 +45,10 @@ const episodeRowForwardKey = ValueKey('show-episode-row-forward');
 /// the row).
 ValueKey<String> episodeRangeKey(int first) => ValueKey('show-range-$first');
 
+/// The air over the cards, and the height of a row of cards of [card].
+const episodeRowTop = 10.0;
+double episodeRowHeight(double card) => card + episodeRowTop + 14;
+
 /// A horizontal, lazily built row of [count] cards of the same width.
 class EpisodeRow extends StatefulWidget {
   const EpisodeRow({
@@ -374,8 +378,8 @@ class _EpisodeRowState extends State<EpisodeRow> {
     final keyboard =
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final buttons = !d.isTv && (_hover || keyboard);
-    const top = 10.0;
-    final height = widget.cardHeight + top + 14;
+    const top = episodeRowTop;
+    final height = episodeRowHeight(widget.cardHeight);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

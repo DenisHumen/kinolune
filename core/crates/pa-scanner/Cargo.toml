@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 lofty.workspace = true
+pa-dsd = { path = "../pa-dsd" }
 pa-library = { path = "../pa-library" }
 pa-vfs = { path = "../pa-vfs" }
 

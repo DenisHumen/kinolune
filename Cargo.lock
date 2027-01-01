@@ -4088,6 +4088,7 @@ name = "pa-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "pa-dsd",
  "pa-probe",
  "pa-vfs",
  "ringbuf",
@@ -4122,6 +4123,7 @@ dependencies = [
  "pa-achievements",
  "pa-ai",
  "pa-anime-mappings",
+ "pa-disc-drive",
  "pa-discovery",
  "pa-imagecache",
  "pa-jobs",
@@ -4171,6 +4173,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-disc-drive"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "pa-vfs",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "pa-discovery"
 version = "0.1.0"
 dependencies = [
@@ -4193,6 +4205,14 @@ dependencies = [
  "quick-xml",
  "socket2",
  "url",
+]
+
+[[package]]
+name = "pa-dsd"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4264,6 +4284,7 @@ dependencies = [
  "pa-away",
  "pa-catalog",
  "pa-discovery",
+ "pa-dsd",
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
@@ -4302,6 +4323,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4612,6 +4634,7 @@ name = "pa-scanner"
 version = "0.1.0"
 dependencies = [
  "lofty",
+ "pa-dsd",
  "pa-library",
  "pa-model",
  "pa-vfs",

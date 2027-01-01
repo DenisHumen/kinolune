@@ -1,0 +1,26 @@
+{
+  "en-US": {
+    "short": "Movies, shows and music from your folders, network shares and media servers",
+    "description": "Kinolune turns the films, series and music you already have into a library that looks after itself. Show it a folder, a NAS or a media server: it recognises the files, finds posters and descriptions, remembers where you stopped and plays everything as it is. Works with SMB, NFS, WebDAV, SFTP and FTP shares, with Plex, Jellyfin, Emby and Subsonic servers, and with the free Kinolune server. No ads, no account needed.",
+    "site": "https://kinolune.com/",
+    "support": "https://kinolune.com/en/support/",
+    "privacy": "https://kinolune.com/en/privacy/",
+    "tags": ["media-player", "video-player", "movies", "music", "nas", "smb", "jellyfin", "plex", "emby", "mpv"]
+  },
+  "ru-RU": {
+    "short": "Фильмы, сериалы и музыка из ваших папок, сетевых дисков и медиасерверов",
+    "description": "Kinolune превращает ваши фильмы, сериалы и музыку в медиатеку, которая сама о себе заботится. Покажите папку, NAS или медиасервер: приложение узнает файлы, найдёт постеры и описания, запомнит, где вы остановились, и сыграет всё как есть. Работает с папками SMB, NFS, WebDAV, SFTP и FTP, с серверами Plex, Jellyfin, Emby и Subsonic и с бесплатным сервером Kinolune. Без рекламы, аккаунт не нужен.",
+    "site": "https://kinolune.com/ru/",
+    "support": "https://kinolune.com/ru/support/",
+    "privacy": "https://kinolune.com/ru/privacy/",
+    "tags": ["медиаплеер", "видео", "фильмы", "сериалы", "музыка", "медиатека"]
+  },
+  "uk-UA": {
+    "short": "Фільми, серіали й музика з ваших папок, мережевих дисків і медіасерверів",
+    "description": "Kinolune перетворює ваші фільми, серіали й музику на медіатеку, яка сама про себе дбає. Покажіть папку, NAS або медіасервер: застосунок розпізнає файли, знайде постери й описи, памʼятатиме, де ви зупинились, і відтворить усе як є. Працює з папками SMB, NFS, WebDAV, SFTP і FTP, із серверами Plex, Jellyfin, Emby і Subsonic та з безкоштовним сервером Kinolune. Без реклами, акаунт не потрібен.",
+    "site": "https://kinolune.com/uk/",
+    "support": "https://kinolune.com/uk/support/",
+    "privacy": "https://kinolune.com/uk/privacy/",
+    "tags": ["медіаплеєр", "відео", "фільми", "серіали", "музика", "медіатека"]
+  }
+}

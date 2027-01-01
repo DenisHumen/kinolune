@@ -509,7 +509,7 @@ impl ServerFs {
         }
         match self.client.stream_link(*id) {
             Ok(link) if link.size == *size => {
-                let file = self.remote_file(*id, *size, None);
+                let file = self.remote_file(*id, *size, Part::File);
                 *lock(&file.from.link) = Some(link);
                 Ok(Some(file))
             }
@@ -613,7 +613,18 @@ impl Vfs for ServerFs {
             return Ok(Box::new(piece));
         }
         if let Some((id, size, kbps)) = self.ready_copy(path)? {
-            return Ok(Box::new(self.remote_file(id, size, Some(kbps))));
+            return Ok(Box::new(self.remote_file(id, size, Part::Optimized(kbps))));
+        }
+        if let Some((disc, name)) = clip_path(path) {
+            let size = self
+                .client
+                .disc_clip_size(disc, name)
+                .map_err(|e| vfs_error(&e))?;
+            let part = Part::Clip {
+                disc: disc.to_owned(),
+                name: name.to_owned(),
+            };
+            return Ok(Box::new(self.remote_file(0, size, part)));
         }
         if let Some(file) = self.still_there(path)? {
             return Ok(Box::new(file));
@@ -623,7 +634,7 @@ impl Vfs for ServerFs {
                 ErrorKind::IsADirectory,
                 format!("{path}: is a folder"),
             )),
-            Node::Media { id, size, .. } => Ok(Box::new(self.remote_file(id, size, None))),
+            Node::Media { id, size, .. } => Ok(Box::new(self.remote_file(id, size, Part::File))),
             Node::Sidecar { id, .. } => {
                 let bytes = self
                     .client
@@ -708,6 +719,17 @@ impl Vfs for ServerFs {
 /// tree never lists it).
 pub const OPTIMIZED_DIR: &str = ".kinolune-optimized";
 
+/// First folder of the clips of a disc in a drive of the server (PLAY-020):
+/// `/.kinolune-disc/<disc id>/00010.m2ts`. Not a library name either.
+pub const DISC_DIR: &str = ".kinolune-disc";
+
+/// The disc and the clip of a path below [`DISC_DIR`].
+fn clip_path(path: &VfsPath) -> Option<(&str, &str)> {
+    let rest = path.as_str().strip_prefix('/')?.strip_prefix(DISC_DIR)?;
+    let (disc, name) = rest.strip_prefix('/')?.split_once('/')?;
+    (!name.contains('/')).then_some((disc, name))
+}
+
 /// `/.kinolune-optimized/<kbps>/<path>`: the optimized copy of `path`.
 fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
     VfsPath::parse(&format!(
@@ -746,14 +768,14 @@ impl ServerFs {
             .map(Some)
     }
 
-    fn remote_file(&self, id: i64, size: u64, optimized: Option<u32>) -> RemoteFile {
+    fn remote_file(&self, id: i64, size: u64, part: Part) -> RemoteFile {
         RemoteFile {
             from: Arc::new(Origin {
                 client: Arc::clone(&self.client),
                 id,
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
-                optimized,
+                part,
             }),
             size,
             block: AtomicU64::new(self.read_ahead as u64),
@@ -798,6 +820,17 @@ impl ByteSource for Memory {
     }
 }
 
+/// What a [`RemoteFile`] reads.
+enum Part {
+    /// The media file `id`.
+    File,
+    /// Its optimized copy at this bit rate (SRV-012), with the access token.
+    Optimized(u32),
+    /// A clip of a disc in a drive of the server (PLAY-020), with the access
+    /// token.
+    Clip { disc: String, name: String },
+}
+
 /// Where the bytes of a [`RemoteFile`] come from.
 struct Origin {
     client: Arc<Client>,
@@ -807,9 +840,7 @@ struct Origin {
     /// The server has no stream links (API before 1.4): read with the
     /// access token.
     legacy: AtomicBool,
-    /// The optimized copy at this bit rate (SRV-012), read with the access
-    /// token, instead of the file.
-    optimized: Option<u32>,
+    part: Part,
 }
 
 /// A media file read with HTTP ranges, a block at a time, through a
@@ -883,8 +914,14 @@ impl Origin {
     }
 
     fn open(&self, start: u64, len: u64) -> Result<Body, Error> {
-        if let Some(kbps) = self.optimized {
-            return self.client.open_optimized(self.id, kbps, start, len);
+        match &self.part {
+            Part::File => {}
+            Part::Optimized(kbps) => {
+                return self.client.open_optimized(self.id, *kbps, start, len);
+            }
+            Part::Clip { disc, name } => {
+                return self.client.open_disc_clip(disc, name, start, len);
+            }
         }
         if !self.legacy.load(Ordering::Relaxed) {
             for fresh in [false, true] {

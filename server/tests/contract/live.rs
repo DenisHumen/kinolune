@@ -645,6 +645,20 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/system/install-count", 200)],
         ),
         (
+            "GET /api/v1/system/night-update",
+            vec![call("GET", "/api/v1/system/night-update", 200)],
+        ),
+        // No timer on this computer: nothing to switch.
+        (
+            "PUT /api/v1/system/night-update",
+            vec![json(
+                "PUT",
+                "/api/v1/system/night-update",
+                r#"{"enabled":false}"#,
+                400,
+            )],
+        ),
+        (
             "PUT /api/v1/system/install-count",
             vec![
                 json(
@@ -684,6 +698,12 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
         (
             "DELETE /api/v1/anidb",
             vec![call("DELETE", "/api/v1/anidb", 204)],
+        ),
+        // PLAY-020: a virtual drive is in `server/tests/discs.rs`.
+        ("GET /api/v1/discs", vec![call("GET", "/api/v1/discs", 401)]),
+        (
+            "GET /api/v1/discs/{id}/clips/{name}",
+            vec![call("GET", "/api/v1/discs/0a/clips/00010.m2ts", 401)],
         ),
         (
             "GET /api/v1/files/{id}/trickplay",

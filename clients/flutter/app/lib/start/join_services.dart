@@ -66,6 +66,7 @@ import '../twitch/twitch_auth_sync.dart';
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_native.dart';
 import 'app_start.dart';
+import 'film_first.dart';
 import 'follow_services.dart' show followOffline, followOwnServer;
 import 'running_time.dart';
 import 'start_trace.dart';
@@ -96,6 +97,10 @@ Future<TwitchStart> joinServices(
   // Late ones wait for the next start: the scan has begun without them.
   services.movedFolders = await openStep('folders', () => folders) ?? const {};
   if (start.library case final RustLibrary library when start.onRustCore) {
+    // BUG-750: before the first source is read and the downloads go on.
+    watchFilmFirst(
+      free: () => unawaited(services.checkLibraryNow(minAge: Duration.zero)),
+    );
     await _group('sources', _sources(start, library));
     await _group('servers', _servers(start, library));
     await _group('family', _family(start, library));

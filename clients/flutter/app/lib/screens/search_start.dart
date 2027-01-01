@@ -17,7 +17,7 @@ import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
-import '../library/library_queries.dart' show ItemBadge;
+import '../library/library_queries.dart' show ItemBadge, LibraryQueries;
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -27,6 +27,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart' show textOnHero;
 import '../widgets/waiting.dart';
+import 'detail_sections.dart' show PersonPhoto;
 import 'home_feed.dart' show homeCatalogFor;
 import 'library_item_menu.dart'
     show playLibraryItem, resumePoint, showLibraryItemMenu;
@@ -547,6 +548,65 @@ class SearchGenreScreen extends StatelessWidget {
   );
 }
 
+/// What the library has with a person (UI-087), movies and shows, the newest
+/// first. [name] is the one the metadata writes.
+class PersonScreen extends StatelessWidget {
+  const PersonScreen({super.key, required this.name, this.photoUrl});
+
+  final String name;
+  final String? photoUrl;
+
+  static const _limit = 500;
+
+  Future<List<LibraryItem>> _titles(Library library) async {
+    final queries = LibraryQueries.forLibrary(library);
+    final pages = await Future.wait([
+      for (final kind in [ItemKind.movie, ItemKind.show])
+        queries.query(
+          LibraryQuery(kind, filter: LibraryFilter(people: [name])),
+          limit: _limit,
+        ),
+    ]);
+    final all = [for (final p in pages) ...p.items];
+    // By title already; the year decides, unknown ones last.
+    final order = {for (final (n, i) in all.indexed) i: n};
+    return all..sort((a, b) {
+      final years = (b.year ?? 0).compareTo(a.year ?? 0);
+      return years != 0 ? years : order[a]!.compareTo(order[b]!);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => TitledPage(
+    key: const ValueKey('person-page'),
+    title: name,
+    lead: SizedBox.square(
+      dimension: 44,
+      child: ExcludeSemantics(
+        child: ClipOval(
+          child: PersonPhoto(name: name, url: photoUrl),
+        ),
+      ),
+    ),
+    body: _FromLibrary<LibraryItem>(
+      read: _titles,
+      waiting: const PosterWall(items: null),
+      builder: (items) => PosterWall(items: items),
+      empty: context.l10n.personNothing,
+    ),
+  );
+}
+
+/// Opens the page of a person; null where the library knows nobody.
+ValueChanged<CreditPerson>? personOpener(BuildContext context) =>
+    Services.of(context).library is! LibraryPeople
+    ? null
+    : (p) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PersonScreen(name: p.name, photoUrl: p.photoUrl),
+        ),
+      );
+
 /// Every genre of the library, the most common first.
 class SearchGenresScreen extends StatelessWidget {
   const SearchGenresScreen({super.key});
@@ -585,9 +645,13 @@ class _FromLibrary<T> extends StatefulWidget {
     required this.waiting,
     required this.builder,
     this.inset = true,
+    this.empty,
   });
 
   final Future<List<T>> Function(Library library) read;
+
+  /// What an empty page says; null: that of a genre.
+  final String? empty;
 
   /// Slivers.
   final Widget waiting;
@@ -668,8 +732,8 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
               key: const ValueKey('search-page-empty'),
               icon: Icons.search_off,
               art: EmptyArt.search,
-              title: l.searchGenreEmpty,
-              message: l.searchGenreEmptyHint,
+              title: widget.empty ?? l.searchGenreEmpty,
+              message: widget.empty == null ? l.searchGenreEmptyHint : null,
               action: d.isTv
                   ? KButton(
                       autofocus: true,

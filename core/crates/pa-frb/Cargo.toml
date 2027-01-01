@@ -29,6 +29,8 @@ pa-audio = { path = "../pa-audio" }
 pa-away = { path = "../pa-away" }
 pa-catalog = { path = "../pa-catalog", features = ["lan"] }
 pa-discovery = { path = "../pa-discovery" }
+# MUS-010: DSD files as PCM or DoP for libmpv.
+pa-dsd = { path = "../pa-dsd" }
 pa-ffi = { path = "../pa-ffi" }
 pa-flavor = { path = "../pa-flavor" }
 pa-imagecache = { path = "../pa-imagecache" }
@@ -82,6 +84,16 @@ tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "time"] 
 tracing.workspace = true
 # NET-024: endpoint addresses of the availability monitor.
 url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# MUS-010: which formats the DAC takes (src/exclusive_rates.rs).
+windows = { workspace = true, features = [
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Security",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
 
 [build-dependencies]
 pa-flavor = { path = "../pa-flavor" }

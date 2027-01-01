@@ -9,13 +9,14 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'back_icon.dart';
 import 'focusable.dart';
-import 'k_waiting.dart';
 import 'thing_row.dart';
+import 'waiting.dart';
 import 'whole_words.dart';
 
 /// How wide the column of a working page grows.
@@ -231,29 +232,27 @@ class WorkPage extends StatelessWidget {
   }
 }
 
-/// The shapes of rows that are being read, the ring on the first of them.
+/// The shapes of [ThingRow]s that are being read.
 class WorkWaiting extends StatelessWidget {
-  const WorkWaiting({super.key, this.rows = 6});
+  const WorkWaiting({super.key, this.rows = 6, this.label, this.picture});
 
   final int rows;
+
+  /// What screen readers hear; by default «Loading».
+  final String? label;
+
+  /// The size of the picture of a row; by default a round sign.
+  final Size? picture;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final side = ThingPicture.heightOf(context);
-    Widget bar(double width, double height, double a) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: KColors.overlay(a),
-        borderRadius: BorderRadius.circular(999),
-      ),
-    );
-    return Semantics(
-      label: context.l10n.commonLoading,
-      liveRegion: true,
+    return PaWaiting(
+      label: label ?? context.l10n.commonLoading,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < rows; i++)
             Opacity(
@@ -261,29 +260,31 @@ class WorkWaiting extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: d.isTv ? 14 : 12,
-                  vertical: 10,
+                  vertical: d.isTv ? 7 : 9,
                 ),
                 child: Row(
                   children: [
-                    if (i == 0)
-                      KWaiting(size: side)
-                    else
-                      Container(
-                        width: side,
-                        height: side,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: KColors.overlay(.07),
-                        ),
+                    WaitingShape(
+                      width: picture?.width ?? side,
+                      height: picture?.height ?? side,
+                      radius: picture == null ? side : d.cardRadius * .5,
+                    ),
+                    SizedBox(width: d.isTv ? 16 : 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          WaitingLine(
+                            width: 120.0 + 34 * ((i * 5) % 4),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          WaitingLine(
+                            width: 80.0 + 22 * ((i * 3) % 4),
+                            style: rowDetailStyle(context),
+                          ),
+                        ],
                       ),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        bar(120.0 + 34 * ((i * 5) % 4), 12, .1),
-                        const SizedBox(height: 8),
-                        bar(80.0 + 22 * ((i * 3) % 4), 9, .06),
-                      ],
                     ),
                   ],
                 ),

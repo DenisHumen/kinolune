@@ -51,6 +51,7 @@ import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import 'search_start.dart' show personOpener;
 import 'season_art.dart' show DetailArt;
 
 /// PLAY-018: «Меню диска» of a Blu-ray in the «•••» menu.
@@ -110,6 +111,7 @@ class _MovieDetailState extends State<_MovieDetail> {
 
   /// The library knows details (not v0) and they were read.
   bool _probes = false;
+  bool _read = false;
 
   /// UI-036: the trailer banner and the «Трейлер» button.
   late final TrailerController _trailer = TrailerController(item: _item)
@@ -198,6 +200,7 @@ class _MovieDetailState extends State<_MovieDetail> {
     final disc = await discOf(library, _item);
     if (!mounted) return;
     setState(() {
+      _read = true;
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
       _discMenu = (disc?.menu ?? false) && library is LibraryDiscMenu;
@@ -502,6 +505,7 @@ class _MovieDetailState extends State<_MovieDetail> {
             facts: meta,
             badges: badges,
             ratings: details.ratings,
+            waits: !_read,
           ),
           // META-042: how a title nothing else knew was recognised.
           if (details.recognizedByFrames) ...[
@@ -587,12 +591,17 @@ class _MovieDetailState extends State<_MovieDetail> {
                     DetailSection(title: title, child: strip),
               ),
             ),
-            if (cast.isNotEmpty)
+            // A film nobody recognised has no cast to wait for.
+            if (!_read && item.overview != null)
+              const SliverToBoxAdapter(child: CreditsWaiting())
+            else if (cast.isNotEmpty)
               SliverToBoxAdapter(
                 child: DetailSection(
                   title: l.detailCastCrew,
-                  // People pages are P1 (UI-009): no onPerson yet.
-                  child: CreditsRow(credits: cast),
+                  child: CreditsRow(
+                    credits: cast,
+                    onPerson: personOpener(context),
+                  ),
                 ),
               ),
             if (details.extras.isNotEmpty || _discExtras.isNotEmpty)

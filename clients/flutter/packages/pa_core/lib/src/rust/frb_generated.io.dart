@@ -16,12 +16,15 @@ import 'api/content_kind.dart';
 import 'api/details.dart';
 import 'api/diagnostics.dart';
 import 'api/disc.dart';
+import 'api/disc_drive.dart';
 import 'api/discovery.dart';
 import 'api/dlna.dart';
+import 'api/dsd.dart';
 import 'api/entitlements.dart';
 import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
+import 'api/film_first.dart';
 import 'api/folder_rules.dart';
 import 'api/for_you.dart';
 import 'api/franchise.dart';
@@ -880,6 +883,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_StreamSink_list_core_discovered_service_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<List<CoreDriveDisc>>
+  dco_decode_StreamSink_list_core_drive_disc_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<int> dco_decode_StreamSink_u_32_Sse(dynamic raw);
 
   @protected
@@ -942,6 +949,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreDiscPlayback dco_decode_box_autoadd_core_disc_playback(dynamic raw);
+
+  @protected
+  CoreDiscPosition dco_decode_box_autoadd_core_disc_position(dynamic raw);
 
   @protected
   CoreDiscTitle dco_decode_box_autoadd_core_disc_title(dynamic raw);
@@ -1039,6 +1049,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNextcloudAccount dco_decode_box_autoadd_core_nextcloud_account(
     dynamic raw,
   );
+
+  @protected
+  CoreNightUpdate dco_decode_box_autoadd_core_night_update(dynamic raw);
 
   @protected
   CoreOfflineDownload dco_decode_box_autoadd_core_offline_download(dynamic raw);
@@ -1207,6 +1220,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind dco_decode_box_autoadd_disc_kind(dynamic raw);
+
+  @protected
+  DsdStream dco_decode_box_autoadd_dsd_stream(dynamic raw);
 
   @protected
   EpisodeKind dco_decode_box_autoadd_episode_kind(dynamic raw);
@@ -1394,6 +1410,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreDiscPlayback dco_decode_core_disc_playback(dynamic raw);
 
   @protected
+  CoreDiscPosition dco_decode_core_disc_position(dynamic raw);
+
+  @protected
   CoreDiscStream dco_decode_core_disc_stream(dynamic raw);
 
   @protected
@@ -1416,6 +1435,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreDownloadRequest dco_decode_core_download_request(dynamic raw);
+
+  @protected
+  CoreDriveDisc dco_decode_core_drive_disc(dynamic raw);
 
   @protected
   CoreEndpoint dco_decode_core_endpoint(dynamic raw);
@@ -1726,6 +1748,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNfoTarget dco_decode_core_nfo_target(dynamic raw);
 
   @protected
+  CoreNightUpdate dco_decode_core_night_update(dynamic raw);
+
+  @protected
   CoreOfflineDownload dco_decode_core_offline_download(dynamic raw);
 
   @protected
@@ -1763,6 +1788,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CorePendingWork dco_decode_core_pending_work(dynamic raw);
+
+  @protected
+  CorePerson dco_decode_core_person(dynamic raw);
 
   @protected
   CorePersonalFilter dco_decode_core_personal_filter(dynamic raw);
@@ -2357,10 +2385,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind dco_decode_disc_kind(dynamic raw);
 
   @protected
+  DsdStream dco_decode_dsd_stream(dynamic raw);
+
+  @protected
   EpisodeKind dco_decode_episode_kind(dynamic raw);
 
   @protected
   EpisodeNumber dco_decode_episode_number(dynamic raw);
+
+  @protected
+  ExclusiveRates dco_decode_exclusive_rates(dynamic raw);
 
   @protected
   ExtraKind dco_decode_extra_kind(dynamic raw);
@@ -2478,6 +2512,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreDlnaServer> dco_decode_list_core_dlna_server(dynamic raw);
+
+  @protected
+  List<CoreDriveDisc> dco_decode_list_core_drive_disc(dynamic raw);
 
   @protected
   List<CoreEndpoint> dco_decode_list_core_endpoint(dynamic raw);
@@ -2598,6 +2635,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreOwnVideo> dco_decode_list_core_own_video(dynamic raw);
+
+  @protected
+  List<CorePerson> dco_decode_list_core_person(dynamic raw);
 
   @protected
   List<CorePersonalFolder> dco_decode_list_core_personal_folder(dynamic raw);
@@ -2888,6 +2928,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
   Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
@@ -2946,6 +2992,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreDiscPlayback? dco_decode_opt_box_autoadd_core_disc_playback(dynamic raw);
+
+  @protected
+  CoreDiscPosition? dco_decode_opt_box_autoadd_core_disc_position(dynamic raw);
 
   @protected
   CoreDiscTitle? dco_decode_opt_box_autoadd_core_disc_title(dynamic raw);
@@ -3024,6 +3073,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNextcloudAccount? dco_decode_opt_box_autoadd_core_nextcloud_account(
     dynamic raw,
   );
+
+  @protected
+  CoreNightUpdate? dco_decode_opt_box_autoadd_core_night_update(dynamic raw);
 
   @protected
   CoreOfflineDownload? dco_decode_opt_box_autoadd_core_offline_download(
@@ -3170,6 +3222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind? dco_decode_opt_box_autoadd_disc_kind(dynamic raw);
+
+  @protected
+  DsdStream? dco_decode_opt_box_autoadd_dsd_stream(dynamic raw);
 
   @protected
   EpisodeKind? dco_decode_opt_box_autoadd_episode_kind(dynamic raw);
@@ -3960,6 +4015,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<CoreDriveDisc>>
+  sse_decode_StreamSink_list_core_drive_disc_Sse(SseDeserializer deserializer);
+
+  @protected
   RustStreamSink<int> sse_decode_StreamSink_u_32_Sse(
     SseDeserializer deserializer,
   );
@@ -4048,6 +4107,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreDiscPlayback sse_decode_box_autoadd_core_disc_playback(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreDiscPosition sse_decode_box_autoadd_core_disc_position(
     SseDeserializer deserializer,
   );
 
@@ -4193,6 +4257,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNextcloudAccount sse_decode_box_autoadd_core_nextcloud_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNightUpdate sse_decode_box_autoadd_core_night_update(
     SseDeserializer deserializer,
   );
 
@@ -4451,6 +4520,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind sse_decode_box_autoadd_disc_kind(SseDeserializer deserializer);
 
   @protected
+  DsdStream sse_decode_box_autoadd_dsd_stream(SseDeserializer deserializer);
+
+  @protected
   EpisodeKind sse_decode_box_autoadd_episode_kind(SseDeserializer deserializer);
 
   @protected
@@ -4660,6 +4732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreDiscPlayback sse_decode_core_disc_playback(SseDeserializer deserializer);
 
   @protected
+  CoreDiscPosition sse_decode_core_disc_position(SseDeserializer deserializer);
+
+  @protected
   CoreDiscStream sse_decode_core_disc_stream(SseDeserializer deserializer);
 
   @protected
@@ -4692,6 +4767,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreDownloadRequest sse_decode_core_download_request(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreDriveDisc sse_decode_core_drive_disc(SseDeserializer deserializer);
 
   @protected
   CoreEndpoint sse_decode_core_endpoint(SseDeserializer deserializer);
@@ -5062,6 +5140,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreNfoTarget sse_decode_core_nfo_target(SseDeserializer deserializer);
 
   @protected
+  CoreNightUpdate sse_decode_core_night_update(SseDeserializer deserializer);
+
+  @protected
   CoreOfflineDownload sse_decode_core_offline_download(
     SseDeserializer deserializer,
   );
@@ -5109,6 +5190,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CorePendingWork sse_decode_core_pending_work(SseDeserializer deserializer);
+
+  @protected
+  CorePerson sse_decode_core_person(SseDeserializer deserializer);
 
   @protected
   CorePersonalFilter sse_decode_core_personal_filter(
@@ -5863,10 +5947,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind sse_decode_disc_kind(SseDeserializer deserializer);
 
   @protected
+  DsdStream sse_decode_dsd_stream(SseDeserializer deserializer);
+
+  @protected
   EpisodeKind sse_decode_episode_kind(SseDeserializer deserializer);
 
   @protected
   EpisodeNumber sse_decode_episode_number(SseDeserializer deserializer);
+
+  @protected
+  ExclusiveRates sse_decode_exclusive_rates(SseDeserializer deserializer);
 
   @protected
   ExtraKind sse_decode_extra_kind(SseDeserializer deserializer);
@@ -6028,6 +6118,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreDlnaServer> sse_decode_list_core_dlna_server(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreDriveDisc> sse_decode_list_core_drive_disc(
     SseDeserializer deserializer,
   );
 
@@ -6226,6 +6321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreOwnVideo> sse_decode_list_core_own_video(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<CorePerson> sse_decode_list_core_person(SseDeserializer deserializer);
 
   @protected
   List<CorePersonalFolder> sse_decode_list_core_personal_folder(
@@ -6670,6 +6768,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
   Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -6744,6 +6848,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreDiscPlayback? sse_decode_opt_box_autoadd_core_disc_playback(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreDiscPosition? sse_decode_opt_box_autoadd_core_disc_position(
     SseDeserializer deserializer,
   );
 
@@ -6852,6 +6961,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNextcloudAccount? sse_decode_opt_box_autoadd_core_nextcloud_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNightUpdate? sse_decode_opt_box_autoadd_core_night_update(
     SseDeserializer deserializer,
   );
 
@@ -7038,6 +7152,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind? sse_decode_opt_box_autoadd_disc_kind(SseDeserializer deserializer);
+
+  @protected
+  DsdStream? sse_decode_opt_box_autoadd_dsd_stream(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EpisodeKind? sse_decode_opt_box_autoadd_episode_kind(
@@ -7991,6 +8110,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_list_core_drive_disc_Sse(
+    RustStreamSink<List<CoreDriveDisc>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_u_32_Sse(
     RustStreamSink<int> self,
     SseSerializer serializer,
@@ -8093,6 +8218,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_disc_playback(
     CoreDiscPlayback self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_disc_position(
+    CoreDiscPosition self,
     SseSerializer serializer,
   );
 
@@ -8273,6 +8404,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_nextcloud_account(
     CoreNextcloudAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_night_update(
+    CoreNightUpdate self,
     SseSerializer serializer,
   );
 
@@ -8589,6 +8726,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_dsd_stream(
+    DsdStream self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_episode_kind(
     EpisodeKind self,
     SseSerializer serializer,
@@ -8892,6 +9035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_disc_position(
+    CoreDiscPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_disc_stream(
     CoreDiscStream self,
     SseSerializer serializer,
@@ -8935,6 +9084,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreDownloadRequest self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_drive_disc(CoreDriveDisc self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_endpoint(CoreEndpoint self, SseSerializer serializer);
@@ -9456,6 +9608,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_nfo_target(CoreNfoTarget self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_night_update(
+    CoreNightUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_offline_download(
     CoreOfflineDownload self,
     SseSerializer serializer,
@@ -9517,6 +9675,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CorePendingWork self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_person(CorePerson self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_personal_filter(
@@ -10578,10 +10739,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_disc_kind(DiscKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dsd_stream(DsdStream self, SseSerializer serializer);
+
+  @protected
   void sse_encode_episode_kind(EpisodeKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_episode_number(EpisodeNumber self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_exclusive_rates(
+    ExclusiveRates self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_extra_kind(ExtraKind self, SseSerializer serializer);
@@ -10775,6 +10945,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_dlna_server(
     List<CoreDlnaServer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_drive_disc(
+    List<CoreDriveDisc> self,
     SseSerializer serializer,
   );
 
@@ -11012,6 +11188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_own_video(
     List<CoreOwnVideo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_person(
+    List<CorePerson> self,
     SseSerializer serializer,
   );
 
@@ -11562,6 +11744,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_64_strict(
     Uint64List self,
     SseSerializer serializer,
@@ -11655,6 +11849,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_disc_playback(
     CoreDiscPlayback? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_disc_position(
+    CoreDiscPosition? self,
     SseSerializer serializer,
   );
 
@@ -11787,6 +11987,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_nextcloud_account(
     CoreNextcloudAccount? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_night_update(
+    CoreNightUpdate? self,
     SseSerializer serializer,
   );
 
@@ -12009,6 +12215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_disc_kind(
     DiscKind? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_dsd_stream(
+    DsdStream? self,
     SseSerializer serializer,
   );
 

@@ -12,8 +12,13 @@ import 'package:kinolune/platform/app_links.dart' show LaunchLinks;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/tv_mode/entry/tv_curtain.dart';
+import 'package:kinolune/tv_mode/entry/tv_trial.dart';
 import 'package:kinolune/tv_mode/tv_mode.dart';
+import 'package:kinolune/tv_mode/tv_quality.dart';
+import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 
 import 'support/test_app.dart';
 
@@ -65,6 +70,66 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await settle(t, 4);
   }
+
+  testWidgets('DSN-062: the trial is under the curtain, once', (t) async {
+    setSurface(t, const Size(1440, 900));
+    final mode = TvMode(
+      preferences: MemoryPreferences(),
+      supported: true,
+      fullscreen: (_) async {},
+    );
+    addTearDown(mode.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: PaGlassSettings(
+          child: TvCurtain(
+            mode: mode,
+            trial: true,
+            child: ListenableBuilder(
+              listenable: mode,
+              builder: (_, _) => TvRoot(
+                enabled: mode.on,
+                quality: mode.quality,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scene = find.byType(TvTrialScene);
+    mode.toggle();
+    await over(t, 800);
+    expect(mode.on, isTrue);
+    expect(scene, findsOneWidget);
+    expect(_dark(t).value, 1, reason: 'nobody sees it');
+    for (var i = 0; i < TvTrialFrames.warmUp + TvTrialFrames.enough; i++) {
+      mode.quality.timed(const Duration(milliseconds: 30), Duration.zero);
+    }
+    await over(t, 60);
+    expect(mode.quality.quiet, isTrue);
+    expect(scene, findsNothing);
+    await over(t, 700);
+    expect(_curtain, findsNothing);
+
+    mode.toggle();
+    await over(t, 1200);
+    mode.toggle();
+    await over(t, 800);
+    expect(scene, findsNothing, reason: 'it knows');
+    await over(t, 700);
+
+    // «Measured anew», and the frames do not come: it waits no longer.
+    await mode.quality.forget();
+    mode.toggle();
+    await over(t, 1200);
+    mode.toggle();
+    await over(t, 800);
+    expect(scene, findsOneWidget);
+    await over(t, TvTrialFrames.longest.inMilliseconds + 800);
+    expect(_curtain, findsNothing);
+    await close(t);
+  });
 
   testWidgets('the window changes only when nothing is seen of it', (t) async {
     double? darkness;

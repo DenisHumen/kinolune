@@ -8,9 +8,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../screens/twitch/stream_parts.dart' show ChatShapes;
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
-import '../../../widgets/k_waiting.dart';
 import '../../../widgets/thing_row.dart' show RowButton;
 import 'chat_host.dart';
 import 'replay_feed.dart';
@@ -70,12 +70,9 @@ class TwitchReplayChatPanel extends StatelessWidget {
           valueListenable: feed.status,
           builder: (context, status, _) => switch (status) {
             ChatReplayStatus.ready => const SizedBox.shrink(),
-            ChatReplayStatus.loading => Center(
+            ChatReplayStatus.loading => Positioned.fill(
               key: const ValueKey('twitch-replay-loading'),
-              child: Semantics(
-                label: l.twitchReplayChatLoading,
-                child: const KWaiting(size: 40),
-              ),
+              child: ChatShapes(label: l.twitchReplayChatLoading),
             ),
             ChatReplayStatus.unavailable => _Unavailable(),
           },

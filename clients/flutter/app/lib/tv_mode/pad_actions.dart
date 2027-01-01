@@ -54,6 +54,14 @@ class ShellPadActions implements PadActions {
   bool get playing => PlayerScreen.anyOpen.value;
 
   @override
+  bool get okRight => _tvMode().padOkRight.value;
+
+  @override
+  void padFound() {
+    if (!_locked) _tvMode().padFound();
+  }
+
+  @override
   void section(int by) {
     _signal();
     if (_type(by < 0 ? TvPadKey.shift : TvPadKey.language)) return;
@@ -89,6 +97,14 @@ class ShellPadActions implements PadActions {
     final root = tv?.call();
     if (_tvMode().on && root != null) {
       showTvWords(root, 'pad-lost', (l) => l.tvPadLost);
+    }
+  }
+
+  @override
+  void padLow() {
+    final root = tv?.call();
+    if (_tvMode().on && root != null) {
+      showTvWords(root, 'pad-low', (l) => l.tvPadLow);
     }
   }
 

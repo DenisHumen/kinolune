@@ -9,12 +9,15 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/library/library_queries.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/room.dart';
 import 'package:kinolune/tv_mode/ambient/tv_ambient.dart';
 import 'package:kinolune/tv_mode/tv_root.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -92,4 +95,53 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
+
+  testWidgets('DSN-073: no tab of the bar until the person wants one', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices(
+      personal: FakePersonalMedia.demo(),
+      preferences: MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = 'false',
+      profiles: FakeProfiles.demo(),
+    );
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    AppShellState shell() => t.state(find.byType(AppShell));
+    expect(_key('tv-tab-personal'), findsNothing);
+
+    // From the screen of the profiles, with the remote.
+    await t.tap(_key('nav-tv-profile'));
+    await settle(t, 10);
+    await capture(t, 'dsn-073-profile-personal');
+    for (var i = 0; i < 4 && !_onPersonal; i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(_onPersonal, isTrue);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 12);
+    expect(_key('profile-picker'), findsNothing);
+    expect(shell().section, Section.personal);
+    // Open, it has its place in the bar; left, it is gone from there.
+    expect(_key('tv-tab-personal'), findsOneWidget);
+    shell().select(Section.home);
+    await settle(t, 6);
+    expect(_key('tv-tab-personal'), findsNothing);
+
+    await s.tvMode.setPersonalTab(true);
+    await settle(t, 4);
+    expect(_key('tv-tab-personal'), findsOneWidget);
+    await t.tap(_key('nav-tv-profile'));
+    await settle(t, 10);
+    expect(_key('profile-personal'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 }
+
+bool get _onPersonal =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<KFocusable>()
+        ?.key ==
+    const ValueKey('profile-personal');
