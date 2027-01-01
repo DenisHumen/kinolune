@@ -23,6 +23,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -126,6 +127,8 @@ type Server struct {
 	Storage Accounts
 	// Backups: copies through the backup helper (DIST-027).
 	Backups Accounts
+	// Files of people, by a helper that becomes each of them (DIST-049).
+	Files files.Asker
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
 	// Tasks: the history of what was done (DIST-066); nil: none is kept.
@@ -150,6 +153,8 @@ type Server struct {
 	mu      sync.Mutex
 	confirm map[string]pendingAction
 	names   map[string]string // of folders and copies by id, for the history
+
+	fileWork fileTasks
 }
 
 func (s *Server) now() time.Time {
@@ -201,8 +206,8 @@ func (s *Server) routes() {
 		_, _ = w.Write(openAPI)
 	})
 	m.HandleFunc("POST /api/v1/session", s.login)
-	m.HandleFunc("GET /api/v1/session", s.admin(s.session))
-	m.HandleFunc("DELETE /api/v1/session", s.admin(s.logout))
+	m.HandleFunc("GET /api/v1/session", s.person(s.session))
+	m.HandleFunc("DELETE /api/v1/session", s.person(s.logout))
 
 	m.HandleFunc("GET /api/v1/system", s.admin(s.systemInfo))
 	m.HandleFunc("GET /api/v1/system/history", s.admin(s.systemHistory))
@@ -282,6 +287,19 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/restore/subvolume", s.admin(s.rollbackSubvolume))
 	m.HandleFunc("POST /api/v1/restore/backup", s.admin(s.restoreBackup))
 
+	m.HandleFunc("GET /api/v1/files", s.person(s.filePlaces))
+	m.HandleFunc("GET /api/v1/files/{place}/list", s.person(s.fileList))
+	m.HandleFunc("GET /api/v1/files/{place}/file", s.person(s.fileGet))
+	m.HandleFunc("GET /api/v1/files/{place}/zip", s.person(s.fileZip))
+	m.HandleFunc("GET /api/v1/files/{place}/versions", s.person(s.fileVersions))
+	m.HandleFunc("GET /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("PUT /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("DELETE /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("POST /api/v1/files/{place}/folder", s.person(s.fileFolder))
+	m.HandleFunc("POST /api/v1/files/{place}/do/{action}", s.person(s.fileAction))
+	m.HandleFunc("GET /api/v1/file-tasks", s.person(s.fileTaskList))
+	m.HandleFunc("DELETE /api/v1/file-tasks/{id}", s.person(s.fileTaskStop))
+
 	m.HandleFunc("GET /api/v1/backups", s.admin(s.backups))
 	m.HandleFunc("POST /api/v1/backups", s.admin(s.createBackup))
 	m.HandleFunc("GET /api/v1/backups/disks", s.admin(s.backupDisks))
@@ -313,6 +331,9 @@ func (s *Server) routes() {
 // methods. Only administrators get sessions; the role is checked again in
 // case the session store ever holds other roles.
 func (s *Server) admin(h handler) http.HandlerFunc { return s.authed(h, true) }
+
+// person: anybody who logged in, for their own files.
+func (s *Server) person(h handler) http.HandlerFunc { return s.authed(h, false) }
 
 func (s *Server) authed(h handler, needAdmin bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -424,13 +445,23 @@ func (s *Server) audit(r *http.Request, sess *auth.Session, action string, err e
 
 // readJSON decodes a small JSON body into v, refusing unknown fields.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return readLongJSON(w, r, v, maxJSON)
+}
+
+// readLongJSON for requests with a text in them.
+func readLongJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send application/json")
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
+		var long *http.MaxBytesError
+		if errors.As(err, &long) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_long", "the request is too long")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON: "+err.Error())
 		return false
 	}

@@ -24,6 +24,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/netpolicy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -43,6 +44,7 @@ type options struct {
 	privSocket    string
 	storageSocket string
 	backupSocket  string
+	filesSocket   string
 	updatedSocket string
 	consoleSocket string
 	installInfo   string
@@ -63,6 +65,7 @@ func main() {
 	flag.StringVar(&o.privSocket, "priv-socket", "/run/alpha-admin/priv.sock", "socket of the users/Samba/SSH helper (alpha-admin-priv)")
 	flag.StringVar(&o.storageSocket, "storage-socket", "/run/alpha-admin/storage.sock", "socket of the storage helper (alpha-admin-priv -ops storage, DIST-015)")
 	flag.StringVar(&o.backupSocket, "backup-socket", "/run/alpha-admin/backup.sock", "socket of the backup helper (alpha-admin-priv -ops backup, DIST-027)")
+	flag.StringVar(&o.filesSocket, "files-socket", "/run/alpha-admin/files.sock", "socket of the files helper (alpha-admin-files, DIST-049)")
 	flag.StringVar(&o.updatedSocket, "updated-socket", updproxy.DefaultSocket, "API socket of alpha-updated")
 	flag.StringVar(&o.consoleSocket, "console-socket", "", "make the socket of the terminal interface here when systemd passes none (development)")
 	flag.StringVar(&o.installInfo, "install-info", server.InstallInfoPath, "install.json written by the installer")
@@ -127,6 +130,7 @@ func run(o options, log *slog.Logger) error {
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
 		Backups: &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
+		Files:   &files.Client{Socket: o.filesSocket},
 		Notices: &notify.Store{Dir: notify.DefaultDir},
 		Tasks:   tasks.Default(),
 		Metrics: sampler,
