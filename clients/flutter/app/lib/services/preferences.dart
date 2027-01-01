@@ -229,6 +229,10 @@ abstract class Preferences {
   /// `3840x2160,…`; absent = none.
   static const tvQuietScreens = 'tv_quiet_screens';
 
+  /// DSN-062: the sizes of screens the trial scene was drawn in time on;
+  /// absent = it was not tried yet.
+  static const tvTriedScreens = 'tv_tried_screens';
+
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
