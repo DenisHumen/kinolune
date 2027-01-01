@@ -250,6 +250,7 @@ settings-section-trakt  # settings section container
 settings-section-tv-mode  # TV-005: section container; its rows are cited as DESK-22
 settings-section-twitch  # settings section container
 settings-server-none  # «Сервера пока нет» text (SRV-021)
+setup-unsure # the wait before it is known whether there is anything to set up
 smb-browser  # container of the SMB folder browser step
 smb-error  # container of the SMB error box (texts cited in error rows)
 smb-files  # status text: file count in the current SMB folder
