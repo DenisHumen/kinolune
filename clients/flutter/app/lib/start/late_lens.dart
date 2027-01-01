@@ -11,6 +11,10 @@
 // once the compiling is over: turned on earlier, it would freeze the picture
 // for as long.
 //
+// Every other pass of the first frame waits the same way, so what takes one
+// only for its looks comes with the lens too: the shade behind the logo, the
+// light on the edges. test/first_frame_passes_test.dart keeps blurs out.
+//
 // Windows only: elsewhere this was not measured, and the lens stays in the
 // first frame. Linux draws with Skia and has no lens.
 

@@ -172,7 +172,8 @@ class RustLibrary
   static const integrityCheckEvery = Duration(hours: 1);
 
   /// From the opening to the first one: Home is there and its services too.
-  static const integrityCheckAfterOpen = Duration(seconds: 10);
+  /// Tests make it shorter.
+  static Duration integrityCheckAfterOpen = const Duration(seconds: 10);
 
   /// The shortest time between two forced checks: a damage the repair
   /// cannot fix must not turn every refresh of a view into a check.
