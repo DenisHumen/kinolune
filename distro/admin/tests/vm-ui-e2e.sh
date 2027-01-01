@@ -149,6 +149,8 @@ film_sum() { vm "find /var/srv/media -mindepth 3 -name '${FILM}' -not -path '*/.
 browser ui_first_film.py || die "the way to the first film failed (screenshots in ${OUT})"
 SUM="$(sha256sum "${OUT}/${FILM}" | cut -d' ' -f1)"
 [[ "$(film_sum)" == "${SUM}" ]] || die "the film is not in the storage as it was sent"
+# The browser of the test is Ukrainian (BUG-771).
+[[ "$(vm "cat /var/lib/alpha-media/language.json")" == *uk-UA* ]] || die "the films are described in another language"
 [[ "$(vm "stat -c %a /var/srv/media")" == 2755 ]] || die "a film can still be put beside the storages"
 [[ "$(vm "stat -c %C /var/srv/media/*/*/'${FILM}'")" == *:samba_share_t:* ]] || die "the film has another SELinux label"
 # chcon of a service asks for mac_admin besides, is told no and sets the label all the same.
