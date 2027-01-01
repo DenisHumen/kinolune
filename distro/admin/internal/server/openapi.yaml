@@ -303,7 +303,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -709,6 +709,10 @@ components:
               removable: {type: boolean}
               rotation_rpm: {type: integer}
               system: {type: boolean, description: holds the running OS}
+              has_bay: {type: boolean, description: "its bay can get a number (not a USB disk)"}
+              bay: {type: integer, description: the number a person gave to the bay}
+              spare: {type: boolean, description: takes the place of a broken disk by itself}
+              check: {$ref: "#/components/schemas/Task"}
               health:
                 type: object
                 properties:
@@ -1434,6 +1438,112 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Disks"}
+  /api/v1/disks/bays:
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Give bays their numbers (DIST-070)
+      description: >-
+        The number belongs to the bay, not to the disk in it; 0 takes it away.
+        All of them are sent at once when two change places.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bays]
+              properties:
+                bays:
+                  type: object
+                  description: number (0-99) by the id of the disk that is in the bay now
+                  additionalProperties: {type: integer}
+      responses:
+        "204": {description: Saved}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/disks/{device}/check:
+    parameters: [{$ref: "#/components/parameters/device"}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Let the disk check itself; the task disk_check tells how far it is
+      description: "409 with the message no_check: the disk cannot; busy: it is at something already."
+      requestBody: &disk
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: string, description: "of the disk, as in GET /disks: the name of a device may be another disk by now"}
+                full: {type: boolean, description: read the whole disk (hours) instead of two minutes}
+      responses:
+        "202": {description: Begun}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/disks/{device}/lamp:
+    parameters: [{$ref: "#/components/parameters/device"}]
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Blink the lamp of the disk for a minute, or stop
+      requestBody: &switch
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, on]
+              properties:
+                id: {type: string}
+                on: {type: boolean}
+                erase_copies: {type: boolean}
+                admin_password: {type: string}
+      responses:
+        "204": {description: Done}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/disks/{device}/spare:
+    parameters: [{$ref: "#/components/parameters/device"}]
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Let a free disk take the place of a broken one by itself
+      description: >-
+        The disk is made empty at once (the administrator's password). Ten
+        minutes after a pool lost a disk, the smallest spare one that is big
+        enough takes its place.
+      requestBody: *switch
+      responses:
+        "204": {description: Done}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/disks/{device}/erase:
+    parameters: [{$ref: "#/components/parameters/device"}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Make a free disk empty; its files can still be recovered by a specialist
+      requestBody: &erase
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, admin_password]
+              properties:
+                id: {type: string}
+                erase_copies: {type: boolean, description: also a disk with backup copies of Kinolune}
+                admin_password: {type: string}
+      responses:
+        "204": {description: Done}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/disks/{device}/overwrite:
+    parameters: [{$ref: "#/components/parameters/device"}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Write zeros over all of a free disk, before it is sold; hours
+      requestBody: *erase
+      responses:
+        "202": {description: "Begun, the task disk_erase tells how far it is"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/disks/{device}/mount:
     parameters: [{$ref: "#/components/parameters/device"}]
     post:
@@ -1508,7 +1618,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, disk_check_failed, spare_used, spare_failed, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}

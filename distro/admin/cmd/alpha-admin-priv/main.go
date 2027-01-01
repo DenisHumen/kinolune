@@ -123,7 +123,12 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"move-library": func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveLibrary(ctx, id) },
 	// A pool gets other disks or another protection (DIST-046).
 	"change-pool": func(ctx context.Context, h *privhelper.Helper, pool string) error { return h.ChangePool(ctx, pool) },
-	"backups":     func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
+	// One disk (DIST-070).
+	privhelper.JobDiskCheck: diskJob(privhelper.JobDiskCheck),
+	privhelper.JobDiskRead:  diskJob(privhelper.JobDiskRead),
+	privhelper.JobDiskBlink: diskJob(privhelper.JobDiskBlink),
+	privhelper.JobDiskErase: diskJob(privhelper.JobDiskErase),
+	"backups":               func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
 	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {
 		return h.BackupManager(ctx).Job(ctx, id)
 	},
@@ -158,6 +163,10 @@ func archiveJob(job string) func(context.Context, *privhelper.Helper, string) er
 	return func(ctx context.Context, h *privhelper.Helper, name string) error {
 		return h.ArchiveJob(ctx, name, job)
 	}
+}
+
+func diskJob(job string) func(context.Context, *privhelper.Helper, string) error {
+	return func(ctx context.Context, h *privhelper.Helper, disk string) error { return h.DiskJob(ctx, job, disk) }
 }
 
 // serve answers one request on conn if the peer is root or allowUser.

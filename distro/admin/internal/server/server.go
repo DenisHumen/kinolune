@@ -140,6 +140,8 @@ type Server struct {
 	Notices *notify.Store
 	// Tasks: the history of what was done (DIST-066); nil: none is kept.
 	Tasks *tasks.Store
+	// DiskSettings: the numbers of the bays and the spare disks ("": disks.File).
+	DiskSettings string
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
 	// AdminNow re-checks on every request that the session's user still
@@ -264,6 +266,12 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/disks", s.admin(s.disks))
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
+	m.HandleFunc("PUT /api/v1/disks/bays", s.admin(s.diskBays))
+	m.HandleFunc("POST /api/v1/disks/{device}/check", s.admin(s.diskDo(privhelper.OpDiskCheck, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/lamp", s.admin(s.diskDo(privhelper.OpDiskBlink, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/spare", s.admin(s.diskDo(privhelper.OpDiskSpare, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/erase", s.admin(s.diskDo(privhelper.OpDiskErase, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/overwrite", s.admin(s.diskDo(privhelper.OpDiskErase, true)))
 
 	m.HandleFunc("GET /api/v1/tasks", s.admin(s.listTasks))
 	m.HandleFunc("POST /api/v1/tasks/{id}/stop", s.admin(s.stopTask))

@@ -11,6 +11,9 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 const (
@@ -34,6 +37,14 @@ type Drive struct {
 	Blocks    []Block  `json:"blocks"`
 	System    bool     `json:"system"` // holds the running OS
 	Devices   []string `json:"devices,omitempty"`
+	// What a person does with the disk (DIST-070). Bay: the number of its bay,
+	// 0 for none; HasBay: it can have one. Spare: it waits for a broken one.
+	// Check: the last check of its own, also the one that runs.
+	Bay    int         `json:"bay,omitempty"`
+	HasBay bool        `json:"has_bay"`
+	Spare  bool        `json:"spare"`
+	Check  *tasks.Task `json:"check,omitempty"`
+	Names  disks.Names `json:"-"`
 }
 
 // Health is the SMART summary of a drive.
@@ -66,6 +77,7 @@ type Block struct {
 	// Unmountable: mounted only under the data roots, may be unmounted.
 	Unmountable bool `json:"unmountable"`
 
+	links []string
 	path  dbus.ObjectPath
 	drive dbus.ObjectPath
 	isFS  bool
@@ -161,6 +173,10 @@ func (u *UDisks) List(ctx context.Context) (DiskReport, error) {
 		for _, b := range d.Blocks {
 			d.Devices = append(d.Devices, b.Device)
 		}
+		if len(d.Blocks) > 0 {
+			d.Names = disks.Of(d.Blocks[0].links)
+			d.HasBay = d.Names.Port != ""
+		}
 		if len(d.Devices) > 0 && strings.HasPrefix(d.Devices[0], "/dev/sr") {
 			continue // an optical drive keeps no files of the server
 		}
@@ -216,6 +232,11 @@ func (u *UDisks) blocks(m managed) []Block {
 			ReadOnly: boolean(bp, "ReadOnly"),
 			path:     p,
 			drive:    objPath(bp, "Drive"),
+		}
+		if links, ok := bp["Symlinks"].Value().([][]byte); ok {
+			for _, l := range links {
+				b.links = append(b.links, byteString(l))
+			}
 		}
 		if fs, ok := ifaces[udIface+".Filesystem"]; ok {
 			b.isFS = true

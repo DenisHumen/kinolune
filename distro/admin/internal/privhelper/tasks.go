@@ -14,6 +14,13 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
+func (h *Helper) history() *tasks.Store {
+	if h.Tasks != nil {
+		return h.Tasks
+	}
+	return tasks.Default()
+}
+
 // appTasks: what a phase of an app is called in the history.
 var appTasks = map[string]string{apps.PhaseInstalling: "app_install", apps.PhaseUpdating: "app_update", apps.PhaseUndoing: "app_undo",
 	apps.PhaseMoving: "app_move", apps.PhaseRemoving: "app_remove"}
