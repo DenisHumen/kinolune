@@ -88,7 +88,9 @@ void main() {
     await capture(t, 'twi-017/01-downloads-desktop');
     expect(find.textContaining('Downloading'), findsOneWidget);
     expect(find.textContaining('3.0 MB'), findsOneWidget);
-    expect(find.textContaining('vod_manifest_restricted'), findsOneWidget);
+    // The core's words are not for the screen.
+    expect(find.textContaining('vod_manifest_restricted'), findsNothing);
+    expect(find.textContaining('Subscribers only'), findsOneWidget);
     expect(
       find.text('2026-11-12 Practice run — Neon Drift [v888].mkv'),
       findsOneWidget,

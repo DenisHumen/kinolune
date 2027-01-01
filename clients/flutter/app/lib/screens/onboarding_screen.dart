@@ -603,10 +603,10 @@ class _BottomRow extends StatelessWidget {
             focusNode: nextFocus,
             // While nothing is added the page's own action comes first
             // ([_SourcesStep]): one OK must not skip the only question.
-            autofocus: !d.isPhone && (last || services.sources.isNotEmpty),
+            autofocus: !d.isPhone && (last || services.shownSources.isNotEmpty),
             // One white action (DSN-054): while there is something to add,
             // that is «Добавить». A TV keeps white for the focus.
-            primary: !d.isTv && services.sources.isNotEmpty,
+            primary: !d.isTv && services.shownSources.isNotEmpty,
             lens: last,
             icon: last
                 ? Icons.play_arrow_rounded
@@ -1114,11 +1114,11 @@ class _SourcesStepState extends State<_SourcesStep> {
   /// The first source is there: so the main action is «Далее» now, and a
   /// remote that still stands where it added goes there too.
   Future<void> _thenOnward(Future<void> Function() add) async {
-    final before = Services.read(context).sources.isEmpty;
+    final before = Services.read(context).shownSources.isEmpty;
     final at = FocusManager.instance.primaryFocus;
     await add();
     if (!mounted || !before || !KDensity.of(context).isTv) return;
-    if (Services.read(context).sources.isEmpty) return;
+    if (Services.read(context).shownSources.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final now = FocusManager.instance.primaryFocus;
       if (!mounted || widget.onward.context == null) return;
@@ -1230,7 +1230,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty || _server
+    final main = services.shownSources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1238,7 +1238,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && !_server && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.shownSources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1267,7 +1267,7 @@ class _SourcesStepState extends State<_SourcesStep> {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
     final others = [
-      for (final s in services.sources)
+      for (final s in services.shownSources)
         if (!shown.contains(s.id)) s,
     ];
     final headline = <Widget>[
@@ -1306,7 +1306,7 @@ class _SourcesStepState extends State<_SourcesStep> {
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
           FoundKinoluneServers(
             onSetUp: widget.onServerReady,
-            main: services.sources.isEmpty,
+            main: services.shownSources.isEmpty,
             onFound: (there) => setState(() => _server = there),
           ),
           if (found.isNotEmpty) ...[

@@ -96,6 +96,7 @@ void main() {
       final s = await demoServices(reviewInbox: inbox);
       s.locale.value = const Locale('ru');
       await _open(t, s, Section.home);
+      await lookOnHomeFor(t, _key('home-review-banner'));
       expect(find.text(ru.reviewHomeLineShows(2)), findsOneWidget);
 
       // TMDB adds five movies to check: the line counts all seven titles.

@@ -111,14 +111,18 @@ void main() {
     final s = await demoServices(reviewInbox: FakeReviewInbox.demo());
     await t.pumpWidget(testApp(s, section: Section.home));
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(_key('home-review-banner'), findsOneWidget);
     await t.tap(_key('home-review-banner'));
     await settle(t, 6);
     expect(find.byType(ReviewInboxScreen), findsOneWidget);
 
+    // The list stays open over Home otherwise.
+    await t.pumpWidget(const SizedBox());
     final empty = await demoServices(reviewInbox: FakeReviewInbox());
     await t.pumpWidget(testApp(empty, section: Section.home));
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(_key('home-review-banner'), findsNothing);
   });
 }

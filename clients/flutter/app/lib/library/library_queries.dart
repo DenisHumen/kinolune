@@ -297,11 +297,7 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   _HotState _hotFor(ItemKind kind) => _hot.putIfAbsent(kind, () {
     final h = _HotState();
-    h.sub = combineLatest2(
-      _items(kind),
-      badges(kind),
-      (i, b) => (i, b),
-    ).listen(
+    h.sub = combineLatest2(_items(kind), badges(kind), (i, b) => (i, b)).listen(
       h.set,
       onError: (Object e, StackTrace s) {
         // Nothing was read yet: the next question reads anew.
@@ -329,10 +325,7 @@ class MemoryLibraryQueries implements LibraryQueries {
         final h = _hotFor(kind);
         final v = h.value;
         if (v != null) c.add(v);
-        final s = h.changes.stream.listen(
-          c.add,
-          onError: c.addError,
-        );
+        final s = h.changes.stream.listen(c.add, onError: c.addError);
         c.onCancel = s.cancel;
       });
 
@@ -651,6 +644,33 @@ List<AlphabetEntry> alphabetOf(List<LibraryItem> byTitle) {
     start = i;
   }
   return out;
+}
+
+/// A grid of fewer titles is a few swipes long and has no letter index.
+const kAlphabetFrom = 20;
+
+/// Scripts with a sign for every word or syllable: each title has its own.
+final _signs = RegExp(
+  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]',
+  unicode: true,
+);
+
+/// [index] as the strip beside the grid shows it: the letters that lead
+/// somewhere, each once, in the order of the grid; empty when it is of no
+/// use. Titles in signs share the first of them.
+List<AlphabetEntry> usefulAlphabet(List<AlphabetEntry> index) {
+  final total = index.fold(0, (n, e) => n + e.count);
+  if (total < kAlphabetFrom) return const [];
+  final entries = [
+    for (final e in index)
+      if (e.count > 0 && e.offset < total) e,
+  ]..sort((a, b) => a.offset.compareTo(b.offset));
+  final seen = <String>{};
+  final out = [
+    for (final e in entries)
+      if (seen.add(_signs.hasMatch(e.letter) ? '' : e.letter)) e,
+  ];
+  return out.length > 1 ? out : const [];
 }
 
 /// The episodes of [show] in its order, with progress.

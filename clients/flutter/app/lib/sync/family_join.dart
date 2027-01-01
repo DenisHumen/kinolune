@@ -111,9 +111,13 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
   String? _shown;
   final _requests = ValueNotifier<List<FamilyJoinRequest>>(const []);
 
+  /// News that came while the app was out of sight waits for it.
+  late final AppLifecycleListener _app;
+
   @override
   void initState() {
     super.initState();
+    _app = AppLifecycleListener(onShow: () => unawaited(_refresh()));
     _attach();
     widget.profiles?.addListener(_again);
     widget.held?.addListener(_again);
@@ -139,6 +143,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
 
   @override
   void dispose() {
+    _app.dispose();
     widget.profiles?.removeListener(_again);
     widget.held?.removeListener(_again);
     unawaited(_sub?.cancel());
@@ -206,14 +211,14 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
       return;
     }
     final ctx = widget.navigatorKey.currentContext;
-    if (!mounted || _shown != null || news.isEmpty) return;
+    if (!mounted || _shown != null || news.isEmpty || _outOfSight) return;
     if (ctx == null || !ctx.mounted) return;
     final device = news.first;
     _shown = device.deviceId;
     if (news.length > 1) {
       // After an update, or a long time off: one window for all of them.
       final removed = <String>{};
-      await showKForm<void>(
+      final window = showKForm<void>(
         context: ctx,
         maxWidth: 520,
         builder: (_) => NewDevicesNews(
@@ -224,39 +229,60 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
           },
         ),
       );
-      try {
-        for (final d in news) {
-          if (!removed.contains(d.deviceId)) {
-            await widget.sync.newDeviceSeen(d.deviceId);
-          }
-        }
-      } catch (_) {
-        // They are told of again at the next start.
-        return;
-      } finally {
-        _shown = null;
+      var told = await _told(news);
+      await window;
+      if (!told) {
+        told = await _told([
+          for (final d in news)
+            if (!removed.contains(d.deviceId)) d,
+        ]);
       }
-      if (mounted) await _refresh();
+      _shown = null;
+      // Not kept: they are told of again at the next start.
+      if (told && mounted) await _refresh();
       return;
     }
-    final mine = await showKForm<bool>(
+    final window = showKForm<bool>(
       context: ctx,
       maxWidth: 480,
       builder: (_) => NewDeviceNews(device: device),
     );
-    try {
-      if (mine == false) {
+    var told = await _told(news);
+    if (await window == false) {
+      try {
         await widget.sync.unpair(device.deviceId);
-      } else {
-        await widget.sync.newDeviceSeen(device.deviceId);
+        told = true;
+      } catch (e) {
+        // The news does not come again: a stranger must not stay unnoticed.
+        if (ctx.mounted) {
+          ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+            SnackBar(content: Text(devicesErrorText(ctx.l10n, e))),
+          );
+        }
       }
-    } catch (_) {
-      // It is told again at the next start.
-      return;
-    } finally {
-      _shown = null;
+    } else if (!told) {
+      told = await _told(news);
     }
-    if (mounted) await _refresh();
+    _shown = null;
+    if (told && mounted) await _refresh();
+  }
+
+  bool get _outOfSight => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden || AppLifecycleState.paused => true,
+    _ => false,
+  };
+
+  /// The news is on the screen: a restart does not bring it again, also when
+  /// nobody has pressed the button.
+  Future<bool> _told(List<NewFamilyDevice> news) async {
+    try {
+      for (final d in news) {
+        await widget.sync.newDeviceSeen(d.deviceId);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// After «Нет, не я»: what it may mean, and the way to throw a stranger

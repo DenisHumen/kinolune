@@ -222,6 +222,7 @@ void main() {
     await _tapKey(t, 'folder-offset-more');
     await _tapKey(t, 'folder-numbering-apply');
     expect(_key('folder-error'), findsOneWidget);
+    expect(find.textContaining('has no folder'), findsNothing);
     expect(_key('folder-numbering-editor'), findsOneWidget);
   });
 }

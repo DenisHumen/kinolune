@@ -96,12 +96,18 @@ impl Queue {
         Some(self.s.listens.iter().take(max).cloned().collect())
     }
 
-    /// The answer to the first `sent` scrobbles at `now_ms`.
-    pub fn answer(&mut self, sent: usize, outcome: &Outcome, now_ms: u64) {
+    /// The answer to the scrobbles `sent` (from [`due`](Self::due)) at
+    /// `now_ms`.
+    pub fn answer(&mut self, sent: &[Listen], outcome: &Outcome, now_ms: u64) {
         match outcome {
             Outcome::Done | Outcome::Drop => {
-                let n = sent.min(self.s.listens.len());
-                self.s.listens.drain(..n);
+                // By value: a full queue may have dropped some of them
+                // meanwhile, and what is behind them was not sent.
+                for l in sent {
+                    if self.s.listens.front() == Some(l) {
+                        self.s.listens.pop_front();
+                    }
+                }
                 self.s.attempts = 0;
                 self.s.next_try_ms = 0;
             }
@@ -178,20 +184,20 @@ mod tests {
         }
         let batch = q.due(2, 1_000).unwrap();
         assert_eq!(batch, vec![listen(1), listen(2)]);
-        q.answer(2, &Outcome::Retry { after_ms: None }, 1_000);
+        q.answer(&batch, &Outcome::Retry { after_ms: None }, 1_000);
         assert_eq!(q.due(2, 30_999), None, "waits 30 s");
         let q = Queue::open(Some(path.clone()));
         assert_eq!(q.len(), 3, "kept on disk");
         assert_eq!(q.attempts(), 1);
         let mut q = q;
         let batch = q.due(2, 31_000).unwrap();
-        q.answer(batch.len(), &Outcome::Done, 31_000);
+        q.answer(&batch, &Outcome::Done, 31_000);
         assert_eq!(q.due(50, 31_000).unwrap(), vec![listen(3)]);
-        q.answer(1, &Outcome::Auth, 31_000);
+        q.answer(&[listen(3)], &Outcome::Auth, 31_000);
         assert_eq!(q.due(50, 99_000), None, "waits for a new sign-in");
         assert!(Queue::open(Some(path.clone())).needs_auth());
         q.reset();
-        q.answer(1, &Outcome::Drop, 99_000);
+        q.answer(&[listen(3)], &Outcome::Drop, 99_000);
         assert!(q.is_empty());
         assert!(Queue::open(Some(path)).is_empty());
     }
@@ -204,8 +210,14 @@ mod tests {
         }
         assert_eq!(q.len(), MAX_LEN);
         assert_eq!(q.due(1, 0).unwrap(), vec![listen(2)]);
-        q.answer(1, &Outcome::Retry { after_ms: Some(10) }, 0);
+        q.answer(&[listen(2)], &Outcome::Retry { after_ms: Some(10) }, 0);
         assert_eq!(q.due(1, 9), None);
         assert!(q.due(1, 10).is_some());
+        // One of the two sent was dropped for a new one meanwhile.
+        let batch = q.due(2, 10).unwrap();
+        q.push(listen(9_999));
+        q.answer(&batch, &Outcome::Done, 10);
+        assert_eq!(q.len(), MAX_LEN - 1);
+        assert_eq!(q.due(1, 10).unwrap(), vec![listen(4)]);
     }
 }

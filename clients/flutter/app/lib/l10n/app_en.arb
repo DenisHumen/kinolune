@@ -758,15 +758,11 @@
   },
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
-  "addSourcePickerTitle": "Choose a media folder",
-  "addSourcePickerUnavailable": "Folder picker is not available: {error}. Type the path instead.",
-  "@addSourcePickerUnavailable": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
+  "addSourcePickerBroken": "The folder picker did not open. Type the path instead.",
+  "@addSourcePickerBroken": {
+    "description": "Under the folder field when the system's picker failed."
   },
+  "addSourcePickerTitle": "Choose a media folder",
   "addSourceShareAddress": "Share address",
   "addSourceShareHint": "smb://nas.local/media/Movies",
   "@addSourceShareHint": {
@@ -8658,14 +8654,9 @@
   "@serverManageFolderSlow": {
     "description": "Under a folder of the server: its disk or network share did not answer in time."
   },
-  "serverManageFolderUnread": "The folder couldn’t be read ({detail}). Scan it again.",
+  "serverManageFolderUnread": "The folder couldn’t be read. Scan it again.",
   "@serverManageFolderUnread": {
-    "description": "Under a folder of the server: another reason, as the server names it.",
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
+    "description": "The server could not read a folder, for a reason the app has no words for."
   },
   "serverManageLibraries": "Folders on the server",
   "@serverManageLibraries": {
@@ -9328,15 +9319,6 @@
   "serverSetupErrorNetwork": "The server does not answer. Check that it is on and in the same network.",
   "@serverSetupErrorNetwork": {
     "description": "Server unreachable."
-  },
-  "serverSetupErrorOther": "Something went wrong: {detail}",
-  "@serverSetupErrorOther": {
-    "description": "Any other error.",
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
   },
   "serverSetupErrorOutside": "This folder is outside what the server allows",
   "@serverSetupErrorOutside": {
@@ -11726,6 +11708,10 @@
   "sourcesMoreSmb": "Domain, SMB version, encryption",
   "@sourcesMoreSmb": {
     "description": "What is inside «Advanced» of an SMB source."
+  },
+  "sourcesNetworkFolder": "Network folder",
+  "@sourcesNetworkFolder": {
+    "description": "A source on the network that has only an address for a name."
   },
   "sourcesNeverScanned": "Not scanned yet",
   "sourcesNotIndexable": "Files from this kind of source cannot be added to the library yet.",
@@ -15937,14 +15923,6 @@
   "updatesDownloadingUnknown": "Downloading…",
   "updatesErrorAborted": "The update was cancelled.",
   "updatesErrorChecksum": "The download is damaged or was altered (it does not match SHA256SUMS) and was deleted. Try again later.",
-  "updatesErrorInstall": "The update was not installed: {detail}",
-  "@updatesErrorInstall": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
   "updatesErrorKilled": "Installing from the app is paused for this version. Use the release page.",
   "updatesErrorNeedsPermission": "Allow {app} to install apps, then try again.",
   "@updatesErrorNeedsPermission": {
@@ -15956,6 +15934,10 @@
   },
   "updatesErrorNetwork": "Could not reach GitHub. Check the connection and try again.",
   "updatesErrorNoAsset": "This release has no file for this device. Use the release page.",
+  "updatesErrorNotInstalled": "The update was not installed. Try again.",
+  "@updatesErrorNotInstalled": {
+    "description": "The installer failed; why goes to the log."
+  },
   "updatesErrorNotWritable": "The AppImage's folder is read-only. Download the new AppImage from the release page and replace the file by hand.",
   "updatesErrorRateLimited": "GitHub limits checks without an account. Try again in an hour.",
   "updatesErrorSignature": "The release signature is missing or wrong, so the download was deleted.",

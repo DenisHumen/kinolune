@@ -337,7 +337,7 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(source.unreachable)
         source.lastErrorAt = scanned.addingTimeInterval(60)
         XCTAssertTrue(source.unreachable)
-        XCTAssertEqual(StatusView.state(of: source), "Unreachable: timed out")
+        XCTAssertEqual(StatusView.state(of: source), "Not answering")
         XCTAssertEqual(StatusView.state(of: TVSourceStatus(id: 2, name: "N", kind: "local", uri: "file:///")),
                        "Not scanned")
     }

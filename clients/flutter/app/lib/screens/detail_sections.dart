@@ -1523,10 +1523,15 @@ class CollectionRow extends StatelessWidget {
     required this.items,
     required this.current,
     required this.onOpen,
+    this.onMenu,
   });
   final List<LibraryItem> items;
   final String current;
   final ValueChanged<LibraryItem> onOpen;
+
+  /// The menu of another movie at a global position; the [current] one has
+  /// the menu of its page.
+  final void Function(LibraryItem item, Offset position)? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1551,6 +1556,9 @@ class CollectionRow extends StatelessWidget {
               item: it,
               width: width,
               onTap: it.id == current ? null : () => onOpen(it),
+              onContextMenu: it.id == current || onMenu == null
+                  ? null
+                  : (at) => onMenu!(it, at),
             ),
         ],
       ),
