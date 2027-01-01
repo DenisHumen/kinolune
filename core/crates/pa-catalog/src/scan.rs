@@ -578,6 +578,7 @@ impl Catalog {
             tx.commit()?;
         }
         pa_library::search::sync(&conn)?;
+        self.labels_that_waited();
         let mut done = ScanUpdate::new(ScanPhase::Done, None, found);
         done.processed = found;
         done.total = Some(found);
@@ -696,7 +697,20 @@ impl Catalog {
         if cancel.is_cancelled() {
             self.owe_scan(source_id);
         }
+        if done.as_ref().is_ok_and(RescanReport::has_changes) {
+            self.labels_that_waited();
+        }
         done
+    }
+
+    /// BUG-704: a favorite, tag, rating or category item of another device
+    /// may come before the film it is about: a new device gets them all at
+    /// once and reads the folders after that. They are written as soon as
+    /// the film is here. A failure only goes to the log.
+    fn labels_that_waited(&self) {
+        if let Err(e) = self.sync_labels() {
+            tracing::warn!(target: "pa_catalog::scan", "labels that waited: {e}");
+        }
     }
 
     /// BUG-221: a rescan cancelled half-way may have stored files whose music

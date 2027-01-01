@@ -480,3 +480,41 @@ fn favorites_converge() {
     assert_eq!(tv.cat.favorites(true).unwrap().len(), 2);
     assert_eq!(phone.cat.favorites(true).unwrap().len(), 1);
 }
+
+/// BUG-704: a new device gets the favorites, tags and ratings of the others
+/// before it has read the folders. The scan that finds the films writes them,
+/// with no other change of a label needed.
+#[test]
+fn labels_that_came_before_the_films_are_written_by_the_scan() {
+    let phone = Device::new("phone", false);
+    let dune = phone.movie("Dune");
+    phone.cat.set_favorite(dune, true).unwrap();
+    phone.cat.labels().add_tag(dune, "epic").unwrap();
+    phone.cat.sync_labels().unwrap();
+    let ops = phone.cat.pending_ops(10_000).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    std::fs::create_dir_all(&root).unwrap();
+    let tv = Catalog::open(dir.path().join("library.db")).unwrap();
+    tv.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    tv.enable_sync("tv").unwrap();
+    for op in &ops {
+        tv.apply_remote(op).unwrap();
+    }
+    assert!(tv.favorites(false).unwrap().is_empty());
+
+    for (i, rel) in FILES.iter().enumerate() {
+        media(&root, rel, u8::try_from(i).unwrap() + 1);
+    }
+    tv.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let here: Vec<String> = tv
+        .favorites(false)
+        .unwrap()
+        .into_iter()
+        .map(|i| i.title)
+        .collect();
+    assert_eq!(here, ["Dune"]);
+    assert_eq!(tv.labels().tags().unwrap().len(), 1);
+}
