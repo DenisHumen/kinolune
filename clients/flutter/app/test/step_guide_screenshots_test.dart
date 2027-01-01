@@ -20,6 +20,10 @@ import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'server_setup_test.dart' show FakeSetupLink;
+import 'support/fake_jellyfin.dart';
+import 'support/fake_plex.dart';
+import 'support/fake_subsonic.dart';
 import 'support/test_app.dart';
 
 const _found = StaticSourceDiscovery([
@@ -68,10 +72,15 @@ void main() {
 
     Future<BuildContext> open(WidgetTester t) async {
       setSurface(t, const Size(760, 620));
-      final services = await demoServices(discovery: _found);
-      (services.sourceManager as FakeSourceManager).smbServers
-        ..clear()
-        ..add(_pc);
+      final services = await demoServices(
+        discovery: _found,
+        sourceManager: (library) =>
+            FakeSourceManager(library)..smbServers = [_pc],
+        serverSetup: FakeSetupLink(),
+        jellyfin: FakeJellyfinLink(),
+        plex: FakePlexLink(),
+        subsonic: FakeSubsonicLink(),
+      );
       services.locale.value = Locale(lang);
       await t.pumpWidget(
         testApp(
@@ -111,6 +120,22 @@ void main() {
       await tap(t, 'smb-share-Films');
       expect(find.text(l.sourcesSmbSetupUseFolder), findsOneWidget);
       await capture(t, '$lang/app-folder');
+    });
+
+    testWidgets('a media server in $lang', (t) async {
+      final context = await open(t);
+      showAddSourceDialog(context).ignore();
+      await settle(t, 8);
+      await t.tap(find.text('Attic'));
+      await settle(t, 8);
+      await t.enterText(find.byKey(const ValueKey('jellyfin-user')), 'anna');
+      await t.enterText(
+        find.byKey(const ValueKey('jellyfin-password')),
+        'secret',
+      );
+      await settle(t, 4);
+      expect(find.text(l.sourcesJellyfinSignIn), findsWidgets);
+      await capture(t, '$lang/app-media-server');
     });
 
     testWidgets('a new server in $lang', (t) async {
