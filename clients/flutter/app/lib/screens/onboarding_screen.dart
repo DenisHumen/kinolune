@@ -1016,6 +1016,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   final _folder = FocusNode(debugLabel: 'onboarding-folder');
   final _address = FocusNode(debugLabel: 'onboarding-address');
 
+  /// The row of the tour goes down the list when something is found; the
+  /// remote on it goes along.
+  final _tour = FocusNode(debugLabel: 'onboarding-tour');
+
   /// Nothing was focused by the user yet.
   bool get _untouched {
     final now = FocusManager.instance.primaryFocus;
@@ -1056,6 +1060,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     _firstAdd.dispose();
     _folder.dispose();
     _address.dispose();
+    _tour.dispose();
     super.dispose();
   }
 
@@ -1169,6 +1174,7 @@ class _SourcesStepState extends State<_SourcesStep> {
 
     final steps = SettingsTile(
       key: const ValueKey('onboarding-tour'),
+      focusNode: _tour,
       icon: Icons.live_help_outlined,
       title: l.tourEntry,
       subtitle: l.tourEntryHint,
