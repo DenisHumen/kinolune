@@ -15,6 +15,7 @@ import { closeMenus } from './menu.js';
 import { hostname, hrefOf, refAt } from './objects.js';
 import { pending as addressPending } from './pages/address.js';
 import { REDIRECTS, match } from './pages/index.js';
+import { wifiUntil } from './pages/network-wifi.js';
 import { errorBox } from './pieces.js';
 import { applyBlur, buildShell } from './shell.js';
 import { store } from './store.js';
@@ -58,15 +59,16 @@ async function start() {
   store.start(state.session.role === 'user' ? { files: true, only: true } : await detectFeatures());
   frame();
   // Whoever signs in while a new address waits for its confirmation came for it.
-  const stop = store.subscribe(['network'], (s) => {
-    const net = s.data('network');
-    if (!net) return;
-    setTimeout(() => stop());
-    if (addressPending(net.address_change) && !location.hash.startsWith('#/network')) go('#/network');
-  });
+  for (const [key, waits] of [['network', (d) => addressPending(d.address_change)], ['wifi', () => wifiUntil() > 0]]) {
+    const stop = store.subscribe([key], (s) => {
+      if (!s.data(key)) return;
+      setTimeout(() => stop());
+      if (waits(s.data(key)) && !location.hash.startsWith('#/network')) go('#/network');
+    });
+  }
   // The first page waits a moment for the name of the server.
   await Promise.race([store.refresh([state.session.role === 'user' ? 'places' : 'system']), new Promise((r) => { setTimeout(r, 1500); })]);
-  tasks.setContext({ node: store.data('system')?.hostname || state.info.hostname || '', user: state.session.user });
+  tasks.setContext(state.session);
   route();
 }
 

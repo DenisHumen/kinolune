@@ -10,6 +10,7 @@ import {
   archiveWord, art, blank, button, bytes, driveName, h, icon, keepFocus, listPage, live, nameCell, num, panel, say, t, table, tabBar, tailOf, tn,
 } from '../ui.js';
 import { archiveFoundRow, archiveSwap, foundArchives } from './archives.js';
+import { baysWindow } from './disk-actions.js';
 import { addItem, foundPools, needsDisk, notNow, poolFoundRow, swapItem, wornMembers } from './pool-actions.js';
 import { createButton, createPool } from './storage-create.js';
 import { blocksTable, driveHref, homeOf, kindWord, stateSay, } from './storage-disk.js';
@@ -143,7 +144,7 @@ function drivesPage(main, ctx) {
     testid: 'drives', label: t('disk.drives'), rows: [], key: (d) => d.id, obj: (d) => `disk/${d.id}`, href: (d) => driveHref(d.id), empty: t('disk.none'),
     filters: [{ id: 'all', label: t('pools.filter_all') }, { id: 'free', label: t('pools.filter_free'), test: (d) => free().some((c) => c.id === d.id) }, { id: 'sick', label: t('pools.filter_sick'), test: sick }],
     columns: [
-      { key: 'name', label: t('disk.model'), primary: true, sortable: true, value: driveName, render: (d) => nameCell({ name: driveName(d), note: [kindWord(d), tailOf(d) && `…${tailOf(d)}`].filter(Boolean).join(', '), sign: 'disk', level: levels.drive(d) === 'unknown' ? 'ok' : levels.drive(d), href: driveHref(d.id) }) },
+      { key: 'name', label: t('disk.model'), primary: true, sortable: true, value: driveName, render: (d) => nameCell({ name: driveName(d), note: [d.bay ? t('disk.bay_n', { n: d.bay }) : '', kindWord(d), tailOf(d) && `…${tailOf(d)}`].filter(Boolean).join(', '), sign: 'disk', level: levels.drive(d) === 'unknown' ? 'ok' : levels.drive(d), href: driveHref(d.id) }) },
       { key: 'state', label: t('disk.state'), status: true, render: stateSay },
       { key: 'place', label: t('pools.place'), sortable: true, value: placeOf, render: placeOf },
       { key: 'temp', label: t('disk.temp'), num: true, opt: true, render: temp },
@@ -154,7 +155,7 @@ function drivesPage(main, ctx) {
   body.append(bar, live(ctx, ['disks', 'storage'], (d) => {
     body.setLead(lead());
     keepFocus(bar, () => bar.replaceChildren(tabs(ctx, 'drives')));
-    keepFocus(go, () => go.replaceChildren(createButton(ctx)));
+    keepFocus(go, () => go.replaceChildren(...[drives().some((x) => x.has_bay) ? button({ label: t('disk.bays'), testid: 'bays-open', onClick: () => baysWindow() }) : null, createButton(ctx)].filter(Boolean)));
     tbl.update(d.drives || []);
     other.update(d.other || []);
     return [h('section.panel', { 'data-testid': 'drives-panel' }, tbl), (d.other || []).length ? panel({ title: t('pools.others'), testid: 'other-panel' }, h('p.mut', t('pools.others_text')), other) : null];

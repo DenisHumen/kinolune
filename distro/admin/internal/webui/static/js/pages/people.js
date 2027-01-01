@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-// People: the list and one person. Nobody changes an account without the administrator's own password.
+// People: the list and the windows that change an account; one person is in person.js.
+// Nobody changes an account without the administrator's own password.
 
 import { register, registerCreate } from '../actions.js';
 import { ApiError, del, post, put } from '../api.js';
 import { store } from '../store.js';
-import {
-  art, blank, button, confirmDialog, errText, facts, fail, failed, formDialog, h, icon, listPage, live, nameCell, num, page, panel, say, t, table, toast, uid,
-} from '../ui.js';
+import { art, button, confirmDialog, errText, formDialog, h, listPage, live, nameCell, num, panel, t, table, toast } from '../ui.js';
+import { accessChoice, folders, mayOf, maySelect, mayWord, nameOf } from './people-access.js';
 
 /**
  * A dialog that asks for the change and the administrator's own password at
@@ -36,7 +36,9 @@ function adminForm({ title, intro, fields = [], submit, run, conflict }) {
 const LOGIN_RE = /^[a-z_][a-z0-9_-]{0,31}$/;
 const pwCheck = (v) => (v.length >= 8 ? '' : t('users.short_password'));
 
-async function addUser() {
+export async function addUser() {
+  if (store.features.sharing && !store.data('sharing')) await store.refresh(['sharing']);
+  const access = store.features.sharing && folders().length ? accessChoice() : null;
   const r = await adminForm({
     title: t('people.add'),
     fields: [
@@ -44,21 +46,23 @@ async function addUser() {
       { name: 'full_name', label: t('users.full_name'), attrs: { maxlength: 64 } },
       { name: 'password', label: t('users.password'), type: 'password', autocomplete: 'new-password', hint: t('users.password_hint'), testid: 'new-pass', validate: pwCheck },
       { name: 'admin', label: t('node.user_make_admin'), type: 'checkbox', value: false },
-    ],
+      access ? { name: 'folders', node: h('fieldset.access', h('legend', t('people.open_folders')), h('p.mut', t('people.open_folders_text')), access.el) } : null,
+    ].filter(Boolean),
     submit: { label: t('people.add_ok'), kind: 'primary', testid: 'confirm' },
     run: (v) => post('/api/v1/users', {
-      username: v.username, full_name: v.full_name || undefined, password: v.password, admin: v.admin, admin_password: v.admin_password,
+      username: v.username, full_name: v.full_name || undefined, password: v.password, admin: v.admin, folders: access?.value(), admin_password: v.admin_password,
     }, { label: t('node.task_user_create', { name: v.username }) }),
     conflict: (f) => f.setError('username', t('node.user_exists')),
   });
-  if (!r) return;
+  if (!r) return null;
   toast(t('people.created', { name: r.full_name || r.username }), 'ok');
-  await store.refresh(['users']);
+  await store.refresh(['users', 'sharing']);
+  return r;
 }
 
-async function setPassword(u) {
+export async function setPassword(u) {
   const r = await adminForm({
-    title: t('node.user_password_for', { name: u.name }),
+    title: t('node.user_password_for', { name: nameOf(u) }), intro: t('people.password_out'),
     fields: [{ name: 'password', label: t('users.new_password'), type: 'password', autocomplete: 'new-password', hint: t('users.password_hint'), testid: 'new-pass', validate: pwCheck }],
     submit: { label: t('node.user_password'), kind: 'primary', testid: 'confirm' },
     run: (v) => put(`/api/v1/users/${encodeURIComponent(u.name)}/password`, { password: v.password, admin_password: v.admin_password },
@@ -98,64 +102,46 @@ async function removeUser(u) {
   await store.refresh(['users']);
 }
 
+const PATH = (name) => `/api/v1/users/${encodeURIComponent(name)}`;
+/** Who has the shared folders open now, as a source of the store. */
+export const computersOf = (name) => store.define(`computers:${name}`, { path: `${PATH(name)}/computers`, every: 10000 });
+
+// --- out everywhere ---
+async function signOut(ctx, u) {
+  const self = u.name === ctx.session.user;
+  const name = nameOf(u);
+  let answer = {};
+  const ok = await confirmDialog({
+    title: self ? t('people.out_self_q') : t('people.out_q', { name }), ok: t('people.out_ok'), danger: true, testid: 'confirm-sign-out',
+    points: [self ? ['check', t('people.out_this')] : null, ['laptop', t('people.out_folders')], ['television', t('people.out_films')], ['key', t('people.out_again')]].filter(Boolean),
+    run: async () => { answer = await post(`${PATH(u.name)}/sign-out`, undefined, { label: t('people.task_out', { name }) }) || {}; },
+  });
+  if (!ok) return;
+  if (answer.media === false) toast(t('people.out_no_films', { name }), 'bad');
+  else toast(t('people.out_done', { name }), 'ok');
+  await store.refresh(['sessions', computersOf(u.name)]);
+}
 // --- what can be done --------------------------------------------------------------------------
 
 register('person', (ctx, u) => {
   const self = u.name === ctx.session.user;
   const own = self ? t('node.self_forbidden') : undefined;
   return [
+    [u.nas && ctx.features.sharing && folders().length ? { id: 'folders', label: t('people.change_access'), hint: t('people.change_access_hint'), icon: 'folder', testid: 'user-folders', href: `${link(u)}/folders` } : null],
     [
       { id: 'password', label: t('node.user_password'), icon: 'key', testid: 'user-password', run: () => setPassword(u) },
       { id: 'admin', label: u.admin ? t('users.revoke') : t('users.grant'), icon: u.admin ? 'shield' : 'shield-check', hint: u.admin ? t('people.revoke_hint') : t('people.grant_hint'), testid: 'user-admin', why: u.admin ? own : undefined, run: () => toggleAdmin(u) },
     ],
+    [{ id: 'out', label: t('people.out'), hint: t('people.out_hint'), icon: 'sign-out', testid: 'user-sign-out', run: () => signOut(ctx, u) }],
     [{ id: 'delete', label: t('people.delete'), icon: 'delete', danger: true, testid: 'user-delete', why: own, run: () => removeUser(u) }],
   ];
 });
 registerCreate(40, (ctx) => (ctx.features.users ? { id: 'person', label: t('create.person'), long: t('people.add'), hint: t('people.add_hint'), sign: 'person', run: () => addUser() } : null));
 
-// --- who may open what -------------------------------------------------------------------------
-
-const MAY = ['none', 'read', 'write'];
-const mayWord = (v) => ({ none: t('may.none'), read: t('may.read'), write: t('may.write') })[v];
-/** The folders whose rights can be set: those people made. Media and the own folders are open to everybody here. */
-const folders = () => (store.data('sharing')?.shares || []).map((s) => s.folder).filter(Boolean);
-const mayOf = (f, u) => (u.nas ? f.people?.[u.name] ?? f.everyone : 'none');
-
-let line = Promise.resolve();
-/** Changes one right. The server takes a folder whole, so changes go one after another, each from the newest state. */
-function setMay(id, u, value) {
-  const run = line.then(async () => {
-    await store.refresh(['sharing']);
-    const f = folders().find((x) => x.id === id);
-    if (!f || mayOf(f, u) === value) return;
-    await put(`/api/v1/sharing/folders/${id}`, { name: f.name, everyone: f.everyone, trash: f.trash, versions: f.versions, people: { ...f.people, [u.name]: value } },
-      { label: t('people.task_may', { name: nameOf(u), folder: f.name }), timeout: 5 * 60 * 1000 });
-    toast(t('people.may_saved', { name: nameOf(u), folder: f.name, may: mayWord(value) }), 'ok');
-  });
-  line = run.catch(() => {});
-  return run.catch(fail).then(() => store.refresh(['sharing']));
-}
-
-function maySelect(f, u) {
-  const now = mayOf(f, u);
-  const el = h('select', { 'aria-label': t('people.may_label', { name: nameOf(u), folder: f.name }), 'data-testid': `may-${u.name}-${f.id}`, disabled: !u.nas || Boolean(f.move_to), title: f.move_to ? t('folder.err_moving') : null },
-    MAY.map((v) => h('option', { value: v, selected: v === now }, mayWord(v))));
-  el.addEventListener('change', () => { el.setAttribute('aria-busy', 'true'); setMay(f.id, u, el.value); });
-  return h(`span.maysel${now === 'none' ? '.no' : ''}`, el, icon('chevron-down'));
-}
-function maySegment(f, u) {
-  const now = mayOf(f, u);
-  const name = uid('may');
-  return h('div.seg', { role: 'radiogroup', 'aria-label': t('people.may_label', { name: nameOf(u), folder: f.name }) }, MAY.map((v) => h('label', h('input', {
-    type: 'radio', name, value: v, checked: v === now, disabled: !u.nas || Boolean(f.move_to), 'data-testid': `may-${f.id}-${v}`, onchange: () => setMay(f.id, u, v),
-  }), h('span', mayWord(v)))));
-}
-
 // --- #/people ----------------------------------------------------------------------------------
 
-const nameOf = (u) => u.full_name || u.name;
-const roleWord = (u) => (u.admin ? t('node.role_admin') : u.nas ? t('node.role_user') : t('users.no_nas'));
-const link = (u) => `#/people/${encodeURIComponent(u.name)}`;
+export const roleWord = (u) => (u.admin ? t('node.role_admin') : u.nas ? t('node.role_user') : t('users.no_nas'));
+export const link = (u) => `#/people/${encodeURIComponent(u.name)}`;
 /** In one line for a phone: what is open to this person. */
 const openTo = (u) => {
   const names = folders().filter((f) => mayOf(f, u) !== 'none').map((f) => f.name);
@@ -176,7 +162,7 @@ export function group(main, ctx) {
     columns: [
       { key: 'name', label: t('people.name'), sortable: true, value: nameOf, render: (u) => { const c = nameCell({ name: nameOf(u), note: [u.full_name && u.full_name !== u.name ? u.name : '', u.name === me ? t('people.you') : ''].filter(Boolean).join(', '), href: link(u) }); c.classList.remove('plain'); c.prepend(h('span.face', art.person(nameOf(u)))); return c; } },
       { key: 'role', label: t('node.role'), status: true, render: (u) => h('span', roleWord(u), u.nas && !u.samba ? h('small', t('people.samba_off')) : null) },
-      ...list.map((f, i) => ({ key: `f-${f.id}`, label: f.name, cls: 'may', render: (u) => (u.nas ? maySelect(f, u) : h('span.mut', mayWord('none'))), meta: (u) => (i ? '' : openTo(u) || t('people.no_folders')) })),
+      ...list.map((f, i) => ({ key: `f-${f.id}`, label: f.name, cls: 'may', render: (u) => (u.nas ? maySelect(folders().find((x) => x.id === f.id) || f, u) : h('span.mut', mayWord('none'))), meta: (u) => (i ? '' : openTo(u) || t('people.no_folders')) })),
     ],
   });
   body.append(panel({ testid: 'users-panel', cls: 'people-list' }, live(ctx, ['users', 'sharing'], (d) => {
@@ -188,50 +174,4 @@ export function group(main, ctx) {
     tbl.update([...all].sort((a, b) => (b.name === me) - (a.name === me) || nameOf(a).localeCompare(nameOf(b))));
     return [tbl, h('p.tech', list.length ? `${t('people.may_note')} ${t('users.footer')}` : t('users.footer'))];
   }, { title: t('people.failed') })));
-}
-
-// --- #/people/<name> ---------------------------------------------------------------------------
-
-export async function person(main, ctx) {
-  const ref = `person/${ctx.params.name}`;
-  const find = () => (ctx.store.data('users')?.users || []).find((u) => u.name === ctx.params.name);
-  if (!find()) await ctx.refresh(['users']);
-  if (!ctx.alive()) return;
-  if (!find()) {
-    const bad = ctx.store.get('users').error;
-    main.append(bad ? failed({ title: t('people.failed'), error: bad, onRetry: () => ctx.navigate(location.hash) })
-      : blank({ level: 1, art: art.person('?'), title: t('people.gone', { name: ctx.params.name }), action: h('a.btn', { href: '#/people' }, h('span', t('tree.people'))) }));
-    return;
-  }
-  const tab = ctx.params.tab === 'folders' && ctx.features.sharing ? 'folders' : 'summary';
-  const body = page(main, {
-    ctx, ref, keys: ['users'], testid: 'person', active: tab,
-    tabs: [{ id: 'summary', label: t('tab.summary') }, ctx.features.sharing ? { id: 'folders', label: t('people.folders') } : null],
-    head: () => { const u = find(); return u && { art: art.person(nameOf(u)), state: roleWord(u), text: u.name === ctx.session.user ? t('people.you_text') : u.nas ? '' : t('people.no_nas_text') }; },
-  });
-  const moving = (f) => (f.move_to ? t('folder.err_moving') : '');
-  if (tab === 'folders') {
-    body.append(live(ctx, ['sharing', 'users'], () => {
-      const u = find();
-      const list = folders();
-      if (!u) return null;
-      if (!list.length) return blank({ art: art.folder([]), title: t('people.none_yet'), text: t('people.none_yet_text'), action: h('a.btn', { href: '#/shares' }, h('span', t('tree.shares'))) });
-      return [h('ul.maylist', list.map((f) => h('li', h('span.pic', art.folder([], '', mayOf(f, u) === 'none' ? 'off' : 'ok')), h('span', h('b', h('a', { href: `#/shares/${encodeURIComponent(f.name)}` }, f.name)), h('small', moving(f) || (f.people?.[u.name] ? t('people.may_own') : t('people.may_all')))), maySegment(f, u)))), h('p.tech', t('people.may_note'))];
-    }, { title: t('people.folders_failed') }));
-    return;
-  }
-  if (ctx.features.sharing) body.append(panel({ title: t('people.folders') }, live(ctx, ['sharing', 'users'], () => {
-    const u = find();
-    if (!u) return null;
-    const list = folders();
-    const tile = (name, glyph, v, href, word) => h('li', h(`a${v === 'none' ? '.shut' : ''}`, { href }, art.folder([], glyph, v === 'none' ? 'off' : 'ok'), h('b', name), h('small', word)));
-    return h('ul.tiles', u.nas ? tile(t('share.name.Media'), 'movie', 'write', '#/shares/Media', t('people.media_all')) : null, list.map((f) => tile(f.name, '', mayOf(f, u), `${link(u)}/folders`, mayWord(mayOf(f, u)))));
-  }, { title: t('people.folders_failed') })));
-  body.append(panel({ title: t('people.sign_in') }, live(ctx, 'users', () => {
-    const u = find();
-    return u ? facts([
-      ['profile', t('users.login'), u.name], ['key', t('node.role'), u.admin ? t('people.role_admin') : t('people.role_user')],
-      ['folder', t('users.samba'), u.samba ? t('people.samba_on_text') : t('people.samba_off_text'), u.samba ? null : button({ label: t('node.user_password'), small: true, onClick: () => setPassword(u) })],
-    ]) : null;
-  })));
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// The server: what stands in the case, what needs attention, how hard it works and who takes the memory.
+// The server: what stands in the case, what needs attention, how hard it worked today and who takes the memory.
 // Tabs Updates, Services and Access are shared with the page of the system (services.js).
 
 import { troubleWords, unreadWhy, unreadWords } from '../notices.js';
@@ -7,7 +7,7 @@ import { signOf } from '../objects.js';
 import { store } from '../store.js';
 import { art, button, caseOf, duration, h, keepFocus, linkButton, num, obj, osName, page, panel, t, tn, withMark } from '../ui.js';
 import { access } from './server-access.js';
-import { eaters, waves } from './server-load.js';
+import { dayShort, eaters, load } from './server-day.js';
 import { nextName, updates } from './server-updates.js';
 import { serviceTable } from './services.js';
 
@@ -59,17 +59,17 @@ function overview(body, ctx) {
     const next = caseOf({ stale: s.health.offline });
     if (!inside.firstChild?.isEqualNode(next)) keepFocus(inside, () => inside.replaceChildren(next));
   });
-  body.append(panel({ title: t('srv.inside') }, inside), attention(ctx), waves(ctx, ['cpu', 'ram', 'net', 'disk']), eaters(ctx));
+  body.append(panel({ title: t('srv.inside') }, inside), attention(ctx), dayShort(ctx), eaters(ctx));
 }
 
-const TABS = { summary: overview, updates, services: serviceTable, access };
+const TABS = { summary: overview, load, updates, services: serviceTable, access };
 export function view(main, ctx) {
   const tab = ctx.params.tab || 'summary';
   if (!TABS[tab] || tab === 'summary' && ctx.params.tab) { location.replace('#/node'); return; }
   const body = page(main, {
     ctx, ref: 'server/all', keys: [...HEALTH, 'network'], head, active: tab, testid: 'node-page',
     tabs: [
-      { id: 'summary', label: t('tab.summary') },
+      { id: 'summary', label: t('tab.summary') }, { id: 'load', label: t('load.tab') },
       { id: 'updates', label: t('tab.updates'), testid: 'nav-updates', count: store.data('update')?.available ? 1 : null },
       { id: 'services', label: t('tree.services') }, { id: 'access', label: t('tab.access') },
     ],

@@ -5,6 +5,9 @@
 import { register } from '../actions.js';
 import { ApiError, post, waitForService } from '../api.js';
 import { store } from '../store.js';
+import { baysItem } from './disk-actions.js';
+import { accessActions } from './server-access.js';
+import { serverActions, systemActions } from './system-settings.js';
 import { art, button, closeAllDialogs, confirmDialog, h, has, percent, svcTitle, t, tasks } from '../ui.js';
 
 // --- work that a restart would stop -----------------------------------------------------------
@@ -155,7 +158,9 @@ register('server', (ctx) => [
   [
     { id: 'updates', label: t('tab.updates'), hint: t('node.updates_hint'), icon: 'download', href: '#/node/updates' },
     openingOf('cockpit')?.open ? { id: 'cockpit', label: t('adv.open'), hint: t('node.cockpit_hint'), icon: 'terminal', href: cockpitUrl(), external: true, testid: 'node-cockpit' } : null,
+    baysItem(),
   ],
+  ...serverActions(),
   ...powerGroups(ctx),
 ]);
-register('system', (ctx) => powerGroups(ctx));
+register('system', (ctx) => [...systemActions(), ...accessActions(ctx), ...powerGroups(ctx)]);

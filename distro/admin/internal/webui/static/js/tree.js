@@ -14,6 +14,7 @@ import { store } from './store.js';
 
 const KEY = 'tree.open';
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } })();
+const ofFree = (d) => (d?.erase?.state === 'running' ? t('disk.erasing_short') : d?.spare ? t('disk.is_spare') : t('case.free_short'));
 const LONG = 30; // rows after which the tree gets its own filter
 
 /** More nodes from page modules: branch('server/all', () => [node, …]). A node is { ref, end?, kids?, soft? }. */
@@ -40,7 +41,7 @@ export function model() {
     ref: 'server/all',
     kids: [
       on('media', 'libraryStatus') ? { ref: 'library/all' } : null,
-      { ref: 'group/pools', end: count('storage', pools.length), kids: [...pools.map(pool), ...freeDisks().map((r) => disk(r, t('case.free_short'))), ...systemDisks().map((r) => disk(r, t('case.system_short')))] },
+      { ref: 'group/pools', end: count('storage', pools.length), kids: [...pools.map(pool), ...freeDisks().map((r) => disk(r, ofFree(find(r)))), ...systemDisks().map((r) => disk(r, t('case.system_short')))] },
       store.features.sharing ? { ref: 'group/shares', end: count('sharing', shares.length), kids: [...shares.map((ref) => ({ ref })), ...tm] } : null,
       on('apps', 'apps') ? { ref: 'group/containers', end: count('apps', refs('container').length), kids: refs('container').map((ref) => ({ ref })) } : null,
       { ref: 'network/all', below: refs('device').filter((r) => levelOf(r) !== 'off') },

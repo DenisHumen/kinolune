@@ -152,7 +152,7 @@
   .maylist .seg { flex: 1 0 100%; border-radius: 24px; }
   .maylist .seg label { flex: 1; }
   .maylist .seg label > span { width: 100%; height: 44px; justify-content: center; border-radius: 22px; }
-  .maylist b a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .maylist b a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: -11px 0; }
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
   .tiles .art { width: 84px; }
   .people-list .tbl { overflow: visible; }

@@ -154,7 +154,7 @@ export function field({ label, control, hint, id }) {
   wrap.setError = (text) => {
     errEl.textContent = text || '';
     errEl.hidden = !text;
-    if (text) { control.setAttribute('aria-invalid', 'true'); control.focus(); } else control.removeAttribute('aria-invalid');
+    if (text) { control.setAttribute('aria-invalid', 'true'); control.focus(); errEl.scrollIntoView({ block: 'nearest' }); } else control.removeAttribute('aria-invalid');
   };
   wrap.control = control;
   return wrap;

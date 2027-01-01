@@ -162,6 +162,19 @@ func clean(t *testing.T, what, raw string) {
 	}
 }
 
+func TestMachine(t *testing.T) {
+	e := newEnv(t)
+	oldHome().in(e)
+	c := e.admin()
+	for _, r := range []resp{c.do("GET", "/api/v1/machine", nil), c.do("PUT", "/api/v1/machine", map[string]any{"timezone": "Europe/Kyiv"})} {
+		want(t, r, http.StatusOK, "")
+		now, err := time.Parse(time.RFC3339, fmt.Sprint(r.body["now"]))
+		if err != nil || e.srv.now().Sub(now).Abs() > time.Minute || r.body["timezone"] != "Europe/Kyiv" {
+			t.Fatalf("%v: %s", err, r.raw)
+		}
+	}
+}
+
 func TestSettingsFileOnAnotherServer(t *testing.T) {
 	old := newEnv(t)
 	from := oldHome().in(old)

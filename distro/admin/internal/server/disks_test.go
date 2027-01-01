@@ -30,6 +30,11 @@ func TestDiskActions(t *testing.T) {
 	}
 	defer a.End(tasks.OK, "") //nolint:errcheck // it runs while the pages ask
 	a.Progress(0.4)
+	z, err := e.srv.Tasks.Begin(tasks.Task{Kind: "disk_erase", Object: "WD40EFRX …XXXX", Disk: "by-id/wwn-0x50014ee2b1", CanStop: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.End(tasks.OK, "") //nolint:errcheck // the same
 	c := e.admin()
 	r := c.do("GET", "/api/v1/disks", nil)
 	want(t, r, 200, "")
@@ -37,7 +42,7 @@ func TestDiskActions(t *testing.T) {
 	for _, x := range r.body["drives"].([]any) {
 		d := x.(map[string]any)
 		if d["id"] != "WDC-WD40EFRX-W1" {
-			if d["has_bay"] != false || d["check"] != nil || d["spare"] != false {
+			if d["has_bay"] != false || d["check"] != nil || d["erase"] != nil || d["spare"] != false {
 				t.Errorf("%v", d)
 			}
 			continue
@@ -45,6 +50,9 @@ func TestDiskActions(t *testing.T) {
 		seen++
 		// It has files: whatever was said of it once, it waits for nothing.
 		if k, _ := d["check"].(map[string]any); d["bay"] != 4.0 || d["has_bay"] != true || d["spare"] != false || k["state"] != "running" || k["progress"] != 0.4 {
+			t.Errorf("%v", d)
+		}
+		if k, _ := d["erase"].(map[string]any); k["state"] != "running" || k["id"] == d["check"].(map[string]any)["id"] {
 			t.Errorf("%v", d)
 		}
 	}

@@ -9,6 +9,7 @@ import { levels, store } from '../store.js';
 import {
   button, bytes, confirmDialog, driveName, driveWord, facts, h, kv, live, num, page, panel, say, t, table, tailOf, tn, toast,
 } from '../ui.js';
+import { checking, eraseAction, erasing, lastCheck, lookActions, spareAction, workBox } from './disk-actions.js';
 import { addDisk, needsDisk, notNow, swapItem, takeDisk } from './pool-actions.js';
 import { createPool } from './storage-create.js';
 import { disksOf, archives, bytesOf, diskArt, driveOf, drives, enc, exclusive, free, goalOf, guardText, isArray, keeps, PARITY, pools, shortDev, there, titleOf, warnLine, wayText } from './storage-parts.js';
@@ -41,14 +42,17 @@ register('disk', (ctx, d) => {
     const guarded = (fn) => () => exclusive(`act:${p.name}`, fn);
     return [
       [!isArray(p) || needsDisk(p) ? { ...swapItem(p, m?.devid), testid: 'disk-act-replace' } : null],
-      [m?.devid ? act('out', t('pools.take_out'), 'eject', guarded(() => takeDisk(p, m.devid)), { hint: t('pools.hint_take'), why: why || (isArray(p) ? t('poolact.no_parity_remove') : p.health.members.length < 2 ? t('pools.only_disk') : undefined) }) : null],
+      lookActions(d),
+      [m?.devid ? act('out', t('pools.take_out'), 'eject', guarded(() => takeDisk(p, m.devid)), { hint: t('pools.hint_take'), why: why || (isArray(p) ? t('poolact.no_parity_remove') : p.health.members.length < 2 ? t('pools.only_disk') : undefined) }) : null, eraseAction(d)],
     ];
   }
-  if (at || d.system || !isFree(d)) return [];
+  if (at || d.system || !isFree(d)) return [lookActions(d), at || d.system ? null : [eraseAction(d)]].filter(Boolean);
   return [
     [...waiting().slice(0, 2).map((p) => ({ ...swapItem(p), id: `replace-${p.name}`, label: t('pools.put_instead', { name: titleOf(p) }), testid: undefined })),
       ...takers().slice(0, 4).map((p) => act(`add-${p.name}`, t('pools.add_to', { name: titleOf(p) }), 'add', () => exclusive(`act:${p.name}`, () => addDisk(p, [d.id])), { hint: t('pools.hint_add') }))],
-    [act('create', t('pool.create'), 'hard-drive', () => createPool(ctx, { only: [d.id] }), { hint: t('create.storage_hint') })],
+    [act('create', t('pool.create'), 'hard-drive', () => createPool(ctx, { only: [d.id] }), { hint: t('create.storage_hint') }), spareAction(d)],
+    lookActions(d),
+    [eraseAction(d)],
   ];
 });
 
@@ -77,13 +81,16 @@ function problemText(code, d) {
 }
 
 function state(d) {
+  if (erasing(d)) return ['busy', t('disk.erasing')];
   const lv = levels.drive(d);
   if (lv === 'warn' || lv === 'bad') return [lv, driveWord(d)];
   const at = homeOf(d);
   if (at?.m && ['failed', 'missing', 'rebuilding'].includes(at.m.state)) return [at.m.state === 'rebuilding' ? 'busy' : 'bad', at.m.state === 'rebuilding' ? t('pool.member_state_rebuilding') : t('pool.member_state_failed')];
-  return [lv === 'unknown' ? 'ok' : lv, d.system ? t('case.system') : isFree(d) ? t('case.free') : driveWord(d)];
+  if (checking(d)) return ['busy', t('disk.checking')];
+  return [lv === 'unknown' ? 'ok' : lv, d.spare ? t('disk.spare') : d.system ? t('case.system') : isFree(d) ? t('case.free') : driveWord(d)];
 }
 function text(d) {
+  if (erasing(d)) return t('disk.erasing_text');
   const at = homeOf(d);
   const lv = levels.drive(d);
   const safe = at?.p ? keeps(at.p) > 0 : false;
@@ -94,6 +101,7 @@ function text(d) {
   if (d.system) return t('pools.disk_system');
   if (at?.a) return at.m.slot === PARITY ? t('pools.disk_guard') : t('pools.disk_archive');
   if (at?.p) return safe ? t('pools.disk_ok_safe') : t('pools.disk_ok_alone');
+  if (d.spare) return t('disk.spare_text');
   return isFree(d) ? t('pools.disk_free') : t('pools.disk_other');
 }
 
@@ -130,8 +138,10 @@ function health(d) {
   const lv = levels.drive(d);
   const smart = !x.smart_supported ? t('disk.smart_off') : x.smart_enabled ? t('disk.smart_on') : t('disk.smart_disabled');
   return [
+    workBox(d),
     (x.problems || []).length ? panel({ title: t('pools.disk_says'), testid: 'drive-problems' }, h('div.stack', x.problems.map((c) => warnLine(problemText(c, d), lv === 'bad')), lv === 'bad' ? h('p.mut', t('disk.replace_advice')) : null)) : null,
     healthFacts(d, true) ? panel({ title: t('tab.health'), testid: 'drive-health' }, healthFacts(d, true)) : null,
+    lastCheck(d),
     panel({ title: t('pools.numbers') }, kv([
       [t('disk.state'), driveWord(d)], [t('disk.temp'), temp(d) || '—'], [t('disk.hours'), Number.isFinite(x.power_on_hours) ? num(x.power_on_hours) : '—'],
       [t('disk.bad_sectors'), Number.isFinite(x.bad_sectors) ? num(x.bad_sectors) : '—'], [t('disk.smart'), smart],
@@ -178,7 +188,7 @@ async function unmount(dev) {
 const details = (d) => kv([
   [t('disk.vendor'), d.vendor || '—'], [t('disk.model'), d.model || '—'], [t('disk.serial'), d.serial || '—', { mono: Boolean(d.serial) }], [t('disk.size'), bytes(d.size)],
   [t('disk.kind'), kindWord(d)], d.rotation_rpm > 0 ? [t('disk.speed'), t('disk.rpm', { n: num(d.rotation_rpm) })] : null, [t('disk.bus'), busLabel(d.bus)],
-  [t('disk.device'), (d.devices || [])[0] ? shortDev(d.devices[0]) : '—', { mono: true }], d.removable ? [t('disk.removable'), t('common.yes')] : null,
+  d.bay ? [t('disk.bay'), String(d.bay)] : null, [t('disk.device'), (d.devices || [])[0] ? shortDev(d.devices[0]) : '—', { mono: true }], d.removable ? [t('disk.removable'), t('common.yes')] : null,
 ], { testid: 'drive-kv', two: true });
 
 // --- the page --------------------------------------------------------------------------------
@@ -196,6 +206,7 @@ export async function drive(main, ctx) {
     if (at || !isFree(d) || d.system) return null;
     const need = waiting()[0];
     if (need) return go(t('pools.put_instead', { name: titleOf(need) }), 'disk-main', swapItem(need).run);
+    if (d.spare) return null;
     return go(t('pool.create'), 'disk-main', () => createPool(ctx, { only: [d.id] }));
   };
   const body = page(main, {
@@ -218,7 +229,7 @@ export async function drive(main, ctx) {
   body.append(live(ctx, ['disks', 'storage'], () => {
     const d = find();
     if (!d) return null;
-    return tab === 'health' ? health(d) : [where(d), panel({ title: t('tab.health'), testid: 'drive-health' }, healthFacts(d))];
+    return tab === 'health' ? health(d) : [workBox(d), where(d), panel({ title: t('tab.health'), testid: 'drive-health' }, healthFacts(d))];
   }, { cls: 'st-body' }));
 }
 export const stateSay = (d) => say(...state(d));

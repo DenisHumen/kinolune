@@ -137,6 +137,7 @@ func demoStorageSizes(w http.ResponseWriter, r *http.Request, next http.Handler)
 
 // demoRich is called by TestDemoServer only.
 func demoRich(t *testing.T, e *env) {
+	defer demoAccess(e, e.srv.Accounts)
 	e.srv.Disks = demoDrives{e.srv.Disks}
 	demoState = newDemoPools()
 	unit := "[Unit]\nX-KinoluneCrypt=" + demoCrypt + "\nDescription=Storage pool safe (btrfs raid1/raid1)\n[Mount]\nWhat=/dev/disk/by-uuid/demo-safe\nWhere=/var/srv/pools/safe\n"
@@ -145,7 +146,11 @@ func demoRich(t *testing.T, e *env) {
 	}
 	demoHome(e)
 	demoFiles(t, e)
+	folders := e.srv.Accounts.(*demoFolders)
 	demoMedia(t, e)
+	demoPeople(t, e)
+	demoDisks(t, e, folders)
+	demoSystem(t, e)
 }
 
 const demoCrypt = "0a1b2c3d4e5f"
@@ -191,6 +196,7 @@ func demoMedia(t *testing.T, e *env) {
 			lib(1, "Фильмы и сериалы", "films", "video", 1204, nil), lib(2, "Home videos", "home", "personal", 86, nil),
 			lib(3, "Music", "music", "music", 5310, map[string]any{"closed_folders": 2, "closed_folder": "/var/srv/media/media/music/Live"})}})
 	})
+	mux.HandleFunc("POST /system/users/{name}/password-changed", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /api/v1/libraries/scan", func(w http.ResponseWriter, _ *http.Request) {
 		scan = time.Now()
 		w.WriteHeader(http.StatusAccepted)

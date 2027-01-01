@@ -108,7 +108,7 @@ func (f *Fake) wifi() error {
 					list = append(list, apPath(i))
 				}
 				f.SetProp(devWifi, nmIface+".Device.Wireless", "AccessPoints", list)
-				f.SetProp(devWifi, nmIface+".Device.Wireless", "LastScan", int64(2000))
+				f.SetProp(devWifi, nmIface+".Device.Wireless", "LastScan", time.Now().UnixMilli())
 			})
 			return nil
 		},

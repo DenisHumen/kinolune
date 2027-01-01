@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 // The first page: how things are in one sentence, the open server, new films, what people come
-// to do, and everything there is. Also "Everything" and "Tasks" of a phone.
+// to do, and everything there is. Also "Everything" of a phone.
 
 import { actionsOf } from '../actions.js';
-import { taskTable } from '../dock.js';
 import { troubleButtons, troubleWords, unreadWords, unreadWhy } from '../notices.js';
 import { find, hostname, hrefOf, levelOf, nameOf, parse, refs, signOf } from '../objects.js';
 import {
-  appWord, archiveWord, button, bytes, caseOf, driveWord, h, icon, keepFocus, linkButton, membersOf, nameCell, num, obj, osFullName, osVersion, percent, poolWord, say, t, table, tailOf, tasks, tn, when,
+  appWord, archiveWord, button, bytes, caseOf, driveWord, h, icon, keepFocus, linkButton, membersOf, nameCell, num, obj, osFullName, osVersion, percent, poolWord, say, t, table, tailOf, tn, when,
 } from '../ui.js';
-import { connectDialog, filmsDialog, firstDay, jobs } from './home-jobs.js';
+import { connectDialog, filmsDialog, jobs, noFilms } from './home-jobs.js';
+import { firstDay, firstLine } from './setup.js';
 import { placesPage } from './files.js';
 import { poster } from './library.js';
 
@@ -22,7 +22,7 @@ function phrase(ctx) {
   const [x, ...rest] = health.troubles;
   if (health.offline) return { title: t('home.offline'), text: t('home.offline_text'), acts: [], rest: [] };
   if (!health.loaded && !x) return { title: t('home.checking'), text: '', acts: [], rest: [] };
-  const first = x?.level === 'bad' ? null : firstDay(ctx);
+  const first = x?.level === 'bad' ? null : firstDay();
   if (first) return { ...first, acts: [first.main], rest: health.troubles };
   if (!x && health.failed.length) {
     return { title: t('home.unread'), text: [unreadWords(health), unreadWhy(health)].filter(Boolean).join(' '), acts: [button({ label: t('common.retry'), icon: 'refresh', kind: 'primary', onClick: () => store.refresh(health.failed) })], rest: [] };
@@ -81,7 +81,7 @@ function noteOf(ref, homes) {
   const disks = () => { const n = membersOf(ref).length; return n ? tn('case.disks', n) : ''; };
   return {
     pool: disks, archive: disks, person: () => (x.full_name && x.full_name !== x.name ? x.name : ''),
-    disk: () => [tailOf(x) ? t('home.disk_no', { n: tailOf(x) }) : '', x.system ? t('case.system_short') : homes.get(ref) || t('case.free_short')].filter(Boolean).join(', '),
+    disk: () => [tailOf(x) ? t('home.disk_no', { n: tailOf(x) }) : '', x.system ? t('case.system_short') : homes.get(ref) || (x.spare ? t('disk.is_spare') : t('case.free_short'))].filter(Boolean).join(', '),
     share: () => (x.folder ? nameOf(`pool/${x.folder.pool}`) : ''),
   }[kindOf(ref)]?.() || '';
 }
@@ -144,19 +144,19 @@ export function home(main, ctx) {
       return h('li', obj(signOf(x.ref), x.level, 'x24'), h('p', h('b', w.text ? `${w.title}:` : w.title), ' ', w.text), troubleButtons(x)[0]);
     }), more > 0 ? h('li', h('button.ln', { type: 'button', onclick: () => { all = true; draw(s); } }, t('home.more', { n: num(more) }))) : null,
     upd ? h('li.soft', obj('system', 'ok', 'x24'), h('p', h('b', t('home.update', { v: osFullName(upd.version) })), ' ', t('home.update_text')), linkButton({ label: t('home.update_go'), href: '#/node/updates', small: true, testid: 'nav-updates' })) : null) : null);
-    put(steps, p.steps ? h('ol.steps', { 'aria-label': t('first.label') }, p.steps.map(([ok, text]) => h('li', { class: ok ? 'done' : null }, ok ? icon('check') : h('i'), text, h('span.vh', `, ${ok ? t('first.done') : t('first.left')}`)))) : null);
+    put(steps, s.health.offline ? null : firstLine());
     put(box, caseOf({ header: caseHead(ctx), stale: s.health.offline }));
     put(todo, h('div.hd', h('h2', t('home.todo'))), h('ul', jobs(ctx).map((x) => h('li', h(x.href ? 'a.row' : 'button.row', x.href ? { href: x.href } : { type: 'button', 'aria-haspopup': 'dialog', onclick: () => x.run() },
       obj(x.sign, 'ok', 'x24'), h('span', h('b', x.label), x.hint ? h('small', x.hint) : null), icon('chevron-right'))))));
     every.update(['pool', 'archive', 'disk', 'share', 'container', 'person'].flatMap(refs));
   };
-  ctx.watch([...HEALTH, 'update', 'history', ...(ctx.features.media ? ['libraries', 'devices', 'activity'] : [])], draw);
+  ctx.watch([...HEALTH, 'update', 'history', 'firstSteps', ...(ctx.features.media ? ['libraries', 'devices', 'activity'] : [])], draw);
   films.hidden = true;
   films.parentElement.classList.add('one');
   if (!ctx.features.media) return undefined;
   ctx.watch(['recent', 'libraries', 'libraryStatus'], (s) => {
     const list = s.data('recent')?.items || [];
-    const bare = !list.length && firstDay(ctx);
+    const bare = !list.length && noFilms();
     films.hidden = !list.length && !bare;
     films.parentElement.classList.toggle('one', films.hidden);
     if (bare) { put(films, h('div.hd', h('h2', t('home.films_soon'))), h('div.drop', Array.from({ length: 6 }, () => h('i')), button({ label: t('home.films_add'), icon: 'upload', onClick: () => filmsDialog() }))); return; }
@@ -172,15 +172,4 @@ export function home(main, ctx) {
 export function everything(main, ctx) {
   ctx.setTitle(t('shell.all'));
   main.append(h('section.hero', h('div.words', h('h1', { tabIndex: -1 }, t('shell.all')))), h('div.bigtree', ctx.shell.tree));
-}
-
-export function taskPage(main, ctx) {
-  ctx.setTitle(t('task.title'));
-  const log = taskTable('tasks-page');
-  const note = h('p.tech', t('task.local_only'));
-  ctx.onCleanup(log.stop);
-  const empty = () => { note.hidden = !tasks.list().length; }; // then the list says it itself
-  ctx.onCleanup(tasks.subscribe(empty));
-  empty();
-  main.append(h('section.hero', h('div.words', h('h1', { tabIndex: -1 }, t('task.title')))), log.el, note);
 }

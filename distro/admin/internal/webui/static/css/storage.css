@@ -86,11 +86,11 @@
 
 /* --- windows --- */
 /* A long window scrolls inside: its title and buttons stay where they are. */
-.win[open]:has(.st-win) { display: flex; flex-direction: column; overflow: hidden; }
-.win:has(.st-win) > h2 { flex: none; }
-.win:has(.st-win) .dialog-content { display: flex; flex-direction: column; min-height: 0; }
-.win:has(.st-win) .dialog-body { overflow: auto; overflow-anchor: none; margin: 0 -28px; padding: 2px 28px 4px; }
-.win:has(.st-win) .barrow { flex: none; }
+.win[open]:has(.st-win, .stack.form) { display: flex; flex-direction: column; overflow: hidden; }
+.win:has(.st-win, .stack.form) > h2 { flex: none; }
+.win:has(.st-win, .stack.form) .dialog-content { display: flex; flex-direction: column; min-height: 0; }
+.win:has(.st-win, .stack.form) .dialog-body { overflow: auto; overflow-anchor: none; margin: 0 -28px; padding: 2px 28px 4px; }
+.win:has(.st-win, .stack.form) .barrow { flex: none; }
 .st-win, .st-win > .stack { gap: 16px; }
 .st-step { color: var(--ink-on); }
 .win:has(.st-step) > h2 { margin-bottom: 2px; }
@@ -170,7 +170,7 @@
   .head .pic > .st-disk { width: 112px; }
   .st-fill li { grid-template-columns: 24px minmax(0, 1fr) auto; padding: 10px 0; }
   .st-fill li > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
-  .win:has(.st-win) .dialog-body { margin: 0 -20px; padding: 2px 20px 4px; }
+  .win:has(.st-win, .stack.form) .dialog-body { margin: 0 -20px; padding: 2px 20px 4px; }
   .st-take { padding: 8px; max-height: none; }
   .st-take label { width: calc((100% - 16px) / 3); }
   .st-take input { width: 24px; height: 24px; }

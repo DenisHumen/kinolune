@@ -7,7 +7,7 @@ import { registerCreate } from '../actions.js';
 import { find } from '../objects.js';
 import { store } from '../store.js';
 import {
-  art, button, bytes, dialog, diskKind, driveWord, errText, field, h, icon, keepFocus, obj, spinner, t, tailOf, toast,
+  art, button, bytes, dialog, diskKind, driveWord, errText, field, h, icon, keepFocus, labelOf, obj, spinner, t, toast,
 } from '../ui.js';
 import {
   disksOf, archiveHref, call, drives, enc, everyStorage, exclusive, free, guardText, inflight, NAME_RE, onDisk, poolHref, refresh, refusal, SLOW, waitDisk, wayName, wayText, wipeLine,
@@ -29,7 +29,7 @@ async function run(ctx, { only } = {}) {
   const chosen = () => free().filter((c) => s.ids.has(c.id));
   const start = () => { s.known = free().map((c) => c.id).join(' '); };
   // Disks with something on them wait to be chosen by hand.
-  const first = free().filter((c) => (only ? only.includes(c.id) : !c.has_data && !c.copies));
+  const first = free().filter((c) => (only ? only.includes(c.id) : !c.has_data && !c.copies && !driveOfId(c).spare));
   first.forEach((c) => s.ids.add(c.id));
   start();
 
@@ -84,7 +84,7 @@ async function run(ctx, { only } = {}) {
         return h('label', h('input', {
           type: 'checkbox', value: c.id, checked: s.ids.has(c.id), 'data-testid': `pool-disk-${c.id}`, 'aria-label': `${d.model || c.id}, ${bytes(c.size)}, ${onDisk(c)}`,
           onchange: (ev) => { if (ev.target.checked) s.ids.add(c.id); else s.ids.delete(c.id); s.wiped = false; count(); draw(); },
-        }), art.disk({ label: tailOf(d), kind: diskKind(d) }), h('b', bytes(c.size)), h('small', onDisk(c)), c.health?.status === 'warning' || c.health?.status === 'failing' ? h('small.st-sick', driveWord(c)) : null);
+        }), art.disk({ label: labelOf(d), kind: diskKind(d) }), h('b', bytes(c.size)), h('small', onDisk(c)), c.health?.status === 'warning' || c.health?.status === 'failing' ? h('small.st-sick', driveWord(c)) : null);
       })), sum(), wipeLine(chosen())];
   };
 
@@ -100,7 +100,7 @@ async function run(ctx, { only } = {}) {
       h('ul.picks', { role: 'radiogroup', 'aria-label': t('pools.how_keep') }, ways().map((g) => h('li', h('label', { class: say(g) ? 'no' : null },
         h('input', { type: 'radio', name: 'way', value: g, checked: s.goal === g, disabled: Boolean(say(g)), 'data-testid': `pool-goal-${g}`, onchange: () => { s.goal = g; draw(); } }),
         h('span', h('b', wayName(g)), h('small', say(g) || note(g))), g === best() && n > 1 ? h('small.st-end', t('pools.advise')) : null)))),
-      h('div.st-plates', { 'aria-hidden': 'true' }, chosen().map((c) => { const d = driveOfId(c); return h('span', { class: c.id === shield ? 'guard' : null }, art.plate({ label: tailOf(d).slice(-3), kind: diskKind(d) }), c.id === shield ? icon('shield') : null, h('small', bytes(c.size))); })),
+      h('div.st-plates', { 'aria-hidden': 'true' }, chosen().map((c) => { const d = driveOfId(c); return h('span', { class: c.id === shield ? 'guard' : null }, art.plate({ label: labelOf(d).slice(-3), kind: diskKind(d) }), c.id === shield ? icon('shield') : null, h('small', bytes(c.size))); })),
       h('p.mut', wayText(s.goal, n)), sum(),
       h('ul.picks', h('li', h('label', { class: noCrypt ? 'no' : null },
         h('input', { type: 'checkbox', checked: s.crypt && !noCrypt, disabled: Boolean(noCrypt), 'data-testid': 'pool-encrypt', onchange: (ev) => { s.crypt = ev.target.checked; draw(); } }),

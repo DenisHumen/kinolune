@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// The system (#/services): its version, load and facts, updates, services, access, notices;
+// The system (#/services): its version, load and facts, updates, services, access, notices, settings;
 // and one service with its journal (#/services/<unit>).
 
 import { register } from '../actions.js';
@@ -13,6 +13,10 @@ import {
 import { access } from './server-access.js';
 import { waves } from './server-load.js';
 import { nextName, updates } from './server-updates.js';
+import { timeRow } from './system-machine.js';
+import { notifySettings, notifyWord, toNotices } from './system-notify.js';
+import { settings } from './system-settings.js';
+import { upsWord } from './system-ups.js';
 
 const ADMIN_UNIT = 'alpha-admin.service';
 const hrefOf = (unit, tab) => `#/services/${encodeURIComponent(unit)}${tab ? `/${tab}` : ''}`;
@@ -122,7 +126,7 @@ function head() {
 /** What a person may ask about the system, in short. */
 function summary(body, ctx) {
   const open = (href) => linkButton({ label: t('act.open'), href, small: true, });
-  body.append(waves(ctx, ['cpu', 'ram']), panel({ title: t('os.short'), testid: 'status-facts' }, live(ctx, ['system', 'update', 'services'], (s) => {
+  body.append(waves(ctx, ['cpu', 'ram']), panel({ title: t('os.short'), testid: 'status-facts' }, live(ctx, ['system', 'update', 'services', 'machine', 'ups', 'notify'], (s) => {
     const list = store.data('services')?.services || [];
     const bad = list.filter((u) => levels.service(u) === 'bad').length;
     const on = list.filter((u) => levels.service(u) === 'ok').length;
@@ -131,7 +135,10 @@ function summary(body, ctx) {
     return facts([
       ['download', t('os.version'), next ? t('os.version_next', { now: osName(s.os_version), v: nextName(store) }) : osName(s.os_version), open('#/services/updates')],
       list.length ? ['list', t('tree.services'), bad ? tn('svc.failed_n', bad) : t('os.services_on', { n: num(on) }), open('#/services/services')] : null,
-      ['power', t('node.uptime'), s.uptime_seconds ? duration(s.uptime_seconds) : '—'],
+      store.data('notify') ? ['notification', t('notice.title'), notifyWord(), toNotices()] : null,
+      timeRow(),
+      store.data('ups')?.ups ? ['power', t('ups.title'), upsWord(store.data('ups').ups), open('#/services/settings')] : null,
+      ['pulse', t('node.uptime'), s.uptime_seconds ? duration(s.uptime_seconds) : '—'],
       ['cpu', t('node.g_cpu'), t('os.load_avg', { cores: tn('node.cores', s.cpus || 0), v: (s.load || []).slice(0, 3).map((x) => num(x, 2)).join(' / ') })],
       ['terminal', t('node.kernel'), h('code', s.kernel || '—')],
       inst.data_pool ? ['hard-drive', t('node.data_pool'), inst.data_pool, open(`#/storage/pool/${encodeURIComponent(inst.data_pool)}`)] : null,
@@ -141,7 +148,7 @@ function summary(body, ctx) {
 }
 
 const RANK = { critical: 0, warning: 1, info: 2 };
-const TABS = { summary, updates, services: serviceTable, access, notices };
+const TABS = { summary, updates, services: serviceTable, access, notices, settings };
 
 /** What the server has told since somebody last looked, with what the program itself said. */
 function notices(body, ctx) {
@@ -168,9 +175,10 @@ function notices(body, ctx) {
   };
   body.append(live(ctx, ['notices', 'disks'], (d) => {
     const list = (d.notices || []).filter((n) => !n.read).sort((a, b) => (RANK[a.level] ?? 3) - (RANK[b.level] ?? 3) || String(b.last).localeCompare(String(a.last)));
-    if (!list.length) return blank({ title: t('node.notices_none'), text: t('os.notices_none_text') });
+    if (!list.length) return facts([['check', t('node.notices_none'), t('os.notices_none_text')]]);
     return panel({ title: tn('os.notices_n', list.length), testid: 'notices-panel', tools: list.length > 1 ? button({ label: t('os.hide_all'), small: true, kind: 'ghost', testid: 'notices-hide-all', onClick: () => hide(list) }) : null }, h('ul.s-news', { 'data-testid': 'notices' }, list.map(row)));
   }, { title: t('os.notices_unread') }));
+  notifySettings(body, ctx);
 }
 
 export function system(main, ctx, tab = 'summary') {
@@ -179,7 +187,7 @@ export function system(main, ctx, tab = 'summary') {
     ctx, ref: 'system/all', keys: ['system', 'update', 'notices'], head, active: tab, testid: 'system-page',
     tabs: [
       { id: 'summary', label: t('tab.summary') }, { id: 'updates', label: t('tab.updates'), count: store.data('update')?.available ? 1 : null }, { id: 'services', label: t('tree.services') },
-      { id: 'access', label: t('tab.access') }, { id: 'notices', label: t('notice.title'), count: unread || null },
+      { id: 'access', label: t('tab.access') }, { id: 'notices', label: t('notice.title'), count: unread || null }, { id: 'settings', label: t('set.tab') },
     ],
   });
   TABS[tab](body, ctx);

@@ -19,6 +19,7 @@ import { store } from './store.js';
 import { createTree } from './tree.js';
 import { membersOf } from './case.js';
 import { pending } from './pages/address.js';
+import { wifiUntil } from './pages/network-wifi.js';
 import { placeGlyph, placeName } from './pages/files-api.js';
 
 const LANG_NAMES = { ru: 'Русский', en: 'English', uk: 'Українська' };
@@ -39,7 +40,7 @@ function wayTo(path) {
   const ref = refAt(path);
   const steps = [];
   if (!['home', 'all', 'tasks', ''].includes(first)) steps.push('datacenter/all');
-  if (!['home', 'all', 'tasks', 'people', 'node', ''].includes(first)) steps.push('server/all');
+  if (!['home', 'all', 'tasks', 'people', 'node', 'setup', ''].includes(first)) steps.push('server/all');
   if (['catalog', 'build'].includes(first)) steps.push('group/containers');
   // Tabs of the system and of the network are the list itself.
   if (LISTS[first] && second && ref !== LISTS[first]) steps.push(LISTS[first]);
@@ -122,13 +123,14 @@ export function buildShell({ app, session, onLang, onLogout }) {
   const left = h('span', { role: 'timer', 'aria-live': 'off' });
   const trial = h('div.offline', { hidden: true, 'data-testid': 'address-trial' }, icon('info'), left, linkButton({ label: t('shell.trial_go'), href: '#/network', small: true }));
   let until = 0;
+  let wifi = 0;
   function drawTrial() {
-    const s = Math.ceil((until - Date.now()) / 1000);
+    const s = Math.ceil((Math.max(until, wifi) - Date.now()) / 1000);
     trial.hidden = s <= 0 || path.startsWith('network');
-    if (!trial.hidden) left.textContent = t('shell.trial', { n: num(s) });
+    if (!trial.hidden) left.textContent = wifi > until ? t('shell.trial_wifi', { n: num(s) }) : t('shell.trial', { n: num(s) });
   }
   if (!only) {
-    cleanups.push(store.subscribe(['network'], (s) => { const c = s.data('network')?.address_change; until = pending(c) ? s.get('network').at + (c.expires_in || 0) * 1000 : 0; drawTrial(); }));
+    cleanups.push(store.subscribe(['network'], (s) => { const c = s.data('network')?.address_change; until = pending(c) ? s.get('network').at + (c.expires_in || 0) * 1000 : 0; drawTrial(); }), store.subscribe(['wifi'], () => { wifi = wifiUntil(); drawTrial(); }));
     const tick = setInterval(drawTrial, 1000);
     cleanups.push(() => clearInterval(tick));
   }
