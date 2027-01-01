@@ -373,6 +373,8 @@ final class EntitlementsTests: XCTestCase {
         for feature in PlusFeature.allCases {
             XCTAssertFalse(LocalFree().allows(feature), feature.rawValue)
         }
+        // BUG-727: nothing is promised that this app cannot do.
+        XCTAssertEqual(PlusSettings.rows.map(\.feature), [.cloudSync])
         XCTAssertEqual(PlusSettings.state(of: .remoteRelay, in: LocalFree()), "Needs Kinolune+")
         XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: GrantedEntitlements(features: [.cloudSync])), "Included")
     }

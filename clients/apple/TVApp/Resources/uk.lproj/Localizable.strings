@@ -91,7 +91,6 @@
 "Mono" = "Моно";
 "Stereo" = "Стерео";
 "Forced" = "Форсовані";
-"Access Away from Home" = "Доступ поза домом";
 "Cloud Sync" = "Хмарна синхронізація";
 "Included" = "Доступно";
 "Needs Kinolune+" = "Потрібна Kinolune+";
@@ -365,3 +364,11 @@
 "Join them? The library and the history will come from there." = "Об’єднати? Медіатека й історія прийдуть звідти.";
 "Join" = "Об’єднати";
 "Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself." = "Відкрийте Kinolune один раз на іншому своєму пристрої, з останньою версією. Далі все прийде само.";
+"Checking the subscription…" = "Перевіряємо підписку…";
+"Joining by sign-in is off. Set up this Apple TV from your phone." = "Підключення через вхід вимкнено. Налаштуйте цей Apple TV з телефона.";
+"Joining by sign-in is off. Turn on “Sync through the cloud” or set up this Apple TV from your phone." = "Підключення через вхід вимкнено. Увімкніть «Синхронізація через хмару» або налаштуйте цей Apple TV з телефона.";
+"This Apple TV was removed from your devices." = "Цей Apple TV видалено з ваших пристроїв.";
+"Joining by sign-in is not available now." = "Підключення через вхід зараз недоступне.";
+"Join again" = "Підключити знову";
+"Your account needs an answer." = "Обліковий запис чекає на вашу відповідь.";
+"Open account" = "Відкрити обліковий запис";

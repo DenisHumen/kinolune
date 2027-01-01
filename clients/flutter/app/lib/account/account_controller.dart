@@ -151,6 +151,7 @@ class AccountController extends ChangeNotifier {
     this.avatarFollowUp = kAvatarFollowUp,
     this.readAgain = const Duration(seconds: 3),
     this.keyAgain = const Duration(seconds: 1),
+    this.askAgain = const Duration(seconds: 2),
     this._askApple,
     this._askWindow,
     this._openPort,
@@ -415,6 +416,21 @@ class AccountController extends ChangeNotifier {
   static const _keyTries = 6;
   int _keyTry = 0;
   Timer? _keyTimer;
+
+  /// BUG-727: the pause before a [refresh] that got lost on the way, or left
+  /// this device unregistered, is made again; each next one is twice as long,
+  /// up to [_askMax]. One lost request after a sign-in must not leave the
+  /// device without Kinolune+.
+  final Duration askAgain;
+  static const _askMax = Duration(minutes: 5);
+  int _askTry = 0;
+  Timer? _askTimer;
+
+  /// Why the registration of this device is worth another try soon.
+  AccountException? _deviceLost;
+
+  /// This device has no key at the backend yet, and it was not refused.
+  bool _deviceLater = false;
 
   /// The session was read, asked for once more in front, or replaced by a
   /// new sign-in.
@@ -944,6 +960,7 @@ class AccountController extends ChangeNotifier {
       _deviceId = null;
       _deviceThumbprint = null;
       _serviceTokens.clear();
+      _askTry = 0;
     }
     _token = session.token;
     _account = session.account;
@@ -964,7 +981,8 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  /// When the backend last answered a [refresh], Unix ms.
+  /// When the backend last answered a [refresh], Unix ms; null while this
+  /// device still has to be registered.
   int? _refreshedAtMs;
 
   /// [refresh] unless the backend answered one within [age]: Kinolune+
@@ -974,6 +992,41 @@ class AccountController extends ChangeNotifier {
     if (_busy || (at != null && _nowMs() - at < age.inMilliseconds)) return;
     await refresh();
   }
+
+  /// The device got a network, or another one: what was lost is asked now.
+  void onNetwork() {
+    _askTry = 0;
+    if (_token == null) return;
+    if (_refreshedAtMs == null || (_askTimer?.isActive ?? false)) _askNow();
+  }
+
+  void _askNow() {
+    _askTimer?.cancel();
+    if (_busy) {
+      // Not into the middle of a sign-out or another refresh.
+      _askTimer = Timer(askAgain, _askNow);
+    } else {
+      unawaited(refresh());
+    }
+  }
+
+  /// Makes [refresh] again after [lost]; null: nothing was.
+  void _askLater(AccountException? lost) {
+    _askTimer?.cancel();
+    if (lost == null || _disposed) {
+      _askTry = 0;
+      return;
+    }
+    var pause = askAgain * (1 << min(_askTry++, 10));
+    if (pause > _askMax) pause = _askMax;
+    if (lost.retryAfter case final told? when told > pause) pause = told;
+    _askTimer = Timer(pause, _askNow);
+  }
+
+  /// Whether the same request may go through later. A Wi-Fi with a sign-in
+  /// page of its own answers, too, only not as our backend does.
+  static bool _lost(AccountException e) =>
+      e.message != deviceRotationLimit && (_passes(e) || e.code == 'server');
 
   /// Asks the backend for the account and the subscription again.
   Future<void> refresh() async {
@@ -985,6 +1038,7 @@ class AccountController extends ChangeNotifier {
     bool stale() => _token != token;
     final work = _begin(keepError: true);
     final asked = avatar.mark;
+    AccountException? lost;
     try {
       final account = await backend.account(token);
       if (stale()) return;
@@ -996,6 +1050,8 @@ class AccountController extends ChangeNotifier {
         // is paid stops here too.
         _subscription = AccountSubscription.none;
         _serviceTokens.clear();
+        _deviceLost = null;
+        _deviceLater = false;
       } else {
         await _ensureDevice(backend, token);
         if (stale()) return;
@@ -1003,7 +1059,8 @@ class AccountController extends ChangeNotifier {
         if (stale()) return;
         _subscription = subscription;
       }
-      _refreshedAtMs = _nowMs();
+      lost = _deviceLost;
+      _refreshedAtMs = _deviceLater ? null : _nowMs();
       _offline = false;
       _error = null;
       _applyGrant();
@@ -1016,8 +1073,10 @@ class AccountController extends ChangeNotifier {
       } else {
         _offline = e.code == 'network';
         _error = e.code;
+        if (_lost(e)) lost = e;
       }
     } finally {
+      if (!stale()) _askLater(lost);
       _end(work);
     }
   }
@@ -1242,6 +1301,8 @@ class AccountController extends ChangeNotifier {
   Future<void> _ensureDevice(AccountBackend backend, String token) async {
     final keys = _deviceKeys;
     final id = _account?.id;
+    _deviceLost = null;
+    _deviceLater = false;
     if (keys == null || id == null) return;
     try {
       var key = await keys.ensure(id);
@@ -1280,6 +1341,7 @@ class AccountController extends ChangeNotifier {
     } on DeviceKeyException catch (e) {
       if (_token != token) return;
       _unregistered(e.code);
+      _deviceLater = true;
       if (_keyTry < _keyTries && !_disposed) {
         _keyTimer?.cancel();
         _keyTimer = Timer(
@@ -1295,6 +1357,10 @@ class AccountController extends ChangeNotifier {
       _unregistered(
         e.message == deviceRotationLimit ? deviceRotationLimit : e.code,
       );
+      if (_lost(e)) {
+        _deviceLost = e;
+        _deviceLater = true;
+      }
     }
   }
 
@@ -1497,6 +1563,7 @@ class AccountController extends ChangeNotifier {
     _claimFollowUpTimer?.cancel();
     _readTimer?.cancel();
     _keyTimer?.cancel();
+    _askTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }
@@ -1552,6 +1619,10 @@ class AccountController extends ChangeNotifier {
     _claimFollowUpTimer?.cancel();
     _keyTimer?.cancel();
     _keyTry = 0;
+    _askTimer?.cancel();
+    _askTry = 0;
+    _deviceLost = null;
+    _deviceLater = false;
     _token = null;
     _account = null;
     _isNew = false;

@@ -225,11 +225,14 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         }
     }
 
+    /// What the account step answers, and how often a removal was forgiven (tests).
+    var accountAnswer: FamilyAccount = .unsupported
+    private(set) var forgiven = 0
     func accountStep(base _: URL, account _: String, token _: String, agreed _: Bool, moves _: Bool) -> FamilyAccount {
-        .unsupported
+        accountAnswer
     }
 
-    func accountForgive() {}
+    func accountForgive() { lock.withLock { forgiven += 1 } }
     func cloudSyncNow(base _: URL, account _: String, token _: String) -> FamilyCloud {
         lock.withLock {
             rounds += 1

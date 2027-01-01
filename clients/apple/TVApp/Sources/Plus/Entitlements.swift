@@ -63,10 +63,10 @@ enum PlusSettings {
         var id: String { feature.rawValue }
     }
 
-    /// What a TV may get from Kinolune+ (ADR-0136 §2): watching away from
-    /// home and the cloud copy of progress and profiles.
+    /// What a TV gets from Kinolune+ (ADR-0136 §2): the cloud copy of
+    /// progress and profiles. BUG-727: no row for the home server away from
+    /// home, this app opens it only at home.
     static let rows: [Row] = [
-        Row(feature: .remoteRelay, title: String(localized: "Access Away from Home")),
         Row(feature: .cloudSync, title: String(localized: "Cloud Sync")),
     ]
 

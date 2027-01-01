@@ -29,8 +29,10 @@ void main() {
   AccountController controller({
     FakeDeviceKeys? deviceKeys,
     Duration keyAgain = const Duration(seconds: 1),
+    Duration askAgain = const Duration(seconds: 2),
   }) => AccountController(
     keyAgain: keyAgain,
+    askAgain: askAgain,
     backend: HttpAccountBackend(server.baseUrl),
     store: store,
     entitlements: entitlements,
@@ -187,6 +189,88 @@ void main() {
     }
     expect(again.deviceId, 'dev-1');
     expect(again.deviceError, isNull);
+  });
+
+  // BUG-727: one lost request must not leave the phone without Kinolune+.
+  group('a request lost right after the sign-in', () {
+    const plus = {'plan': 'plus', 'until_ms': 4102444800000};
+
+    int asked(String call) => server.requests.where((r) => r == call).length;
+
+    Future<void> ready(AccountController c) async {
+      final end = DateTime.now().add(const Duration(seconds: 5));
+      while (c.busy || !c.cloudAllowed || c.deviceId == null) {
+        if (DateTime.now().isAfter(end)) fail('nothing asked again');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(c.error, isNull);
+      expect(c.deviceError, isNull);
+    }
+
+    for (final call in [
+      'GET v1/account',
+      'POST v1/devices',
+      'GET v1/entitlement',
+    ]) {
+      test('$call is made again by itself', () async {
+        server
+          ..entitlement = plus
+          ..lost[call] = 2;
+        final c = controller(askAgain: const Duration(milliseconds: 10));
+        addTearDown(c.dispose);
+        expect(await c.signIn(AccountProvider.google, open), isTrue);
+        await ready(c);
+        // And then it is quiet.
+        final requests = server.requests.length;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(server.requests, hasLength(requests));
+      });
+
+      test('$call is made again with a new network', () async {
+        server
+          ..entitlement = plus
+          ..lost[call] = 1;
+        final c = controller(askAgain: const Duration(hours: 1));
+        addTearDown(c.dispose);
+        expect(await c.signIn(AccountProvider.google, open), isTrue);
+        c.onNetwork();
+        await ready(c);
+        // Nothing is missing now: a network that changes asks nothing.
+        final requests = server.requests.length;
+        c.onNetwork();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(server.requests, hasLength(requests));
+      });
+    }
+
+    test('an unregistered device is no fresh answer', () async {
+      server
+        ..entitlement = plus
+        ..lost['POST v1/devices'] = 1;
+      final c = controller(askAgain: const Duration(hours: 1));
+      addTearDown(c.dispose);
+      expect(await c.signIn(AccountProvider.google, open), isTrue);
+      expect(c.deviceId, isNull);
+      await c.refreshIfOlder(const Duration(minutes: 15));
+      await ready(c);
+    });
+
+    test('a refusal is not asked again, a sign-out ends it', () async {
+      server.deviceLimit = 0;
+      final full = controller(askAgain: const Duration(milliseconds: 5));
+      addTearDown(full.dispose);
+      expect(await full.signIn(AccountProvider.google, open), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(asked('POST v1/devices'), 1);
+
+      server.lost['GET v1/account'] = 1;
+      await full.refresh();
+      expect(full.offline, isTrue);
+      await full.signOut();
+      final requests = server.requests.length;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(server.requests, hasLength(requests));
+    });
   });
 
   test('a device removed elsewhere gets a new key on refresh', () async {

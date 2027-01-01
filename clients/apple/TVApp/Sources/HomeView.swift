@@ -70,6 +70,14 @@ struct HomeView: View {
         }
     }
 
+    private func openAccount() {
+        if profiles.settingsLocked {
+            router.selection = .settings
+        } else {
+            router.open(.account, in: .home)
+        }
+    }
+
     /// BUG-712: the sign-in starts here, its page (QR code) opens over Home.
     private func signIn(_ provider: AccountProvider) {
         router.open(.account, in: .home)
@@ -87,6 +95,10 @@ struct HomeView: View {
         }
         if signInOffered {
             return String(localized: "Sign in: with Kinolune+ the library of your other devices comes by itself.")
+        }
+        // BUG-727: nothing comes before the person does something.
+        if let held = AccountView.homeLine(cloud.step, later: cloud.later, synced: cloud.status.enabled) {
+            return held
         }
         if account.phase == .signedIn, cloud.busy { return String(localized: "Syncing…") }
         return String(localized: "Movies and shows appear here after a source is scanned.")
@@ -121,6 +133,7 @@ struct HomeView: View {
                 detail: emptyDetail,
                 id: "home-empty",
                 signIn: signInOffered ? signIn : nil,
+                openAccount: AccountView.isAsked(cloud.step, later: cloud.later, synced: cloud.status.enabled) ? openAccount : nil,
                 openSources: openSources,
                 openDemo: browse.demoOffered ? startDemo : nil
             ) { reload() }
@@ -219,6 +232,8 @@ struct EmptyLibraryNote: View {
     let id: String
     /// BUG-712: the account comes first, the ways without one below; nil: no buttons.
     var signIn: ((AccountProvider) -> Void)?
+    /// BUG-727: the account has a question; nil: no button.
+    var openAccount: (() -> Void)?
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
     /// PKG-013: the demo library; nil: no button.
@@ -238,6 +253,13 @@ struct EmptyLibraryNote: View {
                 .font(.system(size: 29))
                 .foregroundStyle(V2.palette.accent2)
                 .frame(maxWidth: 1000, alignment: .leading)
+            if let openAccount {
+                Button("Open account", action: openAccount)
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .accessibilityIdentifier(id + "-account")
+                    .focusSection()
+                    .padding(.top, 8)
+            }
             if let signIn {
                 HStack(spacing: 24) {
                     Button("Sign in with Apple") { signIn(.apple) }
