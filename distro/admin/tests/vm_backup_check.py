@@ -249,10 +249,11 @@ def personal(m):
     need("@users" in m.sh("findmnt -no SOURCE /var/srv/users") and "samba_share_t" in m.sh("ls -Zd /var/srv/users"), "the personal folders are not on their subvolume")
     need(m.sh("stat -c %a /var/srv/system/users") == m.sh("stat -c %a /var/srv/users"), "rights of the folder")
     m.put("dear diary\n", "anna/diary.txt", "Users")
-    m.sh("systemctl start alpha-snapshots.service")
+    # Asked for: by itself there is one an hour, and the steps before had theirs.
+    made = m.api.call("POST", "/api/v1/snapshots", {"pool": "@system", "subvolume": "users"}, 201)["id"]
     subs = {s["pool"]: s for s in m.api.call("GET", "/api/v1/snapshots", want=200)["subvolumes"]}
-    need(subs.get("@system", {}).get("snapshots"), f"no version of the personal folders: {subs}")
-    snap = max(s["id"] for s in subs["@system"]["snapshots"])  # names are times; the steps before made older ones
+    need(made in [s["id"] for s in subs.get("@system", {}).get("snapshots", [])], f"no version of the personal folders: {subs}")
+    snap = made
     m.put("another diary\n", "anna/diary.txt", "Users")
     _, out = m.smb("allinfo anna/diary.txt", "Users")
     need(gmt_of(snap) in out, f"no previous version of a personal file: {out}")
