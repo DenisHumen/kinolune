@@ -1554,8 +1554,24 @@ compose() {
         shift
         n=$((n - 1))
     done
+    # A compose file may use $HOME: see compose_home.
     # shellcheck disable=SC2086 # «sudo docker» is two words
-    $DOCKER compose "$@"
+    HOME=${project_home:-$HOME} $DOCKER compose "$@"
+}
+
+# What the service would be now is what the server was started with.
+compose_unchanged() {
+    now=$(compose config --hash "$project_service" 2>/dev/null | sed 's/.* //') || now=
+    [ -n "$now" ] && [ "$now" = "$(label "$NAME" com.docker.compose.config-hash)" ]
+}
+
+# Whose $HOME the file was started with: ours, or that of its owner when
+# somebody else (root, at night) runs this.
+compose_home() {
+    project_home=
+    ! compose_unchanged || return 0
+    project_home=$(getent passwd "$(stat -c %u "${project_files%%,*}" 2>/dev/null)" 2>/dev/null | cut -d : -f 6) || project_home=
+    compose_unchanged
 }
 
 # The file with the line «image: $1»; nothing unless there is exactly one.
@@ -1695,9 +1711,7 @@ compose_update() {
     esac
     # Whoever changed the file, or its settings in .env, has not applied that
     # yet: an update must not do it for them.
-    was=$(label "$NAME" com.docker.compose.config-hash)
-    now=$(compose config --hash "$project_service" 2>/dev/null | sed 's/.* //') || now=
-    [ -n "$now" ] && [ "$now" = "$was" ] || compose_by_hand "the compose file or its settings are not those the server was started with" \
+    compose_home || compose_by_hand "the compose file or its settings are not those the server was started with" \
         "файл compose или его настройки уже не те, с которыми запущен сервер" \
         "файл compose або його налаштування вже не ті, з якими запущено сервер"
 
