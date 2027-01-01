@@ -27,7 +27,8 @@ import 'package:flutter/widgets.dart';
 import 'package:pa_design/pa_design.dart' show PaLiquidGlass, PaRoomShader;
 
 /// From the first frame on the screen to the lens. Measured on a busy
-/// computer: docs/dev/app-start.md, «Первый кадр на Windows».
+/// computer: docs/dev/app-start.md, «Первый кадр на
+/// Windows».
 const lensWait = Duration(milliseconds: 1500);
 
 /// How long the lens takes to grow in.
