@@ -28,10 +28,16 @@ import 'update_controller.dart';
 import 'update_platform.dart';
 import '../../widgets/format.dart';
 
-/// Store pages of the store flavor, by platform. Google Play is the only
-/// store with a known address yet (PKG-011).
+/// The product id Partner Center gives the app (PKG-007):
+/// `--dart-define=KINOLUNE_MS_STORE_ID=9…`; empty until it is known.
+const kMicrosoftStoreId = String.fromEnvironment('KINOLUNE_MS_STORE_ID');
+
+/// Store pages of the store flavor, by platform; the App Store has no known
+/// address yet.
 const kStorePages = <String, String>{
   'android': 'https://play.google.com/store/apps/details?id=app.kinolune',
+  if (kMicrosoftStoreId != '')
+    'windows': 'https://apps.microsoft.com/detail/$kMicrosoftStoreId',
 };
 
 /// The store that updates a store build on [os] (`Platform.operatingSystem`):
