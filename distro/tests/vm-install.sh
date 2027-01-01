@@ -583,9 +583,9 @@ POOL
     # everything else about it is film-keeper.sh.
     vm "mkdir -p '/var/srv/media/media/Solaris (1972)' && head -c 90000 /dev/urandom > '/var/srv/media/media/Solaris (1972)/Solaris.1972.mkv'"
     vm "cat > /root/film_api.py" < "${DISTRO_DIR}/tests/film_api.py"
-    vm "python3 -I /root/film_api.py add" > "${W}/film.txt" || true
+    vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py add" > "${W}/film.txt" || true
     check "a film of the pool goes to the trash of the pool" \
-        vm "python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
+        vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
     check "the keeper of films runs, the server cannot change them" \
         vm "systemctl is-active alpha-media-keeper && journalctl -b -u alpha-media | grep 'changes files only in its own folders'"
     vm "rm -rf /var/srv/media/media/.kinolune-trash"

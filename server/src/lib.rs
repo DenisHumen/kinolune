@@ -59,6 +59,7 @@ mod review;
 pub mod storage;
 pub mod stream;
 pub mod sync;
+mod system;
 pub mod tls;
 pub mod transcode;
 pub mod trickplay;
@@ -356,6 +357,8 @@ pub struct Server {
     install_count: install_count::InstallCount,
     name: name::ServerName,
     os_updater: os_update::OsUpdater,
+    /// Where the administration of Kinolune OS comes in (DIST-048).
+    door: Option<system::Door>,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
     remote: remote::RemoteControl,
@@ -574,6 +577,20 @@ impl Server {
             context: "local address".to_owned(),
             source,
         })?;
+        let door = match &config.auth.system_door {
+            Some(path) => {
+                let guest = config.auth.system_door_user.as_deref();
+                Some(
+                    system::Door::open(path, guest.unwrap_or("alpha-admin")).map_err(|source| {
+                        Error::Io {
+                            context: format!("the door of the system {}", path.display()),
+                            source,
+                        }
+                    })?,
+                )
+            }
+            None => None,
+        };
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
             name,
@@ -582,6 +599,7 @@ impl Server {
             compat: compat::CompatWatch::new(&config.updates),
             install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
+            door,
             anidb,
             previews,
             storage,
@@ -1020,6 +1038,12 @@ impl Server {
             hub.close();
             events.close();
         };
+        // DIST-048: the administration of Kinolune OS has an entrance of its
+        // own. Ends with the server: it serves requests, not streams.
+        let door = self.door.map(|door| {
+            let app = system::router(app.clone(), &self.auth);
+            tokio::spawn(axum::serve(door, app.into_make_service()).into_future())
+        });
         let served = match &self.tls {
             Some(identity) => {
                 let config = identity.server_config()?;
@@ -1071,6 +1095,10 @@ impl Server {
                 .await
             }
         };
+        if let Some(door) = door {
+            door.abort();
+            let _ = door.await;
+        }
         remote_recheck.abort();
         remote.close().await;
         // The family links hold the announcer: stop them first.

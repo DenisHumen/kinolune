@@ -23,6 +23,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -119,6 +120,8 @@ type Server struct {
 	Disks       Disks
 	Power       Power
 	Updates     *updproxy.Client
+	// Media: the media server under this address and sign-in (DIST-048).
+	Media *mediaproxy.Client
 	// Accounts: users, Samba and SSH through the root helper (DIST-018).
 	Accounts Accounts
 	// Storage: pools through the storage helper (DIST-015).
@@ -288,6 +291,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/backups/{id}/stop", s.admin(s.stopBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/recovery-key", s.admin(s.renewBackupKey))
 	m.HandleFunc("GET /api/v1/backups/{id}/copies/{copy}", s.admin(s.inspectCopy))
+
+	m.HandleFunc(mediaPrefix, s.media)
 
 	m.HandleFunc("GET /api/v1/power", s.admin(s.powerStatus))
 	m.HandleFunc("POST /api/v1/power/{action}", s.admin(s.power))

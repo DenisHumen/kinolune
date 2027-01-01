@@ -24,6 +24,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/netpolicy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -43,6 +44,7 @@ type options struct {
 	storageSocket string
 	backupSocket  string
 	updatedSocket string
+	mediaSocket   string
 	consoleSocket string
 	installInfo   string
 	versionFile   string
@@ -63,6 +65,7 @@ func main() {
 	flag.StringVar(&o.storageSocket, "storage-socket", "/run/alpha-admin/storage.sock", "socket of the storage helper (alpha-admin-priv -ops storage, DIST-015)")
 	flag.StringVar(&o.backupSocket, "backup-socket", "/run/alpha-admin/backup.sock", "socket of the backup helper (alpha-admin-priv -ops backup, DIST-027)")
 	flag.StringVar(&o.updatedSocket, "updated-socket", updproxy.DefaultSocket, "API socket of alpha-updated")
+	flag.StringVar(&o.mediaSocket, "media-socket", mediaproxy.DefaultSocket, "door of the media server (DIST-048)")
 	flag.StringVar(&o.consoleSocket, "console-socket", "", "make the socket of the terminal interface here when systemd passes none (development)")
 	flag.StringVar(&o.installInfo, "install-info", server.InstallInfoPath, "install.json written by the installer")
 	flag.StringVar(&o.versionFile, "version-file", "/usr/share/alpha/version", "OS version file")
@@ -122,6 +125,7 @@ func run(o options, log *slog.Logger) error {
 		Disks:       &system.UDisks{Bus: bus, SystemUUIDs: install.SystemUUIDs()},
 		Power:       &system.Logind{Bus: bus},
 		Updates:     updproxy.New(o.updatedSocket),
+		Media:       mediaproxy.New(o.mediaSocket),
 		Accounts:    &privhelper.Client{Socket: o.privSocket},
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
@@ -210,6 +214,7 @@ func run(o options, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go sampler.Run(ctx)
+	go srv.KeepMedia(ctx)
 	defer stop()
 	select {
 	case err := <-errs:

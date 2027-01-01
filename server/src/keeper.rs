@@ -350,6 +350,32 @@ pub fn split(uid: libc::uid_t, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The number of the account `user` (a name or a number), as the system knows
+/// it now.
+#[cfg(unix)]
+pub(crate) fn uid_of(user: &str) -> Option<libc::uid_t> {
+    if let Ok(number) = user.parse() {
+        return Some(number);
+    }
+    let name = std::ffi::CString::new(user).ok()?;
+    // SAFETY: an all-zero `passwd` is a valid value of the C struct.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut text = vec![0 as libc::c_char; 16 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: `name` is a C string, the buffers live through the call and
+    // `text.len()` is the size of `text`.
+    let r = unsafe {
+        libc::getpwnam_r(
+            name.as_ptr(),
+            &raw mut entry,
+            text.as_mut_ptr(),
+            text.len(),
+            &raw mut found,
+        )
+    };
+    (r == 0 && !found.is_null()).then_some(entry.pw_uid)
+}
+
 /// The keeper as a service of its own: `user` (a name or a number) may ask at
 /// `socket`. The name is looked up for every caller: on Kinolune OS the
 /// account of the server is there only while the server runs, and may get
@@ -361,15 +387,7 @@ pub fn split(uid: libc::uid_t, dir: &Path) -> std::io::Result<()> {
 #[cfg(target_os = "linux")]
 pub fn run_at(user: &str, socket: &Path) -> std::io::Result<std::convert::Infallible> {
     use std::os::unix::fs::PermissionsExt;
-    let number = user.parse().ok();
-    let name = std::ffi::CString::new(user)?;
-    let server = || {
-        number.or_else(|| {
-            // SAFETY: `name` is a C string; the entry is read before any
-            // other call could change it, and only this thread asks.
-            unsafe { libc::getpwnam(name.as_ptr()).as_ref() }.map(|entry| entry.pw_uid)
-        })
-    };
+    let server = || uid_of(user);
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket)?;
     // Everybody may knock; `keep` hears only `uid`.
