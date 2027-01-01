@@ -8,7 +8,7 @@
 // - Links between guide files (02-sources.md#x, ../en/10-devices.md) become
 //   site links; other relative links point to the file on GitHub.
 // - Screenshots (../../screenshots/…) go through Astro's image pipeline
-//   (WebP, width and height set), like any image of the site.
+//   (WebP, drawings stay SVG; width and height set), like any image of the site.
 // - The search index is plain JSON built here (one record per section), read
 //   by a small inline script on /<lang>/docs/: no third-party search service.
 import { getImage } from 'astro:assets';
@@ -71,7 +71,7 @@ async function renderDoc(lang, doc) {
 }
 
 // The screenshots the guide shows, copied by scripts/sync-assets.mjs.
-const screenshots = import.meta.glob('../generated/userdocs/**/*.{png,jpg,jpeg,webp}', { import: 'default' });
+const screenshots = import.meta.glob('../generated/userdocs/**/*.{png,jpg,jpeg,webp,svg}', { import: 'default' });
 
 const escapeAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -90,7 +90,8 @@ async function images(html, source) {
     const key = path.replace(/^\/docs\/screenshots\//, '../generated/userdocs/');
     const load = screenshots[key];
     if (!load) throw new Error(`${source}: image ${props.src} is not under docs/screenshots`);
-    const img = await getImage({ src: await load(), format: 'webp' });
+    // The drawings of the step-by-step guides (DOC-011) stay vectors.
+    const img = await getImage({ src: await load(), format: key.endsWith('.svg') ? 'svg' : 'webp' });
     const { width, height } = img.attributes;
     out = out.replace(
       m[0],
