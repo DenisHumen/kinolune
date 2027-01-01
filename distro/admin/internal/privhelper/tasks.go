@@ -29,13 +29,6 @@ func libraryTask(m LibraryMove) tasks.Task {
 	return tasks.Task{Kind: "library_move", Object: m.Title, User: m.By}
 }
 
-func (h *Helper) history() *tasks.Store {
-	if h.Tasks != nil {
-		return h.Tasks
-	}
-	return tasks.Default()
-}
-
 // RunJob does the job name with id as a task of the history (DIST-066). Jobs
 // that only look around or tidy up every hour are not in it.
 func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Context) error) error {
