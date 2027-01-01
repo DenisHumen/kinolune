@@ -1174,6 +1174,23 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/media/{path}:
+    parameters:
+      - {name: path, in: path, required: true, schema: {type: string}, example: libraries/status}
+      - {name: X-Kinolune-System-User, in: header, schema: {type: string}, description: "never taken from the browser: the backend names the signed-in administrator itself"}
+    get:
+      summary: The media server, with the sign-in of this page (DIST-048)
+      description: |
+        `/api/v1/media/<path>` is `/api/v1/<path>` of the media server; its bodies and codes are described in
+        docs/api/openapi.json. Only a fixed list is forwarded (internal/mediaproxy): `libraries`, `folders`,
+        `items`, `search`, `review`, `deletions`, `jobs`, `users`, `devices`, `pair/invite`, `storage`,
+        `transcode/hwaccel` and `system/{activity,log,network,name}`. Anything else is 404.
+        POST, PUT, PATCH and DELETE work the same way and need the CSRF token.
+      responses:
+        "200": {description: The answer of the media server}
+        "404": {$ref: "#/components/responses/Error"}
+        "502": {description: "`media_failed`: the media server refused this page or answered with an error of its own"}
+        "503": {description: "`media_unavailable`: the media server does not answer"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
