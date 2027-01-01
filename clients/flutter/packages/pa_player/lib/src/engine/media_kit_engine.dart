@@ -1212,13 +1212,13 @@ class MediaKitEngine
 
   /// The device is gone or refused: on to the system's mix without a sound
   /// of DoP there.
-  Future<void> _shareWithoutDop() async {
+  Future<void> _shareWithoutDop({required bool play}) async {
     final p = _player.platform;
     if (p is! mk.NativePlayer) return;
     await p.setProperty('mute', 'yes');
     try {
       await _applyExclusive();
-      await _openAgain(const [], play: true);
+      await _openAgain(const [], play: play);
     } finally {
       if (!_disposed) await p.setProperty('mute', 'no');
     }
@@ -1685,13 +1685,17 @@ class MediaKitEngine
   /// Another program needs the device more.
   void _onDeviceLost() {
     _exclusive.refuse();
-    unawaited(_dopRates.isEmpty ? _applyExclusive() : _shareWithoutDop());
+    unawaited(
+      _dopRates.isEmpty
+          ? _applyExclusive()
+          : _shareWithoutDop(play: _state.value.playing),
+    );
   }
 
   /// After a refused device libmpv has closed the track (nothing is left to
   /// play in it): open it again, from the same place, on the shared output.
   Future<void> _shareOutput() async {
-    if (_dopRates.isNotEmpty) return _shareWithoutDop();
+    if (_dopRates.isNotEmpty) return _shareWithoutDop(play: true);
     final at = _state.value.position;
     final index = _state.value.playlistIndex;
     await _applyExclusive();
