@@ -218,3 +218,11 @@ func TestFilesAskWhoIsInTheFamilyNow(t *testing.T) {
 	filesEnv(t, e, "boris")
 	want(t, e.admin().do("GET", "/api/v1/files", nil), 401, "unauthorized")
 }
+
+func TestFilesAreInTheDescription(t *testing.T) {
+	for _, p := range []string{"", "/{place}/list", "/{place}/file", "/{place}/zip", "/{place}/versions", "/{place}/folder", "/{place}/upload", "/{place}/do/{action}"} {
+		if !strings.Contains(string(openAPI), "\n  /api/v1/files"+p+":\n") {
+			t.Errorf("openapi.yaml lacks %s", p)
+		}
+	}
+}

@@ -42,6 +42,13 @@ func device(fi fs.FileInfo) uint64 {
 	return 0
 }
 
+func owner(fi fs.FileInfo) int {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int(st.Uid)
+	}
+	return -1
+}
+
 func entry(fi fs.FileInfo) Entry {
 	e := Entry{Name: fi.Name(), Dir: fi.IsDir(), Time: fi.ModTime().UTC(), Hidden: strings.HasPrefix(fi.Name(), ".")}
 	if !e.Dir {

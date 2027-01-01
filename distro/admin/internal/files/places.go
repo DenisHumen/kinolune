@@ -223,8 +223,14 @@ func (f *FS) Prepare(p string, gid int) error {
 	if err := f.root.Mkdir(at, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	if err := f.root.Lchown(at, 0, gid); err != nil {
+	d, err := f.root.Open(at)
+	if err != nil {
 		return err
 	}
-	return f.root.Chmod(at, 0o770|fs.ModeSetgid)
+	defer d.Close()
+	// The one just made, not something put there since.
+	if fi, err := d.Stat(); err != nil || owner(fi) != os.Geteuid() {
+		return errors.Join(ErrBusy, err)
+	}
+	return errors.Join(d.Chown(-1, gid), d.Chmod(0o770|fs.ModeSetgid))
 }
