@@ -180,7 +180,7 @@ components:
         kind: {type: string, enum: [server, person, sharing, folder, versions, notify, ups, updates, backup, app, ssh]}
         name: {type: string}
         state: {type: string, enum: [done, already, hand, failed], description: "already: it was here and stays; hand: a person has to do it"}
-        why: {type: string, enum: [denied, bad_request, not_found, conflict, unavailable, failed, password, place, app]}
+        why: {type: string, enum: [denied, bad_request, not_found, conflict, unavailable, failed, password, phone, place, app]}
         detail: {type: string}
         password: {type: string, description: "of a new person, told this once"}
     NotifyError:

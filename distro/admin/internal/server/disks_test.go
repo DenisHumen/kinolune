@@ -5,6 +5,7 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -72,6 +73,13 @@ func TestDiskActions(t *testing.T) {
 	want(t, c.do("POST", "/api/v1/disks/sda/check", with(map[string]any{"full": true})), 202, "")
 	if q := last(); q.Op != privhelper.OpDiskCheck || !q.Full || q.Disks[0] != "/dev/sda" {
 		t.Errorf("%+v", q)
+	}
+	// The history knows it by what is printed on it, as the jobs do, not by sda.
+	e.srv.mu.Lock()
+	name := e.srv.names["sda"]
+	e.srv.mu.Unlock()
+	if !strings.Contains(name, "WD40EFRX …") {
+		t.Errorf("%q", name)
 	}
 	// The name of the device is another disk's by now.
 	want(t, c.do("POST", "/api/v1/disks/sdb/overwrite", with(map[string]any{"admin_password": "x"})), 404, "not_found")

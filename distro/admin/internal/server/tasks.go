@@ -9,11 +9,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
@@ -223,10 +225,11 @@ func (s *Server) taskObject(w http.ResponseWriter, r *http.Request, object strin
 	}
 	if name, ok := strings.CutPrefix(object, "{"); ok {
 		v := r.PathValue(strings.TrimSuffix(name, "}"))
-		if name == "id}" {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return s.names[v]
+		s.mu.Lock()
+		known := s.names[v]
+		s.mu.Unlock()
+		if name == "id}" || name == "device}" && known != "" {
+			return known
 		}
 		return cut(v)
 	}
@@ -282,6 +285,24 @@ func (s *Server) remember(resp privhelper.Response) {
 			s.names[t.ID] = t.Name
 		}
 	}
+}
+
+// rememberDisk by the name that the jobs of the helper write into the history
+// too (diskTitle there): what is printed on it, not sdb.
+func (s *Server) rememberDisk(d system.Drive) {
+	name := strings.TrimSpace(d.Model)
+	if n := strings.TrimSpace(d.Serial); n != "" {
+		name += " …" + n[max(0, len(n)-4):]
+	}
+	if name == "" || len(d.Devices) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.names == nil {
+		s.names = map[string]string{}
+	}
+	s.names[filepath.Base(d.Devices[0])] = name
 }
 
 // recorder sees how a request ended.

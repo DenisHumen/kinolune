@@ -42,7 +42,7 @@ const why = (s) => (s.why === 'not_found' && ['folder', 'versions'].includes(s.k
 }[s.why] || t('sfile.w.failed'));
 /** What is left for a person: [words, where]. */
 const byHand = (s) => ({
-  password: [t('sfile.h.mail', { to: s.name }), '#/services/notices'], place: [t('sfile.h.backup', { name: s.name }), '#/backups'], app: [t('sfile.h.app', { name: s.name }), '#/catalog'],
+  password: [t('sfile.h.mail', { to: s.name }), '#/services/notices'], phone: [t('sfile.h.phone'), '#/services/notices'], place: [t('sfile.h.backup', { name: s.name }), '#/backups'], app: [t('sfile.h.app', { name: s.name }), '#/catalog'],
 }[s.why] || [whole(s), '']);
 
 const part = (title, body) => h('section.y-part', h('h3', title), body);
@@ -125,6 +125,7 @@ function compare(f) {
     hand: [
       nowhere.length ? ['hard-drive', t('sfile.p.no_pool', { names: names(nowhere.map((x) => x.name)), pool: names([...new Set(nowhere.map((x) => x.pool))]) })] : null,
       f.notify?.mail && !store.data('notify')?.settings?.mail ? ['doc', t('sfile.h.mail', { to: f.notify.mail.to })] : null,
+      f.phone && !store.data('notify')?.settings?.ntfy_url ? ['bell', t('sfile.h.phone')] : null,
       f.backups?.length ? ['history', t('sfile.p.backups', { names: names(f.backups.map((b) => b.name)) })] : null,
       f.apps?.length ? ['download', t('sfile.p.apps', { names: names(f.apps.map((a) => a.title)) })] : null,
     ].filter(Boolean),
@@ -172,12 +173,9 @@ const row = (sign, title, text, ctl) => h('div.setting', icon(sign), h('div.sett
 
 /** Three sections of the tab Settings: the file, help, begin again. */
 export function filePanels(ctx) {
-  const inside = h('span');
-  // Whoever knows the address of ntfy reads the notices.
-  ctx.watch(['notify'], (s) => { inside.textContent = s.data('notify')?.settings?.ntfy_url ? t('sfile.save_text_ntfy') : t('sfile.save_text'); });
   return [
     panel({ title: t('sfile.title'), testid: 'file-panel' }, h('div.s-rows',
-      row('download', t('sfile.save'), inside, button({ label: t('sfile.save_ok'), small: true, testid: 'settings-save', onClick: saveFile })),
+      row('download', t('sfile.save'), t('sfile.save_text'), button({ label: t('sfile.save_ok'), small: true, testid: 'settings-save', onClick: saveFile })),
       row('upload', t('sfile.back'), t('sfile.back_text'), button({ label: t('sfile.choose'), small: true, testid: 'settings-restore', onClick: choose })))),
     panel({ title: t('sfile.help'), testid: 'support-panel' }, h('div.s-rows',
       row('info', t('sfile.support'), t('sfile.support_text'), button({ label: t('sfile.support_ok'), small: true, testid: 'support-save', onClick: supportFile }))),
