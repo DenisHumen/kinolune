@@ -78,8 +78,8 @@ void main() {
     await settle(t, 6);
     Navigator.of(t.element(find.byType(AppShell))).push(
       MaterialPageRoute<void>(
-        builder: (_) => Material(
-          child: ListView(
+        builder: (_) => Scaffold(
+          body: ListView(
             children: [
               ServerMachineSection(
                 session: session ?? _Session(machine),
