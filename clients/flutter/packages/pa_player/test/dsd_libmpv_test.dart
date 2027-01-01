@@ -77,7 +77,16 @@ class _Streams implements DsdStreams {
   );
 
   @override
-  Future<List<int>> systemRates(List<int> wanted) async => const [];
+  Future<({String device, List<int> rates})> systemRates(
+    List<int> wanted,
+  ) async {
+    await beforeAnswer?.call();
+    return (device: 'null/asked', rates: system);
+  }
+
+  /// What Windows says, and what happens before it does.
+  List<int> system = const [];
+  Future<void> Function()? beforeAnswer;
 }
 
 /// Seconds of a track.
@@ -251,6 +260,76 @@ void main() {
     await _until(() => plays() && !dop(), 'PCM without the DAC');
     final mpv = engine.player.platform! as mk.NativePlayer;
     await _until(() => !dac.held, 'shared');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(await mpv.getProperty('mute'), 'no');
+  }, skip: skip);
+
+  test('Windows: DoP stays with the device that was asked', () async {
+    dac.rates = null;
+    streams.system = const [176400];
+    start();
+    await engine.setAudioProfile(profile);
+    await engine.open(['/a.dsf']);
+    await _until(() => plays() && dop(), 'DoP');
+    final mpv = engine.player.platform! as mk.NativePlayer;
+    expect(await mpv.getProperty('audio-device'), 'null/asked');
+    await engine.pause();
+    await _until(() => !dac.held, 'given back on a pause');
+    expect(await mpv.getProperty('audio-device'), 'auto');
+
+    // Another device is the default one now, and it takes less.
+    streams.system = const [];
+    await engine.play();
+    await _until(() => plays() && !dop(), 'PCM there');
+  }, skip: skip);
+
+  test('the volume moves while the device is asked', () async {
+    dac.rates = null;
+    streams.system = const [176400];
+    start();
+    await engine.setAudioProfile(profile);
+    streams.beforeAnswer = () => engine.setVolume(50);
+    await engine.open(['/a.dsf']);
+    await _until(plays, 'it plays');
+    expect(dop(), isFalse);
+    expect(engine.state.value.volume, 50);
+
+    // And while the queue is handed over: the new one plays, as PCM.
+    streams.beforeAnswer = null;
+    await engine.setVolume(100);
+    final opened = engine.open(['/b.dsf', '/c.dsf'], index: 1);
+    while (engine.player.state.playlist.medias.length != 2) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await Future.wait([opened, engine.setVolume(30)]);
+    await _until(plays, 'the new queue');
+    expect(dop(), isFalse);
+    expect(engine.player.state.playlist.medias, hasLength(2));
+  }, skip: skip);
+
+  test('DoP without the device is silent', () async {
+    start();
+    await engine.setAudioProfile(profile);
+    await engine.open(['/a.dsf']);
+    await _until(() => plays() && dop(), 'DoP');
+    final mpv = engine.player.platform! as mk.NativePlayer;
+    await engine.pause();
+    await _until(() => !dac.held, 'given back on a pause');
+    expect(await mpv.getProperty('mute'), 'yes');
+
+    // Something starts libmpv past the engine, as its next track does.
+    await mpv.play();
+    await _until(() => dac.held, 'taken again');
+    await _until(() => plays() && dop(), 'DoP goes on');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(await mpv.getProperty('mute'), 'no');
+
+    // The same, but somebody else has the device.
+    await engine.pause();
+    await _until(() => !dac.held, 'given back again');
+    dac.free = false;
+    await mpv.play();
+    await _until(() => plays() && !dop(), 'PCM in the mix');
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(await mpv.getProperty('mute'), 'no');
   }, skip: skip);

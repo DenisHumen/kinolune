@@ -1069,9 +1069,9 @@ class MediaKitEngine
     bool play = true,
     bool autoLoadSubtitles = true,
   }) async {
-    _dopRates = play && _dsd != null && uris.any(isDsdUri)
+    final dopRates = play && _dsd != null && uris.any(isDsdUri)
         ? await _takeForDop()
-        : const [];
+        : const <int>[];
     _external.clear();
     final oldCopies = _copies;
     _copies = SubtitleCopies();
@@ -1119,6 +1119,8 @@ class MediaKitEngine
           debugPrint('pa_player: mpv sub-auto failed: $e');
         }
       }
+      // The volume may have been changed since the device was asked.
+      _dopRates = _dopWanted ? dopRates : const [];
       final medias = <mk.Media>[
         for (var i = 0; i < uris.length; i++)
           mk.Media(
@@ -1129,7 +1131,7 @@ class MediaKitEngine
       _levels?.jumped();
       _openIndex = index;
       _startsInside = false;
-      await _player.open(mk.Playlist(medias, index: index), play: play);
+      await _openNow(mk.Playlist(medias, index: index), play: play);
       _startsInside = start > Duration.zero;
     } finally {
       _guard.opened();
@@ -1158,7 +1160,11 @@ class MediaKitEngine
 
   /// DoP goes out only if nothing touches it: one changed bit is noise.
   bool get _dopWanted =>
-      _dsd != null && _dopSettings && _wantedVolume == 100 && _wantedRate == 1;
+      _dsd != null &&
+      _dopSettings &&
+      _processing.isEmpty &&
+      _wantedVolume == 100 &&
+      _wantedRate == 1;
 
   String _address(String uri) {
     if (!isDsdUri(uri)) return _normalise(uri);
@@ -1179,6 +1185,42 @@ class MediaKitEngine
     };
   }
 
+  /// The queue that is being handed to libmpv: until it is there, the one
+  /// before it cannot be opened anew.
+  Future<void>? _opening;
+
+  Future<void> _openNow(mk.Playlist queue, {required bool play}) async {
+    final rates = _dopRates;
+    final opening = _opening = _player.open(queue, play: play);
+    try {
+      await opening;
+    } finally {
+      if (identical(_opening, opening)) _opening = null;
+    }
+    // The DoP of the queue before it is gone, and that of this one has the
+    // device to itself. Unless it was lost on the way: then another queue
+    // follows.
+    if (identical(rates, _dopRates) && (rates.isEmpty || _exclusiveSet)) {
+      await _hush(on: false);
+    }
+  }
+
+  bool _hushed = false;
+
+  /// The last line of defence: while the device is not this player's, DoP in
+  /// the queue is silent, whatever starts libmpv (its next track does).
+  Future<void> _hush({required bool on}) async {
+    final p = _player.platform;
+    if (_disposed || p is! mk.NativePlayer || _hushed == on) return;
+    _hushed = on;
+    await p.setProperty('mute', on ? 'yes' : 'no');
+  }
+
+  /// Windows: DoP goes to the device that was asked, not to the default one.
+  /// That may change at any moment (headphones are plugged in), and libmpv
+  /// would take the next one along.
+  bool _pinned = false;
+
   /// Takes the device before any DoP sounds, and asks it which DSD it can
   /// carry: in the system's mix DoP would be a hiss.
   Future<List<int>> _takeForDop() async {
@@ -1190,9 +1232,23 @@ class MediaKitEngine
       ..retry();
     await _applyExclusive();
     if (_disposed || !_exclusiveSet) return const [];
-    return _deviceRates ??=
-        _device.takesRates(dopCarrierRates) ??
-        await _dsd!.systemRates(dopCarrierRates);
+    final rates = _deviceRates ??=
+        _device.takesRates(dopCarrierRates) ?? await _pinnedRates();
+    // Something may have changed while the device was asked.
+    return _dopWanted && _exclusiveSet ? rates : const [];
+  }
+
+  Future<List<int>> _pinnedRates() async {
+    final p = _player.platform;
+    // Diagnostics chose another device: nobody was asked about that one.
+    if (p is! mk.NativePlayer || mpvOptions.containsKey('audio-device')) {
+      return const [];
+    }
+    final found = await _dsd!.systemRates(dopCarrierRates);
+    if (_disposed || !_exclusiveSet || found.rates.isEmpty) return const [];
+    _pinned = true;
+    await p.setProperty('audio-device', found.device);
+    return found.rates;
   }
 
   /// Opens the queue anew at the same place with DSD as PCM: the device does
@@ -1201,7 +1257,16 @@ class MediaKitEngine
   Future<void> _leaveDop() {
     if (_leaving case final leaving?) return leaving;
     if (_dopRates.isEmpty || _disposed) return Future.value();
-    return _leaving = _openAgain(const []).whenComplete(() => _leaving = null);
+    return _leaving = _leaveDopNow().whenComplete(() => _leaving = null);
+  }
+
+  Future<void> _leaveDopNow() async {
+    try {
+      await _opening;
+    } catch (_) {
+      // Who opened it hears of it.
+    }
+    if (!_disposed) await _openAgain(const []);
   }
 
   Future<void>? _leaving;
@@ -1213,15 +1278,11 @@ class MediaKitEngine
   /// The device is gone or refused: on to the system's mix without a sound
   /// of DoP there.
   Future<void> _shareWithoutDop({required bool play}) async {
-    final p = _player.platform;
-    if (p is! mk.NativePlayer) return;
-    await p.setProperty('mute', 'yes');
-    try {
-      await _applyExclusive();
-      await _openAgain(const [], play: play);
-    } finally {
-      if (!_disposed) await p.setProperty('mute', 'no');
-    }
+    // At once: a track that starts meanwhile must not ask for the device.
+    _dopRates = const [];
+    await _hush(on: true);
+    await _applyExclusive();
+    if (!_disposed) await _openAgain(const [], play: play);
   }
 
   Future<void> _openAgain(List<int> dopRates, {int? index, bool? play}) async {
@@ -1244,7 +1305,7 @@ class MediaKitEngine
     _startsInside = false;
     _errors.reset();
     try {
-      await _player.open(
+      await _openNow(
         mk.Playlist([
           for (var i = 0; i < again.length; i++)
             mk.Media(
@@ -1268,7 +1329,11 @@ class MediaKitEngine
     );
     if (!dsd || _dopRates.isEmpty && !_dopWanted) return false;
     final rates = await _takeForDop();
-    if (_disposed || listEquals(rates, _dopRates)) return false;
+    if (_disposed) return false;
+    if (listEquals(rates, _dopRates)) {
+      if (rates.isNotEmpty) await _hush(on: false);
+      return false;
+    }
     await _openAgain(rates, index: index, play: true);
     return true;
   }
@@ -1547,7 +1612,13 @@ class MediaKitEngine
     _release?.cancel();
     if (playing) {
       _exclusive.playing = true;
-      unawaited(_applyExclusive());
+      // The next track was slow to come, and the device was given back: it
+      // is asked anew, it may be another one now.
+      unawaited(
+        _dopRates.isNotEmpty && !_exclusiveSet
+            ? _startsAnew()
+            : _applyExclusive(),
+      );
     } else {
       _release = Timer(_device.linger, () {
         _exclusive.playing = false;
@@ -1576,6 +1647,7 @@ class MediaKitEngine
     if (_exclusive.active == _exclusiveSet) return;
     try {
       if (_exclusiveSet) {
+        if (_dopRates.isNotEmpty) await _hush(on: true);
         _exclusiveSet = _unchanged = false;
         final film = _spdifSet;
         if (film) {
@@ -1586,6 +1658,10 @@ class MediaKitEngine
         _deviceRates = null;
         if (_dsd != null) await _setDopSilence(p, on: false);
         await _setOutput(p, _device.shared);
+        if (_pinned) {
+          _pinned = false;
+          await p.setProperty('audio-device', 'auto');
+        }
         await _device.give();
         // libmpv drops the audio track when the device takes PCM neither.
         if (film && !_disposed && await p.getProperty('aid') == 'no') {
@@ -1770,6 +1846,7 @@ class MediaKitEngine
     for (final e in processing.mpvProperties.entries) {
       if (e.key == 'af') {
         _processing = e.value;
+        if (_dopSpoilt) await _leaveDop();
         await _applyAf();
         continue;
       }

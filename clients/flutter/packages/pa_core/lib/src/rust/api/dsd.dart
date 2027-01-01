@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// An address for the DSD file at `uri` (anything the player opens). Nothing
 /// is opened yet. The file goes out as DoP if it is mono or stereo and the
@@ -23,7 +23,7 @@ DsdStream? dsdStreamInfo({required String url}) =>
 
 /// Those of `wanted` (Hz) that the default output of Windows takes for one
 /// program alone, in stereo with 24 bits or more. Empty on other systems.
-Future<Uint32List> exclusiveOutputRates({required List<int> wanted}) =>
+Future<ExclusiveRates> exclusiveOutputRates({required List<int> wanted}) =>
     RustLib.instance.api.crateApiDsdExclusiveOutputRates(wanted: wanted);
 
 /// What a DSD file is played as.
@@ -54,4 +54,30 @@ class DsdStream {
           dsdRateHz == other.dsdRateHz &&
           pcmRateHz == other.pcmRateHz &&
           dop == other.dop;
+}
+
+/// What the default output takes for one program alone.
+class ExclusiveRates {
+  /// The id Windows gives the device (`{0.0.0.00000000}.{…}`): the answer
+  /// is about this one, and another may be the default a moment later.
+  final String device;
+
+  /// Hz.
+  final Uint32List rates;
+
+  const ExclusiveRates({required this.device, required this.rates});
+
+  static Future<ExclusiveRates> default_() =>
+      RustLib.instance.api.crateApiDsdExclusiveRatesDefault();
+
+  @override
+  int get hashCode => device.hashCode ^ rates.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExclusiveRates &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          rates == other.rates;
 }

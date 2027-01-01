@@ -2370,6 +2370,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpisodeNumber dco_decode_episode_number(dynamic raw);
 
   @protected
+  ExclusiveRates dco_decode_exclusive_rates(dynamic raw);
+
+  @protected
   ExtraKind dco_decode_extra_kind(dynamic raw);
 
   @protected
@@ -5889,6 +5892,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EpisodeNumber sse_decode_episode_number(SseDeserializer deserializer);
+
+  @protected
+  ExclusiveRates sse_decode_exclusive_rates(SseDeserializer deserializer);
 
   @protected
   ExtraKind sse_decode_extra_kind(SseDeserializer deserializer);
@@ -10624,6 +10630,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_episode_number(EpisodeNumber self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_exclusive_rates(
+    ExclusiveRates self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_extra_kind(ExtraKind self, SseSerializer serializer);

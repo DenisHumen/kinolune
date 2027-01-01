@@ -21,6 +21,10 @@ class CoreDsdStreams implements DsdStreams {
   };
 
   @override
-  Future<List<int>> systemRates(List<int> wanted) =>
-      core.exclusiveOutputRates(wanted: wanted);
+  Future<({String device, List<int> rates})> systemRates(
+    List<int> wanted,
+  ) async {
+    final found = await core.exclusiveOutputRates(wanted: wanted);
+    return (device: 'wasapi/${found.device}', rates: found.rates);
+  }
 }

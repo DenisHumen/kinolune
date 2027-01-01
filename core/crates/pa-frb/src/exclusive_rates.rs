@@ -2,17 +2,19 @@
 //! Which rates the default output of Windows takes for one program alone
 //! (MUS-010). Asks only: nothing is opened and nothing sounds.
 
-/// Those of `wanted` the device takes in stereo with at least 24 bits; empty
-/// where this is not Windows, or there is no device.
+use crate::api::dsd::ExclusiveRates;
+
+/// The device, and those of `wanted` it takes in stereo with at least 24
+/// bits; empty where this is not Windows, or there is no device.
 #[cfg(not(windows))]
-pub(crate) fn exclusive_rates(_wanted: &[u32]) -> Vec<u32> {
-    Vec::new()
+pub(crate) fn exclusive_rates(_wanted: &[u32]) -> ExclusiveRates {
+    ExclusiveRates::default()
 }
 
-/// Those of `wanted` the device takes in stereo with at least 24 bits; empty
-/// where this is not Windows, or there is no device.
+/// The device, and those of `wanted` it takes in stereo with at least 24
+/// bits; empty where this is not Windows, or there is no device.
 #[cfg(windows)]
-pub(crate) fn exclusive_rates(wanted: &[u32]) -> Vec<u32> {
+pub(crate) fn exclusive_rates(wanted: &[u32]) -> ExclusiveRates {
     let wanted = wanted.to_vec();
     // COM is set up per thread, and the caller's may have it otherwise.
     std::thread::spawn(move || ask(&wanted).unwrap_or_default())
@@ -21,13 +23,14 @@ pub(crate) fn exclusive_rates(wanted: &[u32]) -> Vec<u32> {
 }
 
 #[cfg(windows)]
-fn ask(wanted: &[u32]) -> windows::core::Result<Vec<u32>> {
+fn ask(wanted: &[u32]) -> windows::core::Result<ExclusiveRates> {
     use windows::Win32::Media::Audio::{
         AUDCLNT_SHAREMODE_EXCLUSIVE, IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator,
         eMultimedia, eRender,
     };
     use windows::Win32::System::Com::{
-        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+        CoUninitialize,
     };
 
     struct Com;
@@ -47,6 +50,9 @@ fn ask(wanted: &[u32]) -> windows::core::Result<Vec<u32>> {
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         // The one libmpv plays to.
         let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        let id = device.GetId()?;
+        let name = id.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(id.as_ptr().cast()));
         let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
         let takes = |rate: u32| {
             [(32, 24), (24, 24), (32, 32)]
@@ -59,7 +65,10 @@ fn ask(wanted: &[u32]) -> windows::core::Result<Vec<u32>> {
                         .is_ok()
                 })
         };
-        Ok(wanted.iter().copied().filter(|r| takes(*r)).collect())
+        Ok(ExclusiveRates {
+            device: name,
+            rates: wanted.iter().copied().filter(|r| takes(*r)).collect(),
+        })
     }
 }
 
@@ -105,9 +114,11 @@ mod tests {
     #[test]
     fn an_answer_to_the_question() {
         let wanted = [44_100, 176_400, 7];
-        let taken = exclusive_rates(&wanted);
+        let ExclusiveRates { device, rates } = exclusive_rates(&wanted);
+        let taken = rates;
+        assert!(taken.is_empty() || !device.is_empty());
         assert!(taken.iter().all(|r| wanted.contains(r)));
         assert!(!taken.contains(&7));
-        assert!(exclusive_rates(&[]).is_empty());
+        assert!(exclusive_rates(&[]).rates.is_empty());
     }
 }

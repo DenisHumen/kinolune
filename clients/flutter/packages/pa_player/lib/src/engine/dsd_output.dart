@@ -47,9 +47,10 @@ abstract interface class DsdStreams {
   /// What became of the file behind [url]; null until it is open.
   DsdStream? stream(String url);
 
-  /// Those of [wanted] that the system's default output takes for one
-  /// program alone, with 24 bits or more. Only Windows has an answer.
-  Future<List<int>> systemRates(List<int> wanted);
+  /// The system's default output by mpv's name (`audio-device`), and those of
+  /// [wanted] it takes for one program alone, with 24 bits or more. Only
+  /// Windows has an answer.
+  Future<({String device, List<int> rates})> systemRates(List<int> wanted);
 }
 
 /// An engine that knows how the playing DSD file goes out.

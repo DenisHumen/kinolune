@@ -68,7 +68,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2071577534;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1162796229;
 
 // Section: executor
 
@@ -38269,6 +38269,38 @@ fn wire__crate__api__dsd__exclusive_output_rates_impl(
         },
     )
 }
+fn wire__crate__api__dsd__exclusive_rates_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "exclusive_rates_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::dsd::ExclusiveRates::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__recognition__filename_parser_version_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -47948,6 +47980,18 @@ impl SseDecode for crate::api::recognition::EpisodeNumber {
     }
 }
 
+impl SseDecode for crate::api::dsd::ExclusiveRates {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_device = <String>::sse_decode(deserializer);
+        let mut var_rates = <Vec<u32>>::sse_decode(deserializer);
+        return crate::api::dsd::ExclusiveRates {
+            device: var_device,
+            rates: var_rates,
+        };
+    }
+}
+
 impl SseDecode for crate::api::recognition::ExtraKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -54715,106 +54759,109 @@ fn pde_ffi_dispatcher_primary_impl(
         741 => {
             wire__crate__api__dsd__exclusive_output_rates_impl(port, ptr, rust_vec_len, data_len)
         }
-        745 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
-        746 => {
+        742 => {
+            wire__crate__api__dsd__exclusive_rates_default_impl(port, ptr, rust_vec_len, data_len)
+        }
+        746 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
+        747 => {
             wire__crate__api__library__is_legacy_v0_library_impl(port, ptr, rust_vec_len, data_len)
         }
-        748 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
-        749 => wire__crate__api__library__library_has_pre_migration_copy_impl(
+        749 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
+        750 => wire__crate__api__library__library_has_pre_migration_copy_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        750 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
+        751 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        752 => {
+        753 => {
             wire__crate__api__recognition__parse_filename_impl(port, ptr, rust_vec_len, data_len)
         }
-        753 => wire__crate__api__recognition__parse_filename_with_impl(
+        754 => wire__crate__api__recognition__parse_filename_with_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        754 => wire__crate__api__secrets__platform_secret_reply_default_impl(
+        755 => wire__crate__api__secrets__platform_secret_reply_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        756 => wire__crate__api__provider_proxy__provider_proxy_connect_impl(
+        757 => wire__crate__api__provider_proxy__provider_proxy_connect_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        759 => {
+        760 => {
             wire__crate__api__library__repair_library_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        760 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
-        761 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
-        762 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
-        763 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
-        764 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
-        765 => {
+        761 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
+        762 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
+        763 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
+        764 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
+        765 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
+        766 => {
             wire__crate__api__secrets__secrets_open_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        766 => {
+        767 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        767 => {
+        768 => {
             wire__crate__api__server_admin__server_compat_impl(port, ptr, rust_vec_len, data_len)
         }
-        768 => wire__crate__api__server_family__server_family_admin_impl(
+        769 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        769 => wire__crate__api__server_family__server_family_catalog_impl(
+        770 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        770 => wire__crate__api__server_family__server_family_file_impl(
+        771 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        772 => wire__crate__api__server_family__server_family_search_impl(
+        773 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        773 => wire__crate__api__server_family__server_family_title_impl(
+        774 => wire__crate__api__server_family__server_family_title_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        774 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        777 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        778 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
+        775 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        778 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        779 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        780 => wire__crate__api__app_update__update_latest_manifest_impl(
+        781 => wire__crate__api__app_update__update_latest_manifest_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        781 => wire__crate__api__app_update__update_verify_artifact_impl(
+        782 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -55245,42 +55292,42 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         739 => wire__crate__api__entitlements__entitlements_grant_impl(ptr, rust_vec_len, data_len),
         740 => wire__crate__api__entitlements__entitlements_reset_impl(ptr, rust_vec_len, data_len),
-        742 => {
+        743 => {
             wire__crate__api__recognition__filename_parser_version_impl(ptr, rust_vec_len, data_len)
         }
-        743 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
+        744 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        744 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
-        747 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
-        751 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
+        745 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
+        748 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
+        752 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        755 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
-        757 => {
+        756 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
+        758 => {
             wire__crate__api__provider_proxy__provider_proxy_set_impl(ptr, rust_vec_len, data_len)
         }
-        758 => wire__crate__api__provider_proxy__provider_proxy_status_impl(
+        759 => wire__crate__api__provider_proxy__provider_proxy_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        771 => {
+        772 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        775 => {
+        776 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        776 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        777 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        779 => {
+        780 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -64923,6 +64970,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::recognition::EpisodeNumber>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::dsd::ExclusiveRates {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.device.into_into_dart().into_dart(),
+            self.rates.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::dsd::ExclusiveRates
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::dsd::ExclusiveRates>
+    for crate::api::dsd::ExclusiveRates
+{
+    fn into_into_dart(self) -> crate::api::dsd::ExclusiveRates {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::recognition::ExtraKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -71131,6 +71199,14 @@ impl SseEncode for crate::api::recognition::EpisodeNumber {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.number, serializer);
         <Option<u8>>::sse_encode(self.fraction, serializer);
+    }
+}
+
+impl SseEncode for crate::api::dsd::ExclusiveRates {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.device, serializer);
+        <Vec<u32>>::sse_encode(self.rates, serializer);
     }
 }
 

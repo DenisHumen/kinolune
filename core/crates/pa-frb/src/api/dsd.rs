@@ -33,8 +33,18 @@ pub fn dsd_stream_info(url: String) -> Option<DsdStream> {
     crate::dsd_streams::info(&url)
 }
 
+/// What the default output takes for one program alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExclusiveRates {
+    /// The id Windows gives the device (`{0.0.0.00000000}.{…}`): the answer
+    /// is about this one, and another may be the default a moment later.
+    pub device: String,
+    /// Hz.
+    pub rates: Vec<u32>,
+}
+
 /// Those of `wanted` (Hz) that the default output of Windows takes for one
 /// program alone, in stereo with 24 bits or more. Empty on other systems.
-pub fn exclusive_output_rates(wanted: Vec<u32>) -> Vec<u32> {
+pub fn exclusive_output_rates(wanted: Vec<u32>) -> ExclusiveRates {
     crate::exclusive_rates::exclusive_rates(&wanted)
 }
