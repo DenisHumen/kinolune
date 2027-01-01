@@ -77,7 +77,8 @@ else
     ALPHA_SIGNATURE_POLICY=off "${DISTRO_DIR}/scripts/build-image.sh" "${LOCAL_REPO}:backup-e2e" "${VERSION}"
 fi
 "${ENGINE}" push -q "${LOCAL_REPO}:backup-e2e" >/dev/null
-"${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:backup-e2e" "10.0.2.2:${REGISTRY_PORT}/alpha-os:backup-e2e" "${WORK_DIR}/clean.raw" "${KEY}.pub"
+# btrfs, as our installer makes it: the personal folders have versions only there.
+ROOT_FS=btrfs "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:backup-e2e" "10.0.2.2:${REGISTRY_PORT}/alpha-os:backup-e2e" "${WORK_DIR}/clean.raw" "${KEY}.pub"
 
 rm -rf "${WORK_DIR}/s3"
 mkdir -p "${WORK_DIR}/s3/versions" "${WORK_DIR}/s3/buckets"
