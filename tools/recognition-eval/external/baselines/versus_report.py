@@ -166,14 +166,14 @@ def build(cases, split_of, taxonomy, kinolune, jellyfin, extra, real, corpus):
     for name, reason in NOT_MEASURED.items():
         if name not in extra:
             systems.append({"name": name, "measured": False, "reason": reason})
-    tables = same_tmdb(real, runs[0][1], split_of, codes) if real else {}
+    tables = same_tmdb(real["groups"], runs[0][1], split_of, codes) if real else {}
     return {
         "schema": 1, "date": datetime.date.today().isoformat(),
         "corpus": {**corpus, "cases": len(cases), "scored": scored, "compared": len(ours),
                    "left_out": scored - sum(i["work"] != "unscorable" for i in ours)},
         "categories": {c: names[c] for c in codes},
         "systems": systems,
-        "same_tmdb": tables,
+        "same_tmdb": tables, "same_tmdb_date": real["date"] if real else None,
         "losses": {"categories": lost_categories(systems[0], systems[1]),
                    "same_tmdb": lost_same_tmdb(tables),
                    "cases": lost_cases(ours, runs[0][1])},
@@ -181,6 +181,10 @@ def build(cases, split_of, taxonomy, kinolune, jellyfin, extra, real, corpus):
 
 
 # --- text -------------------------------------------------------------------
+
+def day(iso):
+    return ".".join(reversed(iso.split("-")))
+
 
 def num(n):
     return f"{n:,}".replace(",", " ")
@@ -207,7 +211,8 @@ def group_name(code, names):
 def same_tmdb_part(r):
     out = ["## На одном и том же TMDB: фильмы и сериалы", "",
            "Самое честное сравнение из двух: обе программы искали в настоящем TMDB на русском языке. "
-           "Kinolune измерен 24.12.2026 (`baselines/v0/tmdb-real-t092.md`, `tmdb-real-test-t092.md`), "
+           f"Kinolune измерен {day(r['same_tmdb_date'])} (`baselines/v0/tmdb-real-t092.md`, "
+           "`tmdb-real-test-t092.md`), "
            "Jellyfin — в этом прогоне. Аниме в том замере Kinolune не было, и он считал только верную "
            "работу, без номера серии. «Отложенная часть» — кейсы, по которым правила Kinolune не "
            "подбирались; она важнее.", ""]
@@ -230,7 +235,7 @@ def all_part(r):
     def cells(get):
         return [both(get(s)) if s["measured"] else "не измерено" for s in systems]
 
-    out = ["## Весь корпус вместе с аниме", ""]
+    out = [f"## {'Часть корпуса' if r['corpus']['limit'] else 'Весь корпус'} вместе с аниме", ""]
     if synthetic:
         out += ["**Условия не равны, в пользу Kinolune.** Ключа TMDB у этого прогона не было, поэтому "
                 "Kinolune искал в замене TMDB, где есть только фильмы и сериалы корпуса, а Jellyfin — в "
@@ -280,7 +285,8 @@ def losses_part(r):
                 f"{say[w]} ({pct(c['kinolune'][w], c['kinolune']['files'])} против "
                 f"{pct(c['jellyfin'][w], c['jellyfin']['files'])})" for w in x["worse_in"])
             out.append(f"- {group_name(x['group'], names).strip('*')}, {part}: {facts}.")
-        out.append("")
+        out += ["", "Имён здесь нет: ответы TMDB из того замера не публикуются, а в отчёте о нём "
+                "остались только числа. Чтобы их увидеть, нужен повтор с ключом TMDB.", ""]
     if lost["categories"]:
         out += ["На всём корпусе:", ""]
         out += [f"- {x['category']} {names[x['category']]}: "
@@ -292,8 +298,8 @@ def losses_part(r):
         what = {"wrong": "чужая работа", "episode": "не тот номер серии",
                 "none": "не найдено", "review": "спросил человека"}
         out += ["### Имена, которые Jellyfin узнал, а Kinolune нет", "",
-                f"Кандидаты на исправление: {len(lost['cases'])} групп, "
-                f"{sum(c['files'] for c in lost['cases'])} файлов. Сначала худшее. «Спросил человека» — "
+                f"Кандидаты на исправление. Групп: {len(lost['cases'])}, файлов: "
+                f"{sum(c['files'] for c in lost['cases'])}. Сначала худшее. «Спросил человека» — "
                 "не ошибка, но человеку пришлось бы отвечать.", ""]
         out += ["| Кейс | Категории | Что сделал Kinolune | Файлов | Пример |", "|---|---|---|---:|---|"]
         for c in lost["cases"]:
@@ -309,22 +315,24 @@ def short_part(r):
     if r["same_tmdb"]:
         c = r["same_tmdb"]["test"]["всё"]
         k, j = c["kinolune"], c["jellyfin"]
-        out += [f"- **Фильмы и сериалы, настоящий TMDB, отложенная часть ({k['files']} файл(ов)).** Сам "
+        out += [f"- **Фильмы и сериалы, настоящий TMDB, отложенная часть (файлов: {k['files']}).** Сам "
                 f"выбрал верно: Kinolune — {pct(k['right'], k['files'])}, Jellyfin — "
                 f"{pct(j['right'], j['files'])}. Молча ошибся: Kinolune — {k['silent']}, "
                 f"Jellyfin — {j['silent']}."]
     k, j = r["systems"][0], r["systems"][1]
-    out += [f"- **Весь корпус с аниме ({num(k['all']['files'])} файлов).** Полностью верно: Kinolune — "
+    out += [f"- **{'Часть корпуса' if r['corpus']['limit'] else 'Весь корпус'} с аниме (файлов: {num(k['all']['files'])}).** Полностью верно: Kinolune — "
             f"{pct(k['all']['full'], k['all']['files'])}, Jellyfin — "
-            f"{pct(j['all']['full'], j['all']['files'])}. Молча ошибся: {num(k['all']['silent'])} и "
-            f"{num(j['all']['silent'])} файлов."
+            f"{pct(j['all']['full'], j['all']['files'])}. Молча ошибся: Kinolune — "
+            f"{num(k['all']['silent'])}, Jellyfin — {num(j['all']['silent'])}."
             + (" Здесь условия не равны, в пользу Kinolune: он искал в замене TMDB."
                if k["about"]["tmdb"] == "synthetic" else ""),
             f"- Kinolune не решает сам {pct(k['all']['undecided'], k['all']['files'])} файлов: их видно в "
             f"приложении как вопрос. Jellyfin оставил без ответа "
-            f"{pct(j['all']['undecided'], j['all']['files'])}, остальное решил молча.",
-            "- Plex и Infuse не измерены; как их измерить — ниже.", ""]
-    return out
+            f"{pct(j['all']['undecided'], j['all']['files'])}, остальное решил молча."]
+    blank = [s["name"] for s in r["systems"] if s["name"] in NOT_MEASURED and not s["measured"]]
+    if blank:
+        out.append(f"- Не измерены: {', '.join(blank)}. Как их измерить — ниже.")
+    return out + [""]
 
 
 def method_part(r):
@@ -346,7 +354,7 @@ def method_part(r):
         f"Настроен через API как со страницы «Добавить библиотеку»: источники — какие отмечены по "
         f"умолчанию ({'; '.join(f'{t} — ' + (', '.join(f) or 'нет') for t, f in sorted(j['fetchers'].items()))}), "
         f"язык {j['language']}. Картинки выключены: на распознавание они не влияют. "
-        f"{j['libraries']} библиотек: фильмы и аниме-фильмы — в «Фильмы», остальное — в «Сериалы». "
+        f"Библиотек: {j['libraries']}; фильмы и аниме-фильмы — в «Фильмы», остальное — в «Сериалы». "
         f"Скан шёл {str(j['scan_minutes']).replace('.', ',')} мин, неудачных запросов в журнале: "
         f"{j['provider_errors']}.",
         f"3. **Kinolune**, коммит `{k['commit']}`, {k['date']}: тот же код, что распознаёт медиатеку в "
@@ -357,18 +365,20 @@ def method_part(r):
         "идентификаторы; серия — если верен номер хотя бы в одной схеме. Номер без сезона засчитывается "
         "и как сквозной, и как серия первого сезона. Трейлеры и бонусы засчитываются тому, к чему их "
         "прикрепила программа.",
-        f"5. **Не сравнивались** {corpus['left_out']} файлов из {num(corpus['scored'])} размеченных: у их "
-        "работы в разметке нет ни TMDB, ни IMDb, ни TVDB, и ответ Jellyfin проверить нечем. Правило "
+        f"5. **Не сравнивались** файлы, у которых ответ Jellyfin нечем проверить: {corpus['left_out']} из "
+        f"{num(corpus['scored'])} размеченных. У их "
+        "работы в разметке нет ни TMDB, ни IMDb, ни TVDB. Правило "
         "смотрит на разметку, а не на ответ.", ""]
     return out
 
 
 LIMITS = """## Чего эти числа не говорят
 
-- Корпус составили мы: имена взяты из открытых списков релизов и придуманы по их образцу. Правила Kinolune подбирались на train и dev этого корпуса, поэтому смотреть надо на отложенную часть. Часть её ошибок разработчики всё же видели (см. `baselines/v0/README.md`), полностью слепой она уже не считается.
+- Корпус составили мы: имена придумал генератор по образцу настоящих релизов. Правила Kinolune подбирались на train и dev этого корпуса, поэтому смотреть надо на отложенную часть. Часть её ошибок разработчики всё же видели (см. `baselines/v0/README.md`), полностью слепой она уже не считается.
+- Как Kinolune узнаёт аниме на настоящем TMDB, не измерено. Там, где у Jellyfin нашёлся тёзка или свежий спин-офф, он может помешать и нам.
 - Категории намеренно трудные и не отражают обычную домашнюю медиатеку: там доля простых имён выше у всех.
 - Jellyfin не спрашивает человека, а Kinolune спрашивает. Поэтому «верно» и «молча неверно» надо читать вместе: осторожная программа проигрывает в первом и выигрывает во втором.
-- Ответы TMDB меняются со временем: новый скан даст немного другие числа. Замер Kinolune на настоящем TMDB на неделю старше.
+- Ответы TMDB меняются со временем: новый скан даст немного другие числа. Замер Kinolune на настоящем TMDB сделан раньше этого скана, на коде того дня.
 - В Jellyfin можно поправить имена файлов, поставить другие плагины или выбрать работу вручную. Здесь он такой, какой сразу после установки.
 
 ## Plex и Infuse: как измерить
@@ -383,13 +393,12 @@ LIMITS = """## Чего эти числа не говорят
 
 
 def markdown(r):
-    day = ".".join(reversed(r["date"].split("-")))
     out = ["<!-- SPDX-" "License-Identifier: MPL-2.0 -->",  # split: not this file's tag
            "# Распознавание: Kinolune и Jellyfin на одних и тех же именах", "",
-           f"Отчёт DOC-010, {day}. Файл целиком пишет скрипт (`versus.py`), руками его не правят; те же "
+           f"Отчёт DOC-010, {day(r['date'])}. Файл целиком пишет скрипт (`versus.py`), руками его не правят; те же "
            "числа — в [`recognition-versus.json`](recognition-versus.json).", ""]
     out += short_part(r)
     if r["same_tmdb"]:
         out += same_tmdb_part(r)
     out += all_part(r) + losses_part(r) + runs_part(r) + method_part(r)
-    return "\n".join(out) + LIMITS
+    return "\n".join(out) + "\n" + LIMITS

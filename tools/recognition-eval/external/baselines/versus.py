@@ -24,6 +24,7 @@ corpus, and the report says so.
     --limit N               N cases instead of all: the smallest SHA-256 of the id
     --offline               no Docker: score the recorded answers again
     --extra "Plex=F.jsonl"  a system measured by hand, in the recorded format
+                            (with --offline --limit N if only a part was)
 
 Answers are recorded in baselines/versus/ (corpus paths, ids and episode
 numbers only), so the report can be rebuilt without Docker.
@@ -62,6 +63,10 @@ SERVER = "kinolune-versus-jellyfin"
 STUBS = "kinolune-versus-stubs"
 VOLUME = "kinolune-versus-media"
 FFMPEG = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
+# Kinolune on the real TMDB (META-028, corpus/gen/real-tmdb.sh): the committed
+# reports of the last recording. Films and series, auto threshold 0.92.
+REAL = {"date": "2026-12-24", "reports": {"test": "tmdb-real-test-t092.md",
+                                          "train+dev": "tmdb-real-t092.md"}}
 # Below this share of anime series with an AniDB id the plugin was blocked by
 # AniDB (it says nothing about it), and the run is not a measurement.
 ANIDB_MIN_SHARE = 0.5
@@ -83,18 +88,20 @@ def choose(cases, limit):
 
 
 def load_corpus(limit, work):
-    """Chosen cases, {case: split}, and the corpus file of those cases."""
+    """Chosen cases, {case: split}, the corpus file of those cases, its
+    SHA-256 and that of the whole corpus."""
     cases, split_of = [], {}
     for split in SPLITS:
         for case in jellyfin.read_cases([os.path.join(EVAL, "corpus", "v0", f"{split}.jsonl")]):
             cases.append(case)
             split_of[case["id"]] = split
-    cases = choose(cases, limit)
-    path = os.path.join(work, "corpus.jsonl")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        for case in cases:
-            f.write(json.dumps(case, ensure_ascii=False) + "\n")
-    return cases, split_of, path
+    path, digests = os.path.join(work, "corpus.jsonl"), []
+    for part in (cases, choose(cases, limit)):
+        text = "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in part).encode()
+        digests.insert(0, hashlib.sha256(text).hexdigest())
+    with open(path, "wb") as f:
+        f.write(text)
+    return part, split_of, path, digests
 
 
 def folder_kind(case):
@@ -290,7 +297,7 @@ def provider_errors(logs):
     return sum(bool(words.search(line)) for line in logs.splitlines())
 
 
-def measure_jellyfin(run, manifest, corpus, minutes):
+def measure_jellyfin(run, manifest, corpus, records, minutes):
     language, *extras = run.split("+")
     plugin = "anidb" in extras
     log(f"Jellyfin, {run}: starting")
@@ -332,15 +339,15 @@ def measure_jellyfin(run, manifest, corpus, minutes):
         info["valid"] = bool(series) and named / len(series) >= ANIDB_MIN_SHARE
     docker("rm", "-f", "-v", SERVER)
     dump = {"media_root": "/media", "items": items}
-    os.makedirs(RECORDS, exist_ok=True)
-    jellyfin.write_predictions(record_path(run), [corpus], manifest, dump)
+    os.makedirs(records, exist_ok=True)
+    jellyfin.write_predictions(record_path(records, run), [corpus], manifest, dump)
     log(f"Jellyfin, {run}: {len(items)} items in {info['scan_minutes']} min, "
         f"{info['provider_errors']} failed requests")
     return info
 
 
-def record_path(run):
-    return os.path.join(RECORDS, f"jellyfin-{run.replace('+', '-')}.predictions.jsonl")
+def record_path(records, run):
+    return os.path.join(records, f"jellyfin-{run.replace('+', '-')}.predictions.jsonl")
 
 
 # --- Kinolune ---------------------------------------------------------------
@@ -427,8 +434,8 @@ def measure_kinolune(binary, corpus, work, corpus_hash):
 
 # --- all together -----------------------------------------------------------
 
-def read_runs():
-    path = os.path.join(RECORDS, "runs.json")
+def read_runs(records):
+    path = os.path.join(records, "runs.json")
     if not os.path.exists(path):
         return {}
     with open(path, encoding="utf-8") as f:
@@ -461,10 +468,14 @@ def main(argv=None):
         ap.error("Docker is needed (or --offline)")
 
     with tempfile.TemporaryDirectory(prefix="kinolune-versus-") as work:
-        cases, split_of, corpus = load_corpus(args.limit, work)
-        with open(corpus, "rb") as f:
-            corpus_hash = hashlib.sha256(f.read()).hexdigest()
-        known = read_runs()
+        cases, split_of, corpus, digests = load_corpus(args.limit, work)
+        corpus_hash = digests[0]
+        # A scan of a part must not replace the committed one of everything;
+        # the committed one holds every part.
+        records = RECORDS
+        if args.limit and not args.offline:
+            records = os.path.join(CACHE, f"versus-{args.limit}")
+        known = read_runs(records)
         if not args.offline:
             manifest, jobs = jellyfin.plan_stubs(cases, folder_kind)
             clean_up()
@@ -473,9 +484,10 @@ def main(argv=None):
                 log(f"{len(jobs)} files in {len(manifest['libraries'])} libraries")
                 make_stubs(jobs, work, args.workers)
                 for run in runs:
-                    known[run] = measure_jellyfin(run, manifest, corpus, args.scan_minutes)
+                    known[run] = measure_jellyfin(
+                        run, manifest, corpus, records, args.scan_minutes)
                     known[run]["corpus_sha256"] = corpus_hash
-                    write_json(os.path.join(RECORDS, "runs.json"),
+                    write_json(os.path.join(records, "runs.json"),
                                [known[r] for r in sorted(known)])
             finally:
                 clean_up()
@@ -488,12 +500,12 @@ def main(argv=None):
         others = []
         for run in names:
             info = known.get(run)
-            if not info or info["corpus_sha256"] != corpus_hash:
+            if not info or info["corpus_sha256"] not in digests:
                 if run in runs:
                     raise SystemExit(f"no recording of {run} for this corpus: run without --offline")
                 continue
             items = score(binary, corpus, work, f"Jellyfin, {run}", "--recognizer", "recorded",
-                          "--predictions", record_path(run), "--threshold", "0.5")
+                          "--predictions", record_path(records, run), "--threshold", "0.5")
             others.append((info, items))
         extra = {}
         for spec in args.extra:
@@ -502,8 +514,9 @@ def main(argv=None):
                                 "--predictions", path, "--threshold", "0.5")
         with open(os.path.join(EVAL, "schema", "taxonomy.v1.json"), encoding="utf-8") as f:
             taxonomy = json.load(f)
-        real = {split: versus_report.read_real(os.path.join(V0, name)) for split, name in
-                (("train+dev", "tmdb-real-t092.md"), ("test", "tmdb-real-test-t092.md"))}
+        real = {"date": REAL["date"], "groups": {
+            split: versus_report.read_real(os.path.join(V0, name))
+            for split, name in REAL["reports"].items()}}
         report = versus_report.build(
             cases=cases, split_of=split_of, taxonomy=taxonomy, kinolune=(about, kinolune),
             jellyfin=others, extra=extra, real=None if args.limit else real,

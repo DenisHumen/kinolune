@@ -1,0 +1,25 @@
+[
+ {
+  "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+  "date": "2027-01-01",
+  "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "fetchers": {
+   "movies: Movie": [
+    "TheMovieDb"
+   ],
+   "tvshows: Episode": [],
+   "tvshows: Season": [],
+   "tvshows: Series": [
+    "TheMovieDb"
+   ]
+  },
+  "image": "jellyfin/jellyfin:12.4",
+  "language": "ru-RU",
+  "libraries": 61,
+  "provider_errors": 0,
+  "run": "ru",
+  "scan_minutes": 32.0,
+  "valid": true,
+  "version": "12.4.0"
+ }
+]

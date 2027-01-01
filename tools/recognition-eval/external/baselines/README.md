@@ -12,6 +12,8 @@
 | `hunch_driver.rs` | hunch (MIT) с контекстом соседних файлов папки; `record.sh` собирает его отдельным крейтом в `../.cache/` |
 | `convert.py` | свойства в стиле guessit → поля `parse` корпуса; одно правило для обоих парсеров: эпизод без сезона — абсолютный номер |
 | `jellyfin.py` | Jellyfin: дерево заглушек (`stubs`), настройка и скан через API (`scan`), конвертер в предсказания (`convert`) |
+| `versus.py` | DOC-010: всё сравнение с Jellyfin одной командой — файлы, контейнер, настройка, скан, Kinolune на тех же именах, отчёт |
+| `versus_report.py` | подсчёт и русский текст отчёта для `versus.py` |
 | `summary.py` | сводная таблица «где проваливаются» по категориям → `baselines/v0/meta004-categories.md` |
 | `test_baselines.py` | офлайн-тесты помощников (`python3 -B -m unittest discover -s tools/recognition-eval/external/baselines -p 'test_*.py'`) |
 
@@ -35,7 +37,26 @@ tools/recognition-eval/corpus/gen/baselines.sh          # офлайн; отчё
 
 Фикстуры привязаны к путям корпуса: после изменения корпуса (`generate.py`) их нужно записать заново, иначе изменившиеся кейсы оцениваются как отказ.
 
-## Jellyfin
+## Kinolune и Jellyfin одной командой (DOC-010)
+
+```bash
+python tools/recognition-eval/external/baselines/versus.py                              # скан на русском, заводские настройки
+python tools/recognition-eval/external/baselines/versus.py --runs ru,en,ru+mixed,ru+anidb
+python tools/recognition-eval/external/baselines/versus.py --offline                    # пересчитать отчёт по записанным ответам
+```
+
+Нужны Python 3.9+, Docker с интернетом и cargo (или готовый `pa-eval` в `PA_EVAL`). Ключи не нужны. Работает и в Windows: дерево файлов создаётся в томе Docker программой ffmpeg из образа Jellyfin, поэтому имена, запрещённые в Windows, не теряются. Контейнеры `kinolune-versus-*` и том скрипт удаляет за собой, в том числе после сбоя.
+
+Отчёт — [`docs/qa/recognition-versus.md`](../../../../docs/qa/recognition-versus.md) и `.json` рядом. Ответы Jellyfin записываются в [`baselines/versus/`](../../baselines/versus/): пути корпуса, идентификаторы и номера серий, плюс `runs.json` с версией, образом, датой и источниками.
+
+- **Ключ TMDB.** Если в окружении есть `TMDB_API_KEY`, Kinolune тоже ищет в настоящем TMDB; его ответы остаются в `.tmdb-tapes/` и не публикуются. Без ключа он ищет в синтетическом TMDB корпуса, и отчёт говорит об этом прямо.
+- **Часть корпуса.** `--limit N` берёт N кейсов с наименьшим SHA-256 от номера: подобрать выгодные имена нельзя.
+- **Plex, Infuse и другие.** Ответы, записанные в том же виде, добавляются столбцом: `--offline --extra "Plex=plex.predictions.jsonl"`.
+- **AniDB.** Прогон, где плагин получил данные меньше чем по половине сериалов аниме (AniDB ограничивает частые запросы), отмечается как «не измерено».
+
+Ниже — прежний порядок META-004 по шагам: он нужен, чтобы повторить именно тот замер.
+
+## Jellyfin по шагам (META-004)
 
 Прогон требует Docker и выход контейнера в интернет: к TMDB (встроенный ключ Jellyfin, своего не нужно) и, для второго прогона, к AniDB. Последний раз — 24.12.2026 (с AniDB — 23.12.2026), Jellyfin 10.10.7: заглушки собираются за 3 минуты, скан только с TMDB идёт 5 минут, с AniDB — 15 (плагин сам держит паузы между запросами). Последовательность на машине с Docker:
 

@@ -1,0 +1,1317 @@
+{
+ "categories": {
+  "A1": "Абсолютная нумерация аниме",
+  "A10": "Extras, трейлеры, сэмплы",
+  "A11": "Daily shows",
+  "A12": "Дисковые структуры",
+  "A13": "Разбитые файлы",
+  "A14": "Цифры в названии",
+  "A15": "Общая папка-свалка",
+  "A16": "Порядок «DVD / эфир / абсолютный»",
+  "A17": "Фильмы аниме-франшиз",
+  "A2": "Сезон как отдельный тайтл",
+  "A3": "Нумерация «внутри куска»",
+  "A4": "Спешлы, OVA, ONA, рекапы, .5-эпизоды, NCOP/NCED",
+  "A5": "Ромадзи, английское и японское название",
+  "A6": "Release-group и хэш-теги",
+  "A7": "Кириллица и русские релизы",
+  "A8": "Нет года, ремейки, одноимённые",
+  "A9": "Мульти-эпизодные файлы"
+ },
+ "corpus": {
+  "cases": 2035,
+  "compared": 4672,
+  "left_out": 112,
+  "limit": 0,
+  "scored": 4784,
+  "sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7"
+ },
+ "date": "2027-01-01",
+ "losses": {
+  "cases": [
+   {
+    "case": "v0-a15-shinseiki-evangelion-047",
+    "categories": [
+     "A15",
+     "A6",
+     "A17"
+    ],
+    "example": "Anime/Shinseiki Evangelion/[neoDESU] Shinseiki Evangelion - 02 [1080p].mkv",
+    "files": 2,
+    "outcome": "wrong"
+   },
+   {
+    "case": "v0-a17-violet-evergarden-097",
+    "categories": [
+     "A17",
+     "A15",
+     "A6"
+    ],
+    "example": "Anime/Violet Evergarden/[GJM] Violet Evergarden - 02 [720p].mkv",
+    "files": 2,
+    "outcome": "wrong"
+   },
+   {
+    "case": "v0-a17-koukaku-kidoutai-2-0-119",
+    "categories": [
+     "A17",
+     "A7",
+     "A14"
+    ],
+    "example": "Аниме/Фильмы/Koukaku Kidoutai 2.0 [720p]/Koukaku Kidoutai 2.0 [720p].mkv",
+    "files": 1,
+    "outcome": "wrong"
+   },
+   {
+    "case": "v0-a9-westworld-015",
+    "categories": [
+     "A9"
+    ],
+    "example": "Series/Westworld.S03/Westworld 3x01-3x02.avi",
+    "files": 1,
+    "outcome": "episode"
+   },
+   {
+    "case": "v0-a4-inuyasha-058",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[neoDESU] InuYasha (BD 1080p)/Extras/[neoDESU] InuYasha - NCOP (BD 1080p) [2DECE158].mkv",
+    "files": 2,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-ping-pong-the-animation-030",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[SubsPlease] Ping Pong the Animation (BD 1080p)/Extras/[SubsPlease] Ping Pong the Animation - NCED (BD 1080p) [A7EF1A57].mkv",
+    "files": 2,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a14-500-days-of-summer-022",
+    "categories": [
+     "A14"
+    ],
+    "example": "Films/(500) Days of Summer (2009)/(500) Days of Summer [2009] [720p] [WEBRip].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-3-gatsu-no-lion-073",
+    "categories": [
+     "A4",
+     "A6",
+     "A10",
+     "A14"
+    ],
+    "example": "Anime/[Beatrice-Raws] 3-gatsu no Lion 2nd Season (BD 1080p)/Extras/[Beatrice-Raws] 3-gatsu no Lion 2nd Season - NCED (BD 1080p) [95B32A18].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-86-018",
+    "categories": [
+     "A4",
+     "A6",
+     "A10",
+     "A14"
+    ],
+    "example": "Anime/[FFF] 86 (BD 1080p)/Extras/[FFF] 86 - NCOP (BD 1080p) [B89D9A44].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-boruto-naruto-next-generations-071",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[Doki] Boruto - Naruto Next Generations (BD 1080p)/[Doki] Boruto - Naruto Next Generations - NCOP (BD 1080p) [029E5B9C].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-death-note-085",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[Coalgirls] Death Note (BD 1080p)/Extras/[Coalgirls] Death Note - NCED (BD 1080p) [365635C6].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-dororo-069",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[DameDesuYo] Dororo (BD 1080p)/[DameDesuYo] Dororo - NCED (BD 1080p) [767C21BA].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-dr-stone-013",
+    "categories": [
+     "A4",
+     "A6",
+     "A10",
+     "A16"
+    ],
+    "example": "Anime/[Anime Time] Dr. Stone - Stone Wars (BD 1080p)/Extras/[Anime Time] Dr. Stone - Stone Wars - NCOP (BD 1080p) [9E49D3F4].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-ergo-proxy-052",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[ANE] Ergo Proxy (BD 1080p)/[ANE] Ergo Proxy - NCED (BD 1080p) [5B062A91].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-kino-no-tabi-063",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[ASW] Kino no Tabi (BD 1080p)/[ASW] Kino no Tabi - NCOP (BD 1080p) [6D04859A].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-steins-gate-0-062",
+    "categories": [
+     "A4",
+     "A6",
+     "A10",
+     "A14"
+    ],
+    "example": "Anime/[Coalgirls] Steins;Gate 0 (BD 1080p)/[Coalgirls] Steins;Gate 0 - NCOP (BD 1080p) [1653FFA2].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-trigun-stampede-028",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[Coalgirls] Trigun Stampede (BD 1080p)/Extras/[Coalgirls] Trigun Stampede - NCED (BD 1080p) [4B73E88A].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-vinland-saga-106",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[Anime Time] Vinland Saga (BD 1080p)/[Anime Time] Vinland Saga - NCED (BD 1080p) [6E95A551].mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a7-brother-2-090",
+    "categories": [
+     "A7",
+     "A14"
+    ],
+    "example": "Видео/Фильмы/Brat.2.2000.HDTV.720p.mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a8-ocean-s-eleven-091",
+    "categories": [
+     "A8",
+     "A7"
+    ],
+    "example": "Кино/Odinnadtsat.druzey.Oushena.720p.mkv",
+    "files": 1,
+    "outcome": "none"
+   },
+   {
+    "case": "v0-a4-kino-no-tabi-063",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[ASW] Kino no Tabi (BD 1080p)/Extras/[ASW] Kino no Tabi - NCED2 (BD 1080p) [1B37C12E].mkv",
+    "files": 5,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a1-bleach-095",
+    "categories": [
+     "A1",
+     "A6"
+    ],
+    "example": "Anime/Bleach/[sam] Bleach - 169 [WEB 720p HEVC 10bit AAC][E3271C51].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a6-kino-no-tabi-114",
+    "categories": [
+     "A6"
+    ],
+    "example": "Anime/Kino no Tabi/[UTW] Kino no Tabi - 02 (1080p) [4006EC97].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-dororo-053",
+    "categories": [
+     "A8"
+    ],
+    "example": "Anime/Dororo/Dororo - 14 [1080p].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-005",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[MTBB] Fruits Basket - 03 [1080p].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-023",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[HorribleSubs] Fruits Basket - 19 [1080p].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-101",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[Arid] Fruits Basket - 09 [1080p].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-127",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[Anime Time] Fruits Basket - 01 [1080p].mkv",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a9-shameless-102",
+    "categories": [
+     "A9"
+    ],
+    "example": "TV/Shameless/Season 11/Shameless 11x02-11x03.avi",
+    "files": 4,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a1-bleach-012",
+    "categories": [
+     "A1",
+     "A6"
+    ],
+    "example": "Anime/Bleach/[FFF] Bleach - 329 [720p][Multiple Subtitle][F42B5FFC].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a1-bleach-071",
+    "categories": [
+     "A1"
+    ],
+    "example": "Anime/Bleach/Bleach - 25 [1080p].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a17-bleach-085",
+    "categories": [
+     "A17",
+     "A15",
+     "A6"
+    ],
+    "example": "Anime/Bleach/[sam] Bleach - 245 [1080p].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a17-bleach-089",
+    "categories": [
+     "A17",
+     "A15",
+     "A6"
+    ],
+    "example": "Anime/Bleach/[Commie] Bleach - 193 [1080p].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a4-dororo-069",
+    "categories": [
+     "A4",
+     "A6",
+     "A10"
+    ],
+    "example": "Anime/[DameDesuYo] Dororo (BD 1080p)/[DameDesuYo] Dororo - 03 (BD 1080p) [C8EB162E].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-shameless-097",
+    "categories": [
+     "A7"
+    ],
+    "example": "Сериалы/Бесстыдники/Сезон 11/Shameless.S11E02.1080p.rus.LostFilm.mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-shameless-140",
+    "categories": [
+     "A7"
+    ],
+    "example": "Сериалы/Бесстыжие/Сезон 9/Shameless.S09E01.1080p.rus.HDRezka.Studio.mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-097",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[sam] Fruits Basket - 23 [1080p].mkv",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a9-shameless-061",
+    "categories": [
+     "A9"
+    ],
+    "example": "TV Shows/Shameless/Season 10/Shameless 10x03-10x04.avi",
+    "files": 3,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-kino-no-tabi-006",
+    "categories": [
+     "A7",
+     "A5"
+    ],
+    "example": "Аниме/Путешествие Кино ∕ Kino no Tabi [TV] [13 из 13] [RUS(ext), JAP+Sub]/[StudioBand] Kino no Tabi [03] [1080p].mkv",
+    "files": 2,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-shameless-073",
+    "categories": [
+     "A7",
+     "A5"
+    ],
+    "example": "Сериалы/Бесстыжие ∕ Shameless/Сезон 3/Shameless.S03E02.1080p.rus.Jaskier.mkv",
+    "files": 2,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fruits-basket-060",
+    "categories": [
+     "A8",
+     "A6"
+    ],
+    "example": "Anime/Fruits Basket/[EMBER] Fruits Basket - 21 [1080p].mkv",
+    "files": 2,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a9-battlestar-galactica-113",
+    "categories": [
+     "A9",
+     "A6"
+    ],
+    "example": "Series/Battlestar.Galactica.S01/Battlestar.Galactica.S01E06E07.720p.BluRay.x265-TEPES.mkv",
+    "files": 2,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a9-battlestar-galactica-116",
+    "categories": [
+     "A9"
+    ],
+    "example": "TV/Battlestar Galactica/Season 01/Battlestar Galactica - S01E03-E04.mkv",
+    "files": 2,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a12-beauty-and-the-beast-109",
+    "categories": [
+     "A12"
+    ],
+    "example": "Images/BEAUTY_AND_THE_BEAST.iso",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a12-carrie-066",
+    "categories": [
+     "A12"
+    ],
+    "example": "Images/CARRIE.iso",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a12-dawn-of-the-dead-106",
+    "categories": [
+     "A12"
+    ],
+    "example": "Images/DAWN_OF_THE_DEAD.iso",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a15-bleach-101",
+    "categories": [
+     "A15",
+     "A6",
+     "A17"
+    ],
+    "example": "Anime/Bleach/[Anime Time] Bleach - 261 [720p].mkv",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-dororo-058",
+    "categories": [
+     "A7",
+     "A5"
+    ],
+    "example": "Аниме/Дороро ∕ Dororo [TV] [24 из 24] [RUS(ext), JAP+Sub]/[AnimeVost] Dororo [12] [1080p].mkv",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a7-fruits-basket-057",
+    "categories": [
+     "A7"
+    ],
+    "example": "Аниме/Корзинка фруктов/Корзинка фруктов - 7 серия [AniDUB].mkv",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-a-star-is-born-072",
+    "categories": [
+     "A8",
+     "A15"
+    ],
+    "example": "Movies/A Star Is Born/A Star Is Born.mkv",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-fantastic-four-049",
+    "categories": [
+     "A8"
+    ],
+    "example": "Movies/Fantastic Four.mkv",
+    "files": 1,
+    "outcome": "review"
+   },
+   {
+    "case": "v0-a8-west-side-story-020",
+    "categories": [
+     "A8",
+     "A15"
+    ],
+    "example": "Movies/West Side Story/West Side Story.mkv",
+    "files": 1,
+    "outcome": "review"
+   }
+  ],
+  "categories": [],
+  "same_tmdb": [
+   {
+    "group": "A7",
+    "split": "test",
+    "worse_in": [
+     "right"
+    ]
+   },
+   {
+    "group": "A9",
+    "split": "test",
+    "worse_in": [
+     "right"
+    ]
+   },
+   {
+    "group": "A12",
+    "split": "test",
+    "worse_in": [
+     "right"
+    ]
+   },
+   {
+    "group": "A9",
+    "split": "train+dev",
+    "worse_in": [
+     "right"
+    ]
+   }
+  ]
+ },
+ "same_tmdb": {
+  "test": {
+   "A10": {
+    "jellyfin": {
+     "files": 41,
+     "right": 34,
+     "silent": 0
+    },
+    "kinolune": {
+     "files": 41,
+     "right": 41,
+     "silent": 0
+    }
+   },
+   "A11": {
+    "jellyfin": {
+     "files": 66,
+     "right": 33,
+     "silent": 0
+    },
+    "kinolune": {
+     "files": 66,
+     "right": 49,
+     "silent": 0
+    }
+   },
+   "A12": {
+    "jellyfin": {
+     "files": 23,
+     "right": 23,
+     "silent": 0
+    },
+    "kinolune": {
+     "files": 23,
+     "right": 22,
+     "silent": 0
+    }
+   },
+   "A13": {
+    "jellyfin": {
+     "files": 63,
+     "right": 59,
+     "silent": 2
+    },
+    "kinolune": {
+     "files": 63,
+     "right": 61,
+     "silent": 0
+    }
+   },
+   "A14": {
+    "jellyfin": {
+     "files": 100,
+     "right": 92,
+     "silent": 3
+    },
+    "kinolune": {
+     "files": 100,
+     "right": 96,
+     "silent": 0
+    }
+   },
+   "A15": {
+    "jellyfin": {
+     "files": 4,
+     "right": 2,
+     "silent": 2
+    },
+    "kinolune": {
+     "files": 4,
+     "right": 3,
+     "silent": 0
+    }
+   },
+   "A5": {
+    "jellyfin": {
+     "files": 19,
+     "right": 19,
+     "silent": 0
+    },
+    "kinolune": {
+     "files": 19,
+     "right": 19,
+     "silent": 0
+    }
+   },
+   "A6": {
+    "jellyfin": {
+     "files": 95,
+     "right": 88,
+     "silent": 5
+    },
+    "kinolune": {
+     "files": 95,
+     "right": 89,
+     "silent": 0
+    }
+   },
+   "A7": {
+    "jellyfin": {
+     "files": 77,
+     "right": 70,
+     "silent": 4
+    },
+    "kinolune": {
+     "files": 77,
+     "right": 66,
+     "silent": 0
+    }
+   },
+   "A8": {
+    "jellyfin": {
+     "files": 16,
+     "right": 10,
+     "silent": 6
+    },
+    "kinolune": {
+     "files": 16,
+     "right": 12,
+     "silent": 0
+    }
+   },
+   "A9": {
+    "jellyfin": {
+     "files": 22,
+     "right": 15,
+     "silent": 7
+    },
+    "kinolune": {
+     "files": 22,
+     "right": 11,
+     "silent": 0
+    }
+   },
+   "movie": {
+    "jellyfin": {
+     "files": 191,
+     "right": 169,
+     "silent": 10
+    },
+    "kinolune": {
+     "files": 191,
+     "right": 181,
+     "silent": 0
+    }
+   },
+   "show": {
+    "jellyfin": {
+     "files": 160,
+     "right": 120,
+     "silent": 7
+    },
+    "kinolune": {
+     "files": 160,
+     "right": 126,
+     "silent": 0
+    }
+   },
+   "всё": {
+    "jellyfin": {
+     "files": 351,
+     "right": 289,
+     "silent": 17
+    },
+    "kinolune": {
+     "files": 351,
+     "right": 307,
+     "silent": 0
+    }
+   }
+  },
+  "train+dev": {
+   "A10": {
+    "jellyfin": {
+     "files": 214,
+     "right": 159,
+     "silent": 5
+    },
+    "kinolune": {
+     "files": 214,
+     "right": 210,
+     "silent": 0
+    }
+   },
+   "A11": {
+    "jellyfin": {
+     "files": 236,
+     "right": 177,
+     "silent": 0
+    },
+    "kinolune": {
+     "files": 236,
+     "right": 183,
+     "silent": 0
+    }
+   },
+   "A12": {
+    "jellyfin": {
+     "files": 61,
+     "right": 48,
+     "silent": 10
+    },
+    "kinolune": {
+     "files": 61,
+     "right": 51,
+     "silent": 0
+    }
+   },
+   "A13": {
+    "jellyfin": {
+     "files": 169,
+     "right": 150,
+     "silent": 4
+    },
+    "kinolune": {
+     "files": 169,
+     "right": 154,
+     "silent": 0
+    }
+   },
+   "A14": {
+    "jellyfin": {
+     "files": 497,
+     "right": 391,
+     "silent": 49
+    },
+    "kinolune": {
+     "files": 497,
+     "right": 486,
+     "silent": 1
+    }
+   },
+   "A15": {
+    "jellyfin": {
+     "files": 294,
+     "right": 163,
+     "silent": 75
+    },
+    "kinolune": {
+     "files": 294,
+     "right": 274,
+     "silent": 2
+    }
+   },
+   "A17": {
+    "jellyfin": {
+     "files": 131,
+     "right": 82,
+     "silent": 28
+    },
+    "kinolune": {
+     "files": 131,
+     "right": 125,
+     "silent": 1
+    }
+   },
+   "A5": {
+    "jellyfin": {
+     "files": 65,
+     "right": 59,
+     "silent": 3
+    },
+    "kinolune": {
+     "files": 65,
+     "right": 59,
+     "silent": 0
+    }
+   },
+   "A6": {
+    "jellyfin": {
+     "files": 638,
+     "right": 479,
+     "silent": 83
+    },
+    "kinolune": {
+     "files": 638,
+     "right": 598,
+     "silent": 2
+    }
+   },
+   "A7": {
+    "jellyfin": {
+     "files": 431,
+     "right": 317,
+     "silent": 46
+    },
+    "kinolune": {
+     "files": 431,
+     "right": 395,
+     "silent": 1
+    }
+   },
+   "A8": {
+    "jellyfin": {
+     "files": 111,
+     "right": 74,
+     "silent": 30
+    },
+    "kinolune": {
+     "files": 111,
+     "right": 93,
+     "silent": 0
+    }
+   },
+   "A9": {
+    "jellyfin": {
+     "files": 103,
+     "right": 92,
+     "silent": 9
+    },
+    "kinolune": {
+     "files": 103,
+     "right": 91,
+     "silent": 0
+    }
+   },
+   "movie": {
+    "jellyfin": {
+     "files": 952,
+     "right": 731,
+     "silent": 100
+    },
+    "kinolune": {
+     "files": 952,
+     "right": 900,
+     "silent": 0
+    }
+   },
+   "show": {
+    "jellyfin": {
+     "files": 627,
+     "right": 497,
+     "silent": 38
+    },
+    "kinolune": {
+     "files": 627,
+     "right": 531,
+     "silent": 2
+    }
+   },
+   "всё": {
+    "jellyfin": {
+     "files": 1579,
+     "right": 1228,
+     "silent": 138
+    },
+    "kinolune": {
+     "files": 1579,
+     "right": 1431,
+     "silent": 2
+    }
+   }
+  }
+ },
+ "same_tmdb_date": "2026-12-24",
+ "schema": 1,
+ "systems": [
+  {
+   "about": {
+    "commit": "31038d7ca",
+    "date": "2027-01-01",
+    "language": "ru-RU",
+    "threshold": 0.92,
+    "tmdb": "synthetic"
+   },
+   "all": {
+    "files": 4672,
+    "full": 4374,
+    "right": 4474,
+    "silent": 5,
+    "undecided": 193
+   },
+   "categories": {
+    "A1": {
+     "files": 564,
+     "full": 551,
+     "right": 551,
+     "silent": 0,
+     "undecided": 13
+    },
+    "A10": {
+     "files": 675,
+     "full": 633,
+     "right": 636,
+     "silent": 0,
+     "undecided": 39
+    },
+    "A11": {
+     "files": 302,
+     "full": 302,
+     "right": 302,
+     "silent": 0,
+     "undecided": 0
+    },
+    "A12": {
+     "files": 115,
+     "full": 111,
+     "right": 111,
+     "silent": 0,
+     "undecided": 4
+    },
+    "A13": {
+     "files": 232,
+     "full": 232,
+     "right": 232,
+     "silent": 0,
+     "undecided": 0
+    },
+    "A14": {
+     "files": 1013,
+     "full": 991,
+     "right": 996,
+     "silent": 1,
+     "undecided": 16
+    },
+    "A15": {
+     "files": 532,
+     "full": 514,
+     "right": 514,
+     "silent": 4,
+     "undecided": 14
+    },
+    "A16": {
+     "files": 743,
+     "full": 740,
+     "right": 740,
+     "silent": 0,
+     "undecided": 3
+    },
+    "A17": {
+     "files": 577,
+     "full": 563,
+     "right": 563,
+     "silent": 5,
+     "undecided": 9
+    },
+    "A2": {
+     "files": 961,
+     "full": 871,
+     "right": 958,
+     "silent": 0,
+     "undecided": 3
+    },
+    "A3": {
+     "files": 409,
+     "full": 401,
+     "right": 406,
+     "silent": 0,
+     "undecided": 3
+    },
+    "A4": {
+     "files": 438,
+     "full": 396,
+     "right": 399,
+     "silent": 0,
+     "undecided": 39
+    },
+    "A5": {
+     "files": 320,
+     "full": 307,
+     "right": 308,
+     "silent": 0,
+     "undecided": 12
+    },
+    "A6": {
+     "files": 2774,
+     "full": 2564,
+     "right": 2647,
+     "silent": 4,
+     "undecided": 123
+    },
+    "A7": {
+     "files": 787,
+     "full": 746,
+     "right": 748,
+     "silent": 1,
+     "undecided": 38
+    },
+    "A8": {
+     "files": 221,
+     "full": 162,
+     "right": 162,
+     "silent": 0,
+     "undecided": 59
+    },
+    "A9": {
+     "files": 258,
+     "full": 233,
+     "right": 237,
+     "silent": 0,
+     "undecided": 21
+    }
+   },
+   "kinds": {
+    "anime": {
+     "files": 2742,
+     "full": 2498,
+     "right": 2597,
+     "silent": 5,
+     "undecided": 140
+    },
+    "movie": {
+     "files": 1143,
+     "full": 1123,
+     "right": 1123,
+     "silent": 0,
+     "undecided": 20
+    },
+    "show": {
+     "files": 787,
+     "full": 753,
+     "right": 754,
+     "silent": 0,
+     "undecided": 33
+    }
+   },
+   "measured": true,
+   "name": "Kinolune",
+   "test": {
+    "files": 915,
+    "full": 865,
+    "right": 865,
+    "silent": 3,
+    "undecided": 47
+   }
+  },
+  {
+   "about": {
+    "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+    "date": "2027-01-01",
+    "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+    "fetchers": {
+     "movies: Movie": [
+      "TheMovieDb"
+     ],
+     "tvshows: Episode": [],
+     "tvshows: Season": [],
+     "tvshows: Series": [
+      "TheMovieDb"
+     ]
+    },
+    "image": "jellyfin/jellyfin:12.4",
+    "language": "ru-RU",
+    "libraries": 61,
+    "provider_errors": 0,
+    "run": "ru",
+    "scan_minutes": 32.0,
+    "valid": true,
+    "version": "12.4.0"
+   },
+   "all": {
+    "files": 4672,
+    "full": 3053,
+    "right": 3380,
+    "silent": 885,
+    "undecided": 407
+   },
+   "categories": {
+    "A1": {
+     "files": 564,
+     "full": 389,
+     "right": 407,
+     "silent": 157,
+     "undecided": 0
+    },
+    "A10": {
+     "files": 675,
+     "full": 466,
+     "right": 471,
+     "silent": 108,
+     "undecided": 96
+    },
+    "A11": {
+     "files": 302,
+     "full": 210,
+     "right": 210,
+     "silent": 0,
+     "undecided": 92
+    },
+    "A12": {
+     "files": 115,
+     "full": 100,
+     "right": 100,
+     "silent": 12,
+     "undecided": 3
+    },
+    "A13": {
+     "files": 232,
+     "full": 209,
+     "right": 209,
+     "silent": 6,
+     "undecided": 17
+    },
+    "A14": {
+     "files": 1013,
+     "full": 656,
+     "right": 752,
+     "silent": 82,
+     "undecided": 179
+    },
+    "A15": {
+     "files": 532,
+     "full": 284,
+     "right": 284,
+     "silent": 185,
+     "undecided": 63
+    },
+    "A16": {
+     "files": 743,
+     "full": 433,
+     "right": 516,
+     "silent": 180,
+     "undecided": 47
+    },
+    "A17": {
+     "files": 577,
+     "full": 367,
+     "right": 367,
+     "silent": 172,
+     "undecided": 38
+    },
+    "A2": {
+     "files": 961,
+     "full": 537,
+     "right": 643,
+     "silent": 275,
+     "undecided": 43
+    },
+    "A3": {
+     "files": 409,
+     "full": 279,
+     "right": 304,
+     "silent": 100,
+     "undecided": 5
+    },
+    "A4": {
+     "files": 438,
+     "full": 253,
+     "right": 271,
+     "silent": 113,
+     "undecided": 54
+    },
+    "A5": {
+     "files": 320,
+     "full": 239,
+     "right": 288,
+     "silent": 19,
+     "undecided": 13
+    },
+    "A6": {
+     "files": 2774,
+     "full": 1736,
+     "right": 1913,
+     "silent": 649,
+     "undecided": 212
+    },
+    "A7": {
+     "files": 787,
+     "full": 529,
+     "right": 622,
+     "silent": 85,
+     "undecided": 80
+    },
+    "A8": {
+     "files": 221,
+     "full": 138,
+     "right": 138,
+     "silent": 76,
+     "undecided": 7
+    },
+    "A9": {
+     "files": 258,
+     "full": 103,
+     "right": 205,
+     "silent": 37,
+     "undecided": 16
+    }
+   },
+   "kinds": {
+    "anime": {
+     "files": 2742,
+     "full": 1597,
+     "right": 1863,
+     "silent": 730,
+     "undecided": 149
+    },
+    "movie": {
+     "files": 1143,
+     "full": 900,
+     "right": 900,
+     "silent": 110,
+     "undecided": 133
+    },
+    "show": {
+     "files": 787,
+     "full": 556,
+     "right": 617,
+     "silent": 45,
+     "undecided": 125
+    }
+   },
+   "measured": true,
+   "name": "Jellyfin, ru",
+   "test": {
+    "files": 915,
+    "full": 626,
+    "right": 680,
+    "silent": 178,
+    "undecided": 57
+   }
+  },
+  {
+   "measured": false,
+   "name": "Plex",
+   "reason": "нужна учётная запись Plex, без неё сервер не настраивается"
+  },
+  {
+   "measured": false,
+   "name": "Infuse",
+   "reason": "работает только на устройствах Apple и не отдаёт решения через API"
+  }
+ ]
+}
