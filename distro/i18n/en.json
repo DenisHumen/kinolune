@@ -82,6 +82,7 @@
   "upd.err.version-replaced": "The version you chose was replaced by {v}. Nothing was installed: choose the update again.",
   "upd.err.version-withdrawn": "Version {v} is no longer published. Nothing was installed.",
   "upd.err.version-older": "Version {v} is older than yours. Nothing was installed.",
+  "upd.err.channel-empty": "Nothing has been released on this channel yet. The system stays on the previous one.",
   "upd.check": "Check for updates",
   "upd.checking": "Checking for updates…",
   "upd.download": "Download update",
