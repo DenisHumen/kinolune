@@ -42,7 +42,7 @@ abstract interface class QualitySource {
 }
 
 /// The qualities, best first, kbit/s; null is the file as it is.
-const qualitySteps = <int?>[null, 8000, 4000, 2000, 1200];
+const qualitySteps = <int?>[null, 8000, 4000, 2000, 1200, 700];
 
 /// What [QualityGovernor.sample] decided.
 sealed class QualityMove {

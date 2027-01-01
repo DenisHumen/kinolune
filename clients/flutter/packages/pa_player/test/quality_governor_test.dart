@@ -50,7 +50,7 @@ void main() {
     run(10);
     expect(run(5, buffering: true), [(5, 8000)]);
     run(10);
-    expect(run(5, buffering: true, kbps: 300), [(5, 1200)]);
+    expect(run(5, buffering: true, kbps: 300), [(5, 700)]);
     run(10);
     expect(run(60, buffering: true, kbps: 300), isEmpty);
   });

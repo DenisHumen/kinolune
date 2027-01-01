@@ -304,6 +304,25 @@ fn a_phone_waits_for_a_computer_of_an_older_version() {
     assert_eq!(phone.names(), ["Mac", "PC", "Phone"]);
 }
 
+/// BUG-721: nobody told them that the cloud cannot be read by us.
+#[test]
+fn a_family_that_never_used_the_cloud_is_asked_nothing() {
+    let api = FakeApi::start();
+    api.knows_keys();
+    let (pc, mac) = (Device::new("PC"), Device::new("Mac"));
+    pair(&pc, &mac);
+    pc.scan();
+    assert_eq!(
+        pc.account(&api, AccountWish::default()),
+        AccountStep::Created
+    );
+    let phone = Device::new("Phone");
+    assert_eq!(
+        phone.account(&api, AccountWish::default()),
+        AccountStep::Joined
+    );
+}
+
 #[test]
 fn a_phone_with_a_small_family_of_its_own_moves_to_the_one_with_the_library() {
     let api = FakeApi::start();

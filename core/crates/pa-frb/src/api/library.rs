@@ -944,6 +944,14 @@ impl CoreLibrary {
         })
     }
 
+    /// SYNC-027: passes what is known about the files and titles on to the
+    /// other devices of the person, and takes what they know. `dir`: the
+    /// `cache_dir` of the metadata calls. Call it right after
+    /// [`CoreLibrary::open`].
+    pub fn share_ready(&self, dir: String) -> Result<()> {
+        Ok(self.catalog.share_ready(Path::new(&dir))?)
+    }
+
     /// LIB-030: writes the database's log into the file before the app
     /// quits (desktop) or goes to the background (phones, which may end it
     /// there). `true` if the whole log was written.

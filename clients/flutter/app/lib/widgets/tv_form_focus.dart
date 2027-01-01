@@ -35,8 +35,25 @@ class _TvFormFocusState extends State<TvFormFocus> {
     skipTraversal: true,
   );
 
+  /// The text field the remote was on last.
+  FocusNode? _typed;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_remember);
+  }
+
+  void _remember() {
+    final n = FocusManager.instance.primaryFocus;
+    final ctx = n?.context;
+    if (ctx == null || !_node.hasFocus) return;
+    _typed = _isField(ctx) ? n : null;
+  }
+
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_remember);
     _node.dispose();
     super.dispose();
   }
@@ -60,6 +77,7 @@ class _TvFormFocusState extends State<TvFormFocus> {
         ModalRoute.of(pctx) == ModalRoute.of(context)) {
       return;
     }
+    if (_focusAction()) return;
     FocusNode? best;
     var rank = TvFocusRank.values.length;
     for (final n in _node.traversalDescendants) {
@@ -76,6 +94,27 @@ class _TvFormFocusState extends State<TvFormFocus> {
     _standIn = rank > TvFocusRank.field.index ? best : null;
     best.requestFocus();
   }
+
+  /// «Done» closed the keyboard and the same question is still here, with
+  /// an error perhaps: on to its action (BUG-681). On a field the remote
+  /// would open the keyboard again, over the words that say what is wrong.
+  bool _focusAction() {
+    if (_typed?.context?.mounted != true) return false;
+    for (final n in _node.traversalDescendants) {
+      final ctx = n.context;
+      if (n is FocusScopeNode || !n.canRequestFocus) continue;
+      if (ctx == null || !ctx.mounted) continue;
+      if (_rankOf(ctx) != TvFocusRank.action) continue;
+      _standIn = null;
+      n.requestFocus();
+      return true;
+    }
+    return false;
+  }
+
+  static bool _isField(BuildContext ctx) =>
+      ctx.widget is EditableText ||
+      ctx.findAncestorWidgetOfExactType<EditableText>() != null;
 
   static TvFocusRank _rankOf(BuildContext ctx) {
     final own = ctx.widget;
