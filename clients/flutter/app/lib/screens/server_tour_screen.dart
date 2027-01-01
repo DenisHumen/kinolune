@@ -403,15 +403,10 @@ class _ServerTourScreenState extends State<ServerTourScreen> {
             child: Center(child: KWaiting(key: ValueKey('tour-wait'))),
           ),
         if (way == TourWay.os) ...[
-          // Nobody gets past the setup without it: the system shows it
-          // nowhere by itself.
-          TerminalCommand(
-            name: 'tour-os-code',
-            words: l.tourOsCode,
-            command: kOsSetupCodeCommand,
-          ),
-          const SizedBox(height: 14),
-          FormNote(l.tourOsMedia),
+          // The system and its server have one owner (DIST-048), and the
+          // films are added on the page of the system.
+          FormNote(l.tourOsSignIn, icon: Icons.person_outline_rounded),
+          FormNote(l.tourOsMedia, icon: Icons.movie_outlined),
         ],
         _help(
           l,
@@ -428,6 +423,13 @@ class _ServerTourScreenState extends State<ServerTourScreen> {
                 icon: Icons.privacy_tip_outlined,
               ),
             if (way == TourWay.linux) FormNote(l.tourLinux4Help),
+            // An image from before one sign-in still asks.
+            if (way == TourWay.os)
+              TerminalCommand(
+                name: 'tour-os-code',
+                words: l.tourOsCode,
+                command: kOsSetupCodeCommand,
+              ),
           ],
           place: 'check',
           open: quiet && !any,
