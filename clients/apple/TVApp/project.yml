@@ -192,8 +192,10 @@ targets:
         # App Store Connect refuses a bundle with 64-bit code without it
         # (BUG-483): the app and every extension.
         UIRequiredDeviceCapabilities: [arm64]
-        # BUG-481: no ITSAppUsesNonExemptEncryption: the answers for App Store
-        # Connect are the owner's (docs/legal/export-compliance.md).
+        # PKG-013: standard algorithms only and no sale in France, so Apple
+        # asks for no documents. Holds only while both are true
+        # (docs/legal/export-compliance.md).
+        ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: Kinolune looks for media servers and shared folders on your local network.
         NSBonjourServices:
           - _projectalpha._tcp
