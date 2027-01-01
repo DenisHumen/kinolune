@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2027-01-01 01:37 UTC
+Пульс: 2027-01-01 01:57 UTC
 
 **Делаю:** #1626 в main (a63f1147d). Открыт #1629 (BUG-712, Apple TV). Запасная сборка TestFlight iPhone и Apple TV идёт с a63f1147d. Ждём #1629 и PR Windows (BUG-705, SUB-052): на следующем за ними коммите пробная alpha.32 и последняя сборка TestFlight. Остальное в main до 07:00 UTC не сливать.
 
