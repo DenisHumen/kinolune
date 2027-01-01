@@ -18,8 +18,10 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
@@ -572,6 +574,36 @@ void main() {
     await t.tap(_key('family-kept-out-ok'));
     await settle(t);
     expect(_key('family-kept-out'), findsNothing);
+  });
+
+  testWidgets('the setup opened again leaves Home where it is (BUG-707)', (
+    t,
+  ) async {
+    final services = await demoServices();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    final home = find.byType(AppShell);
+    expect(home, findsOneWidget);
+    unawaited(openOnboarding(t.element(home)));
+    await settle(t, 12);
+    final setup = t.widget<OnboardingScreen>(find.byType(OnboardingScreen));
+    // «Смотреть» on the page of the devices: to the first page, then done.
+    nav.popUntil((r) => r.isFirst);
+    setup.onFinish();
+    await settle(t, 12);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(home, findsOneWidget);
+    expect(t.takeException(), isNull);
+
+    // Finished by itself, it still closes.
+    unawaited(openOnboarding(t.element(home)));
+    await settle(t, 12);
+    t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).onFinish();
+    await settle(t, 12);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(home, findsOneWidget);
   });
 
   testWidgets('a device let in elsewhere is told of once', (t) async {
