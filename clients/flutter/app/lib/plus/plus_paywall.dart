@@ -89,6 +89,18 @@ class _PlusPaywallState extends State<PlusPaywall> {
     return s;
   }
 
+  /// BUG-720: a free one runs out, so it can be bought, but who has it is
+  /// told first that it is there and until when.
+  DateTime? get _freeUntil {
+    final account = widget.account;
+    if (account == null || account.phase != AccountPhase.signedIn) return null;
+    final s = account.subscription;
+    final until = s.freeUntilMs;
+    if (!s.status.entitles || until == null) return null;
+    final at = DateTime.fromMillisecondsSinceEpoch(until);
+    return at.isAfter(DateTime.now()) ? at : null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -296,7 +308,12 @@ class _PlusPaywallState extends State<PlusPaywall> {
       return _hasIt(context, s, tight: tight);
     }
     return [
-      if (active) _status(context),
+      if (active)
+        _status(context)
+      else if (_freeUntil case final until?) ...[
+        _panel(context, l.plusPaywallActive(_day(context, until))),
+        const SizedBox(height: 18),
+      ],
       if (active && _unsigned) ...[
         const SizedBox(height: 18),
         Text(
