@@ -165,7 +165,15 @@ def validate(target: pathlib.Path, mode: str) -> str:
     if winget is None:
         if mode == "on":
             raise ManifestError("winget is not installed")
-        return "not checked by winget"
+        return "::warning::not checked by winget: it is not installed" if mode == "auto" else "not checked by winget"
+    told = subprocess.run([winget, "--version"], capture_output=True, text=True, encoding="utf-8").stdout
+    numbers = [int(n) for n in re.findall(r"\d+", told)[:2]]
+    if numbers < [int(n) for n in SCHEMA.split(".")[:2]]:
+        # It knows no manifests newer than itself and would refuse good ones.
+        old = f"winget {told.strip()} is older than the manifests ({SCHEMA})"
+        if mode == "on":
+            raise ManifestError(old)
+        return f"::warning::not checked by winget: {old}"
     done = subprocess.run([winget, "validate", "--manifest", str(target), "--disable-interactivity"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     said = (done.stdout + done.stderr).strip()
