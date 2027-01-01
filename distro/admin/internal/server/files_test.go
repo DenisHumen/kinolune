@@ -93,7 +93,7 @@ func TestFilesInTheBrowser(t *testing.T) {
 	e := newEnv(t)
 	c := e.admin()
 	want(t, c.do("GET", "/api/v1/files", nil), 503, "unavailable")
-	root := filesEnv(t, e, "anna,boris")
+	root := filesEnv(t, e, "boris")
 	c = e.admin() // with a ticket
 
 	r := c.do("GET", "/api/v1/files", nil)
@@ -185,7 +185,7 @@ func TestFilesInTheBrowser(t *testing.T) {
 // Somebody of the family gets files and nothing of the system.
 func TestFilesOfAnOrdinaryPerson(t *testing.T) {
 	e := newEnv(t)
-	root := filesEnv(t, e, "anna,boris")
+	root := filesEnv(t, e, "boris")
 	if err := os.WriteFile(filepath.Join(root, "tank/shares/secret/x"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +215,12 @@ func TestFilesOfAnOrdinaryPerson(t *testing.T) {
 // Taken out of the family since the log-in: nothing opens.
 func TestFilesAskWhoIsInTheFamilyNow(t *testing.T) {
 	e := newEnv(t)
-	filesEnv(t, e, "boris")
-	want(t, e.admin().do("GET", "/api/v1/files", nil), 401, "unauthorized")
+	filesEnv(t, e, "")
+	c := e.client()
+	want(t, c.do("POST", "/api/v1/session", map[string]any{"username": "boris", "password": "battery staple", "files": true}), 200, "")
+	want(t, c.do("GET", "/api/v1/files", nil), 401, "unauthorized")
+	// The owner is as the installer makes them: in wheel only (BUG-749).
+	want(t, e.admin().do("GET", "/api/v1/files", nil), 200, "")
 }
 
 func TestFilesAreInTheDescription(t *testing.T) {

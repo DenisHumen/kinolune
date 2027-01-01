@@ -152,6 +152,7 @@ def main():
         page = ctx.new_page()
         page.on("console", lambda m: m.type == "error" and log(f"console: {m.text}"))
         page.on("pageerror", lambda e: log(f"page error: {e}"))
+        page.on("response", lambda r: r.status >= 400 and log(f"{r.status} {r.request.method} {r.url}"))
         try:
             run(page)
         except Exception:
