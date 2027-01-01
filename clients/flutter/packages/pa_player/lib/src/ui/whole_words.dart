@@ -18,32 +18,41 @@ class WholeWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final asked = MediaQuery.textScalerOf(context);
       final painter = TextPainter(
         textDirection: Directionality.of(context),
-        textScaler: asked,
+        textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,
       );
       final whole = DefaultTextStyle.of(context).style.merge(style);
-      var longest = 0.0;
-      for (final word in text.split(' ')) {
-        painter
-          ..text = TextSpan(text: word, style: whole)
-          ..layout();
-        longest = math.max(longest, painter.width.ceilToDouble());
+      final asked = whole.fontSize ?? 14;
+      double longest(double size) {
+        var wide = 0.0;
+        for (final word in text.split(' ')) {
+          painter
+            ..text = TextSpan(
+              text: word,
+              style: whole.copyWith(fontSize: size),
+            )
+            ..layout();
+          wide = math.max(wide, painter.width.ceilToDouble());
+        }
+        return wide;
+      }
+
+      // Measured at every size: the space between letters may not shrink
+      // with them.
+      var size = asked;
+      while (box.hasBoundedWidth &&
+          size > asked * _least &&
+          longest(size) > box.maxWidth) {
+        size -= .25;
       }
       painter.dispose();
-      final fits = !box.hasBoundedWidth || longest <= box.maxWidth;
-      final size = whole.fontSize ?? 14;
       return Text(
         text,
         maxLines: maxLines,
         overflow: TextOverflow.ellipsis,
-        style: fits
-            ? style
-            : style.copyWith(
-                fontSize: size * math.max(_least, box.maxWidth / longest),
-              ),
+        style: size == asked ? style : style.copyWith(fontSize: size),
       );
     },
   );

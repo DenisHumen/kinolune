@@ -13,6 +13,7 @@ void main() {
     String text,
     double width, {
     double scale = 1,
+    double? between,
   }) async {
     await t.pumpWidget(
       MediaQuery(
@@ -25,7 +26,7 @@ void main() {
               child: WholeWords(
                 text,
                 maxLines: 2,
-                style: const TextStyle(fontSize: 15),
+                style: TextStyle(fontSize: 15, letterSpacing: between),
               ),
             ),
           ),
@@ -59,6 +60,8 @@ void main() {
       final room = longest * 15 * .8;
       whole(await lay(t, text, room), text);
       whole(await lay(t, text, room * 1.3, scale: 1.3), text);
+      // The space between letters stays as it is when they get smaller.
+      whole(await lay(t, text, room + longest, between: 1.2), text);
     }
   });
 
