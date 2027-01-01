@@ -989,6 +989,7 @@ class _NoticeCardState extends State<_NoticeCard> {
   InAppNoticeKind.twitchChat => (Icons.forum_outlined, null),
   InAppNoticeKind.remoteDefault => (Icons.public_rounded, null),
   InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
+  InAppNoticeKind.message => (Icons.info_outline_rounded, KColors.onArt),
   InAppNoticeKind.availability => (
     Icons.cloud_off_outlined,
     KColors.statusWarning,

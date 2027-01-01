@@ -284,6 +284,35 @@ fn thresholds_states_and_candidates() {
     assert_eq!(z.sample_path, "Movies/Zzyzx Qwerty 2003.mkv");
 }
 
+/// BUG-693: a search may list a film without a poster the details have; the
+/// shown candidate takes the one the page shows.
+#[test]
+fn the_shown_candidate_has_the_poster_of_the_page() {
+    let (dir, cat) = setup();
+    let fake = Arc::new(Fake::default());
+    run(&cat, &providers(&fake));
+    let conn = db(&dir);
+    let ova = work_by_local_title(&conn, "Fairy Tail OVA");
+    conn.execute(
+        "UPDATE work_candidates SET poster_url = NULL WHERE work_id = ?1",
+        [ova],
+    )
+    .unwrap();
+    let item = pa_catalog::ItemRef::Show(ova);
+
+    let entry = cat.review_item(item).unwrap().unwrap();
+    assert!(entry.poster_url.is_some());
+    assert!(entry.candidates[0].current);
+    assert_eq!(entry.candidates[0].poster_url, entry.poster_url);
+
+    let weighed = cat.match_candidates(item).unwrap();
+    for c in &weighed {
+        let expected = if c.current { &entry.poster_url } else { &None };
+        assert_eq!(&c.poster_url, expected, "{}", c.title);
+    }
+    assert!(weighed.iter().any(|c| c.current));
+}
+
 #[test]
 fn user_answers_are_final() {
     let (dir, cat) = setup();

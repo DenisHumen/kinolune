@@ -140,6 +140,10 @@ enum OnlineSubtitleError {
   quota,
   busy,
   network,
+
+  /// The user's own SubDL key, only from the check of the settings (BUG-634).
+  subdlKeyRejected,
+  subdlNetwork,
   other;
 
   static OnlineSubtitleError? parse(String? code) => switch (code) {
@@ -150,6 +154,8 @@ enum OnlineSubtitleError {
     'quota' => quota,
     'busy' => busy,
     'network' => network,
+    'subdl_key_rejected' => subdlKeyRejected,
+    'subdl_network' => subdlNetwork,
     _ => other,
   };
 }

@@ -150,6 +150,11 @@ mixin FakeOnlineSubtitles implements LibraryOnlineSubtitles {
     if (account.username == 'wrong') {
       return const OpenSubtitlesStatus(error: OnlineSubtitleError.login);
     }
+    if (account.subdlApiKey == 'wrong') {
+      return const OpenSubtitlesStatus(
+        error: OnlineSubtitleError.subdlKeyRejected,
+      );
+    }
     return OpenSubtitlesStatus(quota: _quota(account), level: 'Sub leecher');
   }
 }
