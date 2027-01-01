@@ -13,7 +13,7 @@ Kinolune is free software (MPL-2.0). Everything that runs on your own devices an
 Kinolune+ is an optional subscription to what our servers do for you:
 
 - reaching your own server away from home through our encrypted relay;
-- sync between your devices through the cloud, encrypted so that we cannot read it;
+- sync between your devices through the cloud: sign in on a new device and everything is there. The data is encrypted; by default we keep the key too, and you can turn that off ([privacy policy](privacy-policy.md), §5.2);
 - instant notifications.
 
 Kinolune+ gives you no films, series, music or streams. You watch your own files.
@@ -78,7 +78,7 @@ Kinolune — вільна програма (MPL-2.0). Усе, що працює 
 Kinolune+ — підписка за бажанням на те, що роблять для вас наші сервери:
 
 - доступ до власного сервера поза домом через наш зашифрований ретранслятор;
-- синхронізація між вашими пристроями через хмару, зашифрована так, що ми не можемо її прочитати;
+- синхронізація між вашими пристроями через хмару: увійдіть на новому пристрої, і все вже там. Дані зашифровані; типово ключ зберігається й у нас, і це можна вимкнути ([політика конфіденційності](privacy-policy.md), §5.2);
 - миттєві сповіщення.
 
 Kinolune+ не дає фільмів, серіалів, музики чи трансляцій. Ви дивитеся власні файли.
@@ -143,7 +143,7 @@ Kinolune — свободная программа (MPL-2.0). Всё, что р�
 Kinolune+ — подписка по желанию на то, что делают для вас наши серверы:
 
 - доступ к своему серверу вне дома через наш зашифрованный ретранслятор;
-- синхронизация между вашими устройствами через облако, зашифрованная так, что мы не можем её прочитать;
+- синхронизация между вашими устройствами через облако: войдите на новом устройстве, и всё уже там. Данные зашифрованы; по умолчанию ключ хранится и у нас, и это можно выключить ([политика конфиденциальности](privacy-policy.md), §5.2);
 - мгновенные уведомления.
 
 Kinolune+ не даёт фильмов, сериалов, музыки или эфиров. Вы смотрите свои файлы.

@@ -21,6 +21,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ import 'package:pa_design/pa_design.dart';
 import '../l10n/l10n.dart';
 import '../profiles/profile_controller.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/parts/tv_parts.dart' show tvPx;
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart' show KFocusLook;
 import '../widgets/notice_capsule.dart';
@@ -36,6 +38,7 @@ import '../widgets/popup_route_watch.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
 import 'notice_room.dart';
+import 'tv_message.dart';
 
 /// Wraps the app (inside `MaterialApp.builder`) and shows [notices] over
 /// [child].
@@ -248,7 +251,16 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   // ---------------------------------------------------------------- focus
 
-  bool get _hasCard => _notices.current != null && !_held;
+  /// On a TV a message is only read: what it offers is in «Уведомления» of
+  /// the quick menu (docs/design/tv-mode.md 10.12).
+  bool get _hasCard => switch (_notices.current) {
+    final n? => !_held && !_onlyRead(n),
+    null => false,
+  };
+
+  /// The phone that types in a field here keeps its card and its «Отмена».
+  bool _onlyRead(InAppNotice n) =>
+      KDensity.of(context).isTv && n.kind != InAppNoticeKind.remoteInput;
 
   /// The first thing to press on the capsule that stays, if one is shown.
   FocusNode? get _standingFirst => _standing.context == null
@@ -325,6 +337,13 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
   void _onHover(bool hovered) {
     if (_hovered == hovered) return;
     _hovered = hovered;
+    _restartTimer();
+  }
+
+  /// Who touches the card reads it: its time starts again, it does not go
+  /// away under the finger (BUG-480).
+  void _onTouch(PointerDownEvent _) {
+    _timed = null;
     _restartTimer();
   }
 
@@ -420,20 +439,22 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           ? const SizedBox.shrink(key: ValueKey(-1))
           : KeyedSubtree(
               key: ValueKey(serial),
-              child: FloatingCard(
-                child: _NoticeCard(
-                  key: _cardKey,
-                  notice: n,
-                  more: _notices.queued.length,
-                  compact: compact,
-                  tv: tv,
-                  onActivate: _activate,
-                  onDismiss: _dismiss,
-                  onFocusChange: _onCardFocus,
-                  onHover: _onHover,
-                  onLeave: _restoreFocus,
-                ),
-              ),
+              child: _onlyRead(n)
+                  ? TvMessage(notice: n)
+                  : FloatingCard(
+                      child: _NoticeCard(
+                        key: _cardKey,
+                        notice: n,
+                        more: _notices.queued.length,
+                        compact: compact,
+                        tv: tv,
+                        onActivate: _activate,
+                        onDismiss: _dismiss,
+                        onFocusChange: _onCardFocus,
+                        onHover: _onHover,
+                        onLeave: _restoreFocus,
+                      ),
+                    ),
             ),
     );
     // The card, and under it what stays.
@@ -445,7 +466,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.end,
         children: [
-          switcher,
+          Listener(onPointerDown: _onTouch, child: switcher),
           if (widget.standing case final standing?)
             FocusScope(
               node: _standing,
@@ -483,7 +504,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             top: low
                 ? null
                 : tv
-                ? 92
+                ? tvPx(156)
                 : math.max(78, (widget.top?.value ?? 0) + 16),
             bottom: bottom,
             // On the edge of the page, as the end of the bar.
@@ -931,6 +952,9 @@ class _NoticeCardState extends State<_NoticeCard> {
       // Swipe up to close, like a system notification; down where the card
       // stands at the bottom.
       out = GestureDetector(
+        // The whole way of the finger counts: a quick flick is over soon
+        // after it is recognised (BUG-480).
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragUpdate: (d) => _drag += d.delta.dy,
         onVerticalDragEnd: (d) {
           final out = NoticeRoom.bottom.value == null ? -1 : 1;
@@ -965,6 +989,7 @@ class _NoticeCardState extends State<_NoticeCard> {
   InAppNoticeKind.twitchChat => (Icons.forum_outlined, null),
   InAppNoticeKind.remoteDefault => (Icons.public_rounded, null),
   InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
+  InAppNoticeKind.message => (Icons.info_outline_rounded, KColors.onArt),
   InAppNoticeKind.availability => (
     Icons.cloud_off_outlined,
     KColors.statusWarning,

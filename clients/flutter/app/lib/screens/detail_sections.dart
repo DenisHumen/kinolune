@@ -29,6 +29,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_light.dart' show TvTamed;
 import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
@@ -612,7 +613,9 @@ class _DetailHeroState extends State<DetailHero> {
           top: 0,
           start: -ShellBleed.startOf(context),
           end: 0,
-          height: heroHeight,
+          // DSN-061: on a TV it stands exactly where Home had it, and does
+          // not move between the two; its end goes under the next shelf.
+          height: d.isTv ? screen.height : heroHeight,
           // DSN-053: the picture is the lamp of the page.
           child: ArtRoomSource(
             backdropUrl:
@@ -789,12 +792,17 @@ class DetailBackdrop extends StatelessWidget {
     final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
-      child: TvRaised(
-        id: item.id,
-        child: HeroArt(
-          backdropUrl: a.backdropUrl,
-          posterUrl: a.posterUrl,
-          seed: item.id,
+      child: TvTamed(
+        url: _has(a.backdropUrl) ? a.backdropUrl : a.posterUrl,
+        seed: item.id,
+        child: TvRaised(
+          id: item.id,
+          url: a.backdropUrl,
+          child: HeroArt(
+            backdropUrl: a.backdropUrl,
+            posterUrl: a.posterUrl,
+            seed: item.id,
+          ),
         ),
       ),
     );
@@ -1128,11 +1136,15 @@ class DetailSection extends StatelessWidget {
                 right: d.pageInsets.right,
                 bottom: d.isTv ? 6 : 10,
               ),
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              child: Semantics(
+                container: true,
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             child,
@@ -1214,22 +1226,30 @@ class CreditsRow extends StatelessWidget {
             semanticLabel: role.isEmpty ? p.name : '${p.name}, $role',
             builder: (context, _) => SizedBox.square(
               dimension: size,
-              child: ClipOval(child: _Avatar(person: p)),
+              // BUG-486: a screen reader says the name and the role once,
+              // not the initials and the words below as well.
+              child: ExcludeSemantics(
+                child: ClipOval(child: _Avatar(person: p)),
+              ),
             ),
           ),
           SizedBox(height: d.isTv ? 10 : 8),
-          Text(
-            p.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(height: 1.2),
+          ExcludeSemantics(
+            child: Text(
+              p.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(height: 1.2),
+            ),
           ),
           if (role.isNotEmpty)
-            Text(
-              role,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall,
+            ExcludeSemantics(
+              child: Text(
+                role,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall,
+              ),
             ),
         ],
       ),
@@ -1291,6 +1311,35 @@ String extraKindLabel(AppLocalizations l, MediaExtraKind k) => switch (k) {
   MediaExtraKind.other => l.detailExtraOther,
 };
 
+/// How a file next to the film says what it is: `Film (2019)-trailer`.
+final _extraSuffix = RegExp(
+  r'[\s._-]*\b(trailer|teaser|featurette|behindthescenes|deleted|'
+  r'deletedscene|interview|short|scene|clip|other)\s*\d*$',
+  caseSensitive: false,
+);
+final _yearInBrackets = RegExp(r'[\s._]*[(\[](19|20)\d\d[)\]].*$');
+final _notWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
+/// The name of [extra] of [item]: its file name, unless that only repeats
+/// the title (BUG-480): the page names the film already, so such a file is
+/// called by its kind.
+String extraTitle(AppLocalizations l, LibraryItem item, MediaExtra extra) {
+  final file = extra.title;
+  final suffix = _extraSuffix.firstMatch(file);
+  if (suffix == null) return file;
+  final cut = file.substring(0, suffix.start);
+  final name = cut.replaceFirst(_yearInBrackets, '');
+  String plain(String s) => s.toLowerCase().replaceAll(_notWord, '');
+  // A year in brackets is part of a film's name, in whatever language.
+  final repeats =
+      name != cut ||
+      plain(name).isEmpty ||
+      [item.title, ?item.originalTitle].any((t) => plain(t) == plain(name));
+  if (repeats) return extraKindLabel(l, extra.kind);
+  // `-featurette` marks the kind; the same word in a name belongs to it.
+  return suffix[0]!.startsWith('-') ? cut : file;
+}
+
 /// Extras as 16:9 cards; they play without saving progress.
 class ExtrasRow extends StatelessWidget {
   const ExtrasRow({super.key, required this.item, required this.extras});
@@ -1316,12 +1365,15 @@ class ExtrasRow extends StatelessWidget {
         ),
         gap: d.gap,
         children: [
-          for (final e in extras)
+          for (final (e, title) in [
+            for (final e in extras) (e, extraTitle(l, item, e)),
+          ])
             LandscapeCard(
               seed: '${item.id}/${e.title}',
-              title: e.title,
+              title: title,
               subtitle: [
-                extraKindLabel(l, e.kind),
+                if (title != extraKindLabel(l, e.kind))
+                  extraKindLabel(l, e.kind),
                 formatRuntime(l, e.durationMs),
               ].where((s) => s.isNotEmpty).join('  ·  '),
               imageUrl: item.backdropUrl,
@@ -1350,7 +1402,7 @@ Future<void> playExtra(
         filmHaptics: true,
         request: PlayRequest(
           uri: extra.playbackUri,
-          title: '${item.title}  ${extra.title}',
+          title: '${item.title}  ${extraTitle(context.l10n, item, extra)}',
           artworkUri: item.backdropUrl,
           artworkLater: () => item.posterUrl,
           durationMs: extra.durationMs,
@@ -1468,6 +1520,14 @@ class TechInfoSection extends StatefulWidget {
 class _TechInfoSectionState extends State<TechInfoSection> {
   late bool _open = !widget.folded;
 
+  void _toggle() {
+    setState(() => _open = !_open);
+    // Nothing below the line takes the focus of a remote: the page brings the
+    // facts into the picture by itself (BUG-690).
+    final focus = FocusManager.instance.primaryFocus;
+    if (_open && focus != null && KDensity.of(context).isTv) wholeOnTv(focus);
+  }
+
   /// «MKV · 9,8 ГБ · 1080p · HEVC»: what tells one file from another.
   String _summary(AppLocalizations l, Locale locale) {
     final t = widget.tech;
@@ -1552,31 +1612,35 @@ class _TechInfoSectionState extends State<TechInfoSection> {
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
-          child: KPanel(
-            borderRadius: BorderRadius.circular(d.panelRadius),
-            child: !widget.folded
-                ? table
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _TechFold(
-                        open: _open,
-                        summary: summary.isEmpty ? l.detailTechFile : summary,
-                        inset: inset,
-                        onTap: () => setState(() => _open = !_open),
-                      ),
-                      PaAnimatedSize(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _open
-                            ? table
-                            : const SizedBox(width: double.infinity),
-                      ),
-                    ],
-                  ),
+          child: SeenTogether(
+            child: KPanel(
+              borderRadius: BorderRadius.circular(d.panelRadius),
+              child: !widget.folded
+                  ? table
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TechFold(
+                          open: _open,
+                          summary: summary.isEmpty ? l.detailTechFile : summary,
+                          inset: inset,
+                          onTap: _toggle,
+                        ),
+                        PaAnimatedSize(
+                          // On a TV the page moves instead: it needs the height.
+                          duration:
+                              d.isTv || MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _open
+                              ? table
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

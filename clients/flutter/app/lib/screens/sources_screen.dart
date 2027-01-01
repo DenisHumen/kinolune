@@ -449,6 +449,7 @@ class _SourceHoldingsState extends State<SourceHoldings> {
 
   /// Sorted for [_roots]; null: not yet.
   SourceShare? _ofFilms, _ofShows;
+
   Map<String, String> _roots = const {};
 
   /// What the library says each source holds; null: it does not say, and an
@@ -655,6 +656,8 @@ class _SourceCard extends StatelessWidget {
         holds.nothing &&
         // Nobody could look (BUG-508).
         rawError == null &&
+        // Nor while the own server has not let this device in (BUG-717).
+        services.sessionScans[source.id]?.error == null &&
         !scanning &&
         lastScan != null &&
         source.scanIntoLibrary &&
@@ -856,7 +859,8 @@ class _SourceCard extends StatelessWidget {
               : switch (classifySourceMessage(rawError)) {
                   SourceErrorCode.certificateChanged ||
                   SourceErrorCode.hostKeyChanged => l.sourcesConnectAgain,
-                  SourceErrorCode.signedOut => l.sourcesJellyfinSignIn,
+                  SourceErrorCode.signedOut ||
+                  SourceErrorCode.serverOld => l.sourcesJellyfinSignIn,
                   SourceErrorCode.certificateUnknown when _canPin(services) =>
                     l.sourcesCheckCertificate,
                   SourceErrorCode.notEncrypted when _https =>
@@ -869,7 +873,8 @@ class _SourceCard extends StatelessWidget {
                   SourceErrorCode.certificateUnknown =>
                     Icons.verified_user_outlined,
                   SourceErrorCode.notEncrypted => Icons.no_encryption_outlined,
-                  SourceErrorCode.signedOut => Icons.login_rounded,
+                  SourceErrorCode.signedOut ||
+                  SourceErrorCode.serverOld => Icons.login_rounded,
                   _ => Icons.link_rounded,
                 },
           onFix: pickFolder(rawError)
@@ -949,7 +954,8 @@ class _SourceCard extends StatelessWidget {
               key: const ValueKey('source-menu-rescan'),
               icon: Icons.sync,
               label: l.sourcesRescan,
-              enabled: !services.scanning,
+              // During a scan of another source it waits for its turn.
+              enabled: !services.scanningSources.contains(source.id),
             ),
           LongPressMenuAction(
             value: _SourceAction.check,
@@ -985,7 +991,6 @@ class _SourceCard extends StatelessWidget {
             key: const ValueKey('source-menu-remove'),
             icon: Icons.delete_outline,
             label: l.settingsRemove,
-            enabled: !services.scanning,
             destructive: true,
           ),
         ],
@@ -994,7 +999,7 @@ class _SourceCard extends StatelessWidget {
     if (chosen == null || !context.mounted) return;
     switch (chosen) {
       case _SourceAction.rescan:
-        unawaited(services.scan(sourceId: source.id));
+        rescanSource(context, source.id);
       case _SourceAction.check:
         onCheck();
       case _SourceAction.speed:
@@ -1156,6 +1161,7 @@ _Online _withMonitor(
         SourceErrorCode.certificateUnknown,
         SourceErrorCode.notEncrypted,
         SourceErrorCode.signedOut,
+        SourceErrorCode.serverOld,
       }.contains(classifySourceMessage(error))) {
     return _Online.noAccess;
   }
@@ -1303,7 +1309,7 @@ class _SourceFacts extends StatelessWidget {
           l.sourcesFactSpeed,
           l.sourcesSpeedLine(
             formatSpeed(l, st.speedBytesPerSec!),
-            l.sourcesLatencyMs(st.latencyMs!),
+            _latency(l, st.latencyMs!),
           ),
         ),
       (
@@ -1419,7 +1425,7 @@ class _SpeedTestDialogState extends State<SpeedTestDialog> {
             ),
           const SizedBox(height: 4),
           Text(
-            l.sourcesSpeedResponse(l.sourcesLatencyMs(r.latencyMs)),
+            l.sourcesSpeedResponse(_latency(l, r.latencyMs)),
             style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
           ),
           if (speed == null || speed < slowFor4kBytesPerSec)
@@ -1477,6 +1483,17 @@ void _showSourceError(BuildContext context, SourceException e) =>
       ),
     );
 
+/// Scans source [id] now, or after the scan that runs, and says so then.
+void rescanSource(BuildContext context, String id) {
+  final services = Services.read(context);
+  if (services.scanning) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.sourcesScanQueued)));
+  }
+  unawaited(services.scan(sourceId: id));
+}
+
 /// Asks whether to remove [source] and removes it.
 Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
   final l = context.l10n;
@@ -1501,3 +1518,7 @@ Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
     if (context.mounted) _showSourceError(context, e);
   }
 }
+
+/// A server on this very device answers in less than one: not «0 мс».
+String _latency(AppLocalizations l, int ms) =>
+    ms < 1 ? '<${l.sourcesLatencyMs(1)}' : l.sourcesLatencyMs(ms);

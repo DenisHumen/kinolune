@@ -325,6 +325,7 @@ class BrowserSignIn {
     this.interval = const Duration(seconds: 2),
     this.expiresIn = const Duration(minutes: 10),
     this.userCode,
+    this.toApp = false,
   });
 
   final String requestId;
@@ -339,6 +340,10 @@ class BrowserSignIn {
   final Duration interval;
   final Duration expiresIn;
 
+  /// The page ends in the window of this app with a ticket and asks for no
+  /// code ([SignInWindowSource]).
+  final bool toApp;
+
   /// The page speaks [language] (`uk`), the one of the app: the browser may
   /// have another. A backend that does not know it goes by the browser.
   BrowserSignIn speaking(String? language) => language == null
@@ -352,15 +357,23 @@ class BrowserSignIn {
           interval: interval,
           expiresIn: expiresIn,
           userCode: userCode,
+          toApp: toApp,
         );
 }
 
 /// A signed-in session: the bearer token and the account.
 class AccountSession {
-  const AccountSession({required this.token, required this.account});
+  const AccountSession({
+    required this.token,
+    required this.account,
+    this.created = false,
+  });
 
   final String token;
   final CloudAccount account;
+
+  /// Nobody had this account before this very sign-in.
+  final bool created;
 }
 
 /// Why an account call failed. [code]: `not_configured`, `network`,
@@ -456,6 +469,27 @@ class PaidResponse {
 abstract interface class SignInProvidersSource {
   /// Null when the backend is too old to say.
   Future<Set<AccountProvider>?> signInProviders();
+}
+
+/// A backend whose sign-in page can end in the window of the app (SUB-050).
+/// Apart from [AccountBackend] for the same reason as [SignInProvidersSource].
+abstract interface class SignInWindowSource {
+  /// Starts a sign-in for a window. [challenge] is the SHA-256 (base64url) of
+  /// a secret this device keeps until [finishWindowSignIn]. A backend that
+  /// does not know windows answers with the page that asks for the code
+  /// (`toApp` is false).
+  Future<BrowserSignIn> startWindowSignIn(
+    AccountProvider provider,
+    String challenge, {
+    int? port,
+  });
+
+  /// The session for the ticket the window brought.
+  Future<AccountSession?> finishWindowSignIn(
+    BrowserSignIn request, {
+    required String ticket,
+    required String verifier,
+  });
 }
 
 /// A backend that keeps a photo of the account (SUB-042). Apart from
@@ -618,6 +652,7 @@ class HttpAccountBackend
     implements
         AccountBackend,
         SignInProvidersSource,
+        SignInWindowSource,
         AccountAvatarSource,
         AccountDevicesSource,
         AccountSessionsSource {
@@ -835,6 +870,7 @@ class HttpAccountBackend
     return AccountSession(
       token: token,
       account: CloudAccount(id: id, provider: provider),
+      created: j['created'] == true,
     );
   }
 
@@ -857,8 +893,29 @@ class HttpAccountBackend
   }
 
   @override
-  Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider) async {
-    final j = await _call('POST', 'v1/auth/${provider.wire}/browser', body: {});
+  Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider) =>
+      _startPage(provider, const {});
+
+  @override
+  Future<BrowserSignIn> startWindowSignIn(
+    AccountProvider provider,
+    String challenge, {
+    int? port,
+  }) => _startPage(provider, {
+    'return': 'app',
+    'challenge': challenge,
+    'port': ?port,
+  });
+
+  Future<BrowserSignIn> _startPage(
+    AccountProvider provider,
+    Map<String, Object?> body,
+  ) async {
+    final j = await _call(
+      'POST',
+      'v1/auth/${provider.wire}/browser',
+      body: body,
+    );
     final url = Uri.tryParse('${j['url']}');
     if (j['request_id'] is! String || url == null || !isAllowedBase(url)) {
       throw const AccountException('server', 'bad sign-in page');
@@ -873,15 +930,29 @@ class HttpAccountBackend
       userCode: code is String && userCodePattern.hasMatch(code) ? code : null,
       interval: Duration(seconds: (j['interval_s'] as num?)?.toInt() ?? 2),
       expiresIn: Duration(seconds: (j['expires_in_s'] as num?)?.toInt() ?? 600),
+      toApp: j['app_return'] == true,
     );
   }
 
   @override
-  Future<AccountSession?> pollBrowserSignIn(BrowserSignIn request) async {
+  Future<AccountSession?> pollBrowserSignIn(BrowserSignIn request) =>
+      _poll(request, const {});
+
+  @override
+  Future<AccountSession?> finishWindowSignIn(
+    BrowserSignIn request, {
+    required String ticket,
+    required String verifier,
+  }) => _poll(request, {'ticket': ticket, 'verifier': verifier});
+
+  Future<AccountSession?> _poll(
+    BrowserSignIn request,
+    Map<String, Object?> proof,
+  ) async {
     final (status, bytes) = await _send(
       'POST',
       'v1/auth/browser/poll',
-      body: {'request_id': request.requestId},
+      body: {'request_id': request.requestId, ...proof},
     );
     if (status == 202) return null;
     if (status != 200) _fail(status);

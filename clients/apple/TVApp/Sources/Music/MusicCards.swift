@@ -10,15 +10,22 @@ struct CoverArt: View {
     /// Set on the placeholder; nil shows the note.
     var title: String?
     var icon = PaIcon.music
+    /// The side of a small card in points: its cover is decoded for that and
+    /// not for Now Playing (BUG-734). nil: the whole picture.
+    var side: CGFloat?
 
     var body: some View {
-        ArtworkImage(url: MusicArtwork.url(reference), placeholderIcon: icon, title: title)
+        ArtworkImage(
+            url: MusicArtwork.url(reference), placeholderIcon: icon, title: title,
+            // A 4K screen has two pixels in a point.
+            pixels: side.map { Int($0 * 2) }
+        )
     }
 }
 
 /// A square cover with two lines under it.
 struct MusicCard: View {
-    static let width: CGFloat = 260
+    static let width = CGFloat(CachedImageLoader.cardPixels) / 2
 
     let id: String
     let title: String
@@ -46,7 +53,7 @@ struct MusicCard: View {
     }
 
     private var art: some View {
-        CoverArt(reference: artwork, title: round ? nil : title, icon: icon)
+        CoverArt(reference: artwork, title: round ? nil : title, icon: icon, side: Self.width)
             .frame(width: Self.width, height: Self.width)
             .lampNeighbour(focused: focused)
     }
@@ -164,7 +171,7 @@ private struct TrackLine: View {
         HStack(spacing: 24) {
             ZStack {
                 if number == nil {
-                    CoverArt(reference: track.artwork)
+                    CoverArt(reference: track.artwork, side: 64)
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .opacity(current ? 0.35 : 1)
@@ -272,7 +279,7 @@ struct MusicAnnouncement: View {
         ZStack {
             if visible, !player.showsNowPlaying, let track = player.current {
                 HStack(spacing: 22) {
-                    CoverArt(reference: track.artwork)
+                    CoverArt(reference: track.artwork, side: 84)
                         .frame(width: 84, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {

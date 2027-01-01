@@ -1322,28 +1322,47 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
-    // TV-005: a computer as a TV.
-    if (services.tvMode.supported)
+    // TV-005: a computer as a TV; a TV box has what belongs to a TV.
+    if (services.tvMode.supported || KDensity.of(context).isTv)
       _Entry(
         SettingsGroup.interface,
         const TvModeSettingsSection(),
         terms: [
           l.tvModeTitle,
-          services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
-          l.tvModeOnStart,
+          if (services.tvMode.supported) ...[
+            services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
+            l.tvModeOnStart,
+            if (services.soundsOfTvMode && services.uiSounds.backend.available)
+              l.settingsUiSoundsTitle,
+          ],
           l.tvModeSize,
           l.tvAmbientAfter,
+          l.navHome,
+          l.tvLivingStills,
+          if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
-        words: [l.tvModeSubtitle, 'Big Picture'],
+        hints: [
+          l.tvHomeLarge,
+          l.tvCaptionsAfterSkip,
+          l.tvHomeDense,
+          if (KDensity.of(context).isTv) ...[
+            l.tvGlassAuto,
+            l.tvGlassFull,
+            l.tvGlassQuiet,
+          ],
+        ],
+        words: [
+          l.tvModeSubtitle,
+          'Big Picture',
+          if (KDensity.of(context).isTv) l.settingsReduceTransparency,
+        ],
       ),
     _Entry(
       SettingsGroup.interface,
       const AppearanceSettingsSection(),
       terms: [
         l.settingsAppearanceTitle,
-        l.settingsReduceTransparency,
-        if (KDensity.of(context).isTv && !services.tvMode.supported)
-          l.tvModeSize,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparency,
         if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,
@@ -1354,7 +1373,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsPalette,
       ],
       hints: [
-        l.settingsReduceTransparencySubtitle,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
         l.settingsWatchedLastSubtitle,
       ],
@@ -1380,7 +1399,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
-    if (services.uiSounds.supported)
+    // On a computer they are a part of the TV mode and stand there.
+    if (services.uiSounds.supported && !services.soundsOfTvMode)
       _Entry(
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),
@@ -1957,9 +1977,8 @@ class _SourceTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: l.settingsScanSource,
-            onPressed: services.scanning
-                ? null
-                : () => services.scan(sourceId: source.id),
+            // During a scan of another source it waits for its turn.
+            onPressed: scanning ? null : () => rescanSource(context, source.id),
             icon: scanning
                 ? const KWaiting(size: 24)
                 : const Icon(Icons.refresh),
@@ -1987,15 +2006,18 @@ class _ScanTile extends StatelessWidget {
     final l = context.l10n;
     final at = s.lastCheck;
     if (at == null) return l.settingsAutoCheckNotYet;
-    if (s.lastCheckError case final e?) return l.settingsAutoCheckFailed(e);
+    if (s.lastCheckError case final e?) {
+      return l.settingsAutoCheckFailed(
+        sourceErrorText(l, classifySourceMessage(e)),
+      );
+    }
     final ago = DateTime.now().difference(at);
     return l.settingsAutoCheckLast(
       ago < const Duration(minutes: 1)
           ? l.settingsAutoCheckJustNow
           : ago < const Duration(hours: 1)
           ? l.settingsAutoCheckMinutesAgo(ago.inMinutes)
-          : MaterialLocalizations.of(context)
-                .formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+          : clockTimeOf(context, at),
     );
   }
 
@@ -2069,7 +2091,13 @@ class _ScanTile extends StatelessWidget {
                   ),
                 ValueListenableBuilder<RecognitionStatus?>(
                   valueListenable: services.recognitionStatus,
-                  builder: (context, s, _) => s == null
+                  // BUG-717: while it runs, and after it went well, what an
+                  // older check by itself said is no news.
+                  builder: (context, s, _) =>
+                      s == null ||
+                          scanning ||
+                          (s.lastCheckError != null &&
+                              services.scannedWellSince(s.lastCheck))
                       ? const SizedBox.shrink()
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

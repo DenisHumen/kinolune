@@ -23,6 +23,7 @@ import '../services/app_services.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/copied.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_window.dart';
@@ -33,6 +34,7 @@ import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
+import '../widgets/format.dart';
 
 /// Log lines the screen shows (the report carries all of them).
 const statusLogLines = 300;
@@ -91,6 +93,7 @@ class _StatusScreenState extends State<StatusScreen> {
     final log = await _d.recentLog(maxLines: statusLogLines);
     final crashes = _d.crashes();
     if (!mounted) return;
+    _d.refresh();
     setState(() {
       _log = log;
       _crashes = crashes;
@@ -229,7 +232,8 @@ List<(String, String, String)> statusVersionRows(
 ) {
   final b = services.buildInfo;
   return [
-    ('app', l.statusVersionApp, '${b.appVersion} (${b.flavor})'),
+    // The full one is in the report: a store shows no pre-release.
+    ('app', l.statusVersionApp, '${b.shownVersion} (${b.flavor})'),
     (
       'core',
       l.statusVersionCore,
@@ -361,8 +365,10 @@ class _CrashSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    String when(DateTime? t) =>
-        t == null ? '' : DateFormat.yMMMd(locale).add_Hm().format(t.toLocal());
+    String when(DateTime? t) => t == null
+        ? ''
+        : '${DateFormat.yMMMd(locale).format(t.toLocal())}, '
+              '${clockTime(locale, t.toLocal())}';
     return SettingsSection(
       key: const ValueKey('status-crashes'),
       icon: Icons.report_problem_outlined,
@@ -402,44 +408,45 @@ class _CrashSection extends StatelessWidget {
       context: context,
       builder: (dialog) {
         final theme = Theme.of(dialog);
-        return KWindow(
-          key: const ValueKey('status-crash-dialog'),
-          maxWidth: 680,
-          title: c.headline.isEmpty ? c.kind : c.headline,
-          message: l.statusCrashSendHint,
-          actions: [
-            KButton(
-              label: l.settingsDiagnosticsClose,
-              onPressed: () => Navigator.of(dialog).pop(),
-            ),
-            KButton(
-              key: const ValueKey('status-crash-copy'),
-              label: l.statusCopy,
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: text));
-                if (dialog.mounted) _say(dialog, l.statusCopied);
-              },
-            ),
-            KButton(
-              key: const ValueKey('status-crash-report'),
-              label: l.statusExportButton,
-              primary: true,
-              autofocus: true,
-              onPressed: () {
-                Navigator.of(dialog).pop();
-                unawaited(exportStatusReport(context, diagnostics));
-              },
-            ),
-          ],
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(dialog).height * .4,
-            ),
-            child: SingleChildScrollView(
-              child: SelectableText(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+        return Copied(
+          text: text,
+          said: l.statusCopied,
+          builder: (context, copy, copied) => KWindow(
+            key: const ValueKey('status-crash-dialog'),
+            maxWidth: 680,
+            title: c.headline.isEmpty ? c.kind : c.headline,
+            message: l.statusCrashSendHint,
+            actions: [
+              KButton(
+                label: l.settingsDiagnosticsClose,
+                onPressed: () => Navigator.of(dialog).pop(),
+              ),
+              KButton(
+                key: const ValueKey('status-crash-copy'),
+                label: copied ? l.statusCopied : l.statusCopy,
+                onPressed: copy,
+              ),
+              KButton(
+                key: const ValueKey('status-crash-report'),
+                label: l.statusExportButton,
+                primary: true,
+                autofocus: true,
+                onPressed: () {
+                  Navigator.of(dialog).pop();
+                  unawaited(exportStatusReport(context, diagnostics));
+                },
+              ),
+            ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(dialog).height * .4,
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -500,7 +507,7 @@ class _LogSection extends StatelessWidget {
             key: const ValueKey('status-log-open'),
             icon: Icons.receipt_long_outlined,
             title: l.statusLogOpen,
-            value: l.statusLogLines(lines),
+            value: lines == 0 ? l.statusLogEmpty : l.statusLogLines(lines),
             onTap: onOpen,
           ),
         if (enabled && diagnostics.state.hasData)

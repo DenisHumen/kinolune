@@ -7,10 +7,12 @@
 // deliberately:
 //   flutter test --update-goldens test/movie_detail_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/l10n/app_localizations.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_sections.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
@@ -164,6 +166,34 @@ KButton? _focusedButton() => FocusManager.instance.primaryFocus?.context
     ?.findAncestorWidgetOfExactType<KButton>();
 
 void main() {
+  test('an extra that only repeats the film is called by its kind', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    const item = LibraryItem(
+      id: 'm',
+      kind: ItemKind.movie,
+      title: 'Сигнальная лампа',
+      originalTitle: 'Signal Lamp',
+      filePath: '/m.mkv',
+    );
+    String name(String title, [MediaExtraKind kind = MediaExtraKind.trailer]) =>
+        extraTitle(
+          l,
+          item,
+          MediaExtra(title: title, kind: kind, filePath: '/x.mkv'),
+        );
+    expect(name('Signal Lamp (2019)-trailer'), 'Trailer');
+    expect(name('Signal.Lamp-trailer2'), 'Trailer');
+    expect(name('Ein Licht (2019) [1080p]-trailer'), 'Trailer');
+    expect(name('trailer'), 'Trailer');
+    // Its own name stays, without the mark of the kind.
+    expect(name('On the pier', MediaExtraKind.behindTheScenes), 'On the pier');
+    expect(
+      name('Building the lamp-featurette', MediaExtraKind.featurette),
+      'Building the lamp',
+    );
+    expect(name('The last interview'), 'The last interview');
+  });
+
   test('badges are text: resolution, HDR and audio, no logos', () {
     expect(techBadges(_arrivalDetails.tech, null), [
       '4K',
@@ -367,7 +397,8 @@ void main() {
     expect(find.text('Ann Example'), findsOneWidget);
     expect(find.text('Louise'), findsOneWidget);
     expect(find.text('Director'), findsOneWidget);
-    expect(find.text('Arrival Trailer'), findsOneWidget);
+    // The extra called after the film goes by its kind.
+    expect(find.text('Arrival Trailer'), findsNothing);
     expect(find.text('Technical info'), findsOneWidget);
     await showClearOfBar(t, find.byKey(const ValueKey('detail-tech-fold')));
     await t.tap(find.byKey(const ValueKey('detail-tech-fold')));
@@ -378,6 +409,53 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('ENG, RUS'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('BUG-690: a remote opens the facts of the file and sees them', (
+    t,
+  ) async {
+    final s = await _services(details: {'m-arrival': _arrivalDetails});
+    await _open(t, s, 'Arrival', ff: FormFactor.tv, size: const Size(960, 540));
+    final fold = find.byKey(const ValueKey('detail-tech-fold'));
+    bool onLine() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      return c != null &&
+          find
+              .descendant(
+                of: fold,
+                matching: find.byElementPredicate((e) => e == c),
+                matchRoot: true,
+              )
+              .evaluate()
+              .isNotEmpty;
+    }
+
+    for (var i = 0; i < 12 && !onLine(); i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 20);
+    }
+    expect(onLine(), isTrue);
+
+    void allSeen() {
+      final panel = t.getRect(find.byKey(const ValueKey('detail-tech')));
+      expect(panel.bottom, lessThanOrEqualTo(540));
+      expect(t.getRect(fold).top, greaterThanOrEqualTo(0));
+      expect(t.getRect(find.text('48.0 GB')).bottom, lessThan(540));
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 20);
+    allSeen();
+
+    // And again after a walk up the page.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 20);
+    expect(onLine(), isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+    expect(onLine(), isTrue);
+    allSeen();
     await _close(t);
   });
 
@@ -436,6 +514,21 @@ void main() {
     await settle(t, 6);
     final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.request.uri, _hd);
+    await _close(t);
+  });
+
+  testWidgets('the badges follow the default version', (t) async {
+    final s = await _services();
+    await _open(t, s, 'Arrival');
+    expect(find.text('Dolby Vision'), findsWidgets);
+    await t.tap(find.byKey(detailPlayKey));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('version-default-v-hd')));
+    await settle(t, 6);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 6);
+    expect(find.text('Dolby Vision'), findsNothing);
+    expect(find.text('1080p'), findsWidgets);
     await _close(t);
   });
 

@@ -5,9 +5,12 @@
 // `app.kinolune/links` is mocked) and routing to an item, a channel, Search
 // and a file.
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show
+        FocusManager,
         BuildContext,
         Locale,
         Navigator,
@@ -21,6 +24,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -54,6 +58,10 @@ Future<Object?> _open(WidgetTester t, List<String> args) async {
   );
   return reply;
 }
+
+/// [path] as a `file:` URI gives it on this system.
+String _ofUri(String path) =>
+    Platform.isWindows ? path.replaceAll('/', r'\') : path;
 
 void main() {
   tearDown(() {
@@ -143,7 +151,7 @@ void main() {
     test('links, file URIs and absolute paths', () {
       expect(AppLink.fromArgument('kinolune://item/m1'), isA<ItemLink>());
       final uri = AppLink.fromArgument('file:///home/u/Видео/a%20b.mkv');
-      expect((uri! as FileLink).path, '/home/u/Видео/a b.mkv');
+      expect((uri! as FileLink).path, _ofUri('/home/u/Видео/a b.mkv'));
       expect((uri as FileLink).name, 'a b.mkv');
       final linux = AppLink.fromArgument('/media/music/song.FLAC');
       expect((linux! as FileLink).audio, isTrue);
@@ -203,7 +211,7 @@ void main() {
       expect((links.first as FileLink).paths, [
         '/a/b.mp4',
         '/a/c.mp4',
-        '/a/c.srt',
+        _ofUri('/a/c.srt'),
       ]);
     });
   });
@@ -347,6 +355,27 @@ void main() {
       final screen = t.widget<SearchScreen>(find.byType(SearchScreen).last);
       expect(screen.initialQuery, 'orbit');
       expect(find.text('The Quiet Orbit'), findsWidgets);
+    });
+
+    testWidgets('BUG-670: on a TV the remote stands on the first result', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(await demoServices(), formFactor: FormFactor.tv),
+      );
+      await settle(t);
+      expect(await _open(t, ['kinolune://search?q=orbit']), isTrue);
+      await settle(t);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'search-best-play',
+      );
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(find.byType(SearchScreen), findsOneWidget);
+      expect(_shell(t).menuFocus[Section.search]!.hasFocus, isTrue);
     });
 
     testWidgets('links of the app icon open Search and Downloads (UI-078)', (

@@ -7,12 +7,17 @@
 #[path = "support/family.rs"]
 mod family;
 
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
 use pa_library::rusqlite::Connection;
 use pa_model::MediaKey;
+use pa_sync::backend::{FolderBackend, SyncBackend as _, codes};
 use pa_sync::folder::{Cursors, Folder, FolderTrust as _};
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpBody, Replica};
-use pa_vfs::LocalFs;
+use pa_vfs::{
+    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite,
+};
 
 const NOW: u64 = 1_763_000_000_000;
 
@@ -147,11 +152,11 @@ fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
     assert_eq!(got, [bodies[0].clone(), bodies[2].clone()]);
 }
 
-/// SUB-032: the PIN of a profile goes to the cloud, sealed a second time
-/// inside its line, and never into a shared folder; the password of a source
-/// goes to neither.
+/// SUB-032, SUB-051: the PIN of a profile and the password of a source go to
+/// the cloud, sealed a second time inside their lines, and never into a
+/// shared folder.
 #[test]
-fn a_profile_pin_goes_only_where_the_line_is_sealed() {
+fn a_pin_and_a_password_go_only_where_the_line_is_sealed() {
     use pa_sync::OpBody;
     use pa_sync::folder::{for_folder, for_sealed};
     use pa_sync::seal::seal;
@@ -178,8 +183,156 @@ fn a_profile_pin_goes_only_where_the_line_is_sealed() {
         config: "{}".into(),
         secret: secret("source:nas"),
     });
-    for kept in [for_sealed(&source), for_folder(&source)] {
-        let body = kept.unwrap().body;
-        assert!(matches!(body, OpBody::SourceUpsert { secret: None, .. }));
+    assert_eq!(for_sealed(&source).as_ref(), Some(&source));
+    let plain = for_folder(&source).unwrap();
+    assert!(matches!(
+        plain.body,
+        OpBody::SourceUpsert { secret: None, .. }
+    ));
+}
+
+/// A cloud that takes no file over `most` bytes.
+#[derive(Debug)]
+struct Capped {
+    fs: LocalFs,
+    most: AtomicU64,
+    /// Compactions that got as far as their first write.
+    rewrites: AtomicUsize,
+}
+
+impl Vfs for Capped {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.fs.list(dir)
     }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        self.fs.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.fs.open(path)
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+}
+
+impl VfsWrite for Capped {
+    fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.fs.create_dir(path)
+    }
+    fn write_file(
+        &self,
+        path: &VfsPath,
+        offset: u64,
+        data: &mut dyn std::io::Read,
+        len: u64,
+    ) -> pa_vfs::Result<u64> {
+        if path.to_string().ends_with(".part") {
+            self.rewrites.fetch_add(1, Ordering::SeqCst);
+        }
+        if offset + len > self.most.load(Ordering::SeqCst) {
+            return Err(VfsError::new(ErrorKind::StorageFull, "too large"));
+        }
+        self.fs.write_file(path, offset, data, len)
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> pa_vfs::Result<()> {
+        self.fs.rename(from, to)
+    }
+    fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.fs.remove_file(path)
+    }
+    fn remove_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.fs.remove_dir(path)
+    }
+}
+
+/// BUG-725: a journal at the limit of the cloud was never compacted, as that
+/// came only after a write that worked. One that has nothing to give up is
+/// not rewritten every round.
+#[test]
+fn a_journal_at_the_limit_is_compacted_and_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let vfs = Capped {
+        fs: LocalFs::new(dir.path()).unwrap(),
+        most: AtomicU64::new(u64::MAX),
+        rewrites: AtomicUsize::new(0),
+    };
+    let keys = family::family(&["phone", "tv"]);
+    let key = SealKey::new("fam1", 1, &[9; 32]);
+    let phone = keys["phone"].clone();
+    let id = phone.device_id().to_owned();
+    let mut replica = Replica::new(&id).unwrap();
+    let db = outbox_db();
+    // The same mark over and over: one line of them counts.
+    let mut op = |i: u32| {
+        let at = i64::try_from(NOW).unwrap() + i64::from(i);
+        replica.record(&db, watched(i % 2), at).unwrap()
+    };
+    let many: Vec<Op> = (0..40).map(&mut op).collect();
+    let last = op(41);
+    let backend = |snapshot: u64| {
+        let folder = Folder::with_trust(&vfs, &phone).with_seal(&key);
+        FolderBackend::new(folder, snapshot)
+    };
+    backend(0).send(&id, &many, NOW).unwrap();
+    let path = dir.path().join(format!(".kinolune/state/{id}.jsonl"));
+    let size = std::fs::metadata(&path).unwrap().len();
+    vfs.most.store(size, Ordering::SeqCst);
+
+    // Compacted to this size already: nothing to gain.
+    let before = std::fs::read(&path).unwrap();
+    let mut idle = backend(size);
+    let e = idle.send(&id, std::slice::from_ref(&last), NOW + 100);
+    assert_eq!(e.unwrap_err().code(), codes::FULL);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    let mut full = backend(0);
+    let sent = full.send(&id, std::slice::from_ref(&last), NOW + 100);
+    assert_eq!(sent.unwrap().ops, 1);
+    assert!(full.snapshot_size() > 0 && full.snapshot_size() < size / 2);
+    let tv = keys["tv"].clone();
+    let got = read_all(&vfs.fs, &tv, tv.device_id(), Some(&key));
+    assert!(got.iter().any(|o| o.op_id == last.op_id));
+    assert!(got.len() <= 3, "{}", got.len());
+}
+
+/// BUG-725: an account without any room refuses the rewrite, too: it is not
+/// tried again, with the whole journal read, in every round.
+#[test]
+fn a_full_account_is_not_asked_for_a_rewrite_every_round() {
+    let dir = tempfile::tempdir().unwrap();
+    let vfs = Capped {
+        fs: LocalFs::new(dir.path()).unwrap(),
+        most: AtomicU64::new(u64::MAX),
+        rewrites: AtomicUsize::new(0),
+    };
+    let keys = family::family(&["phone", "tv"]);
+    let key = SealKey::new("fam1", 1, &[9; 32]);
+    let phone = keys["phone"].clone();
+    let id = phone.device_id().to_owned();
+    let mut replica = Replica::new(&id).unwrap();
+    let db = outbox_db();
+    let mut op = |i: u32| {
+        let at = i64::try_from(NOW).unwrap() + i64::from(i);
+        replica.record(&db, watched(i), at).unwrap()
+    };
+    let (first, second) = (op(0), op(1));
+    let backend = |snapshot: u64| {
+        let folder = Folder::with_trust(&vfs, &phone).with_seal(&key);
+        FolderBackend::new(folder, snapshot)
+    };
+    backend(0).send(&id, &[first], NOW).unwrap();
+
+    vfs.most.store(0, Ordering::SeqCst);
+    let mut snapshot = 0;
+    for round in 1..=3 {
+        let mut full = backend(snapshot);
+        let e = full.send(&id, std::slice::from_ref(&second), NOW + round);
+        assert_eq!(e.unwrap_err().code(), codes::FULL);
+        snapshot = full.snapshot_size();
+    }
+    assert_eq!(vfs.rewrites.load(Ordering::SeqCst), 1);
+
+    vfs.most.store(u64::MAX, Ordering::SeqCst);
+    let sent = backend(snapshot).send(&id, &[second], NOW + 10);
+    assert_eq!(sent.unwrap().ops, 1);
 }

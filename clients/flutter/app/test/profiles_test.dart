@@ -17,12 +17,16 @@ import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/profiles/ask_on_wake.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
+import 'package:kinolune/profiles/profile_avatar.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
+import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
@@ -872,6 +876,50 @@ void main() {
     expect(await isKid(), isFalse);
   });
 
+  testWidgets('a page opened from the menu bar keeps the changes of a '
+      'profile (BUG-733)', (t) async {
+    final store = FakeProfiles.demo();
+    await _open(t, await _services(profiles: store));
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await _tapPin(t, '1234');
+    final kid = (await store.profiles()).firstWhere((p) => p.isKid);
+    await t.tap(find.byKey(ValueKey('profiles-item-${kid.id}')));
+    await settle(t, 6);
+    final kidSwitch = find.byKey(const ValueKey('profile-kid'));
+    await t.ensureVisible(kidSwitch);
+    await settle(t, 2);
+    await t.tap(kidSwitch);
+    await settle(t, 4);
+
+    final editor = find.byKey(const ValueKey('profile-editor'));
+    final dialog = find.byKey(const ValueKey('unsaved-dialog'));
+    final actions = ShellMenuActions(AppMenuModel.instance);
+    // Twice: still one page over the profile.
+    for (var i = 0; i < 2; i++) {
+      actions.openAbout();
+      await settle(t, 6);
+      expect(find.byType(AboutScreen), findsOneWidget);
+      expect(dialog, findsNothing);
+    }
+    actions.back();
+    await settle(t, 6);
+    expect(find.byType(AboutScreen), findsNothing);
+    expect(editor, findsOneWidget);
+
+    // From another section, and the menu item of Settings over «About».
+    await _select(t, Section.home);
+    actions.openAbout();
+    await settle(t, 6);
+    await _select(t, Section.settings);
+    expect(editor, findsOneWidget);
+    expect(dialog, findsNothing);
+    await _select(t, Section.settings);
+    expect(dialog, findsOneWidget);
+  });
+
   testWidgets('Downloads show a kid only what the kid may see, without the '
       'settings (BUG-189)', (t) async {
     final backend = FakeOfflineBackend(titles: const {});
@@ -940,10 +988,42 @@ void main() {
     await settle(t, 2);
     await t.tap(save);
     await settle(t, 4);
-    final field = t.widget<TextField>(
-      find.byKey(const ValueKey('profile-name')),
+    final field = find.byKey(const ValueKey('profile-name'));
+    final error = find.text('Enter a name for the profile');
+    expect(error, findsOneWidget);
+    expect(
+      t.getCenter(error).dx,
+      moreOrLessEquals(t.getCenter(field).dx, epsilon: 1),
     );
-    expect(field.decoration!.errorText, isNotNull);
+  });
+
+  testWidgets('the chosen colour stays in the row and does not move the '
+      'others (BUG-480)', (t) async {
+    setSurface(t, const Size(375, 667));
+    var value = const AvatarRef(color: 0);
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => AvatarPicker(
+              value: value,
+              name: 'Mia',
+              onChanged: (v) => setState(() => value = v),
+            ),
+          ),
+        ),
+      ),
+    );
+    Offset at(int i) =>
+        t.getCenter(find.byKey(ValueKey('profile-avatar-color-$i')));
+    final before = [for (var i = 0; i < 8; i++) at(i)];
+    expect(before[0].dy, before[1].dy);
+    await t.tap(find.byKey(const ValueKey('profile-avatar-color-3')));
+    await settle(t, 4);
+    expect(value.color, 3);
+    expect([for (var i = 0; i < 8; i++) at(i)], before);
   });
 
   testWidgets('each profile has its own search history', (t) async {

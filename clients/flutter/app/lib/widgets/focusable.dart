@@ -32,6 +32,7 @@ import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_input_signal.dart';
 import 'key_hold.dart';
 import 'tv_idle.dart';
 
@@ -240,6 +241,9 @@ class _KFocusableState extends State<KFocusable>
 
   Offset _pointer = _stillLight;
 
+  /// Until the light rests ([_live]).
+  Timer? _rest;
+
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
   late final _hold = KeyHold(
@@ -274,6 +278,7 @@ class _KFocusableState extends State<KFocusable>
     TvIdle.idle.removeListener(_onIdle);
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
     _hold.cancel();
+    _settle();
     _breath.dispose();
     if (identical(_lamp.value, this)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
@@ -308,11 +313,29 @@ class _KFocusableState extends State<KFocusable>
     _syncHighlight();
     final d = KDensity.of(context);
     if (d.isTv && widget.lift) _light(f);
-    if (f && d.isTv && !_reduceMotion) {
-      _breath.repeat(reverse: true);
+    if (f && d.isTv && widget.light) {
+      TvInputSignal.instance.addListener(_live);
+      _live();
     } else {
-      _breath.stop();
+      _settle();
     }
+  }
+
+  /// The light of the focused element drifts while somebody holds the remote
+  /// and rests after it, as the ring does (DSN-062). A TV always has a focus:
+  /// a light without rest would draw the whole night (DSN-074).
+  void _live() {
+    if (!mounted || _reduceMotion) return;
+    _rest?.cancel();
+    _rest = Timer(tvIdleAfter, _breath.stop);
+    if (!_breath.isAnimating) _breath.repeat(reverse: true);
+  }
+
+  void _settle() {
+    TvInputSignal.instance.removeListener(_live);
+    _rest?.cancel();
+    _rest = null;
+    _breath.stop();
   }
 
   void _tap() {
@@ -330,7 +353,10 @@ class _KFocusableState extends State<KFocusable>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Reduce Motion switched on while focused: stop the breathing light.
-    if (_reduceMotion && _breath.isAnimating) _breath.stop();
+    if (_reduceMotion && _breath.isAnimating) {
+      _rest?.cancel();
+      _breath.stop();
+    }
   }
 
   Widget _withBelow(Widget element) => switch (widget.below) {
@@ -999,6 +1025,47 @@ class PlacedByPage extends InheritedWidget {
   bool updateShouldNotify(PlacedByPage old) => false;
 }
 
+/// What is read together with the focused element inside it: on a TV all of
+/// [child] comes into the picture, as far as the element itself stays there.
+/// Without it text under the last focus of a page is out of reach of a remote
+/// (BUG-690).
+class SeenTogether extends InheritedWidget {
+  const SeenTogether({super.key, required super.child});
+
+  static BuildContext? _around(BuildContext context) =>
+      context.getElementForInheritedWidgetOfExactType<SeenTogether>();
+
+  @override
+  bool updateShouldNotify(SeenTogether old) => false;
+}
+
+/// A card at the end of what a row shows stands inside the margins of the
+/// page, ring and all: a TV cuts the edges off (DSN-065).
+void _insideRow(BuildContext ctx) {
+  final d = KDensity.of(ctx);
+  final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position;
+  final box = ctx.findRenderObject();
+  if (!d.isTv ||
+      row == null ||
+      !row.hasContentDimensions ||
+      box is! RenderBox ||
+      !box.attached) {
+    return;
+  }
+  final view = RenderAbstractViewport.maybeOf(box);
+  if (view == null) return;
+  // A row that is not as wide as the page has margins of its own.
+  if (row.viewportDimension < MediaQuery.sizeOf(ctx).width - 1) return;
+  final start = view.getOffsetToReveal(box, 0).offset - d.pageInsets.left;
+  final end = view.getOffsetToReveal(box, 1).offset + d.pageInsets.right;
+  // Wider than the page: its beginning.
+  final to = (end > start ? start : row.pixels.clamp(end, start)).clamp(
+    row.minScrollExtent,
+    row.maxScrollExtent,
+  );
+  if ((to - row.pixels).abs() >= .5) row.jumpTo(to);
+}
+
 /// DSN-053: on a TV the focused element is the lamp of the screen, so all of
 /// it is in the picture: its ring and, in a row of cards, the caption under
 /// it, inside the area no TV cuts off. Going [up] the heading of a row comes
@@ -1008,6 +1075,7 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = node.context;
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    _insideRow(ctx);
     if (PlacedByPage.holds(ctx)) return;
     final d = KDensity.of(ctx);
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
@@ -1019,7 +1087,13 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     // The row holds the cards with their captions.
     final own = focused.inflate(_ringReach);
     final rowRect = row == null ? null : _onCanvas(row.context, page);
-    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final around = SeenTogether._around(ctx);
+    final block = around == null ? null : _onCanvas(around, page);
+    final bottom = [
+      own.bottom,
+      ?rowRect?.bottom,
+      ?block?.bottom,
+    ].reduce(math.max);
     final p = page.position;
     final floor = math.min(
       view.bottom,

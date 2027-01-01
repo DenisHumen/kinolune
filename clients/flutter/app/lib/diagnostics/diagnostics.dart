@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../branding.dart';
 import '../build_info.dart';
+import '../platform/share_text.dart';
 import '../services/preferences.dart';
 
 /// Opt-in and what is kept.
@@ -252,6 +253,9 @@ class Diagnostics extends ChangeNotifier {
   DiagnosticsState get state => _state;
   bool get busy => _busy;
 
+  /// The log grows by itself: a page that shows [state] reads it again.
+  void refresh() => _refresh();
+
   void _refresh() {
     try {
       _state = _backend?.status() ?? const DiagnosticsState();
@@ -458,7 +462,8 @@ String diagnosticsTimeZone(DateTime t) {
 /// * Windows says `"Windows 10 Pro" 10.0 (Build 26200)` on Windows 11 too
 ///   (the product name in the registry never changed); build 22000 and
 ///   later is Windows 11: `Windows 11 Pro 10.0 (Build 26200)`.
-/// * macOS: `Version 15.1 (Build 24B83)` → `macOS 15.1 (Build 24B83)`.
+/// * macOS: `Version 15.1 (Build 24B83)` → `macOS 15.1 (Build 24B83)`,
+///   iOS says it the same way.
 /// * Linux: the distribution from `/etc/os-release` ([linuxOsRelease]) and
 ///   the kernel: `Ubuntu 24.04.1 LTS (kernel 6.8.0-49-generic)`.
 String friendlyOsVersion(String os, String version, {String? linuxOsRelease}) {
@@ -481,9 +486,9 @@ String friendlyOsVersion(String os, String version, {String? linuxOsRelease}) {
         }
       }
       return rest.isEmpty ? name : '$name $rest';
-    case 'macos':
+    case 'macos' || 'ios':
       final m = RegExp(r'^Version\s+(.*)$').firstMatch(v);
-      return 'macOS ${m?.group(1) ?? v}';
+      return '${os == 'ios' ? 'iOS' : 'macOS'} ${m?.group(1) ?? v}';
     case 'linux':
       final kernel = v.split(RegExp(r'\s+')).first;
       final distro = _osReleaseName(linuxOsRelease) ?? 'Linux';
@@ -610,6 +615,7 @@ Future<bool> _revealReport(DiagnosticsExport report) async {
       return false;
     }
   }
+  if (Platform.isIOS) return shareFile(report.path);
   final cmd = revealCommand(
     Platform.operatingSystem,
     report.path,

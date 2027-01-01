@@ -73,7 +73,8 @@ abstract class JellyfinLink {
     SourceType server = SourceType.jellyfin,
   });
 
-  /// Signs in and adds the server as a source; the password is not kept.
+  /// Signs in and adds the server as a source, or signs source [sourceId] in
+  /// again; the password is not kept.
   Future<ManagedSource> signIn({
     SourceType server = SourceType.jellyfin,
     required List<String> addresses,
@@ -81,6 +82,7 @@ abstract class JellyfinLink {
     required String password,
     required String deviceName,
     String? name,
+    String? sourceId,
   });
 
   Future<QuickConnectTicket> quickConnectStart({
@@ -90,7 +92,11 @@ abstract class JellyfinLink {
 
   /// Whether the code of [handle] has been approved.
   Future<bool> quickConnectPoll(BigInt handle);
-  Future<ManagedSource> quickConnectFinish(BigInt handle, {String? name});
+  Future<ManagedSource> quickConnectFinish(
+    BigInt handle, {
+    String? name,
+    String? sourceId,
+  });
   void quickConnectCancel(BigInt handle);
 
   /// Null if [itemId] is not on a media server (Jellyfin, Emby, Plex).
@@ -171,6 +177,7 @@ class CoreJellyfinLink implements JellyfinLink, JellyfinTrailers {
     required String password,
     required String deviceName,
     String? name,
+    String? sourceId,
   }) => _guard(
     () async => CoreSourceManager.sourceOf(
       await _core.signIn(
@@ -181,6 +188,7 @@ class CoreJellyfinLink implements JellyfinLink, JellyfinTrailers {
         deviceName: deviceName,
         name: name,
         libraries: const [],
+        sourceId: sourceId == null ? null : int.parse(sourceId),
       ),
     ),
   );
@@ -206,16 +214,20 @@ class CoreJellyfinLink implements JellyfinLink, JellyfinTrailers {
       _guard(() => _core.quickConnectPoll(handle: handle));
 
   @override
-  Future<ManagedSource> quickConnectFinish(BigInt handle, {String? name}) =>
-      _guard(
-        () async => CoreSourceManager.sourceOf(
-          await _core.quickConnectFinish(
-            handle: handle,
-            name: name,
-            libraries: const [],
-          ),
-        ),
-      );
+  Future<ManagedSource> quickConnectFinish(
+    BigInt handle, {
+    String? name,
+    String? sourceId,
+  }) => _guard(
+    () async => CoreSourceManager.sourceOf(
+      await _core.quickConnectFinish(
+        handle: handle,
+        name: name,
+        libraries: const [],
+        sourceId: sourceId == null ? null : int.parse(sourceId),
+      ),
+    ),
+  );
 
   @override
   void quickConnectCancel(BigInt handle) =>

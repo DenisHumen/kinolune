@@ -32,6 +32,7 @@ import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../subtitles/subtitle_style.dart';
 import '../system/hdr_window.dart';
+import '../system/loudness.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
@@ -56,6 +57,7 @@ import 'screen_brightness.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
+import 'tv/tv_captions.dart';
 import 'tv/tv_next.dart';
 import 'tv/tv_panel.dart';
 import 'tv/tv_thread.dart';
@@ -153,6 +155,7 @@ class PlayerScreen extends StatefulWidget {
     this.subtitleLanguages = const [],
     this.captionStyleLoader,
     this.onSubtitleMemory,
+    this.pickSubtitleFile,
     this.trackPolicy,
     this.audioProcessing,
     this.onAudioProcessing,
@@ -166,9 +169,15 @@ class PlayerScreen extends StatefulWidget {
     this.onGoLive,
     this.liveSkips,
     this.mediaSession,
+    this.loudness,
+    this.captionsAfterSkip = false,
+    this.onQuickMenu,
     this.pip,
     this.pauseInBackground,
     this.tvLayout = false,
+    this.tvActions,
+    this.tvChanges,
+    this.gamepad,
     this.onSubtitleSettings,
     this.arrowChapters = false,
     this.onArrowDown,
@@ -242,6 +251,10 @@ class PlayerScreen extends StatefulWidget {
   /// delay of an item with a [PlayRequest.seriesKey].
   final void Function(String seriesKey, TrackMemory memory)? onSubtitleMemory;
 
+  /// Lets the user choose a subtitle file in a window of the system; null
+  /// result: they closed it. Null: the player's own browser of files.
+  final Future<String?> Function()? pickSubtitleFile;
+
   /// Brightness of the swipe gesture; default [ScreenBrightness.platform].
   final ScreenBrightness? screenBrightness;
 
@@ -278,6 +291,17 @@ class PlayerScreen extends StatefulWidget {
   /// The system media session; default [SystemMediaSession.instance].
   final SystemMediaSession? mediaSession;
 
+  /// How loud the person set the app: the film starts so and says what they
+  /// change; null: every film starts at 100.
+  final PlayerLoudness? loudness;
+
+  /// DSN-075: on a TV, subtitles for the part heard again after a skip back.
+  final bool captionsAfterSkip;
+
+  /// DSN-064: opens the quick menu of the TV mode over the film, from the
+  /// last tab of the TV sheet. Null: no such line.
+  final VoidCallback? onQuickMenu;
+
   /// Picture-in-picture; default [SystemPip.instance].
   final SystemPip? pip;
 
@@ -289,6 +313,17 @@ class PlayerScreen extends StatefulWidget {
   /// remote reaches; otherwise beside the picture, or as a bottom sheet
   /// on a phone-sized screen.
   final bool tvLayout;
+
+  /// With [tvLayout]: the app's own choices on the panel, first from the
+  /// left, in place of the subtitles and the sound (a stream has neither,
+  /// DSN-072).
+  final List<Widget> Function(BuildContext context, TvChoose choose)? tvActions;
+
+  /// Whether a gamepad is what the person presses now; null: there is none.
+  final ValueListenable<bool>? gamepad;
+
+  /// When [tvActions] may be others.
+  final Listenable? tvChanges;
 
   /// The quick style of the subtitles tab changed the subtitle style; the
   /// app stores it and updates [subtitleSettings]. Null: no quick style.
@@ -436,12 +471,37 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// DSN-075: null where nobody asked for it.
+  late final CaptionsAfterSkip? _captions =
+      !widget.captionsAfterSkip || !_tvPanel
+      ? null
+      : CaptionsAfterSkip(
+          pick: (s) => captionsAfterSkipTrack(
+            s.subtitleTracks,
+            audioLanguage: s.audioTrack?.language,
+            languages: subtitlePreferences.languages,
+            sdhFirst: subtitlePreferences.sdhFirst,
+          ),
+          select: (track) => unawaited(engine.setSubtitleTrack(track)),
+        );
+
+  Future<void> _seekEngine(Duration target) {
+    // Subtitles drawn into the picture are there already.
+    // In a lower quality a track may be another stream of the server: a pause
+    // in the middle of the line would be worse than the line missed.
+    if (drawnSubtitle == null && _governor?.kbps == null) {
+      _captions?.skip(engine.state.value, target);
+    }
+    final sought = engine.seek(target);
+    _progress?.onSeek(target);
+    return sought;
+  }
+
   /// [seekTo] without the controls coming up.
   void _seekQuietly(Duration target) {
     if (_engineUnavailable || widget.canSeek?.call() == false) return;
     if (_endHandled && target >= engine.state.value.position) return;
-    engine.seek(target);
-    _progress?.onSeek(target);
+    _seekEngine(target);
   }
 
   final FocusNode _rootFocus = FocusNode(debugLabel: 'player-root');
@@ -530,6 +590,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// One-finger vertical swipe or pinch in progress.
   _Gesture _gesture = _Gesture.none;
   Offset _gestureStart = Offset.zero;
+
+  /// Where the last finger came down.
+  Offset? _downAt;
   double _gestureFrom = 0;
 
   /// The credits segment the Up Next card was offered for.
@@ -555,6 +618,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// skipped again (the user went back into them).
   SkipSegment? _autoSegment;
   Duration _autoEntry = Duration.zero;
+
+  /// Where the last automatic skip went.
+  Duration? _autoJump;
   final Set<SkipSegment> _autoSkipped = {};
 
   final FocusNode _skipFocus = FocusNode(debugLabel: 'player-skip');
@@ -603,8 +669,16 @@ class PlayerScreenState extends State<PlayerScreen>
       _engineUnavailable = true;
       return;
     }
+    // The player of the same page in another quality: still turned.
+    if (_turnedBy != null) _turnedBy = this;
     request = widget.request;
     _onProgress = widget.onProgress;
+    if (widget.loudness case final loud?) {
+      // A film muted before is no reason for this one to be silent.
+      if (loud.value == 0) loud.value = loud.heard;
+      if (loud.value != 100) engine.setVolume(loud.value);
+      loud.addListener(_onLoudness);
+    }
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
@@ -631,6 +705,7 @@ class PlayerScreenState extends State<PlayerScreen>
     pip.dismissals.addListener(_onPipDismissed);
     pip.active.addListener(_syncDimming);
     windowFullscreen.addListener(_onWindowFullscreen);
+    if (_isDesktop) unawaited(openWindowFullscreen(this));
     if (_fullscreen) _syncDimming();
     _watchPip();
     _loadNext = widget.loadNext;
@@ -699,10 +774,20 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The low panel of a TV instead of the bar (DSN-068). A broadcast has its
   /// own line of time and keeps the bar.
-  bool get _tvPanel => widget.tvLayout && !_live;
+  bool get _tvPanel => widget.tvLayout;
+
+  /// A phone's sheet and a window's panel stand where the prompts do: while
+  /// one is open the prompts are away and the next episode waits (BUG-480).
+  bool get _promptsWait => !_tvPanel && osd.panel != OsdPanel.none;
+
+  /// The Up Next card also waits for the answer to «Вы ещё смотрите?»: one
+  /// question at a time, and no next episode behind it.
+  bool get _cardWaits => _promptsWait || sleepTimer.asking;
 
   /// The page of choices that was open last, while this film plays.
-  OsdPanel _tvLast = OsdPanel.subtitles;
+  late OsdPanel _tvLast = widget.tvActions == null
+      ? OsdPanel.subtitles
+      : OsdPanel.settings;
 
   /// The first thing to choose on it, right of the ring.
   final _tvActions = FocusNode(debugLabel: 'osd-tv-actions');
@@ -782,6 +867,9 @@ class PlayerScreenState extends State<PlayerScreen>
         ended: _ended(s),
         rate: s.rate,
         hasNext: _next != null,
+        // Only as a pair: alone it would take the place of the skips by
+        // seconds on the lock screen of an iPhone (BUG-729).
+        hasPrevious: _next != null && !_live && widget.canSeek?.call() != false,
         seekable: !_live && widget.canSeek?.call() != false,
       ),
     );
@@ -974,6 +1062,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Opens [request] in the engine with its subtitle delay, at [at] or
   /// where the request starts.
   Future<void> _openCurrent({Duration? at}) {
+    _captions?.forget();
     _subtitleGeneration++;
     _autoSelectTimer?.cancel();
     _autoSelectPending = false;
@@ -1450,6 +1539,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
     if (_engineUnavailable) return;
+    _captions?.forget();
     if (drawnSubtitle case final drawn?) {
       if (track == drawn) return;
       // Chosen again when the film opens without the drawn ones.
@@ -1484,6 +1574,43 @@ class PlayerScreenState extends State<PlayerScreen>
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addExternalSubtitle(path);
+  }
+
+  bool _pickingSubtitle = false;
+
+  /// Goes up with every item: [request] itself also changes within one.
+  int _item = 0;
+
+  /// «Load from file» through [PlayerScreen.pickSubtitleFile].
+  Future<void> pickSubtitleFile() async {
+    final pick = widget.pickSubtitleFile;
+    if (pick == null || _pickingSubtitle) return;
+    _pickingSubtitle = true;
+    final item = _item;
+    String? path;
+    var failed = false;
+    try {
+      path = await pick();
+    } on Object catch (e) {
+      debugPrint('PlayerScreen: no subtitle file: $e');
+      failed = true;
+    } finally {
+      _pickingSubtitle = false;
+    }
+    // The film went on meanwhile: the file is not for the next episode.
+    if (!mounted || _closing || item != _item) return;
+    if (path == null && !failed) return;
+    // The line stands in the middle of the picture, under the sheet.
+    if (osd.panel != OsdPanel.none) closePanel();
+    if (path != null && isSubtitleFileName(path)) return addSubtitleFile(path);
+    final bar = PlayerBarStrings.of(context);
+    showFeedback(
+      OsdFeedback(
+        icon: Icons.subtitles_off_outlined,
+        label: failed ? bar.fileNotOpened : bar.notSubtitles,
+      ),
+      time: const Duration(seconds: 3),
+    );
   }
 
   /// A subtitle downloaded by «Найти субтитры» (PLAY-008): loaded,
@@ -1611,6 +1738,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.playing = s.playing && !failed;
     if (_failed && !failed) _focusAfterFrame();
     _failed = failed;
+    _captions?.tick(s);
     _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
@@ -1637,7 +1765,11 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     _checkCredits(s, ended);
     // BUG-233: a pause during the credits is a pause of the countdown too.
-    if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
+    if (!ended) {
+      s.playing && !_cardWaits
+          ? upNext.resumeCountdown()
+          : upNext.pauseCountdown();
+    }
     _checkSkipOffer(s);
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
@@ -1646,9 +1778,11 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = !_closing && sleepTimer.itemEnded();
       final next = _next;
       if (next != null && !_closing && !_sleepHeldEnd) {
+        if (_promptsWait) closePanel();
         // BUG-503: a countdown the credits started goes on (some engines
         // report a pause just before the end).
         upNext.counts(next) ? upNext.resumeCountdown() : upNext.show(next);
+        if (sleepTimer.asking) upNext.pauseCountdown();
       }
     } else if (!ended && _endHandled) {
       // Played again or seeking back: the card is no longer relevant.
@@ -1743,27 +1877,41 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoSegment = seg;
       _autoEntry = s.position;
     }
+    // Opened inside the credits: the viewer wants to see them. Skipped at
+    // once, the item would only flash up and be over (BUG-480).
+    final start = Duration(milliseconds: request.startPositionMs);
+    if (seg.kind == SkipKind.credits && start >= seg.start && start < seg.end) {
+      return;
+    }
     if (!s.playing) return;
+    // Standing on the place asked for, the file may still be opening or the
+    // jump before this one be under way: a seek now is lost (BUG-480).
+    if (s.position == _autoJump || s.position == start) return;
     if (mode == SkipMode.auto &&
         s.position - _autoEntry < widget.autoSkipDelay) {
       return;
     }
-    _autoSkipped.add(seg);
-    _autoSegment = null;
     // Credits up to the end: on to the next item if there is one.
     final next = _next;
     final toEnd =
         s.duration > Duration.zero &&
         s.duration - seg.end <= const Duration(seconds: 5);
-    if (seg.kind == SkipKind.credits &&
+    final goesOn =
+        seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
         !next.franchise &&
-        !sleepTimer.holdsUpNext) {
+        !sleepTimer.holdsUpNext;
+    // A question is open: the next item waits for the answer, as its card.
+    if (goesOn && _cardWaits) return;
+    _autoSkipped.add(seg);
+    _autoSegment = null;
+    if (goesOn) {
       playNext(next, auto: true);
       return;
     }
     if (widget.canSeek?.call() == false) return;
+    _autoJump = seg.end;
     engine.seek(seg.end);
     _progress?.onSeek(seg.end);
   }
@@ -1776,6 +1924,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void playNext(UpNextItem next, {bool auto = false}) {
     if (_engineUnavailable) return;
     if (_closing || !mounted) return;
+    _item++;
     // BUG-233: however it was started, the card has done its work; its
     // countdown would open the same item again.
     upNext.hide();
@@ -1783,7 +1932,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _retryAt = null;
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
-    _progress?.close();
+    _progress?.close(atEnd: _watchedFromCredits);
     _progress = null;
     next.onStart?.call();
     final old = request.trickplay;
@@ -1798,6 +1947,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _sleepHeldEnd = false;
       _creditsOffered = null;
       _autoSegment = null;
+      _autoJump = null;
       _autoSkipped.clear();
     });
     _watchSkipSegments();
@@ -1848,6 +1998,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     _timeSkipOffer();
+    _countOrWait();
     final primary = FocusManager.instance.primaryFocus;
     // BUG-066: the OSD showing or hiding moves focus only inside the player.
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
@@ -1867,9 +2018,20 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  void _countOrWait() {
+    if (_cardWaits) {
+      upNext.pauseCountdown();
+    } else if (_endHandled || engine.state.value.playing) {
+      upNext.resumeCountdown();
+    }
+  }
+
   /// A remote stands on the Up Next card while it is there.
   bool _focusCard() {
-    if (!widget.tvLayout || !upNext.visible || osd.panel != OsdPanel.none) {
+    if (!widget.tvLayout ||
+        !upNext.visible ||
+        sleepTimer.asking ||
+        osd.panel != OsdPanel.none) {
       return false;
     }
     final first = _upNextFocus.traversalDescendants.firstOrNull;
@@ -1882,6 +2044,8 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void _onAsking() {
+    if (!mounted) return;
+    _countOrWait();
     if (!sleepTimer.asking && _askFocus.hasFocus) _focusAfterFrame();
   }
 
@@ -1962,7 +2126,8 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A click or a tap on the player takes keyboard focus back from a
   /// field beside it (the Twitch chat input), so the player's keys work
   /// again (BUG-066).
-  void _onPointerDown(PointerDownEvent _) {
+  void _onPointerDown(PointerDownEvent e) {
+    _downAt = e.localPosition;
     sleepTimer.userInput();
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
@@ -1996,6 +2161,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _qualityTimer?.cancel();
+    widget.loudness?.removeListener(_onLoudness);
     if (_engineUnavailable) {
       _disposeUnavailable();
       return;
@@ -2018,6 +2184,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // On a Mac it ends after the window's animation, if there is one.
     final large = pip.leave();
     unawaited(pip.fullscreen(false));
+    letTurn();
     osd.removeListener(_onOsd);
     upNext.removeListener(_onUpNext);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
@@ -2143,9 +2310,17 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
-    engine.seek(target);
-    _progress?.onSeek(target);
+    // The end stopped it, not the viewer: back from there it plays on.
+    final back = _endHandled && !engine.state.value.playing;
+    final sought = _seekEngine(target);
+    if (back) sought.then((_) => _playOn());
     osd.show();
+  }
+
+  void _playOn() {
+    if (!mounted || _closing || _engineUnavailable) return;
+    final s = engine.state.value;
+    if (!s.playing && !s.completed) engine.play();
   }
 
   /// Seeks past the skip segment at the playhead (Skip Intro).
@@ -2349,12 +2524,21 @@ class PlayerScreenState extends State<PlayerScreen>
     _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
+  /// Changed elsewhere: the quick menu of a TV over the film.
+  void _onLoudness() {
+    final to = widget.loudness!.value;
+    if ((to - _userVolume).abs() > .01) _loud(to);
+  }
+
+  /// While the film is quieter, the new level is the user's, and the fade
+  /// goes on from it.
+  void _loud(double value) => _applyVolume(value);
+
   void setVolume(double v) {
     if (_engineUnavailable) return;
     final value = v.clamp(0.0, 100.0);
-    // While the film is quieter, the new level is the user's, and the fade
-    // goes on from it.
-    _applyVolume(value);
+    _loud(value);
+    widget.loudness?.value = value;
     final l = PaPlayerStrings.of(context);
     showFeedback(
       OsdFeedback(
@@ -2387,7 +2571,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Long press on the video: 2× until released.
   void startHold() {
-    if (_engineUnavailable) return;
+    if (_engineUnavailable || osd.panel != OsdPanel.none) return;
     final s = engine.state.value;
     if (!s.playing || holding.value) return;
     _rateBeforeHold = s.rate;
@@ -2467,9 +2651,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null) return null;
     return (
-      tooltip: next.franchise
-          ? PaPlayerStrings.of(context).upNextFranchise
-          : PaPlayerStrings.of(context).nextEpisode,
+      tooltip: next.headingIn(PaPlayerStrings.of(context)),
       run: () => playNext(next),
     );
   }
@@ -2477,6 +2659,45 @@ class PlayerScreenState extends State<PlayerScreen>
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
     await setWindowFullscreen(!_fullscreen, viewer: this);
+  }
+
+  /// A phone turns the film by a button too: with its rotation lock on
+  /// nothing else does (BUG-729). A tablet has room as it stands and may
+  /// ignore the request.
+  bool _canTurn(Size size) =>
+      !kIsWeb &&
+      !widget.tvLayout &&
+      size.shortestSide < 600 &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
+
+  /// The player that holds the phone turned. A new one on the same page (a
+  /// quality of Twitch) takes it over before the old one is disposed.
+  static PlayerScreenState? _turnedBy;
+
+  /// On its side, or upright again.
+  void turn() {
+    final size = MediaQuery.sizeOf(context);
+    if (!_canTurn(size)) return;
+    _turnedBy = this;
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        size.width > size.height
+            ? const [DeviceOrientation.portraitUp]
+            : const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ],
+      ),
+    );
+  }
+
+  /// The phone turns as its owner set it again: the film is over, or it goes
+  /// on in a small window of the app.
+  void letTurn() {
+    if (!identical(_turnedBy, this)) return;
+    _turnedBy = null;
+    unawaited(SystemChrome.setPreferredOrientations(const []));
   }
 
   void _onWindowFullscreen() {
@@ -2495,11 +2716,12 @@ class PlayerScreenState extends State<PlayerScreen>
         OsdPanel.audio || OsdPanel.chapters => osd.panel,
         _ when osd.panel.isSettingsPage => OsdPanel.settings,
         OsdPanel.settings || OsdPanel.video => OsdPanel.settings,
-        _ => OsdPanel.subtitles,
+        _ => widget.tvActions == null ? OsdPanel.subtitles : OsdPanel.settings,
       };
     }
     osd.closePanel();
-    _scrubberFocus.requestFocus();
+    // A broadcast has no line of time.
+    (_tvPanel && _live ? _playFocus : _scrubberFocus).requestFocus();
   }
 
   /// Back/Esc: back from a subtitle page to the subtitles tab, else close
@@ -2570,6 +2792,7 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (_closing) return;
     _closing = true;
+    letTurn();
     upNext.hide();
     // PLAY-022: the timer belongs to this viewing.
     sleepTimer.detach(this);
@@ -2878,6 +3101,19 @@ class PlayerScreenState extends State<PlayerScreen>
         return KeyEventResult.handled;
       }
       osd.show();
+      if (_tvPanel && _live && wasVisible && p != _rootFocus && p != null) {
+        // Between the buttons and what stands on the line of a broadcast;
+        // below it is what the app shows with «down».
+        final way = k == LogicalKeyboardKey.arrowDown
+            ? TraversalDirection.down
+            : TraversalDirection.up;
+        if (!p.focusInDirection(way) &&
+            way == TraversalDirection.down &&
+            !repeat) {
+          down?.call();
+        }
+        return KeyEventResult.handled;
+      }
       if (_tvPanel && k == LogicalKeyboardKey.arrowDown) {
         // Down from the line, or with nothing over the film: what to choose.
         if (!wasVisible || p == _scrubberFocus) {
@@ -2972,6 +3208,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     // UI-021: with TalkBack, VoiceOver, Narrator or Orca on, the OSD stays.
     osd.holdVisible = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+    // An unfolded phone has no button to turn back.
+    final size = MediaQuery.maybeSizeOf(context);
+    if (size != null && !_canTurn(size)) letTurn();
     // BUG-016: the player counts as open once its route has come in, so
     // the app's banners leave after the transition, not during it.
     if (!_counted && _route == null) {
@@ -3056,12 +3295,12 @@ class PlayerScreenState extends State<PlayerScreen>
                             label: inPip && pip.window
                                 ? null
                                 : PaPlayerStrings.of(context).toggleControls,
-                            onTap: inPip && pip.window ? null : osd.toggle,
+                            onTap: inPip && pip.window ? null : _onVideoTap,
                             child: GestureDetector(
                               key: const ValueKey('osd-video'),
                               excludeFromSemantics: true,
                               behavior: HitTestBehavior.opaque,
-                              onTap: osd.toggle,
+                              onTap: _onVideoTap,
                               onDoubleTapDown: (d) {
                                 _doubleTapAt = d.localPosition;
                                 _doubleTapKind = d.kind;
@@ -3163,6 +3402,7 @@ class PlayerScreenState extends State<PlayerScreen>
                                       upNext,
                                       barHeight,
                                       osd,
+                                      sleepTimer,
                                     ]),
                                     builder: (context, _) => upNext.visible
                                         ? _UpNextCard(state: this)
@@ -3188,22 +3428,30 @@ class PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// Beside an open panel a tap closes it, as beside any sheet.
+  void _onVideoTap() =>
+      osd.panel != OsdPanel.none ? closePanel() : osd.toggle();
+
   /// A finger on a side of the picture seeks; a mouse on a computer switches
   /// full screen wherever it stands (BUG-290). The place of the click is not
   /// even known for sure there: after the switch the window changed under a
   /// still pointer, and the next click may carry the old coordinates.
   void _onDoubleTap() {
+    if (osd.panel != OsdPanel.none) return closePanel();
     if (_isDesktop && _doubleTapKind == PointerDeviceKind.mouse) {
       toggleFullscreen();
       return;
     }
     final at = _doubleTapAt;
-    final w = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final w = size.width;
     if (at == null || w <= 0) return;
     if (at.dx < w / 3) {
       tapSeek(-1);
     } else if (at.dx > w * 2 / 3) {
       tapSeek(1);
+    } else if (_canTurn(size)) {
+      turn();
     } else {
       toggleFullscreen();
     }
@@ -3211,7 +3459,22 @@ class PlayerScreenState extends State<PlayerScreen>
 
   // ---- touch gestures: swipe (brightness / volume), pinch (zoom) ----------
 
+  /// The finger came down where the system's own swipes begin (Control
+  /// Center): what it does there is not for the film (BUG-729).
+  bool _fromEdge() {
+    final at = _downAt;
+    if (at == null) return false;
+    final edge = MediaQuery.systemGestureInsetsOf(context);
+    final height = MediaQuery.sizeOf(context).height;
+    return at.dy < math.max(44, edge.top) ||
+        at.dy > height - math.max(44, edge.bottom);
+  }
+
   void _onScaleStart(ScaleStartDetails d) {
+    if (osd.panel != OsdPanel.none) {
+      _gesture = _Gesture.none;
+      return;
+    }
     if (d.pointerCount >= 2 || d.kind == PointerDeviceKind.trackpad) {
       _gesture = _Gesture.pinch;
       _gestureFrom = pinchScale.value;
@@ -3220,6 +3483,10 @@ class PlayerScreenState extends State<PlayerScreen>
     // A mouse drag on the desktop is not a swipe.
     if (d.kind != PointerDeviceKind.touch &&
         d.kind != PointerDeviceKind.stylus) {
+      _gesture = _Gesture.none;
+      return;
+    }
+    if (_fromEdge()) {
       _gesture = _Gesture.none;
       return;
     }
@@ -3427,6 +3694,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.barHeight,
         state.sleepTimer,
         state.skipOffer,
+        ?state.widget.gamepad,
       ]),
       builder: (context, _) {
         final tv = state._tvPanel;
@@ -3439,6 +3707,7 @@ class _SkipButtonLayer extends StatelessWidget {
         if (seg == null ||
             state.upNext.visible ||
             state.sleepTimer.asking ||
+            state._promptsWait ||
             // «OK» puts the sleep off first.
             (tv && state.sleepTimer.warning) ||
             state.playbackError != null) {
@@ -3458,6 +3727,7 @@ class _SkipButtonLayer extends StatelessWidget {
             onSkip: state.skipSegment,
             focusNode: state._skipFocus,
             lit: tv,
+            gamepad: state.widget.gamepad?.value ?? false,
           ),
         );
       },
@@ -3584,10 +3854,11 @@ class _UpNextCard extends StatelessWidget {
               controller.remaining.inMilliseconds /
                   controller.countdown.inMilliseconds
         : null;
+    if (state._cardWaits) return const SizedBox.shrink();
     if (state._tvPanel) {
       // One layer at a time (DSN-068): the panel covers its place.
       if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
-      final heading = item.franchise ? l.upNextFranchise : l.nextEpisode;
+      final heading = item.headingIn(l);
       final title = item.franchiseTitle ?? item.request.title;
       return _PromptPlace(
         state: state,
@@ -3642,7 +3913,7 @@ class _UpNextCard extends StatelessWidget {
               takesFocus:
                   state.widget.tvLayout && state.osd.panel == OsdPanel.none,
               icon: Icons.play_arrow_rounded,
-              label: credits == null || item.franchise
+              label: credits == null || item.franchise || !item.episode
                   ? l.playNow
                   : l.nextEpisode,
               progress: progress,
@@ -3809,7 +4080,7 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
   }
 }
 
-class _BufferingIndicator extends StatelessWidget {
+class _BufferingIndicator extends StatefulWidget {
   const _BufferingIndicator({required this.engine, this.tv = false, this.uri});
   final PlayerEngine engine;
   final bool tv;
@@ -3817,27 +4088,97 @@ class _BufferingIndicator extends StatelessWidget {
   /// What plays, to say what it waits for.
   final String? uri;
 
+  /// A wait this long is told in words.
+  static const long = Duration(seconds: 5);
+
+  @override
+  State<_BufferingIndicator> createState() => _BufferingIndicatorState();
+}
+
+class _BufferingIndicatorState extends State<_BufferingIndicator> {
+  Timer? _timer;
+  bool _long = false;
+
+  bool get _waits {
+    final s = widget.engine.state.value;
+    return s.buffering && s.error == null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.engine.state.addListener(_look);
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(_BufferingIndicator old) {
+    super.didUpdateWidget(old);
+    if (identical(old.engine, widget.engine)) return;
+    old.engine.state.removeListener(_look);
+    widget.engine.state.addListener(_look);
+    _look();
+  }
+
+  @override
+  void dispose() {
+    widget.engine.state.removeListener(_look);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _look() {
+    if (!_waits) {
+      _timer?.cancel();
+      _timer = null;
+      _long = false;
+    } else {
+      _timer ??= Timer(_BufferingIndicator.long, () {
+        if (mounted) setState(() => _long = true);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final uri = widget.uri;
+    final word = uri != null && localFolderOf(uri) == null
+        ? PlayerBarStrings.of(context).waitingForNetwork
+        : null;
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
-        valueListenable: engine.state,
+        valueListenable: widget.engine.state,
         // Nothing loads any more behind the error screen (BUG-316).
         builder: (context, s, _) => !s.buffering || s.error != null
             ? const SizedBox.shrink()
-            : tv
-            ? TvWaiting(
-                word: uri != null && localFolderOf(uri!) == null
-                    ? PlayerBarStrings.of(context).waitingForNetwork
-                    : null,
-              )
-            : Center(
-                child: SizedBox(
-                  width: 56,
-                  height: 56,
-                  // DSN-053: the ring of the play button, turning.
-                  child: const PaMoonRing(busy: true, scale: 1.3),
-                ),
+            : widget.tv
+            ? TvWaiting(word: word)
+            : Stack(
+                alignment: Alignment.center,
+                children: [
+                  const SizedBox(
+                    width: 56,
+                    height: 56,
+                    // DSN-053: the ring of the play button, turning.
+                    child: PaMoonRing(busy: true, scale: 1.3),
+                  ),
+                  // BUG-722: a slow network, not a broken film. Under the
+                  // ring, which stays where it was.
+                  if (_long && word != null)
+                    Transform.translate(
+                      offset: const Offset(0, 60),
+                      child: Text(
+                        word,
+                        key: const ValueKey('player-waiting-network'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: PaTokens.text,
+                          fontSize: 15,
+                          shadows: const [Shadow(blurRadius: 8)],
+                        ),
+                      ),
+                    ),
+                ],
               ),
       ),
     );
@@ -4029,12 +4370,16 @@ class _Osd extends StatelessWidget {
                         child: _OnDrop(
                           visible: visible,
                           duration: fade,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ...?state.widget.osdActions?.call(context),
-                              _MoreButtons(state: state, layout: layout),
-                            ],
+                          // Long words on a narrow phone: smaller, not cut.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ...?state.widget.osdActions?.call(context),
+                                _MoreButtons(state: state, layout: layout),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4109,9 +4454,14 @@ class _Osd extends StatelessWidget {
                     request: req,
                     osd: state.osd,
                     onClose: state.closePanel,
+                    onQuickMenu: state.widget.onQuickMenu,
+                    tracks: state.widget.tvActions == null,
                     onSelectSubtitle: state.selectSubtitle,
                     drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,
+                    onPickSubtitleFile: state.widget.pickSubtitleFile == null
+                        ? null
+                        : state.pickSubtitleFile,
                     onSubtitleDelay: state.setSubtitleDelay,
                     onSubtitleDownloaded: state.addDownloadedSubtitle,
                     subtitleLanguages: state.subtitlePreferences.languages,
@@ -4235,6 +4585,7 @@ class _MoreButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = PaPlayerStrings.of(context);
+    final size = MediaQuery.sizeOf(context);
     return ValueListenableBuilder<EngineState>(
       valueListenable: state.engine.state,
       builder: (context, s, _) => Row(
@@ -4248,7 +4599,17 @@ class _MoreButtons extends StatelessWidget {
               tooltip: l.pictureInPicture,
               onPressed: state.enterPip,
             ),
-          if (state._isDesktop)
+          if (state._canTurn(size))
+            sideButton(
+              layout,
+              key: const ValueKey('osd-fullscreen'),
+              glyph: size.width > size.height
+                  ? PlayerGlyph.shrink
+                  : PlayerGlyph.expand,
+              tooltip: PlayerBarStrings.of(context).rotate,
+              onPressed: state.turn,
+            )
+          else if (state._isDesktop)
             sideButton(
               layout,
               key: const ValueKey('osd-fullscreen'),
@@ -4291,6 +4652,7 @@ class _BottomBar extends StatelessWidget {
         engine.state,
         state.zoom,
         state.sleepTimer,
+        ?state.widget.tvChanges,
       ]),
       builder: (context, _) {
         final s = engine.state.value;
@@ -4451,6 +4813,7 @@ class _BottomBar extends StatelessWidget {
                             duration: s.duration,
                             buffer: s.buffer,
                             onSeek: state.seekTo,
+                            onDragging: (v) => state.osd.dragging = v,
                             step: state.widget.seekStep,
                             trickplay: state.request.trickplay,
                             chapters: chapters,
@@ -4478,6 +4841,16 @@ class _BottomBar extends StatelessWidget {
   ) {
     final next = state.nextTitleAction(context);
     final chapter = chapterIndexAt(chapters, s.position);
+    final liveBar = state.widget.liveBar;
+    final own = state.widget.tvActions;
+    // The arrow goes from the ring to the first of them.
+    var first = own != null;
+    FocusNode? firstNode() {
+      if (!first) return null;
+      first = false;
+      return state._tvActions;
+    }
+
     TvPanelAction choose(
       Key key,
       IconData icon,
@@ -4497,6 +4870,32 @@ class _BottomBar extends StatelessWidget {
         onPressed: onPressed,
       ),
     );
+    Widget ofApp(
+      Key key,
+      IconData icon,
+      String word,
+      VoidCallback onPressed, {
+      bool active = false,
+      Widget? badge,
+    }) {
+      final choice = choose(
+        key,
+        icon,
+        word,
+        onPressed,
+        active: active,
+        node: firstNode(),
+      );
+      return badge == null
+          ? choice
+          : Stack(
+              children: [
+                choice,
+                PositionedDirectional(end: 8, top: 0, child: badge),
+              ],
+            );
+    }
+
     void open(OsdPanel p) {
       state._tvLast = p;
       state.osd.openPanel(p);
@@ -4511,7 +4910,7 @@ class _BottomBar extends StatelessWidget {
         title: state.request.title,
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
-          if (s.duration > Duration.zero)
+          if (liveBar == null && endIsAhead(s))
             bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
@@ -4519,7 +4918,10 @@ class _BottomBar extends StatelessWidget {
           s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
           key: const ValueKey('osd-play'),
           focusNode: state._playFocus,
-          progress: s.duration <= Duration.zero
+          // On air there is always all of it.
+          progress: liveBar != null
+              ? 1
+              : s.duration <= Duration.zero
               ? null
               : s.position.inMilliseconds / s.duration.inMilliseconds,
           tooltip: s.playing ? l.pause : l.play,
@@ -4534,26 +4936,31 @@ class _BottomBar extends StatelessWidget {
               state.skipSegment,
               node: state._tvSkip,
             ),
-          choose(
-            const ValueKey('osd-subtitles'),
-            Icons.subtitles_outlined,
-            l.subtitles,
-            () => open(OsdPanel.subtitles),
-            active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
-            node: state._tvActions,
-          ),
-          choose(
-            const ValueKey('osd-audio'),
-            Icons.graphic_eq_rounded,
-            l.audio,
-            () => open(OsdPanel.audio),
-          ),
-          if (chapters.length > 1)
+          if (own != null)
+            ...own(context, ofApp)
+          else ...[
+            choose(
+              const ValueKey('osd-subtitles'),
+              Icons.subtitles_outlined,
+              l.subtitles,
+              () => open(OsdPanel.subtitles),
+              active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
+              node: state._tvActions,
+            ),
+            choose(
+              const ValueKey('osd-audio'),
+              Icons.graphic_eq_rounded,
+              l.audio,
+              () => open(OsdPanel.audio),
+            ),
+          ],
+          if (liveBar == null && chapters.length > 1)
             choose(
               const ValueKey('osd-chapters'),
               Icons.video_library_outlined,
               l.chapters,
               () => open(OsdPanel.chapters),
+              node: firstNode(),
             ),
           if (next != null)
             choose(
@@ -4561,12 +4968,14 @@ class _BottomBar extends StatelessWidget {
               Icons.skip_next_rounded,
               next.tooltip,
               next.run,
+              node: firstNode(),
             ),
           choose(
             const ValueKey('osd-settings'),
             Icons.more_horiz_rounded,
             bar.more,
             () => open(OsdPanel.settings),
+            node: firstNode(),
             active:
                 s.rate != 1.0 ||
                 state.zoom.value != VideoZoom.fit ||
@@ -4574,28 +4983,31 @@ class _BottomBar extends StatelessWidget {
           ),
           ...?state.widget.osdActions?.call(context),
         ],
-        line: Scrubber(
-          key: const ValueKey('osd-scrubber'),
-          inline: true,
-          scale: layout.scale,
-          focusNode: state._scrubberFocus,
-          showFocus: PlayerFocusLook.of(context),
-          position: s.position,
-          duration: s.duration,
-          buffer: s.buffer,
-          onSeek: state.seekTo,
-          step: state.widget.seekStep,
-          // A mouse on a computer in the TV mode.
-          trickplay: state.request.trickplay,
-          previewBottom: state.barHeight.value == null
-              ? null
-              : state.barHeight.value! -
-                    layout.margin(MediaQuery.sizeOf(context)).bottom -
-                    TvPlayerPanel.under +
-                    8,
-          chapters: chapters,
-          chapterName: (i) => chapterTitle(chapters, i, l),
-        ),
+        line:
+            liveBar?.call(context) ??
+            Scrubber(
+              key: const ValueKey('osd-scrubber'),
+              inline: true,
+              scale: layout.scale,
+              focusNode: state._scrubberFocus,
+              showFocus: PlayerFocusLook.of(context),
+              position: s.position,
+              duration: s.duration,
+              buffer: s.buffer,
+              onSeek: state.seekTo,
+              onDragging: (v) => state.osd.dragging = v,
+              step: state.widget.seekStep,
+              // A mouse on a computer in the TV mode.
+              trickplay: state.request.trickplay,
+              previewBottom: state.barHeight.value == null
+                  ? null
+                  : state.barHeight.value! -
+                        layout.margin(MediaQuery.sizeOf(context)).bottom -
+                        TvPlayerPanel.under +
+                        8,
+              chapters: chapters,
+              chapterName: (i) => chapterTitle(chapters, i, l),
+            ),
       ),
     );
   }
@@ -4606,6 +5018,9 @@ Duration remainingOf(EngineState s) {
   final left = s.duration - s.position;
   return left.isNegative ? Duration.zero : left;
 }
+
+/// Whether «ends at» says anything: at the very end it does not.
+bool endIsAhead(EngineState s) => remainingOf(s) >= const Duration(seconds: 1);
 
 /// When the video ends at the current speed, from [now].
 DateTime endsAt(DateTime now, EngineState s) {
@@ -4649,7 +5064,7 @@ class _ChapterLine extends StatelessWidget {
           fontWeight: FontWeight.w500,
           shadows: _overPicture,
         );
-        final ends = state.widget.liveBar == null && s.duration > Duration.zero;
+        final ends = state.widget.liveBar == null && endIsAhead(s);
         return Wrap(
           spacing: 14,
           children: [

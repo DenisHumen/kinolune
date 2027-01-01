@@ -68,7 +68,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -475761647;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -492736559;
 
 // Section: executor
 
@@ -4427,6 +4427,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4449,6 +4450,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
                         api_handle,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -4869,6 +4871,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
             let api_device_name = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4895,6 +4898,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
                         api_device_name,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -16398,6 +16402,57 @@ fn wire__crate__api__library__CoreLibrary_set_work_kind_impl(
         },
     )
 }
+fn wire__crate__api__library__CoreLibrary_share_ready_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreLibrary_share_ready",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>,
+            >>::sse_decode(&mut deserializer);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::library::LibraryError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::library::CoreLibrary::share_ready(&*api_that_guard, api_dir)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__library__CoreLibrary_shelf_items_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -20174,6 +20229,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_server_id = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -20196,6 +20252,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
                         api_handle,
                         api_server_id,
                         api_name,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -25048,6 +25105,61 @@ fn wire__crate__api__sources__CoreSources_speed_test_impl(
         },
     )
 }
+fn wire__crate__api__sources__CoreSources_try_update_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreSources_try_update",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSources>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <i64>::sse_decode(&mut deserializer);
+            let api_input = <crate::api::sources::CoreSourceInput>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::sources::CoreSources::try_update(
+                        &*api_that_guard,
+                        api_id,
+                        api_input,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__sources__CoreSources_update_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -25929,6 +26041,120 @@ fn wire__crate__api__subsonic__CoreSubsonic_scrobble_impl(
                         api_item_id,
                         api_submission,
                         api_time_ms,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync__CoreSync_account_forgive_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreSync_account_forgive",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::sync::CoreSync::account_forgive(&*api_that_guard);
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync__CoreSync_account_step_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreSync_account_step",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>,
+            >>::sse_decode(&mut deserializer);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_service_token = <String>::sse_decode(&mut deserializer);
+            let api_agreed = <bool>::sse_decode(&mut deserializer);
+            let api_alone = <bool>::sse_decode(&mut deserializer);
+            let api_moves = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::sync::CoreSyncError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::sync::CoreSync::account_step(
+                        &*api_that_guard,
+                        api_base_url,
+                        api_account_id,
+                        api_service_token,
+                        api_agreed,
+                        api_alone,
+                        api_moves,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -28824,6 +29050,65 @@ fn wire__crate__api__sync__CoreSync_set_account_impl(
         },
     )
 }
+fn wire__crate__api__sync__CoreSync_set_account_keys_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreSync_set_account_keys",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>,
+            >>::sse_decode(&mut deserializer);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_account_id = <String>::sse_decode(&mut deserializer);
+            let api_service_token = <String>::sse_decode(&mut deserializer);
+            let api_on = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::sync::CoreSyncError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::sync::CoreSync::set_account_keys(
+                        &*api_that_guard,
+                        api_base_url,
+                        api_account_id,
+                        api_service_token,
+                        api_on,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__sync__CoreSync_set_app_state_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -31680,15 +31965,16 @@ fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_here_impl(
     )
 }
 fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitchAuthSync_state",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -31704,26 +31990,28 @@ fn wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitchAuthSync>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok = Ok::<_, ()>(
-                    crate::api::twitch_auth_sync::CoreTwitchAuthSync::state(&*api_that_guard),
-                )?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>(
+                        crate::api::twitch_auth_sync::CoreTwitchAuthSync::state(&*api_that_guard),
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -34171,15 +34459,16 @@ fn wire__crate__api__twitch__CoreTwitch_account_impl(
     )
 }
 fn wire__crate__api__twitch__CoreTwitch_cached_user_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitch_cached_user",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -34196,25 +34485,27 @@ fn wire__crate__api__twitch__CoreTwitch_cached_user_impl(
             >>::sse_decode(&mut deserializer);
             let api_user_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok =
-                    crate::api::twitch::CoreTwitch::cached_user(&*api_that_guard, api_user_id)?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::twitch::CoreTwitch::cached_user(&*api_that_guard, api_user_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -35163,15 +35454,16 @@ fn wire__crate__api__twitch__CoreTwitch_live_monitor_impl(
     )
 }
 fn wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "CoreTwitch_live_notifications_allowed",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -35187,25 +35479,28 @@ fn wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitch>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
-                let mut api_that_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, crate::api::twitch::TwitchApiError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let output_ok =
-                    crate::api::twitch::CoreTwitch::live_notifications_allowed(&*api_that_guard)?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::twitch::CoreTwitch::live_notifications_allowed(
+                        &*api_that_guard,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -40614,6 +40909,25 @@ impl SseDecode for crate::api::cloud_device::CloudDeviceKeyInfo {
     }
 }
 
+impl SseDecode for crate::api::sync::CoreAccountStep {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::sync::CoreAccountStep::Ready,
+            1 => crate::api::sync::CoreAccountStep::Joined,
+            2 => crate::api::sync::CoreAccountStep::Created,
+            3 => crate::api::sync::CoreAccountStep::Waiting,
+            4 => crate::api::sync::CoreAccountStep::Ask,
+            5 => crate::api::sync::CoreAccountStep::Off,
+            6 => crate::api::sync::CoreAccountStep::Separate,
+            7 => crate::api::sync::CoreAccountStep::Removed,
+            8 => crate::api::sync::CoreAccountStep::Unsupported,
+            _ => unreachable!("Invalid variant for CoreAccountStep: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::achievements::CoreAchievement {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -41726,6 +42040,7 @@ impl SseDecode for crate::api::library_query::CoreFacets {
             <Vec<crate::api::library_query::CoreTextFacet>>::sse_decode(deserializer);
         let mut var_yearMin = <Option<i32>>::sse_decode(deserializer);
         let mut var_yearMax = <Option<i32>>::sse_decode(deserializer);
+        let mut var_decades = <Vec<i32>>::sse_decode(deserializer);
         let mut var_resolutions =
             <Vec<crate::api::library_query::CoreResolutionFacet>>::sse_decode(deserializer);
         let mut var_hdr = <Vec<crate::api::library_query::CoreHdrFacet>>::sse_decode(deserializer);
@@ -41745,6 +42060,7 @@ impl SseDecode for crate::api::library_query::CoreFacets {
             genres: var_genres,
             year_min: var_yearMin,
             year_max: var_yearMax,
+            decades: var_decades,
             resolutions: var_resolutions,
             hdr: var_hdr,
             audio_formats: var_audioFormats,
@@ -49835,6 +50151,18 @@ impl SseDecode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
     }
 }
 
+impl SseDecode for Vec<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<i32>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<i64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -52843,1012 +53171,1036 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        304 => wire__crate__api__library__CoreLibrary_shelf_items_impl(
+        304 => wire__crate__api__library__CoreLibrary_share_ready_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        305 => {
+        305 => wire__crate__api__library__CoreLibrary_shelf_items_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        306 => {
             wire__crate__api__library__CoreLibrary_shelves_impl(port, ptr, rust_vec_len, data_len)
         }
-        306 => wire__crate__api__library__CoreLibrary_show_airing_impl(
+        307 => wire__crate__api__library__CoreLibrary_show_airing_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        307 => wire__crate__api__library__CoreLibrary_show_episodes_impl(
+        308 => wire__crate__api__library__CoreLibrary_show_episodes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        308 => wire__crate__api__library__CoreLibrary_shows_impl(port, ptr, rust_vec_len, data_len),
-        309 => wire__crate__api__library__CoreLibrary_sidecar_subtitles_impl(
+        309 => wire__crate__api__library__CoreLibrary_shows_impl(port, ptr, rust_vec_len, data_len),
+        310 => wire__crate__api__library__CoreLibrary_sidecar_subtitles_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        310 => wire__crate__api__library__CoreLibrary_sort_values_impl(
+        311 => wire__crate__api__library__CoreLibrary_sort_values_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        311 => wire__crate__api__library__CoreLibrary_source_content_impl(
+        312 => wire__crate__api__library__CoreLibrary_source_content_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        312 => {
+        313 => {
             wire__crate__api__library__CoreLibrary_sources_impl(port, ptr, rust_vec_len, data_len)
         }
-        313 => wire__crate__api__library__CoreLibrary_start_watcher_impl(
+        314 => wire__crate__api__library__CoreLibrary_start_watcher_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        314 => wire__crate__api__library__CoreLibrary_stop_watcher_impl(
+        315 => wire__crate__api__library__CoreLibrary_stop_watcher_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        315 => wire__crate__api__library__CoreLibrary_stream_base_url_impl(
+        316 => wire__crate__api__library__CoreLibrary_stream_base_url_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        316 => wire__crate__api__library__CoreLibrary_subtitle_download_impl(
+        317 => wire__crate__api__library__CoreLibrary_subtitle_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        317 => wire__crate__api__library__CoreLibrary_subtitle_search_impl(
+        318 => wire__crate__api__library__CoreLibrary_subtitle_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        318 => wire__crate__api__library__CoreLibrary_suggest_tags_impl(
+        319 => wire__crate__api__library__CoreLibrary_suggest_tags_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        319 => wire__crate__api__library__CoreLibrary_switch_profile_impl(
+        320 => wire__crate__api__library__CoreLibrary_switch_profile_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        320 => {
+        321 => {
             wire__crate__api__library__CoreLibrary_tag_items_impl(port, ptr, rust_vec_len, data_len)
         }
-        321 => wire__crate__api__library__CoreLibrary_tags_impl(port, ptr, rust_vec_len, data_len),
-        323 => wire__crate__api__library__CoreLibrary_title_frame_impl(
+        322 => wire__crate__api__library__CoreLibrary_tags_impl(port, ptr, rust_vec_len, data_len),
+        324 => wire__crate__api__library__CoreLibrary_title_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        324 => wire__crate__api__library__CoreLibrary_title_models_impl(
+        325 => wire__crate__api__library__CoreLibrary_title_models_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        325 => wire__crate__api__library__CoreLibrary_track_lyrics_impl(
+        326 => wire__crate__api__library__CoreLibrary_track_lyrics_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        326 => {
+        327 => {
             wire__crate__api__library__CoreLibrary_tracks_impl(port, ptr, rust_vec_len, data_len)
         }
-        327 => {
+        328 => {
             wire__crate__api__library__CoreLibrary_trailer_impl(port, ptr, rust_vec_len, data_len)
         }
-        328 => wire__crate__api__library__CoreLibrary_trailer_languages_impl(
+        329 => wire__crate__api__library__CoreLibrary_trailer_languages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        329 => wire__crate__api__library__CoreLibrary_twitch_resume_impl(
+        330 => wire__crate__api__library__CoreLibrary_twitch_resume_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        330 => wire__crate__api__library__CoreLibrary_twitch_sources_impl(
+        331 => wire__crate__api__library__CoreLibrary_twitch_sources_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        331 => wire__crate__api__library__CoreLibrary_ui_settings_impl(
+        332 => wire__crate__api__library__CoreLibrary_ui_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        332 => wire__crate__api__library__CoreLibrary_unlock_personal_library_impl(
+        333 => wire__crate__api__library__CoreLibrary_unlock_personal_library_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        333 => wire__crate__api__library__CoreLibrary_update_profile_impl(
+        334 => wire__crate__api__library__CoreLibrary_update_profile_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        334 => wire__crate__api__library__CoreLibrary_update_shelf_impl(
+        335 => wire__crate__api__library__CoreLibrary_update_shelf_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        335 => wire__crate__api__library__CoreLibrary_upload_search_impl(
+        336 => wire__crate__api__library__CoreLibrary_upload_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        336 => wire__crate__api__library__CoreLibrary_verify_parent_pin_impl(
+        337 => wire__crate__api__library__CoreLibrary_verify_parent_pin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        337 => wire__crate__api__library__CoreLibrary_verify_profile_pin_impl(
+        338 => wire__crate__api__library__CoreLibrary_verify_profile_pin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        338 => {
+        339 => {
             wire__crate__api__library__CoreLibrary_versions_impl(port, ptr, rust_vec_len, data_len)
         }
-        339 => wire__crate__api__library__CoreLibrary_view_prefs_impl(
+        340 => wire__crate__api__library__CoreLibrary_view_prefs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        340 => wire__crate__api__library__CoreLibrary_watch_begin_impl(
+        341 => wire__crate__api__library__CoreLibrary_watch_begin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        341 => {
+        342 => {
             wire__crate__api__library__CoreLibrary_watch_end_impl(port, ptr, rust_vec_len, data_len)
         }
-        342 => wire__crate__api__library__CoreLibrary_watch_recover_impl(
+        343 => wire__crate__api__library__CoreLibrary_watch_recover_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        343 => wire__crate__api__library__CoreLibrary_watch_report_impl(
+        344 => wire__crate__api__library__CoreLibrary_watch_report_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        352 => wire__crate__api__nextcloud__CoreNextcloud_fingerprint_impl(
+        353 => wire__crate__api__nextcloud__CoreNextcloud_fingerprint_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        353 => wire__crate__api__nextcloud__CoreNextcloud_finish_impl(
+        354 => wire__crate__api__nextcloud__CoreNextcloud_finish_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        354 => {
+        355 => {
             wire__crate__api__nextcloud__CoreNextcloud_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        355 => {
+        356 => {
             wire__crate__api__nextcloud__CoreNextcloud_poll_impl(port, ptr, rust_vec_len, data_len)
         }
-        356 => wire__crate__api__nextcloud__CoreNextcloud_sign_in_with_app_password_impl(
+        357 => wire__crate__api__nextcloud__CoreNextcloud_sign_in_with_app_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        357 => {
+        358 => {
             wire__crate__api__nextcloud__CoreNextcloud_start_impl(port, ptr, rust_vec_len, data_len)
         }
-        358 => wire__crate__api__offline__CoreOffline_can_optimize_impl(
+        359 => wire__crate__api__offline__CoreOffline_can_optimize_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        359 => {
+        360 => {
             wire__crate__api__offline__CoreOffline_cleanup_impl(port, ptr, rust_vec_len, data_len)
         }
-        360 => {
+        361 => {
             wire__crate__api__offline__CoreOffline_control_impl(port, ptr, rust_vec_len, data_len)
         }
-        361 => wire__crate__api__offline__CoreOffline_delete_copy_impl(
+        362 => wire__crate__api__offline__CoreOffline_delete_copy_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        362 => wire__crate__api__offline__CoreOffline_delete_item_impl(
+        363 => wire__crate__api__offline__CoreOffline_delete_item_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        363 => {
+        364 => {
             wire__crate__api__offline__CoreOffline_download_impl(port, ptr, rust_vec_len, data_len)
         }
-        364 => {
+        365 => {
             wire__crate__api__offline__CoreOffline_downloads_impl(port, ptr, rust_vec_len, data_len)
         }
-        365 => wire__crate__api__offline__CoreOffline_item_state_impl(
+        366 => wire__crate__api__offline__CoreOffline_item_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        366 => wire__crate__api__offline__CoreOffline_open_impl(port, ptr, rust_vec_len, data_len),
-        367 => wire__crate__api__offline__CoreOffline_set_delete_watched_impl(
+        367 => wire__crate__api__offline__CoreOffline_open_impl(port, ptr, rust_vec_len, data_len),
+        368 => wire__crate__api__offline__CoreOffline_set_delete_watched_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        368 => wire__crate__api__offline__CoreOffline_set_folder_impl(
+        369 => wire__crate__api__offline__CoreOffline_set_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        369 => wire__crate__api__offline__CoreOffline_set_network_impl(
+        370 => wire__crate__api__offline__CoreOffline_set_network_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        370 => wire__crate__api__offline__CoreOffline_set_wifi_only_impl(
+        371 => wire__crate__api__offline__CoreOffline_set_wifi_only_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        371 => {
+        372 => {
             wire__crate__api__offline__CoreOffline_settings_impl(port, ptr, rust_vec_len, data_len)
         }
-        374 => wire__crate__api__plex__CorePlex_finish_impl(port, ptr, rust_vec_len, data_len),
-        375 => wire__crate__api__plex__CorePlex_open_impl(port, ptr, rust_vec_len, data_len),
-        376 => wire__crate__api__plex__CorePlex_poll_impl(port, ptr, rust_vec_len, data_len),
-        377 => wire__crate__api__plex__CorePlex_start_impl(port, ptr, rust_vec_len, data_len),
-        378 => wire__crate__api__plex__CorePlex_switch_user_impl(port, ptr, rust_vec_len, data_len),
-        382 => wire__crate__api__remote_config__CoreRemoteConfig_refresh_impl(
+        375 => wire__crate__api__plex__CorePlex_finish_impl(port, ptr, rust_vec_len, data_len),
+        376 => wire__crate__api__plex__CorePlex_open_impl(port, ptr, rust_vec_len, data_len),
+        377 => wire__crate__api__plex__CorePlex_poll_impl(port, ptr, rust_vec_len, data_len),
+        378 => wire__crate__api__plex__CorePlex_start_impl(port, ptr, rust_vec_len, data_len),
+        379 => wire__crate__api__plex__CorePlex_switch_user_impl(port, ptr, rust_vec_len, data_len),
+        383 => wire__crate__api__remote_config__CoreRemoteConfig_refresh_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        383 => wire__crate__api__remote_config__CoreRemoteConfig_refresh_if_due_impl(
+        384 => wire__crate__api__remote_config__CoreRemoteConfig_refresh_if_due_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        387 => wire__crate__api__scrobble__CoreScrobbler_configure_impl(
+        388 => wire__crate__api__scrobble__CoreScrobbler_configure_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        388 => {
+        389 => {
             wire__crate__api__scrobble__CoreScrobbler_flush_impl(port, ptr, rust_vec_len, data_len)
         }
-        390 => wire__crate__api__scrobble__CoreScrobbler_lastfm_begin_impl(
+        391 => wire__crate__api__scrobble__CoreScrobbler_lastfm_begin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        391 => wire__crate__api__scrobble__CoreScrobbler_lastfm_finish_impl(
+        392 => wire__crate__api__scrobble__CoreScrobbler_lastfm_finish_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        392 => wire__crate__api__scrobble__CoreScrobbler_listenbrainz_user_impl(
+        393 => wire__crate__api__scrobble__CoreScrobbler_listenbrainz_user_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        394 => wire__crate__api__scrobble__CoreScrobbler_progress_impl(
+        395 => wire__crate__api__scrobble__CoreScrobbler_progress_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        395 => {
+        396 => {
             wire__crate__api__scrobble__CoreScrobbler_status_impl(port, ptr, rust_vec_len, data_len)
         }
-        396 => wire__crate__api__scrobble__CoreScrobbler_stopped_impl(
+        397 => wire__crate__api__scrobble__CoreScrobbler_stopped_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        397 => wire__crate__api__scrobble__CoreScrobbler_track_started_impl(
+        398 => wire__crate__api__scrobble__CoreScrobbler_track_started_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        398 => wire__crate__api__server_admin__CoreServerAdmin_add_library_impl(
+        399 => wire__crate__api__server_admin__CoreServerAdmin_add_library_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        400 => wire__crate__api__server_admin__CoreServerAdmin_anidb_status_impl(
+        401 => wire__crate__api__server_admin__CoreServerAdmin_anidb_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        401 => wire__crate__api__server_admin__CoreServerAdmin_delete_twitch_rule_impl(
+        402 => wire__crate__api__server_admin__CoreServerAdmin_delete_twitch_rule_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        402 => wire__crate__api__server_admin__CoreServerAdmin_device_invite_impl(
+        403 => wire__crate__api__server_admin__CoreServerAdmin_device_invite_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        403 => wire__crate__api__server_admin__CoreServerAdmin_events_listen_impl(
+        404 => wire__crate__api__server_admin__CoreServerAdmin_events_listen_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        404 => wire__crate__api__server_admin__CoreServerAdmin_family_join_impl(
+        405 => wire__crate__api__server_admin__CoreServerAdmin_family_join_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        405 => wire__crate__api__server_admin__CoreServerAdmin_family_key_impl(
+        406 => wire__crate__api__server_admin__CoreServerAdmin_family_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        406 => wire__crate__api__server_admin__CoreServerAdmin_family_leave_impl(
+        407 => wire__crate__api__server_admin__CoreServerAdmin_family_leave_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        407 => wire__crate__api__server_admin__CoreServerAdmin_family_remove_member_impl(
+        408 => wire__crate__api__server_admin__CoreServerAdmin_family_remove_member_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        408 => wire__crate__api__server_admin__CoreServerAdmin_family_status_impl(
+        409 => wire__crate__api__server_admin__CoreServerAdmin_family_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        409 => wire__crate__api__server_admin__CoreServerAdmin_folders_impl(
+        410 => wire__crate__api__server_admin__CoreServerAdmin_folders_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        410 => wire__crate__api__server_admin__CoreServerAdmin_machine_impl(
+        411 => wire__crate__api__server_admin__CoreServerAdmin_machine_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        411 => wire__crate__api__server_admin__CoreServerAdmin_os_update_impl(
+        412 => wire__crate__api__server_admin__CoreServerAdmin_os_update_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        412 => wire__crate__api__server_admin__CoreServerAdmin_os_update_do_impl(
+        413 => wire__crate__api__server_admin__CoreServerAdmin_os_update_do_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        414 => wire__crate__api__server_admin__CoreServerAdmin_purge_trashed_impl(
+        415 => wire__crate__api__server_admin__CoreServerAdmin_purge_trashed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        415 => wire__crate__api__server_admin__CoreServerAdmin_remove_anidb_impl(
+        416 => wire__crate__api__server_admin__CoreServerAdmin_remove_anidb_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        416 => wire__crate__api__server_admin__CoreServerAdmin_remove_library_impl(
+        417 => wire__crate__api__server_admin__CoreServerAdmin_remove_library_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        417 => wire__crate__api__server_admin__CoreServerAdmin_rename_server_impl(
+        418 => wire__crate__api__server_admin__CoreServerAdmin_rename_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        418 => wire__crate__api__server_admin__CoreServerAdmin_rescan_impl(
+        419 => wire__crate__api__server_admin__CoreServerAdmin_rescan_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        419 => wire__crate__api__server_admin__CoreServerAdmin_restore_trashed_impl(
+        420 => wire__crate__api__server_admin__CoreServerAdmin_restore_trashed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        420 => wire__crate__api__server_admin__CoreServerAdmin_roots_impl(
+        421 => wire__crate__api__server_admin__CoreServerAdmin_roots_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        421 => wire__crate__api__server_admin__CoreServerAdmin_server_id_impl(
+        422 => wire__crate__api__server_admin__CoreServerAdmin_server_id_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        422 => wire__crate__api__server_admin__CoreServerAdmin_set_anidb_impl(
+        423 => wire__crate__api__server_admin__CoreServerAdmin_set_anidb_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        423 => wire__crate__api__server_admin__CoreServerAdmin_set_os_update_impl(
+        424 => wire__crate__api__server_admin__CoreServerAdmin_set_os_update_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        424 => wire__crate__api__server_admin__CoreServerAdmin_set_twitch_rule_impl(
+        425 => wire__crate__api__server_admin__CoreServerAdmin_set_twitch_rule_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        425 => wire__crate__api__server_admin__CoreServerAdmin_setup_impl(
+        426 => wire__crate__api__server_admin__CoreServerAdmin_setup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        426 => wire__crate__api__server_admin__CoreServerAdmin_sign_in_impl(
+        427 => wire__crate__api__server_admin__CoreServerAdmin_sign_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        427 => wire__crate__api__server_admin__CoreServerAdmin_sign_out_impl(
+        428 => wire__crate__api__server_admin__CoreServerAdmin_sign_out_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        428 => wire__crate__api__server_admin__CoreServerAdmin_status_impl(
+        429 => wire__crate__api__server_admin__CoreServerAdmin_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        429 => wire__crate__api__server_admin__CoreServerAdmin_trash_impl(
+        430 => wire__crate__api__server_admin__CoreServerAdmin_trash_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        430 => wire__crate__api__server_admin__CoreServerAdmin_twitch_login_impl(
+        431 => wire__crate__api__server_admin__CoreServerAdmin_twitch_login_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        431 => wire__crate__api__server_admin__CoreServerAdmin_twitch_rules_impl(
+        432 => wire__crate__api__server_admin__CoreServerAdmin_twitch_rules_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        432 => wire__crate__api__server_admin__CoreServerAdmin_twitch_sign_out_impl(
+        433 => wire__crate__api__server_admin__CoreServerAdmin_twitch_sign_out_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        433 => wire__crate__api__server_admin__CoreServerAdmin_twitch_status_impl(
+        434 => wire__crate__api__server_admin__CoreServerAdmin_twitch_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        435 => wire__crate__api__skip__CoreSkip_analyze_impl(port, ptr, rust_vec_len, data_len),
-        436 => {
+        436 => wire__crate__api__skip__CoreSkip_analyze_impl(port, ptr, rust_vec_len, data_len),
+        437 => {
             wire__crate__api__skip__CoreSkip_import_markers_impl(port, ptr, rust_vec_len, data_len)
         }
-        437 => wire__crate__api__skip__CoreSkip_open_impl(port, ptr, rust_vec_len, data_len),
-        438 => wire__crate__api__skip__CoreSkip_segments_impl(port, ptr, rust_vec_len, data_len),
-        439 => wire__crate__api__sources__CoreSources_check_impl(port, ptr, rust_vec_len, data_len),
-        440 => {
+        438 => wire__crate__api__skip__CoreSkip_open_impl(port, ptr, rust_vec_len, data_len),
+        439 => wire__crate__api__skip__CoreSkip_segments_impl(port, ptr, rust_vec_len, data_len),
+        440 => wire__crate__api__sources__CoreSources_check_impl(port, ptr, rust_vec_len, data_len),
+        441 => {
             wire__crate__api__sources__CoreSources_create_impl(port, ptr, rust_vec_len, data_len)
         }
-        441 => {
+        442 => {
             wire__crate__api__sources__CoreSources_delete_impl(port, ptr, rust_vec_len, data_len)
         }
-        442 => wire__crate__api__sources__CoreSources_get_impl(port, ptr, rust_vec_len, data_len),
-        443 => wire__crate__api__sources__CoreSources_kinolune_add_impl(
+        443 => wire__crate__api__sources__CoreSources_get_impl(port, ptr, rust_vec_len, data_len),
+        444 => wire__crate__api__sources__CoreSources_kinolune_add_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        444 => wire__crate__api__sources__CoreSources_kinolune_check_remote_impl(
+        445 => wire__crate__api__sources__CoreSources_kinolune_check_remote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        445 => wire__crate__api__sources__CoreSources_kinolune_family_devices_impl(
+        446 => wire__crate__api__sources__CoreSources_kinolune_family_devices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        446 => wire__crate__api__sources__CoreSources_kinolune_keep_family_out_impl(
+        447 => wire__crate__api__sources__CoreSources_kinolune_keep_family_out_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        447 => wire__crate__api__sources__CoreSources_kinolune_let_family_in_impl(
+        448 => wire__crate__api__sources__CoreSources_kinolune_let_family_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        448 => wire__crate__api__sources__CoreSources_kinolune_plus_relay_end_impl(
+        449 => wire__crate__api__sources__CoreSources_kinolune_plus_relay_end_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        449 => wire__crate__api__sources__CoreSources_kinolune_plus_relay_grant_impl(
+        450 => wire__crate__api__sources__CoreSources_kinolune_plus_relay_grant_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        450 => wire__crate__api__sources__CoreSources_kinolune_probe_impl(
+        451 => wire__crate__api__sources__CoreSources_kinolune_probe_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        451 => wire__crate__api__sources__CoreSources_kinolune_remote_impl(
+        452 => wire__crate__api__sources__CoreSources_kinolune_remote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        452 => wire__crate__api__sources__CoreSources_kinolune_remote_follow_impl(
+        453 => wire__crate__api__sources__CoreSources_kinolune_remote_follow_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        453 => wire__crate__api__sources__CoreSources_kinolune_remote_told_impl(
+        454 => wire__crate__api__sources__CoreSources_kinolune_remote_told_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        454 => wire__crate__api__sources__CoreSources_kinolune_server_remote_impl(
+        455 => wire__crate__api__sources__CoreSources_kinolune_server_remote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        455 => wire__crate__api__sources__CoreSources_kinolune_set_remote_impl(
+        456 => wire__crate__api__sources__CoreSources_kinolune_set_remote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        456 => wire__crate__api__sources__CoreSources_kinolune_set_server_remote_impl(
+        457 => wire__crate__api__sources__CoreSources_kinolune_set_server_remote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        457 => wire__crate__api__sources__CoreSources_kinolune_update_impl(
+        458 => wire__crate__api__sources__CoreSources_kinolune_update_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        458 => wire__crate__api__sources__CoreSources_list_impl(port, ptr, rust_vec_len, data_len),
-        459 => wire__crate__api__sources__CoreSources_list_folder_impl(
+        459 => wire__crate__api__sources__CoreSources_list_impl(port, ptr, rust_vec_len, data_len),
+        460 => wire__crate__api__sources__CoreSources_list_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        460 => wire__crate__api__sources__CoreSources_open_impl(port, ptr, rust_vec_len, data_len),
-        463 => {
+        461 => wire__crate__api__sources__CoreSources_open_impl(port, ptr, rust_vec_len, data_len),
+        464 => {
             wire__crate__api__sources__CoreSources_smb_find_impl(port, ptr, rust_vec_len, data_len)
         }
-        464 => wire__crate__api__sources__CoreSources_smb_list_folder_impl(
+        465 => wire__crate__api__sources__CoreSources_smb_list_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        465 => wire__crate__api__sources__CoreSources_smb_shares_impl(
+        466 => wire__crate__api__sources__CoreSources_smb_shares_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        466 => wire__crate__api__sources__CoreSources_speed_test_impl(
+        467 => wire__crate__api__sources__CoreSources_speed_test_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        467 => {
+        468 => wire__crate__api__sources__CoreSources_try_update_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        469 => {
             wire__crate__api__sources__CoreSources_update_impl(port, ptr, rust_vec_len, data_len)
         }
-        468 => wire__crate__api__storage__CoreStorage_delete_item_impl(
+        470 => wire__crate__api__storage__CoreStorage_delete_item_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        469 => wire__crate__api__storage__CoreStorage_empty_trash_impl(
+        471 => wire__crate__api__storage__CoreStorage_empty_trash_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        470 => wire__crate__api__storage__CoreStorage_open_impl(port, ptr, rust_vec_len, data_len),
-        471 => wire__crate__api__storage__CoreStorage_remove_retention_impl(
+        472 => wire__crate__api__storage__CoreStorage_open_impl(port, ptr, rust_vec_len, data_len),
+        473 => wire__crate__api__storage__CoreStorage_remove_retention_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        472 => wire__crate__api__storage__CoreStorage_remove_target_impl(
+        474 => wire__crate__api__storage__CoreStorage_remove_target_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        473 => {
+        475 => {
             wire__crate__api__storage__CoreStorage_restore_impl(port, ptr, rust_vec_len, data_len)
         }
-        474 => wire__crate__api__storage__CoreStorage_retention_preview_impl(
+        476 => wire__crate__api__storage__CoreStorage_retention_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        475 => wire__crate__api__storage__CoreStorage_retention_rules_impl(
+        477 => wire__crate__api__storage__CoreStorage_retention_rules_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        476 => wire__crate__api__storage__CoreStorage_save_retention_impl(
+        478 => wire__crate__api__storage__CoreStorage_save_retention_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        477 => wire__crate__api__storage__CoreStorage_save_target_impl(
+        479 => wire__crate__api__storage__CoreStorage_save_target_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        478 => {
+        480 => {
             wire__crate__api__storage__CoreStorage_targets_impl(port, ptr, rust_vec_len, data_len)
         }
-        479 => wire__crate__api__storage__CoreStorage_trash_impl(port, ptr, rust_vec_len, data_len),
-        480 => wire__crate__api__storage__CoreStorage_usage_impl(port, ptr, rust_vec_len, data_len),
-        481 => {
+        481 => wire__crate__api__storage__CoreStorage_trash_impl(port, ptr, rust_vec_len, data_len),
+        482 => wire__crate__api__storage__CoreStorage_usage_impl(port, ptr, rust_vec_len, data_len),
+        483 => {
             wire__crate__api__subsonic__CoreSubsonic_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        482 => {
+        484 => {
             wire__crate__api__subsonic__CoreSubsonic_probe_impl(port, ptr, rust_vec_len, data_len)
         }
-        483 => wire__crate__api__subsonic__CoreSubsonic_scrobble_impl(
+        485 => wire__crate__api__subsonic__CoreSubsonic_scrobble_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        484 => {
-            wire__crate__api__sync__CoreSync_cancel_invite_impl(port, ptr, rust_vec_len, data_len)
+        486 => {
+            wire__crate__api__sync__CoreSync_account_forgive_impl(port, ptr, rust_vec_len, data_len)
         }
-        485 => {
-            wire__crate__api__sync__CoreSync_cloud_by_itself_impl(port, ptr, rust_vec_len, data_len)
-        }
-        486 => wire__crate__api__sync__CoreSync_cloud_sync_impl(port, ptr, rust_vec_len, data_len),
         487 => {
-            wire__crate__api__sync__CoreSync_cloud_sync_now_impl(port, ptr, rust_vec_len, data_len)
+            wire__crate__api__sync__CoreSync_account_step_impl(port, ptr, rust_vec_len, data_len)
         }
         488 => {
-            wire__crate__api__sync__CoreSync_connect_server_impl(port, ptr, rust_vec_len, data_len)
+            wire__crate__api__sync__CoreSync_cancel_invite_impl(port, ptr, rust_vec_len, data_len)
+        }
+        489 => {
+            wire__crate__api__sync__CoreSync_cloud_by_itself_impl(port, ptr, rust_vec_len, data_len)
+        }
+        490 => wire__crate__api__sync__CoreSync_cloud_sync_impl(port, ptr, rust_vec_len, data_len),
+        491 => {
+            wire__crate__api__sync__CoreSync_cloud_sync_now_impl(port, ptr, rust_vec_len, data_len)
         }
         492 => {
+            wire__crate__api__sync__CoreSync_connect_server_impl(port, ptr, rust_vec_len, data_len)
+        }
+        496 => {
             wire__crate__api__sync__CoreSync_families_nearby_impl(port, ptr, rust_vec_len, data_len)
         }
-        493 => wire__crate__api__sync__CoreSync_find_own_impl(port, ptr, rust_vec_len, data_len),
-        494 => {
+        497 => wire__crate__api__sync__CoreSync_find_own_impl(port, ptr, rust_vec_len, data_len),
+        498 => {
             wire__crate__api__sync__CoreSync_find_own_again_impl(port, ptr, rust_vec_len, data_len)
         }
-        495 => {
+        499 => {
             wire__crate__api__sync__CoreSync_find_own_choose_impl(port, ptr, rust_vec_len, data_len)
         }
-        496 => wire__crate__api__sync__CoreSync_find_own_confirm_impl(
+        500 => wire__crate__api__sync__CoreSync_find_own_confirm_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        497 => {
+        501 => {
             wire__crate__api__sync__CoreSync_find_own_step_impl(port, ptr, rust_vec_len, data_len)
         }
-        498 => {
+        502 => {
             wire__crate__api__sync__CoreSync_find_own_stop_impl(port, ptr, rust_vec_len, data_len)
         }
-        501 => wire__crate__api__sync__CoreSync_folder_sync_impl(port, ptr, rust_vec_len, data_len),
-        502 => {
+        505 => wire__crate__api__sync__CoreSync_folder_sync_impl(port, ptr, rust_vec_len, data_len),
+        506 => {
             wire__crate__api__sync__CoreSync_folder_sync_now_impl(port, ptr, rust_vec_len, data_len)
         }
-        503 => {
+        507 => {
             wire__crate__api__sync__CoreSync_forgive_device_impl(port, ptr, rust_vec_len, data_len)
         }
-        504 => wire__crate__api__sync__CoreSync_heartbeat_impl(port, ptr, rust_vec_len, data_len),
-        505 => {
+        508 => wire__crate__api__sync__CoreSync_heartbeat_impl(port, ptr, rust_vec_len, data_len),
+        509 => {
             wire__crate__api__sync__CoreSync_input_request_impl(port, ptr, rust_vec_len, data_len)
         }
-        506 => wire__crate__api__sync__CoreSync_input_send_impl(port, ptr, rust_vec_len, data_len),
-        507 => wire__crate__api__sync__CoreSync_invite_impl(port, ptr, rust_vec_len, data_len),
-        510 => {
+        510 => wire__crate__api__sync__CoreSync_input_send_impl(port, ptr, rust_vec_len, data_len),
+        511 => wire__crate__api__sync__CoreSync_invite_impl(port, ptr, rust_vec_len, data_len),
+        514 => {
             wire__crate__api__sync__CoreSync_item_by_keys_impl(port, ptr, rust_vec_len, data_len)
         }
-        511 => wire__crate__api__sync__CoreSync_item_keys_impl(port, ptr, rust_vec_len, data_len),
-        512 => wire__crate__api__sync__CoreSync_join_impl(port, ptr, rust_vec_len, data_len),
-        513 => wire__crate__api__sync__CoreSync_join_allow_impl(port, ptr, rust_vec_len, data_len),
-        514 => wire__crate__api__sync__CoreSync_join_ask_impl(port, ptr, rust_vec_len, data_len),
-        515 => {
+        515 => wire__crate__api__sync__CoreSync_item_keys_impl(port, ptr, rust_vec_len, data_len),
+        516 => wire__crate__api__sync__CoreSync_join_impl(port, ptr, rust_vec_len, data_len),
+        517 => wire__crate__api__sync__CoreSync_join_allow_impl(port, ptr, rust_vec_len, data_len),
+        518 => wire__crate__api__sync__CoreSync_join_ask_impl(port, ptr, rust_vec_len, data_len),
+        519 => {
             wire__crate__api__sync__CoreSync_join_ask_cancel_impl(port, ptr, rust_vec_len, data_len)
         }
-        518 => {
+        522 => {
             wire__crate__api__sync__CoreSync_join_ask_wait_impl(port, ptr, rust_vec_len, data_len)
         }
-        519 => {
+        523 => {
             wire__crate__api__sync__CoreSync_join_away_frame_impl(port, ptr, rust_vec_len, data_len)
         }
-        520 => {
+        524 => {
             wire__crate__api__sync__CoreSync_join_decline_impl(port, ptr, rust_vec_len, data_len)
         }
-        521 => {
+        525 => {
             wire__crate__api__sync__CoreSync_join_requests_impl(port, ptr, rust_vec_len, data_len)
         }
-        522 => wire__crate__api__sync__CoreSync_keep_source_here_impl(
+        526 => wire__crate__api__sync__CoreSync_keep_source_here_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        523 => wire__crate__api__sync__CoreSync_library_id_impl(port, ptr, rust_vec_len, data_len),
-        524 => wire__crate__api__sync__CoreSync_music_send_impl(port, ptr, rust_vec_len, data_len),
-        525 => {
+        527 => wire__crate__api__sync__CoreSync_library_id_impl(port, ptr, rust_vec_len, data_len),
+        528 => wire__crate__api__sync__CoreSync_music_send_impl(port, ptr, rust_vec_len, data_len),
+        529 => {
             wire__crate__api__sync__CoreSync_new_device_seen_impl(port, ptr, rust_vec_len, data_len)
         }
-        526 => wire__crate__api__sync__CoreSync_new_devices_impl(port, ptr, rust_vec_len, data_len),
-        527 => wire__crate__api__sync__CoreSync_open_impl(port, ptr, rust_vec_len, data_len),
-        529 => {
+        530 => wire__crate__api__sync__CoreSync_new_devices_impl(port, ptr, rust_vec_len, data_len),
+        531 => wire__crate__api__sync__CoreSync_open_impl(port, ptr, rust_vec_len, data_len),
+        533 => {
             wire__crate__api__sync__CoreSync_outbox_pending_impl(port, ptr, rust_vec_len, data_len)
         }
-        531 => wire__crate__api__sync__CoreSync_playing_elsewhere_impl(
+        535 => wire__crate__api__sync__CoreSync_playing_elsewhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        533 => {
+        537 => {
             wire__crate__api__sync__CoreSync_refused_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        536 => wire__crate__api__sync__CoreSync_remote_send_impl(port, ptr, rust_vec_len, data_len),
-        537 => wire__crate__api__sync__CoreSync_resume_hint_impl(port, ptr, rust_vec_len, data_len),
-        539 => wire__crate__api__sync__CoreSync_set_account_impl(port, ptr, rust_vec_len, data_len),
-        541 => {
+        540 => wire__crate__api__sync__CoreSync_remote_send_impl(port, ptr, rust_vec_len, data_len),
+        541 => wire__crate__api__sync__CoreSync_resume_hint_impl(port, ptr, rust_vec_len, data_len),
+        543 => wire__crate__api__sync__CoreSync_set_account_impl(port, ptr, rust_vec_len, data_len),
+        544 => wire__crate__api__sync__CoreSync_set_account_keys_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        546 => {
             wire__crate__api__sync__CoreSync_set_cloud_sync_impl(port, ptr, rust_vec_len, data_len)
         }
-        542 => {
+        547 => {
             wire__crate__api__sync__CoreSync_set_folder_sync_impl(port, ptr, rust_vec_len, data_len)
         }
-        543 => wire__crate__api__sync__CoreSync_set_folder_sync_auto_impl(
+        548 => wire__crate__api__sync__CoreSync_set_folder_sync_auto_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        544 => wire__crate__api__sync__CoreSync_set_source_marks_impl(
+        549 => wire__crate__api__sync__CoreSync_set_source_marks_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        545 => {
+        550 => {
             wire__crate__api__sync__CoreSync_setup_cancel_impl(port, ptr, rust_vec_len, data_len)
         }
-        546 => wire__crate__api__sync__CoreSync_setup_offer_impl(port, ptr, rust_vec_len, data_len),
-        547 => wire__crate__api__sync__CoreSync_setup_send_impl(port, ptr, rust_vec_len, data_len),
-        548 => wire__crate__api__sync__CoreSync_setup_wait_impl(port, ptr, rust_vec_len, data_len),
-        549 => {
+        551 => wire__crate__api__sync__CoreSync_setup_offer_impl(port, ptr, rust_vec_len, data_len),
+        552 => wire__crate__api__sync__CoreSync_setup_send_impl(port, ptr, rust_vec_len, data_len),
+        553 => wire__crate__api__sync__CoreSync_setup_wait_impl(port, ptr, rust_vec_len, data_len),
+        554 => {
             wire__crate__api__sync__CoreSync_share_sources_impl(port, ptr, rust_vec_len, data_len)
         }
-        550 => wire__crate__api__sync__CoreSync_sources_left_here_impl(
+        555 => wire__crate__api__sync__CoreSync_sources_left_here_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        551 => wire__crate__api__sync__CoreSync_start_impl(port, ptr, rust_vec_len, data_len),
-        552 => {
+        556 => wire__crate__api__sync__CoreSync_start_impl(port, ptr, rust_vec_len, data_len),
+        557 => {
             wire__crate__api__sync__CoreSync_start_playing_impl(port, ptr, rust_vec_len, data_len)
         }
-        553 => wire__crate__api__sync__CoreSync_stop_impl(port, ptr, rust_vec_len, data_len),
-        555 => {
+        558 => wire__crate__api__sync__CoreSync_stop_impl(port, ptr, rust_vec_len, data_len),
+        560 => {
             wire__crate__api__sync__CoreSync_sync_profile_impl(port, ptr, rust_vec_len, data_len)
         }
-        556 => wire__crate__api__sync__CoreSync_twitch_watch_send_impl(
+        561 => wire__crate__api__sync__CoreSync_twitch_watch_send_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        557 => wire__crate__api__sync__CoreSync_unpair_impl(port, ptr, rust_vec_len, data_len),
-        558 => {
+        562 => wire__crate__api__sync__CoreSync_unpair_impl(port, ptr, rust_vec_len, data_len),
+        563 => {
             wire__crate__api__sync__CoreSync_upload_cancel_impl(port, ptr, rust_vec_len, data_len)
         }
-        565 => {
+        570 => {
             wire__crate__api__trakt__CoreTrakt_in_watchlist_impl(port, ptr, rust_vec_len, data_len)
         }
-        567 => wire__crate__api__trakt__CoreTrakt_open_impl(port, ptr, rust_vec_len, data_len),
-        568 => {
+        572 => wire__crate__api__trakt__CoreTrakt_open_impl(port, ptr, rust_vec_len, data_len),
+        573 => {
             wire__crate__api__trakt__CoreTrakt_poll_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        569 => {
+        574 => {
             wire__crate__api__trakt__CoreTrakt_read_again_impl(port, ptr, rust_vec_len, data_len)
         }
-        570 => wire__crate__api__trakt__CoreTrakt_scrobble_impl(port, ptr, rust_vec_len, data_len),
-        571 => wire__crate__api__trakt__CoreTrakt_set_own_client_impl(
+        575 => wire__crate__api__trakt__CoreTrakt_scrobble_impl(port, ptr, rust_vec_len, data_len),
+        576 => wire__crate__api__trakt__CoreTrakt_set_own_client_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        572 => {
+        577 => {
             wire__crate__api__trakt__CoreTrakt_set_rating_impl(port, ptr, rust_vec_len, data_len)
         }
-        573 => {
+        578 => {
             wire__crate__api__trakt__CoreTrakt_set_watched_impl(port, ptr, rust_vec_len, data_len)
         }
-        574 => wire__crate__api__trakt__CoreTrakt_set_watchlisted_impl(
+        579 => wire__crate__api__trakt__CoreTrakt_set_watchlisted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        575 => wire__crate__api__trakt__CoreTrakt_sign_out_impl(port, ptr, rust_vec_len, data_len),
-        576 => {
+        580 => wire__crate__api__trakt__CoreTrakt_sign_out_impl(port, ptr, rust_vec_len, data_len),
+        581 => {
             wire__crate__api__trakt__CoreTrakt_start_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        577 => wire__crate__api__trakt__CoreTrakt_sync_impl(port, ptr, rust_vec_len, data_len),
-        578 => wire__crate__api__trakt__CoreTrakt_watchlist_items_impl(
+        582 => wire__crate__api__trakt__CoreTrakt_sync_impl(port, ptr, rust_vec_len, data_len),
+        583 => wire__crate__api__trakt__CoreTrakt_watchlist_items_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        579 => wire__crate__api__trickplay__CoreTrickplaySession_cancel_impl(
+        584 => wire__crate__api__trickplay__CoreTrickplaySession_cancel_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        580 => wire__crate__api__trickplay__CoreTrickplaySession_frame_at_impl(
+        585 => wire__crate__api__trickplay__CoreTrickplaySession_frame_at_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        582 => {
+        587 => {
             wire__crate__api__trickplay__CoreTrickplay_clear_impl(port, ptr, rust_vec_len, data_len)
         }
-        583 => {
+        588 => {
             wire__crate__api__trickplay__CoreTrickplay_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        584 => wire__crate__api__trickplay__CoreTrickplay_peek_frames_impl(
+        589 => wire__crate__api__trickplay__CoreTrickplay_peek_frames_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        585 => wire__crate__api__trickplay__CoreTrickplay_prepare_impl(
+        590 => wire__crate__api__trickplay__CoreTrickplay_prepare_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        587 => wire__crate__api__trickplay__CoreTrickplay_set_max_bytes_impl(
+        592 => wire__crate__api__trickplay__CoreTrickplay_set_max_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        589 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_open_impl(
+        594 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_open_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        590 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_reconcile_impl(
+        595 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_reconcile_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        591 => {
+        596 => {
             wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_removed_device_disconnected_impl(
                 port,
                 ptr,
@@ -53856,550 +54208,565 @@ fn pde_ffi_dispatcher_primary_impl(
                 data_len,
             )
         }
-        592 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_device_impl(
+        597 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_device_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        593 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_everywhere_impl(
+        598 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_everywhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        594 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_here_impl(
+        599 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_sign_out_here_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        603 => wire__crate__api__twitch_chat__CoreTwitchChat_events_impl(
+        600 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        606 => wire__crate__api__twitch_chat__CoreTwitchChat_send_impl(
+        608 => wire__crate__api__twitch_chat__CoreTwitchChat_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        611 => wire__crate__api__twitch_archive__CoreTwitchDownloads_control_impl(
+        611 => wire__crate__api__twitch_chat__CoreTwitchChat_send_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        612 => wire__crate__api__twitch_archive__CoreTwitchDownloads_delete_impl(
+        616 => wire__crate__api__twitch_archive__CoreTwitchDownloads_control_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        613 => wire__crate__api__twitch_archive__CoreTwitchDownloads_delete_record_rule_impl(
+        617 => wire__crate__api__twitch_archive__CoreTwitchDownloads_delete_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        614 => wire__crate__api__twitch_archive__CoreTwitchDownloads_download_impl(
+        618 => wire__crate__api__twitch_archive__CoreTwitchDownloads_delete_record_rule_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        615 => wire__crate__api__twitch_archive__CoreTwitchDownloads_export_twitch_downloader_impl(
+        619 => wire__crate__api__twitch_archive__CoreTwitchDownloads_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        617 => wire__crate__api__twitch_archive__CoreTwitchDownloads_forget_impl(
+        620 => wire__crate__api__twitch_archive__CoreTwitchDownloads_export_twitch_downloader_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        618 => wire__crate__api__twitch_archive__CoreTwitchDownloads_import_folder_impl(
+        622 => wire__crate__api__twitch_archive__CoreTwitchDownloads_forget_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        619 => wire__crate__api__twitch_archive__CoreTwitchDownloads_list_impl(
+        623 => wire__crate__api__twitch_archive__CoreTwitchDownloads_import_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        620 => wire__crate__api__twitch_archive__CoreTwitchDownloads_open_impl(
+        624 => wire__crate__api__twitch_archive__CoreTwitchDownloads_list_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        621 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_now_impl(
+        625 => wire__crate__api__twitch_archive__CoreTwitchDownloads_open_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        622 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_rules_impl(
+        626 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_now_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        623 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recorded_channels_impl(
+        627 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_rules_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        624 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recordings_impl(
+        628 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recorded_channels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        625 => wire__crate__api__twitch_archive__CoreTwitchDownloads_saved_impl(
+        629 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recordings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        626 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_record_rule_impl(
+        630 => wire__crate__api__twitch_archive__CoreTwitchDownloads_saved_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        627 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_settings_impl(
+        631 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_record_rule_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        628 => wire__crate__api__twitch_archive__CoreTwitchDownloads_settings_impl(
+        632 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        629 => wire__crate__api__twitch_archive__CoreTwitchDownloads_usage_impl(
+        633 => wire__crate__api__twitch_archive__CoreTwitchDownloads_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        631 => wire__crate__api__twitch_live__CoreTwitchLive_events_impl(
+        634 => wire__crate__api__twitch_archive__CoreTwitchDownloads_usage_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        639 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_clip_impl(
+        636 => wire__crate__api__twitch_live__CoreTwitchLive_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        640 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_live_impl(
+        644 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_clip_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        641 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_vod_impl(
+        645 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_live_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        644 => wire__crate__api__twitch__CoreTwitch_cached_videos_impl(
+        646 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_vod_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        648 => wire__crate__api__twitch__CoreTwitch_category_streams_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        649 => wire__crate__api__twitch__CoreTwitch_category_videos_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        650 => wire__crate__api__twitch__CoreTwitch_channel_followers_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        651 => wire__crate__api__twitch__CoreTwitch_channel_videos_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        652 => wire__crate__api__twitch__CoreTwitch_channel_videos_sorted_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        653 => {
-            wire__crate__api__twitch__CoreTwitch_chapters_impl(port, ptr, rust_vec_len, data_len)
+        648 => {
+            wire__crate__api__twitch__CoreTwitch_cached_user_impl(port, ptr, rust_vec_len, data_len)
         }
-        654 => wire__crate__api__twitch__CoreTwitch_check_live_once_impl(
+        649 => wire__crate__api__twitch__CoreTwitch_cached_videos_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        655 => wire__crate__api__twitch__CoreTwitch_clips_impl(port, ptr, rust_vec_len, data_len),
-        656 => {
-            wire__crate__api__twitch__CoreTwitch_clips_since_impl(port, ptr, rust_vec_len, data_len)
-        }
-        657 => wire__crate__api__twitch__CoreTwitch_continue_vods_impl(
+        653 => wire__crate__api__twitch__CoreTwitch_category_streams_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        654 => wire__crate__api__twitch__CoreTwitch_category_videos_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        655 => wire__crate__api__twitch__CoreTwitch_channel_followers_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        656 => wire__crate__api__twitch__CoreTwitch_channel_videos_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        657 => wire__crate__api__twitch__CoreTwitch_channel_videos_sorted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
         658 => {
+            wire__crate__api__twitch__CoreTwitch_chapters_impl(port, ptr, rust_vec_len, data_len)
+        }
+        659 => wire__crate__api__twitch__CoreTwitch_check_live_once_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        660 => wire__crate__api__twitch__CoreTwitch_clips_impl(port, ptr, rust_vec_len, data_len),
+        661 => {
+            wire__crate__api__twitch__CoreTwitch_clips_since_impl(port, ptr, rust_vec_len, data_len)
+        }
+        662 => wire__crate__api__twitch__CoreTwitch_continue_vods_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        663 => {
             wire__crate__api__twitch__CoreTwitch_favorites_impl(port, ptr, rust_vec_len, data_len)
         }
-        659 => {
+        664 => {
             wire__crate__api__twitch__CoreTwitch_followed_impl(port, ptr, rust_vec_len, data_len)
         }
-        663 => wire__crate__api__twitch__CoreTwitch_live_streams_impl(
+        667 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        664 => {
+        668 => wire__crate__api__twitch__CoreTwitch_live_streams_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        669 => {
             wire__crate__api__twitch__CoreTwitch_make_clip_impl(port, ptr, rust_vec_len, data_len)
         }
-        665 => wire__crate__api__twitch__CoreTwitch_open_impl(port, ptr, rust_vec_len, data_len),
-        666 => {
+        670 => wire__crate__api__twitch__CoreTwitch_open_impl(port, ptr, rust_vec_len, data_len),
+        671 => {
             wire__crate__api__twitch__CoreTwitch_poll_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        667 => wire__crate__api__twitch__CoreTwitch_purge_expired_impl(
+        672 => wire__crate__api__twitch__CoreTwitch_purge_expired_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        668 => {
+        673 => {
             wire__crate__api__twitch__CoreTwitch_schedule_impl(port, ptr, rust_vec_len, data_len)
         }
-        669 => wire__crate__api__twitch__CoreTwitch_search_cached_impl(
+        674 => wire__crate__api__twitch__CoreTwitch_search_cached_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        670 => wire__crate__api__twitch__CoreTwitch_search_categories_impl(
+        675 => wire__crate__api__twitch__CoreTwitch_search_categories_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        671 => wire__crate__api__twitch__CoreTwitch_search_channels_impl(
+        676 => wire__crate__api__twitch__CoreTwitch_search_channels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        672 => wire__crate__api__twitch__CoreTwitch_set_favorite_impl(
+        677 => wire__crate__api__twitch__CoreTwitch_set_favorite_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        673 => wire__crate__api__twitch__CoreTwitch_set_favorite_notify_impl(
+        678 => wire__crate__api__twitch__CoreTwitch_set_favorite_notify_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        674 => {
+        679 => {
             wire__crate__api__twitch__CoreTwitch_sign_out_impl(port, ptr, rust_vec_len, data_len)
         }
-        675 => wire__crate__api__twitch__CoreTwitch_start_chat_login_impl(
+        680 => wire__crate__api__twitch__CoreTwitch_start_chat_login_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        676 => wire__crate__api__twitch__CoreTwitch_start_clips_login_impl(
+        681 => wire__crate__api__twitch__CoreTwitch_start_clips_login_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        677 => {
+        682 => {
             wire__crate__api__twitch__CoreTwitch_start_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        678 => wire__crate__api__twitch__CoreTwitch_top_categories_impl(
+        683 => wire__crate__api__twitch__CoreTwitch_top_categories_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        679 => wire__crate__api__twitch__CoreTwitch_users_impl(port, ptr, rust_vec_len, data_len),
-        680 => wire__crate__api__twitch__CoreTwitch_vod_chapters_impl(
+        684 => wire__crate__api__twitch__CoreTwitch_users_impl(port, ptr, rust_vec_len, data_len),
+        685 => wire__crate__api__twitch__CoreTwitch_vod_chapters_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        681 => wire__crate__api__anime_db__anime_db_info_impl(port, ptr, rust_vec_len, data_len),
-        682 => wire__crate__api__anime_db__anime_db_refresh_impl(port, ptr, rust_vec_len, data_len),
-        687 => {
+        686 => wire__crate__api__anime_db__anime_db_info_impl(port, ptr, rust_vec_len, data_len),
+        687 => wire__crate__api__anime_db__anime_db_refresh_impl(port, ptr, rust_vec_len, data_len),
+        692 => {
             wire__crate__api__cast_stream__cast_stream_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        690 => wire__crate__api__cloud_device__cloud_device_key_ensure_impl(
+        695 => wire__crate__api__cloud_device__cloud_device_key_ensure_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        691 => wire__crate__api__cloud_device__cloud_device_key_forget_impl(
+        696 => wire__crate__api__cloud_device__cloud_device_key_forget_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        692 => wire__crate__api__cloud_device__cloud_device_key_rotate_impl(
+        697 => wire__crate__api__cloud_device__cloud_device_key_rotate_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        694 => wire__crate__api__cloud_device__cloud_device_prove_impl(
+        699 => wire__crate__api__cloud_device__cloud_device_prove_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        695 => wire__crate__api__remote_access__core_away_default_impl(
+        700 => wire__crate__api__remote_access__core_away_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        696 => wire__crate__api__twitch_chat__core_chat_filters_default_impl(
+        701 => wire__crate__api__twitch_chat__core_chat_filters_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        697 => wire__crate__api__twitch_chat__core_chat_room_modes_default_impl(
+        702 => wire__crate__api__twitch_chat__core_chat_room_modes_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        698 => wire__crate__api__discovery__core_discovery_config_default_impl(
+        703 => wire__crate__api__discovery__core_discovery_config_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        700 => wire__crate__api__twitch_chat_history__core_history_filter_default_impl(
+        705 => wire__crate__api__twitch_chat_history__core_history_filter_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        701 => wire__crate__api__twitch_chat_history__core_history_sync_default_impl(
+        706 => wire__crate__api__twitch_chat_history__core_history_sync_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        702 => wire__crate__api__jellyfin__core_jellyfin_import_default_impl(
+        707 => wire__crate__api__jellyfin__core_jellyfin_import_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        703 => wire__crate__api__library_query__core_library_filter_default_impl(
+        708 => wire__crate__api__library_query__core_library_filter_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        704 => wire__crate__api__music__core_music_metadata_update_default_impl(
+        709 => wire__crate__api__music__core_music_metadata_update_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        705 => wire__crate__api__subtitle_search__core_open_subtitles_account_default_impl(
+        710 => wire__crate__api__subtitle_search__core_open_subtitles_account_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        706 => wire__crate__api__personal_media__core_personal_filter_default_impl(
+        711 => wire__crate__api__personal_media__core_personal_filter_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        707 => wire__crate__api__remote_access__core_relay_play_default_impl(
+        712 => wire__crate__api__remote_access__core_relay_play_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        708 => wire__crate__api__scrobble__core_scrobble_status_default_impl(
+        713 => wire__crate__api__scrobble__core_scrobble_status_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        709 => wire__crate__api__sources__core_source_options_default_impl(
+        714 => wire__crate__api__sources__core_source_options_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        712 => wire__crate__api__lyrics__core_track_lyrics_default_impl(
+        717 => wire__crate__api__lyrics__core_track_lyrics_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        713 => wire__crate__api__trakt__core_trakt_sync_report_default_impl(
+        718 => wire__crate__api__trakt__core_trakt_sync_report_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        720 => wire__crate__api__diagnostics__diagnostics_export_report_impl(
+        725 => wire__crate__api__diagnostics__diagnostics_export_report_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        724 => wire__crate__api__diagnostics__diagnostics_recent_log_impl(
+        729 => wire__crate__api__diagnostics__diagnostics_recent_log_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        730 => wire__crate__api__dlna__dlna_search_impl(port, ptr, rust_vec_len, data_len),
-        738 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
-        739 => {
+        735 => wire__crate__api__dlna__dlna_search_impl(port, ptr, rust_vec_len, data_len),
+        743 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
+        744 => {
             wire__crate__api__library__is_legacy_v0_library_impl(port, ptr, rust_vec_len, data_len)
         }
-        741 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
-        742 => wire__crate__api__library__library_has_pre_migration_copy_impl(
+        746 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
+        747 => wire__crate__api__library__library_has_pre_migration_copy_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        743 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
+        748 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        745 => {
+        750 => {
             wire__crate__api__recognition__parse_filename_impl(port, ptr, rust_vec_len, data_len)
         }
-        746 => wire__crate__api__recognition__parse_filename_with_impl(
+        751 => wire__crate__api__recognition__parse_filename_with_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        747 => wire__crate__api__secrets__platform_secret_reply_default_impl(
+        752 => wire__crate__api__secrets__platform_secret_reply_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        749 => wire__crate__api__provider_proxy__provider_proxy_connect_impl(
+        754 => wire__crate__api__provider_proxy__provider_proxy_connect_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        752 => {
+        757 => {
             wire__crate__api__library__repair_library_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        753 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
-        754 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
-        755 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
-        756 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
-        757 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
-        758 => {
+        758 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
+        759 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
+        760 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
+        761 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
+        762 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
+        763 => {
             wire__crate__api__secrets__secrets_open_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        759 => {
+        764 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        760 => {
+        765 => {
             wire__crate__api__server_admin__server_compat_impl(port, ptr, rust_vec_len, data_len)
         }
-        761 => wire__crate__api__server_family__server_family_admin_impl(
+        766 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        762 => wire__crate__api__server_family__server_family_catalog_impl(
+        767 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        763 => wire__crate__api__server_family__server_family_file_impl(
+        768 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        765 => wire__crate__api__server_family__server_family_search_impl(
+        770 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        766 => wire__crate__api__server_family__server_family_title_impl(
+        771 => wire__crate__api__server_family__server_family_title_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        767 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        770 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        771 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
+        772 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        775 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        776 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        773 => wire__crate__api__app_update__update_latest_manifest_impl(
+        778 => wire__crate__api__app_update__update_latest_manifest_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        774 => wire__crate__api__app_update__update_verify_artifact_impl(
+        779 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -54536,334 +54903,323 @@ fn pde_ffi_dispatcher_sync_impl(
         300 => {
             wire__crate__api__library__CoreLibrary_set_utc_offset_impl(ptr, rust_vec_len, data_len)
         }
-        322 => wire__crate__api__library__CoreLibrary_take_repair_impl(ptr, rust_vec_len, data_len),
-        344 => wire__crate__api__twitch_play__CoreLiveProxy_playlist_url_impl(
+        323 => wire__crate__api__library__CoreLibrary_take_repair_impl(ptr, rust_vec_len, data_len),
+        345 => wire__crate__api__twitch_play__CoreLiveProxy_playlist_url_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        345 => {
+        346 => {
             wire__crate__api__twitch_play__CoreLiveProxy_reset_url_impl(ptr, rust_vec_len, data_len)
         }
-        346 => wire__crate__api__twitch_play__CoreLiveProxy_set_media_playlist_impl(
+        347 => wire__crate__api__twitch_play__CoreLiveProxy_set_media_playlist_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        347 => {
+        348 => {
             wire__crate__api__twitch_play__CoreLiveProxy_set_mode_impl(ptr, rust_vec_len, data_len)
         }
-        348 => wire__crate__api__twitch_play__CoreLiveProxy_start_impl(ptr, rust_vec_len, data_len),
-        349 => {
+        349 => wire__crate__api__twitch_play__CoreLiveProxy_start_impl(ptr, rust_vec_len, data_len),
+        350 => {
             wire__crate__api__twitch_play__CoreLiveProxy_stats_url_impl(ptr, rust_vec_len, data_len)
         }
-        350 => wire__crate__api__twitch_play__CoreLiveProxy_stop_impl(ptr, rust_vec_len, data_len),
-        351 => wire__crate__api__nextcloud__CoreNextcloud_cancel_impl(ptr, rust_vec_len, data_len),
-        372 => {
+        351 => wire__crate__api__twitch_play__CoreLiveProxy_stop_impl(ptr, rust_vec_len, data_len),
+        352 => wire__crate__api__nextcloud__CoreNextcloud_cancel_impl(ptr, rust_vec_len, data_len),
+        373 => {
             wire__crate__api__offline__CoreOffline_watch_listen_impl(ptr, rust_vec_len, data_len)
         }
-        373 => wire__crate__api__plex__CorePlex_cancel_impl(ptr, rust_vec_len, data_len),
-        379 => wire__crate__api__remote_config__CoreRemoteConfig_is_enabled_impl(
+        374 => wire__crate__api__plex__CorePlex_cancel_impl(ptr, rust_vec_len, data_len),
+        380 => wire__crate__api__remote_config__CoreRemoteConfig_is_enabled_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        380 => wire__crate__api__remote_config__CoreRemoteConfig_is_killed_impl(
+        381 => wire__crate__api__remote_config__CoreRemoteConfig_is_killed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        381 => {
+        382 => {
             wire__crate__api__remote_config__CoreRemoteConfig_open_impl(ptr, rust_vec_len, data_len)
         }
-        384 => wire__crate__api__remote_config__CoreRemoteConfig_release_public_key_impl(
+        385 => wire__crate__api__remote_config__CoreRemoteConfig_release_public_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        385 => wire__crate__api__remote_config__CoreRemoteConfig_status_impl(
+        386 => wire__crate__api__remote_config__CoreRemoteConfig_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        386 => wire__crate__api__remote_config__CoreRemoteConfig_twitch_impl(
+        387 => wire__crate__api__remote_config__CoreRemoteConfig_twitch_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        389 => wire__crate__api__scrobble__CoreScrobbler_has_project_lastfm_key_impl(
+        390 => wire__crate__api__scrobble__CoreScrobbler_has_project_lastfm_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        393 => wire__crate__api__scrobble__CoreScrobbler_open_impl(ptr, rust_vec_len, data_len),
-        399 => wire__crate__api__server_admin__CoreServerAdmin_address_impl(
+        394 => wire__crate__api__scrobble__CoreScrobbler_open_impl(ptr, rust_vec_len, data_len),
+        400 => wire__crate__api__server_admin__CoreServerAdmin_address_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        413 => wire__crate__api__server_admin__CoreServerAdmin_peer_address_impl(
+        414 => wire__crate__api__server_admin__CoreServerAdmin_peer_address_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        434 => {
+        435 => {
             wire__crate__api__server_admin__CoreServerAdmin_user_impl(ptr, rust_vec_len, data_len)
         }
-        461 => {
+        462 => {
             wire__crate__api__sources__CoreSources_secret_backend_impl(ptr, rust_vec_len, data_len)
         }
-        462 => wire__crate__api__sources__CoreSources_secret_fallback_reason_impl(
+        463 => wire__crate__api__sources__CoreSources_secret_fallback_reason_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        489 => wire__crate__api__sync__CoreSync_device_id_impl(ptr, rust_vec_len, data_len),
-        490 => wire__crate__api__sync__CoreSync_devices_impl(ptr, rust_vec_len, data_len),
-        491 => wire__crate__api__sync__CoreSync_events_listen_impl(ptr, rust_vec_len, data_len),
-        499 => wire__crate__api__sync__CoreSync_fingerprint_impl(ptr, rust_vec_len, data_len),
-        500 => wire__crate__api__sync__CoreSync_flush_impl(ptr, rust_vec_len, data_len),
-        508 => wire__crate__api__sync__CoreSync_is_paired_impl(ptr, rust_vec_len, data_len),
-        509 => wire__crate__api__sync__CoreSync_is_running_impl(ptr, rust_vec_len, data_len),
-        516 => wire__crate__api__sync__CoreSync_join_ask_code_impl(ptr, rust_vec_len, data_len),
-        517 => wire__crate__api__sync__CoreSync_join_ask_pictures_impl(ptr, rust_vec_len, data_len),
-        528 => wire__crate__api__sync__CoreSync_open_push_impl(ptr, rust_vec_len, data_len),
-        530 => wire__crate__api__sync__CoreSync_peer_up_impl(ptr, rust_vec_len, data_len),
-        532 => wire__crate__api__sync__CoreSync_push_key_impl(ptr, rust_vec_len, data_len),
-        534 => wire__crate__api__sync__CoreSync_remote_away_frame_impl(ptr, rust_vec_len, data_len),
-        535 => wire__crate__api__sync__CoreSync_remote_away_here_impl(ptr, rust_vec_len, data_len),
-        538 => wire__crate__api__sync__CoreSync_seal_push_impl(ptr, rust_vec_len, data_len),
-        540 => wire__crate__api__sync__CoreSync_set_app_state_impl(ptr, rust_vec_len, data_len),
-        554 => wire__crate__api__sync__CoreSync_sync_addr_impl(ptr, rust_vec_len, data_len),
-        559 => wire__crate__api__sync__CoreSync_upload_report_impl(ptr, rust_vec_len, data_len),
-        560 => wire__crate__api__sync__CoreSync_upload_watch_impl(ptr, rust_vec_len, data_len),
-        561 => wire__crate__api__sync__CoreSync_uploads_impl(ptr, rust_vec_len, data_len),
-        562 => wire__crate__api__trakt__CoreTrakt_account_impl(ptr, rust_vec_len, data_len),
-        563 => wire__crate__api__trakt__CoreTrakt_cancel_login_impl(ptr, rust_vec_len, data_len),
-        564 => wire__crate__api__trakt__CoreTrakt_has_own_client_impl(ptr, rust_vec_len, data_len),
-        566 => wire__crate__api__trakt__CoreTrakt_is_configured_impl(ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__trickplay__CoreTrickplaySession_status_impl(
+        493 => wire__crate__api__sync__CoreSync_device_id_impl(ptr, rust_vec_len, data_len),
+        494 => wire__crate__api__sync__CoreSync_devices_impl(ptr, rust_vec_len, data_len),
+        495 => wire__crate__api__sync__CoreSync_events_listen_impl(ptr, rust_vec_len, data_len),
+        503 => wire__crate__api__sync__CoreSync_fingerprint_impl(ptr, rust_vec_len, data_len),
+        504 => wire__crate__api__sync__CoreSync_flush_impl(ptr, rust_vec_len, data_len),
+        512 => wire__crate__api__sync__CoreSync_is_paired_impl(ptr, rust_vec_len, data_len),
+        513 => wire__crate__api__sync__CoreSync_is_running_impl(ptr, rust_vec_len, data_len),
+        520 => wire__crate__api__sync__CoreSync_join_ask_code_impl(ptr, rust_vec_len, data_len),
+        521 => wire__crate__api__sync__CoreSync_join_ask_pictures_impl(ptr, rust_vec_len, data_len),
+        532 => wire__crate__api__sync__CoreSync_open_push_impl(ptr, rust_vec_len, data_len),
+        534 => wire__crate__api__sync__CoreSync_peer_up_impl(ptr, rust_vec_len, data_len),
+        536 => wire__crate__api__sync__CoreSync_push_key_impl(ptr, rust_vec_len, data_len),
+        538 => wire__crate__api__sync__CoreSync_remote_away_frame_impl(ptr, rust_vec_len, data_len),
+        539 => wire__crate__api__sync__CoreSync_remote_away_here_impl(ptr, rust_vec_len, data_len),
+        542 => wire__crate__api__sync__CoreSync_seal_push_impl(ptr, rust_vec_len, data_len),
+        545 => wire__crate__api__sync__CoreSync_set_app_state_impl(ptr, rust_vec_len, data_len),
+        559 => wire__crate__api__sync__CoreSync_sync_addr_impl(ptr, rust_vec_len, data_len),
+        564 => wire__crate__api__sync__CoreSync_upload_report_impl(ptr, rust_vec_len, data_len),
+        565 => wire__crate__api__sync__CoreSync_upload_watch_impl(ptr, rust_vec_len, data_len),
+        566 => wire__crate__api__sync__CoreSync_uploads_impl(ptr, rust_vec_len, data_len),
+        567 => wire__crate__api__trakt__CoreTrakt_account_impl(ptr, rust_vec_len, data_len),
+        568 => wire__crate__api__trakt__CoreTrakt_cancel_login_impl(ptr, rust_vec_len, data_len),
+        569 => wire__crate__api__trakt__CoreTrakt_has_own_client_impl(ptr, rust_vec_len, data_len),
+        571 => wire__crate__api__trakt__CoreTrakt_is_configured_impl(ptr, rust_vec_len, data_len),
+        586 => wire__crate__api__trickplay__CoreTrickplaySession_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        586 => wire__crate__api__trickplay__CoreTrickplay_set_generate_impl(
+        591 => wire__crate__api__trickplay__CoreTrickplay_set_generate_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        588 => wire__crate__api__trickplay__CoreTrickplay_usage_impl(ptr, rust_vec_len, data_len),
-        595 => wire__crate__api__twitch_auth_sync__CoreTwitchAuthSync_state_impl(
+        593 => wire__crate__api__trickplay__CoreTrickplay_usage_impl(ptr, rust_vec_len, data_len),
+        601 => wire__crate__api__twitch_chat__CoreTwitchChat_anonymous_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        596 => wire__crate__api__twitch_chat__CoreTwitchChat_anonymous_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        597 => {
+        602 => {
             wire__crate__api__twitch_chat__CoreTwitchChat_can_send_impl(ptr, rust_vec_len, data_len)
         }
-        598 => {
+        603 => {
             wire__crate__api__twitch_chat__CoreTwitchChat_channel_impl(ptr, rust_vec_len, data_len)
         }
-        599 => wire__crate__api__twitch_chat__CoreTwitchChat_channel_id_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        600 => {
-            wire__crate__api__twitch_chat__CoreTwitchChat_close_impl(ptr, rust_vec_len, data_len)
-        }
-        601 => wire__crate__api__twitch_chat__CoreTwitchChat_demo_impl(ptr, rust_vec_len, data_len),
-        602 => {
-            wire__crate__api__twitch_chat__CoreTwitchChat_emotes_impl(ptr, rust_vec_len, data_len)
-        }
-        604 => wire__crate__api__twitch_chat__CoreTwitchChat_own_login_impl(
+        604 => wire__crate__api__twitch_chat__CoreTwitchChat_channel_id_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
         605 => {
+            wire__crate__api__twitch_chat__CoreTwitchChat_close_impl(ptr, rust_vec_len, data_len)
+        }
+        606 => wire__crate__api__twitch_chat__CoreTwitchChat_demo_impl(ptr, rust_vec_len, data_len),
+        607 => {
+            wire__crate__api__twitch_chat__CoreTwitchChat_emotes_impl(ptr, rust_vec_len, data_len)
+        }
+        609 => wire__crate__api__twitch_chat__CoreTwitchChat_own_login_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        610 => {
             wire__crate__api__twitch_chat__CoreTwitchChat_record_impl(ptr, rust_vec_len, data_len)
         }
-        607 => wire__crate__api__twitch_chat__CoreTwitchChat_set_filters_impl(
+        612 => wire__crate__api__twitch_chat__CoreTwitchChat_set_filters_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        608 => wire__crate__api__twitch_chat__CoreTwitchChat_set_third_party_emotes_impl(
+        613 => wire__crate__api__twitch_chat__CoreTwitchChat_set_third_party_emotes_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        609 => wire__crate__api__twitch_chat__CoreTwitchChat_signed_in_impl(
+        614 => wire__crate__api__twitch_chat__CoreTwitchChat_signed_in_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        610 => wire__crate__api__twitch_archive__CoreTwitchDownloads_available_impl(
+        615 => wire__crate__api__twitch_archive__CoreTwitchDownloads_available_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        616 => wire__crate__api__twitch_archive__CoreTwitchDownloads_follow_live_impl(
+        621 => wire__crate__api__twitch_archive__CoreTwitchDownloads_follow_live_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        630 => wire__crate__api__twitch_live__CoreTwitchLive_demo_impl(ptr, rust_vec_len, data_len),
-        632 => {
+        635 => wire__crate__api__twitch_live__CoreTwitchLive_demo_impl(ptr, rust_vec_len, data_len),
+        637 => {
             wire__crate__api__twitch_live__CoreTwitchLive_poll_now_impl(ptr, rust_vec_len, data_len)
         }
-        633 => wire__crate__api__twitch_live__CoreTwitchLive_set_channels_impl(
+        638 => wire__crate__api__twitch_live__CoreTwitchLive_set_channels_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        634 => wire__crate__api__twitch_live__CoreTwitchLive_set_power_impl(
+        639 => wire__crate__api__twitch_live__CoreTwitchLive_set_power_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        635 => wire__crate__api__twitch_live__CoreTwitchLive_stop_impl(ptr, rust_vec_len, data_len),
-        636 => wire__crate__api__twitch_play__CoreTwitchPlayback_embed_reason_impl(
+        640 => wire__crate__api__twitch_live__CoreTwitchLive_stop_impl(ptr, rust_vec_len, data_len),
+        641 => wire__crate__api__twitch_play__CoreTwitchPlayback_embed_reason_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        637 => wire__crate__api__twitch_play__CoreTwitchPlayback_native_allowed_impl(
+        642 => wire__crate__api__twitch_play__CoreTwitchPlayback_native_allowed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        638 => {
+        643 => {
             wire__crate__api__twitch_play__CoreTwitchPlayback_open_impl(ptr, rust_vec_len, data_len)
         }
-        642 => wire__crate__api__twitch__CoreTwitch_account_impl(ptr, rust_vec_len, data_len),
-        643 => wire__crate__api__twitch__CoreTwitch_cached_user_impl(ptr, rust_vec_len, data_len),
-        645 => {
+        647 => wire__crate__api__twitch__CoreTwitch_account_impl(ptr, rust_vec_len, data_len),
+        650 => {
             wire__crate__api__twitch__CoreTwitch_can_make_clips_impl(ptr, rust_vec_len, data_len)
         }
-        646 => wire__crate__api__twitch__CoreTwitch_can_send_chat_impl(ptr, rust_vec_len, data_len),
-        647 => wire__crate__api__twitch__CoreTwitch_can_sign_in_impl(ptr, rust_vec_len, data_len),
-        660 => wire__crate__api__twitch__CoreTwitch_hold_shared_refresh_impl(
+        651 => wire__crate__api__twitch__CoreTwitch_can_send_chat_impl(ptr, rust_vec_len, data_len),
+        652 => wire__crate__api__twitch__CoreTwitch_can_sign_in_impl(ptr, rust_vec_len, data_len),
+        665 => wire__crate__api__twitch__CoreTwitch_hold_shared_refresh_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        661 => wire__crate__api__twitch__CoreTwitch_live_monitor_impl(ptr, rust_vec_len, data_len),
-        662 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        683 => wire__crate__api__twitch_archive__archive_default_templates_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        684 => {
-            wire__crate__api__twitch_archive__archive_name_preview_impl(ptr, rust_vec_len, data_len)
-        }
-        685 => wire__crate__api__version__build_capabilities_impl(ptr, rust_vec_len, data_len),
-        686 => wire__crate__api__version__build_flavor_impl(ptr, rust_vec_len, data_len),
-        688 => wire__crate__api__twitch_chat_replay__chat_replay_online_allowed_impl(
+        666 => wire__crate__api__twitch__CoreTwitch_live_monitor_impl(ptr, rust_vec_len, data_len),
+        688 => wire__crate__api__twitch_archive__archive_default_templates_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
         689 => {
+            wire__crate__api__twitch_archive__archive_name_preview_impl(ptr, rust_vec_len, data_len)
+        }
+        690 => wire__crate__api__version__build_capabilities_impl(ptr, rust_vec_len, data_len),
+        691 => wire__crate__api__version__build_flavor_impl(ptr, rust_vec_len, data_len),
+        693 => wire__crate__api__twitch_chat_replay__chat_replay_online_allowed_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        694 => {
             wire__crate__api__twitch_chat__check_chat_word_rule_impl(ptr, rust_vec_len, data_len)
         }
-        693 => wire__crate__api__cloud_device__cloud_device_proof_header_impl(
+        698 => wire__crate__api__cloud_device__cloud_device_proof_header_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        699 => wire__crate__api__events__core_events_listen_impl(ptr, rust_vec_len, data_len),
-        710 => wire__crate__api__events__core_stream_close_impl(ptr, rust_vec_len, data_len),
-        711 => wire__crate__api__events__core_stream_next_id_impl(ptr, rust_vec_len, data_len),
-        714 => {
+        704 => wire__crate__api__events__core_events_listen_impl(ptr, rust_vec_len, data_len),
+        715 => wire__crate__api__events__core_stream_close_impl(ptr, rust_vec_len, data_len),
+        716 => wire__crate__api__events__core_stream_next_id_impl(ptr, rust_vec_len, data_len),
+        719 => {
             wire__crate__api__ui_settings__core_ui_setting_keys_impl(ptr, rust_vec_len, data_len)
         }
-        715 => wire__crate__api__version__core_version_impl(ptr, rust_vec_len, data_len),
-        716 => wire__crate__api__diagnostics__diagnostics_clear_impl(ptr, rust_vec_len, data_len),
-        717 => {
+        720 => wire__crate__api__version__core_version_impl(ptr, rust_vec_len, data_len),
+        721 => wire__crate__api__diagnostics__diagnostics_clear_impl(ptr, rust_vec_len, data_len),
+        722 => {
             wire__crate__api__diagnostics__diagnostics_crash_text_impl(ptr, rust_vec_len, data_len)
         }
-        718 => wire__crate__api__diagnostics__diagnostics_crashes_impl(ptr, rust_vec_len, data_len),
-        719 => wire__crate__api__diagnostics__diagnostics_engine_versions_impl(
+        723 => wire__crate__api__diagnostics__diagnostics_crashes_impl(ptr, rust_vec_len, data_len),
+        724 => wire__crate__api__diagnostics__diagnostics_engine_versions_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        721 => {
+        726 => {
             wire__crate__api__diagnostics__diagnostics_issue_url_impl(ptr, rust_vec_len, data_len)
         }
-        722 => wire__crate__api__diagnostics__diagnostics_log_impl(ptr, rust_vec_len, data_len),
-        723 => wire__crate__api__diagnostics__diagnostics_open_impl(ptr, rust_vec_len, data_len),
-        725 => wire__crate__api__diagnostics__diagnostics_record_crash_impl(
+        727 => wire__crate__api__diagnostics__diagnostics_log_impl(ptr, rust_vec_len, data_len),
+        728 => wire__crate__api__diagnostics__diagnostics_open_impl(ptr, rust_vec_len, data_len),
+        730 => wire__crate__api__diagnostics__diagnostics_record_crash_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        726 => wire__crate__api__diagnostics__diagnostics_redact_impl(ptr, rust_vec_len, data_len),
-        727 => {
+        731 => wire__crate__api__diagnostics__diagnostics_redact_impl(ptr, rust_vec_len, data_len),
+        732 => {
             wire__crate__api__diagnostics__diagnostics_set_enabled_impl(ptr, rust_vec_len, data_len)
         }
-        728 => wire__crate__api__diagnostics__diagnostics_status_impl(ptr, rust_vec_len, data_len),
-        729 => {
+        733 => wire__crate__api__diagnostics__diagnostics_status_impl(ptr, rust_vec_len, data_len),
+        734 => {
             wire__crate__api__discovery__discovery_source_kinds_impl(ptr, rust_vec_len, data_len)
         }
-        731 => wire__crate__api__entitlements__entitlements_all_features_impl(
+        736 => wire__crate__api__entitlements__entitlements_all_features_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        732 => {
+        737 => {
             wire__crate__api__entitlements__entitlements_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        733 => wire__crate__api__entitlements__entitlements_grant_impl(ptr, rust_vec_len, data_len),
-        734 => wire__crate__api__entitlements__entitlements_reset_impl(ptr, rust_vec_len, data_len),
-        735 => {
+        738 => wire__crate__api__entitlements__entitlements_grant_impl(ptr, rust_vec_len, data_len),
+        739 => wire__crate__api__entitlements__entitlements_reset_impl(ptr, rust_vec_len, data_len),
+        740 => {
             wire__crate__api__recognition__filename_parser_version_impl(ptr, rust_vec_len, data_len)
         }
-        736 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
+        741 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        737 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
-        740 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
-        744 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
+        742 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
+        745 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
+        749 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        748 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
-        750 => {
+        753 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
+        755 => {
             wire__crate__api__provider_proxy__provider_proxy_set_impl(ptr, rust_vec_len, data_len)
         }
-        751 => wire__crate__api__provider_proxy__provider_proxy_status_impl(
+        756 => wire__crate__api__provider_proxy__provider_proxy_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        764 => {
+        769 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        768 => {
+        773 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        769 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        774 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        772 => {
+        777 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -55447,6 +55803,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::cloud_device::CloudDeviceKeyI
     for crate::api::cloud_device::CloudDeviceKeyInfo
 {
     fn into_into_dart(self) -> crate::api::cloud_device::CloudDeviceKeyInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreAccountStep {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Ready => 0.into_dart(),
+            Self::Joined => 1.into_dart(),
+            Self::Created => 2.into_dart(),
+            Self::Waiting => 3.into_dart(),
+            Self::Ask => 4.into_dart(),
+            Self::Off => 5.into_dart(),
+            Self::Separate => 6.into_dart(),
+            Self::Removed => 7.into_dart(),
+            Self::Unsupported => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sync::CoreAccountStep
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::CoreAccountStep>
+    for crate::api::sync::CoreAccountStep
+{
+    fn into_into_dart(self) -> crate::api::sync::CoreAccountStep {
         self
     }
 }
@@ -56921,6 +57305,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library_query::CoreFacets {
             self.genres.into_into_dart().into_dart(),
             self.year_min.into_into_dart().into_dart(),
             self.year_max.into_into_dart().into_dart(),
+            self.decades.into_into_dart().into_dart(),
             self.resolutions.into_into_dart().into_dart(),
             self.hdr.into_into_dart().into_dart(),
             self.audio_formats.into_into_dart().into_dart(),
@@ -65976,6 +66361,29 @@ impl SseEncode for crate::api::cloud_device::CloudDeviceKeyInfo {
     }
 }
 
+impl SseEncode for crate::api::sync::CoreAccountStep {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::sync::CoreAccountStep::Ready => 0,
+                crate::api::sync::CoreAccountStep::Joined => 1,
+                crate::api::sync::CoreAccountStep::Created => 2,
+                crate::api::sync::CoreAccountStep::Waiting => 3,
+                crate::api::sync::CoreAccountStep::Ask => 4,
+                crate::api::sync::CoreAccountStep::Off => 5,
+                crate::api::sync::CoreAccountStep::Separate => 6,
+                crate::api::sync::CoreAccountStep::Removed => 7,
+                crate::api::sync::CoreAccountStep::Unsupported => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::achievements::CoreAchievement {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -66737,6 +67145,7 @@ impl SseEncode for crate::api::library_query::CoreFacets {
         <Vec<crate::api::library_query::CoreTextFacet>>::sse_encode(self.genres, serializer);
         <Option<i32>>::sse_encode(self.year_min, serializer);
         <Option<i32>>::sse_encode(self.year_max, serializer);
+        <Vec<i32>>::sse_encode(self.decades, serializer);
         <Vec<crate::api::library_query::CoreResolutionFacet>>::sse_encode(
             self.resolutions,
             serializer,
@@ -72304,6 +72713,16 @@ impl SseEncode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <i32>::sse_encode(item, serializer);
         }
     }
 }

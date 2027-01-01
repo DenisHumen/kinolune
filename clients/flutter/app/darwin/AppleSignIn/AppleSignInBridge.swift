@@ -8,7 +8,13 @@
 //
 // BUG-447: `button` says that Apple's own button can stand on the page
 // (AppleSignInButtonFactory): the system draws the logo and the words;
-// `language` is the one chosen in the app.
+// `language` is the one chosen in the app. BUG-499: `draw` gives a picture of
+// that button, `width` by `height` points at `scale`: a window over the page
+// blurs what Flutter draws and not a view of the system.
+//
+// SUB-050: `web` opens the page `url` in the sign-in window of the system
+// and answers with `{link: …}`, the address of `scheme` it went to at the
+// end, `{cancelled: true}` or `{}`: the window did not open.
 import AuthenticationServices
 import CryptoKit
 import Foundation
@@ -31,6 +37,10 @@ final class AppleSignInBridge: NSObject {
   private var asked: FlutterResult?
   /// Kept while its window is open: nobody else holds it.
   private var controller: ASAuthorizationController?
+  private var web: ASWebAuthenticationSession?
+  private var webAsked: FlutterResult?
+  /// Counts the windows: a late answer of an old one is not taken.
+  private var webs = 0
 
   func attach(_ registrar: FlutterPluginRegistrar) {
     #if os(macOS)
@@ -43,6 +53,10 @@ final class AppleSignInBridge: NSObject {
       name: "app.kinolune/apple_sign_in", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       if call.method == "button" { return result(true) }
+      if call.method == "draw" {
+        let png = AppleSignInButtonFactory.drawn(call.arguments)
+        return result(png.map(FlutterStandardTypedData.init(bytes:)))
+      }
       if call.method == "language" {
         if Self.speak(call.arguments as? String, .standard) {
           // Flutter asks for the languages again: «that of the system» in the
@@ -51,6 +65,12 @@ final class AppleSignInBridge: NSObject {
             name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         }
         return result(nil)
+      }
+      if call.method == "web" {
+        guard let self, let asked = call.arguments as? [String: String],
+          let url = asked["url"].flatMap(URL.init(string:)), let scheme = asked["scheme"]
+        else { return result(Self.unavailable) }
+        return self.open(url, scheme, result)
       }
       guard call.method == "ask" else { return result(FlutterMethodNotImplemented) }
       guard let self, let nonce = call.arguments as? String, !nonce.isEmpty else {
@@ -70,8 +90,9 @@ final class AppleSignInBridge: NSObject {
     let system = "AppleLanguages"
     let ours = "KinoluneLanguage"
     if let language {
-      guard defaults.string(forKey: ours) != language
-        || defaults.stringArray(forKey: system)?.first != language
+      guard
+        defaults.string(forKey: ours) != language
+          || defaults.stringArray(forKey: system)?.first != language
       else { return false }
       defaults.set([language], forKey: system)
       defaults.set(language, forKey: ours)
@@ -110,6 +131,42 @@ final class AppleSignInBridge: NSObject {
     controller.presentationContextProvider = self
     self.controller = controller
     controller.performRequests()
+  }
+
+  /// What the window of the system said at its end.
+  static func answer(link: URL?, error: Error?) -> [String: Any] {
+    if let link { return ["link": link.absoluteString] }
+    let closed = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+    return closed ? cancelled : unavailable
+  }
+
+  /// With the cookies of the browser: who is signed in to Google there only
+  /// picks the account.
+  private func open(_ url: URL, _ scheme: String, _ result: @escaping FlutterResult) {
+    // Asked again while a window was open: the first one is over.
+    web?.cancel()
+    finishWeb(Self.cancelled)
+    webAsked = result
+    let number = webs + 1
+    webs = number
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) {
+      [weak self] link, error in
+      let answer = Self.answer(link: link, error: error)
+      DispatchQueue.main.async {
+        guard let self, self.webs == number else { return }
+        self.finishWeb(answer)
+      }
+    }
+    session.presentationContextProvider = self
+    web = session
+    if !session.start() { finishWeb(Self.unavailable) }
+  }
+
+  private func finishWeb(_ answer: [String: Any]) {
+    let result = webAsked
+    webAsked = nil
+    web = nil
+    result?(answer)
   }
 
   private func finish(_ answer: [String: Any]) {
@@ -154,8 +211,18 @@ extension AppleSignInBridge: ASAuthorizationControllerDelegate {
   }
 }
 
-extension AppleSignInBridge: ASAuthorizationControllerPresentationContextProviding {
+extension AppleSignInBridge: ASAuthorizationControllerPresentationContextProviding,
+  ASWebAuthenticationPresentationContextProviding
+{
   func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    Self.front
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    Self.front
+  }
+
+  private static var front: ASPresentationAnchor {
     #if os(macOS)
       return NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
     #else
@@ -183,9 +250,47 @@ final class AppleSignInButtonFactory: NSObject, FlutterPlatformViewFactory {
     return button
   }
 
+  /// The same button as a PNG; nil without a size.
+  static func drawn(_ arguments: Any?) -> Data? {
+    let asked = arguments as? [String: Any]
+    func number(_ key: String) -> CGFloat {
+      CGFloat((asked?[key] as? NSNumber)?.doubleValue ?? 0)
+    }
+    let size = CGSize(width: number("width"), height: number("height"))
+    let scale = number("scale")
+    guard size.width > 0, size.height > 0, scale > 0,
+      size.width * scale < 8192, size.height * scale < 8192
+    else { return nil }
+    let button = button(arguments)
+    button.frame = CGRect(origin: .zero, size: size)
+    #if os(macOS)
+      button.layoutSubtreeIfNeeded()
+      guard
+        let picture = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded()),
+          pixelsHigh: Int((size.height * scale).rounded()), bitsPerSample: 8, samplesPerPixel: 4,
+          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+          bitsPerPixel: 0)
+      else { return nil }
+      picture.size = size
+      button.cacheDisplay(in: button.bounds, to: picture)
+      return picture.representation(using: .png, properties: [:])
+    #else
+      button.layoutIfNeeded()
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = scale
+      return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+        button.layer.render(in: context.cgContext)
+      }
+    #endif
+  }
+
   #if os(macOS)
     func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
-      Self.button(args)
+      // The button of the page speaks for it (BUG-714).
+      let button = Self.button(args)
+      button.setAccessibilityElement(false)
+      return button
     }
 
     func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {

@@ -52,6 +52,13 @@ const Set<String> kSubtitleExtensions = {
   '.txt',
 };
 
+/// Whether the name of a file ends as a subtitle file's.
+bool isSubtitleFileName(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0 &&
+      kSubtitleExtensions.contains(name.substring(dot).toLowerCase());
+}
+
 /// The OSD panel: the Audio · Subtitles · Video tabs (UI-014), a subtitle
 /// file or search, speed, zoom, chapters, info. Beside the picture, as a
 /// bottom sheet or low in the corner of a TV ([placement]).
@@ -63,9 +70,12 @@ class OsdSidePanel extends StatelessWidget {
     required this.request,
     required this.osd,
     required this.onClose,
+    this.onQuickMenu,
+    this.tracks = true,
     this.onSelectSubtitle,
     this.drawnSubtitle,
     this.onSubtitleFile,
+    this.onPickSubtitleFile,
     this.onSubtitleDelay,
     this.onSubtitleDownloaded,
     this.subtitleLanguages = const [],
@@ -121,6 +131,13 @@ class OsdSidePanel extends StatelessWidget {
   final OsdController osd;
   final VoidCallback onClose;
 
+  /// Opens what the app has over any page of a TV (DSN-064).
+  final VoidCallback? onQuickMenu;
+
+  /// On the sheet of a TV: there are subtitles and sound to choose from. A
+  /// stream has neither (DSN-072).
+  final bool tracks;
+
   /// Picks a subtitle track (PlayerScreen remembers it for the series);
   /// default: straight to the engine.
   final Future<void> Function(MediaTrack track)? onSelectSubtitle;
@@ -131,6 +148,9 @@ class OsdSidePanel extends StatelessWidget {
 
   /// Loads a subtitle file picked in the browser.
   final Future<void> Function(String path)? onSubtitleFile;
+
+  /// Opens the file window of the system instead of the browser.
+  final VoidCallback? onPickSubtitleFile;
 
   /// Sets the subtitle delay (PlayerScreen remembers it for the series).
   final Future<void> Function(Duration delay)? onSubtitleDelay;
@@ -216,8 +236,10 @@ class OsdSidePanel extends StatelessWidget {
     final sheet = placement == OsdPanelPlacement.sheet;
     final tabs = sheet
         ? {
-            OsdPanel.subtitles: tl.tabSubtitles,
-            OsdPanel.audio: tl.tabAudio,
+            if (tracks) ...{
+              OsdPanel.subtitles: tl.tabSubtitles,
+              OsdPanel.audio: tl.tabAudio,
+            },
             if (chapters.length > 1) OsdPanel.chapters: l.chapters,
             OsdPanel.settings: PlayerBarStrings.of(context).more,
           }
@@ -610,14 +632,18 @@ class OsdSidePanel extends StatelessWidget {
           const ValueKey('osd-audio'),
           Icons.graphic_eq_rounded,
           l.audio,
-          s.audioTrack == null ? null : l.trackLabel(s.audioTrack!),
+          // A file without sound has only the engine's «auto» (BUG-480).
+          s.audioTracks.any((t) => t.id == s.audioTrack?.id)
+              ? l.trackLabel(s.audioTrack!)
+              : null,
           OsdPanel.audio,
           autofocus: true,
         ),
       row(
         const ValueKey('osd-speed'),
         Icons.speed_rounded,
-        l.playbackSpeed,
+        // The cards of a TV are narrow, and the icon says the rest.
+        sheet ? l.speed : l.playbackSpeed,
         l.times(s.rate),
         OsdPanel.speed,
         autofocus: sheet,
@@ -652,13 +678,27 @@ class OsdSidePanel extends StatelessWidget {
         null,
         OsdPanel.info,
       ),
+      if (sheet && onQuickMenu != null)
+        FocusListRow(
+          key: const ValueKey('osd-quick-menu'),
+          title: TrackPanelStrings.of(context).quickMenu,
+          leading: const Icon(Icons.tune_rounded),
+          onPressed: () {
+            onClose();
+            onQuickMenu!();
+          },
+        ),
     ];
   }
+
+  /// The name of the track says [tag] already: once is enough.
+  static bool _named(MediaTrack t, String tag) =>
+      t.title?.toLowerCase().contains(tag.toLowerCase()) ?? false;
 
   static String? _audioTags(MediaTrack t, PaPlayerStrings l) {
     final tags = [
       ?l.channelsLabel(t.channels),
-      if (t.commentary) l.commentaryTrack,
+      if (t.commentary && !_named(t, l.commentaryTrack)) l.commentaryTrack,
       if (t.audioDescription) l.audioDescriptionTrack,
       if (t.external) l.externalFile,
       ?trackCodecName(t.codec),
@@ -825,8 +865,8 @@ class OsdSidePanel extends StatelessWidget {
 
   static String? _tags(MediaTrack t, PaPlayerStrings l) {
     final tags = [
-      if (t.forced) l.forcedTrack,
-      if (t.hearingImpaired) l.sdhTrack,
+      if (t.forced && !_named(t, l.forcedTrack)) l.forcedTrack,
+      if (t.hearingImpaired && !_named(t, l.sdhTrack)) l.sdhTrack,
       if (t.external) l.externalFile,
       ?trackCodecName(t.codec),
     ];
@@ -878,7 +918,8 @@ class OsdSidePanel extends StatelessWidget {
       key: const ValueKey('sub-file'),
       title: l.loadFromFile,
       leading: const Icon(Icons.folder_open_rounded),
-      onPressed: () => osd.openPanel(OsdPanel.subtitleFile),
+      onPressed:
+          onPickSubtitleFile ?? () => osd.openPanel(OsdPanel.subtitleFile),
     ),
   ];
 
@@ -960,7 +1001,7 @@ class OsdSidePanel extends StatelessWidget {
     }
 
     const backgrounds = SubtitleBackground.values;
-    final bg = own ? st.background : SubtitleBackground.none;
+    final bg = own ? st.background : null;
     return [
       _Caption(tl.subtitleStyle),
       _Stepper(
@@ -1004,7 +1045,9 @@ class OsdSidePanel extends StatelessWidget {
         onPressed: () => change(
           st.copyWith(
             useSystemStyle: false,
-            background: backgrounds[(bg.index + 1) % backgrounds.length],
+            background: bg == null
+                ? SubtitleBackground.none
+                : backgrounds[(bg.index + 1) % backgrounds.length],
           ),
         ),
       ),
@@ -1416,9 +1459,25 @@ class _Empty extends StatelessWidget {
 /// Minimal D-pad-friendly file browser for subtitle files. Starts in the
 /// video's folder; no platform file-picker dependency (works on Android TV).
 class SubtitleFileBrowser extends StatefulWidget {
-  const SubtitleFileBrowser({super.key, this.startDir, required this.onPicked});
+  SubtitleFileBrowser({
+    super.key,
+    this.startDir,
+    String? top,
+    required this.onPicked,
+  }) : top = top ?? (Platform.isIOS ? _documents : null);
 
   final String? startDir;
+
+  /// The highest folder there is to look in, or null for the whole disk. An
+  /// iPhone lets the app see its own documents only, and the path to them
+  /// means nothing to a person (BUG-480).
+  final String? top;
+
+  static String? get _documents {
+    final home = Platform.environment['HOME'];
+    return home == null ? null : '$home/Documents';
+  }
+
   final ValueChanged<String> onPicked;
 
   @override
@@ -1435,6 +1494,7 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
     super.initState();
     _dir = Directory(
       widget.startDir ??
+          widget.top ??
           Platform.environment['HOME'] ??
           Platform.environment['USERPROFILE'] ??
           (Platform.isAndroid ? '/storage/emulated/0' : '/'),
@@ -1448,11 +1508,7 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
         ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
       _entries = [
         ...all.whereType<Directory>().where((d) => !_name(d).startsWith('.')),
-        ...all.whereType<File>().where((f) {
-          final n = _name(f).toLowerCase();
-          final dot = n.lastIndexOf('.');
-          return dot > 0 && kSubtitleExtensions.contains(n.substring(dot));
-        }),
+        ...all.whereType<File>().where((f) => isSubtitleFileName(_name(f))),
       ];
       _failed = false;
     } catch (e) {
@@ -1464,6 +1520,38 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
   static String _name(FileSystemEntity e) =>
       e.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? e.path;
 
+  /// The way from the top folder to this one; outside of it only the name.
+  String _where() {
+    final top = widget.top;
+    if (top == null) return _dir.path;
+    final under = _under(top);
+    return under == null ? _name(_dir) : under.join(' / ');
+  }
+
+  /// Folders between [top] and this one, null outside of it.
+  List<String>? _under(String top) {
+    List<String> parts(String path) =>
+        Directory(path).uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    // The same folder is called «/var» and «/private/var».
+    List<String> real(String path) => switch (parts(path)) {
+      ['private', ...final rest] => rest,
+      final all => all,
+    };
+    final here = real(_dir.path);
+    final from = real(top);
+    if (here.length < from.length) return null;
+    for (var i = 0; i < from.length; i++) {
+      if (here[i] != from[i]) return null;
+    }
+    return here.sublist(from.length);
+  }
+
+  bool _canGoUp() {
+    final top = widget.top;
+    if (top == null) return _dir.parent.path != _dir.path;
+    return _under(top)?.isNotEmpty ?? false;
+  }
+
   void _open(Directory d) => setState(() {
     _dir = d;
     _load();
@@ -1473,21 +1561,24 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
   Widget build(BuildContext context) {
     final parent = _dir.parent;
     final l = PaPlayerStrings.of(context);
+    final where = _where();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-          child: Text(
-            _dir.path,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+        if (where.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Text(
+              where,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+            ),
           ),
-        ),
-        if (parent.path != _dir.path)
+        if (_canGoUp())
           FocusListRow(
-            title: '..',
+            key: const ValueKey('sub-file-up'),
+            title: TrackPanelStrings.of(context).folderUp,
             leading: const Icon(Icons.arrow_upward_rounded),
             autofocus: _entries.isEmpty,
             onPressed: () => _open(parent),

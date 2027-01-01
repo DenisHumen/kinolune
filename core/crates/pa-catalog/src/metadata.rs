@@ -3604,7 +3604,10 @@ fn film_again(tx: &Transaction<'_>, work: i64) -> Result<(), Error> {
             [work],
         )?;
         tx.execute("DELETE FROM episodes WHERE work_id = ?1", [work])?;
-        tx.execute("UPDATE works SET kind = 'movie' WHERE id = ?1", [work])?;
+        tx.execute(
+            "UPDATE works SET kind = 'movie', anime_type = NULL WHERE id = ?1",
+            [work],
+        )?;
     }
     Ok(())
 }
@@ -4295,7 +4298,8 @@ fn apply(
             .as_ref()
             .is_some_and(|t| t.kind == MediaKind::Movie)
         && tx.execute(
-            "UPDATE works SET kind = 'movie' WHERE id = ?1 AND kind IN ('show', 'anime')",
+            "UPDATE works SET kind = 'movie', anime_type = NULL
+             WHERE id = ?1 AND kind IN ('show', 'anime')",
             [target],
         )? > 0
     {
@@ -4701,6 +4705,9 @@ impl Catalog {
         cancel: &CancelToken,
         on_progress: &mut dyn FnMut(&MetadataProgress),
     ) -> Result<MetadataReport, Error> {
+        // SYNC-027: answers on their way from another device are not asked
+        // for.
+        self.ready_wait(std::time::Duration::from_secs(60), cancel);
         let joined = providers.with_joined_mappings();
         let providers = joined.as_ref().unwrap_or(providers);
         let report = self.fetch_provider_metadata(providers, options, cancel, on_progress)?;
@@ -4992,7 +4999,15 @@ impl Catalog {
         if cancel.is_cancelled() {
             report.stopped = true;
         }
-        pa_library::search::sync(&self.lock())?;
+        {
+            let mut conn = self.lock();
+            // BUG-711: what other devices said of a title by an id this one
+            // learned just now.
+            let tx = conn.transaction()?;
+            crate::label_sync::retry_parked(&tx)?;
+            tx.commit()?;
+            pa_library::search::sync(&conn)?;
+        }
         let left = {
             let conn = self.lock();
             pending(&conn, &language, options, crate::now_ms())?.len()

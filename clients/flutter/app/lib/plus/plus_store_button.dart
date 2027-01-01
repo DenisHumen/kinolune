@@ -36,6 +36,15 @@ PurchaseBackend? plusStoreBillingForPaywall() {
 /// of SUB-010 can call it too). With a cloud account the purchases are tied
 /// to it and claimed with our backend (SUB-033).
 Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) {
+  final account = AppConfig.accountBackendUrl.isEmpty
+      ? null
+      : sharedAccountController(Services.read(context).secureStore);
+  // BUG-498: a blocked account cannot use what it would pay for. Its page
+  // says why it is blocked and until when.
+  if (account?.account?.ban != null) {
+    openAccount(context);
+    return Future.value();
+  }
   // One for the page, made outside the builder: the route is built again
   // when the phone turns, and a new one would never be started.
   final controller = plusController(accountBoundBilling(context, billing));
@@ -43,9 +52,7 @@ Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) {
     MaterialPageRoute<void>(
       builder: (route) => PlusPaywall(
         controller: controller,
-        account: AppConfig.accountBackendUrl.isEmpty
-            ? null
-            : sharedAccountController(Services.read(route).secureStore),
+        account: account,
         onSignIn: () => openAccount(route),
       ),
     ),

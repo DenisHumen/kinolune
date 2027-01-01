@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/services/secure_store.dart';
 
 import 'support/fake_account_backend.dart';
 import 'support/locking_secure_store.dart';
@@ -59,6 +60,30 @@ void main() {
     expect(c.error, isNull);
   });
 
+  // BUG-494: a busy device just started; nobody opens the app anew.
+  test('a keychain that was too slow is asked again by itself', () async {
+    expect(await signIn(controller()), isTrue);
+    final slow = _SlowStore(store.values, timeouts: 2);
+    final c = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: slow,
+      entitlements: MemoryEntitlements(),
+      readAgain: const Duration(milliseconds: 40),
+    );
+    addTearDown(c.dispose);
+    await c.restore();
+    expect(c.phase, AccountPhase.signedOut);
+    // It holds nobody up meanwhile.
+    await c.restored();
+    while (c.phase != AccountPhase.signedIn) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    // The session is asked about at the server, too.
+    await c.restored();
+    expect(slow.timeouts, 0);
+    expect(c.error, isNull);
+  });
+
   test('a keychain that refuses in front does not hold the waiters', () async {
     store.locked = true;
     final c = controller();
@@ -87,6 +112,105 @@ void main() {
     store.locked = false;
     await c.cameToFront();
     expect(c.phase, AccountPhase.signedIn);
+  });
+
+  // BUG-494: Deny on a Mac.
+  test('a denied session is asked for again only by Sign in', () async {
+    expect(await signIn(controller()), isTrue);
+    store
+      ..locked = true
+      ..code = 'denied';
+    final c = controller();
+    await c.restore();
+    await c.restored();
+    expect(c.phase, AccountPhase.signedOut);
+    final asked = store.refused;
+    await c.cameToFront();
+    expect(store.refused, asked);
+
+    // The account is still there: no second way through the browser.
+    store.locked = false;
+    await c.cameToFront();
+    expect(c.phase, AccountPhase.signedOut);
+    final starts = server.requests.length;
+    expect(
+      await c.signIn(
+        AccountProvider.google,
+        (_) async => fail('opened the browser'),
+      ),
+      isTrue,
+    );
+    expect(c.account?.id, 'acc-1');
+    expect(server.requests.length, greaterThan(starts));
+  });
+
+  // BUG-494: the person types the password of the keychain for a while.
+  test('Sign in waits for the open question of the keychain', () async {
+    expect(await signIn(controller()), isTrue);
+    final slow = _SlowStore(store.values, timeouts: 0)..code = 'denied';
+    final c = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: slow,
+      entitlements: MemoryEntitlements(),
+    );
+    addTearDown(c.dispose);
+    slow.timeouts = 1;
+    await c.restore();
+    expect(c.phase, AccountPhase.signedOut);
+
+    slow
+      ..code = 'timeout'
+      ..timeouts = 2;
+    Future<bool> press() => c.signIn(
+      AccountProvider.google,
+      (_) async => fail('opened the browser'),
+    );
+    final first = press();
+    expect(c.busy, isTrue);
+    expect(await Future.wait([first, press()]), [true, true]);
+    expect(slow.timeouts, 0);
+    expect(c.account?.id, 'acc-1');
+    expect(c.busy, isFalse);
+  });
+
+  test('Deny while Sign in waits: on to the browser', () async {
+    final slow = _SlowStore(store.values, timeouts: 1);
+    final c = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: slow,
+      entitlements: MemoryEntitlements(),
+    );
+    addTearDown(c.dispose);
+    await c.restore();
+    slow
+      ..code = 'denied'
+      ..timeouts = 1;
+    var opened = 0;
+    final done = await c.signIn(AccountProvider.google, (_) async {
+      opened++;
+      return true;
+    });
+    expect(done, isTrue);
+    expect(opened, 1);
+  });
+
+  test('a denied write is not tried again by itself', () async {
+    final c = controller();
+    store
+      ..locked = true
+      ..code = 'denied';
+    expect(await signIn(c), isTrue);
+    expect(c.error, 'not_saved');
+    final asked = store.refused;
+    await c.refresh();
+    await c.cameToFront();
+    expect(store.refused, asked);
+    expect(c.notSaved, isTrue);
+    expect(c.error, 'not_saved');
+    // The person's own step asks.
+    store.locked = false;
+    await c.signOut();
+    expect(c.notSaved, isFalse);
   });
 
   test('a sign-in that is not saved says so and is saved later', () async {
@@ -130,4 +254,22 @@ void main() {
     expect(store.values, isEmpty);
     expect(c.notSaved, isFalse);
   });
+}
+
+/// Does not answer in time for the first [timeouts] reads.
+class _SlowStore extends MemorySecureStore {
+  _SlowStore(this.kept, {required this.timeouts});
+
+  final Map<String, String> kept;
+  int timeouts;
+  String code = 'timeout';
+
+  @override
+  Future<String?> read(String key) async {
+    if (timeouts > 0) {
+      timeouts--;
+      throw SecureStoreException(code);
+    }
+    return kept[key];
+  }
 }

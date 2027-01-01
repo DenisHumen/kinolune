@@ -62,7 +62,9 @@ void main() {
       await t.ensureVisible(status);
       await settle(t, 4);
       expect(find.text(l.ui064FolderUnpaired), findsOneWidget);
-      expect(find.text(l.ui064FolderUnpairedHint), findsOneWidget);
+      // Nothing is synced yet: no «just now», nothing to start (BUG-480).
+      expect(find.textContaining(l.devicesFolderOnlyThisDevice), findsNothing);
+      expect(find.byKey(const ValueKey('devices-folder-now')), findsNothing);
       // Not a failure: no red error line.
       expect(find.byKey(const ValueKey('devices-folder-error')), findsNothing);
 

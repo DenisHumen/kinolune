@@ -319,6 +319,22 @@ void main() {
     await t.tap(_key('status-crash-copy'));
     await settle(t, 3);
     expect(copied, _crashText);
+    // BUG-497: said on the button, not on the page under the window.
+    expect(
+      find.descendant(
+        of: _key('status-crash-dialog'),
+        matching: find.text(en.statusCopied),
+      ),
+      findsOneWidget,
+    );
+    await t.pump(const Duration(seconds: 3));
+    expect(
+      find.descendant(
+        of: _key('status-crash-dialog'),
+        matching: find.text(en.statusCopy),
+      ),
+      findsOneWidget,
+    );
     await t.tap(_key('status-crash-report'));
     await settle(t, 6);
     expect(backend.exports, 1);
@@ -327,6 +343,29 @@ void main() {
       SystemChannels.platform,
       null,
     );
+    await _close(t);
+  });
+
+  testWidgets('a log that filled up since the start can be deleted', (t) async {
+    setSurface(t, const Size(1280, 800));
+    await Diagnostics.instance.setEnabled(true);
+    backend.state = const DiagnosticsState(enabled: true);
+    final s = await _services();
+    s.locale.value = const Locale('en');
+    await _open(t, s);
+    await _reveal(t, _key('status-log-open'));
+    // Not «Last 0 lines».
+    expect(find.text(en.statusLogEmpty), findsOneWidget);
+    expect(_key('status-log-clear'), findsNothing);
+    await _close(t);
+
+    backend
+      ..logLines = _log
+      ..state = const DiagnosticsState(enabled: true, logFiles: 1);
+    await _open(t, s);
+    await _reveal(t, _key('status-log-open'));
+    expect(find.text(en.statusLogLines(5)), findsOneWidget);
+    expect(_key('status-log-clear'), findsOneWidget);
     await _close(t);
   });
 

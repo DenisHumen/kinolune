@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # MacBook: что в работе
 
-Обновлено: 2026-12-31, 15:20 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2027-01-01, 13:05 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
 **Сейчас главное — App Store** ([план и проверки](app-store.md)): прохожу приложение на iPhone по каталогу проверок и сразу чиню найденное, потом iPad, снимки для магазина и TestFlight. Симуляторы и сборки на MacBook владелец разрешил 31.12, по одному. В 14:50 он сказал вести выпуск без него, пока Apple не примет приложение.
 
@@ -11,9 +11,14 @@
 
 | Что изменится | Задача | PR | Состояние |
 |---|---|---|---|
-| Третий обход iPhone: профили, настройки, источники, свой сервер; закрыта дыра с PIN родителя в «Просто смотреть» | BUG-480 | [#1591](https://github.com/DenisHumen/kinolune/pull/1591) | Черновик, обход продолжается |
-| Пароли, PIN и сообщения между своими устройствами шифрует только стандартный алгоритм; старые записи читаются | BUG-482 | [#1594](https://github.com/DenisHumen/kinolune/pull/1594) | Готово, ждёт проверок |
-| Сборки iPhone, iPad и Apple TV в TestFlight | PKG-012 | — | Первую Apple отклонила (исправлено, #1593); вторая запущена 31.12 в 15:15, впервые вместе с Apple TV |
+| Новое устройство берёт готовую медиатеку с другого, без повторного разбора файлов | SYNC-027 | [#1668](https://github.com/DenisHumen/kinolune/pull/1668) | Проверено на симуляторах iPhone и Apple TV, ждёт проверок GitHub |
+| Фильм с домашнего сервера идёт через мобильную сеть | BUG-722 | [#1672](https://github.com/DenisHumen/kinolune/pull/1672) | Проверено на канале 1 Мбит/с вместе с #1673 (Windows), ждёт проверок GitHub |
+| Сервер alpha.5 с готовой медиатекой и доступом вне дома | — | — | Собирается, остался последний шаг выпуска |
+| Следующая сборка TestFlight и alpha.33 для компьютеров | PKG-012 | — | После #1668, #1672 и #1673 |
+| Вошёл в аккаунт — и медиатека на месте (Kinolune+) | SUB-051 | [#1626](https://github.com/DenisHumen/kinolune/pull/1626) | Вышло в alpha.32 и TestFlight 7.1; ждём проверки на настоящих устройствах |
+| Вход через Google в окне системы, без кода | SUB-050 | — | Приложение и бэкенд выложены, настоящий Google проверяет владелец |
+| Обход iPhone по каталогу: остаток медиатеки, карточек, главной, настроек | BUG-486 | — | Идёт |
+| Сборки iPhone, iPad и Apple TV в TestFlight | PKG-012 | — | 0.1.0 (7.1) раздаётся с 1 января |
 
 ## Дальше
 
@@ -21,8 +26,19 @@
 2. iPad по тому же каталогу.
 3. Снимки для App Store на en, uk, ru. Заметки для проверяющего уже в кабинете Apple; их шаги пройду на той же сборке, что уйдёт на проверку.
 
+## Закончено 1 января
+
+- Домашний сервер вне дома виден как доступный, первый запуск на iPhone без лишних вопросов (BUG-716…BUG-720, [#1657](https://github.com/DenisHumen/kinolune/pull/1657)).
+- **Выпуск alpha.32 для компьютеров**: первый с подписью Developer ID и нотаризацией (PKG-008); подписанную программу и обновление из приложения проверил на Mac.
+- Двойное касание профиля не оставляет чёрную страницу (BUG-678, [#1632](https://github.com/DenisHumen/kinolune/pull/1632)).
+- Первый вход: Apple и Google сверху, свои устройства и сервер находятся сами, «рядом» работает через системный поиск iPhone (BUG-488, BUG-491, BUG-492, BUG-493, [#1611](https://github.com/DenisHumen/kinolune/pull/1611)).
+- Присоединённое с первой страницы устройство идёт сразу к фильмам, ключ после занятого запуска читается повторно, находки обхода iPhone (BUG-495, BUG-494, BUG-486, [#1622](https://github.com/DenisHumen/kinolune/pull/1622)).
+- TestFlight 0.1.0 (4.1) для iPhone, iPad и Apple TV.
+
 ## Закончено 31 декабря
 
+- Apple TV открывается на настоящей приставке: медиатека лежит там, где телевизор разрешает писать (BUG-489, [#1610](https://github.com/DenisHumen/kinolune/pull/1610)).
+- Пароли, PIN и сообщения между устройствами шифрует только стандартный алгоритм (BUG-482, [#1594](https://github.com/DenisHumen/kinolune/pull/1594)).
 - Новый вид Apple TV (DSN-055, [#1537](https://github.com/DenisHumen/kinolune/pull/1537)), «Войти через Apple» (SUB-046, [#1538](https://github.com/DenisHumen/kinolune/pull/1538)), HDR в MKV (PLAY-APL-002, [#1539](https://github.com/DenisHumen/kinolune/pull/1539)), напоминание о конце бесплатного Kinolune+ на Apple TV (SUB-047, [#1544](https://github.com/DenisHumen/kinolune/pull/1544)).
 - Находки обхода iPhone: [#1555](https://github.com/DenisHumen/kinolune/pull/1555), [#1557](https://github.com/DenisHumen/kinolune/pull/1557), [#1562](https://github.com/DenisHumen/kinolune/pull/1562), [#1563](https://github.com/DenisHumen/kinolune/pull/1563), [#1565](https://github.com/DenisHumen/kinolune/pull/1565), [#1568](https://github.com/DenisHumen/kinolune/pull/1568), [#1569](https://github.com/DenisHumen/kinolune/pull/1569), [#1570](https://github.com/DenisHumen/kinolune/pull/1570).
 - Конец подписки виден без перезапуска (BUG-455, [#1585](https://github.com/DenisHumen/kinolune/pull/1585)), все шаги прошли на iPhone 17.

@@ -16,9 +16,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show SleepTimerController, SleepTimerOption;
+import 'package:pa_player/pa_player.dart' show PlayerLoudness;
 
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
+import '../../notices/in_app_notices.dart';
 import '../../platform/app_menu.dart' show AppMenuModel, ShellMenuActions;
 import '../../profiles/profile_avatar.dart' show profileName;
 import '../../profiles/profile_picker.dart';
@@ -31,10 +33,10 @@ import '../parts/tv_parts.dart';
 import '../tv_mode.dart';
 import '../tv_root.dart';
 
-/// Opens the quick menu over the pages, or closes it. False where there is
-/// no TV mode, and over a film: the player has a sheet of its own.
+/// Opens the quick menu over the pages or the film, or closes it. False where
+/// there is no TV mode.
 bool toggleTvQuickMenu(TvRootState? root) {
-  if (root == null || PlayerScreen.anyOpen.value) return false;
+  if (root == null) return false;
   if (root.shows(TvSlot.quickMenu)) {
     root.hide(TvSlot.quickMenu);
     return true;
@@ -47,8 +49,20 @@ bool toggleTvQuickMenu(TvRootState? root) {
   );
 }
 
+/// The way to the menu from the sheet of a film (DSN-064); null outside the
+/// TV mode.
+VoidCallback? quickMenuOverFilm(BuildContext context) {
+  final root = TvRoot.maybeOf(context);
+  return root == null
+      ? null
+      // The sheet closes first and gives the remote back to the film.
+      : () => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (root.mounted) toggleTvQuickMenu(root);
+        });
+}
+
 /// What a tile lets choose from, right in the panel.
-enum _Choice { sound, timer, size }
+enum _Choice { sound, timer, size, notices }
 
 class TvQuickMenu extends StatefulWidget {
   const TvQuickMenu({super.key, required this.close});
@@ -65,6 +79,51 @@ class TvQuickMenuState extends State<TvQuickMenu> {
   /// The tile the focus goes back to after a choice.
   _Choice? _from;
 
+  /// Over a film: what the sheet of the player has, and what would act under
+  /// the film or after it, is not here.
+  final _film = PlayerScreen.anyOpen.value;
+
+  @override
+  void initState() {
+    super.initState();
+    PlayerScreen.anyOpen.addListener(_filmChanged);
+    _showFocused();
+  }
+
+  /// The film ended under the menu, or began: these lines are for another
+  /// place.
+  void _filmChanged() {
+    if (PlayerScreen.anyOpen.value != _film) widget.close();
+  }
+
+  @override
+  void dispose() {
+    PlayerScreen.anyOpen.removeListener(_filmChanged);
+    super.dispose();
+  }
+
+  /// What takes the focus by itself is brought into sight: with a large
+  /// interface the lines are more than the panel holds.
+  void _showFocused() {
+    final frames = WidgetsBinding.instance;
+    // The focus settles after the frame that asked for it.
+    frames.addPostFrameCallback(
+      (_) => frames
+        ..addPostFrameCallback((_) {
+          final at = FocusManager.instance.primaryFocus?.context;
+          if (!mounted || at == null || !at.mounted) return;
+          if (at.findAncestorStateOfType<TvQuickMenuState>() != this) return;
+          for (final edge in const [
+            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ]) {
+            unawaited(Scrollable.ensureVisible(at, alignmentPolicy: edge));
+          }
+        })
+        ..scheduleFrame(),
+    );
+  }
+
   /// «Back» inside of the menu: out of a choice first.
   bool back() {
     final open = _open;
@@ -73,10 +132,14 @@ class TvQuickMenuState extends State<TvQuickMenu> {
       _from = open;
       _open = null;
     });
+    _showFocused();
     return true;
   }
 
-  void _show(_Choice choice) => setState(() => _open = choice);
+  void _show(_Choice choice) {
+    setState(() => _open = choice);
+    _showFocused();
+  }
 
   /// Closes the menu, then does [action]: the page under it has the remote
   /// again.
@@ -146,7 +209,9 @@ class TvQuickMenuState extends State<TvQuickMenu> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Clock(now: services.clock, oneLine: tight),
-                    const _Playing(),
+                    if (!_film) const _Playing(),
+                    // A TV box is as loud as its television.
+                    if (services.tvMode.on) _Volume(services.loudness),
                     SizedBox(height: tvPx(16)),
                     Expanded(
                       child: LayoutBuilder(
@@ -189,7 +254,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
     final shell = _shell;
     final profile = services.profileControl.active;
     final tiles = <Widget Function({required bool autofocus})>[
-      if (audioPassthroughAvailable)
+      if (!_film && audioPassthroughAvailable)
         ({required autofocus}) => ValueListenableBuilder<AudioOutputMode>(
           valueListenable: services.audioOutputMode,
           builder: (_, mode, _) => _Tile(
@@ -203,18 +268,19 @@ class TvQuickMenuState extends State<TvQuickMenu> {
             onTap: () => _show(_Choice.sound),
           ),
         ),
-      ({required autofocus}) => ListenableBuilder(
-        listenable: services.sleepTimer,
-        builder: (_, _) => _Tile(
-          key: const ValueKey('tv-quick-timer'),
-          icon: Icons.bedtime_outlined,
-          title: l.audiobookSleepTimer,
-          value: _timer(l, services.sleepTimer),
-          row: rows,
-          autofocus: _from == _Choice.timer || autofocus,
-          onTap: () => _show(_Choice.timer),
+      if (!_film)
+        ({required autofocus}) => ListenableBuilder(
+          listenable: services.sleepTimer,
+          builder: (_, _) => _Tile(
+            key: const ValueKey('tv-quick-timer'),
+            icon: Icons.bedtime_outlined,
+            title: l.audiobookSleepTimer,
+            value: _timer(l, services.sleepTimer),
+            row: rows,
+            autofocus: _from == _Choice.timer || autofocus,
+            onTap: () => _show(_Choice.timer),
+          ),
         ),
-      ),
       ({required autofocus}) => _Tile(
         key: const ValueKey('tv-quick-size'),
         icon: Icons.format_size_rounded,
@@ -224,6 +290,21 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         autofocus: _from == _Choice.size || autofocus,
         onTap: () => _show(_Choice.size),
       ),
+      if (!_film)
+        ({required autofocus}) => ListenableBuilder(
+          listenable: services.notices,
+          builder: (_, _) => _Tile(
+            key: const ValueKey('tv-quick-notices'),
+            icon: Icons.notifications_none_rounded,
+            title: l.tvNotices,
+            value: services.notices.kept.isEmpty
+                ? l.tvNoticesEmpty
+                : '${services.notices.kept.length}',
+            row: rows,
+            autofocus: _from == _Choice.notices || autofocus,
+            onTap: () => _show(_Choice.notices),
+          ),
+        ),
       if (shell != null && services.profileControl.all.length > 1)
         ({required autofocus}) => _Tile(
           key: const ValueKey('tv-quick-profile'),
@@ -253,7 +334,7 @@ class TvQuickMenuState extends State<TvQuickMenu> {
           title: l.navSettings,
           row: rows,
           autofocus: autofocus,
-          onTap: () => _leave(() => shell.select(Section.settings)),
+          onTap: () => _leave(() => shell.openSection(Section.settings)),
         ),
     ];
     final gap = SizedBox.square(dimension: tvPx(16));
@@ -342,6 +423,18 @@ class TvQuickMenuState extends State<TvQuickMenu> {
         onPick: (o) {
           services.sleepTimer.set(o);
           back();
+        },
+      ),
+      _Choice.notices => _Notices(
+        notices: services.notices,
+        onBack: back,
+        onOpen: (n) {
+          final page = _shell?.context;
+          _leave(() async {
+            if (page != null && page.mounted) {
+              await services.notices.open(n, page);
+            }
+          });
         },
       ),
       _Choice.size => _Options<double>(
@@ -534,6 +627,101 @@ class _Playing extends StatelessWidget {
   }
 }
 
+/// «Left» and «Right» are quieter and louder, «OK» is silence and back.
+class _Volume extends StatelessWidget {
+  const _Volume(this.loudness);
+
+  final PlayerLoudness loudness;
+
+  /// A press; a held key repeats it.
+  static const step = 5.0;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final by = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -step,
+      LogicalKeyboardKey.arrowRight => step,
+      _ => null,
+    };
+    if (by == null) return KeyEventResult.ignored;
+    loudness.step(by);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: EdgeInsets.only(top: tvPx(16)),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: ValueListenableBuilder<double>(
+          valueListenable: loudness,
+          builder: (context, level, _) => Semantics(
+            slider: true,
+            value: '${level.round()} %',
+            increasedValue: '${(level + step).clamp(0, 100).round()} %',
+            decreasedValue: '${(level - step).clamp(0, 100).round()} %',
+            onIncrease: () => loudness.step(step),
+            onDecrease: () => loudness.step(-step),
+            child: _Line(
+              key: const ValueKey('tv-quick-volume'),
+              height: tvPx(88),
+              radius: tvPx(24),
+              semanticLabel: '${l.tvVolume}, ${level.round()} %',
+              onTap: loudness.toggle,
+              builder: (context, ink, second) => Row(
+                children: [
+                  Icon(
+                    level == 0
+                        ? Icons.volume_off_rounded
+                        : level < 50
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded,
+                    size: tvPx(40),
+                    color: ink,
+                  ),
+                  SizedBox(width: tvPx(24)),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(tvPx(6)),
+                      child: SizedBox(
+                        height: tvPx(8),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: ink.withValues(alpha: .24)),
+                            FractionallySizedBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: level / 100,
+                              child: ColoredBox(color: ink),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: tvPx(24)),
+                  SizedBox(
+                    width: tvPx(84),
+                    child: Text(
+                      '${level.round()}',
+                      textAlign: TextAlign.end,
+                      style: _text(29, color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A matte surface the remote stands on.
 class _Line extends StatelessWidget {
   const _Line({
@@ -700,6 +888,94 @@ class _Pill extends StatelessWidget {
 }
 
 /// The options of a tile, in the place of the tiles.
+/// What came while nobody looked, the newest first; «OK» does what its button
+/// does in a window.
+class _Notices extends StatelessWidget {
+  const _Notices({
+    required this.notices,
+    required this.onOpen,
+    required this.onBack,
+  });
+
+  final InAppNotices notices;
+  final ValueChanged<InAppNotice> onOpen;
+  final VoidCallback onBack;
+
+  /// Under the words: a message said where its action is (BUG-687), and here
+  /// it is.
+  static String? _second(InAppNotice n, AppLocalizations l) =>
+      (n.kind == InAppNoticeKind.message ? n.actionLabel : n.body)?.call(l);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return ListenableBuilder(
+      listenable: notices,
+      builder: (context, _) {
+        final kept = notices.kept;
+        return Column(
+          key: const ValueKey('tv-quick-notices-list'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: tvPx(16)),
+              child: Text(l.tvNotices, style: _text(31)),
+            ),
+            if (kept.isEmpty)
+              _Line(
+                key: const ValueKey('tv-quick-notices-empty'),
+                height: tvPx(88),
+                radius: tvPx(24),
+                autofocus: true,
+                semanticLabel: l.tvNoticesEmpty,
+                onTap: onBack,
+                builder: (context, ink, _) =>
+                    Text(l.tvNoticesEmpty, style: _text(29, color: ink)),
+              ),
+            for (final (i, n) in kept.indexed)
+              Padding(
+                padding: EdgeInsets.only(bottom: tvPx(12)),
+                child: _Line(
+                  key: ValueKey('tv-quick-notice-$i'),
+                  // Large text of the system makes the line higher.
+                  height: MediaQuery.textScalerOf(context)
+                      .scale(tvPx(n.body == null ? 88 : 104)),
+                  radius: tvPx(24),
+                  autofocus: i == 0,
+                  semanticLabel: [
+                    n.title(l),
+                    if (n.kind != InAppNoticeKind.message) ?n.body?.call(l),
+                    ?n.actionLabel?.call(l),
+                  ].join('. '),
+                  onTap: () => onOpen(n),
+                  builder: (context, ink, second) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        n.title(l),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(29, color: ink),
+                      ),
+                      if (_second(n, l) case final words?)
+                        Text(
+                          words,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _text(25, color: second),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _Options<T> extends StatelessWidget {
   const _Options({
     required this.title,

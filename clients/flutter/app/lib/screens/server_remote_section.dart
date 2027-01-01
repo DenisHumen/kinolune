@@ -106,7 +106,11 @@ class ServerMore extends StatelessWidget {
       detail: l.serverMoreDetail,
       open: open,
       children: [
-        ServerRemoteSection(link: link, sourceId: sourceId),
+        // Its rows are inset for a card; here their text lines up with the
+        // rest of the page.
+        FormOutset(
+          child: ServerRemoteSection(link: link, sourceId: sourceId),
+        ),
         ServerFamilySwitch(link: link, sourceId: sourceId),
       ],
     );
@@ -202,6 +206,9 @@ class _ServerFamilySwitchState extends State<ServerFamilySwitch> {
   }
 }
 
+/// The answer about the other devices was given for server [sourceId].
+String familyAskedKey(String sourceId) => 'server_family_asked_$sourceId';
+
 /// Asks once whether the person's other devices may use server [sourceId]
 /// without the password: after a sign-in with the password where they may
 /// not. Never silently: a new password on the server may be there to keep a
@@ -238,6 +245,7 @@ Future<void> askFamilyIn(BuildContext context, String sourceId) async {
       );
     },
   );
+  await services.preferences.write(familyAskedKey(sourceId), 'true');
   if (yes != true) return;
   try {
     await link.letFamilyIn(sourceId);
@@ -335,6 +343,18 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
     } finally {
       if (mounted) setState(() => _checking = false);
     }
+  }
+
+  /// «Check» asks about what the fields say: an address typed and not saved
+  /// yet is saved first (that checks too), or the answer is about another one.
+  Future<void> _checkTyped() {
+    final s = _state;
+    final typed =
+        s != null &&
+        (_direct.text.trim() != (s.direct ?? '') ||
+            s.relay == RemoteRelay.custom &&
+                _relayUrl.text.trim() != (s.relayUrl ?? ''));
+    return typed ? _save() : _check();
   }
 
   Future<void> _save({bool? enabled, RemoteRelay? relay}) async {
@@ -599,7 +619,7 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
                       label: _checking
                           ? l.serverRemoteChecking
                           : l.serverRemoteCheck,
-                      onPressed: _checking ? null : _check,
+                      onPressed: _checking ? null : _checkTyped,
                     ),
                   ],
                 ),

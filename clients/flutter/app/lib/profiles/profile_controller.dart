@@ -644,6 +644,9 @@ class ProfileController extends ChangeNotifier {
       await _writeJustWatch(p.syncId, justWatch);
     }
     await _reload();
+    // The mode takes Settings away with nobody leaving them: what the
+    // parent opened there does not stay open for the child (BUG-480).
+    if (justWatchActive) relockSettings();
     if (id == _active?.id) await onSwitched?.call(_active!);
     notifyListeners();
     return _all.firstWhere((e) => e.id == id, orElse: () => p);

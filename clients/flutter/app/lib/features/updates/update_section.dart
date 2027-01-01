@@ -26,6 +26,7 @@ import 'release_notes.dart';
 import 'releases.dart';
 import 'update_controller.dart';
 import 'update_platform.dart';
+import '../../widgets/format.dart';
 
 /// Store pages of the store flavor, by platform. Google Play is the only
 /// store with a known address yet (PKG-011).
@@ -239,7 +240,7 @@ class _UpdatesBody extends StatelessWidget {
     final m = MaterialLocalizations.of(context);
     final local = t.toLocal();
     return '${m.formatMediumDate(local)}, '
-        '${m.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
+        '${clockTimeOf(context, local)}';
   }
 }
 

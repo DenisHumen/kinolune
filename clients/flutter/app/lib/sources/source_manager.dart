@@ -446,6 +446,10 @@ enum SourceErrorCode {
   /// ended (BUG-425).
   signedOut,
 
+  /// The own server is of a version that cannot let the devices of a person in
+  /// by itself (before API 1.20, BUG-717).
+  serverOld,
+
   /// An RSA host or user key while RSA keys are off in the settings.
   rsaDisabled,
 
@@ -493,6 +497,11 @@ class SourceException implements Exception {
 
   /// Technical message (secrets masked), shown under "Details".
   final String detail;
+
+  /// BUG-732: says nothing about a sign-in that is waited for: the next poll
+  /// may get through.
+  bool get passes =>
+      code == SourceErrorCode.unreachable || code == SourceErrorCode.timedOut;
 
   @override
   String toString() => 'SourceException(${code.name}: $detail)';
@@ -547,6 +556,8 @@ const _specificTexts = <(String, SourceErrorCode)>[
   ('relay_limit_reached', SourceErrorCode.relayLimitReached), // l10n-ignore
   ('relay_full', SourceErrorCode.relayFull), // l10n-ignore
   ('host key changed', SourceErrorCode.hostKeyChanged), // l10n-ignore
+  // BUG-717: `pa_remote`, of a server before API 1.20.
+  ('too old to let this device in', SourceErrorCode.serverOld), // l10n-ignore
   // BUG-425: what the own server says when a sign-in is over; a wrong
   // password has other words.
   ('session revoked', SourceErrorCode.signedOut), // l10n-ignore
@@ -716,6 +727,10 @@ abstract class SourceManager {
   Future<List<ManagedSource>> list();
   Future<ManagedSource> create(SourceDraft draft);
   Future<ManagedSource> update(String id, SourceDraft draft);
+
+  /// Throws what would keep the source from opening after [update] with the
+  /// same [draft]; nothing is saved. A manager that cannot tell says nothing.
+  Future<void> tryUpdate(String id, SourceDraft draft) async {}
 
   /// Forgets the source's settings and password. The app removes its
   /// library items separately (`Library.removeSource`).

@@ -105,6 +105,20 @@ impl Error {
         }
     }
 
+    /// BUG-725: the same may work a moment later: the database is held or
+    /// has no room, a disk or the secret store did not answer.
+    pub(crate) fn is_passing(&self) -> bool {
+        use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
+        let io = match self {
+            Self::Io(_) | Self::Library(pa_library::Error::Io(_)) => true,
+            Self::Library(pa_library::Error::Sqlite(e)) => {
+                matches!(e.sqlite_error_code(), Some(CannotOpen | SystemIoFailure))
+            }
+            _ => false,
+        };
+        io || self.passing_code().is_some()
+    }
+
     /// SQLite found a damaged page (`SQLITE_CORRUPT`, "database disk image
     /// is malformed") or a file that is not a database (`SQLITE_NOTADB`):
     /// retrying does not help, the file needs a repair (BUG-076).
@@ -129,7 +143,24 @@ impl Error {
 
 impl From<pa_sync::Error> for Error {
     fn from(e: pa_sync::Error) -> Self {
-        Self::Sync(e.to_string())
+        match e {
+            pa_sync::Error::Sqlite(e) => e.into(),
+            pa_sync::Error::Library(e) => Self::Library(e),
+            e => Self::Sync(e.to_string()),
+        }
+    }
+}
+
+/// BUG-725: for the ops about sources. What may pass stays what it is, the
+/// rest is [`Error::Sync`].
+pub(crate) fn source_op(e: pa_sources::Error) -> Error {
+    use pa_secrets::SecretError::{Backend, Io, Locked, Timeout};
+    match e {
+        pa_sources::Error::Library(e) => Error::Library(e),
+        pa_sources::Error::Secrets(e @ (Locked(_) | Timeout(_) | Backend(_) | Io(_))) => {
+            Error::Io(e.to_string())
+        }
+        e => Error::Sync(e.to_string()),
     }
 }
 
@@ -194,5 +225,34 @@ mod tests {
             Error::Library(pa_library::Error::ForeignDatabase { legacy_v0: true }).code(),
             "foreign_database"
         );
+    }
+
+    /// BUG-725: only what may work a moment later holds the cursors.
+    #[test]
+    fn what_passes_is_told_from_what_stays() {
+        let sqlite = |code| {
+            let e = rusqlite::ffi::Error::new(code);
+            rusqlite::Error::SqliteFailure(e, None)
+        };
+        for code in [
+            rusqlite::ffi::SQLITE_BUSY,
+            rusqlite::ffi::SQLITE_LOCKED,
+            rusqlite::ffi::SQLITE_FULL,
+            rusqlite::ffi::SQLITE_IOERR,
+            rusqlite::ffi::SQLITE_CANTOPEN,
+        ] {
+            assert!(Error::from(sqlite(code)).is_passing(), "{code}");
+            let e = Error::from(pa_sync::Error::Sqlite(sqlite(code)));
+            assert!(e.is_passing(), "sync {code}");
+            let e = pa_sources::Error::Library(pa_library::Error::Sqlite(sqlite(code)));
+            assert!(source_op(e).is_passing(), "source {code}");
+        }
+        let constraint = sqlite(rusqlite::ffi::SQLITE_CONSTRAINT);
+        assert!(!Error::from(pa_sync::Error::Sqlite(constraint)).is_passing());
+        assert!(!Error::from(pa_sync::Error::Invalid("hlc")).is_passing());
+        let secret = |e| source_op(pa_sources::Error::Secrets(e)).is_passing();
+        assert!(secret(pa_secrets::SecretError::Locked("x".into())));
+        assert!(!secret(pa_secrets::SecretError::Unavailable("x".into())));
+        assert!(!source_op(pa_sources::Error::Invalid("x".into())).is_passing());
     }
 }

@@ -20,10 +20,11 @@ LibraryItem ep(String id, int? season, int? episode, {String? file}) =>
       episode: episode,
     );
 
-Progress pr(int pos, int dur) => Progress(
+Progress pr(int pos, int dur, {bool watched = false}) => Progress(
   itemId: 'a',
   positionMs: pos,
   durationMs: dur,
+  watched: watched,
   updatedAt: DateTime(2026),
 );
 
@@ -140,6 +141,19 @@ void main() {
       expect(id(reversed), 'e3');
     });
 
+    test('BUG-480: a show with specials marked unwatched: not a special', () {
+      final special = ep('s1', 0, 1);
+      for (final order in [
+        [special, e1, e2],
+        [e2, e1, special],
+      ]) {
+        final t = showContinueTarget([
+          for (final e in order) ShowEpisode(item: e, progress: at(e.id, 0, 5)),
+        ]);
+        expect(id(t), 'e1');
+      }
+    });
+
     test('BUG-173: a whole season marked together: the first one again', () {
       final t = showContinueTarget(
         show({
@@ -186,6 +200,10 @@ void main() {
     expect(resumePositionMs(pr(96000, 100000)), 0);
     expect(resumePositionMs(pr(7000, 0)), 7000, reason: 'unknown duration');
     expect(resumePositionMs(pr(0, 0)), 0);
+    // Watched and left in the credits: from the beginning (BUG-480).
+    expect(resumePositionMs(pr(93000, 100000, watched: true)), 0);
+    expect(resumePositionMs(pr(93000, 100000)), 93000);
+    expect(resumePositionMs(pr(50000, 100000, watched: true)), 50000);
   });
 
   test('nextEpisodeIn: next regular episode across seasons', () {

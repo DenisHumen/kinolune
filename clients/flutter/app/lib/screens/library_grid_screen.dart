@@ -7,6 +7,7 @@
 // v0 fallback (Rust core off) the filters are hidden.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart';
@@ -32,6 +33,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
 import '../tv_mode/library/tv_marks.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_shade.dart';
 import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
@@ -43,6 +45,7 @@ import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
+import '../widgets/library_empty_reason.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
@@ -50,6 +53,7 @@ import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
+import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'playback.dart' show playVideo;
@@ -181,7 +185,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
-        .listen((b) => setState(() => _badges = b));
+        .listen(
+          (b) => setState(() => _badges = b),
+          onError: (Object e) => debugPrint('Badges not read: $e'),
+        );
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
     // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
@@ -426,6 +433,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Widget _tvHead(AppLocalizations l, bool movies, int? total) => TvLibraryHead(
+    empty: total == 0 && _filter.isEmpty,
     title: movies ? l.navMovies : l.navShows,
     count: total,
     choice: tvChoiceWords(
@@ -683,22 +691,35 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
     final t = _toolbar;
+    final cleared = !_filter.isEmpty;
     return [
-      if (_tvMarks.length > 1)
+      if (cleared || _tvMarks.length > 1)
         (
           '',
           [
-            TvChoice(
-              id: 'go-to',
-              label: l.libraryJumpTo,
-              chosen: false,
-              onTap: () => showTvChoices(
-                context,
-                title: l.libraryJumpTo,
-                changes: _tvChoice,
-                groups: () => _tvGoTo(l),
+            // BUG-686: all of them at once, and back to the wall.
+            if (cleared)
+              TvChoice(
+                id: 'filter-clear',
+                label: l.libraryFilterClear,
+                chosen: false,
+                onTap: () {
+                  TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+                  _setFilter(const LibraryFilter());
+                },
               ),
-            ),
+            if (_tvMarks.length > 1)
+              TvChoice(
+                id: 'go-to',
+                label: l.libraryJumpTo,
+                chosen: false,
+                onTap: () => showTvChoices(
+                  context,
+                  title: l.libraryJumpTo,
+                  changes: _tvChoice,
+                  groups: () => _tvGoTo(l),
+                ),
+              ),
           ],
         ),
       (
@@ -814,7 +835,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   /// keeps its dense wall.
   int _titleLines(KDensity d) => d.isPhone || d.isTv ? 1 : 2;
 
-  double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
+  /// BUG-731: as tall as its two lines and the bar need with large text.
+  double _rowExtent(KDensity d) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return math
+        .max(
+          d.isTv ? 104 : 88,
+          20 +
+              scaler.scale(d.type.caption) * 1.3 +
+              scaler.scale(d.type.caption2) * 1.5 +
+              9,
+        )
+        .ceilToDouble();
+  }
 
   /// Scrolls so that item [index] is at the top, with room [above] it.
   void _jumpTo(int index, {double above = 0}) {
@@ -1179,8 +1212,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
         if (_found case final found?)
           found.isEmpty
-              ? SliverFillRemaining(
-                  hasScrollBody: false,
+              ? EmptySliver(
                   child: EmptyState(
                     icon: Icons.search_off,
                     art: EmptyArt.search,
@@ -1216,6 +1248,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
           if (paged == null || total == null)
             const SliverToBoxAdapter(child: SizedBox.shrink())
+          // BUG-731: a library that was not read is not an empty one.
+          else if (total == 0 && paged.error != null)
+            EmptySliver(
+              child: EmptyState(
+                key: const ValueKey('library-error'),
+                icon: Icons.error_outline,
+                title: l.searchGenreFailed,
+                action: KButton(
+                  key: const ValueKey('library-retry'),
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: _requery,
+                ),
+              ),
+            )
           // LIB-028: a first file on its way is not an empty library.
           else if (total == 0 &&
               _services.liveUploads
@@ -1223,25 +1270,62 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   .isNotEmpty)
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (total == 0)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: EmptyState(
-                icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
-                art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
-                title: _filter.isEmpty
-                    ? (movies ? l.libraryNoMovies : l.libraryNoShows)
-                    : l.libraryNoMatches,
-                message: !_filter.isEmpty
-                    ? null
-                    : (_services.profileControl.restricted
-                          ? l.profilesKidEmptyHint
-                          : l.libraryEmptyHint),
-                // UI-042: back to what was found on the network.
-                action: _filter.isEmpty && !_services.profileControl.restricted
-                    ? const FindSourcesButton(
-                        key: ValueKey('library-find-sources'),
-                      )
-                    : null,
+            EmptySliver(
+              // The scan goes on while the page is open.
+              child: ListenableBuilder(
+                listenable: _services,
+                builder: (context, _) {
+                  final why =
+                      _filter.isEmpty && !_services.profileControl.restricted
+                      ? whyLibraryEmpty(_services, l)
+                      : null;
+                  // Without trouble it may have only the other kind.
+                  final told = why != null && (why.trouble || why.searching)
+                      ? why
+                      : null;
+                  return EmptyState(
+                    icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+                    art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
+                    title:
+                        told?.title ??
+                        (_filter.isEmpty
+                            ? (movies ? l.libraryNoMovies : l.libraryNoShows)
+                            : l.libraryNoMatches),
+                    message:
+                        told?.message ??
+                        (!_filter.isEmpty
+                            ? null
+                            : (_services.profileControl.restricted
+                                  ? l.profilesKidEmptyHint
+                                  : why != null
+                                  ? l.homeEmptyNothingHint
+                                  : l.libraryEmptyHint)),
+                    // UI-042: back to what was found on the network.
+                    action:
+                        !(told?.searching ?? false) &&
+                            _filter.isEmpty &&
+                            !_services.profileControl.restricted
+                        ? Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 20,
+                            runSpacing: 10,
+                            children: [
+                              // The one thing to do from a sofa is said whole.
+                              if (d.isTv)
+                                KButton(
+                                  key: const ValueKey('library-add-source'),
+                                  label: l.homeAddSource,
+                                  icon: Icons.add_rounded,
+                                  onPressed: () => showAddSourceDialog(context),
+                                ),
+                              const FindSourcesButton(
+                                key: ValueKey('library-find-sources'),
+                              ),
+                            ],
+                          )
+                        : null,
+                  );
+                },
               ),
             )
           else
@@ -1443,11 +1527,7 @@ class _Toolbar extends StatelessWidget {
   /// The filters by kind, each with its heading in the phone's sheet.
   List<(String, List<Widget>)> groups(AppLocalizations l) {
     final f = facets;
-    final decades = <int>[
-      if (f != null && f.yearMin != null && f.yearMax != null)
-        for (var y = f.yearMax! ~/ 10 * 10; y >= f.yearMin! ~/ 10 * 10; y -= 10)
-          y,
-    ];
+    final decades = f?.decades ?? const <int>[];
     return [
       (
         l.libraryFilterState,
@@ -2106,92 +2186,103 @@ class _ListRow extends StatelessWidget {
     ].where((s) => s.isNotEmpty).join('  ·  ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: KFocusable(
-        onActivate: onTap,
-        onContextMenu: onContextMenu,
-        onHighlightChange: onHighlight,
-        focusScale: d.focusScaleButton,
-        light: false,
-        semanticLabel: item.title,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          decoration: BoxDecoration(
-            color: focused ? KColors.hover : Colors.transparent,
-            borderRadius: BorderRadius.circular(d.controlRadius),
-          ),
-          padding: const EdgeInsets.all(6),
-          child: Row(
-            children: [
-              AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(d.cardRadius / 2),
-                  // UI-068: a watched title's poster is muted.
-                  // UI-085: and has no colour while its server is off.
-                  child: ReachBuilder(
-                    id: item.id,
-                    builder: (context, away) => ReachArt(
-                      away: away,
-                      child: WatchedDim(
-                        watched: b?.state == WatchState.watched,
-                        highlighted: focused,
-                        child: PosterArt(item: item),
+      child: ReachBuilder(
+        id: item.id,
+        builder: (context, off) => KFocusable(
+          onActivate: onTap,
+          onContextMenu: onContextMenu,
+          onHighlightChange: onHighlight,
+          focusScale: d.focusScaleButton,
+          light: false,
+          // What the poster of the grid says too.
+          semanticLabel: [
+            item.title,
+            if (off) l.outOfReachMark,
+            if (b?.progress case final p?) l.watchedPercent((p * 100).round()),
+          ].join(', '),
+          builder: (context, focused) => AnimatedContainer(
+            duration: KMotion.focus,
+            decoration: BoxDecoration(
+              color: focused ? KColors.hover : Colors.transparent,
+              borderRadius: BorderRadius.circular(d.controlRadius),
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(d.cardRadius / 2),
+                    // UI-068: a watched title's poster is muted.
+                    // UI-085: and has no colour while its server is off.
+                    child: ReachBuilder(
+                      id: item.id,
+                      builder: (context, away) => TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: WatchedDim(
+                            watched: b?.state == WatchState.watched,
+                            highlighted: focused,
+                            child: PosterArt(item: item),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                    if (meta.isNotEmpty)
-                      Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    if (b?.progress case final p?) ...[
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: 120,
-                        child: LiveProgress(
-                          itemId: item.id,
-                          builder: (context, live) => KProgressBar(
-                            key: ValueKey('badge-progress-${item.id}'),
-                            value: live?.fraction ?? p,
-                            height: 3,
-                          ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
                         ),
                       ),
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      if (b?.progress case final p?) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: 120,
+                          child: LiveProgress(
+                            itemId: item.id,
+                            builder: (context, live) => KProgressBar(
+                              key: ValueKey('badge-progress-${item.id}'),
+                              value: live?.fraction ?? p,
+                              height: 3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (isNew) ...[
+                if (isNew) ...[
+                  const SizedBox(width: 8),
+                  _NewLabel(key: ValueKey('badge-new-${item.id}')),
+                ],
+                if (b != null && b.progress == null) ...[
+                  const SizedBox(width: 8),
+                  _StateMark(
+                    key: ValueKey('badge-${b.state.name}-${item.id}'),
+                    state: b.state,
+                  ),
+                ],
                 const SizedBox(width: 8),
-                _NewLabel(key: ValueKey('badge-new-${item.id}')),
               ],
-              if (b != null && b.progress == null) ...[
-                const SizedBox(width: 8),
-                _StateMark(
-                  key: ValueKey('badge-${b.state.name}-${item.id}'),
-                  state: b.state,
-                ),
-              ],
-              const SizedBox(width: 8),
-            ],
+            ),
           ),
         ),
       ),

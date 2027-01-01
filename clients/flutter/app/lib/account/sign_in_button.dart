@@ -29,6 +29,7 @@
 // screen reader says (BUG-447). It stands in the middle of the capsule, so
 // Google's mark and words stand there too.
 
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -42,7 +43,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'account_backend.dart';
-import 'apple_sheet.dart' show appleDrawsButton;
+import 'apple_sheet.dart' show appleDrawsButton, pictureOfAppleButton;
 import 'sign_in_ways.dart';
 
 /// The official marks this build carries.
@@ -136,12 +137,20 @@ class _Fit {
   /// Apple's button is the system's own, and it stands in the middle.
   final bool own;
 
-  /// Both buttons beside Apple's own one, which may not be the smaller: with
-  /// large text they grow alike, the words of ours stay on one line.
-  double tall(BuildContext context) => math.max(
-    height,
-    MediaQuery.textScalerOf(context).scale(words) * 1.2 + 18,
-  );
+  /// The words of ours. Apple's own button takes the size of its words from
+  /// its height, not from the system's text size: beside it both buttons and
+  /// both words grow alike, so that Apple's is never the smaller (BUG-480).
+  TextScaler scaler(BuildContext context) {
+    final system = MediaQuery.textScalerOf(context);
+    if (!own) return system;
+    return TextScaler.linear((system.scale(words) / words).clamp(1, _grows));
+  }
+
+  /// Both buttons beside Apple's own one.
+  double tall(BuildContext context) => scaler(context).scale(height);
+
+  /// How much they grow at the most: the words stay on one line of a phone.
+  static const _grows = 1.4;
 
   double get markSide => height * .42;
 
@@ -190,8 +199,7 @@ class SignInButtons extends StatelessWidget {
   _Fit _fit(BuildContext context, double width, Set<String> marks) {
     final l = context.l10n;
     final height = heightOf(KDensity.of(context));
-    final scaler = MediaQuery.textScalerOf(context);
-    double wide(String text, TextStyle? style) {
+    double wide(String text, TextStyle? style, TextScaler scaler) {
       final p = TextPainter(
         text: TextSpan(text: text, style: style),
         textDirection: Directionality.of(context),
@@ -206,8 +214,10 @@ class SignInButtons extends StatelessWidget {
     bool fits(_Fit f, {required bool notes}) => ways.every((w) {
       final note = notes ? signInWayNote(l, w) : null;
       return f.lead +
-              wide(signInWayTitle(l, w), f.style(context)) +
-              (note == null ? 0 : 14 + wide(note, f.noteStyle(context))) +
+              wide(signInWayTitle(l, w), f.style(context), f.scaler(context)) +
+              (note == null
+                  ? 0
+                  : 14 + wide(note, f.noteStyle(context), f.scaler(context))) +
               _side +
               2 <=
           width;
@@ -351,6 +361,7 @@ class SignInButton extends StatelessWidget {
     final title = Text(
       signInWayTitle(l, way),
       style: _f.style(context)?.copyWith(color: words),
+      textScaler: _f.scaler(context),
     );
     final soon = note == null
         ? null
@@ -362,14 +373,14 @@ class SignInButton extends StatelessWidget {
         spoken,
         _AppleOwnButton(
           height: _f.tall(context),
-          radius: _f.height / 2,
+          radius: _f.tall(context) / 2,
           busy: busy,
         ),
       );
     }
     // Half of its height before large text: a capsule while it has one line,
     // calm corners when the words take more.
-    final radius = _f.height / 2;
+    final radius = (_f.own ? _f.tall(context) : _f.height) / 2;
     final face = Container(
       constraints: _f.own
           ? BoxConstraints.tightFor(height: _f.tall(context))
@@ -475,7 +486,14 @@ class _Busy extends StatelessWidget {
 
 /// The button the system draws (AppleSignInButtonFactory in Swift). Nothing
 /// of a touch reaches it: one press, that of the page.
-class _AppleOwnButton extends StatelessWidget {
+///
+/// A view of the system lies over the picture of Flutter: a window opened on
+/// the page neither blurs it nor covers it evenly (BUG-499). So under a
+/// window a picture of the same button stands in its place.
+///
+/// On a Mac the picture stands there always: VoiceOver sees only the view of
+/// the system there and nothing else of the page (BUG-714).
+class _AppleOwnButton extends StatefulWidget {
   const _AppleOwnButton({
     required this.height,
     required this.radius,
@@ -489,40 +507,96 @@ class _AppleOwnButton extends StatelessWidget {
   final bool busy;
 
   @override
+  State<_AppleOwnButton> createState() => _AppleOwnButtonState();
+}
+
+class _AppleOwnButtonState extends State<_AppleOwnButton> {
+  Uint8List? _picture;
+
+  /// The system gave no picture.
+  bool _none = false;
+
+  /// What [_picture] was asked for.
+  (Size, double, double, Locale?)? _asked;
+
+  Future<void> _draw(Size size, double scale, Locale? language) async {
+    final asked = (size, widget.radius, scale, language);
+    if (asked == _asked || size.isEmpty || !size.isFinite) return;
+    _asked = asked;
+    final picture = await pictureOfAppleButton(
+      size: size,
+      radius: widget.radius,
+      scale: scale,
+    );
+    if (!mounted || asked != _asked) return;
+    setState(() {
+      _picture = picture;
+      _none = picture == null;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final params = {'radius': radius};
-    const codec = StandardMessageCodec();
+    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final language = Localizations.maybeLocaleOf(context);
     return SizedBox(
-      height: height,
+      height: widget.height,
       child: ExcludeSemantics(
         child: IgnorePointer(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              SignInMarks.debugAppleOwn?.call(context) ??
-                  (defaultTargetPlatform == TargetPlatform.macOS
-                      ? AppKitView(
-                          viewType: _type,
-                          creationParams: params,
-                          creationParamsCodec: codec,
-                        )
-                      : UiKitView(
-                          viewType: _type,
-                          creationParams: params,
-                          creationParamsCodec: codec,
-                        )),
-              if (busy)
-                const Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(end: 13),
-                    child: _Busy(),
-                  ),
-                ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              unawaited(_draw(box.biggest, scale, language));
+              final picture = _picture;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Under the view as well: it takes a moment to come back.
+                  if (picture != null)
+                    Image.memory(
+                      picture,
+                      key: const ValueKey('apple-button-picture'),
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
+                  if (mac ? _none : picture == null || !covered)
+                    _system(context),
+                  if (widget.busy)
+                    const Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(end: 13),
+                        child: _Busy(),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
+  }
+
+  Widget _system(BuildContext context) {
+    if (SignInMarks.debugAppleOwn case final own?) return own(context);
+    final params = {'radius': widget.radius};
+    const codec = StandardMessageCodec();
+    // Its corners are given once, when it is made.
+    final key = ValueKey(widget.radius);
+    return defaultTargetPlatform == TargetPlatform.macOS
+        ? AppKitView(
+            key: key,
+            viewType: _AppleOwnButton._type,
+            creationParams: params,
+            creationParamsCodec: codec,
+          )
+        : UiKitView(
+            key: key,
+            viewType: _AppleOwnButton._type,
+            creationParams: params,
+            creationParamsCodec: codec,
+          );
   }
 }

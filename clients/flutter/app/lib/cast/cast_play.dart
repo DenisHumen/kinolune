@@ -16,6 +16,7 @@ import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
 import '../widgets/format.dart' show episodeCode;
 import 'cast_controller.dart';
+import 'cast_plan.dart' show CastTech;
 import 'cast_platform.dart';
 import 'cast_ui.dart';
 
@@ -105,6 +106,14 @@ Future<bool> castItem(
     if (await showCastUnsupported(context, device, result.unsupported!)) {
       result = await c.cast(request, device, anchor: anchor, force: true);
     }
+  }
+  // BUG-730: a film pauses the music and the book; on an iPhone they would
+  // go to the TV.
+  if (result.outcome == CastOutcome.started &&
+      device.tech == CastTech.airPlay) {
+    services.music.pause();
+    final book = services.audiobooks.player;
+    if (book.playing) book.pause();
   }
   messenger?.removeCurrentSnackBar();
   final text = switch (result.outcome) {

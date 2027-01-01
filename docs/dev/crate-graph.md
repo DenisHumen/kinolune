@@ -16,6 +16,7 @@ flowchart LR
     pa_ai["pa-ai"]
     pa_anime_mappings["pa-anime-mappings"]
     pa_audio["pa-audio"]
+    pa_away["pa-away"]
     pa_catalog["pa-catalog"]
     pa_cloud["pa-cloud"]
     pa_discovery["pa-discovery"]
@@ -86,6 +87,12 @@ flowchart LR
   pa_ai --> pa_runtime
   pa_audio --> pa_probe
   pa_audio --> pa_vfs
+  pa_away --> pa_iroh
+  pa_away --> pa_remote
+  pa_away --> pa_runtime
+  pa_away --> pa_secrets
+  pa_away --> pa_sources
+  pa_away --> pa_vfs
   pa_catalog --> pa_achievements
   pa_catalog --> pa_ai
   pa_catalog --> pa_anime_mappings
@@ -117,6 +124,7 @@ flowchart LR
   pa_eval --> pa_recognition
   pa_eval --> pa_recognition_eval
   pa_eval --> pa_scanner
+  pa_ffi --> pa_away
   pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
   pa_ffi -. build .-> pa_flavor
@@ -141,13 +149,13 @@ flowchart LR
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
   pa_frb --> pa_audio
+  pa_frb --> pa_away
   pa_frb --> pa_catalog
   pa_frb --> pa_discovery
   pa_frb --> pa_ffi
   pa_frb -. build .-> pa_flavor
   pa_frb --> pa_flavor
   pa_frb --> pa_imagecache
-  pa_frb --> pa_iroh
   pa_frb --> pa_jobs
   pa_frb --> pa_library
   pa_frb --> pa_log
@@ -179,6 +187,7 @@ flowchart LR
   pa_frb --> pa_update
   pa_frb --> pa_vfs
   pa_frb --> pa_vfs_http
+  pa_iroh --> pa_proxy
   pa_iroh --> pa_remote
   pa_jellyfin -. dev .-> pa_trickplay
   pa_jellyfin --> pa_vfs
@@ -215,6 +224,7 @@ flowchart LR
   pa_scanner --> pa_library
   pa_scanner -. dev .-> pa_model
   pa_scanner --> pa_vfs
+  pa_server -. dev .-> pa_catalog
   pa_server --> pa_catalog
   pa_server --> pa_discovery
   pa_server --> pa_endpoints
@@ -224,6 +234,7 @@ flowchart LR
   pa_server --> pa_iroh
   pa_server --> pa_jobs
   pa_server --> pa_library
+  pa_server --> pa_log
   pa_server -. dev .-> pa_metadata
   pa_server --> pa_model
   pa_server -. dev .-> pa_offline
@@ -233,7 +244,7 @@ flowchart LR
   pa_server -. dev .-> pa_remote
   pa_server --> pa_remote_config
   pa_server --> pa_runtime
-  pa_server -. dev .-> pa_scanner
+  pa_server --> pa_scanner
   pa_server --> pa_secrets
   pa_server --> pa_server_notice
   pa_server -. dev .-> pa_sources
@@ -292,6 +303,7 @@ flowchart LR
   pa_trickplay --> pa_probe
   pa_trickplay --> pa_vfs
   pa_trickplay -. dev .-> pa_vfs_smb
+  pa_twitch --> pa_discovery
   pa_twitch -. build .-> pa_flavor
   pa_twitch --> pa_flavor
   pa_twitch --> pa_library
@@ -344,9 +356,10 @@ flowchart LR
 | `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |
+| `pa-away` | `core/crates/pa-away` | 1 | The ways of an app to the person's own server away from home (SUB-053): the tunnel, our relay and its grant, shared by pa-frb and pa-ffi |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
-| `pa-discovery` | `core/crates/pa-discovery` | 4 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
+| `pa-discovery` | `core/crates/pa-discovery` | 7 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
 | `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
@@ -371,7 +384,7 @@ flowchart LR
 | `pa-plex` | `core/crates/pa-plex` | 4 | Plex client (NET-012, NET-013): plex.tv PIN sign-in (a code entered at plex.tv/link), Plex Home users, servers and their connections (local, remote, relay) with the best one picked automatically, libraries and playlists, the server's libraries as a read-only pa-vfs tree, timeline and scrobble reports, watched marks, Continue Watching and the transcoder on request |
 | `pa-plus-token` | `core/crates/pa-plus-token` | 7 | Kinolune+ passes signed with Ed25519 (format kl2): app and service passes, per-device signing and request proofs (SUB-024, SUB-033) |
 | `pa-probe` | `core/crates/pa-probe` | 3 | Container analysis over libavformat (LGPL FFmpeg loaded at run time) through pa-vfs: duration, codecs, HDR and Dolby Vision, audio, subtitles, chapters, tags, attachments (LIB-006) |
-| `pa-proxy` | `core/crates/pa-proxy` | 1 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
+| `pa-proxy` | `core/crates/pa-proxy` | 2 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
 | `pa-recognition` | `core/crates/pa-recognition` | 3 | Media recognition core (sans-IO): filename parser with N-best hypotheses, title normalization and local title index, Provider boundary |
 | `pa-recognition-eval` | `tools/recognition-eval` | 2 | Recognition test-corpus format: JSON Schema, taxonomy and validator (META-001) |
 | `pa-remote` | `core/crates/pa-remote` | 9 | Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket, and RemoteAccess: LAN, direct and relayed transports outside the home (SUB-006) |
@@ -380,11 +393,11 @@ flowchart LR
 | `pa-scanner` | `core/crates/pa-scanner` | 1 | Shallow incremental library scan over pa-vfs into pa-library: listing, (path, size, mtime) diff, soft delete with grace period (LIB-003); music tags and index (MUS-001); structural folder analysis (LIB-007) |
 | `pa-scrobble` | `core/crates/pa-scrobble` | 6 | Music scrobbling to Last.fm and ListenBrainz (MUS-015): when a play counts, now playing, an offline queue with retries, the desktop sign-in of Last.fm |
 | `pa-secrets` | `core/crates/pa-secrets` | 12 | Secret storage of project_alpha: OS keychains, platform callbacks, encrypted-file fallback, log redaction |
-| `pa-server` | `server` | 24 | Kinolune media server (mode B): axum HTTP on top of the core crates |
+| `pa-server` | `server` | 25 | Kinolune media server (mode B): axum HTTP on top of the core crates |
 | `pa-server-notice` | `core/crates/pa-server-notice` | 6 | "New Kinolune server found": mDNS watcher, desktop notice agent, setup links and the push relay seam (SRV-023) |
 | `pa-skip` | `core/crates/pa-skip` | 3 | Intro and credits detection for series: own audio fingerprints matched across a season, credits from black frames and text on black, chapter names, imported Plex/Jellyfin/EDL markers; segments stored in pa-library (PLAY-011, PLAY-015) |
 | `pa-smb2` | `core/crates/pa-smb2` | 2 | Safe Rust wrapper over libsmb2 (LGPL-2.1+) loaded at run time as a shared library (NET-002) |
-| `pa-sources` | `core/crates/pa-sources` | 6 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
+| `pa-sources` | `core/crates/pa-sources` | 7 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
 | `pa-storage` | `core/crates/pa-storage` | 3 | Storage targets of the core: quotas, free-space reserve and monitoring, retention rules with a 7-day trash, atomic tmp to final moves (CORE-012) |
 | `pa-subsonic` | `core/crates/pa-subsonic` | 6 | Subsonic and OpenSubsonic client (NET-016): token, password and API key auth, artists, albums, tracks, cover art, raw streaming with byte ranges, scrobbles, and the server's music as a read-only pa-vfs tree |
 | `pa-sync` | `core/crates/pa-sync` | 19 | Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006), journals in a shared folder (SYNC-007) behind one SyncBackend interface (SUB-004) |
@@ -392,7 +405,7 @@ flowchart LR
 | `pa-trakt` | `core/crates/pa-trakt` | 4 | Trakt API v2 client (SYNC-011): device code sign-in with token refresh in the secret store, scrobble start/pause/stop, watched history, watchlist and ratings, and the two-way sync of watched marks and ratings with the library |
 | `pa-translate` | `core/crates/pa-translate` | 4 | Offline translation of Russian and Ukrainian titles to English for search: the Firefox Translations models run in plain Rust (META-041) |
 | `pa-trickplay` | `core/crates/pa-trickplay` | 3 | Trickplay seek previews: keyframe thumbnails through runtime-loaded LGPL FFmpeg over pa-vfs, BIF and Jellyfin trickplay readers, disk LRU cache (PLAY-009) |
-| `pa-twitch` | `core/crates/pa-twitch` | 9 | Twitch Helix API client (TWI-001), Device Code Flow sign-in (TWI-002) and playback decision with native GQL/usher HLS in full builds (TWI-004) plus low-latency live with ads as is (TWI-006); VOD chapters and categories (TWI-008); VOD chat replay in full builds (TWI-016) |
+| `pa-twitch` | `core/crates/pa-twitch` | 8 | Twitch Helix API client (TWI-001), Device Code Flow sign-in (TWI-002) and playback decision with native GQL/usher HLS in full builds (TWI-004) plus low-latency live with ads as is (TWI-006); VOD chapters and categories (TWI-008); VOD chat replay in full builds (TWI-016) |
 | `pa-twitch-archive` | `core/crates/pa-twitch-archive` | 6 | Twitch VOD downloader (TWI-017) and live recorder (TWI-018) of full builds: parallel HLS segments with a resumable bitmap, stream-copy remux into MKV/MP4 over the runtime-loaded LGPL FFmpeg, ffmetadata tags and chapters, attachments and sidecars; a pa-jobs job behind the pa-storage gate |
 | `pa-twitch-chat` | `core/crates/pa-twitch-chat` | 11 | Twitch live chat (TWI-010): ChatSource over anonymous IRC WebSocket or EventSub WebSocket + Helix, normalised ChatMessage model; emotes and badges as renderable fragments with a disk image cache (TWI-011); viewer filters and sending (TWI-024); 7TV, BetterTTV and FFZ emotes (TWI-023) |
 | `pa-twitch-live` | `core/crates/pa-twitch-live` | 4 | "X is live" without a cloud (TWI-009): EventSub WebSocket within the subscription-cost budget, battery-aware polling of GET /streams as the fallback, a notification gate with per-channel toggles; feeds the VOD chapter tracker (TWI-008) |

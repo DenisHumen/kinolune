@@ -172,7 +172,7 @@ class _MusicScreenState extends State<MusicScreen> {
               // Being read: the shapes of what comes, not «No music yet».
               const SliverToBoxAdapter(child: CoverShelfShape(tabs: true))
             else if (index.isEmpty)
-              SliverFillRemaining(hasScrollBody: false, child: _empty(context))
+              EmptySliver(child: _empty(context))
             else ...[
               SliverToBoxAdapter(child: _switch(context)),
               if (_section case final section?)
@@ -357,9 +357,13 @@ class _MusicScreenState extends State<MusicScreen> {
                   children: [
                     Padding(
                       padding: EdgeInsets.only(bottom: d.isTv ? 6 : 10),
-                      child: Text(
-                        l.musicFrequentlyPlayed,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      child: Semantics(
+                        container: true,
+                        header: true,
+                        child: Text(
+                          l.musicFrequentlyPlayed,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ),
                     _TrackColumns(tracks: frequent, columns: d.isPhone ? 1 : 2),
@@ -442,7 +446,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 books: Services.of(context).audiobooks.books,
                 onSeeAll: () => context
                     .findAncestorStateOfType<AppShellState>()
-                    ?.select(Section.audiobooks),
+                    ?.openSection(Section.audiobooks),
               ),
             ),
         ],

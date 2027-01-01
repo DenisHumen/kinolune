@@ -1,0 +1,19 @@
+[
+  ["x-lib", "#library", 1440, 900, []],
+  ["x-lib-full", "#library", 1440, 900, ["full"]],
+  ["x-lib-t", "#library", 1024, 768, []],
+  ["x-lib-unknown", "#library/unknown", 1440, 900, []],
+  ["x-lib-folders", "#library/folders", 1440, 900, []],
+  ["x-lib-devices", "#library/devices", 1440, 900, []],
+  ["x-lib-bin", "#library/bin", 1440, 900, []],
+  ["x-lib-film", "#library/sintel", 1440, 900, []],
+  ["x-lib-empty", "?set=new#library", 1440, 900, []],
+  ["x-lib-error", "?state=error#library", 1440, 900, []],
+  ["x-lib-match", "#library/unknown", 1440, 900, [".unkn li:nth-child(2) .btn"]],
+  ["x-lib-cover", "#library/sintel", 1440, 900, ["[data-do=\"dialog:library/cover\"]"]],
+  ["xp-lib", "#library", 390, 844, []],
+  ["xp-lib-film", "#library/sintel", 390, 844, ["full"]],
+  ["xp-lib-unknown", "#library/unknown", 390, 844, ["full"]],
+  ["xp-lib-empty", "?set=new#library", 390, 844, []],
+  ["x-lib-match-other", "#library/unknown", 1440, 900, ["[data-do=\"dialog:library/match/1\"]", "type:носф"]]
+]

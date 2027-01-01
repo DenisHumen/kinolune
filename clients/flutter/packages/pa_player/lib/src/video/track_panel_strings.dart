@@ -32,6 +32,9 @@ class TrackPanelStrings {
   String get tabSubtitles => _t('Subtitles', 'Субтитры', 'Субтитри');
   String get tabVideo => _t('Video', 'Видео', 'Відео');
 
+  /// The menu of the app over the film (DSN-064).
+  String get quickMenu => _t('Quick menu', 'Быстрое меню', 'Швидке меню');
+
   /// Semantics label of the tab row.
   String get tracks => _t('Tracks', 'Дорожки', 'Доріжки');
 
@@ -60,8 +63,13 @@ class TrackPanelStrings {
   String get lower => _t('Lower', 'Ниже', 'Нижче');
   String get higher => _t('Higher', 'Выше', 'Вище');
 
-  String background(SubtitleBackground b) {
+  String get folderUp =>
+      _t('Up one level', 'На уровень выше', 'На рівень вище');
+
+  /// Null: the system style decides.
+  String background(SubtitleBackground? b) {
     final value = switch (b) {
+      null => _t('system', 'системный', 'системний'),
       SubtitleBackground.none => _t('none', 'без фона', 'без фону'),
       SubtitleBackground.translucent => _t(
         'translucent',

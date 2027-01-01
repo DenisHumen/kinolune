@@ -165,12 +165,14 @@ class AppStart {
   Future<void> first(List<String> arguments) async {
     loopbackArtReady = onRustCore ? sourcesReached.future : null;
     unawaited(services.twitch.settingUpPlayers(() => twitchPlayers.future));
-    await StartTrace.instance.step('services.first', services.initFirst);
-    // TV-005: «Режим ТВ» by the setting or `--tv`.
+    // TV-005: «Режим ТВ» by the setting or `--tv`. First: it reads only its
+    // settings, and the window is over the whole screen before anything slow
+    // (DSN-063).
     await StartTrace.instance.step(
       'tv_mode',
       () => services.tvMode.load(arguments: arguments),
     );
+    await StartTrace.instance.step('services.first', services.initFirst);
     // SUB-030: one anonymous count a day, after the notice on Home, which
     // is there from the first frame or not at all.
     unawaited(services.installCount?.start() ?? Future.value());

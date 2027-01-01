@@ -72,6 +72,8 @@ data class WatchNextChanges(
     val deletes: List<Long>,
     /** Keys the user removed from the row, with the engagement they were removed at. */
     val dismissed: Map<String, Long>,
+    /** What the row holds after this, with its engagement: the next plan sees by it what was removed. */
+    val shown: Map<String, Long>,
 )
 
 /**
@@ -80,17 +82,21 @@ data class WatchNextChanges(
  * * Entries are matched to programs by key; a key's extra rows are deleted.
  * * A card the user removed in the launcher (browsable = 0) is deleted and remembered in [WatchNextChanges.dismissed]
  *   with its engagement time: the entry comes back only once it is played again (a later engagement), as a removed
- *   Watch Next card does in other apps. Remembered keys the app no longer sends are forgotten.
+ *   Watch Next card does in other apps. Some launchers delete the row instead of marking it (BUG-671): a card that was
+ *   shown and has no row any more was removed too. The last [DISMISSED_LIMIT] are remembered: another profile and a
+ *   locked app send other entries or none, and their cards must not come back after that.
  * * At most [limit] entries, most recent engagement first.
  */
 object WatchNextPlan {
     /** Watch Next rows of one app beyond about this many are cut by the launchers anyway. */
     const val LIMIT = 30
+    const val DISMISSED_LIMIT = 200
 
     fun plan(
         wanted: List<WatchNextEntry>,
         published: List<PublishedProgram>,
         dismissed: Map<String, Long>,
+        shownBefore: Map<String, Long> = emptyMap(),
         limit: Int = LIMIT,
     ): WatchNextChanges {
         val stillDismissed = dismissed.toMutableMap()
@@ -108,15 +114,17 @@ object WatchNextPlan {
                 else -> live[key] = p
             }
         }
+        val rows = published.mapNotNullTo(HashSet()) { it.key }
+        for ((key, at) in shownBefore) {
+            if (key !in rows) stillDismissed[key] = maxOf(stillDismissed[key] ?: 0, at)
+        }
         val shown = wanted
             .distinctBy { it.key }
             .filter { e -> stillDismissed[e.key]?.let { e.engagementMs > it } ?: true }
             .sortedByDescending { it.engagementMs }
             .take(limit)
-        val wantedKeys = wanted.mapTo(HashSet()) { it.key }
         // Played again after it was removed: the key is no longer dismissed.
         for (e in shown) stillDismissed.remove(e.key)
-        stillDismissed.keys.retainAll(wantedKeys)
         val shownKeys = shown.mapTo(HashSet()) { it.key }
         val inserts = mutableListOf<WatchNextEntry>()
         val updates = mutableListOf<Pair<Long, WatchNextEntry>>()
@@ -125,6 +133,10 @@ object WatchNextPlan {
             if (p == null) inserts += e else updates += p.rowId to e
         }
         for ((key, p) in live) if (key !in shownKeys) deletes += p.rowId
-        return WatchNextChanges(inserts, updates, deletes, stillDismissed)
+        val remembered = stillDismissed.entries
+            .sortedByDescending { it.value }
+            .take(DISMISSED_LIMIT)
+            .associate { it.key to it.value }
+        return WatchNextChanges(inserts, updates, deletes, remembered, shown.associate { it.key to it.engagementMs })
     }
 }

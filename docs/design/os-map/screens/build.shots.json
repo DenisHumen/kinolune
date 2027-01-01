@@ -1,0 +1,11 @@
+[
+  ["y-build", "#build", 1440, 900, []],
+  ["y-build-full", "#build", 1440, 900, ["full"]],
+  ["y-build-bad", "#build/bad", 1440, 900, []],
+  ["y-build-t", "#build", 1024, 768, []],
+  ["y-build-browse", "#build/immich", 1440, 900, ["[data-do=\"dialog:build/browse/1\"]"]],
+  ["y-build-paste", "#build", 1440, 900, [".hero .quiet"]],
+  ["yp-build", "#build", 390, 844, ["full"]],
+  ["yp-build-text", "#build/bad", 390, 844, ["[data-e=\"side:text\"]", "full"]],
+  ["yp-build-320", "#build", 320, 640, ["full"]]
+]

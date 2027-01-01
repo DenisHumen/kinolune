@@ -12,7 +12,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../widgets/form_window.dart' show FormSwitch;
+import '../widgets/form_window.dart' show FormMore, FormSwitch;
 import '../widgets/k_panel.dart';
 import '../widgets/thing_row.dart';
 import 'cloud_sync_controller.dart';
@@ -95,7 +95,9 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
       listenable: Listenable.merge([cloud]),
       builder: (context, _) {
         final Widget card;
-        if (cloud != null && cloud.news != CloudNews.none) {
+        if (cloud != null && (cloud.asks || cloud.waits)) {
+          card = AccountStepCard(cloud: cloud);
+        } else if (cloud != null && cloud.news != CloudNews.none) {
           card = CloudNewsCard(cloud: cloud);
         } else if (_left.firstOrNull case final source?) {
           card = _leftCard(context, source);
@@ -149,6 +151,55 @@ class _HomeOwnDevicesState extends State<HomeOwnDevices> {
   }
 }
 
+/// SUB-051: what only the person can say: whether our backend may keep the
+/// key that lets new devices in by themselves, and whether this device goes
+/// from its own others to those of the account.
+class AccountStepCard extends StatelessWidget {
+  const AccountStepCard({super.key, required this.cloud});
+
+  final CloudSyncController cloud;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    if (cloud.step == AccountStep.waiting) {
+      return _Card(
+        key: const ValueKey('account-waits'),
+        icon: Icons.devices_rounded,
+        title: l.findDevicesNobody,
+        body: l.findDevicesNobodyPlus,
+        actions: [
+          KButton(
+            key: const ValueKey('account-step-later'),
+            label: l.familyJoinOfferLater,
+            onPressed: cloud.later,
+          ),
+        ],
+      );
+    }
+    final move = cloud.step == AccountStep.separate;
+    return _Card(
+      key: ValueKey(move ? 'account-move' : 'account-keys-ask'),
+      icon: Icons.devices_rounded,
+      title: move ? l.accountMoveTitle : l.accountKeysAsk,
+      body: move ? l.accountMoveBody : l.accountKeysAskBody,
+      actions: [
+        KButton(
+          key: const ValueKey('account-step-yes'),
+          label: move ? l.accountMove : l.accountKeysOn,
+          icon: Icons.check_rounded,
+          onPressed: () => unawaited(move ? cloud.move() : cloud.agree()),
+        ),
+        KButton(
+          key: const ValueKey('account-step-later'),
+          label: l.familyJoinOfferLater,
+          onPressed: cloud.later,
+        ),
+      ],
+    );
+  }
+}
+
 /// «Синхронизация через облако Kinolune+ включена», its switch and
 /// «Понятно». Switched off here it stays off.
 class CloudNewsCard extends StatelessWidget {
@@ -163,13 +214,30 @@ class CloudNewsCard extends StatelessWidget {
       key: const ValueKey('cloud-news'),
       icon: Icons.cloud_done_outlined,
       title: l.cloudNewsTitle,
-      body: l.cloudNewsBody,
-      row: FormSwitch(
-        key: const ValueKey('cloud-news-switch'),
-        title: l.accountCloudSync,
-        // Asked about, it is as good as on: «Понятно» starts it.
-        value: true,
-        onChanged: (_) => unawaited(cloud.setEnabled(false)),
+      body: cloud.keys ? l.cloudNewsBodyKeys : l.cloudNewsBody,
+      row: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FormSwitch(
+            key: const ValueKey('cloud-news-switch'),
+            title: l.accountCloudSync,
+            // Asked about, it is as good as on: «Понятно» starts it.
+            value: true,
+            onChanged: (_) => unawaited(cloud.setEnabled(false)),
+          ),
+          if (cloud.keys)
+            FormMore(
+              title: l.sourcesErrorDetails,
+              children: [
+                Text(
+                  l.cloudNewsKeysMore,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: KColors.textSecondary),
+                ),
+              ],
+            ),
+        ],
       ),
       actions: [
         KButton(

@@ -2,12 +2,14 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 #include "flutter_window.h"
 #include "launch_links.h"
+#include "start_again.h"
 #include "utils.h"
 
 namespace {
@@ -87,6 +89,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+  start_again::Place place;
+  const bool again = start_again::TakePlace(&command_line_arguments, &place);
 
   HANDLE instance_mutex = ::CreateMutex(nullptr, TRUE, kInstanceMutex);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -122,11 +126,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  const bool tv = std::find(command_line_arguments.begin(),
+                            command_line_arguments.end(),
+                            "--tv") != command_line_arguments.end();
   project.set_dart_entrypoint_arguments(
       AbsoluteArguments(std::move(command_line_arguments)));
 
   {
-    FlutterWindow window(project);
+    FlutterWindow window(project, again ? &place : nullptr, tv);
     Win32Window::Point origin(10, 10);
     Win32Window::Size size(1280, 720);
     if (!window.Create(kWindowTitle, origin, size)) {

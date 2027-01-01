@@ -11,6 +11,7 @@ import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
+import '../l10n/track_names.dart';
 import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
@@ -343,6 +344,9 @@ class MediaKitEngine
     holding: _isVideo && _opened != null,
   );
 
+  /// How long a silent server is waited for, seconds.
+  static const networkPatienceSecs = 30;
+
   Future<void> _configure({required bool video}) async {
     final p = _player.platform;
     if (p is! mk.NativePlayer) return;
@@ -357,6 +361,13 @@ class MediaKitEngine
       // BUG-222: without it libmpv shares the audio session with other
       // apps, and iOS gives such an app no lock screen controls.
       if (_iosSession) await p.setProperty('audio-exclusive', 'yes');
+      // BUG-722: media_kit gives a server five seconds. On mobile data the
+      // first bytes of a film from home take longer, and each new try began
+      // from nothing. A live stream keeps them: there it is better to ask
+      // again.
+      if (!mpvOptions.containsKey('cache')) {
+        await p.setProperty('network-timeout', '$networkPatienceSecs');
+      }
       for (final e in mpvOptions.entries) {
         await p.setProperty(e.key, e.value);
       }
@@ -1068,9 +1079,13 @@ class MediaKitEngine
     _opens++;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
-    // listeners wait for a duration to know the file is loaded.
+    // listeners wait for a duration to know the file is loaded. It plays on
+    // until the new one is here: its place is not a place in this one, a
+    // skip in the credits would jump over the next episode (BUG-480).
+    _guard.opening(start);
     _set(
       _state.value.copyWith(
+        position: start,
         completed: false,
         duration: Duration.zero,
         clearError: true,
@@ -1081,39 +1096,38 @@ class MediaKitEngine
         chapters: const [],
       ),
     );
-    _flags = const {};
-    _flagsGeneration++;
-    _chapterGeneration++;
-    _errors.reset();
-    _audioCodec = _audioId = '';
-    if (_receiver.isNotEmpty) unawaited(_followPassthrough());
-    _retryExclusive();
-    await _ready;
-    await _startBuffer(_opened);
-    // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
-    if (_exclusive.passthrough) await _exclusiveStep;
-    final p = _player.platform;
-    if (!_disposed &&
-        p is mk.NativePlayer &&
-        !mpvOptions.containsKey('sub-auto')) {
-      try {
-        await p.setProperty('sub-auto', autoLoadSubtitles ? 'fuzzy' : 'no');
-      } catch (e) {
-        debugPrint('pa_player: mpv sub-auto failed: $e');
-      }
-    }
-    final medias = <mk.Media>[
-      for (var i = 0; i < uris.length; i++)
-        mk.Media(
-          _normalise(uris[i]),
-          start: i == index && start > Duration.zero ? start : null,
-        ),
-    ];
-    _levels?.jumped();
-    _openIndex = index;
-    _startsInside = false;
-    _guard.opening(start);
     try {
+      _flags = const {};
+      _flagsGeneration++;
+      _chapterGeneration++;
+      _errors.reset();
+      _audioCodec = _audioId = '';
+      if (_receiver.isNotEmpty) unawaited(_followPassthrough());
+      _retryExclusive();
+      await _ready;
+      await _startBuffer(_opened);
+      // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
+      if (_exclusive.passthrough) await _exclusiveStep;
+      final p = _player.platform;
+      if (!_disposed &&
+          p is mk.NativePlayer &&
+          !mpvOptions.containsKey('sub-auto')) {
+        try {
+          await p.setProperty('sub-auto', autoLoadSubtitles ? 'fuzzy' : 'no');
+        } catch (e) {
+          debugPrint('pa_player: mpv sub-auto failed: $e');
+        }
+      }
+      final medias = <mk.Media>[
+        for (var i = 0; i < uris.length; i++)
+          mk.Media(
+            _normalise(uris[i]),
+            start: i == index && start > Duration.zero ? start : null,
+          ),
+      ];
+      _levels?.jumped();
+      _openIndex = index;
+      _startsInside = false;
       await _player.open(mk.Playlist(medias, index: index), play: play);
       _startsInside = start > Duration.zero;
     } finally {
@@ -1130,9 +1144,34 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> play() {
+  Future<void> play() async {
     _retryExclusive();
-    return _player.play();
+    if (await _overWhilePaused()) {
+      _set(_state.value.copyWith(playing: false, completed: true));
+      return;
+    }
+    await _player.play();
+  }
+
+  /// BUG-480: a paused file moved to its end. media_kit drops what libmpv
+  /// says about the end during a pause, and Play would then stand on the last
+  /// frame for ever: nothing more comes. Asks libmpv.
+  Future<bool> _overWhilePaused() async {
+    final s = _state.value;
+    final p = _player.platform;
+    if (s.playing || s.completed || s.duration <= Duration.zero || !s.nearEnd) {
+      return false;
+    }
+    // A list goes on with its next entry by itself.
+    if (s.playlistIndex < _player.state.playlist.medias.length - 1) {
+      return false;
+    }
+    if (p is! mk.NativePlayer) return false;
+    try {
+      return await p.getProperty('eof-reached') == 'yes';
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -1714,10 +1753,13 @@ class MediaKitEngine
     final file = await copies.readable(uri, title: title);
     // Another film was opened meanwhile.
     if (_disposed || !identical(copies, _copies)) return;
+    final name = title ?? uri.split(RegExp(r'[/\\]')).last;
     await _player.setSubtitleTrack(
       mk.SubtitleTrack.uri(
         _normalise(file),
-        title: title ?? uri.split(RegExp(r'[/\\]')).last,
+        title: name,
+        // Without one media_kit writes «auto» there.
+        language: subtitleFileLanguage(name) ?? 'und',
       ),
     );
   }

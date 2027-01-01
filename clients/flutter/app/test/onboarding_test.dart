@@ -12,6 +12,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
@@ -25,6 +27,7 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -33,9 +36,11 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/source_text.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/sign_in_backend.dart';
 import 'support/test_app.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
@@ -65,6 +70,11 @@ const _smb = DiscoveredSource(
 class _RefusedLibrary extends FakeLibrary {
   _RefusedLibrary() : super(scanStepDelay: Duration.zero);
 
+  static const password =
+      'NAS: authentication failed: /: the server requires a user name '
+      'and password';
+  static String refusal = password;
+
   /// The login is right now.
   bool letsIn = false;
 
@@ -82,9 +92,7 @@ class _RefusedLibrary extends FakeLibrary {
     yield ScanProgress(
       phase: ScanPhase.connecting,
       sourceId: sourceId,
-      error:
-          'NAS: authentication failed: /: the server requires a user name '
-          'and password',
+      error: refusal,
     );
     yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
   }
@@ -155,6 +163,104 @@ void main() {
     expect(find.text(en.onboardingStep(1, 3)), findsOneWidget);
     expect(find.text(en.onboardingTryDemo), findsOneWidget);
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
+  });
+
+  testWidgets('let in by the own devices and closed before «Watch»: the next '
+      'start does not ask again (BUG-715)', (tester) async {
+    final prefs = MemoryPreferences();
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one');
+    final services = await _services(prefs: prefs, sync: sync);
+    await _start(tester, services);
+    expect(prefs.values[Preferences.onboardingDone], isNull);
+    await sync.connectServer(
+      address: 'https://192.168.1.50:8487',
+      serverId: 'nas',
+      code: '123456',
+    );
+    await settle(tester, 6);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(prefs.values[Preferences.onboardingDone], 'true');
+    expect((await _services(prefs: prefs)).onboardingPending, isFalse);
+  });
+
+  testWidgets('let in by the account after a restart: the setup goes away '
+      '(BUG-721)', (tester) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.waiting, AccountStep.joined];
+    final services = await _services(sync: sync);
+    final cloud = CloudSyncController(
+      sync: sync,
+      accountId: () => 'acc-1',
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      preferences: MemoryPreferences(),
+    );
+    cloudSyncOfApp.value = cloud;
+    addTearDown(() {
+      cloudSyncOfApp.value = null;
+      cloud.dispose();
+    });
+    await _start(tester, services);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.waiting);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.joined);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(services.onboardingPending, isFalse);
+  });
+
+  group('an iPhone that was signed in before the app was taken off', () {
+    setUp(() => AppServices.identityOutlivesApp = true);
+    tearDown(() => AppServices.identityOutlivesApp = false);
+
+    Future<AppServices> first(DeviceSync sync, MemoryPreferences prefs) async {
+      final lib = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = AppServices(
+        library: lib,
+        secureStore: MemorySecureStore(),
+        preferences: prefs,
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        sourceManager: FakeSourceManager(lib),
+        discovery: demoDiscovery,
+        sync: sync,
+        clock: () => demoNow,
+        imageCache: demoImageCache(),
+      );
+      await s.initFirst();
+      return s;
+    }
+
+    testWidgets('no setup at all (BUG-718)', (t) async {
+      final prefs = MemoryPreferences();
+      final services = await first(FakeDeviceSync.demo(), prefs);
+      await _start(t, services);
+      expect(find.byKey(const ValueKey('setup-unsure')), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      await services.initRest();
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(prefs.values[Preferences.onboardingDone], 'true');
+      expect(services.firstRun, isTrue);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
+    testWidgets('nobody of its own there: the setup', (t) async {
+      final services = await first(
+        FakeDeviceSync(id: 'knew', name: 'New one'),
+        MemoryPreferences(),
+      );
+      await _start(t, services);
+      await services.initRest();
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
   });
 
   testWidgets('Skip ends the setup and it is not shown again', (tester) async {
@@ -590,6 +696,32 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
   });
 
+  testWidgets('signed in, the last step does not offer pairing', (t) async {
+    final account = AccountController(
+      backend: SignInBackend()..done = true,
+      store: MemorySecureStore(),
+      entitlements: MemoryEntitlements(),
+    );
+    await t.runAsync(
+      () => account.signIn(AccountProvider.google, (_) async => true),
+    );
+    while (account.phase != AccountPhase.signedIn) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+    final services = await _services();
+    await _start(t, services);
+    await _next(t);
+    debugKinolunePlusLaunched = true;
+    addTearDown(() => debugKinolunePlusLaunched = null);
+    debugSharedAccount = account;
+    addTearDown(() => debugSharedAccount = null);
+    await _next(t);
+    expect(find.byKey(const ValueKey('onboarding-account')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-pair')), findsNothing);
+  });
+
   group('let into the family on the first step (BUG-700)', () {
     Future<(AppServices, _RefusedLibrary, String)> join(WidgetTester t) async {
       final looks = AppServices.arrivedLooks;
@@ -651,6 +783,21 @@ void main() {
       services.dispose();
     });
 
+    testWidgets('too old to let it in: no promise, the sign-in (BUG-717)', (
+      t,
+    ) async {
+      _RefusedLibrary.refusal =
+          'sign-in needed: the server is too old to let this device in';
+      addTearDown(() => _RefusedLibrary.refusal = _RefusedLibrary.password);
+      final (services, _, id) = await join(t);
+      expect(services.waitsToBeLetIn(id), isFalse);
+      await _next(t);
+      await _next(t);
+      expect(status(t), en.sourcesErrorServerOld);
+      await t.pumpWidget(const SizedBox());
+      services.dispose();
+    });
+
     testWidgets('refused twice more it is an error with a name', (t) async {
       final (services, _, id) = await join(t);
       await _next(t);
@@ -686,6 +833,58 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-back')));
     await settle(tester, 4);
     expect(find.text(en.onboardingFindTitle), findsOneWidget);
+  });
+
+  // BUG-665: after a look at the corner the remote went back there with every
+  // step, and OK on «Skip» left the setup.
+  testWidgets('TV: a new step has the remote on its own action', (
+    tester,
+  ) async {
+    final services = await _services(
+      discovery: const StaticSourceDiscovery([_dlna]),
+    );
+    await _start(
+      tester,
+      services,
+      formFactor: FormFactor.tv,
+      size: const Size(960, 540),
+    );
+    bool on(Key key) {
+      final ctx = FocusManager.instance.primaryFocus?.context;
+      var hit = ctx?.widget.key == key;
+      ctx?.visitAncestorElements((e) {
+        hit = hit || e.widget.key == key;
+        return !hit;
+      });
+      return hit;
+    }
+
+    const skip = ValueKey('onboarding-skip');
+    const next = ValueKey('onboarding-next');
+    Future<void> toSkip() async {
+      for (var i = 0; i < 6 && !on(skip); i++) {
+        await pressKey(tester, LogicalKeyboardKey.arrowUp);
+        await pressKey(tester, LogicalKeyboardKey.arrowRight);
+      }
+      expect(on(skip), isTrue, reason: 'the remote does not reach «Skip»');
+    }
+
+    await toSkip();
+    for (var i = 0; i < 6 && !on(next); i++) {
+      await pressKey(tester, LogicalKeyboardKey.arrowDown);
+      await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    expect(on(next), isTrue);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await settle(tester, 6);
+    expect(find.text(en.onboardingFindTitle), findsOneWidget);
+    expect(on(const ValueKey('onboarding-add-dlna-192.168.1.40')), isTrue);
+
+    await toSkip();
+    await tester.binding.handlePopRoute();
+    await settle(tester, 6);
+    expect(find.text(en.onboardingFindTitle), findsNothing);
+    expect(on(next), isTrue);
   });
 
   testWidgets('TV: «Добавить» has the remote, OK adds, then on to «Далее»', (

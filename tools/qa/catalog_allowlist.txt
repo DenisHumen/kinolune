@@ -12,6 +12,7 @@
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
 about-more  # DSN-054: section container on About
 about-page  # DSN-054: scrolling content of About
+account-deleted-store  # BUG-732: the window about the subscription of the store
 account-lamp  # light of the person on the account page (DSN-054)
 account-photo-busy  # ring round the photo while it is sent (SUB-042)
 achievement-*  # SUB-023: row of the achievements page, read only
@@ -19,6 +20,7 @@ achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
 app-lock-*  # dynamic prefix; light of the person on the app lock (DSN-054)
 app-pages  # BUG-275: slot of the pages under the banners
+apple-button-picture   # the still picture of the system button under a window, takes no taps
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
@@ -71,6 +73,9 @@ files-list  # list view container of the file view
 files-page  # file view scaffold
 files-trash-list  # list view container of the trash
 files-trash-page  # trash scaffold
+film-light  # мягкий свет постера под страницей
+film-poster  # постер, тающий по дороге к странице
+film-window  # окно страницы, растущей из карточки (DSN-062)
 folder-error  # error text under «Тип и нумерация»; cited as REV-26
 folder-numbering-editor  # container of the numbering editor; cited as REV-22
 folder-numbering-example  # example text of the numbering editor; cited as REV-23
@@ -85,6 +90,7 @@ health-list  # list of the health screen (UI-044)
 hero-art-extended  # DSN-040: hero art narrower than the hero, continued in its edge colours (decoration)
 hero-art-picture  # BUG-083, DSN-040: the picture with feathered sides over its extension (decoration)
 home-empty  # container of the empty Home (DSN-054), its buttons are cited in HOME-01
+home-error  # BUG-731: the page of a library that could not be read
 home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
 home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
@@ -96,6 +102,7 @@ home-shelves-recent  # DSN-030: container of the «Недавно добавле
 home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
 inline-title  # status text: the page title in the phone's top bar (DSN-046)
+jellyfin-other-server  # BUG-732: a line of text
 join-picture-*  # one of the four pictures two devices compare (SUB-043), cited as SYNC-79
 k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
 k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
@@ -106,6 +113,7 @@ knowledge-error  # error text under «Сохранить в файлах»; cite
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
 library-active-filters  # status text: the picked filters in words (DSN-046)
 library-banner-*  # BUG-203: text of the banner per title (crossfade key), cited as LIB-66
+library-error  # BUG-731: the page of a library that could not be read
 library-kind  # panel of the Movies / TV Shows segmented control (UI-073); its tabs are cited by label
 library-options-sheet  # container of the view, sorting and filters (DSN-046)
 library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
@@ -134,6 +142,8 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+onboarding-family  # keeps the state of the join card when the page changes (BUG-495)
+onboarding-file-waits  # BUG-733: a line of text
 onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-49
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu
@@ -144,6 +154,7 @@ os-update-progress  # DIST-036: progress bar of a running operation
 os-update-size  # DIST-036: size and time text
 osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
 osd-ends-at  # time the film ends, under the title (DSN-047)
+osd-pad-sign  # DSN-068: the sign of the gamepad button on the capsule, a picture
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 osd-volume  # row of the volume: the button and the line are cited
@@ -160,6 +171,8 @@ personal-page  # personal media section scaffold
 personal-videos  # scroll view of a personal library
 pin-dots  # PIN pad dots showing how many digits are typed (status)
 player-cursor  # BUG-085: mouse region of the player that hides the cursor with the OSD, not interactive
+plex-other-server  # BUG-732: a line of text
+plus-paywall-not-linked  # BUG-732: a line of text
 profile-lamp-*  # dynamic prefix; light of a person (DSN-054), cited as PROF-52
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
@@ -244,6 +257,7 @@ settings-section-trakt  # settings section container
 settings-section-tv-mode  # TV-005: section container; its rows are cited as DESK-22
 settings-section-twitch  # settings section container
 settings-server-none  # «Сервера пока нет» text (SRV-021)
+setup-unsure # the wait before it is known whether there is anything to set up
 smb-browser  # container of the SMB folder browser step
 smb-error  # container of the SMB error box (texts cited in error rows)
 smb-files  # status text: file count in the current SMB folder
@@ -268,7 +282,9 @@ title-frame-box-*  # container of the file's frame in place of a poster (META-04
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
+tv-dense-name  # DSN-065: the name under the poster in the focus, a text
 tv-episode-still-*  # картинка за страницей сериала, меняется сама
+tv-first-stills  # stills of the watched episodes over the large picture of Home on a TV
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-keyboard-place  # место клавиатуры в дереве, само ничего не показывает
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
@@ -332,4 +348,6 @@ twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
 video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40
 waiting  # DSN-054: ring of a health line that is being checked
+watched-blur  # DSN-045: blurred rest of a started still; only in tests now
+watched-left  # DSN-045: time left on a started still; only in tests now
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back

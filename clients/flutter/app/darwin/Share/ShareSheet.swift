@@ -3,6 +3,7 @@
 // The channel is the one of Android (ShareBridge.kt), `app.kinolune/share`
 // (lib/platform/share_text.dart): `shareText({text, title})` answers true once
 // the menu is on the screen, false when there is no window for it.
+// `shareFile({path})` does the same with a file (BUG-480).
 import Foundation
 
 #if os(macOS)
@@ -29,6 +30,13 @@ final class ShareSheet {
           return result(false)
         }
         result(self.show(item, title: args?["title"] as? String))
+      case "shareFile":
+        let args = call.arguments as? [String: Any]
+        guard let self, let path = args?["path"] as? String,
+          FileManager.default.isReadableFile(atPath: path)
+        else { return result(false) }
+        // Without a title the menu shows the name and the size of the file.
+        result(self.show(URL(fileURLWithPath: path), title: nil))
       default:
         // `take` of Android: files another app shares come to an iPhone and
         // a Mac as opened files.

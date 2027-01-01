@@ -246,10 +246,11 @@ SearchHits cutHits(
   List<Object> items,
   int limit, {
   MusicIndex? music,
+  bool more = false,
 }) => SearchHits(
   section,
   items.length > limit ? items.sublist(0, limit) : items,
-  more: items.length > limit,
+  more: more || items.length > limit,
   music: music,
 );
 
@@ -328,6 +329,32 @@ class UnifiedSearch extends ChangeNotifier {
       return Future.value();
     }
     return _run(q);
+  }
+
+  /// The library changed: [query] once more. What is shown stays until the
+  /// answer; a network source ([SearchSource.delay]) is not asked again.
+  Future<void> refresh() async {
+    if (_query.isEmpty || _busy) return;
+    final gen = _generation;
+    for (final s in sources) {
+      if (s.delay > Duration.zero || s.active?.call() == false) continue;
+      final List<SearchHits> hits;
+      try {
+        hits = await s.search(_query, perGroup);
+      } catch (e) {
+        debugPrint('Search source failed: ${e.runtimeType}');
+        continue;
+      }
+      if (gen != _generation || _disposed) return;
+      _hits.removeWhere((section, _) => s.sections.contains(section));
+      for (final h in hits) {
+        if (h.items.isNotEmpty) _hits[h.section] = h;
+      }
+      if (_hits.isNotEmpty || s.sections.contains(SearchSection.movies)) {
+        _error = null;
+      }
+    }
+    _notify();
   }
 
   /// Everything [section] has for [query], for its «Все» page.

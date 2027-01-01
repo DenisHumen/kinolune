@@ -229,7 +229,11 @@ class SkipPrompt extends StatefulWidget {
     this.total = 5,
     this.focusNode,
     this.lit = false,
+    this.gamepad = false,
   });
+
+  /// With [lit]: a gamepad is in the hands, so the sign is of its button.
+  final bool gamepad;
 
   /// A TV (DSN-068): «OK» presses it wherever the focus is, so it looks like
   /// the focus and wears the sign of the button.
@@ -293,69 +297,79 @@ class _SkipPromptState extends State<SkipPrompt> {
                 child: PaGlass(
                   level: PaGlassLevel.regular,
                   borderRadius: BorderRadius.circular(99),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: AnimatedContainer(
-                          duration: motion.fast,
-                          color: focused
-                              ? PaTokens.focusRing
-                              : PaTokens.text.withValues(
-                                  alpha: _hovered ? .1 : 0,
-                                ),
-                        ),
-                      ),
-                      if (left != null)
+                  // Glass without blur, as over a video, does not cut its content.
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: Stack(
+                      children: [
                         Positioned.fill(
-                          child: AnimatedFractionallySizedBox(
-                            key: const ValueKey('osd-skip-fill'),
-                            duration: motion.reduceMotion
-                                ? Duration.zero
-                                : const Duration(seconds: 1),
-                            alignment: AlignmentDirectional.centerStart,
-                            widthFactor: filled,
-                            child: ColoredBox(
-                              color: ink.withValues(alpha: .16),
-                            ),
+                          child: AnimatedContainer(
+                            duration: motion.fast,
+                            color: focused
+                                ? PaTokens.focusRing
+                                : PaTokens.text.withValues(
+                                    alpha: _hovered ? .1 : 0,
+                                  ),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          22,
-                          13,
-                          18,
-                          13,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.lit) ...[
-                              const _OkSign(),
-                              const SizedBox(width: 12),
-                            ],
-                            Flexible(
-                              child: Text(
-                                said,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: ink,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0,
-                                      height: 1.2,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                        if (left != null)
+                          Positioned.fill(
+                            child: AnimatedFractionallySizedBox(
+                              key: const ValueKey('osd-skip-fill'),
+                              duration: motion.reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(seconds: 1),
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: filled,
+                              child: ColoredBox(
+                                color: ink.withValues(alpha: .16),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.skip_next_rounded, color: ink, size: 24),
-                          ],
+                          ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            22,
+                            13,
+                            18,
+                            13,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.lit) ...[
+                                widget.gamepad
+                                    ? const PadSign()
+                                    : const _OkSign(),
+                                const SizedBox(width: 12),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  said,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: ink,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0,
+                                        height: 1.2,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.skip_next_rounded,
+                                color: ink,
+                                size: 24,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -391,6 +405,44 @@ class _OkSign extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The lower one of the four buttons under the right thumb. No letter: it is
+/// «A» on one gamepad and a cross on another, but always in this place.
+class PadSign extends StatelessWidget {
+  const PadSign({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    key: ValueKey('osd-pad-sign'),
+    dimension: 30,
+    child: CustomPaint(painter: _PadSignPainter()),
+  );
+}
+
+class _PadSignPainter extends CustomPainter {
+  const _PadSignPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final way = size.shortestSide * .3;
+    final quiet = Paint()
+      ..color = PaTokens.focusLabel
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    for (final at in [Offset(0, -way), Offset(-way, 0), Offset(way, 0)]) {
+      canvas.drawCircle(c + at, size.shortestSide * .13, quiet);
+    }
+    canvas.drawCircle(
+      c + Offset(0, way),
+      size.shortestSide * .19,
+      Paint()..color = PaTokens.focusLabel,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PadSignPainter old) => false;
 }
 
 /// The next episode: its picture, its name, the white capsule whose ring

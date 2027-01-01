@@ -101,7 +101,8 @@ class StagePage extends StatelessWidget {
 
   Widget _back(BuildContext context) {
     final d = KDensity.of(context);
-    final n = name;
+    // The same words stand large below: once is enough.
+    final n = name == title ? null : name;
     return SizedBox(
       height: 56,
       child: Row(

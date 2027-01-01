@@ -10,9 +10,13 @@
 // a body of its own and no lens: a message fades, and a lens inside a fading
 // layer has nothing behind it.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
 
+import '../notices/in_app_notices.dart';
 import '../shell/app_shell.dart' show AppShellState;
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
@@ -21,8 +25,17 @@ import 'k_overlays.dart' show watchTouches;
 /// How wide a message grows before it takes a second line.
 const kMessageWidth = 520.0;
 
+/// How long the action of a message waits in the quick menu of a TV: the way
+/// there takes a remote longer than the message stays.
+const kTvActionWaits = Duration(minutes: 1);
+
 class KMessenger extends ScaffoldMessenger {
-  const KMessenger({super.key, required super.child});
+  const KMessenger({super.key, this.tv, required super.child});
+
+  /// Of a TV: where a message with an action goes. A remote does not come to
+  /// a button over the page (BUG-687), so the message is read like any other
+  /// there and the action waits in «Notifications» of the quick menu.
+  final InAppNotices? tv;
 
   @override
   ScaffoldMessengerState createState() => _KMessengerState();
@@ -35,14 +48,80 @@ class _KMessengerState extends ScaffoldMessengerState {
     watchTouches();
   }
 
+  /// The id of the message whose action waits in the quick menu.
+  String? _waits;
+  static int _count = 0;
+
+  /// What the page waits for, unseen: the words are said by [_toTv]'s notice,
+  /// and the page hears from this one that the action was taken or is gone.
+  static SnackBar _unseen(SnackBar of) => SnackBar(
+    key: of.key,
+    content: const ExcludeSemantics(child: SizedBox.shrink()),
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    padding: EdgeInsets.zero,
+    shape: const RoundedRectangleBorder(),
+    behavior: SnackBarBehavior.floating,
+    hitTestBehavior: HitTestBehavior.deferToChild,
+    duration: kTvActionWaits,
+    persist: false,
+  );
+
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _toTv(
+    InAppNotices notices,
+    SnackBar message,
+    String words,
+    SnackBarAction action,
+  ) {
+    final id = 'message-${_count++}';
+    final shown = super.showSnackBar(_unseen(message));
+    _waits = id;
+    notices.post(
+      InAppNotice(
+        id: id,
+        kind: InAppNoticeKind.message,
+        title: (_) => words,
+        body: (l) => l.tvMessageAction(action.label),
+        actionLabel: (_) => action.label,
+        onAction: (_) {
+          if (!mounted || _waits != id) return;
+          action.onPressed();
+          hideCurrentSnackBar(reason: SnackBarClosedReason.action);
+        },
+      ),
+    );
+    message.onVisible?.call();
+    unawaited(
+      shown.closed.whenComplete(() {
+        if (_waits == id) _waits = null;
+        notices.remove(id);
+      }),
+    );
+    return shown;
+  }
+
   @override
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showSnackBar(
     SnackBar snackBar, {
     AnimationStyle? snackBarAnimationStyle,
-  }) => super.showSnackBar(
-    dressMessage(context, snackBar),
-    snackBarAnimationStyle: snackBarAnimationStyle,
-  );
+  }) {
+    // The unseen one would hold the next message back.
+    if (_waits != null) hideCurrentSnackBar();
+    // In the player there is no quick menu one press away.
+    if ((widget as KMessenger).tv case final notices?
+        when !PlayerScreen.anyOpen.value) {
+      if ((snackBar.action, snackBar.content) case (
+        final action?,
+        Text(data: final words?),
+      )) {
+        return _toTv(notices, snackBar, words, action);
+      }
+    }
+    return super.showSnackBar(
+      dressMessage(context, snackBar),
+      snackBarAnimationStyle: snackBarAnimationStyle,
+    );
+  }
 }
 
 /// [message] as the capsule of the app; the words, the action, the time and

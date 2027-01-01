@@ -4,7 +4,7 @@
 // errors, speeds and relative times.
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, debugPrint, defaultTargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -151,6 +151,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.certificateUnknown => l.sourcesErrorCertificateUnknown,
       SourceErrorCode.notEncrypted => l.sourcesErrorNotEncrypted,
       SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
+      SourceErrorCode.serverOld => l.sourcesErrorServerOld,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
       SourceErrorCode.unreachable => l.sourcesErrorUnreachable,
@@ -171,6 +172,20 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.notIndexable => l.sourcesErrorNotIndexable,
       SourceErrorCode.other => l.sourcesErrorOther,
     };
+
+final _toldToLog = <String>{};
+
+/// What stands under «Details» of a source error. A library of the app that
+/// did not load answers with the paths of the system loader: they are for the
+/// log only, once.
+String? sourceErrorDetail(String? raw) {
+  final loader = RegExp(
+    r'libsmb2 not found|cannot load \S*smb2|not a usable libsmb2|dlopen', // l10n-ignore
+  );
+  if (raw == null || !raw.contains(loader)) return raw;
+  if (_toldToLog.add(raw)) debugPrint('Source library not loaded: $raw');
+  return null;
+}
 
 /// BUG-212: a full path the way this system writes it.
 String folderExample() => switch (defaultTargetPlatform) {

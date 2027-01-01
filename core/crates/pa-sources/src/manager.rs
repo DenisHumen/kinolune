@@ -165,7 +165,10 @@ fn username(kind: SourceKind, username: Option<&str>) -> Result<Option<String>> 
 }
 
 /// Fails for a password on a source without a login; ignores an empty password.
-fn password(kind: SourceKind, password: Option<&SecretString>) -> Result<Option<&SecretString>> {
+pub(crate) fn password(
+    kind: SourceKind,
+    password: Option<&SecretString>,
+) -> Result<Option<&SecretString>> {
     let password = password.filter(|p| !p.is_empty());
     if password.is_some() && kind.is_open() {
         return Err(Error::Invalid(format!("a {kind} source has no login")));
@@ -280,6 +283,25 @@ impl SourceManager {
         Ok(stored.credential_ref.is_some() && self.password_of(&stored)?.is_none())
     }
 
+    /// Saves a new password, then runs `write`, and takes the password back
+    /// if that fails. The store is never asked inside `write`: a keychain
+    /// that answers on the interface thread would hold up every writer of
+    /// the library, and that thread may wait for one of them (BUG-735).
+    fn with_new_secret<T>(
+        &self,
+        secret: Option<(&SecretKey, &SecretString)>,
+        write: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        if let Some((key, password)) = secret {
+            self.secrets.set(key, password)?;
+        }
+        let result = write();
+        if let (Err(_), Some((key, _))) = (&result, secret) {
+            let _ = self.secrets.delete(key);
+        }
+        result
+    }
+
     /// Adds a source. The password goes to the secret store; if that fails
     /// nothing is added.
     pub fn create(&self, new: NewSource) -> Result<Source> {
@@ -291,7 +313,7 @@ impl SourceManager {
         let mut sync = sync_mode(new.kind, new.sync)?;
         let key = password.map(|_| new_secret_key()).transpose()?;
 
-        let id = {
+        let id = self.with_new_secret(key.as_ref().zip(password), || {
             let mut conn = self.lock();
             let tx = conn.transaction()?;
             let now = now_ms();
@@ -329,12 +351,9 @@ impl SourceManager {
                 ],
             )?;
             let id = tx.last_insert_rowid();
-            if let (Some(key), Some(password)) = (&key, password) {
-                self.secrets.set(key, password)?;
-            }
             tx.commit()?;
-            id
-        };
+            Ok(id)
+        })?;
         self.get(id)
     }
 
@@ -365,17 +384,13 @@ impl SourceManager {
             .collect())
     }
 
-    /// Changes the settings of a source.
-    pub fn update(&self, id: i64, update: SourceUpdate) -> Result<Source> {
-        let stored = self.stored(id)?;
-        let mut s = stored.source;
+    /// The source as it would be after `update`, without its password.
+    pub(crate) fn changed(mut s: Source, update: &SourceUpdate) -> Result<Source> {
         let kind = s.kind;
         if let Some(name) = &update.name {
             s.name = non_empty(name, "name")?;
         }
         let old_uri = s.uri.clone();
-        let was_scanned = s.scan_into_library;
-        let in_library = s.enabled && s.scan_into_library;
         if let Some(address) = &update.address {
             s.uri = address::normalize(kind, address)?;
         }
@@ -393,61 +408,74 @@ impl SourceManager {
         if host_of(&s.uri) != host_of(&old_uri) && options.lan_name == s.options.lan_name {
             options.lan_name = None;
         }
-        let options = options_json(&options)?;
+        s.options = options;
         s.scan_into_library = update.scan_into_library.unwrap_or(s.scan_into_library);
         s.auto_scan = update.auto_scan.unwrap_or(s.auto_scan);
         s.enabled = update.enabled.unwrap_or(s.enabled);
-        let sync = sync_mode(kind, update.sync.unwrap_or(s.sync))?;
+        s.sync = update.sync.unwrap_or(s.sync);
+        Ok(s)
+    }
+
+    /// Changes the settings of a source.
+    pub fn update(&self, id: i64, update: SourceUpdate) -> Result<Source> {
+        let stored = self.stored(id)?;
+        let old_uri = stored.source.uri.clone();
+        let was_scanned = stored.source.scan_into_library;
+        let in_library = stored.source.enabled && was_scanned;
+        let s = Self::changed(stored.source, &update)?;
+        let kind = s.kind;
+        let options = options_json(&s.options)?;
+        let sync = sync_mode(kind, s.sync)?;
 
         let old_key = stored.credential_ref;
-        let (credential_ref, set) = match &update.password {
-            PasswordChange::Keep => (old_key.clone(), None),
-            PasswordChange::Clear => (None, None),
-            PasswordChange::Set(p) => match password(kind, Some(p))? {
-                Some(p) => (Some(new_secret_key()?.as_str().to_owned()), Some(p)),
-                None => (None, None),
-            },
+        let set = match &update.password {
+            PasswordChange::Set(p) => password(kind, Some(p))?,
+            PasswordChange::Keep | PasswordChange::Clear => None,
+        };
+        let new_key = set.map(|_| new_secret_key()).transpose()?;
+        let credential_ref = match &update.password {
+            PasswordChange::Keep => old_key.clone(),
+            _ => new_key.as_ref().map(|k| k.as_str().to_owned()),
         };
 
-        let mut conn = self.lock();
-        let tx = conn.transaction()?;
-        tx.execute(
-            "UPDATE sources SET name = ?2, uri = ?3, username = ?4, credential_ref = ?5,
+        self.with_new_secret(new_key.as_ref().zip(set), || {
+            let mut conn = self.lock();
+            let tx = conn.transaction()?;
+            tx.execute(
+                "UPDATE sources SET name = ?2, uri = ?3, username = ?4, credential_ref = ?5,
                  options_json = ?6, scan_into_library = ?7, auto_scan = ?8, enabled = ?9,
                  updated_at_ms = ?10, sync_mode = ?11,
                  sync_id = ifnull(sync_id, lower(hex(randomblob(16))))
              WHERE id = ?1",
-            params![
-                id,
-                s.name,
-                s.uri,
-                s.username,
-                credential_ref,
-                options,
-                s.scan_into_library,
-                s.auto_scan,
-                s.enabled,
-                now_ms(),
-                sync,
-            ],
-        )?;
-        if let (Some(key), Some(p)) = (&credential_ref, set) {
-            self.secrets.set(&SecretKey::new(key.clone())?, p)?;
-        }
-        if kind == SourceKind::Kinolune {
-            crate::sync::settle_id(&tx, id)?;
-        }
-        if was_scanned && !s.scan_into_library {
-            leave_library(&tx, id, now_ms())?;
-        }
-        if kind == SourceKind::Local
-            && (s.uri != old_uri || in_library != (s.enabled && s.scan_into_library))
-        {
-            owe_outer_scans(&tx, &old_uri)?;
-            owe_outer_scans(&tx, &s.uri)?;
-        }
-        tx.commit()?;
-        drop(conn);
+                params![
+                    id,
+                    s.name,
+                    s.uri,
+                    s.username,
+                    credential_ref,
+                    options,
+                    s.scan_into_library,
+                    s.auto_scan,
+                    s.enabled,
+                    now_ms(),
+                    sync,
+                ],
+            )?;
+            if kind == SourceKind::Kinolune {
+                crate::sync::settle_id(&tx, id)?;
+            }
+            if was_scanned && !s.scan_into_library {
+                leave_library(&tx, id, now_ms())?;
+            }
+            if kind == SourceKind::Local
+                && (s.uri != old_uri || in_library != (s.enabled && s.scan_into_library))
+            {
+                owe_outer_scans(&tx, &old_uri)?;
+                owe_outer_scans(&tx, &s.uri)?;
+            }
+            tx.commit()?;
+            Ok(())
+        })?;
         // The row no longer points at the old secret; a failure here only
         // leaves an orphaned keychain item.
         if let Some(old) = old_key.filter(|k| credential_ref.as_ref() != Some(k)) {
@@ -456,24 +484,27 @@ impl SourceManager {
         self.get(id)
     }
 
-    /// Deletes a source and its password. Files of the source go with it
+    /// Deletes a source, then its password (if the store does not answer, an
+    /// orphaned keychain item is left). Files of the source go with it
     /// (`ON DELETE CASCADE`); works left without files are removed by the
     /// catalog (`pa-catalog`).
     pub fn delete(&self, id: i64) -> Result<()> {
         let stored = self.stored(id)?;
-        let mut conn = self.lock();
-        let tx = conn.transaction()?;
-        pa_library::same_files::keep_choices(&tx, id)?;
-        tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
-        if stored.source.kind == SourceKind::Local {
-            owe_outer_scans(&tx, &stored.source.uri)?;
+        {
+            let mut conn = self.lock();
+            let tx = conn.transaction()?;
+            pa_library::same_files::keep_choices(&tx, id)?;
+            tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
+            if stored.source.kind == SourceKind::Local {
+                owe_outer_scans(&tx, &stored.source.uri)?;
+            }
+            tx.commit()?;
         }
         if let Some(key) = &stored.credential_ref {
-            self.secrets.delete(&SecretKey::new(key.clone())?)?;
+            let _ = self.secrets.delete(&SecretKey::new(key.clone())?);
             crate::kinolune::forget(key);
         }
         crate::kinolune::forget(&crate::kinolune::device_slot(self.db_path(), id));
-        tx.commit()?;
         Ok(())
     }
 

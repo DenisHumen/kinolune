@@ -17,6 +17,7 @@ import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/library_queries.dart' show ItemBadge;
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -27,7 +28,8 @@ import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart' show textOnHero;
 import '../widgets/waiting.dart';
 import 'home_feed.dart' show homeCatalogFor;
-import 'library_item_menu.dart' show playLibraryItem, resumePoint;
+import 'library_item_menu.dart'
+    show playLibraryItem, resumePoint, showLibraryItemMenu;
 import 'routes.dart';
 import 'search_model.dart';
 import 'search_sources.dart' show foldName;
@@ -86,6 +88,28 @@ Future<List<SearchGenre>> loadGenres(Library library, int count) async {
   return genres;
 }
 
+/// Calls back after changes of the library, at most once a second: a scan
+/// makes many of them.
+class LibraryTicks {
+  LibraryTicks(Stream<void> changes, this._onTick) {
+    _sub = changes.listen((_) => again(), onError: (Object _) {});
+  }
+
+  final VoidCallback _onTick;
+  late final StreamSubscription<void> _sub;
+  Timer? _timer;
+
+  void again() => _timer ??= Timer(const Duration(seconds: 1), () {
+    _timer = null;
+    _onTick();
+  });
+
+  void dispose() {
+    _timer?.cancel();
+    unawaited(_sub.cancel());
+  }
+}
+
 /// The start of Search under the field: [history] when there is one, then
 /// the library. [empty] stands alone when there is nothing to offer.
 class SearchStart extends StatefulWidget {
@@ -116,27 +140,71 @@ class _SearchStartState extends State<SearchStart> {
   /// that there is nothing.
   bool _read = false;
 
+  Library? _library;
+  LibraryTicks? _ticks;
+  bool _shown = true;
+
+  /// The library changed while this page was not on screen.
+  bool _stale = false;
+
+  /// Reads started, those still running, and the newest one that is shown.
+  int _reads = 0, _running = 0, _newest = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_offer != null) return;
-    final library = Services.of(context).library;
-    _offer = _known[library] ?? _nothing;
-    _read = _known[library] != null;
-    unawaited(_load(library));
+    // Tickers are off in a hidden section and under a page or a player that
+    // covers this one: a film saves its place every couple of seconds.
+    _shown = TickerMode.valuesOf(context).enabled;
+    final services = Services.of(context);
+    final library = services.library;
+    if (!identical(library, _library)) {
+      _library = library;
+      _offer = _known[library] ?? _nothing;
+      _read = _known[library] != null;
+      _stale = false;
+      _ticks?.dispose();
+      _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
+      unawaited(_load(library));
+    } else if (_shown && _stale) {
+      _libraryChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticks?.dispose();
+    super.dispose();
+  }
+
+  /// BUG-731: the shell keeps this page while the library fills.
+  void _libraryChanged() {
+    final library = _library;
+    if (!mounted || library == null) return;
+    _stale = !_shown;
+    if (_stale) return;
+    // What is being read now may have missed the change.
+    _running > 0 ? _ticks?.again() : unawaited(_load(library));
   }
 
   Future<void> _load(Library library) async {
+    final read = ++_reads;
+    bool current() => mounted && identical(library, _library);
     SearchOffer offer;
+    _running++;
     try {
       offer = await loadSearchOffer(library);
     } catch (e) {
       debugPrint('Search offer not read: $e');
-      if (mounted) setState(() => _read = true);
+      if (current()) setState(() => _read = true);
       return;
+    } finally {
+      _running--;
     }
+    if (read < _newest) return;
+    _newest = read;
     _known[library] = offer;
-    if (!mounted) return;
+    if (!current()) return;
     setState(() {
       _offer = offer;
       _read = true;
@@ -166,7 +234,13 @@ class _SearchStartState extends State<SearchStart> {
           SizedBox(height: d.rowGap),
         ],
         if (widget.added && offer.added.isNotEmpty)
-          TitlesRow(title: l.homeRecentlyAdded, items: offer.added),
+          TitlesRow(
+            title: l.homeRecentlyAdded,
+            items: offer.added,
+            onChanged: () {
+              if (mounted) unawaited(_load(Services.read(context).library));
+            },
+          ),
       ],
     );
   }
@@ -193,11 +267,15 @@ class _Heading extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.titleLarge,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.titleLarge,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           if (onAll != null)
@@ -219,10 +297,14 @@ class TitlesRow extends StatelessWidget {
     required this.title,
     required this.items,
     this.onOpen,
+    this.onChanged,
   });
 
   final String title;
   final List<LibraryItem> items;
+
+  /// The menu of a title was closed: it may have changed or taken it away.
+  final VoidCallback? onChanged;
 
   /// Opens a title; by default its page.
   final ValueChanged<LibraryItem>? onOpen;
@@ -243,9 +325,47 @@ class TitlesRow extends StatelessWidget {
         width: d.posterWidth,
         onTap: () =>
             (onOpen ?? (LibraryItem it) => openItem(context, it))(items[i]),
+        // BUG-486: as the found titles (BUG-649).
+        onContextMenu: (at) async {
+          final changed = onChanged;
+          await searchCardMenu(context, items[i], at);
+          changed?.call();
+        },
       ),
     );
   }
+}
+
+/// The menu of a title on the page of Search, as in the library.
+Future<void> searchCardMenu(
+  BuildContext context,
+  LibraryItem item,
+  Offset at, {
+  ItemBadge? badge,
+}) async {
+  final services = Services.read(context);
+  final show = item.showId;
+  LibraryItem? of;
+  try {
+    if (item.kind != ItemKind.episode) {
+      badge = (await services.queries
+          .badges(item.kind)
+          .first
+          .timeout(const Duration(milliseconds: 300)))[item.id];
+    } else if (show != null) {
+      of = await services.library.item(show);
+    }
+  } catch (_) {
+    // The menu opens without it.
+  }
+  if (!context.mounted) return;
+  await showLibraryItemMenu(
+    context,
+    item,
+    position: at,
+    badge: badge,
+    show: of,
+  );
 }
 
 /// The genres as a wall of low pictures: two columns on a phone, three or
@@ -935,6 +1055,9 @@ class _NothingFoundState extends State<NothingFound> {
               key: const ValueKey('search-close'),
               title: l.searchMaybe,
               items: _close,
+              onChanged: () {
+                if (mounted) unawaited(_look());
+              },
             ),
           ),
         if (_close.isNotEmpty) SizedBox(height: d.rowGap),

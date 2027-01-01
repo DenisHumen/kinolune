@@ -471,7 +471,7 @@ impl Ffmpeg {
 
     /// Reads the first video packets of the main HEVC/AV1 stream (and the
     /// AV1 `av1C` record) for HDR10+, Dolby Vision RPUs, static HDR
-    /// metadata in SEI/OBUs and the AV1 colour description.
+    /// metadata in SEI/OBUs and the colour description.
     ///
     /// # Safety
     ///
@@ -501,7 +501,10 @@ impl Ffmpeg {
             let mut hints = if av1 {
                 bitstream::scan_av1(bitstream::av1_config_obus(extradata))
             } else {
-                Hints::default()
+                Hints {
+                    color: bitstream::hevc_config_color(extradata),
+                    ..Hints::default()
+                }
             };
             let mut pkt = (f.av_packet_alloc)();
             if pkt.is_null() {

@@ -345,11 +345,12 @@ impl Catalog {
         on_update: &mut dyn FnMut(ScanUpdate),
     ) -> Result<(), Error> {
         let _serial = self.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let conn = pa_library::open(&self.path)?;
+        let mut conn = pa_library::open(&self.path)?;
         for src in sources::list(&conn)? {
             if cancel.is_cancelled() {
                 break;
             }
+            self.ready_apply(&mut conn, src.id)?;
             // Nothing to do: do not wake a network share up.
             if pending_count(&conn, src.id)? == 0 {
                 continue;

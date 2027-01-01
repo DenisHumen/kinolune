@@ -47,6 +47,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneShareSheet") {
       ShareSheet.shared.attach(registrar.messenger())
     }
+    // BUG-730: AirPlay for the cast button.
+    if let registrar = registry.registrar(forPlugin: "KinoluneAirPlay") {
+      AirPlayBridge.shared.attach(registrar.messenger())
+    }
     // DSN-031: the system «Reduce Transparency» flag for the glass.
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())

@@ -359,6 +359,23 @@ void main() {
     });
   }
 
+  testWidgets('with a screen reader on the bar does not step back', (t) async {
+    await _open(t, FormFactor.phone, const Size(390, 844));
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    await t.dragFrom(const Offset(195, 422), const Offset(0, -350));
+    await settle(t, 14);
+    expect(shell.barsBack.value, isTrue);
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await settle(t, 14);
+    expect(shell.barsBack.value, isFalse);
+    await t.dragFrom(const Offset(195, 422), const Offset(0, -200));
+    await settle(t, 14);
+    expect(shell.barsBack.value, isFalse);
+    await _close(t);
+  });
+
   testWidgets('a swipe overtaken by the system Back leaves no page behind', (
     t,
   ) async {

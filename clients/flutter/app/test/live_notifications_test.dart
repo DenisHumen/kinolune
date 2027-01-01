@@ -14,6 +14,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/notification_taps.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -511,10 +512,7 @@ void main() {
     await settle(t, 3);
     expect(s.liveNotifications.quietHours.on, isTrue);
     expect(
-      find.descendant(
-        of: tile,
-        matching: find.textContaining("alerts arrive silently"),
-      ),
+      find.descendant(of: tile, matching: find.textContaining('without sound')),
       findsOneWidget,
     );
     expect(
@@ -527,5 +525,38 @@ void main() {
     expect(tile, findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
+  });
+
+  testWidgets('a phone picks the hour on wheels, in our window', (t) async {
+    setSurface(t, const Size(375, 667));
+    final s = await demoServices();
+    await s.twitch.addFavorite(
+      (s.twitch.backend as FakeTwitchBackend).channels.first,
+    );
+    await s.liveNotifications.setQuietHours(
+      s.liveNotifications.quietHours.copyWith(on: true),
+    );
+    await t.pumpWidget(
+      testApp(s, section: Section.settings, formFactor: FormFactor.phone),
+    );
+    await settle(t, 8);
+    await openSettingsGroup(t, 'twitch');
+    final from = find.byKey(const ValueKey('settings-twitch-live-quiet-from'));
+    await t.ensureVisible(from);
+    await settle(t, 2);
+    await t.tap(from);
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('time-window')), findsOneWidget);
+    // One row up on the wheel of hours: 23 → 22.
+    final wheels = t.getRect(find.byKey(const ValueKey('time-window-wheels')));
+    await t.dragFrom(
+      wheels.centerLeft + Offset(wheels.width * .3, 0),
+      const Offset(0, 40),
+    );
+    await settle(t, 8);
+    await t.tap(find.byKey(const ValueKey('time-window-done')));
+    await settle(t, 3);
+    expect(s.liveNotifications.quietHours.from ~/ 60, 22);
+    expect(t.takeException(), isNull);
   });
 }

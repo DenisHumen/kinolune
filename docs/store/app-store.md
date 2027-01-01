@@ -56,7 +56,7 @@ PRESS PLAY
 • Subtitles inside the file and next to it, with your size and style
 • Goes on from where you stopped, on any of your devices
 • Skips the intro and offers the next episode
-• Picture in picture, AirPlay, downloads for a flight
+• AirPlay, downloads for a flight
 
 YOUR MUSIC, TOO
 • FLAC albums without gaps between tracks
@@ -131,7 +131,7 @@ Kinolune перетворює ваші фільми, серіали й музи�
 • Субтитри у файлі й поруч із ним, вашого розміру та стилю
 • Продовжує з того самого місця на будь-якому вашому пристрої
 • Пропускає заставку й пропонує наступну серію
-• Картинка в картинці, AirPlay, завантаження в дорогу
+• AirPlay, завантаження в дорогу
 
 І ВАША МУЗИКА
 • Альбоми FLAC без пауз між треками
@@ -206,7 +206,7 @@ Kinolune превращает ваши фильмы, сериалы и музы�
 • Субтитры в файле и рядом с ним, вашего размера и стиля
 • Продолжает с того же места на любом вашем устройстве
 • Пропускает заставку и предлагает следующую серию
-• Картинка в картинке, AirPlay, загрузки в дорогу
+• AirPlay, загрузки в дорогу
 
 И ВАША МУЗЫКА
 • Альбомы FLAC без пауз между треками

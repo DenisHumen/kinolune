@@ -47,6 +47,9 @@ enum InAppNoticeKind {
   /// A Twitch stream on another device: its chat here, or a link sent to
   /// this phone (TWI-038).
   twitchChat,
+
+  /// A short message with an action on a TV, «Removed · Undo» (BUG-687).
+  message,
 }
 
 /// A text of a notice in the current UI language.
@@ -159,6 +162,31 @@ class InAppNotices extends ChangeNotifier {
   /// Waiting notices beyond this drop the oldest one.
   final int maxQueued;
 
+  /// «Уведомления» of the quick menu of a TV (DSN-074): what came, the newest
+  /// first, until it is opened, answered or no longer true. Of the profile
+  /// that watches and of this run of the app only.
+  List<InAppNotice> get kept => List.unmodifiable(_kept);
+  final List<InAppNotice> _kept = [];
+  static const maxKept = 20;
+
+  void _keep(InAppNotice n) {
+    // The phone that types is a state, not news.
+    if (n.kind == InAppNoticeKind.remoteInput) return;
+    final at = _kept.indexWhere((k) => k.id == n.id);
+    if (at >= 0) {
+      _kept[at] = n;
+      return;
+    }
+    _kept.insert(0, n);
+    if (_kept.length > maxKept) _kept.removeLast();
+  }
+
+  /// Opens a kept one: what its button does.
+  Future<void> open(InAppNotice n, BuildContext context) async {
+    remove(n.id);
+    await (n.onAction ?? n.media.firstOrNull?.onOpen)?.call(context);
+  }
+
   /// Checked when a notice is posted; null shows everything.
   NoticeFilter? filter;
 
@@ -186,6 +214,7 @@ class InAppNotices extends ChangeNotifier {
   bool post(InAppNotice notice) {
     final f = filter;
     if (f != null && !f(notice)) return false;
+    _keep(notice);
     if (_current?.id == notice.id) {
       _current = notice;
     } else if (_queue.indexWhere((n) => n.id == notice.id) case final i
@@ -210,6 +239,7 @@ class InAppNotices extends ChangeNotifier {
   /// The user closed the current notice.
   void dismiss() {
     final n = _current;
+    _kept.removeWhere((k) => k.id == n?.id);
     _next();
     n?.onDismiss?.call();
   }
@@ -218,24 +248,28 @@ class InAppNotices extends ChangeNotifier {
   /// [action] of it (a page of a media banner).
   Future<void> activate(BuildContext context, {NoticeAction? action}) async {
     final n = _current;
+    _kept.removeWhere((k) => k.id == n?.id);
     _next();
     await (action ?? n?.onAction)?.call(context);
   }
 
   /// Removes the notice [id], shown or waiting.
   void remove(String id) {
+    final kept = _kept.length;
+    _kept.removeWhere((n) => n.id == id);
     if (_current?.id == id) {
       _next();
       return;
     }
     final before = _queue.length;
     _queue.removeWhere((n) => n.id == id);
-    if (_queue.length != before) notifyListeners();
+    if (_queue.length != before || _kept.length != kept) notifyListeners();
   }
 
   /// Drops everything (a profile switch).
   void clear() {
-    if (_current == null && _queue.isEmpty) return;
+    if (_current == null && _queue.isEmpty && _kept.isEmpty) return;
+    _kept.clear();
     _queue.clear();
     _current = null;
     _serial++;

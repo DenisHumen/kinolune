@@ -193,6 +193,28 @@ void main() {
       expect(find.text('No results for “qqqqq”'), findsOneWidget);
     });
 
+    testWidgets('a screen reader hears the field without the best match', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        testApp(
+          await _services(MemoryPreferences()),
+          section: Section.search,
+          formFactor: FormFactor.phone,
+        ),
+      );
+      setSurface(tester, const Size(390, 844));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'orbit');
+      await settle(tester, 3);
+      expect(find.byKey(const ValueKey('search-best')), findsOneWidget);
+      final field = tester.getSemantics(find.byType(EditableText));
+      expect(field.value, 'orbit');
+      expect(field.label, isNot(contains('Orbit')));
+      semantics.dispose();
+    });
+
     testWidgets('keyboard: ↓ to the results, Enter opens, Esc clears', (
       tester,
     ) async {
@@ -273,6 +295,30 @@ void main() {
         expect(find.byKey(const ValueKey('search-history-orbit')), findsOne);
       });
     }
+
+    testWidgets('a screen reader reads each heading alone (BUG-486)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      setSurface(tester, const Size(390, 844));
+      final prefs = MemoryPreferences();
+      await prefs.write(Preferences.searchHistory, '["orbit"]');
+      await tester.pumpWidget(
+        testApp(
+          await _services(prefs),
+          formFactor: FormFactor.phone,
+          section: Section.search,
+        ),
+      );
+      await settle(tester, 6);
+      for (final name in ['Recent searches', 'Browse by genre']) {
+        expect(
+          tester.getSemantics(find.text(name)),
+          isSemantics(label: name, isHeader: true),
+        );
+      }
+      semantics.dispose();
+    });
 
     testWidgets('history: removing one keeps the focus off «Clear history» '
         '(BUG-343)', (tester) async {
@@ -359,6 +405,50 @@ void main() {
       await settle(tester, 2);
       expect(find.text('Browse by genre'), findsOneWidget);
       expect(prefs.values.containsKey(Preferences.searchHistory), isFalse);
+    });
+
+    testWidgets('BUG-673: a TV takes the remote to what is found', (t) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(
+          await _services(MemoryPreferences()),
+          formFactor: FormFactor.tv,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      FocusNode now() => FocusManager.instance.primaryFocus!;
+      Future<void> search(String q) async {
+        await t.enterText(find.byType(TextField), q);
+        await t.testTextInput.receiveAction(TextInputAction.search);
+        await settle(t, 6);
+      }
+
+      await search('moonlit');
+      expect(now().debugLabel, 'search-best-play');
+      // No best match: the first card under the field.
+      await search('lunar');
+      expect(now().debugLabel, isNot('search-best-play'));
+      expect(now(), isNot(isA<FocusScopeNode>()));
+      expect(
+        now().rect.top,
+        greaterThan(t.getRect(find.byType(TextField)).bottom),
+      );
+      // A recent query is gone from the page with the focus on it.
+      await t.enterText(find.byType(TextField), '');
+      await settle(t, 6);
+      Focus.of(t.element(find.text('moonlit'))).requestFocus();
+      await settle(t, 2);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t, 6);
+      expect(now().debugLabel, 'search-best-play');
+      // Nothing found: what the page offers instead.
+      await search('qqqqq');
+      expect(now(), isNot(isA<FocusScopeNode>()));
+      expect(
+        now().rect.top,
+        greaterThan(t.getRect(find.byType(TextField)).bottom),
+      );
     });
   });
 }

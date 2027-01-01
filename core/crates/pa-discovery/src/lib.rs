@@ -21,7 +21,8 @@
 //! - [`MdnsBackend`] / [`Advertiser`] (feature `mdns`): pure-Rust mDNS on
 //!   `mdns-sd` for Linux, Windows, macOS and Android (Android holds a
 //!   [`MulticastLock`]).
-//! - [`PlatformBackend`]: `NWBrowser` on iOS and tvOS through a callback.
+//! - [`PlatformBackend`]: the system's Bonjour: `SystemBonjour` on iOS,
+//!   `NWBrowser` on tvOS through a callback.
 //! - [`system_tls`] (feature `tls`): TLS to servers with a certificate of a
 //!   public authority, on Android too (BUG-478).
 //! - `pin` (feature `tls`): the TXT `fp` format of our server and a rustls
@@ -44,6 +45,8 @@
 //! # drop(events);
 //! ```
 
+#[cfg(target_vendor = "apple")]
+mod bonjour;
 mod discovery;
 mod kind;
 #[cfg(feature = "mdns")]
@@ -56,6 +59,8 @@ mod service;
 #[cfg(feature = "tls")]
 pub mod system_tls;
 
+#[cfg(target_vendor = "apple")]
+pub use bonjour::SystemBonjour;
 pub use discovery::{Backend, Discovery, DiscoveryError, EventSink};
 pub use kind::{LOCAL_DOMAIN, ServiceKind};
 #[cfg(feature = "mdns")]

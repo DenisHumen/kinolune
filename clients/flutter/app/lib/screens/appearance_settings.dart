@@ -24,7 +24,6 @@ import '../shell/breakpoints.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/settings_tiles.dart';
 import 'palette_settings.dart';
-import 'tv_mode_settings.dart' show InterfaceSizeTile;
 
 /// A wide window can keep its sections at its side.
 bool hasSidebarChoice(BuildContext context) =>
@@ -43,31 +42,31 @@ class AppearanceSettingsSection extends StatelessWidget {
       icon: Icons.blur_on_rounded,
       title: l.settingsAppearanceTitle,
       children: [
-        ValueListenableBuilder<ReduceTransparencyMode>(
-          valueListenable: services.reduceTransparencyMode,
-          builder: (context, mode, _) =>
-              SettingsChoiceTile<ReduceTransparencyMode>(
-                // Options: `settings-reduce-transparency-<0|1|2>` (system,
-                // on, off).
-                key: const ValueKey('settings-reduce-transparency'),
-                icon: Icons.opacity_rounded,
-                title: l.settingsReduceTransparency,
-                hint: l.settingsReduceTransparencySubtitle,
-                value: mode,
-                options: ReduceTransparencyMode.values,
-                label: (m) => switch (m) {
-                  ReduceTransparencyMode.system =>
-                    l.settingsReduceTransparencySystem,
-                  ReduceTransparencyMode.on => l.settingsReduceTransparencyOn,
-                  ReduceTransparencyMode.off => l.settingsReduceTransparencyOff,
-                },
-                onChanged: (m) =>
-                    unawaited(services.setReduceTransparencyMode(m)),
-              ),
-        ),
-        // DSN-061: a TV box; a computer has it with its TV mode.
-        if (KDensity.of(context).isTv && !services.tvMode.supported)
-          const InterfaceSizeTile(),
+        // A TV has it with its mode, as «Вид стекла».
+        if (!KDensity.of(context).isTv)
+          ValueListenableBuilder<ReduceTransparencyMode>(
+            valueListenable: services.reduceTransparencyMode,
+            builder: (context, mode, _) =>
+                SettingsChoiceTile<ReduceTransparencyMode>(
+                  // Options: `settings-reduce-transparency-<0|1|2>` (system,
+                  // on, off).
+                  key: const ValueKey('settings-reduce-transparency'),
+                  icon: Icons.opacity_rounded,
+                  title: l.settingsReduceTransparency,
+                  hint: l.settingsReduceTransparencySubtitle,
+                  value: mode,
+                  options: ReduceTransparencyMode.values,
+                  label: (m) => switch (m) {
+                    ReduceTransparencyMode.system =>
+                      l.settingsReduceTransparencySystem,
+                    ReduceTransparencyMode.on => l.settingsReduceTransparencyOn,
+                    ReduceTransparencyMode.off =>
+                      l.settingsReduceTransparencyOff,
+                  },
+                  onChanged: (m) =>
+                      unawaited(services.setReduceTransparencyMode(m)),
+                ),
+          ),
         // DSN-053: where a wide window keeps its sections.
         if (hasSidebarChoice(context))
           ValueListenableBuilder<bool>(

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
+import '../plus/plus_paywall.dart' show manageStoreSubscription;
 import '../plus/plus_store_button.dart'
     show openPlusPaywall, plusStoreBillingForPaywall;
 import '../profiles/profile_avatar.dart';
@@ -22,6 +23,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/whole_words.dart';
+import 'account_backend.dart' show AccountProvider;
 import 'account_controller.dart';
 import 'account_photo.dart';
 import 'account_screen.dart';
@@ -29,8 +31,13 @@ import 'account_screen.dart';
 /// Whether this build has accounts at all.
 bool get accountOffered => kinolunePlusLaunched || kinolunePlusActive;
 
-/// [onWatch]: see [AccountScreen.onWatch].
-void openAccount(BuildContext context, {VoidCallback? onWatch}) {
+/// [onWatch], [onAlone]: see [AccountScreen], [start]: [AccountScreen.start].
+void openAccount(
+  BuildContext context, {
+  VoidCallback? onWatch,
+  VoidCallback? onAlone,
+  AccountProvider? start,
+}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   // Where a store sells it, the page of the account does too.
@@ -40,9 +47,14 @@ void openAccount(BuildContext context, {VoidCallback? onWatch}) {
       builder: (page) => AccountScreen(
         controller: account,
         onWatch: onWatch,
+        onAlone: onAlone,
+        start: start,
         subscribe: billing == null
             ? null
             : () => unawaited(openPlusPaywall(page, billing)),
+        manage: billing == null
+            ? null
+            : () => unawaited(manageStoreSubscription(billing)),
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
     ),
@@ -52,11 +64,15 @@ void openAccount(BuildContext context, {VoidCallback? onWatch}) {
 /// SUB-043: whoever has Kinolune on another device: signs in, or goes
 /// straight on to those devices when signed in already (a reinstalled iPhone
 /// app still has its account).
-void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
+void openOwnDevices(
+  BuildContext context, {
+  VoidCallback? onWatch,
+  VoidCallback? onAlone,
+}) {
   final services = Services.read(context);
   final account = sharedAccountController(services.secureStore);
   if (!canFindDevices(services, account)) {
-    return openAccount(context, onWatch: onWatch);
+    return openAccount(context, onWatch: onWatch, onAlone: onAlone);
   }
   unawaited(
     openFindDevices(
@@ -64,6 +80,7 @@ void openOwnDevices(BuildContext context, {VoidCallback? onWatch}) {
       account: account,
       cloudSync: sharedCloudSyncController(services.sync, account),
       onWatch: onWatch,
+      onAlone: onAlone,
     ),
   );
 }

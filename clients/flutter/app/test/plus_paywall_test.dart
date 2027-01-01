@@ -74,6 +74,9 @@ class _Signed extends AccountController {
   int refreshed = 0;
 
   @override
+  bool purchaseNotLinked = false;
+
+  @override
   AccountPhase get phase => AccountPhase.signedIn;
 
   @override
@@ -480,11 +483,15 @@ void main() {
   group('the account has it from another store', () {
     final later = DateTime.now().add(const Duration(days: 40));
 
-    Future<_Signed> show(WidgetTester t, AccountSubscription s) async {
+    Future<_Signed> show(
+      WidgetTester t,
+      AccountSubscription s, {
+      bool notLinked = false,
+    }) async {
       t.view.physicalSize = const Size(430, 932);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final account = _Signed(s);
+      final account = _Signed(s)..purchaseNotLinked = notLinked;
       addTearDown(account.dispose);
       await t.pumpWidget(
         _app(
@@ -525,12 +532,29 @@ void main() {
       expect(_key('plus-paywall-elsewhere'), findsOneWidget);
     });
 
+    testWidgets('the store has it, but not for this account (BUG-732)', (
+      t,
+    ) async {
+      store.emit(PlusStatus(active: true, expiresAt: later, willRenew: true));
+      await show(t, AccountSubscription.none, notLinked: true);
+      expect(_key('plus-paywall-not-linked'), findsOneWidget);
+      await t.ensureVisible(_key('plus-paywall-restore'));
+      await t.tap(_key('plus-paywall-restore'));
+      await t.pumpAndSettle();
+      // Not «Покупки восстановлены»: the account got nothing.
+      expect(_key('plus-paywall-notice'), findsNothing);
+      expect(_key('plus-paywall-not-linked'), findsOneWidget);
+    });
+
     testWidgets('a gift and one that is over can be bought', (t) async {
       await show(t, bought(freeUntilMs: later.millisecondsSinceEpoch));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      // BUG-720: and it is said that there is one, and until when.
+      expect(_key('plus-paywall-status'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await show(t, bought(until: DateTime(2026)));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      expect(_key('plus-paywall-status'), findsNothing);
     });
 
     testWidgets('refunded here: the prices, whatever the account still says', (

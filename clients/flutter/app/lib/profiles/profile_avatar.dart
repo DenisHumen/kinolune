@@ -337,13 +337,16 @@ class AvatarPicker extends StatelessWidget {
       scale: 1.2,
       child: AnimatedPadding(
         duration: PaMotion.of(context).fast,
-        padding: EdgeInsets.all(selected ? 5 : 2),
+        padding: EdgeInsets.all(selected ? _ringed : 2),
         child: child,
       ),
     ),
   );
 
   static const _side = 46.0;
+
+  /// The room between the chosen disc and its ring.
+  static const _ringed = 5.0;
 
   Widget _row(BuildContext context, String title, List<Widget> children) =>
       Column(
@@ -362,9 +365,17 @@ class AvatarPicker extends StatelessWidget {
           // On a TV the line of the focus stands clear of the neighbours.
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: KDensity.of(context).isTv ? 14 : 6,
-            runSpacing: KDensity.of(context).isTv ? 14 : 6,
-            children: children,
+            spacing: KDensity.of(context).isTv ? 8 : 0,
+            runSpacing: KDensity.of(context).isTv ? 8 : 0,
+            children: [
+              // Every one has the place of the chosen one with its ring: the
+              // chosen one neither drops out of the row nor moves it.
+              for (final child in children)
+                SizedBox.square(
+                  dimension: _side + 2 * _ringed,
+                  child: Center(child: child),
+                ),
+            ],
           ),
         ],
       );

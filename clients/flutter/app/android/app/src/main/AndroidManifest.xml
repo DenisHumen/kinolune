@@ -25,7 +25,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 
+    <!-- BUG-667: Android 16 takes the Back key for itself from an app of this target SDK: a hold (the quick menu of
+         a TV) leaves the app and a press goes two steps back. The pages of the app get the key as before. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Kinolune"
@@ -171,6 +174,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
+        </intent>
+        <!-- BUG-676: the sign-in page opens as a browser tab inside the app. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
         </intent>
         <!-- UI-045: voice search opens the system speech recognizer (VoiceBridge). -->
         <intent>

@@ -55,6 +55,7 @@ import 'twitch/twitch_followed_rail.dart';
 import 'twitch/twitch_multiview_screen.dart';
 import 'twitch/twitch_play.dart';
 import 'twitch/twitch_widgets.dart';
+import '../widgets/format.dart';
 
 enum TwitchTab { home, browse, channels, search }
 
@@ -853,8 +854,10 @@ class _LeadStream extends StatelessWidget {
     final several =
         live.length >= 2 &&
         !multiviewIsPhone(FormFactorScope.of(context), screen);
+    // A TV shows the first shelf whole, with the names of its channels
+    // (DSN-072).
     final height = d.isTv
-        ? screen.height * .74
+        ? screen.height - twitchTvShelfHeight(context)
         : compact
         ? (screen.height * .62).clamp(400.0, 580.0)
         : (screen.height * .68).clamp(420.0, 860.0);
@@ -865,7 +868,8 @@ class _LeadStream extends StatelessWidget {
           picture: stream.preview(1920, 1080),
           seed: 'live-${stream.login}',
           height: height,
-          top: d.safeTop(context) + 72,
+          top: d.safeTop(context) + (d.isTv ? 54 : 72),
+          bottom: d.isTv ? 10 : null,
           onTap: watch,
           words: AnimatedSwitcher(
             duration: PaMotion.of(context).fast,
@@ -1751,5 +1755,5 @@ class _SearchTabState extends State<_SearchTab> {
 /// `Sun 15 Nov, 16:00` in the UI language.
 String formatScheduleTime(BuildContext context, DateTime t) {
   final tag = Localizations.localeOf(context).toLanguageTag();
-  return DateFormat.MMMEd(tag).add_Hm().format(t);
+  return '${DateFormat.MMMEd(tag).format(t)}, ${clockTime(tag, t)}';
 }

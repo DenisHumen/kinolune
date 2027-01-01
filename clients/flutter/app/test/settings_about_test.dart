@@ -27,6 +27,8 @@ import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sources/source_text.dart';
 import 'package:kinolune/widgets/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show ReplayGainMode;
@@ -210,7 +212,9 @@ void main() {
       await settle(t, 3);
       expect(
         t.widget<Text>(check).data,
-        _en.settingsAutoCheckFailed('NAS: connection refused'),
+        _en.settingsAutoCheckFailed(
+          sourceErrorText(_en, classifySourceMessage('connection refused')),
+        ),
       );
       // The manual button stays.
       expect(find.text(_en.settingsScanNow), findsOneWidget);
@@ -446,6 +450,9 @@ void main() {
       await _openAbout(t);
       expect(find.text(_en.aboutSourceCode), findsOneWidget);
       expect(find.byKey(const ValueKey('about-repo')), findsOneWidget);
+      // App Store 5.1.1: the policy is where people look for it.
+      expect(find.byKey(const ValueKey('about-privacy')), findsOneWidget);
+      expect(find.byKey(const ValueKey('about-terms')), findsOneWidget);
       await _openRow(t, 'about-attribution');
       for (final heading in [
         _en.aboutTmdbHeading,

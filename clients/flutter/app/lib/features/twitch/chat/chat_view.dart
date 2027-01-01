@@ -35,6 +35,7 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../theme/room.dart' show roomLightest;
 import '../../../widgets/focusable.dart';
+import '../../../widgets/format.dart' show clockTimeOf;
 import '../../../widgets/k_waiting.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
@@ -103,7 +104,8 @@ class ChatStyle {
   factory ChatStyle.of(BuildContext context) {
     final d = KDensity.of(context);
     final c = KColors.palette.dark;
-    final font = d.type.body;
+    // 29 px of a 1920 frame on a TV (docs/design/tv-mode.md 10.8).
+    final font = d.isTv ? 14.5 : d.type.body;
     final over = ChatOverPicture.of(context);
     final onPage = ChatOnPage.of(context) || over;
     return ChatStyle(
@@ -251,6 +253,8 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // The lines built so far are built again when the clock changes.
+    MediaQuery.alwaysUse24HourFormatOf(context);
     final style = ChatStyle.of(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     if (style.fontSize != _style?.fontSize || dpr != _dpr) {
@@ -505,7 +509,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     final tinted = notice != null || line.highlighted || mention || first;
     final nameColor = (tinted ? _tinted : _names)!.of(line.color, line.login);
     final secondary = tinted ? style.quiet : style.secondary;
-    final time = times ? chatTime(line.timeMs) : null;
+    final time = times ? chatTime(context, line.timeMs) : null;
     final spans = <InlineSpan>[
       if (time != null)
         TextSpan(
@@ -794,13 +798,11 @@ const _marks = <String, (int, IconData)>{
   'staff': (0xFF2D2D2D, Icons.build_rounded),
 };
 
-/// `HH:mm` of a line's server time in local time; null when unknown.
-String? chatTime(int? ms) {
-  if (ms == null || ms <= 0) return null;
-  final t = DateTime.fromMillisecondsSinceEpoch(ms);
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${two(t.hour)}:${two(t.minute)}';
-}
+/// A line's server time in local time, as the clock of this device shows it;
+/// null when unknown.
+String? chatTime(BuildContext context, int? ms) => ms == null || ms <= 0
+    ? null
+    : clockTimeOf(context, DateTime.fromMillisecondsSinceEpoch(ms));
 
 class _BuiltLine {
   _BuiltLine(

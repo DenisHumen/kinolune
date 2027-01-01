@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pa_discovery::DiscoveredService;
+use pa_pairing::account::is_account;
 use pa_pairing::{DeviceKind, Family};
 
 use super::join_away::AwaySearch;
@@ -401,6 +402,13 @@ impl Inner {
             }
             (finding.since_ms, finding.asked.clone(), no)
         };
+        let asked = match asked {
+            Some(family) if self.asks_us_now(&family.family_id) => {
+                self.take_back();
+                None
+            }
+            asked => asked,
+        };
         if let Some(family) = asked {
             if no {
                 let old = {
@@ -468,6 +476,14 @@ impl Inner {
                 self.join_ask(&family.family_id)?;
                 {
                     let mut state = lock(&self.state);
+                    if state.finding.is_none() {
+                        // BUG-675: the user left while the question was being
+                        // asked, and [`Self::find_own_stop`] saw none yet.
+                        let asking = state.asking.take();
+                        drop(state);
+                        drop(asking);
+                        return Err(ServiceError::new("expired", "not looking"));
+                    }
                     let hold = state.has_sources;
                     if let Some(a) = state.asking.as_mut() {
                         a.hold = hold;
@@ -480,6 +496,28 @@ impl Inner {
             }
             _ => Ok(OwnSearch::Choose(found)),
         }
+    }
+
+    /// The device asked at home looks, too, by now, and is the one to ask:
+    /// two questions with different pictures would be open.
+    fn asks_us_now(&self, family_id: &str) -> bool {
+        self.nearby_own()
+            .iter()
+            .any(|n| n.asks_us && n.family.family_id == family_id)
+    }
+
+    /// Withdraws this device's request; it goes on looking.
+    fn take_back(self: &Arc<Self>) {
+        let old = {
+            let mut state = lock(&self.state);
+            if let Some(f) = state.finding.as_mut() {
+                f.asked = None;
+            }
+            state.asking.take()
+        };
+        // Unannounced outside the lock.
+        drop(old);
+        self.offer_anew();
     }
 
     /// The open request at home as the new device shows it.
@@ -599,7 +637,8 @@ impl Inner {
                 continue;
             }
             changed = true;
-            if first || m.sponsor == mine || m.keys.sign == mine {
+            let account = is_account(&m.device_id);
+            if first || m.sponsor == mine || m.keys.sign == mine || account {
                 continue;
             }
             news = true;
@@ -608,7 +647,12 @@ impl Inner {
                 name: m.name.clone(),
                 kind: m.kind.as_str().to_owned(),
                 added_ms: m.added_ms,
-                let_in_by: family.roster().member(&m.sponsor).map(|s| s.name.clone()),
+                // Through the account (SUB-051): no device to name.
+                let_in_by: family
+                    .roster()
+                    .member(&m.sponsor)
+                    .filter(|s| !is_account(&s.device_id))
+                    .map(|s| s.name.clone()),
             });
         }
         let over = known.news.len().saturating_sub(MAX_NEWS);

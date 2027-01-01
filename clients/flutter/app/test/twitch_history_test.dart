@@ -950,6 +950,21 @@ void main() {
       expect(h.forgotten, isEmpty);
     });
 
+    testWidgets('an empty history: no size, no «(no messages)» in a sentence', (
+      t,
+    ) async {
+      await _pump(
+        t,
+        await _services(FakeTwitchHistory()),
+        const TwitchHistorySettings(),
+      );
+      expect(find.text(en.twitchHistoryLines(0)), findsOne);
+      await t.ensureVisible(_k('twitch-history-delete-all'));
+      await t.tap(_k('twitch-history-delete-all'));
+      await settle(t);
+      expect(find.text(en.twitchHistoryDeleteAllNone), findsOne);
+    });
+
     testWidgets('deleting everything: here now, the cloud later', (t) async {
       final h = _demo()
         ..sync = true

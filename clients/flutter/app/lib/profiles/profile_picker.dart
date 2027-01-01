@@ -25,15 +25,23 @@ import 'profile_flows.dart';
 /// The picker as a whole screen: at start ([onDone] closes it) or pushed
 /// from Settings (pops after a switch).
 class ProfilePickerScreen extends StatelessWidget {
-  const ProfilePickerScreen({super.key, this.atStart = false});
+  const ProfilePickerScreen({
+    super.key,
+    this.atStart = false,
+    this.canLeave = true,
+  });
 
   /// Shown instead of the app at start; otherwise a pushed page.
   final bool atStart;
+
+  /// False: pushed right after joining, there is nowhere to go back to.
+  final bool canLeave;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
+    final route = ModalRoute.of(context);
     final picker = SafeArea(
       // UI-080: the sides are in pageInsets.
       left: false,
@@ -64,7 +72,11 @@ class ProfilePickerScreen extends StatelessWidget {
               SizedBox(height: d.isTv ? 34 : (d.isPhone ? 44 : 60)),
               ProfileGrid(
                 onPicked: () {
-                  if (!atStart && context.mounted) Navigator.of(context).pop();
+                  // BUG-678: this page once, not Home under it after a
+                  // double click.
+                  if (!atStart && context.mounted && route!.isActive) {
+                    Navigator.of(context).pop();
+                  }
                 },
               ),
             ],
@@ -75,7 +87,7 @@ class ProfilePickerScreen extends StatelessWidget {
     return Scaffold(
       key: ValueKey(atStart ? 'profile-picker-start' : 'profile-picker'),
       // The page says itself what it is: only the way back above it.
-      appBar: atStart ? null : AppBar(),
+      appBar: atStart || !canLeave ? null : AppBar(),
       body: picker,
     );
   }
@@ -117,6 +129,8 @@ class _ProfileGridState extends State<ProfileGrid> {
   }
 
   Future<void> _pick(BuildContext tile, LibraryProfile p) async {
+    // BUG-678: a double click picks once.
+    if (_asked != null) return;
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final still = PaMotion.of(context).reduceMotion;
     final box = tile.findRenderObject();

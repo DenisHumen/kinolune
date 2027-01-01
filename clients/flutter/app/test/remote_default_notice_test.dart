@@ -4,6 +4,8 @@
 // before hears it from the owner's app, and the person is told once, in one
 // true line with «Изменить»; not in a kid's profile, not when they chose.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -14,12 +16,14 @@ import 'package:kinolune/notices/remote_default_notice.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/screens/server_manage_screen.dart';
+import 'package:kinolune/screens/server_remote_section.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -52,6 +56,7 @@ void main() {
     bool kid = false,
     FormFactor form = FormFactor.phone,
     String lang = 'ru',
+    FamilyAccess? family,
   }) async {
     final lib = FakeLibrary(scanStepDelay: Duration.zero);
     final manager = FakeSourceManager(lib);
@@ -66,7 +71,7 @@ void main() {
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.onboardingDone, 'true');
     if (kid) await prefs.write(Preferences.profilesPickerOnStart, 'false');
-    final remote = FakeRemoteAccess(state);
+    final remote = FakeRemoteAccess(state)..others = family;
     final services = AppServices(
       library: lib,
       secureStore: MemorySecureStore(),
@@ -97,14 +102,24 @@ void main() {
       testWidgets('${form.name} $lang: told once, «Изменить» opens the '
           'settings', (t) async {
         final l = lookupAppLocalizations(Locale(lang));
-        final (_, remote) = await open(t, _default, form: form, lang: lang);
+        final (s, remote) = await open(t, _default, form: form, lang: lang);
         expect(find.text(l.serverRemoteToldPlus('Home')), findsOneWidget);
         expect(remote.calls, hasLength(2));
         expect(remote.calls.map((c) => c.split(' ').first).toSet(), {
           'told',
           'follow',
         });
-        await t.tap(find.text(l.serverRemoteToldChange));
+        if (form == FormFactor.tv) {
+          // Only read there; it waits in «Уведомления» (DSN-074).
+          unawaited(
+            s.notices.open(
+              s.notices.kept.single,
+              t.element(find.byType(AppShell)),
+            ),
+          );
+        } else {
+          await t.tap(find.text(l.serverRemoteToldChange));
+        }
         await settle(t, 8);
         expect(find.byType(ServerManageScreen), findsOneWidget);
         expect(find.byKey(const ValueKey('server-remote')), findsOneWidget);
@@ -113,6 +128,25 @@ void main() {
       });
     }
   }
+
+  testWidgets('a server that learned to let the other devices in asks once '
+      '(BUG-717)', (t) async {
+    final l = lookupAppLocalizations(const Locale('ru'));
+    final (s, remote) = await open(
+      t,
+      const RemoteAccessState(enabled: true),
+      family: (allowed: false, canChange: true),
+    );
+    expect(find.text(l.serverFamilyAsk), findsOneWidget);
+    await t.tap(find.text(l.serverFamilyAskYes));
+    await settle(t, 8);
+    await t.tap(find.byKey(const ValueKey('server-family-yes')));
+    await settle(t, 8);
+    expect(remote.calls, contains(startsWith('letFamilyIn ')));
+    final id = s.managedSources.single.id;
+    expect(await s.preferences.read(familyAskedKey(id)), 'true');
+    await t.pump(const Duration(seconds: 30));
+  });
 
   testWidgets('already told: only the server follows', (t) async {
     final (_, remote) = await open(

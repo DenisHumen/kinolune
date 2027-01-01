@@ -76,7 +76,10 @@ class AccountScreen extends StatefulWidget {
     this.saveExport = _saveWithPicker,
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
+    this.manage,
     this.onWatch,
+    this.onAlone,
+    this.start,
     this.giftCodes = StorePayments.giftCodes,
   });
 
@@ -86,18 +89,28 @@ class AccountScreen extends StatefulWidget {
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
 
+  /// The first run goes on: the account has no other devices (SUB-051).
+  final VoidCallback? onAlone;
+
+  /// BUG-488: pressed on a page before this one: the sign-in begins at once.
+  final AccountProvider? start;
+
   final AccountController controller;
 
   /// SUB-012: cloud sync of this library (Kinolune+); hidden when null.
   final CloudSyncController? cloudSync;
 
-  /// Opens the sign-in page; default [openExternalLink].
+  /// Opens the sign-in page; default [openSignInLink].
   final AccountUrlOpener? openUrl;
   final AccountExportSaver saveExport;
   final AccountPhotoPicker pickPhoto;
 
   /// The purchase flow (SUB-016); without it the screen has no buy button.
   final VoidCallback? subscribe;
+
+  /// Opens the subscription in the store, where it is cancelled; null where
+  /// this build has no store.
+  final VoidCallback? manage;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -129,9 +142,14 @@ class _AccountScreenState extends State<AccountScreen> {
     unawaited(_c.loadSignInWays());
     // A refresh that is running brings the photo itself.
     if (!_c.busy) _c.avatar.lookNow();
+    if (widget.start case final way? when _c.phase == AccountPhase.signedOut) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_c.busy) unawaited(_signIn(way));
+      });
+    }
   }
 
-  Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);
+  Future<bool> _browse(Uri url) => (widget.openUrl ?? openSignInLink)(url);
 
   /// On a phone the browser covers the code it asks for: the code goes to
   /// the clipboard first (BUG-157).
@@ -149,17 +167,22 @@ class _AccountScreenState extends State<AccountScreen> {
       _opening = provider;
       _opened = false;
     });
-    final ok = await _c.signIn(provider, (url) async {
-      if (!mounted) return false;
-      // A phone shows the code first, a TV is signed in from a phone.
-      final byHand =
-          KDensity.of(context).isTv ||
-          FormFactorScope.of(context) == FormFactor.phone &&
-              _c.pendingCode != null;
-      if (byHand) return true;
-      _opened = true;
-      return _browse(url);
-    }, language: Localizations.localeOf(context).languageCode);
+    final ok = await _c.signIn(
+      provider,
+      (url) async {
+        if (!mounted) return false;
+        // A phone shows the code first, a TV is signed in from a phone.
+        final byHand =
+            KDensity.of(context).isTv ||
+            FormFactorScope.of(context) == FormFactor.phone &&
+                _c.pendingCode != null;
+        if (byHand) return true;
+        _opened = true;
+        return _browse(url);
+      },
+      language: Localizations.localeOf(context).languageCode,
+      browserHere: !KDensity.of(context).isTv,
+    );
     if (!mounted) return;
     setState(() => _opening = null);
     // What went wrong stands on the page itself ([SignInChoice]).
@@ -174,6 +197,12 @@ class _AccountScreenState extends State<AccountScreen> {
     final before = _phase;
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    if (_opened) unawaited(returnFromBrowser());
+    // Nobody to look for in an account made just now.
+    if (_c.isNew && widget.onAlone != null) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return widget.onAlone!();
+    }
     final services = Services.maybeOf(context);
     if (services != null && canFindDevices(services, _c)) _findDevices();
   }
@@ -184,6 +213,7 @@ class _AccountScreenState extends State<AccountScreen> {
       account: _c,
       cloudSync: widget.cloudSync,
       onWatch: widget.onWatch,
+      onAlone: widget.onAlone,
     ),
   );
 
@@ -436,16 +466,45 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!sure || !mounted) return;
     final ok = await _c.deleteAccount();
     if (!mounted) return;
+    if (ok && _c.storeSubscriptionMayContinue) return _tellStoreGoesOn();
     _say(
       !ok
           ? _c.error == 'unauthorized'
                 ? l.accountDeleteSessionEnded
                 : accountErrorText(l, _c.error ?? 'server')
-          : _c.storeSubscriptionMayContinue
-          ? l.accountDeletedStoreNote
           : l.accountDeleted,
     );
   }
+
+  /// BUG-732: it costs money until it is cancelled, so this stays until it is
+  /// closed.
+  Future<void> _tellStoreGoesOn() => showKDialog<void>(
+    context: context,
+    builder: (context) {
+      final l = context.l10n;
+      return KWindow(
+        key: const ValueKey('account-deleted-store'),
+        title: l.accountDeleted,
+        message: l.accountDeletedStoreNote,
+        actions: [
+          KButton(
+            key: const ValueKey('account-deleted-close'),
+            autofocus: widget.manage == null && KDensity.of(context).isTv,
+            label: l.sourcesClose,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          if (widget.manage case final manage?)
+            KButton(
+              key: const ValueKey('account-deleted-manage'),
+              primary: !KDensity.of(context).isTv,
+              autofocus: KDensity.of(context).isTv,
+              label: l.plusPaywallManage,
+              onPressed: manage,
+            ),
+        ],
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -520,7 +579,9 @@ class _AccountScreenState extends State<AccountScreen> {
     final ban = account?.ban;
     // The remote starts at the first row that does something.
     final tv = KDensity.of(context).isTv;
-    final offer = widget.subscribe != null && !sub.status.entitles;
+    // BUG-498: nothing is sold to a blocked account, it could not use it.
+    final offer =
+        ban == null && widget.subscribe != null && !sub.status.entitles;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -578,6 +639,8 @@ class _AccountScreenState extends State<AccountScreen> {
             title: _statusText(l, sub),
             subtitle: _c.offline
                 ? l.accountOffline
+                : _c.purchaseNotLinked
+                ? l.accountPurchaseNotLinked
                 : features.isEmpty
                 // There is no way to get it yet, and it says so.
                 ? (kinolunePlusLaunched || sub.status.entitles
@@ -642,9 +705,10 @@ class _AccountScreenState extends State<AccountScreen> {
           // SUB-040: no switch that only answers "Kinolune+ needed" while
           // Kinolune+ cannot be bought.
           if (widget.cloudSync case final cloud?
-              when kinolunePlusLaunched ||
-                  _c.cloudAllowed ||
-                  cloud.state.enabled)
+              when ban == null &&
+                  (kinolunePlusLaunched ||
+                      _c.cloudAllowed ||
+                      cloud.state.enabled))
             ListenableBuilder(
               listenable: cloud,
               builder: (context, _) => Column(
@@ -658,6 +722,23 @@ class _AccountScreenState extends State<AccountScreen> {
                     value: cloud.state.enabled,
                     onChanged: (on) => unawaited(cloud.setEnabled(on)),
                   ),
+                  if (cloud.step case final step?
+                      when cloud.state.enabled &&
+                          (cloud.keys ||
+                              step == AccountStep.ask ||
+                              step == AccountStep.off))
+                    SettingsSwitchTile(
+                      key: const ValueKey('account-keys'),
+                      icon: Icons.key_outlined,
+                      title: l.accountKeys,
+                      subtitle: cloud.keysFailed
+                          ? l.detailActionFailed
+                          : cloud.keys
+                          ? l.accountKeysOnHint
+                          : l.accountKeysOffHint,
+                      value: cloud.keys,
+                      onChanged: (on) => unawaited(cloud.setKeys(on)),
+                    ),
                   if (cloud.canRepeat)
                     SettingsTile(
                       key: const ValueKey('account-cloud-sync-retry'),
@@ -684,8 +765,14 @@ class _AccountScreenState extends State<AccountScreen> {
               key: const ValueKey('account-devices'),
               icon: Icons.devices_rounded,
               title: l.accountDevicesTitle,
-              subtitle: l.accountDevicesHint,
-              subtitleLines: 2,
+              // BUG-679: what waits for the others here waits for a place.
+              subtitle: switch (_c.deviceRefused) {
+                null => l.accountDevicesHint,
+                AccountController.deviceRotationLimit =>
+                  '${l.findDevicesTooOften}. ${l.findDevicesTooOftenHint}',
+                _ => '${l.findDevicesFull}. ${l.findDevicesFullHint}',
+              },
+              subtitleLines: _c.deviceRefused == null ? 2 : 4,
               onTap: _c.busy
                   ? null
                   : () => Navigator.of(context).push(
@@ -713,11 +800,14 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          l.accountDeleteHint,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: KColors.textSecondary),
+        Semantics(
+          container: true,
+          child: Text(
+            l.accountDeleteHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: KColors.textSecondary),
+          ),
         ),
       ],
     );
@@ -788,6 +878,8 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 16),
               Semantics(
+                // BUG-496: read on its own, not with the last line of the page.
+                container: true,
                 header: true,
                 child: WholeWords(
                   title,
@@ -797,11 +889,14 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               if (note != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: theme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                Semantics(
+                  container: true,
+                  child: Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: theme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -909,6 +1004,7 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
   }
   if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
   final s = c.state;
+  if (c.step == AccountStep.waiting) return l.findDevicesNobody;
   if (!s.enabled) return l.accountCloudSyncHint;
   if (s.error == FolderSyncError.unpaired) return l.accountCloudSyncUnpaired;
   if (s.error != null || c.blocked != null) return l.accountCloudSyncFailed;

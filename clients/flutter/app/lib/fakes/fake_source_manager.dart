@@ -141,6 +141,12 @@ class FakeSourceManager extends SourceManager {
   }
 
   @override
+  Future<void> tryUpdate(String id, SourceDraft draft) async {
+    if (checkError case final e?) throw e;
+    _fail();
+  }
+
+  @override
   Future<void> delete(String id) async {
     _settings.remove(id);
     _status.remove(id);
