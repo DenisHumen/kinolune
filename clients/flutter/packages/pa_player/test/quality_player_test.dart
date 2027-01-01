@@ -102,6 +102,22 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a long wait is told in words, a short one is not (BUG-722)', (
+    t,
+  ) async {
+    await open(t);
+    final word = find.byKey(const ValueKey('player-waiting-network'));
+    await seconds(t, 4, buffering: true);
+    expect(word, findsNothing);
+    await seconds(t, 2, buffering: true);
+    expect(word, findsOneWidget);
+    await seconds(t, 1);
+    expect(word, findsNothing);
+    await seconds(t, 2, buffering: true);
+    expect(word, findsNothing, reason: 'a new wait begins from the start');
+    await close(t);
+  });
+
   testWidgets('at home nothing changes', (t) async {
     await open(t);
     source.away = false;
