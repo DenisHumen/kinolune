@@ -856,7 +856,7 @@ class _WelcomeStep extends StatelessWidget {
                           if (demo != null)
                             FilterPill(
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               selected: false,
                               onTap: demo,
@@ -931,7 +931,7 @@ class _WelcomeStep extends StatelessWidget {
                             KButton(
                               tall: true,
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               onPressed: demo,
                             ),
@@ -1789,6 +1789,9 @@ class _DoneStep extends StatelessWidget {
     final paired = sync.available
         ? sync.devices().where((d) => !d.thisDevice).length
         : 0;
+    final account = accountOffered
+        ? sharedAccountController(services.secureStore)
+        : null;
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: wide
@@ -1806,35 +1809,48 @@ class _DoneStep extends StatelessWidget {
         SizedBox(height: d.isTv ? 20 : 28),
         _ComeIn(
           order: 2,
-          child: _Panel(
-            children: [
-              SettingsTile(
-                key: const ValueKey('onboarding-pair'),
-                icon: Icons.devices,
-                title: paired > 0
-                    ? l.devicesTitle
-                    : l.onboardingDevicesTitle(kAppName),
-                subtitle: !sync.available
-                    ? l.devicesUnavailable
-                    : paired > 0
-                    ? l.settingsDevicesCount(paired)
-                    : l.onboardingDevicesPair,
-                subtitleLines: 2,
-                onTap: !sync.available
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DevicesScreen(),
-                        ),
-                      ),
-              ),
-              // Never in the way: «Открыть главную» goes on without it.
-              if (accountOffered)
-                const AccountEntry(
-                  key: ValueKey('onboarding-account'),
-                  firstRun: true,
-                ),
-            ],
+          child: ListenableBuilder(
+            listenable: Listenable.merge([account]),
+            builder: (context, _) {
+              // In the family or signed in there is nothing to pair: the
+              // devices of one account find each other.
+              final joined =
+                  sync.available && sync.paired ||
+                  account?.phase == AccountPhase.signedIn;
+              final devices = paired > 0 || !joined;
+              if (!devices && !accountOffered) return const SizedBox.shrink();
+              return _Panel(
+                children: [
+                  if (devices)
+                    SettingsTile(
+                      key: const ValueKey('onboarding-pair'),
+                      icon: Icons.devices,
+                      title: paired > 0
+                          ? l.devicesTitle
+                          : l.onboardingDevicesTitle(kAppName),
+                      subtitle: !sync.available
+                          ? l.devicesUnavailable
+                          : paired > 0
+                          ? l.settingsDevicesCount(paired)
+                          : l.onboardingDevicesPair,
+                      subtitleLines: 2,
+                      onTap: !sync.available
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const DevicesScreen(),
+                              ),
+                            ),
+                    ),
+                  // Never in the way: «Открыть главную» goes on without it.
+                  if (accountOffered)
+                    const AccountEntry(
+                      key: ValueKey('onboarding-account'),
+                      firstRun: true,
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],

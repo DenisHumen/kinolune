@@ -191,9 +191,9 @@ final class PlayerModel: ObservableObject {
 
     var remainingMs: UInt64 { durationMs > positionMs ? durationMs - positionMs : 0 }
 
-    /// When the item ends at the current rate.
+    /// When the item ends at the current rate; nil at its very end.
     var endsAt: Date? {
-        guard durationMs > 0 else { return nil }
+        guard remainingMs >= 1000 else { return nil }
         return now().addingTimeInterval(Double(remainingMs) / 1000 / max(rate, 0.1))
     }
 

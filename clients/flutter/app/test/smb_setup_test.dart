@@ -354,8 +354,12 @@ void main() {
       await _signIn(t, password: 'wrong');
       expect(find.text(en.sourcesSmbErrorAuth), findsOneWidget);
       expect(find.text(en.sourcesErrorPathNotFound), findsNothing);
-      // Still on the sign-in step, ready for another try.
-      expect(find.byKey(const ValueKey('smb-password')), findsOneWidget);
+      // Still on the sign-in step, ready for another try: the next password
+      // is typed over this one.
+      final password = t
+          .widget<TextField>(find.byKey(const ValueKey('smb-password')))
+          .controller!;
+      expect(password.selection.textInside(password.text), 'wrong');
       await _signIn(t);
       expect(find.byKey(const ValueKey('smb-share-Media')), findsOneWidget);
       // A guest refused by a server that wants a password.

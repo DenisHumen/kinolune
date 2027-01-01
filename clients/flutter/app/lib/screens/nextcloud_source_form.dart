@@ -72,6 +72,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   final _name = TextEditingController();
   final _login = TextEditingController();
   final _appPassword = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   NextcloudLink? _link;
   NextcloudTicket? _ticket;
   BigInt? _handle;
@@ -112,6 +113,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     _name.dispose();
     _login.dispose();
     _appPassword.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -133,6 +135,9 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_error?.code == SourceErrorCode.authFailed) {
+      selectRefusedPassword(context, _appPassword, _passwordFocus);
+    }
   }
 
   static bool _untrusted(SourceException e) => e.detail.toLowerCase().contains(
@@ -425,6 +430,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       fieldKey: const ValueKey('nextcloud-app-password'),
       label: l.nextcloudAppPassword,
       controller: _appPassword,
+      focusNode: _passwordFocus,
       enabled: !_busy,
       secret: true,
       onSubmitted: (_) => _busy ? null : _signInWithAppPassword(),

@@ -326,17 +326,17 @@
 "Its file was damaged. Your marks and progress are safe." = "Файл був пошкоджений. Позначки й прогрес на місці.";
 
 /* SYNC-023: the Kinolune+ account and the cloud. */
-"Kinolune+ account" = "Обліковий запис Kinolune+";
-"Account" = "Обліковий запис";
+"Kinolune+ account" = "Акаунт Kinolune+";
+"Account" = "Акаунт";
 "Not signed in" = "Ви не увійшли";
 "Signed in" = "Ви увійшли";
 "Sign in with Apple" = "Увійти через Apple";
 "Sign in with Google" = "Увійти через Google";
-"Delete account" = "Видалити обліковий запис";
-"Delete the account?" = "Видалити обліковий запис?";
-"The account is deleted for good. Libraries and progress on your devices stay." = "Обліковий запис видаляється назавжди. Медіатеки й прогрес на пристроях залишаться.";
-"Cloud accounts are not available in this build." = "Хмарні облікові записи в цій збірці недоступні.";
-"Account deleted. Cancel the Kinolune+ subscription in the store where you bought it." = "Обліковий запис видалено. Скасуйте підписку Kinolune+ у магазині, де оформили її.";
+"Delete account" = "Видалити акаунт";
+"Delete the account?" = "Видалити акаунт?";
+"The account is deleted for good. Libraries and progress on your devices stay." = "Акаунт видаляється назавжди. Медіатеки й прогрес на пристроях залишаться.";
+"Cloud accounts are not available in this build." = "Хмарні акаунти в цій збірці недоступні.";
+"Account deleted. Cancel the Kinolune+ subscription in the store where you bought it." = "Акаунт видалено. Скасуйте підписку Kinolune+ у магазині, де оформили її.";
 "Your progress on every device, also away from home" = "Ваш прогрес на всіх пристроях, і поза домом теж";
 "Finish signing in on your phone" = "Завершіть вхід на телефоні";
 "Only enter the code from this screen" = "Вводьте лише код із цього екрана";
@@ -352,10 +352,10 @@
 "Synced" = "Синхронізовано";
 "Sign-in was cancelled" = "Вхід скасовано";
 "The sign-in page has expired. Try again." = "Час на вхід минув. Спробуйте ще раз.";
-"No connection to the account service" = "Немає зв’язку із сервісом облікових записів";
+"No connection to the account service" = "Немає зв’язку із сервісом акаунтів";
 "The session has ended. Sign in again." = "Сеанс завершився. Увійдіть знову.";
 "This way to sign in is not available now." = "Цей спосіб входу зараз недоступний.";
-"The account service answered with an error. Try later." = "Сервіс облікових записів відповів із помилкою. Спробуйте пізніше.";
+"The account service answered with an error. Try later." = "Сервіс акаунтів відповів із помилкою. Спробуйте пізніше.";
 "Let new devices join by themselves?" = "Підключати нові пристрої самим?";
 "Sign in on a new device and your library, history and folder passwords are there. We will keep a key to them, too." = "Увійдіть в акаунт на новому пристрої — медіатека, історія і паролі папок уже там. Ключ від них зберігатиметься й у нас.";
 "Turn on" = "Увімкнути";
@@ -370,5 +370,5 @@
 "This Apple TV was removed from your devices." = "Цей Apple TV видалено з ваших пристроїв.";
 "Joining by sign-in is not available now." = "Підключення через вхід зараз недоступне.";
 "Join again" = "Підключити знову";
-"Your account needs an answer." = "Обліковий запис чекає на вашу відповідь.";
-"Open account" = "Відкрити обліковий запис";
+"Your account needs an answer." = "Акаунт чекає на вашу відповідь.";
+"Open account" = "Відкрити акаунт";

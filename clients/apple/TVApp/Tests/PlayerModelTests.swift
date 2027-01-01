@@ -793,6 +793,9 @@ final class PlayerModelTests: XCTestCase {
         await settle()
         XCTAssertEqual(m.remainingMs, 2_000_000)
         XCTAssertEqual(m.endsAt, clock.addingTimeInterval(2000))
+        backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
+        await settle()
+        XCTAssertNil(m.endsAt)
         XCTAssertEqual(TimeText.clock(3_723_000), "1:02:03")
         XCTAssertEqual(TimeText.clock(65000), "1:05")
     }

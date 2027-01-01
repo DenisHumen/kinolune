@@ -131,6 +131,31 @@ void main() {
       }
     });
 
+    test('a change of the library is found again, the network is not asked '
+        'twice', () async {
+      var titles = ['a'];
+      var asked = 0;
+      final search = UnifiedSearch([
+        _source(
+          SearchSection.movies,
+          (q) => [for (final t in titles) _item(t)],
+        ),
+        _source(SearchSection.channels, (q) {
+          asked++;
+          return ['channel'];
+        }, delay: const Duration(milliseconds: 1)),
+      ]);
+      addTearDown(search.dispose);
+      await search.submit('x');
+      titles = ['a', 'b'];
+      await search.refresh();
+      expect(search.groups.first.items, hasLength(2));
+      titles = [];
+      await search.refresh();
+      expect(search.groups.map((g) => g.section), [SearchSection.channels]);
+      expect(asked, 1);
+    });
+
     testWidgets('an error only when the library failed and nothing was '
         'found', (t) async {
       final ok = UnifiedSearch([

@@ -80,10 +80,21 @@ final class SetupModel: ObservableObject {
 
     // MARK: The app
 
+    /// The name the other devices show. Without one of its own the system
+    /// says "Apple TV 4K (3rd generation) (at 1080p)": only "Apple TV 4K" stays.
+    nonisolated static func shortName(_ system: String) -> String {
+        let name = system
+            .replacingOccurrences(
+                of: #"\s*\((at \d+p|[^()]*generation)\)"#, with: "", options: .regularExpression
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Apple TV" : name
+    }
+
     /// The library is open: the family's sync runs if there is a family.
     func open(_ library: LibraryBrowsing?) async {
         guard service == nil, let library else { return }
-        let name = UIDevice.current.name
+        let name = Self.shortName(UIDevice.current.name)
         let made = await Task.detached { () -> LibrarySetup? in
             if library is FixtureLibrary { return FixtureSetup.shared }
             guard let core = library as? CoreLibrary else { return nil }

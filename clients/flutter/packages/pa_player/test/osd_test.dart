@@ -159,6 +159,9 @@ void main() {
         remainingOf(s.copyWith(position: const Duration(hours: 2))),
         Duration.zero,
       );
+      expect(endIsAhead(s), isTrue);
+      expect(endIsAhead(s.copyWith(position: s.duration)), isFalse);
+      expect(endIsAhead(const EngineState()), isFalse);
     });
   });
 

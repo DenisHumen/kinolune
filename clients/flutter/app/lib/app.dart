@@ -898,7 +898,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                         if (demoBanner)
                           _TopBanner(
                             key: const ValueKey('demo-banner'),
-                            icon: Icons.auto_awesome_outlined,
+                            icon: Icons.play_circle_outline_rounded,
                             iconColor: KColors.accent,
                             text: l.demoBanner,
                             action: l.demoLeave,

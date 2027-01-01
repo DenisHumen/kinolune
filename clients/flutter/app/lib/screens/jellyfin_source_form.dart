@@ -92,6 +92,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
   final _alt = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _name = TextEditingController();
   _Mode _mode = _Mode.password;
   bool _submitted = false;
@@ -132,6 +133,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
   @override
   void dispose() {
     _cancelQuickConnect();
+    _passwordFocus.dispose();
     for (final c in [_address, _alt, _user, _password, _name]) {
       c.dispose();
     }
@@ -162,6 +164,9 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_error?.code == SourceErrorCode.authFailed) {
+      selectRefusedPassword(context, _password, _passwordFocus);
+    }
   }
 
   Future<void> _done(ManagedSource added) async {
@@ -402,6 +407,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
                 fieldKey: const ValueKey('jellyfin-password'),
                 label: l.sourcesSmbSetupPassword,
                 controller: _password,
+                focusNode: _passwordFocus,
                 secret: true,
                 enabled: !_busy,
                 onSubmitted: (_) => _busy ? null : _submit(),

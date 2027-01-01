@@ -4768,7 +4768,7 @@ class _BottomBar extends StatelessWidget {
         title: state.request.title,
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
-          if (liveBar == null && s.duration > Duration.zero)
+          if (liveBar == null && endIsAhead(s))
             bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
@@ -4876,6 +4876,9 @@ Duration remainingOf(EngineState s) {
   return left.isNegative ? Duration.zero : left;
 }
 
+/// Whether «ends at» says anything: at the very end it does not.
+bool endIsAhead(EngineState s) => remainingOf(s) >= const Duration(seconds: 1);
+
 /// When the video ends at the current speed, from [now].
 DateTime endsAt(DateTime now, EngineState s) {
   final rate = s.rate <= 0 ? 1.0 : s.rate;
@@ -4918,7 +4921,7 @@ class _ChapterLine extends StatelessWidget {
           fontWeight: FontWeight.w500,
           shadows: _overPicture,
         );
-        final ends = state.widget.liveBar == null && s.duration > Duration.zero;
+        final ends = state.widget.liveBar == null && endIsAhead(s);
         return Wrap(
           spacing: 14,
           children: [

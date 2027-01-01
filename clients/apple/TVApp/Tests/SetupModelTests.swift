@@ -177,6 +177,13 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(service.told, ["a:opening", "ended", "state", "a:playing", "a:no/failed"])
     }
 
+    func testAGenericDeviceNameIsShort() {
+        XCTAssertEqual(SetupModel.shortName("Apple TV 4K (3rd generation) (at 1080p)"), "Apple TV 4K")
+        XCTAssertEqual(SetupModel.shortName("Apple TV"), "Apple TV")
+        XCTAssertEqual(SetupModel.shortName("Bedroom (upstairs)"), "Bedroom (upstairs)")
+        XCTAssertEqual(SetupModel.shortName(" "), "Apple TV")
+    }
+
     func testTheProgressSaysWhatHappens() {
         let reading = FillCard.title(FillProgress(stage: .reading, files: 9, done: 3, total: 9))
         XCTAssertTrue(reading.contains("3") && reading.contains("9"), reading)

@@ -1691,7 +1691,11 @@
   "@cloudNewsBody": {
     "description": "SUB-043: under cloudNewsTitle."
   },
-  "cloudNewsBodyKeys": "Sign in on a new device and everything is there. We keep a key, too; it can be turned off in the account.",
+  "cloudNewsBodyKeys": "On a new device, just sign in.",
+  "cloudNewsKeysMore": "We keep a key to your data, too. You can turn that off in the account.",
+  "@cloudNewsKeysMore": {
+    "description": "SUB-051: under «Details» of the cloud sync notice."
+  },
   "cloudNewsTitle": "Kinolune+ cloud sync is on",
   "@cloudNewsTitle": {
     "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
@@ -11220,7 +11224,7 @@
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
-  "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesErrorUnsupported": "This kind of source does not work on this device.",
   "sourcesFactDevices": "Your other devices",
   "@sourcesFactDevices": {
     "description": "A fact of a source: whether it follows to the paired devices."

@@ -59,6 +59,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
   final _address = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _name = TextEditingController();
   KinoluneServerInfo? _server;
   bool _busy = false;
@@ -92,6 +93,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
 
   @override
   void dispose() {
+    _passwordFocus.dispose();
     for (final c in [_address, _user, _password, _name]) {
       c.dispose();
     }
@@ -108,6 +110,9 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_error?.code == SourceErrorCode.authFailed) {
+      selectRefusedPassword(context, _password, _passwordFocus);
+    }
   }
 
   /// Editing begins with the name and the address. As long as the address is
@@ -426,6 +431,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
               fieldKey: const ValueKey('kinolune-password'),
               label: l.sourcesSmbSetupPassword,
               controller: _password,
+              focusNode: _passwordFocus,
               enabled: !_busy,
               secret: true,
               help: l.sourcesKinoluneTokenNote,

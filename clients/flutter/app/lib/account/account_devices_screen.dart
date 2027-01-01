@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../services/app_services.dart' show Services;
 import '../sources/source_text.dart' show formatAgo;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -88,8 +89,20 @@ class _AccountDevicesScreenState extends State<AccountDevicesScreen> {
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text(text)));
 
-  String _name(AccountDevice d) =>
-      accountPlatformName(d.platform) ?? context.l10n.accountDevicesUnknown;
+  /// The account knows only the kind of a device; this one knows its name.
+  String _name(AccountDevice d) {
+    final own = d.id != _c.deviceId
+        ? null
+        : Services.maybeOf(context)?.sync
+              .devices()
+              .where((s) => s.thisDevice)
+              .firstOrNull
+              ?.name
+              .trim();
+    if (own != null && own.isNotEmpty) return own;
+    return accountPlatformName(d.platform) ??
+        context.l10n.accountDevicesUnknown;
+  }
 
   Future<void> _signOut(AccountDevice d) async {
     final l = context.l10n;

@@ -1152,13 +1152,16 @@ class AppServices extends ChangeNotifier {
   /// UI-068): one shared lookup, read again after every library change.
   late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
     library.progress,
-    () => switch (library) {
-      final RustLibrary lib => lib.dataChanges,
-      // Other libraries: "Continue watching" is read again on every
-      // change; its first value is the current state, not a change.
-      final lib => lib.continueWatching().skip(1),
-    },
+    libraryChanges,
   );
+
+  /// Something in the library changed.
+  Stream<void> libraryChanges() => switch (library) {
+    final RustLibrary lib => lib.dataChanges,
+    // Other libraries: "Continue watching" is read again on every
+    // change; its first value is the current state, not a change.
+    final lib => lib.continueWatching().skip(1),
+  };
 
   /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
   /// a group shows only its simple sections until its own switch is on;

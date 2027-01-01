@@ -396,7 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       KButton(
                         key: const ValueKey('home-try-demo'),
                         label: l.homeTryDemo,
-                        icon: Icons.auto_awesome_outlined,
+                        icon: Icons.play_circle_outline_rounded,
                         onPressed: () => unawaited(demo()),
                       ),
                   ],
