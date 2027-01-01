@@ -990,13 +990,19 @@ RenderBox? _canvasOf(ScrollableState page) {
 /// Marks what its page scrolls to by itself on a TV: [wholeOnTv] stays away,
 /// or the two would pull the page to different places (DSN-053).
 class PlacedByPage extends InheritedWidget {
-  const PlacedByPage({super.key, required super.child});
+  const PlacedByPage({super.key, this.rows = true, required super.child});
+
+  /// The rows along it too; false: only the page (BUG-684).
+  final bool rows;
 
   static bool holds(BuildContext context) =>
       context.getInheritedWidgetOfExactType<PlacedByPage>() != null;
 
+  static bool holdsRow(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlacedByPage>()?.rows ?? false;
+
   @override
-  bool updateShouldNotify(PlacedByPage old) => false;
+  bool updateShouldNotify(PlacedByPage old) => rows != old.rows;
 }
 
 /// DSN-053: on a TV the focused element is the lamp of the screen, so all of
@@ -1008,8 +1014,9 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = node.context;
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
-    if (PlacedByPage.holds(ctx)) return;
     final d = KDensity.of(ctx);
+    if (d.isTv && !PlacedByPage.holdsRow(ctx)) _wholeInRow(ctx, d);
+    if (PlacedByPage.holds(ctx)) return;
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
     if (!d.isTv || page == null || !page.position.hasContentDimensions) return;
     final view = _onCanvas(page.context, page);
@@ -1053,6 +1060,37 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     }
   });
   WidgetsBinding.instance.scheduleFrame();
+}
+
+/// BUG-684: the focus moves along a row, and Flutter stops the row as soon as
+/// the card touches the edge of the screen: its ring is cut, and a TV that
+/// crops its picture cuts the card too. It stops where the page has its edge.
+void _wholeInRow(BuildContext ctx, KDensity d) {
+  final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal);
+  if (row == null || !row.position.hasContentDimensions) return;
+  final view = _onCanvas(row.context, row);
+  final card = _onCanvas(ctx, row);
+  if (view == null || card == null) return;
+  final screen = _canvasOf(row)?.size.width ?? MediaQuery.sizeOf(ctx).width;
+  final left = math.max(view.left + _ringReach, d.pageInsets.left);
+  final right = math.min(view.right - _ringReach, screen - d.pageInsets.right);
+  // Wider than the room: the row keeps its own place.
+  if (card.width > right - left) return;
+  final by = card.right > right
+      ? card.right - right
+      : card.left < left
+      ? card.left - left
+      : 0.0;
+  final p = row.position;
+  final to = (p.pixels + (row.axisDirection == AxisDirection.left ? -by : by))
+      .clamp(p.minScrollExtent, p.maxScrollExtent);
+  if ((to - p.pixels).abs() < .5) return;
+  final motion = PaMotion.of(ctx);
+  if (motion.reduceMotion) {
+    p.jumpTo(to);
+  } else {
+    unawaited(p.animateTo(to, duration: KMotion.page, curve: motion.standard));
+  }
 }
 
 /// How far the ring of a focused card reaches past it.
