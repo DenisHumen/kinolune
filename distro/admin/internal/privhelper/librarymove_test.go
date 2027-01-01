@@ -127,6 +127,7 @@ func TestLibraryMoveOfAPool(t *testing.T) {
 	h, _, _, old, dst := libraryHelper(t)
 	tank := filepath.Dir(old)
 	must(t, os.MkdirAll(tank+"/.kinolune-trash/x", 0o700))
+	must(t, os.MkdirAll(tank+"/.snapshots/2026/Films", 0o700))
 	all := films
 	all.From = "tank"
 	m := libraryMove(t, h, OpLibraryMoveStart, all)
@@ -137,8 +138,11 @@ func TestLibraryMoveOfAPool(t *testing.T) {
 	if text(t, dst+"/tank/Films/alien.mkv") != "film two" {
 		t.Fatal("content")
 	}
-	if left, _ := os.ReadDir(tank); len(left) != 1 || left[0].Name() != ".kinolune-trash" {
+	if left, _ := os.ReadDir(tank); len(left) != 2 || left[0].Name() != ".kinolune-trash" || left[1].Name() != ".snapshots" {
 		t.Fatal(left)
+	}
+	if there, _ := os.ReadDir(dst + "/tank"); len(there) != 1 {
+		t.Fatal(there)
 	}
 }
 

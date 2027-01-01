@@ -9,7 +9,9 @@
 #   - nobody in the network can set the media server up first;
 #   - the door and the helper hear nobody but their own service, not even an
 #     administrator at the shell;
-#   - who is deleted from the system is signed out of the films.
+#   - who is deleted from the system is signed out of the films;
+#   - a library goes to another btrfs pool: the server reads no film again and
+#     keeps the places in them, and nothing stays in the old folder.
 #
 #   distro/tests/one-sign-in.sh <alpha-media>    # the program, ~2 min
 #
@@ -23,6 +25,7 @@ NAME="${NAME:-kinolune-one-sign-in-test}"
 BASE="${BASE:-docker.io/library/fedora:45}"
 cleanup() {
     [[ "${KEEP:-0}" == 1 ]] && return 0
+    "${ENGINE}" exec "${NAME}" sh -c 'systemctl stop alpha-media alpha-admin; umount -R /var/srv/media/* /var/srv/pools/*; for l in /var/lab/*.loop; do losetup -d "$(cat "$l")"; done' >/dev/null 2>&1 || true
     "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
     "${ENGINE}" rmi "${NAME}" >/dev/null 2>&1 || true
 }
@@ -42,7 +45,7 @@ COPY i18n /src/i18n
 RUN cd /src/admin && mkdir /out && CGO_ENABLED=0 go build -o /out/ ./cmd/alpha-admin \
  && CGO_ENABLED=1 go build -tags pam -o /out/ ./cmd/alpha-admin-auth ./cmd/alpha-admin-priv
 FROM ${BASE}
-RUN dnf install -y -q --setopt=install_weak_deps=False systemd dbus-broker python3 util-linux passwd samba-common-tools >/dev/null && dnf clean all >/dev/null \
+RUN dnf install -y -q --setopt=install_weak_deps=False systemd dbus-broker btrfs-progs python3 util-linux passwd samba-common-tools >/dev/null && dnf clean all >/dev/null \
  && systemctl mask systemd-resolved systemd-networkd
 COPY --from=build /out/ /usr/libexec/alpha/
 COPY --chmod=0755 alpha-media /usr/libexec/alpha/alpha-media
@@ -53,7 +56,7 @@ CMD ["/usr/lib/systemd/systemd"]
 EOD
 "${ENGINE}" build -q -t "${NAME}" -f "${W}/Containerfile" "${W}" >/dev/null
 rm -rf "${W:?}"
-"${ENGINE}" run -d --name "${NAME}" --network none --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "${NAME}" >/dev/null
+"${ENGINE}" run -d --name "${NAME}" --network none --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp -v /var/lab "${NAME}" >/dev/null
 
 "${ENGINE}" exec -i "${NAME}" bash -s <<'EOS'
 set -euo pipefail
@@ -61,6 +64,7 @@ trap 'echo "FAIL: line $LINENO: $BASH_COMMAND"' ERR
 fail() { echo "FAIL: $*"; journalctl -u 'alpha-*' --no-pager -n 60; exit 1; }
 ok() { echo "OK $*"; }
 timeout 60 systemctl is-system-running --wait >/dev/null || true
+mount --make-rshared /   # as systemd does on a machine
 for g in render video alpha-users; do groupadd -r "$g" 2>/dev/null || true; done
 useradd -r -U alpha-admin 2>/dev/null || true
 install -d -m 2775 -g alpha-users /var/srv/media /var/srv/media/Films
@@ -118,10 +122,52 @@ for _ in $(seq 1 40); do [[ "$(me)" == 401 ]] && break; sleep 0.25; done
 [[ "$(me)" == 401 ]] || fail "boris is gone and still watches"
 ok "gone from the system, signed out of the films"
 
+# Two pools as the storage page makes them.
+for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
+for p in tank attic; do
+    truncate -s 4G "/var/lab/$p.disk"; losetup -f --show "/var/lab/$p.disk" > "/var/lab/$p.loop"; dev="$(cat "/var/lab/$p.loop")"
+    mkfs.btrfs -q -f "$dev"; mkdir -p "/var/srv/pools/$p" "/var/srv/media/$p"
+    mount "$dev" "/var/srv/pools/$p"
+    for v in media shares versions; do btrfs -q subvolume create "/var/srv/pools/$p/$v"; done
+    chgrp alpha-users "/var/srv/pools/$p/media"; chmod 2775 "/var/srv/pools/$p/media"; mkdir "/var/srv/pools/$p/media/.snapshots"
+    mount -o subvol=/media "$dev" "/var/srv/media/$p"; mount -o subvol=/versions,ro "$dev" "/var/srv/media/$p/.snapshots"
+    printf '[Mount]\nWhat=/dev/disk/by-uuid/%s\nWhere=/var/srv/pools/%s\n' "$(btrfs filesystem show "$dev" | sed -n 's/.*uuid: //p')" "$p" > "/etc/systemd/system/var-srv-pools-$p.mount"
+done
+systemctl start alpha-admin-storage.socket
+for f in "Alien (1979)/Alien.1979" "Heat (1995)/Heat.1995" "Stalker (1979)/Stalker.1979"; do
+    mkdir -p "/var/srv/media/tank/Cinema/${f%/*}"; head -c 30M /dev/urandom > "/var/srv/media/tank/Cinema/$f.mkv"
+done
+sum="$(cd /var/srv/media/tank/Cinema && find . -type f -exec sha256sum {} + | sort)"
+[[ "$(media POST libraries -d '{"name":"Cinema","path":"/var/srv/media/tank/Cinema"}')" == 201 ]] || fail "library of the pool: $(cat /tmp/body)"
+lib="$(json "d['id']")"
+idle() { for _ in $(seq 120); do media GET libraries/status >/dev/null; [[ "$(json "bool(d['scan'] or d['queued_scans'])")" == False ]] && return; sleep 0.5; done; fail "the scan does not end"; }
+films() { media GET 'items?kind=movie&limit=100' >/dev/null; json "sorted((i['title'],i['id']) for i in d['items'])"; }
+idle; before="$(films)"
+[[ "$before" == *Alien*Heat*Stalker* ]] || fail "films: $before $(cat /tmp/body)"
+# A place in a film is kept under the fingerprint of its file; a file that is
+# hashed again was read whole again.
+rows() { python3 -Ic '
+import glob, sqlite3
+db = sqlite3.connect("file:" + glob.glob("/var/lib/alpha-media/**/library.sqlite3", recursive=True)[0] + "?mode=ro", uri=True)
+for r in db.execute("SELECT id, source_id, path, fingerprint, hashed_at_ms, added_at_ms, missing_since_ms FROM files ORDER BY id"): print(*r)'; }
+for _ in $(seq 60); do journalctl -u alpha-media --no-pager | grep -q "ed2k hashes hashed=3" && break; sleep 1; done # it reads them once
+rows > /tmp/rows; grep -q ' [0-9a-f]\{16,\} [0-9]\{13\} ' /tmp/rows || fail "no fingerprints: $(cat /tmp/rows)"
+move() { code -b /tmp/anna -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -X "$1" "${@:2}" "$A/api/v1/library-move"; }
+[[ "$(move POST -d "{\"library\":$lib,\"pool\":\"attic\"}")" == 202 ]] || fail "move: $(cat /tmp/body)"
+for _ in $(seq 120); do move GET >/dev/null; [[ "$(json "d['move']['phase']")" == done ]] && break; sleep 0.5; done
+[[ "$(json "(d['move']['phase'], d['move']['to'], d['move'].get('left', 0))")" == "('done', 'attic/Cinema', 0)" ]] || fail "move: $(cat /tmp/body)"
+idle
+[[ "$(films)" == "$before" ]] || fail "other films: $(films), before $before"
+[[ "$(json "len(d['items'])")" == 3 ]] || fail "twice: $(cat /tmp/body)"
+[[ ! -e /var/srv/media/tank/Cinema ]] || fail "left behind: $(find /var/srv/media/tank/Cinema)"
+[[ "$(cd /var/srv/media/attic/Cinema && find . -type f -exec sha256sum {} + | sort)" == "$sum" ]] || fail "other bytes"
+[[ "$(rows)" == "$(cat /tmp/rows)" ]] || fail "the files are not the same for the server: $(rows), before $(cat /tmp/rows)"
+ok "a library went to another pool, no film was read again"
+
 # The dynamic account of the server may get another number.
 systemctl restart alpha-media
 for _ in $(seq 1 60); do [[ "$(media GET libraries)" == 200 ]] && break; sleep 0.5; done
-[[ "$(media GET libraries)" == 200 && "$(json "len(d['libraries'])")" == 1 ]] || fail "after a restart: $(cat /tmp/body)"
+[[ "$(media GET libraries)" == 200 && "$(json "len(d['libraries'])")" == 2 ]] || fail "after a restart: $(cat /tmp/body)"
 [[ "$(app anna Pass-of-anna-1)" == 200 ]] || fail "app after a restart: $(cat /tmp/body)"
 ok "the same after a restart"
 ! journalctl -u alpha-media -u alpha-admin -u 'alpha-media-auth@*' --no-pager | grep -F 'Pass-of-' || fail "a password in the log"
