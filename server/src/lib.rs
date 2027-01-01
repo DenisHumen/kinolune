@@ -50,6 +50,7 @@ mod machine;
 pub mod media;
 mod name;
 pub mod net;
+mod night_update;
 pub mod notice;
 pub mod os_update;
 pub mod pairing;
@@ -355,6 +356,7 @@ pub struct Server {
     compat: compat::CompatWatch,
     install_count: install_count::InstallCount,
     name: name::ServerName,
+    night: night_update::NightUpdater,
     os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
@@ -577,6 +579,7 @@ impl Server {
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
             name,
+            night: night_update::NightUpdater::new(data_dir),
             web,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
@@ -712,6 +715,11 @@ impl Server {
     /// The name of this server, in one place (UI-086).
     pub(crate) fn name(&self) -> &name::ServerName {
         &self.name
+    }
+
+    /// The nightly update of the server itself (SRV-035).
+    pub(crate) fn night(&self) -> &night_update::NightUpdater {
+        &self.night
     }
 
     /// The anonymous count of installs (SUB-030).

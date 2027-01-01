@@ -645,6 +645,20 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/system/install-count", 200)],
         ),
         (
+            "GET /api/v1/system/night-update",
+            vec![call("GET", "/api/v1/system/night-update", 200)],
+        ),
+        // No timer on this computer: nothing to switch.
+        (
+            "PUT /api/v1/system/night-update",
+            vec![json(
+                "PUT",
+                "/api/v1/system/night-update",
+                r#"{"enabled":false}"#,
+                400,
+            )],
+        ),
+        (
             "PUT /api/v1/system/install-count",
             vec![
                 json(

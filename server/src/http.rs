@@ -101,6 +101,7 @@ pub(crate) struct AppState {
     compat: crate::compat::CompatWatch,
     install_count: crate::install_count::InstallCount,
     name: crate::name::ServerName,
+    night: crate::night_update::NightUpdater,
     os_updater: crate::os_update::OsUpdater,
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
@@ -127,6 +128,12 @@ impl FromRef<AppState> for crate::compat::CompatWatch {
 impl FromRef<AppState> for crate::name::ServerName {
     fn from_ref(state: &AppState) -> Self {
         state.name.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::night_update::NightUpdater {
+    fn from_ref(state: &AppState) -> Self {
+        state.night.clone()
     }
 }
 
@@ -253,6 +260,10 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::machine::machine))
         .routes(routes!(crate::logging::log))
         .routes(routes!(crate::name::set))
+        .routes(routes!(
+            crate::night_update::status,
+            crate::night_update::set
+        ))
         .routes(routes!(
             crate::install_count::status,
             crate::install_count::set
@@ -392,6 +403,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             compat: server.compat().clone(),
             install_count: server.install_count().clone(),
             name: server.name().clone(),
+            night: server.night().clone(),
             os_updater: server.os_updater().clone(),
             remote: server.remote_control().clone(),
             web: web.clone(),
