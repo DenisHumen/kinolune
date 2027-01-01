@@ -131,6 +131,7 @@ mod db_settings;
 mod delete;
 mod details;
 pub mod disc;
+pub mod drive;
 pub mod ed2k;
 mod episode_order;
 mod error;
@@ -258,6 +259,7 @@ pub use music_metadata::{
 pub use news::News;
 pub use pa_ai;
 pub use pa_anime_mappings;
+pub use pa_disc_drive;
 pub use pa_library::RepairReport;
 pub use pa_library::fingerprints::Ed2kPolicy;
 pub use pa_library::profiles::{
