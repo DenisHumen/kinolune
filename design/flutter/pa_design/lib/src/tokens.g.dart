@@ -8,8 +8,7 @@ import 'package:flutter/widgets.dart';
 
 /// Transition token (DTCG `transition`).
 final class PaTransition {
-  const PaTransition(
-      {required this.duration, required this.delay, required this.curve});
+  const PaTransition({required this.duration, required this.delay, required this.curve});
   final Duration duration;
   final Duration delay;
   final Curve curve;
@@ -19,359 +18,210 @@ final class PaTransition {
 abstract final class PaTokens {
   /// `bg.sunken`
   static const Color bgSunken = Color(0xFF000000);
-
   /// `text.on-accent`
   static const Color textOnAccent = Color(0xFFFFFFFF);
-
   /// `text.on-live`
   static const Color textOnLive = Color(0xFFFFFFFF);
-
   /// `text.on-scrim`
   static const Color textOnScrim = Color(0xFFFFFFFF);
-
   /// `spectral.outer`
   static const Color spectralOuter = Color(0xFF5B8CFF);
-
   /// `spectral.core`
   static const Color spectralCore = Color(0xFFFFFFFF);
-
   /// `spectral.inner`
   static const Color spectralInner = Color(0xFFFFA24A);
-
   /// `accent.default`
   static const Color accentDefault = Color(0xFF00777D);
-
   /// `accent.pressed`
   static const Color accentPressed = Color(0xFF005F64);
-
   /// `accent.live`
   static const Color accentLive = Color(0xFFC8202E);
-
   /// `state.watched`
   static const Color stateWatched = Color(0xFF00777D);
-
   /// `focus.ring-width`
   static const double focusRingWidth = 3.0;
-
   /// `focus.ring-gap`
   static const double focusRingGap = 3.0;
-
   /// `focus.scale.poster`
   static const double focusScalePoster = 1.1;
-
   /// `focus.scale.card`
   static const double focusScaleCard = 1.08;
-
   /// `focus.scale.button`
   static const double focusScaleButton = 1.05;
-
   /// `focus.scale.hover`
   static const double focusScaleHover = 1.04;
-
   /// `focus.scale.press`
   static const double focusScalePress = 0.97;
-
   /// `focus.scale.idle-boost`
   static const double focusScaleIdleBoost = 1.02;
-
   /// `focus.shadow`
-  static const BoxShadow focusShadow = BoxShadow(
-      color: Color(0x8C000000),
-      offset: Offset(0.0, 20.0),
-      blurRadius: 50.0,
-      spreadRadius: 0.0);
-
+  static const BoxShadow focusShadow = BoxShadow(color: Color(0x8C000000), offset: Offset(0.0, 20.0), blurRadius: 50.0, spreadRadius: 0.0);
   /// `focus.specular-opacity`
   static const double focusSpecularOpacity = 0.25;
-
   /// `focus.tilt-max`
   static const double focusTiltMax = 6.0;
-
   /// `focus.parallax-offset`
   static const double focusParallaxOffset = 8.0;
-
   /// `focus.idle-dim-opacity`
   static const double focusIdleDimOpacity = 0.6;
-
   /// `focus.idle-dim-delay`
   static const Duration focusIdleDimDelay = Duration(milliseconds: 8000);
-
   /// `badge.label`
   static const Color badgeLabel = Color(0xFFFFFFFF);
-
   /// `badge.border`
   static const Color badgeBorder = Color(0xA3FFFFFF);
-
   /// `badge.fill`
   static const Color badgeFill = Color(0xA3000000);
-
   /// `badge.new`
   static const Color badgeNew = Color(0xFF00777D);
-
   /// `scrim.bottom`
-  static const LinearGradient scrimBottom = LinearGradient(
-      begin: Alignment.bottomCenter,
-      end: Alignment.topCenter,
-      colors: [Color(0xD9000000), Color(0x00000000)],
-      stops: [0.0, 1.0]);
-
+  static const LinearGradient scrimBottom = LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xD9000000), Color(0x00000000)], stops: [0.0, 1.0]);
   /// `scrim.bottom-strong`
   static const Color scrimBottomStrong = Color(0xD9000000);
-
   /// `scrim.modal`
   static const Color scrimModal = Color(0xA3000000);
-
   /// `glass.thin.blur`
   static const double glassThinBlur = 30.0;
-
   /// `glass.thin.saturation`
   static const double glassThinSaturation = 1.6;
-
   /// `glass.thin.opacity`
   static const double glassThinOpacity = 0.38;
-
   /// `glass.regular.blur`
   static const double glassRegularBlur = 45.0;
-
   /// `glass.regular.saturation`
   static const double glassRegularSaturation = 1.7;
-
   /// `glass.regular.opacity`
   static const double glassRegularOpacity = 0.46;
-
   /// `glass.thick.blur`
   static const double glassThickBlur = 60.0;
-
   /// `glass.thick.saturation`
   static const double glassThickSaturation = 1.8;
-
   /// `glass.thick.opacity`
   static const double glassThickOpacity = 0.54;
-
   /// `motion.duration.instant`
   static const Duration motionDurationInstant = Duration(milliseconds: 100);
-
   /// `motion.duration.fast`
   static const Duration motionDurationFast = Duration(milliseconds: 200);
-
   /// `motion.duration.normal`
   static const Duration motionDurationNormal = Duration(milliseconds: 300);
-
   /// `motion.duration.slow`
   static const Duration motionDurationSlow = Duration(milliseconds: 500);
-
   /// `motion.curve.standard`
   static const Cubic motionCurveStandard = Cubic(0.2, 0.8, 0.2, 1.0);
-
   /// `motion.curve.emphasized`
   static const Cubic motionCurveEmphasized = Cubic(0.2, 0.0, 0.0, 1.0);
-
   /// `motion.curve.decelerate`
   static const Cubic motionCurveDecelerate = Cubic(0.0, 0.0, 0.2, 1.0);
-
   /// `motion.curve.accelerate`
   static const Cubic motionCurveAccelerate = Cubic(0.4, 0.0, 1.0, 1.0);
-
   /// `motion.focus.response`
   static const Duration motionFocusResponse = Duration(milliseconds: 300);
-
   /// `motion.focus.damping`
   static const double motionFocusDamping = 0.8;
-
   /// `motion.focus.out-duration`
   static const Duration motionFocusOutDuration = Duration(milliseconds: 200);
-
   /// `motion.press`
-  static const PaTransition motionPress = PaTransition(
-      duration: Duration(milliseconds: 100),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.0, 0.0, 0.2, 1.0));
-
+  static const PaTransition motionPress = PaTransition(duration: Duration(milliseconds: 100), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
   /// `motion.page`
-  static const PaTransition motionPage = PaTransition(
-      duration: Duration(milliseconds: 400),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.2, 0.8, 0.2, 1.0));
-
+  static const PaTransition motionPage = PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0));
   /// `motion.osd`
-  static const PaTransition motionOsd = PaTransition(
-      duration: Duration(milliseconds: 250),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.0, 0.0, 0.2, 1.0));
-
+  static const PaTransition motionOsd = PaTransition(duration: Duration(milliseconds: 250), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
   /// `motion.osd-offset`
   static const double motionOsdOffset = 8.0;
-
   /// `motion.osd-autohide`
   static const Duration motionOsdAutohide = Duration(milliseconds: 4000);
-
   /// `motion.crossfade-art`
-  static const PaTransition motionCrossfadeArt = PaTransition(
-      duration: Duration(milliseconds: 700),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.4, 0.0, 0.2, 1.0));
-
+  static const PaTransition motionCrossfadeArt = PaTransition(duration: Duration(milliseconds: 700), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 0.2, 1.0));
   /// `motion.crossfade-debounce`
   static const Duration motionCrossfadeDebounce = Duration(milliseconds: 200);
-
   /// `motion.hero`
-  static const PaTransition motionHero = PaTransition(
-      duration: Duration(milliseconds: 400),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.2, 0.8, 0.2, 1.0));
-
+  static const PaTransition motionHero = PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0));
   /// `motion.preview.delay`
   static const Duration motionPreviewDelay = Duration(milliseconds: 3000);
-
   /// `motion.preview.in`
-  static const PaTransition motionPreviewIn = PaTransition(
-      duration: Duration(milliseconds: 300),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.2, 0.0, 0.0, 1.0));
-
+  static const PaTransition motionPreviewIn = PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0));
   /// `motion.preview.out`
-  static const PaTransition motionPreviewOut = PaTransition(
-      duration: Duration(milliseconds: 200),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.0, 0.0, 0.2, 1.0));
-
+  static const PaTransition motionPreviewOut = PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
   /// `motion.dim.transition`
-  static const PaTransition motionDimTransition = PaTransition(
-      duration: Duration(milliseconds: 500),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.4, 0.0, 1.0, 1.0));
-
+  static const PaTransition motionDimTransition = PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0));
   /// `motion.dim.saturation`
   static const double motionDimSaturation = 0.6;
-
   /// `motion.dim.brightness`
   static const double motionDimBrightness = 0.8;
-
   /// `motion.count.roll`
-  static const PaTransition motionCountRoll = PaTransition(
-      duration: Duration(milliseconds: 750),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.215, 0.61, 0.355, 1.0));
-
+  static const PaTransition motionCountRoll = PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0));
   /// `shape.control`
   static const double shapeControl = 9999.0;
-
   /// `poster.aspect-ratio`
   static const double posterAspectRatio = 0.667;
-
   /// `poster.focus.scale`
   static const double posterFocusScale = 1.1;
-
   /// `poster.focus.shadow`
-  static const BoxShadow posterFocusShadow = BoxShadow(
-      color: Color(0x8C000000),
-      offset: Offset(0.0, 20.0),
-      blurRadius: 50.0,
-      spreadRadius: 0.0);
-
+  static const BoxShadow posterFocusShadow = BoxShadow(color: Color(0x8C000000), offset: Offset(0.0, 20.0), blurRadius: 50.0, spreadRadius: 0.0);
   /// `poster.hover.scale`
   static const double posterHoverScale = 1.04;
-
   /// `poster.press.scale`
   static const double posterPressScale = 0.97;
-
   /// `poster.progress.fill`
   static const Color posterProgressFill = Color(0xFF00777D);
-
   /// `poster.progress.height`
   static const double posterProgressHeight = 4.0;
-
   /// `card.aspect-ratio`
   static const double cardAspectRatio = 1.778;
-
   /// `card.focus.scale`
   static const double cardFocusScale = 1.08;
-
   /// `card.focus.shadow`
-  static const BoxShadow cardFocusShadow = BoxShadow(
-      color: Color(0x8C000000),
-      offset: Offset(0.0, 20.0),
-      blurRadius: 50.0,
-      spreadRadius: 0.0);
-
+  static const BoxShadow cardFocusShadow = BoxShadow(color: Color(0x8C000000), offset: Offset(0.0, 20.0), blurRadius: 50.0, spreadRadius: 0.0);
   /// `card.hover.scale`
   static const double cardHoverScale = 1.08;
-
   /// `card.press.scale`
   static const double cardPressScale = 0.97;
-
   /// `card.disabled.opacity`
   static const double cardDisabledOpacity = 0.45;
-
   /// `card.progress.fill`
   static const Color cardProgressFill = Color(0xFF00777D);
-
   /// `card.progress.height`
   static const double cardProgressHeight = 4.0;
-
   /// `card.preview.width`
   static const double cardPreviewWidth = 320.0;
-
   /// `card.preview.gap`
   static const double cardPreviewGap = 16.0;
-
   /// `card.preview.margin`
   static const double cardPreviewMargin = 16.0;
-
   /// `card.preview.radius`
   static const double cardPreviewRadius = 24.0;
-
   /// `card.inset`
   static const double cardInset = 8.0;
-
   /// `card.badge-gap`
   static const double cardBadgeGap = 4.0;
-
   /// `card.text-gap`
   static const double cardTextGap = 8.0;
-
   /// `card.row.gap`
   static const double cardRowGap = 16.0;
-
   /// `button.radius`
   static const double buttonRadius = 9999.0;
-
   /// `button.primary.bg`
   static const Color buttonPrimaryBg = Color(0xFF00777D);
-
   /// `button.primary.label`
   static const Color buttonPrimaryLabel = Color(0xFFFFFFFF);
-
   /// `button.focus.scale`
   static const double buttonFocusScale = 1.05;
-
   /// `media-badge.radius`
   static const double mediaBadgeRadius = 4.0;
-
   /// `media-badge.border-width`
   static const double mediaBadgeBorderWidth = 1.0;
-
   /// `media-badge.label`
   static const Color mediaBadgeLabel = Color(0xFFFFFFFF);
-
   /// `media-badge.border`
   static const Color mediaBadgeBorder = Color(0xA3FFFFFF);
-
   /// `media-badge.live.bg`
   static const Color mediaBadgeLiveBg = Color(0xFFC8202E);
-
   /// `media-badge.live.label`
   static const Color mediaBadgeLiveLabel = Color(0xFFFFFFFF);
-
   /// `osd.transition`
-  static const PaTransition osdTransition = PaTransition(
-      duration: Duration(milliseconds: 250),
-      delay: Duration(milliseconds: 0),
-      curve: Cubic(0.0, 0.0, 0.2, 1.0));
-
+  static const PaTransition osdTransition = PaTransition(duration: Duration(milliseconds: 250), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
   /// `osd.autohide-delay`
   static const Duration osdAutohideDelay = Duration(milliseconds: 4000);
-
   /// `dialog.scrim`
   static const Color dialogScrim = Color(0xA3000000);
 }
@@ -470,31 +320,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x14FFFFFF),
     glassThinSheen: Color(0x1FFFFFFF),
     glassThinShadowColor: Color(0x3D000000),
-    glassThinShadow: BoxShadow(
-        color: Color(0x3D000000),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x1FFFFFFF),
     glassThinFallback: Color(0xD916161C),
     glassRegularTint: Color(0x1FFFFFFF),
     glassRegularSheen: Color(0x29FFFFFF),
     glassRegularShadowColor: Color(0x61000000),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x61000000),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x29FFFFFF),
     glassRegularFallback: Color(0xE016161C),
     glassThickTint: Color(0x29FFFFFF),
     glassThickSheen: Color(0x29FFFFFF),
     glassThickShadowColor: Color(0x73000000),
-    glassThickShadow: BoxShadow(
-        color: Color(0x73000000),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x3DFFFFFF),
     glassThickFallback: Color(0xEB16161C),
     posterProgressTrack: Color(0x3DFFFFFF),
@@ -546,31 +384,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x8CFFFFFF),
     glassThinSheen: Color(0xA3FFFFFF),
     glassThinShadowColor: Color(0x14000000),
-    glassThinShadow: BoxShadow(
-        color: Color(0x14000000),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0xA3FFFFFF),
     glassThinFallback: Color(0xD9FFFFFF),
     glassRegularTint: Color(0xA3FFFFFF),
     glassRegularSheen: Color(0xD9FFFFFF),
     glassRegularShadowColor: Color(0x1F000000),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x1F000000),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0xD9FFFFFF),
     glassRegularFallback: Color(0xE0FFFFFF),
     glassThickTint: Color(0xD9FFFFFF),
     glassThickSheen: Color(0xD9FFFFFF),
     glassThickShadowColor: Color(0x29000000),
-    glassThickShadow: BoxShadow(
-        color: Color(0x29000000),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0xFFFFFFFF),
     glassThickFallback: Color(0xEBFFFFFF),
     posterProgressTrack: Color(0x29000000),
@@ -622,31 +448,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x61161214),
     glassThinSheen: Color(0x1AEFE6E6),
     glassThinShadowColor: Color(0x590E0B0D),
-    glassThinShadow: BoxShadow(
-        color: Color(0x590E0B0D),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x38EFE6E6),
     glassThinFallback: Color(0xFF2D2427),
     glassRegularTint: Color(0x75161214),
     glassRegularSheen: Color(0x1FEFE6E6),
     glassRegularShadowColor: Color(0x730E0B0D),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x730E0B0D),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x42EFE6E6),
     glassRegularFallback: Color(0xFF2D2427),
     glassThickTint: Color(0x8A161214),
     glassThickSheen: Color(0x24EFE6E6),
     glassThickShadowColor: Color(0x8C0E0B0D),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C0E0B0D),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4DEFE6E6),
     glassThickFallback: Color(0xFF2D2427),
     posterProgressTrack: Color(0x3DEFE6E6),
@@ -698,31 +512,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x61F8F1F5),
     glassThinSheen: Color(0x1A211818),
     glassThinShadowColor: Color(0x590E0B0D),
-    glassThinShadow: BoxShadow(
-        color: Color(0x590E0B0D),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x38211818),
     glassThinFallback: Color(0xFFF2F0F0),
     glassRegularTint: Color(0x75F8F1F5),
     glassRegularSheen: Color(0x1F211818),
     glassRegularShadowColor: Color(0x730E0B0D),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x730E0B0D),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x42211818),
     glassRegularFallback: Color(0xFFF2F0F0),
     glassThickTint: Color(0x8AF8F1F5),
     glassThickSheen: Color(0x24211818),
     glassThickShadowColor: Color(0x8C0E0B0D),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C0E0B0D),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4D211818),
     glassThickFallback: Color(0xFFF2F0F0),
     posterProgressTrack: Color(0x3D211818),
@@ -774,31 +576,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x61111214),
     glassThinSheen: Color(0x1AECEEF0),
     glassThinShadowColor: Color(0x590A0B0D),
-    glassThinShadow: BoxShadow(
-        color: Color(0x590A0B0D),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x590A0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x38ECEEF0),
     glassThinFallback: Color(0xFF25272B),
     glassRegularTint: Color(0x75111214),
     glassRegularSheen: Color(0x1FECEEF0),
     glassRegularShadowColor: Color(0x730A0B0D),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x730A0B0D),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x730A0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x42ECEEF0),
     glassRegularFallback: Color(0xFF25272B),
     glassThickTint: Color(0x8A111214),
     glassThickSheen: Color(0x24ECEEF0),
     glassThickShadowColor: Color(0x8C0A0B0D),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C0A0B0D),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C0A0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4DECEEF0),
     glassThickFallback: Color(0xFF25272B),
     posterProgressTrack: Color(0x3DECEEF0),
@@ -850,31 +640,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x61F2F3F7),
     glassThinSheen: Color(0x1A191B1D),
     glassThinShadowColor: Color(0x590A0B0D),
-    glassThinShadow: BoxShadow(
-        color: Color(0x590A0B0D),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x590A0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x38191B1D),
     glassThinFallback: Color(0xFFEFF1F2),
     glassRegularTint: Color(0x75F2F3F7),
     glassRegularSheen: Color(0x1F191B1D),
     glassRegularShadowColor: Color(0x730A0B0D),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x730A0B0D),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x730A0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x42191B1D),
     glassRegularFallback: Color(0xFFEFF1F2),
     glassThickTint: Color(0x8AF2F3F7),
     glassThickSheen: Color(0x24191B1D),
     glassThickShadowColor: Color(0x8C0A0B0D),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C0A0B0D),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C0A0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4D191B1D),
     glassThickFallback: Color(0xFFEFF1F2),
     posterProgressTrack: Color(0x3D191B1D),
@@ -926,31 +704,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x6108080A),
     glassThinSheen: Color(0x1AF4F4F5),
     glassThinShadowColor: Color(0x59040406),
-    glassThinShadow: BoxShadow(
-        color: Color(0x59040406),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x38F4F4F5),
     glassThinFallback: Color(0xFF1D1D1F),
     glassRegularTint: Color(0x7508080A),
     glassRegularSheen: Color(0x1FF4F4F5),
     glassRegularShadowColor: Color(0x73040406),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x73040406),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x42F4F4F5),
     glassRegularFallback: Color(0xFF1D1D1F),
     glassThickTint: Color(0x8A08080A),
     glassThickSheen: Color(0x24F4F4F5),
     glassThickShadowColor: Color(0x8C040406),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C040406),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4DF4F4F5),
     glassThickFallback: Color(0xFF1D1D1F),
     posterProgressTrack: Color(0x3DF4F4F5),
@@ -1002,31 +768,19 @@ final class PaColorScheme {
     glassThinTint: Color(0x61F3F3F7),
     glassThinSheen: Color(0x1A1A1A1B),
     glassThinShadowColor: Color(0x59040406),
-    glassThinShadow: BoxShadow(
-        color: Color(0x59040406),
-        offset: Offset(0.0, 4.0),
-        blurRadius: 12.0,
-        spreadRadius: 0.0),
+    glassThinShadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x381A1A1B),
     glassThinFallback: Color(0xFFF0F0F2),
     glassRegularTint: Color(0x75F3F3F7),
     glassRegularSheen: Color(0x1F1A1A1B),
     glassRegularShadowColor: Color(0x73040406),
-    glassRegularShadow: BoxShadow(
-        color: Color(0x73040406),
-        offset: Offset(0.0, 8.0),
-        blurRadius: 24.0,
-        spreadRadius: 0.0),
+    glassRegularShadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x421A1A1B),
     glassRegularFallback: Color(0xFFF0F0F2),
     glassThickTint: Color(0x8AF3F3F7),
     glassThickSheen: Color(0x241A1A1B),
     glassThickShadowColor: Color(0x8C040406),
-    glassThickShadow: BoxShadow(
-        color: Color(0x8C040406),
-        offset: Offset(0.0, 16.0),
-        blurRadius: 40.0,
-        spreadRadius: 0.0),
+    glassThickShadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x4D1A1A1B),
     glassThickFallback: Color(0xFFF0F0F2),
     posterProgressTrack: Color(0x3D1A1A1B),
@@ -1050,194 +804,127 @@ final class PaColorScheme {
     buttonPrimaryLabel: Color(0xFFF3F3F7),
   );
 
-  static const values = <String, PaColorScheme>{
-    'dark': dark,
-    'light': light,
-    'bordeaux-graphite': bordeauxGraphite,
-    'bordeaux-graphite-light': bordeauxGraphiteLight,
-    'graphite-silver': graphiteSilver,
-    'graphite-silver-light': graphiteSilverLight,
-    'onyx': onyx,
-    'onyx-light': onyxLight
-  };
+  static const values = <String, PaColorScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight, 'onyx': onyx, 'onyx-light': onyxLight};
 
   /// Whether the scheme is dark or light.
   final Brightness brightness;
 
   /// `bg.base`
   final Color bgBase;
-
   /// `bg.elevated`
   final Color bgElevated;
-
   /// `bg.elevated-2`
   final Color bgElevated2;
-
   /// `bg.hover`
   final Color bgHover;
-
   /// `bg.selected`
   final Color bgSelected;
-
   /// `text.primary`
   final Color textPrimary;
-
   /// `text.secondary`
   final Color textSecondary;
-
   /// `text.tertiary`
   final Color textTertiary;
-
   /// `text.link`
   final Color textLink;
-
   /// `icon.primary`
   final Color iconPrimary;
-
   /// `icon.secondary`
   final Color iconSecondary;
-
   /// `icon.disabled`
   final Color iconDisabled;
-
   /// `border.subtle`
   final Color borderSubtle;
-
   /// `border.strong`
   final Color borderStrong;
-
   /// `accent.subtle`
   final Color accentSubtle;
-
   /// `status.success`
   final Color statusSuccess;
-
   /// `status.warning`
   final Color statusWarning;
-
   /// `status.danger`
   final Color statusDanger;
-
   /// `state.progress-track`
   final Color stateProgressTrack;
-
   /// `focus.fill`
   final Color focusFill;
-
   /// `focus.label`
   final Color focusLabel;
-
   /// `focus.ring`
   final Color focusRing;
-
   /// `glass.thin.tint`
   final Color glassThinTint;
-
   /// `glass.thin.sheen`
   final Color glassThinSheen;
-
   /// `glass.thin.shadow-color`
   final Color glassThinShadowColor;
-
   /// `glass.thin.shadow`
   final BoxShadow glassThinShadow;
-
   /// `glass.thin.highlight`
   final Color glassThinHighlight;
-
   /// `glass.thin.fallback`
   final Color glassThinFallback;
-
   /// `glass.regular.tint`
   final Color glassRegularTint;
-
   /// `glass.regular.sheen`
   final Color glassRegularSheen;
-
   /// `glass.regular.shadow-color`
   final Color glassRegularShadowColor;
-
   /// `glass.regular.shadow`
   final BoxShadow glassRegularShadow;
-
   /// `glass.regular.highlight`
   final Color glassRegularHighlight;
-
   /// `glass.regular.fallback`
   final Color glassRegularFallback;
-
   /// `glass.thick.tint`
   final Color glassThickTint;
-
   /// `glass.thick.sheen`
   final Color glassThickSheen;
-
   /// `glass.thick.shadow-color`
   final Color glassThickShadowColor;
-
   /// `glass.thick.shadow`
   final BoxShadow glassThickShadow;
-
   /// `glass.thick.highlight`
   final Color glassThickHighlight;
-
   /// `glass.thick.fallback`
   final Color glassThickFallback;
-
   /// `poster.progress.track`
   final Color posterProgressTrack;
-
   /// `card.progress.track`
   final Color cardProgressTrack;
-
   /// `button.secondary.bg`
   final Color buttonSecondaryBg;
-
   /// `button.secondary.label`
   final Color buttonSecondaryLabel;
-
   /// `button.focused.bg`
   final Color buttonFocusedBg;
-
   /// `button.focused.label`
   final Color buttonFocusedLabel;
-
   /// `osd.material.tint`
   final Color osdMaterialTint;
-
   /// `osd.material.fallback`
   final Color osdMaterialFallback;
-
   /// `dialog.bg`
   final Color dialogBg;
-
   /// `bg.sunken`
   final Color bgSunken;
-
   /// `text.on-accent`
   final Color textOnAccent;
-
   /// `accent.default`
   final Color accentDefault;
-
   /// `accent.pressed`
   final Color accentPressed;
-
   /// `state.watched`
   final Color stateWatched;
-
   /// `badge.new`
   final Color badgeNew;
-
   /// `poster.progress.fill`
   final Color posterProgressFill;
-
   /// `card.progress.fill`
   final Color cardProgressFill;
-
   /// `button.primary.bg`
   final Color buttonPrimaryBg;
-
   /// `button.primary.label`
   final Color buttonPrimaryLabel;
 }
@@ -1245,12 +932,7 @@ final class PaColorScheme {
 /// A palette (design/tokens/palettes, DSN-030): its dark and light colour schemes and glass,
 /// all derived from one file of base colours.
 final class PaPalette {
-  const PaPalette._(
-      {required this.name,
-      required this.dark,
-      required this.light,
-      required this.glassDark,
-      required this.glassLight});
+  const PaPalette._({required this.name, required this.dark, required this.light, required this.glassDark, required this.glassLight});
 
   /// `bordeaux-graphite`
   static const bordeauxGraphite = PaPalette._(
@@ -1279,11 +961,7 @@ final class PaPalette {
     glassLight: PaGlassScheme.onyxLight,
   );
 
-  static const values = <String, PaPalette>{
-    'bordeaux-graphite': bordeauxGraphite,
-    'graphite-silver': graphiteSilver,
-    'onyx': onyx
-  };
+  static const values = <String, PaPalette>{'bordeaux-graphite': bordeauxGraphite, 'graphite-silver': graphiteSilver, 'onyx': onyx};
 
   /// File name of the palette (`palettes/<name>.tokens.json`).
   final String name;
@@ -1301,12 +979,10 @@ final class PaPalette {
   final PaGlassScheme glassLight;
 
   /// The scheme for [brightness].
-  PaColorScheme scheme(Brightness brightness) =>
-      brightness == Brightness.light ? light : dark;
+  PaColorScheme scheme(Brightness brightness) => brightness == Brightness.light ? light : dark;
 
   /// The glass for [brightness].
-  PaGlassScheme glass(Brightness brightness) =>
-      brightness == Brightness.light ? glassLight : glassDark;
+  PaGlassScheme glass(Brightness brightness) => brightness == Brightness.light ? glassLight : glassDark;
 }
 
 /// Tokens that depend on the density profile: tv (10-foot UI, 1920×1080 logical px), desktop, tablet, phone.
@@ -1348,88 +1024,16 @@ final class PaDensity {
   });
 
   static const desktop = PaDensity._(
-    typeDisplay: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 40.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
-        height: 1.2,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeTitle1: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 28.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
-        height: 1.214,
-        fontVariations: [FontVariation('opsz', 28.0)]),
-    typeTitle2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 22.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.273,
-        fontVariations: [FontVariation('opsz', 22.0)]),
-    typeHeadline: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 15.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.333,
-        fontVariations: [FontVariation('opsz', 15.0)]),
-    typeSubtitle: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 15.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.333,
-        fontVariations: [FontVariation('opsz', 15.0)]),
-    typeBody: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeCallout: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeCaption: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 11.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.273,
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeCaption2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 10.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.3,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeTimecode: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 11.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.273,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
+    typeDisplay: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 40.0, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeTitle1: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 28.0, fontWeight: FontWeight.w700, letterSpacing: -0.25, height: 1.214, fontVariations: [FontVariation('opsz', 28.0)]),
+    typeTitle2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 22.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.273, fontVariations: [FontVariation('opsz', 22.0)]),
+    typeHeadline: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 15.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.333, fontVariations: [FontVariation('opsz', 15.0)]),
+    typeSubtitle: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 15.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.333, fontVariations: [FontVariation('opsz', 15.0)]),
+    typeBody: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.385, fontVariations: [FontVariation('opsz', 14.0)]),
+    typeCallout: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.385, fontVariations: [FontVariation('opsz', 14.0)]),
+    typeCaption: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 11.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.273, fontVariations: [FontVariation('opsz', 14.0)]),
+    typeCaption2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 10.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.3, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
+    typeTimecode: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 11.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.273, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
     layoutMargin: 32.0,
     layoutSafeTop: 0.0,
     layoutSafeBottom: 0.0,
@@ -1456,88 +1060,16 @@ final class PaDensity {
   );
 
   static const phone = PaDensity._(
-    typeDisplay: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 34.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
-        height: 1.206,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeTitle1: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 28.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
-        height: 1.214,
-        fontVariations: [FontVariation('opsz', 28.0)]),
-    typeTitle2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 22.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.273,
-        fontVariations: [FontVariation('opsz', 22.0)]),
-    typeHeadline: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeSubtitle: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeBody: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeCallout: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 16.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.313,
-        fontVariations: [FontVariation('opsz', 16.0)]),
-    typeCaption: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeCaption2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 11.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.182,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeTimecode: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
+    typeDisplay: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 34.0, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.206, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeTitle1: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 28.0, fontWeight: FontWeight.w700, letterSpacing: -0.25, height: 1.214, fontVariations: [FontVariation('opsz', 28.0)]),
+    typeTitle2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 22.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.273, fontVariations: [FontVariation('opsz', 22.0)]),
+    typeHeadline: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeSubtitle: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeBody: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeCallout: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 16.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.313, fontVariations: [FontVariation('opsz', 16.0)]),
+    typeCaption: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.385, fontVariations: [FontVariation('opsz', 14.0)]),
+    typeCaption2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 11.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.182, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
+    typeTimecode: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.385, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
     layoutMargin: 16.0,
     layoutSafeTop: 0.0,
     layoutSafeBottom: 0.0,
@@ -1564,88 +1096,16 @@ final class PaDensity {
   );
 
   static const tablet = PaDensity._(
-    typeDisplay: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 34.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
-        height: 1.206,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeTitle1: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 28.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
-        height: 1.214,
-        fontVariations: [FontVariation('opsz', 28.0)]),
-    typeTitle2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 22.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.273,
-        fontVariations: [FontVariation('opsz', 22.0)]),
-    typeHeadline: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeSubtitle: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeBody: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 17.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.294,
-        fontVariations: [FontVariation('opsz', 17.0)]),
-    typeCallout: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 16.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.313,
-        fontVariations: [FontVariation('opsz', 16.0)]),
-    typeCaption: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeCaption2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 11.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.182,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
-    typeTimecode: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 13.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.385,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 14.0)]),
+    typeDisplay: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 34.0, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.206, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeTitle1: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 28.0, fontWeight: FontWeight.w700, letterSpacing: -0.25, height: 1.214, fontVariations: [FontVariation('opsz', 28.0)]),
+    typeTitle2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 22.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.273, fontVariations: [FontVariation('opsz', 22.0)]),
+    typeHeadline: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w600, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeSubtitle: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeBody: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 17.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.294, fontVariations: [FontVariation('opsz', 17.0)]),
+    typeCallout: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 16.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.313, fontVariations: [FontVariation('opsz', 16.0)]),
+    typeCaption: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.385, fontVariations: [FontVariation('opsz', 14.0)]),
+    typeCaption2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 11.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.182, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
+    typeTimecode: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 13.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.385, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 14.0)]),
     layoutMargin: 24.0,
     layoutSafeTop: 0.0,
     layoutSafeBottom: 0.0,
@@ -1672,88 +1132,16 @@ final class PaDensity {
   );
 
   static const tv = PaDensity._(
-    typeDisplay: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 76.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -1.0,
-        height: 1.263,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeTitle1: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 57.0,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.5,
-        height: 1.158,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeTitle2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 48.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: -0.25,
-        height: 1.167,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeHeadline: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 38.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.211,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeSubtitle: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 38.0,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.0,
-        height: 1.211,
-        fontVariations: [FontVariation('opsz', 32.0)]),
-    typeBody: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 29.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.241,
-        fontVariations: [FontVariation('opsz', 29.0)]),
-    typeCallout: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 31.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.226,
-        fontVariations: [FontVariation('opsz', 31.0)]),
-    typeCaption: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 25.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.28,
-        fontVariations: [FontVariation('opsz', 25.0)]),
-    typeCaption2: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 23.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.304,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 23.0)]),
-    typeTimecode: TextStyle(
-        fontFamily: 'Inter',
-        package: 'pa_design',
-        fontSize: 25.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.0,
-        height: 1.28,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontVariations: [FontVariation('opsz', 25.0)]),
+    typeDisplay: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 76.0, fontWeight: FontWeight.w600, letterSpacing: -1.0, height: 1.263, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeTitle1: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 57.0, fontWeight: FontWeight.w600, letterSpacing: -0.5, height: 1.158, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeTitle2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 48.0, fontWeight: FontWeight.w500, letterSpacing: -0.25, height: 1.167, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeHeadline: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 38.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.211, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeSubtitle: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 38.0, fontWeight: FontWeight.w400, letterSpacing: 0.0, height: 1.211, fontVariations: [FontVariation('opsz', 32.0)]),
+    typeBody: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 29.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.241, fontVariations: [FontVariation('opsz', 29.0)]),
+    typeCallout: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 31.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.226, fontVariations: [FontVariation('opsz', 31.0)]),
+    typeCaption: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 25.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.28, fontVariations: [FontVariation('opsz', 25.0)]),
+    typeCaption2: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 23.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.304, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 23.0)]),
+    typeTimecode: TextStyle(fontFamily: 'Inter', package: 'pa_design', fontSize: 25.0, fontWeight: FontWeight.w500, letterSpacing: 0.0, height: 1.28, fontFeatures: [FontFeature.tabularFigures()], fontVariations: [FontVariation('opsz', 25.0)]),
     layoutMargin: 80.0,
     layoutSafeTop: 60.0,
     layoutSafeBottom: 60.0,
@@ -1779,109 +1167,72 @@ final class PaDensity {
     dialogRadius: 32.0,
   );
 
-  static const values = <String, PaDensity>{
-    'desktop': desktop,
-    'phone': phone,
-    'tablet': tablet,
-    'tv': tv
-  };
+  static const values = <String, PaDensity>{'desktop': desktop, 'phone': phone, 'tablet': tablet, 'tv': tv};
 
   /// `type.display`
   final TextStyle typeDisplay;
-
   /// `type.title1`
   final TextStyle typeTitle1;
-
   /// `type.title2`
   final TextStyle typeTitle2;
-
   /// `type.headline`
   final TextStyle typeHeadline;
-
   /// `type.subtitle`
   final TextStyle typeSubtitle;
-
   /// `type.body`
   final TextStyle typeBody;
-
   /// `type.callout`
   final TextStyle typeCallout;
-
   /// `type.caption`
   final TextStyle typeCaption;
-
   /// `type.caption2`
   final TextStyle typeCaption2;
-
   /// `type.timecode`
   final TextStyle typeTimecode;
-
   /// `layout.margin`
   final double layoutMargin;
-
   /// `layout.safe-top`
   final double layoutSafeTop;
-
   /// `layout.safe-bottom`
   final double layoutSafeBottom;
-
   /// `layout.safe-side`
   final double layoutSafeSide;
-
   /// `layout.gutter`
   final double layoutGutter;
-
   /// `layout.row-gap`
   final double layoutRowGap;
-
   /// `layout.section-gap`
   final double layoutSectionGap;
-
   /// `layout.poster-width`
   final double layoutPosterWidth;
-
   /// `layout.card-width`
   final double layoutCardWidth;
-
   /// `layout.columns.poster`
   final double layoutColumnsPoster;
-
   /// `layout.columns.card`
   final double layoutColumnsCard;
-
   /// `shape.card`
   final double shapeCard;
-
   /// `shape.panel`
   final double shapePanel;
-
   /// `icon-size.sm`
   final double iconSizeSm;
-
   /// `icon-size.md`
   final double iconSizeMd;
-
   /// `icon-size.lg`
   final double iconSizeLg;
-
   /// `control.height-sm`
   final double controlHeightSm;
-
   /// `control.height-md`
   final double controlHeightMd;
-
   /// `control.height-lg`
   final double controlHeightLg;
-
   /// `poster.radius`
   final double posterRadius;
-
   /// `card.radius`
   final double cardRadius;
-
   /// `button.height`
   final double buttonHeight;
-
   /// `dialog.radius`
   final double dialogRadius;
 }
@@ -1902,28 +1253,20 @@ final class PaGlassTokens {
 
   /// `glass.<level>.blur`
   final double blur;
-
   /// `glass.<level>.saturation`
   final double saturation;
-
   /// `glass.<level>.opacity`
   final double opacity;
-
   /// `glass.<level>.tint`
   final Color tint;
-
   /// `glass.<level>.sheen`
   final Color sheen;
-
   /// `glass.<level>.shadow-color`
   final Color shadowColor;
-
   /// `glass.<level>.shadow`
   final BoxShadow shadow;
-
   /// `glass.<level>.highlight`
   final Color highlight;
-
   /// `glass.<level>.fallback`
   final Color fallback;
 }
@@ -1946,11 +1289,7 @@ final class PaGlassScheme {
       tint: Color(0x14FFFFFF),
       sheen: Color(0x1FFFFFFF),
       shadowColor: Color(0x3D000000),
-      shadow: BoxShadow(
-          color: Color(0x3D000000),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x1FFFFFFF),
       fallback: Color(0xD916161C),
     ),
@@ -1961,11 +1300,7 @@ final class PaGlassScheme {
       tint: Color(0x1FFFFFFF),
       sheen: Color(0x29FFFFFF),
       shadowColor: Color(0x61000000),
-      shadow: BoxShadow(
-          color: Color(0x61000000),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x29FFFFFF),
       fallback: Color(0xE016161C),
     ),
@@ -1976,11 +1311,7 @@ final class PaGlassScheme {
       tint: Color(0x29FFFFFF),
       sheen: Color(0x29FFFFFF),
       shadowColor: Color(0x73000000),
-      shadow: BoxShadow(
-          color: Color(0x73000000),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x3DFFFFFF),
       fallback: Color(0xEB16161C),
     ),
@@ -1995,11 +1326,7 @@ final class PaGlassScheme {
       tint: Color(0x8CFFFFFF),
       sheen: Color(0xA3FFFFFF),
       shadowColor: Color(0x14000000),
-      shadow: BoxShadow(
-          color: Color(0x14000000),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0xA3FFFFFF),
       fallback: Color(0xD9FFFFFF),
     ),
@@ -2010,11 +1337,7 @@ final class PaGlassScheme {
       tint: Color(0xA3FFFFFF),
       sheen: Color(0xD9FFFFFF),
       shadowColor: Color(0x1F000000),
-      shadow: BoxShadow(
-          color: Color(0x1F000000),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0xD9FFFFFF),
       fallback: Color(0xE0FFFFFF),
     ),
@@ -2025,11 +1348,7 @@ final class PaGlassScheme {
       tint: Color(0xD9FFFFFF),
       sheen: Color(0xD9FFFFFF),
       shadowColor: Color(0x29000000),
-      shadow: BoxShadow(
-          color: Color(0x29000000),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0xFFFFFFFF),
       fallback: Color(0xEBFFFFFF),
     ),
@@ -2044,11 +1363,7 @@ final class PaGlassScheme {
       tint: Color(0x61161214),
       sheen: Color(0x1AEFE6E6),
       shadowColor: Color(0x590E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x590E0B0D),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x38EFE6E6),
       fallback: Color(0xFF2D2427),
     ),
@@ -2059,11 +1374,7 @@ final class PaGlassScheme {
       tint: Color(0x75161214),
       sheen: Color(0x1FEFE6E6),
       shadowColor: Color(0x730E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x730E0B0D),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x42EFE6E6),
       fallback: Color(0xFF2D2427),
     ),
@@ -2074,11 +1385,7 @@ final class PaGlassScheme {
       tint: Color(0x8A161214),
       sheen: Color(0x24EFE6E6),
       shadowColor: Color(0x8C0E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x8C0E0B0D),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4DEFE6E6),
       fallback: Color(0xFF2D2427),
     ),
@@ -2093,11 +1400,7 @@ final class PaGlassScheme {
       tint: Color(0x61F8F1F5),
       sheen: Color(0x1A211818),
       shadowColor: Color(0x590E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x590E0B0D),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x38211818),
       fallback: Color(0xFFF2F0F0),
     ),
@@ -2108,11 +1411,7 @@ final class PaGlassScheme {
       tint: Color(0x75F8F1F5),
       sheen: Color(0x1F211818),
       shadowColor: Color(0x730E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x730E0B0D),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x42211818),
       fallback: Color(0xFFF2F0F0),
     ),
@@ -2123,11 +1422,7 @@ final class PaGlassScheme {
       tint: Color(0x8AF8F1F5),
       sheen: Color(0x24211818),
       shadowColor: Color(0x8C0E0B0D),
-      shadow: BoxShadow(
-          color: Color(0x8C0E0B0D),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4D211818),
       fallback: Color(0xFFF2F0F0),
     ),
@@ -2142,11 +1437,7 @@ final class PaGlassScheme {
       tint: Color(0x61111214),
       sheen: Color(0x1AECEEF0),
       shadowColor: Color(0x590A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x590A0B0D),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x590A0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x38ECEEF0),
       fallback: Color(0xFF25272B),
     ),
@@ -2157,11 +1448,7 @@ final class PaGlassScheme {
       tint: Color(0x75111214),
       sheen: Color(0x1FECEEF0),
       shadowColor: Color(0x730A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x730A0B0D),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x730A0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x42ECEEF0),
       fallback: Color(0xFF25272B),
     ),
@@ -2172,11 +1459,7 @@ final class PaGlassScheme {
       tint: Color(0x8A111214),
       sheen: Color(0x24ECEEF0),
       shadowColor: Color(0x8C0A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x8C0A0B0D),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C0A0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4DECEEF0),
       fallback: Color(0xFF25272B),
     ),
@@ -2191,11 +1474,7 @@ final class PaGlassScheme {
       tint: Color(0x61F2F3F7),
       sheen: Color(0x1A191B1D),
       shadowColor: Color(0x590A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x590A0B0D),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x590A0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x38191B1D),
       fallback: Color(0xFFEFF1F2),
     ),
@@ -2206,11 +1485,7 @@ final class PaGlassScheme {
       tint: Color(0x75F2F3F7),
       sheen: Color(0x1F191B1D),
       shadowColor: Color(0x730A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x730A0B0D),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x730A0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x42191B1D),
       fallback: Color(0xFFEFF1F2),
     ),
@@ -2221,11 +1496,7 @@ final class PaGlassScheme {
       tint: Color(0x8AF2F3F7),
       sheen: Color(0x24191B1D),
       shadowColor: Color(0x8C0A0B0D),
-      shadow: BoxShadow(
-          color: Color(0x8C0A0B0D),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C0A0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4D191B1D),
       fallback: Color(0xFFEFF1F2),
     ),
@@ -2240,11 +1511,7 @@ final class PaGlassScheme {
       tint: Color(0x6108080A),
       sheen: Color(0x1AF4F4F5),
       shadowColor: Color(0x59040406),
-      shadow: BoxShadow(
-          color: Color(0x59040406),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x38F4F4F5),
       fallback: Color(0xFF1D1D1F),
     ),
@@ -2255,11 +1522,7 @@ final class PaGlassScheme {
       tint: Color(0x7508080A),
       sheen: Color(0x1FF4F4F5),
       shadowColor: Color(0x73040406),
-      shadow: BoxShadow(
-          color: Color(0x73040406),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x42F4F4F5),
       fallback: Color(0xFF1D1D1F),
     ),
@@ -2270,11 +1533,7 @@ final class PaGlassScheme {
       tint: Color(0x8A08080A),
       sheen: Color(0x24F4F4F5),
       shadowColor: Color(0x8C040406),
-      shadow: BoxShadow(
-          color: Color(0x8C040406),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4DF4F4F5),
       fallback: Color(0xFF1D1D1F),
     ),
@@ -2289,11 +1548,7 @@ final class PaGlassScheme {
       tint: Color(0x61F3F3F7),
       sheen: Color(0x1A1A1A1B),
       shadowColor: Color(0x59040406),
-      shadow: BoxShadow(
-          color: Color(0x59040406),
-          offset: Offset(0.0, 4.0),
-          blurRadius: 12.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x381A1A1B),
       fallback: Color(0xFFF0F0F2),
     ),
@@ -2304,11 +1559,7 @@ final class PaGlassScheme {
       tint: Color(0x75F3F3F7),
       sheen: Color(0x1F1A1A1B),
       shadowColor: Color(0x73040406),
-      shadow: BoxShadow(
-          color: Color(0x73040406),
-          offset: Offset(0.0, 8.0),
-          blurRadius: 24.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x421A1A1B),
       fallback: Color(0xFFF0F0F2),
     ),
@@ -2319,33 +1570,18 @@ final class PaGlassScheme {
       tint: Color(0x8AF3F3F7),
       sheen: Color(0x241A1A1B),
       shadowColor: Color(0x8C040406),
-      shadow: BoxShadow(
-          color: Color(0x8C040406),
-          offset: Offset(0.0, 16.0),
-          blurRadius: 40.0,
-          spreadRadius: 0.0),
+      shadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x4D1A1A1B),
       fallback: Color(0xFFF0F0F2),
     ),
   );
 
-  static const values = <String, PaGlassScheme>{
-    'dark': dark,
-    'light': light,
-    'bordeaux-graphite': bordeauxGraphite,
-    'bordeaux-graphite-light': bordeauxGraphiteLight,
-    'graphite-silver': graphiteSilver,
-    'graphite-silver-light': graphiteSilverLight,
-    'onyx': onyx,
-    'onyx-light': onyxLight
-  };
+  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight, 'onyx': onyx, 'onyx-light': onyxLight};
 
   /// `glass.thin.*`
   final PaGlassTokens thin;
-
   /// `glass.regular.*`
   final PaGlassTokens regular;
-
   /// `glass.thick.*`
   final PaGlassTokens thick;
 }
@@ -2396,125 +1632,73 @@ final class PaMotionTokens {
     focusResponse: Duration(milliseconds: 300),
     focusDamping: 0.8,
     focusOutDuration: Duration(milliseconds: 200),
-    press: PaTransition(
-        duration: Duration(milliseconds: 100),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.0, 0.0, 0.2, 1.0)),
-    page: PaTransition(
-        duration: Duration(milliseconds: 400),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.2, 0.8, 0.2, 1.0)),
-    osd: PaTransition(
-        duration: Duration(milliseconds: 250),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    press: PaTransition(duration: Duration(milliseconds: 100), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    page: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    osd: PaTransition(duration: Duration(milliseconds: 250), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
     osdOffset: 8.0,
     osdAutohide: Duration(milliseconds: 4000),
-    crossfadeArt: PaTransition(
-        duration: Duration(milliseconds: 700),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.4, 0.0, 0.2, 1.0)),
+    crossfadeArt: PaTransition(duration: Duration(milliseconds: 700), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 0.2, 1.0)),
     crossfadeDebounce: Duration(milliseconds: 200),
-    hero: PaTransition(
-        duration: Duration(milliseconds: 400),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    hero: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
     previewDelay: Duration(milliseconds: 3000),
-    previewIn: PaTransition(
-        duration: Duration(milliseconds: 300),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.2, 0.0, 0.0, 1.0)),
-    previewOut: PaTransition(
-        duration: Duration(milliseconds: 200),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.0, 0.0, 0.2, 1.0)),
-    dimTransition: PaTransition(
-        duration: Duration(milliseconds: 500),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.4, 0.0, 1.0, 1.0)),
+    previewIn: PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0)),
+    previewOut: PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    dimTransition: PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0)),
     dimSaturation: 0.6,
     dimBrightness: 0.8,
-    countRoll: PaTransition(
-        duration: Duration(milliseconds: 750),
-        delay: Duration(milliseconds: 0),
-        curve: Cubic(0.215, 0.61, 0.355, 1.0)),
+    countRoll: PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0)),
   );
 
   /// `motion.duration.instant`
   final Duration durationInstant;
-
   /// `motion.duration.fast`
   final Duration durationFast;
-
   /// `motion.duration.normal`
   final Duration durationNormal;
-
   /// `motion.duration.slow`
   final Duration durationSlow;
-
   /// `motion.curve.standard`
   final Cubic curveStandard;
-
   /// `motion.curve.emphasized`
   final Cubic curveEmphasized;
-
   /// `motion.curve.decelerate`
   final Cubic curveDecelerate;
-
   /// `motion.curve.accelerate`
   final Cubic curveAccelerate;
-
   /// `motion.focus.response`
   final Duration focusResponse;
-
   /// `motion.focus.damping`
   final double focusDamping;
-
   /// `motion.focus.out-duration`
   final Duration focusOutDuration;
-
   /// `motion.press`
   final PaTransition press;
-
   /// `motion.page`
   final PaTransition page;
-
   /// `motion.osd`
   final PaTransition osd;
-
   /// `motion.osd-offset`
   final double osdOffset;
-
   /// `motion.osd-autohide`
   final Duration osdAutohide;
-
   /// `motion.crossfade-art`
   final PaTransition crossfadeArt;
-
   /// `motion.crossfade-debounce`
   final Duration crossfadeDebounce;
-
   /// `motion.hero`
   final PaTransition hero;
-
   /// `motion.preview.delay`
   final Duration previewDelay;
-
   /// `motion.preview.in`
   final PaTransition previewIn;
-
   /// `motion.preview.out`
   final PaTransition previewOut;
-
   /// `motion.dim.transition`
   final PaTransition dimTransition;
-
   /// `motion.dim.saturation`
   final double dimSaturation;
-
   /// `motion.dim.brightness`
   final double dimBrightness;
-
   /// `motion.count.roll`
   final PaTransition countRoll;
 

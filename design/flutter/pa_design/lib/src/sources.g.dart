@@ -30,25 +30,16 @@ enum PaSourceIcon {
   subsonic('subsonic', PaIcon.sourceMusicServer, PaSourceKind.protocol, null),
   playlist('playlist', PaIcon.sourcePlaylist, PaSourceKind.protocol, null),
   kinolune('kinolune', PaIcon.sourceKinolune, PaSourceKind.own, null),
-  plex('plex', PaIcon.sourceMediaServer, PaSourceKind.brand,
-      'https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/'),
-  jellyfin('jellyfin', PaIcon.sourceMediaServer, PaSourceKind.brand,
-      'https://jellyfin.org/docs/general/contributing/branding/'),
-  emby('emby', PaIcon.sourceMediaServer, PaSourceKind.brand,
-      'https://emby.media/community/topic/50879-logo-usage-guidelines/'),
-  nextcloud('nextcloud', PaIcon.sourceSyncFolder, PaSourceKind.brand,
-      'https://nextcloud.com/trademarks/'),
+  plex('plex', PaIcon.sourceMediaServer, PaSourceKind.brand, 'https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/'),
+  jellyfin('jellyfin', PaIcon.sourceMediaServer, PaSourceKind.brand, 'https://jellyfin.org/docs/general/contributing/branding/'),
+  emby('emby', PaIcon.sourceMediaServer, PaSourceKind.brand, 'https://emby.media/community/topic/50879-logo-usage-guidelines/'),
+  nextcloud('nextcloud', PaIcon.sourceSyncFolder, PaSourceKind.brand, 'https://nextcloud.com/trademarks/'),
   mega('mega', PaIcon.sourceCloud, PaSourceKind.brand, 'https://mega.io/terms'),
-  googleDrive('google-drive', PaIcon.sourceCloud, PaSourceKind.brand,
-      'https://developers.google.com/workspace/drive/api/guides/branding'),
-  onedrive('onedrive', PaIcon.sourceCloud, PaSourceKind.brand,
-      'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general'),
-  dropbox('dropbox', PaIcon.sourceCloud, PaSourceKind.brand,
-      'https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/branding-guide'),
-  twitch(
-      'twitch', PaIcon.live, PaSourceKind.brand, 'https://brand.twitch.com/'),
-  tmdb('tmdb', PaIcon.sourceMetadata, PaSourceKind.brand,
-      'https://www.themoviedb.org/about/logos-attribution');
+  googleDrive('google-drive', PaIcon.sourceCloud, PaSourceKind.brand, 'https://developers.google.com/workspace/drive/api/guides/branding'),
+  onedrive('onedrive', PaIcon.sourceCloud, PaSourceKind.brand, 'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general'),
+  dropbox('dropbox', PaIcon.sourceCloud, PaSourceKind.brand, 'https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/branding-guide'),
+  twitch('twitch', PaIcon.live, PaSourceKind.brand, 'https://brand.twitch.com/'),
+  tmdb('tmdb', PaIcon.sourceMetadata, PaSourceKind.brand, 'https://www.themoviedb.org/about/logos-attribution');
 
   const PaSourceIcon(this.id, this.icon, this.kind, this.guidelines);
 
