@@ -25,6 +25,13 @@ GitHub builds are "full" builds: they include in-app updates and Twitch download
 
 To uninstall: Settings → Apps → Kinolune → Uninstall. Your library and settings stay; network passwords are kept in Windows Credential Manager.
 
+### Microsoft Store and winget
+
+Kinolune is not in the Microsoft Store or winget yet: we are preparing both. When they are there:
+
+- **Microsoft Store.** Press “Get”, and that is all: Windows shows no warnings, and the Store keeps the app up to date. This version has no Twitch downloads or recording. If you already have the version from GitHub, close it and open the new one: it takes over your library and settings by itself. Then remove the old version, so that you do not use both. If you remove the Store app, Windows deletes its library as well; your films stay.
+- **winget.** `winget install kinolune` installs the same version as GitHub. After that it updates itself.
+
 ## macOS
 
 macOS 12 or newer is required.
