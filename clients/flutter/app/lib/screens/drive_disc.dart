@@ -133,6 +133,8 @@ Future<void> playDriveDisc(
       : await discs.freshResumeMs(disc.id);
   final relayed = disc.sourceId != null && await discs.throughRelay(disc);
   if (!context.mounted) return;
+  // Taken out while the server was asked.
+  if (!discs.isIn(disc.id)) return _tellGone(services, null);
   if (relayed) {
     return _say(context, driveDiscTitle(l, disc), l.driveDiscThroughRelay);
   }

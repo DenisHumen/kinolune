@@ -84,6 +84,9 @@ class _Drives extends FakeLibrary implements LibraryDriveDiscs {
   final places = <String, Progress>{};
   bool relayed = false;
 
+  /// Until it is done, nobody hears about a place or a relay.
+  Future<void>? wait;
+
   void put(List<DriveDisc> discs) => here.add(discs);
 
   void putInServer(String id, List<DriveDisc> discs) {
@@ -102,10 +105,16 @@ class _Drives extends FakeLibrary implements LibraryDriveDiscs {
       servers[sourceId] ?? const [];
 
   @override
-  Future<bool> discThroughRelay(DriveDisc disc) async => relayed;
+  Future<bool> discThroughRelay(DriveDisc disc) async {
+    await wait;
+    return relayed;
+  }
 
   @override
-  Future<Progress?> discProgress(String id) async => places[id];
+  Future<Progress?> discProgress(String id) async {
+    await wait;
+    return places[id];
+  }
 
   @override
   Future<void> saveDiscProgress(Progress progress) async =>
@@ -344,6 +353,22 @@ void main() {
     await end(t);
   });
 
+  testWidgets('taken out while the player is about to open', (t) async {
+    final (s, lib, _) = await app(t);
+    lib.put([_bluRay()]);
+    await settle(t);
+    final wait = Completer<void>();
+    lib.wait = wait.future;
+    await t.tap(_watch);
+    await settle(t, 2);
+    lib.put(const []);
+    wait.complete();
+    await settle(t);
+    expect(_player, findsNothing);
+    expect(s.notices.current!.title(_en), _en.driveDiscGone);
+    await end(t);
+  });
+
   testWidgets('a child profile hears nothing of a disc', (t) async {
     final (s, lib, _) = await app(t, kid: true);
     lib.put([_bluRay()]);
@@ -380,6 +405,22 @@ void main() {
       lib.put([_bluRay()]);
       await pumpEventQueue();
       expect(told, ['abc']);
+      d.dispose();
+    });
+
+    test('put in and taken out at once: it does not come back', () async {
+      final lib = _Drives();
+      final d = discs(lib, MemoryPreferences());
+      final told = <String>[];
+      d.found.listen((x) => told.add(x.id));
+      final wait = Completer<void>();
+      lib.wait = wait.future;
+      lib.put([_bluRay()]);
+      lib.put(const []);
+      wait.complete();
+      await pumpEventQueue();
+      expect(d.discs, isEmpty);
+      expect(told, isEmpty);
       d.dispose();
     });
 

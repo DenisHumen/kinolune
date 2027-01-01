@@ -108,17 +108,25 @@ class DriveDiscs extends ChangeNotifier {
   void keepSources(Iterable<String> ids) {
     final left = ids.toSet();
     for (final id in _discs.keys.nonNulls.toList()) {
-      if (!left.contains(id)) unawaited(_take(id, const []));
+      if (left.contains(id)) continue;
+      // An answer on its way is about a server that is not ours any more.
+      _asked[id] = (_asked[id] ?? 0) + 1;
+      unawaited(_take(id, const []));
     }
   }
 
+  /// The answers of one drive: a disc taken out while its place was read must
+  /// not come back.
+  final _takes = <String?, int>{};
+
   Future<void> _take(String? from, List<DriveDisc> now) async {
     if (_disposed) return;
+    final take = _takes[from] = (_takes[from] ?? 0) + 1;
     final before = _discs[from] ?? const <DriveDisc>[];
     for (final d in now) {
       if (!before.any((b) => b.id == d.id)) await _readPlace(d.id);
     }
-    if (_disposed) return;
+    if (_disposed || _takes[from] != take) return;
     _discs[from] = now;
     if (before.isNotEmpty || now.isNotEmpty) notifyListeners();
     for (final d in before) {
