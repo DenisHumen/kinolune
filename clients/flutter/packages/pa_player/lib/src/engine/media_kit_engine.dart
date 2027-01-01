@@ -1149,8 +1149,9 @@ class MediaKitEngine
   /// What the device that is taken said, until it is given back.
   List<int>? _deviceRates;
 
-  /// The DSD files behind the addresses [_dsd] gave.
-  final Map<String, String> _dsdFiles = {};
+  /// The DSD files behind the addresses [_dsd] gave, by the way media_kit
+  /// writes those.
+  final Map<String, ({String file, String url})> _dsdFiles = {};
   bool _dopSettings = false;
   double _wantedVolume = 100;
   double _wantedRate = 1;
@@ -1163,7 +1164,7 @@ class MediaKitEngine
     if (!isDsdUri(uri)) return _normalise(uri);
     final url = _dsd?.url(uri, dopRates: _dopRates);
     if (url == null) return _normalise(uri);
-    _dsdFiles[url] = uri;
+    _dsdFiles[mk.Media(url).uri] = (file: uri, url: url);
     return url;
   }
 
@@ -1172,8 +1173,10 @@ class MediaKitEngine
     final medias = _player.state.playlist.medias;
     final at = _state.value.playlistIndex;
     if (at < 0 || at >= medias.length) return null;
-    final url = medias[at].uri;
-    return _dsdFiles.containsKey(url) ? _dsd?.stream(url) : null;
+    return switch (_dsdFiles[medias[at].uri]) {
+      final dsd? => _dsd?.stream(dsd.url),
+      null => null,
+    };
   }
 
   /// Takes the device before any DoP sounds, and asks it which DSD it can
@@ -1198,9 +1201,7 @@ class MediaKitEngine
   Future<void> _leaveDop() {
     if (_leaving case final leaving?) return leaving;
     if (_dopRates.isEmpty || _disposed) return Future.value();
-    return _leaving = _openAgain(
-      const [],
-    ).whenComplete(() => _leaving = null);
+    return _leaving = _openAgain(const []).whenComplete(() => _leaving = null);
   }
 
   Future<void>? _leaving;
@@ -1232,7 +1233,7 @@ class MediaKitEngine
     final again = [
       for (final m in medias)
         switch (_dsdFiles[m.uri]) {
-          final file? => _address(file),
+          final dsd? => _address(dsd.file),
           null => m.uri,
         },
     ];

@@ -331,3 +331,4 @@
 | [NNNN](NNNN-app-store-straight.md) | Kinolune+ в App Store — напрямую через StoreKit 2, без RevenueCat; купить можно без аккаунта, привязка при входе; уточняет ADR-0220 | Принят | SUB-016 |
 | [NNNN](NNNN-system-disk-encryption.md) | Шифрование системного диска Kinolune OS: LUKS2, ключ в TPM (PCR 7), запасной ключ показывается один раз; по умолчанию выключено | Предложен | DIST-022 |
 | NNNN | [Аккаунт — участник семьи устройств; его ключи лежат у нашего бэкенда](NNNN-account-key.md) | Предложен | SUB-051 |
+| [NNNN](NNNN-dsd-as-a-wav-made-while-read.md) | DSD — файл WAV, который ядро делает во время чтения: PCM 176,4 кГц или DoP для libmpv; тишину DoP держит наш патч | Предложен | MUS-010 |

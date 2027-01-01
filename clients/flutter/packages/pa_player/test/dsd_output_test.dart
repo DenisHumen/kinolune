@@ -7,7 +7,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
-import 'package:pa_player/src/engine/exclusive_device.dart';
 import 'package:pa_player/src/engine/exclusive_output.dart';
 import 'package:pa_player/src/engine/mac_exclusive_device.dart';
 import 'package:pa_player/testing.dart';

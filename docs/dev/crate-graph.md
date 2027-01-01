@@ -20,6 +20,7 @@ flowchart LR
     pa_cloud["pa-cloud"]
     pa_discovery["pa-discovery"]
     pa_dlna["pa-dlna"]
+    pa_dsd["pa-dsd"]
     pa_endpoints["pa-endpoints"]
     pa_ffi["pa-ffi"]
     pa_flavor["pa-flavor"]
@@ -84,6 +85,7 @@ flowchart LR
   pa_achievements --> pa_remote_config
   pa_ai --> pa_metadata
   pa_ai --> pa_runtime
+  pa_audio --> pa_dsd
   pa_audio --> pa_probe
   pa_audio --> pa_vfs
   pa_catalog --> pa_achievements
@@ -112,6 +114,7 @@ flowchart LR
   pa_cloud --> pa_vfs
   pa_dlna --> pa_vfs
   pa_dlna --> pa_vfs_http
+  pa_dsd --> pa_vfs
   pa_eval --> pa_anime_mappings
   pa_eval --> pa_catalog
   pa_eval --> pa_recognition
@@ -143,6 +146,7 @@ flowchart LR
   pa_frb --> pa_audio
   pa_frb --> pa_catalog
   pa_frb --> pa_discovery
+  pa_frb --> pa_dsd
   pa_frb --> pa_ffi
   pa_frb -. build .-> pa_flavor
   pa_frb --> pa_flavor
@@ -212,6 +216,7 @@ flowchart LR
   pa_remote --> pa_runtime
   pa_remote --> pa_vfs
   pa_remote_config --> pa_endpoints
+  pa_scanner --> pa_dsd
   pa_scanner --> pa_library
   pa_scanner -. dev .-> pa_model
   pa_scanner --> pa_vfs
@@ -344,18 +349,19 @@ flowchart LR
 | Крейт | Каталог | Внешних зависимостей | Описание |
 |---|---|---|---|
 | `pa-achievements` | `core/crates/pa-achievements` | 3 | Achievements computed on the device: definitions (signed document, built-in sets), conditions over what was watched, progress and unlocking (SUB-020) |
-| `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
+| `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 В§2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
 | `pa-discovery` | `core/crates/pa-discovery` | 7 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
+| `pa-dsd` | `core/crates/pa-dsd` | 1 | DSD music (MUS-010): reads DSF and DSDIFF over any pa-vfs ByteSource and gives it as PCM or DoP, as samples or as a WAV file that is made while it is read |
 | `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
 | `pa-ffi` | `core/crates/pa-ffi` | 4 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
-| `pa-frb` | `core/crates/pa-frb` | 6 | flutter_rust_bridge facade of the project_alpha core for the Dart package pa_core |
+| `pa-frb` | `core/crates/pa-frb` | 7 | flutter_rust_bridge facade of the project_alpha core for the Dart package pa_core |
 | `pa-imagecache` | `core/crates/pa-imagecache` | 5 | Disk LRU cache of provider artwork (posters, backdrops, stills) with provider size variants and offline use (LIB-013) |
 | `pa-iroh` | `core/crates/pa-iroh` | 7 | Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (no relay by default, the server's built-in relay or the user's own; never third-party relays or DNS) and the optional built-in relay |
 | `pa-jellyfin` | `core/crates/pa-jellyfin` | 4 | Jellyfin and Emby client (NET-014, NET-015): sign-in (password, Quick Connect on Jellyfin), users, libraries, Continue Watching, favorites, secondary addresses, playback reports, DirectPlay/DirectStream/HLS transcode, trickplay or BIF previews, and the server's libraries as a read-only pa-vfs tree |
