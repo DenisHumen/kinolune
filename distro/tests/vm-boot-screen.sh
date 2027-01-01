@@ -132,7 +132,10 @@ headless() {
     vm "test ! -e /run/plymouth/pid" || bad "no video card: the start screen did not quit"
     failed="$(vm "systemctl --failed --no-legend --plain" || true)"
     [[ -z "${failed}" ]] || bad "no video card: ${failed}"
-    python3 -c "import sys; sys.exit(${now} - ${usual} > 5)" || bad "without a video card ${now} s, with one ${usual} s"
+    python3 -c "import sys; sys.exit(${now} - ${usual} > 5)" || {
+        bad "without a video card ${now} s, with one ${usual} s"
+        vm "systemd-analyze critical-chain ${goal} --no-pager; systemd-analyze blame --no-pager | head -12; journalctl -b -o short-monotonic --no-pager | grep -i 'plymouth\\|drm\\|udev-settle'" >&2 || true
+    }
     log "DONE no video card: ${now} s to ${goal}, with one ${usual} s"
 }
 if [[ "${ONLY:-}" == headless ]]; then

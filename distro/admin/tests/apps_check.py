@@ -75,7 +75,7 @@ ok("no password in the units", "p#w$1" not in sh("cat /etc/containers/systemd/ki
 # --- the network ------------------------------------------------------------------------
 sh("systemd-run -q --unit=host-page -p WorkingDirectory=/usr/share/alpha python3 -m http.server 8790; sleep 1")
 gate = sh(f"podman inspect -f '{{{{range .NetworkSettings.Networks}}}}{{{{.Gateway}}}}{{{{end}}}}' {W}")
-own = sh("ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1")
+own = sh("ip -4 route get 1.1.1.1 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'")
 for at in (gate, own):
     out = inside(W, f"wget -q -T 4 -O - http://{at}:8790/ || echo closed", check=False)
     ok(f"the app does not reach this computer at {at}", out.endswith("closed"), out)
