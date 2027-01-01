@@ -1175,49 +1175,61 @@ class LongPressMenuEntry extends StatelessWidget {
                         horizontal: 12,
                         vertical: d.isTv ? 7 : 10,
                       ),
-                      child: Row(
-                        children: [
-                          if (back) ...[
-                            Icon(
-                              Icons.chevron_left_rounded,
-                              size: 22,
-                              color: fg,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Expanded(
-                            child: Text(
-                              a.label,
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 2,
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                      child: LayoutBuilder(
+                        builder: (context, box) => Row(
+                          children: [
+                            if (back) ...[
+                              Icon(
+                                Icons.chevron_left_rounded,
+                                size: 22,
                                 color: fg,
                               ),
-                            ),
-                          ),
-                          if (a.note case final note?) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              note,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: focused
-                                    ? KColors.focusLabel
-                                    : KColors.textTertiary,
+                              const SizedBox(width: 6),
+                            ],
+                            Expanded(
+                              child: Text(
+                                a.label,
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 2,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: fg,
+                                ),
                               ),
                             ),
+                            if (a.note case final note?) ...[
+                              const SizedBox(width: 12),
+                              // A long one («200 серий · 80 ч · …») leaves room
+                              // for the name of the entry.
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: box.maxWidth * .6,
+                                ),
+                                child: Text(
+                                  note,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.end,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: focused
+                                        ? KColors.focusLabel
+                                        : KColors.textTertiary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: 12),
+                            if (a.selected ?? true)
+                              Icon(
+                                a.more.isEmpty
+                                    ? a.icon
+                                    : Icons.chevron_right_rounded,
+                                size: 20,
+                                color: fg,
+                              )
+                            else
+                              const SizedBox.square(dimension: 20),
                           ],
-                          const SizedBox(width: 12),
-                          if (a.selected ?? true)
-                            Icon(
-                              a.more.isEmpty
-                                  ? a.icon
-                                  : Icons.chevron_right_rounded,
-                              size: 20,
-                              color: fg,
-                            )
-                          else
-                            const SizedBox.square(dimension: 20),
-                        ],
+                        ),
                       ),
                     );
               return ExcludeSemantics(

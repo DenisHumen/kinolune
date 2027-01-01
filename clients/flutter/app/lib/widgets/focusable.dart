@@ -999,6 +999,20 @@ class PlacedByPage extends InheritedWidget {
   bool updateShouldNotify(PlacedByPage old) => false;
 }
 
+/// What is read together with the focused element inside it: on a TV all of
+/// [child] comes into the picture, as far as the element itself stays there.
+/// Without it text under the last focus of a page is out of reach of a remote
+/// (BUG-690).
+class SeenTogether extends InheritedWidget {
+  const SeenTogether({super.key, required super.child});
+
+  static BuildContext? _around(BuildContext context) =>
+      context.getElementForInheritedWidgetOfExactType<SeenTogether>();
+
+  @override
+  bool updateShouldNotify(SeenTogether old) => false;
+}
+
 /// A card at the end of what a row shows stands inside the margins of the
 /// page, ring and all: a TV cuts the edges off (DSN-065).
 void _insideRow(BuildContext ctx) {
@@ -1047,7 +1061,13 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     // The row holds the cards with their captions.
     final own = focused.inflate(_ringReach);
     final rowRect = row == null ? null : _onCanvas(row.context, page);
-    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final around = SeenTogether._around(ctx);
+    final block = around == null ? null : _onCanvas(around, page);
+    final bottom = [
+      own.bottom,
+      ?rowRect?.bottom,
+      ?block?.bottom,
+    ].reduce(math.max);
     final p = page.position;
     final floor = math.min(
       view.bottom,

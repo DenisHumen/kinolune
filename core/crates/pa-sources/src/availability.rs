@@ -8,7 +8,9 @@
 //!
 //! 1. a TCP connect to the server's port (5 s timeout) — the round trip
 //!    is the "slow" measure. A media server with other addresses is asked
-//!    at those too when the main one keeps silent (BUG-515);
+//!    at those too when the main one keeps silent (BUG-515); the own
+//!    Kinolune server over its way from outside the home, as the films are
+//!    (BUG-716);
 //! 2. on the first probe, after any failure and then every
 //!    [`FULL_CHECK_EVERY`], the protocol hello with the stored login,
 //!    through the source's own backend ([`SourceManager::connect`] and a
@@ -29,6 +31,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
+use pa_remote::access::Transport;
 use pa_runtime::availability::{Origin, ProbeOutcome, Prober, Target, TargetKind};
 use pa_vfs::{ErrorKind, VfsPath};
 
@@ -140,6 +143,19 @@ pub fn endpoints(source: &Source) -> Vec<(String, u16)> {
         }
     }
     out
+}
+
+/// Whether the films of `source` also come from outside the home: its own
+/// server has access from there on.
+fn has_way_from_outside(source: &Source) -> bool {
+    source.kind == SourceKind::Kinolune
+        && source
+            .options
+            .remote
+            .clone()
+            .unwrap_or_default()
+            .effective()
+            .enabled
 }
 
 fn endpoint_of(uri: &str) -> Option<(String, u16)> {
@@ -345,6 +361,28 @@ impl SourceProber {
             .is_none_or(|c| !c.ok || c.at.elapsed() >= FULL_CHECK_EVERY)
     }
 
+    /// Asks the own server `id` over the way the films take now, from
+    /// outside the home too. `Err`: it did not answer there.
+    fn probe_server(&self, id: i64) -> Result<ProbeOutcome, Error> {
+        let fs = match self.manager.kinolune(id) {
+            Err(e) if matches!(outcome_of(&e), ProbeOutcome::Denied(_)) => {
+                return Ok(outcome_of(&e));
+            }
+            other => other?,
+        };
+        // After the way was chosen: that is not the round trip.
+        let asked = Instant::now();
+        fs.client()
+            .health()
+            .map_err(|e| crate::kinolune::server_error(&e, None))?;
+        let rtt = u32::try_from(asked.elapsed().as_millis()).unwrap_or(u32::MAX);
+        Ok(if self.needs_full_check(id) {
+            self.full_check(id, rtt)
+        } else {
+            ProbeOutcome::Ok { rtt_ms: rtt }
+        })
+    }
+
     /// Probes source `id`.
     pub fn probe_source(&self, id: i64) -> ProbeOutcome {
         let source = match self.manager.get(id) {
@@ -367,6 +405,14 @@ impl SourceProber {
                 None => ProbeOutcome::Unreachable("not a local path".into()),
             };
         }
+        let away = has_way_from_outside(&source);
+        // Outside the home already: the address of the house says nothing.
+        if away
+            && crate::remote::current_route(id).is_some_and(|r| r.transport != Transport::Lan)
+            && let Ok(outcome) = self.probe_server(id)
+        {
+            return outcome;
+        }
         let endpoints = endpoints(&source);
         if endpoints.is_empty() {
             // A cloud: the API call is the probe.
@@ -374,6 +420,15 @@ impl SourceProber {
         }
         match probe_any(&endpoints, self.timeout) {
             Err(why) => {
+                if away {
+                    // It may have left the home (BUG-716): another way then.
+                    if crate::remote::current_route(id).is_some() {
+                        crate::remote::network_changed();
+                    }
+                    if let Ok(outcome) = self.probe_server(id) {
+                        return outcome;
+                    }
+                }
                 // Down: the next answer gets the full check again.
                 self.full
                     .lock()

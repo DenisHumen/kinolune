@@ -402,7 +402,7 @@ void main() {
   });
 
   testWidgets('BUG-650: a new person sees «Add movies»: the card of the '
-      'install count waits for the answer to this one', (t) async {
+      'install count waits for the films (BUG-719)', (t) async {
     final (:tv, phone: _) = _lan();
     final prefs = MemoryPreferences();
     final count = InstallCount(
@@ -434,8 +434,7 @@ void main() {
     await capture(t, 'bug-650-new-person');
     await t.tap(find.byKey(const ValueKey('family-join-later')));
     await settle(t);
-    expect(notice, findsOneWidget);
-    await capture(t, 'bug-650-notice');
+    expect(notice, findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
