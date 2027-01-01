@@ -756,6 +756,9 @@ impl SourceOpener {
         if id == DRIVE_SOURCE {
             return self.open_in_drive(path);
         }
+        if let Some(song) = crate::items::embedded_cover_of(path.as_str()) {
+            return self.open_cover(id, &VfsPath::parse(song)?);
+        }
         if let Some((image, inner)) = pa_vfs::iso::split_image_path(path) {
             return Ok(Arc::from(self.image(id, &image)?.open(&inner)?));
         }
@@ -787,6 +790,20 @@ impl SourceOpener {
         let mut ways = vec![(id, path.clone())];
         ways.extend(others);
         Ok(Arc::new(AnyWay::open(self.clone(), ways, self.patience)?))
+    }
+
+    /// The picture inside a song (BUG-766). Who may not open the song does
+    /// not see its picture either.
+    fn open_cover(&self, id: i64, song: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        let file = self.open_file(id, song)?;
+        match pa_scanner::embedded_art(Box::new(file), song) {
+            Ok(Some(art)) => Ok(Arc::new(Cover(art.data))),
+            Err(pa_scanner::TagError::Vfs(e)) => Err(e),
+            Ok(None) | Err(_) => Err(VfsError::new(
+                ErrorKind::NotFound,
+                format!("{song}: no picture inside"),
+            )),
+        }
     }
 
     /// `/<disc id>/BDMV/STREAM/00010.m2ts` of a disc in a drive.
@@ -867,6 +884,31 @@ impl SourceOpener {
         st.vfs.clear();
         st.files.clear();
         st.images.clear();
+    }
+}
+
+/// A picture read out of a song.
+struct Cover(Vec<u8>);
+
+impl fmt::Debug for Cover {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Cover({} bytes)", self.0.len())
+    }
+}
+
+impl ByteSource for Cover {
+    fn size(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        let rest = usize::try_from(offset)
+            .ok()
+            .and_then(|at| self.0.get(at..))
+            .unwrap_or_default();
+        let n = rest.len().min(buf.len());
+        buf[..n].copy_from_slice(&rest[..n]);
+        Ok(n)
     }
 }
 

@@ -58,7 +58,7 @@ const MAX_TOKEN: usize = 512;
 pub(crate) enum Target {
     /// A media file (`files.id`).
     File(i64),
-    /// A sidecar (`group_assets.id`).
+    /// A sidecar ([`crate::media::sidecar_row`]).
     Sidecar(i64),
     /// A transcode session (SRV-008, [`crate::transcode`]).
     Hls(i64),
@@ -261,16 +261,7 @@ async fn locate(library: &Library, target: Target) -> Result<Option<(i64, String
                     |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
                 )
                 .optional(),
-            Target::Sidecar(id) => conn
-                .query_row(
-                    "SELECT g.source_id, a.path FROM group_assets a
-                     JOIN file_groups g ON g.id = a.group_id
-                     WHERE a.id = ?1 AND a.file_id IS NULL
-                       AND a.role IN ('subtitle', 'nfo', 'art')",
-                    [id],
-                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-                )
-                .optional(),
+            Target::Sidecar(id) => crate::media::sidecar_row(conn, id),
         })
         .await?;
     Ok(row)

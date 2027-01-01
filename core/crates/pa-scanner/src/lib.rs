@@ -73,5 +73,6 @@ pub use scan::{
     scan,
 };
 pub use tags::{
-    EmbeddedArt, PathInfo, TagError, path_info, read_embedded_art, read_tags, with_path_fallback,
+    EmbeddedArt, PathInfo, TagError, embedded_art, path_info, read_embedded_art, read_tags,
+    with_path_fallback,
 };

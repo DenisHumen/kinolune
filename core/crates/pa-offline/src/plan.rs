@@ -270,6 +270,8 @@ pub(crate) fn plan_in_group(
         .local_poster
         .as_deref()
         .filter(|p| !p.is_empty() && source_id == found.source_id)
+        // A picture inside the song comes with the song.
+        .filter(|p| pa_catalog::embedded_cover_of(p).is_none())
     {
         push(&mut files, abs(poster), FileRole::Art, None);
     }
