@@ -11,8 +11,10 @@ add_executable(${BINARY_NAME} WIN32
   "display_mode.cpp"
   "display_wake.cpp"
   "flutter_window.cpp"
+  "graphics_watch.cpp"
   "main.cpp"
   "mini_window.cpp"
+  "start_again.cpp"
   "utils.cpp"
   "video_window.cpp"
   "win32_window.cpp"
@@ -41,6 +43,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # PLAY-DSK-003: whether the monitor shows HDR.
 target_link_libraries(${BINARY_NAME} PRIVATE "dxgi.lib")
+# BUG-427: whether the graphics device was taken away.
+target_link_libraries(${BINARY_NAME} PRIVATE "d3d11.lib")
 # BUG-403: WTSRegisterSessionNotification (the session is unlocked).
 target_link_libraries(${BINARY_NAME} PRIVATE "wtsapi32.lib")
 # DSN-031: RegGetValueW (the system "Transparency effects" switch).
