@@ -91,28 +91,6 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-/// Calls back after changes of the library, at most once a second: a scan
-/// makes many of them.
-class _LibraryTicks {
-  _LibraryTicks(Stream<void> changes, this._onTick) {
-    _sub = changes.listen((_) => again(), onError: (Object _) {});
-  }
-
-  final VoidCallback _onTick;
-  late final StreamSubscription<void> _sub;
-  Timer? _timer;
-
-  void again() => _timer ??= Timer(const Duration(seconds: 1), () {
-    _timer = null;
-    _onTick();
-  });
-
-  void dispose() {
-    _timer?.cancel();
-    unawaited(_sub.cancel());
-  }
-}
-
 class _SearchScreenState extends State<SearchScreen> {
   late final _text = TextEditingController(text: widget.initialQuery);
   final _field = FocusNode(debugLabel: 'search-field');
@@ -120,7 +98,7 @@ class _SearchScreenState extends State<SearchScreen> {
   SearchHistory? _history;
   MusicSearchIndex? _music;
   ValueNotifier<int>? _focusRequests;
-  _LibraryTicks? _ticks;
+  LibraryTicks? _ticks;
 
   /// The library changed while another section was open.
   bool _stale = false;
@@ -186,7 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
       services.preferences,
       key: services.profileControl.searchHistoryKey,
     )..load();
-    _ticks = _LibraryTicks(services.libraryChanges(), _libraryChanged);
+    _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
     if (widget.initialQuery.trim().isNotEmpty) {
       _search!.submit(widget.initialQuery);
       _whenFound();
@@ -1185,14 +1163,14 @@ class SearchAllScreen extends StatefulWidget {
 
 class _SearchAllScreenState extends State<SearchAllScreen> {
   late Future<SearchHits?> _hits = widget.load();
-  _LibraryTicks? _ticks;
+  LibraryTicks? _ticks;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Channels are of the network, not of the library.
     if (widget.section == SearchSection.channels) return;
-    _ticks ??= _LibraryTicks(
+    _ticks ??= LibraryTicks(
       Services.of(context).libraryChanges(),
       // Not read: the old results stay.
       () => unawaited(_again().onError<Object>((_, _) {})),
@@ -1230,6 +1208,23 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
           final Widget body;
           if (snap.connectionState != ConnectionState.done) {
             body = const WaitingRows();
+          } else if (snap.hasError) {
+            body = SizedBox(
+              height: 300,
+              child: EmptyState(
+                icon: Icons.error_outline,
+                title: l.searchFailed,
+                action: KButton(
+                  key: const ValueKey('search-all-retry'),
+                  autofocus: d.isTv,
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: () => setState(() {
+                    _hits = widget.load();
+                  }),
+                ),
+              ),
+            );
           } else if (hits == null || hits.items.isEmpty) {
             body = SizedBox(
               height: 260,

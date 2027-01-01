@@ -8,7 +8,7 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `addresses`, `catalog_error`, `file_of`, `method_name`, `other`, `play_of`, `resolution_for`, `send_report`, `server_kind`
+// These functions are ignored because they are not marked as `pub`: `addresses`, `catalog_error`, `file_of`, `method_name`, `other`, `play_of`, `resolution_for`, `send_report`, `server_kind`, `signed_in`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `MediaServer`, `Play`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -63,11 +63,14 @@ abstract class CoreJellyfin implements RustOpaqueInterface {
   /// Forgets a Quick Connect request.
   void quickConnectCancel({required BigInt handle});
 
-  /// Finishes an approved Quick Connect sign-in and adds the source.
+  /// Finishes an approved Quick Connect sign-in and adds the source, or
+  /// with `source_id` signs that source in again. The request ends unless
+  /// this fails.
   Future<CoreManagedSource> quickConnectFinish({
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   /// Whether the code of `handle` has been approved.
@@ -108,7 +111,8 @@ abstract class CoreJellyfin implements RustOpaqueInterface {
 
   /// Signs in to a server of kind `server` (`jellyfin` or `emby`) with a
   /// user name and password and adds it as a source (`addresses`: the
-  /// main one first, then others to try).
+  /// main one first, then others to try), or with `source_id` signs that
+  /// source in again (its name and libraries stay).
   Future<CoreManagedSource> signIn({
     required String server,
     required List<String> addresses,
@@ -117,6 +121,7 @@ abstract class CoreJellyfin implements RustOpaqueInterface {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   /// The player closed at `position_ms`: the server stores the resume

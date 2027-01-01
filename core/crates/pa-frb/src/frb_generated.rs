@@ -4427,6 +4427,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4449,6 +4450,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_quick_connect_finish_impl(
                         api_handle,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -4869,6 +4871,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
             let api_device_name = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_libraries = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -4895,6 +4898,7 @@ fn wire__crate__api__jellyfin__CoreJellyfin_sign_in_impl(
                         api_device_name,
                         api_name,
                         api_libraries,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -20225,6 +20229,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
             let api_handle = <u64>::sse_decode(&mut deserializer);
             let api_server_id = <String>::sse_decode(&mut deserializer);
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            let api_source_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourcesError>((move || {
@@ -20247,6 +20252,7 @@ fn wire__crate__api__plex__CorePlex_finish_impl(
                         api_handle,
                         api_server_id,
                         api_name,
+                        api_source_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

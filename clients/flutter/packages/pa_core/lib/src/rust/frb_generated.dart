@@ -588,6 +588,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   Future<bool> crateApiJellyfinCoreJellyfinQuickConnectPoll({
@@ -639,6 +640,7 @@ abstract class RustLibApi extends BaseApi {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   });
 
   Future<void> crateApiJellyfinCoreJellyfinStopped({
@@ -2226,6 +2228,7 @@ abstract class RustLibApi extends BaseApi {
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   });
 
   Future<CorePlex> crateApiPlexCorePlexOpen({
@@ -7380,6 +7383,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7392,6 +7396,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(handle, serializer);
           sse_encode_opt_String(name, serializer);
           sse_encode_list_String(libraries, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7404,7 +7409,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_sources_error,
         ),
         constMeta: kCrateApiJellyfinCoreJellyfinQuickConnectFinishConstMeta,
-        argValues: [that, handle, name, libraries],
+        argValues: [that, handle, name, libraries, sourceId],
         apiImpl: this,
       ),
     );
@@ -7413,7 +7418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiJellyfinCoreJellyfinQuickConnectFinishConstMeta =>
       const TaskConstMeta(
         debugName: "CoreJellyfin_quick_connect_finish",
-        argNames: ["that", "handle", "name", "libraries"],
+        argNames: ["that", "handle", "name", "libraries", "sourceId"],
       );
 
   @override
@@ -7702,6 +7707,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7718,6 +7724,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(deviceName, serializer);
           sse_encode_opt_String(name, serializer);
           sse_encode_list_String(libraries, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7739,6 +7746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           deviceName,
           name,
           libraries,
+          sourceId,
         ],
         apiImpl: this,
       ),
@@ -7757,6 +7765,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "deviceName",
           "name",
           "libraries",
+          "sourceId",
         ],
       );
 
@@ -18955,6 +18964,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -18967,6 +18977,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(handle, serializer);
           sse_encode_String(serverId, serializer);
           sse_encode_opt_String(name, serializer);
+          sse_encode_opt_box_autoadd_i_64(sourceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -18979,7 +18990,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_sources_error,
         ),
         constMeta: kCrateApiPlexCorePlexFinishConstMeta,
-        argValues: [that, handle, serverId, name],
+        argValues: [that, handle, serverId, name, sourceId],
         apiImpl: this,
       ),
     );
@@ -18987,7 +18998,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPlexCorePlexFinishConstMeta => const TaskConstMeta(
     debugName: "CorePlex_finish",
-    argNames: ["that", "handle", "serverId", "name"],
+    argNames: ["that", "handle", "serverId", "name", "sourceId"],
   );
 
   @override
@@ -66992,16 +67003,20 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
         handle: handle,
       );
 
-  /// Finishes an approved Quick Connect sign-in and adds the source.
+  /// Finishes an approved Quick Connect sign-in and adds the source, or
+  /// with `source_id` signs that source in again. The request ends unless
+  /// this fails.
   Future<CoreManagedSource> quickConnectFinish({
     required BigInt handle,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiJellyfinCoreJellyfinQuickConnectFinish(
     that: this,
     handle: handle,
     name: name,
     libraries: libraries,
+    sourceId: sourceId,
   );
 
   /// Whether the code of `handle` has been approved.
@@ -67070,7 +67085,8 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
 
   /// Signs in to a server of kind `server` (`jellyfin` or `emby`) with a
   /// user name and password and adds it as a source (`addresses`: the
-  /// main one first, then others to try).
+  /// main one first, then others to try), or with `source_id` signs that
+  /// source in again (its name and libraries stay).
   Future<CoreManagedSource> signIn({
     required String server,
     required List<String> addresses,
@@ -67079,6 +67095,7 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
     required String deviceName,
     String? name,
     required List<String> libraries,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiJellyfinCoreJellyfinSignIn(
     that: this,
     server: server,
@@ -67088,6 +67105,7 @@ class CoreJellyfinImpl extends RustOpaque implements CoreJellyfin {
     deviceName: deviceName,
     name: name,
     libraries: libraries,
+    sourceId: sourceId,
   );
 
   /// The player closed at `position_ms`: the server stores the resume
@@ -69681,17 +69699,20 @@ class CorePlexImpl extends RustOpaque implements CorePlex {
       .crateApiPlexCorePlexCancel(that: this, handle: handle);
 
   /// Picks the connection of server `server_id` that answers and adds
-  /// the server as a source named `name` (default: the server's name).
-  /// The sign-in ends.
+  /// the server as a source named `name` (default: the server's name),
+  /// or with `source_id` signs that source in again. The sign-in ends
+  /// unless this fails.
   Future<CorePlexAdded> finish({
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   }) => RustLib.instance.api.crateApiPlexCorePlexFinish(
     that: this,
     handle: handle,
     serverId: serverId,
     name: name,
+    sourceId: sourceId,
   );
 
   /// Whether the code of `handle` has been entered; once it has, the
@@ -69701,7 +69722,8 @@ class CorePlexImpl extends RustOpaque implements CorePlex {
 
   /// Starts a sign-in as a device named `device_name`: show the code
   /// and the link, then [`poll`](Self::poll). `hint`: the URL of a
-  /// server found on the LAN, preselected later.
+  /// server found on the LAN (or of the source that signs in again),
+  /// preselected later.
   Future<CorePlexPin> start({required String deviceName, String? hint}) =>
       RustLib.instance.api.crateApiPlexCorePlexStart(
         that: this,

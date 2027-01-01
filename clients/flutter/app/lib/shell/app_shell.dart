@@ -361,6 +361,15 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     });
   }
 
+  /// Settings at their first page, for a page to open from outside. A page
+  /// with changes nobody saved stays, and the new one lies over it (BUG-733).
+  /// Null behind the PIN of a restricted profile.
+  NavigatorState? settingsRoot() {
+    if (_section != Section.settings) select(Section.settings);
+    return navigatorOf(Section.settings)
+      ?..popUntil(UnsavedChangesScope.stopsAt);
+  }
+
   /// BUG-025: tapping the section that is already selected (sidebar, rail,
   /// phone tab, TV menu, by pointer or by Enter / Space / OK) goes back to
   /// its root page, as in other media players; at the root it scrolls the
@@ -382,7 +391,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           menu != null &&
           menu is! FocusScopeNode &&
           !menu.ancestors.contains(nav.focusNode);
-      nav.popUntil((r) => r.isFirst);
+      nav.popUntil(UnsavedChangesScope.stopsAt);
       if (keep) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && menu.context != null) menu.requestFocus();

@@ -273,6 +273,7 @@ class AccountController extends ChangeNotifier {
   String? _error;
   bool _offline = false;
   bool _storeSubscriptionMayContinue = false;
+  bool _claimRefused = false;
 
   AccountPhase get phase => _phase;
   CloudAccount? get account => _account;
@@ -339,6 +340,14 @@ class AccountController extends ChangeNotifier {
   /// last known one.
   bool get offline => _offline;
 
+  /// The store has a subscription that the backend did not bind to this
+  /// account, such as one bound to another account (ADR-0217), and nothing
+  /// else gives Kinolune+ here.
+  bool get purchaseNotLinked =>
+      _claimRefused &&
+      _phase == AccountPhase.signedIn &&
+      !_subscription.status.entitles;
+
   /// After [deleteAccount]: a store subscription may still be running and
   /// must be cancelled in the store.
   bool get storeSubscriptionMayContinue => _storeSubscriptionMayContinue;
@@ -400,6 +409,38 @@ class AccountController extends ChangeNotifier {
   /// the front.
   bool _unread = false;
 
+  /// BUG-494: the person pressed Deny on a Mac. Nothing asks again by itself;
+  /// the next press on "Sign in" does.
+  bool _readDenied = false;
+  bool _writeDenied = false;
+
+  /// BUG-494: the keychain did not answer in time: on a Mac its question may
+  /// still be open.
+  bool _readLate = false;
+
+  /// How long "Sign in" waits for the answer to that question.
+  static const _questionOpen = Duration(minutes: 1);
+  Future<void>? _readingKept;
+
+  /// Reads the saved session for "Sign in". A second press waits for the same
+  /// reading.
+  Future<void> _readKept() => _readingKept ??= () async {
+    try {
+      final until = DateTime.now().add(_questionOpen);
+      await restore();
+      while (_readLate &&
+          _busy &&
+          !_disposed &&
+          DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(_askKept);
+        if (_busy && !_disposed) await restore();
+      }
+    } finally {
+      _readingKept = null;
+    }
+  }();
+  static const _askKept = Duration(milliseconds: 500);
+
   /// BUG-494: the pause before a keychain that did not answer in time is asked
   /// again; each next one is twice as long. A slow start of the device is no
   /// reason to look signed out until the app is opened anew.
@@ -458,12 +499,13 @@ class AccountController extends ChangeNotifier {
   Future<void> cameToFront() async {
     await _restoring;
     if (_unread) {
+      if (_readDenied) return;
       if (_phase != AccountPhase.signedOut || _busy) return;
       _unread = false; // Coming twice at once reads once.
       await restore();
       if (!_known.isCompleted) _known.complete();
     } else if (_unsaved) {
-      await _persist();
+      await _persist(byItself: true);
       if (!_unsaved && _error == 'not_saved') _error = null;
       notifyListeners();
     }
@@ -474,13 +516,15 @@ class AccountController extends ChangeNotifier {
     final String? raw;
     try {
       raw = await _store.read(sessionKey);
-      _unread = false;
+      _unread = _readDenied = _readLate = false;
     } on SecureStoreException catch (e) {
       debugPrint('Account session not read: $e');
       _unread = true;
+      _readDenied = e.code == 'denied';
+      _readLate = e.code == 'timeout';
       if (e.code != 'locked') {
         if (!_known.isCompleted) _known.complete();
-        if (_readTry < _readTries) {
+        if (!_readDenied && _readTry < _readTries) {
           _readTimer?.cancel();
           _readTimer = Timer(
             readAgain * (1 << _readTry++),
@@ -526,10 +570,24 @@ class AccountController extends ChangeNotifier {
   }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
-    final attempt = ++_attempt;
+    var attempt = ++_attempt;
     _error = null;
     _busy = true;
     notifyListeners();
+    if (_readDenied || _readLate) {
+      // The account may still be there, behind the question of the Mac: no
+      // browser over it.
+      await _readKept();
+      if (_phase == AccountPhase.signedIn) return true;
+      if (attempt != _attempt) {
+        // It was there, but ended at the backend: a new one, then.
+        if (_error != 'unauthorized') return false;
+        attempt = ++_attempt;
+        _error = null;
+        _busy = true;
+        notifyListeners();
+      }
+    }
     try {
       if (provider == AccountProvider.apple) {
         final done = await _signInWithSheet(backend, attempt);
@@ -969,7 +1027,7 @@ class AccountController extends ChangeNotifier {
     _phase = AccountPhase.signedIn;
     _busy = false;
     _reconnecting = false;
-    _unread = false;
+    _unread = _readDenied = _readLate = false;
     if (!_known.isCompleted) _known.complete();
     await _persist();
     await _keepPending(null);
@@ -1064,7 +1122,7 @@ class AccountController extends ChangeNotifier {
       _offline = false;
       _error = null;
       _applyGrant();
-      await _persist();
+      await _persist(byItself: true);
     } on AccountException catch (e) {
       if (stale()) return;
       if (e.code == 'unauthorized') {
@@ -1437,11 +1495,15 @@ class AccountController extends ChangeNotifier {
       );
       if (_token != token) return claim;
       if (claim.applied) {
+        _claimRefused = false;
         await refresh();
       } else if (claim.awaitsStoreNotification) {
         // RevenueCat's webhook binds the purchase in a moment.
         _claimFollowUpTimer?.cancel();
         _claimFollowUpTimer = Timer(claimFollowUp, () => unawaited(refresh()));
+      } else {
+        _claimRefused = true;
+        notifyListeners();
       }
       return claim;
     } on AccountException catch (e) {
@@ -1589,8 +1651,13 @@ class AccountController extends ChangeNotifier {
   /// Writes the session as it is now; without a token, removes it. When the
   /// keychain refuses, the session goes on, [error] is `not_saved` if the
   /// next start would not find the same sign-in, and [cameToFront] tries
-  /// again.
-  Future<void> _persist() async {
+  /// again. [byItself]: no step of the person, so nothing is asked after a
+  /// Deny.
+  Future<void> _persist({bool byItself = false}) async {
+    if (byItself && _writeDenied) {
+      if (notSaved) _error = 'not_saved';
+      return;
+    }
     final token = _token;
     final session = token == null
         ? null
@@ -1605,9 +1672,11 @@ class AccountController extends ChangeNotifier {
       await _store.write(sessionKey, session);
       _storedToken = token;
       _unsaved = false;
+      _writeDenied = false;
     } on SecureStoreException catch (e) {
       debugPrint('Account session not saved: $e');
       _unsaved = true;
+      _writeDenied = e.code == 'denied';
       if (notSaved) _error = 'not_saved';
     }
   }
@@ -1617,6 +1686,7 @@ class AccountController extends ChangeNotifier {
     _work++; // Whatever was asked for this account is over.
     _busy = false;
     _claimFollowUpTimer?.cancel();
+    _claimRefused = false;
     _keyTimer?.cancel();
     _keyTry = 0;
     _askTimer?.cancel();

@@ -18,12 +18,14 @@ abstract class CorePlex implements RustOpaqueInterface {
   void cancel({required BigInt handle});
 
   /// Picks the connection of server `server_id` that answers and adds
-  /// the server as a source named `name` (default: the server's name).
-  /// The sign-in ends.
+  /// the server as a source named `name` (default: the server's name),
+  /// or with `source_id` signs that source in again. The sign-in ends
+  /// unless this fails.
   Future<CorePlexAdded> finish({
     required BigInt handle,
     required String serverId,
     String? name,
+    PlatformInt64? sourceId,
   });
 
   /// Opens the Plex sign-in for `library`, with the secret store whose
@@ -42,7 +44,8 @@ abstract class CorePlex implements RustOpaqueInterface {
 
   /// Starts a sign-in as a device named `device_name`: show the code
   /// and the link, then [`poll`](Self::poll). `hint`: the URL of a
-  /// server found on the LAN, preselected later.
+  /// server found on the LAN (or of the source that signs in again),
+  /// preselected later.
   Future<CorePlexPin> start({required String deviceName, String? hint});
 
   /// Switches to Home user `uuid` (`pin`: their PIN when protected) and

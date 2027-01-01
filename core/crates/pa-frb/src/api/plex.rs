@@ -171,7 +171,8 @@ impl CorePlex {
 
     /// Starts a sign-in as a device named `device_name`: show the code
     /// and the link, then [`poll`](Self::poll). `hint`: the URL of a
-    /// server found on the LAN, preselected later.
+    /// server found on the LAN (or of the source that signs in again),
+    /// preselected later.
     pub fn start(&self, device_name: String, hint: Option<String>) -> PlexResult<CorePlexPin> {
         let sign_in = s::PlexSignIn::start(&device_name)?;
         let handle = self.next.fetch_add(1, Ordering::Relaxed);
@@ -217,13 +218,15 @@ impl CorePlex {
     }
 
     /// Picks the connection of server `server_id` that answers and adds
-    /// the server as a source named `name` (default: the server's name).
-    /// The sign-in ends.
+    /// the server as a source named `name` (default: the server's name),
+    /// or with `source_id` signs that source in again. The sign-in ends
+    /// unless this fails.
     pub fn finish(
         &self,
         handle: u64,
         server_id: String,
         name: Option<String>,
+        source_id: Option<i64>,
     ) -> PlexResult<CorePlexAdded> {
         // Probing takes a few seconds: not under the lock.
         let p = self
@@ -232,25 +235,27 @@ impl CorePlex {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&handle)
             .ok_or_else(no_sign_in)?;
-        let account = match p.sign_in.finish(&server_id) {
-            Ok(a) => a,
-            Err(e) => {
-                // Let the user pick another server or try again.
-                self.pending
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(handle, p);
-                return Err(e.into());
-            }
-        };
-        let connection = account.connected.1.as_str().to_owned();
-        let source = self
-            .sources
-            .create_plex(account, name.as_deref(), Vec::new())?;
-        Ok(CorePlexAdded {
-            source: source.into(),
-            connection,
-        })
+        let added = p.sign_in.finish(&server_id).and_then(|account| {
+            let connection = account.connected.1.as_str().to_owned();
+            let source = match source_id {
+                Some(id) => self.sources.relink_plex(id, account)?,
+                None => self
+                    .sources
+                    .create_plex(account, name.as_deref(), Vec::new())?,
+            };
+            Ok(CorePlexAdded {
+                source: source.into(),
+                connection,
+            })
+        });
+        if added.is_err() {
+            // Let the user pick another server or try again.
+            self.pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(handle, p);
+        }
+        Ok(added?)
     }
 
     /// Forgets a sign-in.

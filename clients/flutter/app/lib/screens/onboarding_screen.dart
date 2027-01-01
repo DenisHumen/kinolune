@@ -36,6 +36,7 @@ import '../branding.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
+import '../platform/app_links.dart' show AppLinkQueue, FileLink;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -232,6 +233,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           onSkip: widget.onFinish,
                         ),
                       ),
+                    if (_step == OnboardingStep.welcome)
+                      _FileWaits(margin: fit.margin),
                     Expanded(
                       child: Semantics(
                         container: true,
@@ -336,6 +339,34 @@ class _Fit {
     final d = KDensity.of(context).pageInsets;
     return math.max(math.max(d.left, d.right), (width - 1240) / 2);
   }
+}
+
+/// A file opened from outside plays only after the setup: one line says so
+/// (BUG-733).
+class _FileWaits extends StatelessWidget {
+  const _FileWaits({required this.margin});
+
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppLinkQueue.instance,
+    builder: (context, _) =>
+        !AppLinkQueue.instance.pending.any((l) => l is FileLink)
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.fromLTRB(margin, 8, margin, 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.l10n.onboardingFileWaits,
+                key: const ValueKey('onboarding-file-waits'),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: KColors.textSecondary),
+              ),
+            ),
+          ),
+  );
 }
 
 /// The step, the language and the way out: quiet, in one row.

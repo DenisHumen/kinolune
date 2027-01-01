@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../library/watch_recorder.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
+import '../platform/subtitle_file_picker.dart';
 import '../services/app_services.dart';
 import '../services/server_quality.dart';
 import '../sources/jellyfin_link.dart';
@@ -485,6 +486,7 @@ Future<void> _playVideo(
           onSubtitleSettings: services.setSubtitleSettings,
           subtitleLanguages: services.subtitleLanguages,
           onSubtitleMemory: services.saveSubtitleMemory,
+          pickSubtitleFile: subtitleFilePicker,
           trackPolicy: services.trackPolicy.value,
           audioProcessing: services.audioProcessing,
           onAudioProcessing: services.setAudioProcessing,

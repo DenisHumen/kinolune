@@ -220,7 +220,8 @@ impl CoreJellyfin {
 
     /// Signs in to a server of kind `server` (`jellyfin` or `emby`) with a
     /// user name and password and adds it as a source (`addresses`: the
-    /// main one first, then others to try).
+    /// main one first, then others to try), or with `source_id` signs that
+    /// source in again (its name and libraries stay).
     #[allow(clippy::too_many_arguments)]
     pub fn sign_in(
         &self,
@@ -231,6 +232,7 @@ impl CoreJellyfin {
         device_name: String,
         name: Option<String>,
         libraries: Vec<String>,
+        source_id: Option<i64>,
     ) -> JfResult<CoreManagedSource> {
         let account = s::JellyfinAccount::sign_in_to(
             server_kind(&server)?,
@@ -239,10 +241,24 @@ impl CoreJellyfin {
             username.trim(),
             &SecretString::new(password),
         )?;
-        Ok(self
-            .sources
-            .create_jellyfin(account, name.as_deref(), libraries)?
-            .into())
+        self.signed_in(account, name, libraries, source_id)
+    }
+
+    /// The source of a finished sign-in: a new one, or `source_id`.
+    fn signed_in(
+        &self,
+        account: s::JellyfinAccount,
+        name: Option<String>,
+        libraries: Vec<String>,
+        source_id: Option<i64>,
+    ) -> JfResult<CoreManagedSource> {
+        let source = match source_id {
+            Some(id) => self.sources.relink_jellyfin(id, account)?,
+            None => self
+                .sources
+                .create_jellyfin(account, name.as_deref(), libraries)?,
+        };
+        Ok(source.into())
     }
 
     /// Starts a Quick Connect sign-in: show the code, then poll.
@@ -274,12 +290,15 @@ impl CoreJellyfin {
         Ok(qc.poll()?)
     }
 
-    /// Finishes an approved Quick Connect sign-in and adds the source.
+    /// Finishes an approved Quick Connect sign-in and adds the source, or
+    /// with `source_id` signs that source in again. The request ends unless
+    /// this fails.
     pub fn quick_connect_finish(
         &self,
         handle: u64,
         name: Option<String>,
         libraries: Vec<String>,
+        source_id: Option<i64>,
     ) -> JfResult<CoreManagedSource> {
         let qc = self
             .pending
@@ -287,11 +306,18 @@ impl CoreJellyfin {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&handle)
             .ok_or_else(|| other("no such Quick Connect request"))?;
-        let account = qc.finish()?;
-        Ok(self
-            .sources
-            .create_jellyfin(account, name.as_deref(), libraries)?
-            .into())
+        let added = qc
+            .finish()
+            .map_err(SourcesError::from)
+            .and_then(|account| self.signed_in(account, name, libraries, source_id));
+        if added.is_err() {
+            // The approved code can be used again once the network is back.
+            self.pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(handle, qc);
+        }
+        added
     }
 
     /// Forgets a Quick Connect request.

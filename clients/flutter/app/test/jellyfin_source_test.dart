@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/jellyfin_source_form.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -133,6 +134,49 @@ void main() {
       expect(find.byType(JellyfinSourceForm), findsNothing);
     });
 
+    testWidgets('a lost poll does not end Quick Connect (BUG-732)', (
+      tester,
+    ) async {
+      final link = FakeJellyfinLink()
+        ..pollsUntilApproved = 1
+        ..lostPolls = 1;
+      await _openJellyfinForm(tester, link);
+      await _enter(tester, 'jellyfin-address', 'http://jf.test:8096');
+      await tester.tap(find.text(en.sourcesJellyfinModeQuickConnect));
+      await settle(tester, 2);
+      await _submit(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester, 2);
+      expect(find.bySemanticsLabel('1 2 3 4 5 6'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester, 8);
+      expect(link.calls.last, 'qcFinish');
+      expect(link.calls, isNot(contains('qcCancel')));
+      expect(find.byType(JellyfinSourceForm), findsNothing);
+    });
+
+    testWidgets('an approved code survives a lost finish (BUG-732)', (
+      tester,
+    ) async {
+      final link = FakeJellyfinLink()
+        ..pollsUntilApproved = 1
+        ..lostFinishes = 1;
+      await _openJellyfinForm(tester, link);
+      await _enter(tester, 'jellyfin-address', 'http://jf.test:8096');
+      await tester.tap(find.text(en.sourcesJellyfinModeQuickConnect));
+      await settle(tester, 2);
+      await _submit(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester, 2);
+      expect(link.calls.last, 'qcFinish');
+      expect(find.bySemanticsLabel('1 2 3 4 5 6'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester, 8);
+      expect(link.calls.where((c) => c == 'qcFinish'), hasLength(2));
+      expect(link.calls, isNot(contains('qcCancel')));
+      expect(find.byType(JellyfinSourceForm), findsNothing);
+    });
+
     testWidgets('Quick Connect switched off says so', (tester) async {
       final link = FakeJellyfinLink()..quickConnectOff = true;
       await _openJellyfinForm(tester, link);
@@ -158,6 +202,56 @@ void main() {
       await tester.tap(find.text(en.commonCancel).last);
       await settle(tester, 4);
       expect(link.calls.last, 'qcCancel');
+    });
+  });
+
+  group('signing in again (BUG-732)', () {
+    Future<void> again(WidgetTester tester, FakeJellyfinLink link) async {
+      setSurface(tester, const Size(1280, 900));
+      final services = await demoServices(jellyfin: link);
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      showEditSourceDialog(
+        tester.element(find.byType(Scaffold).first),
+        const ManagedSource(
+          id: '42',
+          type: SourceType.jellyfin,
+          name: 'Home',
+          address: 'http://jf.test:8096',
+          username: 'anna',
+          hasPassword: true,
+        ),
+      );
+      await settle(tester, 4);
+      expect(find.byKey(const ValueKey('jellyfin-password')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('jellyfin-relink')));
+      await settle(tester, 4);
+    }
+
+    testWidgets('only the password is asked for', (tester) async {
+      final link = FakeJellyfinLink();
+      await again(tester, link);
+      await _enter(tester, 'jellyfin-password', 'secret');
+      await _submit(tester);
+      expect(link.calls.take(2), [
+        'signIn http://jf.test:8096 anna 6',
+        'relink 42',
+      ]);
+      expect(find.byType(JellyfinSourceForm), findsNothing);
+    });
+
+    testWidgets('by Quick Connect; another server is refused', (tester) async {
+      final link = FakeJellyfinLink()
+        ..pollsUntilApproved = 1
+        ..otherServer = true;
+      await again(tester, link);
+      await tester.tap(find.text(en.sourcesJellyfinModeQuickConnect));
+      await settle(tester, 2);
+      await _submit(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester, 8);
+      expect(link.calls.skip(link.calls.length - 2), ['relink 42', 'qcCancel']);
+      expect(find.text(en.sourcesRelinkOtherServer), findsOneWidget);
     });
   });
 

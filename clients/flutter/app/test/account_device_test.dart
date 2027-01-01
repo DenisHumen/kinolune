@@ -333,6 +333,30 @@ void main() {
       const StoreReceipt.googlePlay('purchase-token'),
     );
     expect(refused?.applied, isFalse);
+    // The account has Kinolune+ all the same: nothing to say.
+    expect(c.purchaseNotLinked, isFalse);
+  });
+
+  test('a refused purchase is told until it is bound (BUG-732)', () async {
+    final c = await signedIn();
+    server
+      ..claimStatus = 'refused'
+      ..claimReason = 'bound to another account';
+    await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    expect(c.purchaseNotLinked, isTrue);
+    await c.refresh();
+    expect(c.purchaseNotLinked, isTrue);
+    await c.signOut();
+    expect(c.purchaseNotLinked, isFalse);
+
+    await c.signIn(AccountProvider.google, open);
+    await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    expect(c.purchaseNotLinked, isTrue);
+    server
+      ..claimStatus = 'applied'
+      ..claimReason = null;
+    await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    expect(c.purchaseNotLinked, isFalse);
   });
 
   test('every sign-in registers the device key for its new session', () async {

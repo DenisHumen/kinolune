@@ -62,6 +62,7 @@ import '../widgets/k_window.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
+import 'detail_actions.dart' show runDetailAction;
 import 'detail_sections.dart' show TechInfoSection;
 import 'episode_marks.dart' show setEpisodesWatched;
 import 'fix_match_dialog.dart';
@@ -398,17 +399,22 @@ Future<void> showLibraryItemMenu(
     ],
   );
   if (chosen == null || !context.mounted) return;
+  // BUG-731: a write that failed is told.
+  Future<void> told(Future<void> Function() action) =>
+      runDetailAction(context, 'Menu action of ${item.id}', action);
   switch (chosen) {
     case LibraryItemAction.play:
       await playLibraryItem(context, item);
     case LibraryItemAction.markWatched:
-      await markWatched(services.library, item, services: services);
+      await told(() => markWatched(services.library, item, services: services));
     case LibraryItemAction.markUnwatched when marks != null:
-      await markUnwatched(services.library, marks, item, services: services);
+      await told(
+        () => markUnwatched(services.library, marks, item, services: services),
+      );
     case LibraryItemAction.favorite when lists != null:
-      await setFavorite(context, lists, item, !favorite);
+      await told(() => setFavorite(context, lists, item, !favorite));
     case LibraryItemAction.playlist when lists != null:
-      await showAddToPlaylistDialog(context, lists, item);
+      await told(() => showAddToPlaylistDialog(context, lists, item));
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
     case LibraryItemAction.download:
@@ -1010,6 +1016,18 @@ Future<void> markWatched(
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
+  // All of a show at once: a failure leaves none of it marked.
+  if (item.kind == ItemKind.show) {
+    if (watchMarksOf(library) case final marks?) {
+      await marks.setWatchedMany([
+        for (final t in targets) t.id,
+      ], watched: true);
+      for (final t in targets) {
+        await _tellWatched(services, t.id, true);
+      }
+      return;
+    }
+  }
   final now = DateTime.now();
   for (final t in targets) {
     final d = t.durationMs ?? 0;
@@ -1054,8 +1072,12 @@ Future<void> markUnwatched(
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
+  if (item.kind == ItemKind.show) {
+    await marks.setWatchedMany([for (final t in targets) t.id], watched: false);
+  } else {
+    await marks.markUnwatched(item.id);
+  }
   for (final t in targets) {
-    await marks.markUnwatched(t.id);
     await _tellWatched(services, t.id, false);
   }
 }

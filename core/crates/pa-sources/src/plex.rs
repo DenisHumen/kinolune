@@ -21,7 +21,7 @@ use pa_secrets::SecretString;
 use pa_vfs::{ErrorKind, VfsError};
 
 use crate::manager::Stored;
-use crate::model::PlexOptions;
+use crate::model::{PasswordChange, PlexOptions, SourceUpdate};
 use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
 
 /// Cached trees: source id → (settings and token they were built with,
@@ -40,6 +40,21 @@ fn server_error(e: &pa_plex::Error) -> Error {
     Error::Server {
         kind: v.kind(),
         message: scrub(v.message(), None),
+    }
+}
+
+/// An error while the code is waited for: a busy plex.tv (429, 5xx) says
+/// nothing about the code, so it may be asked again (BUG-732).
+fn waiting_error(e: &pa_plex::Error) -> Error {
+    match e {
+        pa_plex::Error::Status {
+            status: 429 | 500..=599,
+            ..
+        } => Error::Server {
+            kind: ErrorKind::Unavailable,
+            message: scrub(&e.to_string(), None),
+        },
+        _ => server_error(e),
     }
 }
 
@@ -157,18 +172,18 @@ impl PlexSignIn {
             return Ok(true);
         }
         let id = self.pin.id.unwrap_or_default();
-        let pin = self.tv.check_pin(id).map_err(|e| server_error(&e))?;
+        let pin = self.tv.check_pin(id).map_err(|e| waiting_error(&e))?;
         let Some(token) = pin.auth_token.clone().filter(|t| !t.is_empty()) else {
             return Ok(false);
         };
         let token = Token::new(token);
-        let account = self.tv.account(&token).map_err(|e| server_error(&e))?;
+        let account = self.tv.account(&token).map_err(|e| waiting_error(&e))?;
         let users = if account.home {
-            self.tv.home_users(&token).map_err(|e| server_error(&e))?
+            self.tv.home_users(&token).map_err(|e| waiting_error(&e))?
         } else {
             Vec::new()
         };
-        self.servers = self.tv.servers(&token).map_err(|e| server_error(&e))?;
+        self.servers = self.tv.servers(&token).map_err(|e| waiting_error(&e))?;
         self.users = users;
         self.account = Some(account);
         self.account_token = Some(token);
@@ -232,16 +247,18 @@ impl PlexSignIn {
     }
 
     /// The server to offer first: the one with a connection on `hint`'s
-    /// host (a server found on the LAN), else the only one, else an owned
-    /// one that plex.tv sees online.
+    /// host (a server found on the LAN, or the address of a source that
+    /// signs in again), else the only one, else an owned one that plex.tv
+    /// sees online.
     #[must_use]
     pub fn suggested_server(&self, hint: Option<&str>) -> Option<&Resource> {
         let host = hint.and_then(host_of);
         if let Some(h) = host
-            && let Some(s) = self
-                .servers
-                .iter()
-                .find(|s| s.connections.iter().any(|c| c.address == h))
+            && let Some(s) = self.servers.iter().find(|s| {
+                s.connections
+                    .iter()
+                    .any(|c| c.address == h || host_of(&c.uri) == Some(h))
+            })
         {
             return Some(s);
         }
@@ -382,6 +399,54 @@ impl SourceManager {
         new.username = user;
         new.password = Some(SecretString::new(account.token.expose()));
         self.create(new)
+    }
+
+    /// Signs Plex source `id` in again with `account` (the sign-in was
+    /// ended at the server): new token, connections and user; the name and
+    /// the chosen libraries stay.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if `id` is no Plex source or `account` is on
+    /// another server; as [`update`](Self::update).
+    pub fn relink_plex(&self, id: i64, account: PlexAccount) -> Result<Source> {
+        let stored = self.get(id)?;
+        if stored.kind != SourceKind::Plex {
+            return Err(Error::Invalid(format!("source {id} is not a Plex server")));
+        }
+        let old = stored.options.plex.clone().unwrap_or_default();
+        if !old.server_id.is_empty() && old.server_id != account.server_id {
+            return Err(Error::Invalid(format!(
+                "{:?} is not the server of source {id}",
+                account.server_name
+            )));
+        }
+        let (main, alt) = account
+            .addresses
+            .split_first()
+            .ok_or_else(|| Error::Invalid("no server address".into()))?;
+        let options = SourceOptions {
+            plex: Some(PlexOptions {
+                server_id: account.server_id.clone(),
+                client_id: account.client.client_id.clone(),
+                device_name: account.client.device.clone(),
+                user: account.user_title.clone(),
+                alt_addresses: alt.to_vec(),
+                libraries: old.libraries,
+            }),
+            ..stored.options
+        };
+        let user = Some(account.user_title.clone()).filter(|u| !u.trim().is_empty());
+        self.update(
+            id,
+            SourceUpdate {
+                address: Some(main.clone()),
+                username: Some(user),
+                password: PasswordChange::Set(SecretString::new(account.token.expose())),
+                options: Some(options),
+                ..SourceUpdate::default()
+            },
+        )
     }
 
     /// The tree of a Plex source with its stored token; reused while
@@ -676,6 +741,32 @@ mod tests {
         assert_eq!(host_of("https://[fd00::1]:32400/x"), Some("fd00::1"));
         assert_eq!(host_of("nas"), Some("nas"));
         assert_eq!(host_of("http://"), None);
+    }
+
+    /// BUG-732: a busy plex.tv does not end a sign-in that is waited for.
+    #[test]
+    fn a_busy_server_is_asked_again() {
+        let kind = |status| {
+            let e = pa_plex::Error::Status {
+                status,
+                message: String::new(),
+            };
+            match waiting_error(&e) {
+                Error::Server { kind, .. } => kind,
+                e => panic!("{e}"),
+            }
+        };
+        for status in [429, 500, 502, 503, 504] {
+            assert!(kind(status).is_transient(), "{status}");
+        }
+        assert!(!kind(400).is_transient());
+        assert!(matches!(
+            waiting_error(&pa_plex::Error::NotFound),
+            Error::Server {
+                kind: ErrorKind::NotFound,
+                ..
+            }
+        ));
     }
 
     #[test]

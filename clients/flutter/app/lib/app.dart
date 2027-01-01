@@ -40,7 +40,13 @@ import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
-    show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
+    show
+        AppLink,
+        AppLinkQueue,
+        DownloadsLink,
+        ItemLink,
+        SetupLinks,
+        TwitchLiveLink;
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
@@ -1002,9 +1008,11 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           );
         }
         if (_services.onboardingPending) {
-          return OnboardingScreen(
-            onTryDemo: _useDemo,
-            onFinish: () => unawaited(_services.completeOnboarding()),
+          return SetupLinks(
+            child: OnboardingScreen(
+              onTryDemo: _useDemo,
+              onFinish: () => unawaited(_services.completeOnboarding()),
+            ),
           );
         }
         final profiles = _services.profileControl;

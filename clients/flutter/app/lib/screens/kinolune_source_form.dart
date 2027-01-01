@@ -17,6 +17,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/kinolune_link.dart';
+import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/focusable.dart';
@@ -63,6 +64,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
   final _name = TextEditingController();
   KinoluneServerInfo? _server;
   bool _busy = false;
+  bool _submitted = false;
 
   /// The user ticked that the password goes over plain HTTP.
   bool _plainHttpOk = false;
@@ -144,6 +146,10 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       _fail(const SourceException(SourceErrorCode.unsupported));
       return;
     }
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
     if (_address.text.trim().isEmpty) return;
     setState(() {
       _busy = true;
@@ -381,8 +387,13 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           enabled: !_busy,
           keyboardType: TextInputType.url,
           hint: l.sourcesKinoluneAddressHint,
+          error: _submitted && _address.text.trim().isEmpty
+              ? sourceFormErrorText(l, SourceFormError.urlEmpty)
+              : null,
           onChanged: (_) {
-            if (_server != null || _editing) setState(() => _server = null);
+            if (_server != null || _editing || _submitted) {
+              setState(() => _server = null);
+            }
           },
           onSubmitted: (_) => _busy ? null : _connect(),
         ),

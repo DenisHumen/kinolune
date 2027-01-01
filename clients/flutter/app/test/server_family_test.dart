@@ -353,6 +353,30 @@ void main() {
     expect(env.link.calls, isNot(contains('check src-2')));
   });
 
+  testWidgets('BUG-731: nothing is read while the app is not on the screen', (
+    t,
+  ) async {
+    final link = FakeServerFamilyLink([]);
+    final family = ServerFamily(link)..startAutoRefresh();
+    addTearDown(
+      () => t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    await t.pump(const Duration(minutes: 1));
+    expect(link.calls, ['catalog movie', 'catalog show']);
+
+    // Music goes on with the phone locked.
+    link.calls.clear();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pump(const Duration(minutes: 5));
+    expect(link.calls, isEmpty);
+
+    // Back: at once, not a minute later.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(link.calls, ['catalog movie', 'catalog show']);
+    family.dispose();
+  });
+
   test('titles come first, posters after them (BUG-415)', () async {
     final link = _SlowPosters();
     final family = ServerFamily(link);

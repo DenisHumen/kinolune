@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/nextcloud_link.dart';
+import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
@@ -82,6 +83,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   bool _checking = false;
   bool _busy = false;
   bool _relinking = false;
+  bool _submitted = false;
   bool _browserOff = false;
   String? _pin;
   String? _fingerprint;
@@ -155,6 +157,10 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       _fail(const SourceException(SourceErrorCode.unsupported));
       return;
     }
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
     if (address.isEmpty) return;
     _stop();
     setState(() {
@@ -247,6 +253,8 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     } catch (e) {
       // Left in the meantime.
       if (_handle != h) return;
+      // Access can still be granted in the browser.
+      if (e is SourceException && e.passes) return;
       _stop();
       _fail(e, step: _Step.address);
     } finally {
@@ -268,6 +276,11 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   Future<void> _signInWithAppPassword() async {
     final link = _link;
     if (link == null) return;
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
+    if (_address.text.trim().isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -369,6 +382,12 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
         enabled: !_busy,
         keyboardType: TextInputType.url,
         hint: l.nextcloudAddressHint,
+        error: _submitted && _address.text.trim().isEmpty
+            ? sourceFormErrorText(l, SourceFormError.urlEmpty)
+            : null,
+        onChanged: (_) {
+          if (_submitted) setState(() {});
+        },
         onSubmitted: first ? (_) => _busy ? null : _start() : null,
       );
 

@@ -202,6 +202,33 @@ struct MiniWindowTests {
     #expect(messenger.pip == ["fullscreen false"])
   }
 
+  @Test func onlyTheUsualWindowIsRemembered() async throws {
+    // BUG-733
+    let name = "kinolune-test-\(UUID().uuidString)"
+    defer { NSWindow.removeFrame(usingName: name) }
+    let window = FakeWindow.make()
+    let mini = MiniWindow()
+    window.setFrameAutosaveName(name)
+    defer { window.setFrameAutosaveName("") }
+    mini.attach(messenger, window: window)
+    window.begin()
+    window.end()
+    try await turns()
+    #expect(window.frameAutosaveName.isEmpty)
+    window.begin()
+    window.end()
+    try await turns()
+    #expect(window.frameAutosaveName == name)
+  }
+
+  @Test func theFirstWindowFitsTheScreen() {
+    #expect(
+      MainFlutterWindow.firstFrame(in: NSRect(x: 0, y: 50, width: 1920, height: 1000))
+        == NSRect(x: 320, y: 150, width: 1280, height: 800))
+    let small = NSRect(x: 0, y: 0, width: 1024, height: 700)
+    #expect(MainFlutterWindow.firstFrame(in: small) == small)
+  }
+
   @Test func theLastRequestWins() async throws {
     mini.setFullscreen(true)
     try await turns()
