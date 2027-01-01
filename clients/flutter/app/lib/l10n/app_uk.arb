@@ -617,6 +617,7 @@
   "driveDiscAudio": "Це музичний диск. Kinolune поки не вміє програвати аудіо-CD.",
   "driveDiscAudioCd": "Аудіо-CD",
   "driveDiscExtra": "Додаток {number} · {length}",
+  "driveDiscFiles": "Диск із відео",
   "driveDiscFound": "Знайдено диск",
   "driveDiscFoundNamed": "Знайдено диск: {name}",
   "driveDiscFromStart": "З початку",

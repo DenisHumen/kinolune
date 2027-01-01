@@ -729,6 +729,31 @@ void main() {
     expect(home, findsOneWidget);
   });
 
+  testWidgets('«Watch» in the setup opened from Settings goes Home (BUG-707)', (
+    t,
+  ) async {
+    final services = await demoServices();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    for (final (watch, section) in [
+      (false, Section.settings),
+      (true, Section.home),
+    ]) {
+      expect(shell.section, Section.settings);
+      unawaited(
+        openOnboarding(shell.navigatorOf(Section.settings)!.overlay!.context),
+      );
+      await settle(t, 12);
+      final setup = t.widget<OnboardingScreen>(find.byType(OnboardingScreen));
+      (watch ? setup.onWatch! : setup.onFinish)();
+      await settle(t, 12);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(shell.section, section);
+    }
+  });
+
   testWidgets('several new devices are one window (BUG-706)', (t) async {
     final (:pc, laptop: _) = _home();
     final services = await _services(pc);
@@ -925,6 +950,45 @@ void main() {
       c.dispose();
       await t.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('signed out, the card goes; what is not known is not promised '
+      '(BUG-757)', (t) async {
+    final sync = FakeDeviceSync.demo()
+      ..cloudNews = CloudNews.turnedOn
+      ..accountSteps = [AccountStep.removed];
+    String? account = 'acc-1';
+    final c = CloudSyncController(
+      sync: sync,
+      accountId: () => account,
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      allowed: () => true,
+    );
+    await c.load();
+    expect(c.news, CloudNews.turnedOn);
+    expect((c.keys, c.noKeys), (false, false));
+    final services = await _services(sync);
+    await t.pumpWidget(
+      Services(
+        services: services,
+        child: FormFactorScope(
+          formFactor: FormFactor.phone,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: CloudNewsCard(cloud: c)),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text(en.cloudNewsTitle), findsOneWidget);
+    expect(find.text(en.cloudNewsBody), findsNothing);
+    account = null;
+    expect(c.news, CloudNews.none);
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
   });
 
   test('what was not read is said after the next start', () async {

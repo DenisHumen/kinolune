@@ -45,6 +45,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/disc_film.dart';
 import '../library/drive_discs.dart';
 import '../library/for_you.dart';
 import '../library/library_queries.dart';
@@ -429,6 +430,14 @@ class AppServices extends ChangeNotifier {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS,
+    lookup: (title, year) async => [
+      for (final c in await liveUploads.link.search(
+        LiveUploadKind.movie,
+        title,
+        year,
+      ))
+        DiscFilm(title: c.title, year: c.year, posterUrl: c.posterUrl),
+    ],
   );
 
   /// LIB-028: the grey cards of files on their way into the library, on

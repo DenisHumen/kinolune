@@ -2400,6 +2400,7 @@
       }
     }
   },
+  "driveDiscFiles": "Disc with videos",
   "driveDiscFound": "Disc found",
   "driveDiscFoundNamed": "Disc found: {name}",
   "@driveDiscFoundNamed": {

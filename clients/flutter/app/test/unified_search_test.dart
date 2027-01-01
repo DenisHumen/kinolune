@@ -725,7 +725,11 @@ void main() {
         voice.failure = failure;
         _field(t).focusNode!.requestFocus();
         await settle(t, 2);
-        await t.tap(mic);
+        // With the remote: a list that is still on its way to the field takes
+        // no touches.
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+        expect(_focusIn(mic), isTrue);
+        await pressKey(t, LogicalKeyboardKey.select);
         await settle(t, 8);
         expect(find.text(words), findsOneWidget, reason: failure.name);
         expect(_focusIn(mic), isTrue);

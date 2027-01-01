@@ -1416,6 +1416,10 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
             );
           }
           return ListView(
+            // BUG-756: an index makes a node around all the rows; cut at the edge as
+            // they scroll, it holds them still for a screen reader on Windows.
+            addSemanticIndexes: false,
+
             clipBehavior: Clip.none,
             padding: EdgeInsets.only(top: 8, bottom: d.bottomOf(context) + 90),
             children: [body],

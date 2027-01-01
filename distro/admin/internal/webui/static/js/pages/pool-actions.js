@@ -26,7 +26,7 @@ export function refusal(code) {
   return ({
     busy: t('poolact.no_busy'), degraded: t('poolact.no_degraded'), away: t('poolact.no_away'), too_few: t('poolact.no_too_few'), no_room: t('poolact.no_room'),
     nothing: t('poolact.no_nothing'), parity_remove: t('poolact.no_parity_remove'), parity_goal: t('poolact.no_parity_goal'), parity_disk: t('poolact.no_parity_disk'),
-    needs_new_pool: t('poolact.no_needs_new_pool'), too_late: t('poolact.no_too_late'), in_use: t('poolact.no_in_use'), moving: t('poolact.no_moving'),
+    needs_new_pool: t('poolact.no_needs_new_pool'), too_late: t('poolact.no_too_late'), in_use: t('poolact.no_in_use'), moving: t('poolact.no_moving'), library_moving: t('poolact.no_library_moving'),
     copying: t('poolact.no_copying'), restoring: t('poolact.no_copying'), name_taken: t('poolact.no_name_taken'), title: t('poolact.no_title'),
     disk_missing: t('poolact.no_disk_missing'), two_same: t('poolact.no_two_same'), disk_older: t('poolact.no_disk_older'), refused: t('poolact.no_refused'),
     archive_few_disks: t('archive.no_few'), archive_many_disks: t('archive.no_many'), archive_disk_larger: t('archive.no_larger'), archive_disk_smaller: t('archive.no_smaller'),

@@ -68,6 +68,9 @@ const (
 	CodeSpareUsed   = "spare_used"
 	CodeSpareFailed = "spare_failed"
 
+	// CodeTest is never stored: a person looks whether notices arrive.
+	CodeTest = "test"
+
 	// The uninterruptible power supply (DIST-076).
 	CodeUPSBattery  = "ups_on_battery"
 	CodeUPSBack     = "ups_power_back"
@@ -88,6 +91,8 @@ type Notice struct {
 	Last  time.Time `json:"last"`
 	Count int       `json:"count"`
 	Read  bool      `json:"read"`
+	// Alarm: when it was new or got worse; that is told outside (DIST-073).
+	Alarm time.Time `json:"alarm,omitzero"`
 }
 
 // Store is the file of notices in Dir.
@@ -182,6 +187,9 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 		if i >= 0 {
 			o := &list[i]
 			fresh = o.Read || rank(n.Level) > rank(o.Level)
+			if fresh {
+				o.Alarm = now
+			}
 			if rank(n.Level) > rank(o.Level) {
 				o.Level = n.Level
 			}
@@ -191,7 +199,7 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 			return list, nil
 		}
 		n.ID = newID()
-		n.First, n.Last, n.Count, n.Read = now, now, 1, false
+		n.First, n.Last, n.Alarm, n.Count, n.Read = now, now, now, 1, false
 		list = append(list, n)
 		out, fresh = n, true
 		return s.trim(list), nil

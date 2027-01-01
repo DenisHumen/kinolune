@@ -89,6 +89,23 @@ components:
               expires_in: {type: integer}
               inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
+    LibraryMove:
+      type: object
+      properties:
+        move:
+          type: [object, "null"]
+          properties:
+            id: {type: string}
+            library: {type: integer}
+            title: {type: string}
+            by: {type: string}
+            from: {type: string, description: "folder below /var/srv/media", example: tank/Films}
+            to: {type: string, example: new/Films}
+            pool: {type: string}
+            phase: {type: string, enum: [copying, copied, cleaning, done, failed]}
+            error: {type: string, enum: [no_room, failed, refused]}
+            left: {type: integer, description: "files that changed in both places; they stay in the old folder"}
+            moved: {type: number, description: "share of the copying done, 0–1"}
     AppProblem:
       type: object
       properties:
@@ -147,6 +164,47 @@ components:
             memory: {type: integer, format: int64}
             cpu: {type: integer, format: int64, description: "nanoseconds since the start"}
             services: {type: object, additionalProperties: {type: object}}
+    NotifyError:
+      type: string
+      enum: [auth, address, connect, tls, failed]
+      description: >-
+        auth: the service does not take the name or the password; address: it
+        refused the letter; connect: no connection; tls: no safe connection
+    NotifySettings:
+      type: object
+      properties:
+        ntfy_url: {type: string, description: "https://ntfy.sh/<topic> or an own server; http only at home"}
+        mail:
+          type: object
+          required: [to, host, port, user]
+          properties:
+            to: {type: string, format: email}
+            host: {type: string, example: smtp.gmail.com}
+            port: {type: integer, description: "465, or another one with STARTTLS"}
+            user: {type: string}
+            password: {type: string, writeOnly: true}
+        off: {type: array, description: "what not to tell; what concerns the disks is always told", items: {type: string, enum: [copies, space, power]}}
+        quiet:
+          type: object
+          description: by the clock of the server; trouble with the disks is told all the same
+          required: [from, to]
+          properties:
+            from: {type: string, example: "23:00"}
+            to: {type: string, example: "08:00"}
+    Notify:
+      type: object
+      required: [settings, password, ways]
+      properties:
+        settings: {$ref: "#/components/schemas/NotifySettings"}
+        password: {type: boolean, description: a password of the mailbox is kept}
+        ways:
+          type: object
+          description: by mail and ntfy
+          additionalProperties:
+            type: object
+            properties:
+              last: {type: string, format: date-time, description: the last one that went out}
+              error: {$ref: "#/components/schemas/NotifyError"}
     FilePlace:
         id: {type: string, description: "home, media or the id of a shared folder"}
         kind: {type: string, enum: [home, media, folder]}
@@ -286,7 +344,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -1224,6 +1282,70 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Sharing"}
+  /api/v1/library-move:
+    get:
+      summary: How the move of a library to another pool goes (DIST-048); `move` is null when there is none
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Move a library of the media server to another pool, in the background
+      description: |
+        The films can be watched meanwhile, places in them and what was recognised stay. 409 says why in
+        `message`: `moving` (another move runs), `library_fixed` (the whole share, a folder elsewhere or a
+        library of the config file), `library_there` (the whole other pool is a library), `archive` (a media
+        archive gives its files away disk by disk), `pool_away`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [library, pool]
+              properties:
+                library: {type: integer}
+                pool: {type: string}
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Give the move up, or put the result of the last one away; 409 once the old files are being erased
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/media/{path}:
+    parameters:
+      - {name: path, in: path, required: true, schema: {type: string}, example: libraries/status}
+      - {name: X-Kinolune-System-User, in: header, schema: {type: string}, description: "never taken from the browser: the backend names the signed-in administrator itself"}
+    get:
+      summary: The media server, with the sign-in of this page (DIST-048)
+      description: |
+        `/api/v1/media/<path>` is `/api/v1/<path>` of the media server; its bodies and codes are described in
+        docs/api/openapi.json. Only a fixed list is forwarded (internal/mediaproxy): `libraries`, `folders`,
+        `items`, `search`, `review`, `deletions`, `jobs`, `users`, `devices`, `pair/invite`, `storage`,
+        `transcode/hwaccel` and `system/{activity,log,network,name}`. Anything else is 404.
+        POST, PUT, PATCH and DELETE work the same way and need the CSRF token.
+      responses:
+        "200": {description: The answer of the media server}
+        "404": {$ref: "#/components/responses/Error"}
+        "502": {description: "`media_failed`: the media server refused this page or answered with an error of its own"}
+        "503": {description: "`media_unavailable`: the media server does not answer"}
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
@@ -1515,6 +1637,58 @@ paths:
       responses:
         "202": {description: Asked}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/notify:
+    get:
+      summary: Where notices go besides the page (DIST-073)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Notify"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Say where notices go; the whole of it, what is missing is off
+      description: >-
+        mail.password may be left out while host, port and user stay the same.
+        400 has one of the codes mail_to, mail_host, mail_user, mail_password,
+        ntfy, quiet, topic as its message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NotifySettings"}
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Notify"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/notify/test:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Send a test notice with these settings, saved or not
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [by, settings]
+              properties:
+                by: {type: string, enum: [mail, ntfy]}
+                settings: {$ref: "#/components/schemas/NotifySettings"}
+      responses:
+        "200":
+          description: It went out, or error says why not
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {$ref: "#/components/schemas/NotifyError"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/notices:
     get:
       summary: Notices of the system (DIST-016), newest first

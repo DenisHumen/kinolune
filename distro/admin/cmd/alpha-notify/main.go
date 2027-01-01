@@ -23,9 +23,11 @@
 //	                                       (alpha-pool-health.timer, every 5 minutes;
 //	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
-// A new or worse notice also goes to ntfy when /etc/alpha/notify.json has
-// {"ntfy_url": "https://ntfy.sh/<topic>"}, worded in the installation's
-// language. The admin page lists the notices (/var/lib/alpha/notify).
+//	alpha-notify send                      what is new goes out by mail and ntfy, as
+//	                                       /etc/alpha/notify.json says (kinolune-notify.path
+//	                                       and .timer, DIST-073)
+//
+// The admin page lists the notices (/var/lib/alpha/notify).
 package main
 
 import (
@@ -96,6 +98,9 @@ func main() {
 			log.Error("mounts of the pools", "err", e)
 		}
 		err = errors.Join(health(ctx, store), archives(ctx, store), privhelper.New(nil, log).Repair(ctx))
+	case "send":
+		host, _ := os.Hostname()
+		err = (&notify.Sender{Store: store, Settings: notify.SettingsPath, Sent: notify.SentPath, Language: notify.Language(), Host: host, Now: time.Now, Log: log}).Send(ctx)
 	case "busy":
 		busy(ctx)
 	case "mounts":

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Services enabled in the NAS OS image (DIST-001). Applied with `systemctl preset` at build time.
 enable alpha-media.service
+enable alpha-media-auth.socket
 enable alpha-admin.service
 enable alpha-admin-auth.socket
 enable alpha-admin-console.socket
@@ -54,3 +55,6 @@ disable cockpit.socket
 # DIST-039: management on the server's own screen (the owner, 2026-12-23).
 enable kinolune-console@.service tty1
 disable bootc-fetch-apply-updates.timer
+# DIST-073: notices go out by mail and ntfy, when a person has set that up.
+enable kinolune-notify.path
+enable kinolune-notify.timer

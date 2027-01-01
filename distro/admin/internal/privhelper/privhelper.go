@@ -40,6 +40,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -133,12 +134,17 @@ type Request struct {
 	Folder *samba.Folder `json:"folder,omitempty"`
 	Adopt  bool          `json:"adopt,omitempty"`
 	Erase  bool          `json:"erase,omitempty"`
+	// Library: a library on its way to another pool (DIST-048).
+	Library *LibraryMove `json:"library,omitempty"`
 	// One disk (DIST-070). Full: all of it, and for a switch: on. Bays: the
 	// number of the bay by device, 0 for none.
 	Full bool           `json:"full,omitempty"`
 	Bays map[string]int `json:"bays,omitempty"`
 	// Apps (DIST-050).
 	App *AppRequest `json:"app,omitempty"`
+	// Notify: OpNotifySet, OpNotifyTest (By: one of its ways), DIST-073.
+	Notify *notify.Settings `json:"notify,omitempty"`
+	By     string           `json:"by,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
 }
@@ -201,6 +207,10 @@ type Response struct {
 	Folders     []string           `json:"folders,omitempty"`
 	Inspection  *backup.Inspection `json:"inspection,omitempty"`
 	Restore     *backup.Restore    `json:"restore,omitempty"`
+	// Notify: where notices go, without the password (DIST-073).
+	Notify *NotifyState `json:"notify,omitempty"`
+	// DIST-048.
+	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
 	Apps     *AppState         `json:"apps,omitempty"`
 	App      *apps.App         `json:"app,omitempty"`
@@ -246,6 +256,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Notify        string // notify.SettingsPath
+	NotifySent    string // notify.SentPath
 	Disks         string // disks.File
 	DiskLinks     string // disks.Dir, "" for the real one (tests)
 	// Lock serialises every change to users across the helper processes
@@ -255,6 +267,8 @@ type Paths struct {
 	// UIDHigh records the highest UID ever given to a NAS user, so a new
 	// user never gets the UID (and the old files) of a deleted one.
 	UIDHigh string
+	// LibraryMove is the state of a library on its way to another pool.
+	LibraryMove string
 	// Proc is /proc (tests): smbd processes are recognised by their comm.
 	Proc string
 }
@@ -273,9 +287,12 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Notify:       notify.SettingsPath,
+	NotifySent:   notify.SentPath,
 	Disks:        disks.File,
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
+	LibraryMove:  "/var/lib/alpha/library-move.json",
 	Proc:         "/proc",
 }
 
@@ -304,6 +321,8 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// Out: how notices leave the machine (tests).
+	Out notify.Out
 	// DiskNotices: nil for the real ones (DIST-070).
 	DiskNotices *snapshots.Notices
 	// AppManager: nil for the real system (DIST-050).
@@ -417,6 +436,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return Response{Settings: &s, FolderStates: h.folderStates(s)}, err
 	case OpFolderCreate, OpFolderSet, OpFolderMove, OpFolderDelete:
 		return h.folderOp(ctx, req)
+	case OpLibraryMove, OpLibraryMoveStart, OpLibraryMoveSwitched, OpLibraryMoveStop:
+		return h.libraryOp(ctx, req)
 	case OpSharingSet:
 		if req.Settings == nil {
 			return Response{}, fail(CodeBadRequest, "settings missing")
@@ -466,6 +487,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if slices.Contains(NotifyOps, req.Op) {
+			return h.notifyOp(ctx, req)
+		}
 		if slices.Contains(diskOps, req.Op) {
 			return h.diskOp(ctx, req)
 		}
@@ -1153,6 +1177,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 			}
 		}
 	}
+	h.tidyLibraryMove(ctx, nil)
 	accts, members, err := h.humans()
 	if err != nil {
 		return err

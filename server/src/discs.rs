@@ -60,9 +60,10 @@ pub struct DiscTrack {
 /// A title of a disc: the film or an extra.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct DiscTitleInfo {
-    /// Playlist (`00800`) or title set (`VTS_01`).
+    /// Playlist (`00800`), title set (`VTS_01`) or the path of the file on a
+    /// disc of the kind `files`.
     pub id: String,
-    /// Length, ms.
+    /// Length, ms; 0: unknown until it plays.
     pub duration_ms: u64,
     /// The clips to play back to back for each angle; at least one angle.
     pub angles: Vec<Vec<DiscClip>>,
@@ -84,7 +85,8 @@ pub struct DiscInfo {
     pub id: String,
     /// Name of the volume (`MY_MOVIE`); may be empty.
     pub name: String,
-    /// `bluray`, `dvd` or `audio_cd`; more may come.
+    /// `bluray`, `dvd`, `audio_cd` or `files` (ordinary video files: each is a
+    /// title with a position of its own); more may come.
     pub kind: String,
     /// `aacs`, `bdplus` or `css`: the disc is protected and does not play.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,7 +105,7 @@ pub struct DiscList {
     pub discs: Vec<DiscInfo>,
 }
 
-fn title(t: DiscTitleFiles) -> DiscTitleInfo {
+fn title(t: DiscTitleFiles, disc: &DriveDisc) -> DiscTitleInfo {
     DiscTitleInfo {
         id: t.id,
         duration_ms: t.duration_ms,
@@ -114,7 +116,7 @@ fn title(t: DiscTitleFiles) -> DiscTitleInfo {
                 clips
                     .into_iter()
                     .map(|f| DiscClip {
-                        name: f.rel_path.rsplit('/').next().unwrap_or_default().to_owned(),
+                        name: disc.clip_name(&f),
                         size: f.size,
                         length_ms: f.length_ms,
                     })
@@ -146,7 +148,8 @@ fn title(t: DiscTitleFiles) -> DiscTitleInfo {
 
 impl From<DriveDisc> for DiscInfo {
     fn from(d: DriveDisc) -> Self {
-        let (main, extras) = d.playback.map_or((None, Vec::new()), |p| {
+        let (main, extras) = d.playback.clone().map_or((None, Vec::new()), |p| {
+            let title = |t| title(t, &d);
             (p.main.map(title), p.extras.into_iter().map(title).collect())
         });
         Self {

@@ -89,6 +89,7 @@ var taskOf = map[string]taskRule{
 	"DELETE /api/v1/backups/{id}":                      {kind: "backup_delete", object: "{id}"},
 	"POST /api/v1/backups/{id}/run":                    {kind: "backup", object: "{id}", job: "backup/{id}"},
 	"POST /api/v1/backups/{id}/recovery-key":           {kind: "backup_key", object: "{id}"},
+	"POST /api/v1/library-move":                        {kind: "library_move", job: "library"},
 	"POST /api/v1/apps":                                {kind: "app_install", job: "app-new"},
 	"PUT /api/v1/apps/{id}":                            {kind: "app_change", object: "{id}", job: "app/{id}"},
 	"DELETE /api/v1/apps/{id}":                         {kind: "app_remove", object: "{id}", job: "app/{id}"},
@@ -98,6 +99,7 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/apps/{id}/{action} update":           {kind: "app_update", object: "{id}", job: "app/{id}"},
 	"POST /api/v1/apps/{id}/{action} undo":             {kind: "app_undo", object: "{id}", job: "app/{id}"},
 	"POST /api/v1/apps/{id}/{action} move":             {kind: "app_move", object: "{id}", job: "app/{id}"},
+	"PUT /api/v1/notify":                               {kind: "notify"},
 	"PUT /api/v1/ups":                                  {kind: "ups"},
 	"POST /api/v1/power/{action}":                      {kind: "power", object: "{action}"},
 }
@@ -107,10 +109,12 @@ var noTask = []string{
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
 	"POST /api/v1/network/address-change/confirm", // belongs to net_address
 	"POST /api/v1/notices/{id}/read",
+	"DELETE /api/v1/library-move", // the task itself says so
 	// Files of people are theirs: other administrators do not read here what
 	// somebody uploads or deletes. Long copies have their own list (DIST-049).
 	"PUT /api/v1/files/{place}/upload", "DELETE /api/v1/files/{place}/upload", "POST /api/v1/files/{place}/folder",
 	"POST /api/v1/files/{place}/do/{action}", "DELETE /api/v1/file-tasks/{id}",
+	"POST /api/v1/notify/test",
 	"PUT /api/v1/disks/{device}/lamp",                                     // a minute of light
 	"POST /api/v1/storage/plan", "POST /api/v1/storage/pools/{name}/plan", // only asks
 	"POST /api/v1/snapshots/{pool}/resume",
