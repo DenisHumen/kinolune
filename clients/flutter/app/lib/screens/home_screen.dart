@@ -30,8 +30,9 @@ import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
-import '../sources/source_manager.dart' show SourceType;
-import '../sources/source_text.dart' show sourcePlaceIcon;
+import '../sources/source_manager.dart'
+    show ManagedSource, SourceType, classifySourceMessage;
+import '../sources/source_text.dart' show sourceErrorText, sourcePlaceIcon;
 import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -56,6 +57,7 @@ import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/pad_unless_empty.dart';
 import '../widgets/reach_art.dart';
+import '../widgets/scan_status.dart' show scanStatusText;
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BooksRow;
@@ -307,6 +309,51 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// BUG-683: Home is empty although there is a folder or a server: what is
+  /// the matter with it. Null: nothing was added, or nobody looked yet.
+  ({String title, String message, bool trouble, bool searching})? _whyEmpty(
+    AppServices services,
+    AppLocalizations l,
+  ) {
+    final sources = [
+      for (final s in services.managedSources)
+        if (s.enabled && s.scanIntoLibrary && s.type.indexable) s,
+    ];
+    if (sources.isEmpty) return null;
+    if (services.scanProgress case final p? when services.scanning) {
+      return (
+        title: l.homeEmptySearching,
+        message: scanStatusText(l, p),
+        trouble: false,
+        searching: true,
+      );
+    }
+    String? error(ManagedSource s) =>
+        s.status.currentError ?? services.scanErrorOf(s.id);
+    for (final s in sources) {
+      final e = error(s);
+      if (e == null) continue;
+      return (
+        title: l.homeEmptyTrouble(l.placeName(s.name)),
+        message: sourceErrorText(l, classifySourceMessage(e)),
+        trouble: true,
+        searching: false,
+      );
+    }
+    bool read(ManagedSource s) =>
+        s.status.lastScanFinishedAt != null ||
+        services.sessionScans[s.id] != null;
+    if (!sources.every(read)) return null;
+    return (
+      title: sources.length == 1
+          ? l.homeEmptyNothing(l.placeName(sources.single.name))
+          : l.homeEmptyNothingSeveral,
+      message: l.homeEmptyNothingHint,
+      trouble: false,
+      searching: false,
+    );
+  }
+
   Widget _build(
     BuildContext context,
     List<LibraryItem> movies,
@@ -318,7 +365,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
-      final restricted = Services.of(context).profileControl.restricted;
+      final services = Services.of(context);
+      final restricted = services.profileControl.restricted;
+      final why = restricted ? null : _whyEmpty(services, l);
       // DSN-028 №4: one clear way to fix it — add a source; or what is
       // on the network already (UI-042). SRV-021: a Kinolune server
       // without an owner, to set up. [signIn]: Apple and Google first, the
@@ -353,13 +402,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   spacing: d.isTv ? 20 : 12,
                   runSpacing: 10,
                   children: [
+                    if (why?.trouble ?? false)
+                      KButton(
+                        key: const ValueKey('home-open-sources'),
+                        label: l.homeSources,
+                        icon: Icons.folder_open_rounded,
+                        lens: true,
+                        focusNode: _mainAction,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SourcesScreen(),
+                          ),
+                        ),
+                      ),
                     KButton(
                       key: const ValueKey('home-add-source'),
                       label: l.homeAddSource,
                       icon: Icons.add_rounded,
-                      lens: !signIn,
-                      tall: signIn,
-                      focusNode: _mainAction,
+                      lens: !signIn && !(why?.trouble ?? false),
+                      tall: signIn || (why?.trouble ?? false),
+                      focusNode: (why?.trouble ?? false) ? null : _mainAction,
                       onPressed: () => showAddSourceDialog(context),
                     ),
                     if (!d.isTv)
@@ -379,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     // PKG-013: who skipped the setup and has no films
                     // at hand still sees what the app does.
-                    if (Services.read(context).openDemo case final demo?)
+                    if (services.openDemo case final demo? when why == null)
                       KButton(
                         key: const ValueKey('home-try-demo'),
                         label: l.homeTryDemo,
@@ -393,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = SignInFirst(
         builder: (context, offered) {
-          final signIn = offered && !restricted;
+          final signIn = offered && !restricted && why == null;
           final actions = action(signIn);
           return HomeOwnVideosOrEmpty(
             below: actions,
@@ -406,10 +468,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   : d.isPhone
                   ? 370
                   : 290,
-              title: d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle,
+              title:
+                  why?.title ??
+                  (d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle),
+              seeking: why?.searching ?? false,
               // BUG-337: the sources are the parent's to choose.
               message: restricted
                   ? l.profilesKidEmptyHint
+                  : why != null
+                  ? why.message
                   // The phrase of a TV says it already.
                   : d.isTv
                   ? null
