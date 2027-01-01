@@ -183,6 +183,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = Services.of(context);
+    final tv = KDensity.of(context).isTv;
+    // The TV mode over a wall that was open: its marks were not read
+    // (BUG-765).
+    if (_paged case final p? when tv && !_tv) unawaited(_loadMarks(p));
+    _tv = tv;
     if (_started) return;
     _started = true;
     HardwareKeyboard.instance.addHandler(_typeToSearch);
@@ -481,6 +486,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   );
 
   List<TvMark> _tvMarks = const [];
+  bool _tv = false;
 
   /// Said large over the wall while it jumps.
   final _tvSaid = ValueNotifier<String?>(null);

@@ -525,7 +525,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = _insidePage(from, intent.direction);
+      final moved =
+          !TvFocus._onlyPagesAbove(from, intent.direction) &&
+          _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -767,6 +769,33 @@ abstract final class TvFocus {
       list = Scrollable.maybeOf(list.context, axis: Axis.vertical);
     }
     return list != null;
+  }
+
+  /// Up from the menu: what was scrolled away over the screen is a page under
+  /// the menu, not a place over it (BUG-764).
+  static bool _onlyPagesAbove(FocusNode from, TraversalDirection dir) {
+    final scope = from.nearestScope;
+    final context = from.context;
+    if (dir != TraversalDirection.up ||
+        scope == null ||
+        context == null ||
+        !context.mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    var pages = false;
+    for (final n in scope.traversalDescendants) {
+      if (identical(n, from) ||
+          n is FocusScopeNode ||
+          !(n.context?.mounted ?? false) ||
+          n.rect.isEmpty ||
+          n.rect.center.dy >= from.rect.top) {
+        continue;
+      }
+      if (identical(ModalRoute.of(n.context!), route)) return false;
+      pages = true;
+    }
+    return pages;
   }
 
   /// Right over or under [r]: no more than its own height away. Right from a

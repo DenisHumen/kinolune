@@ -296,6 +296,49 @@ void main() {
     await end(t);
   });
 
+  testWidgets('the TV mode over a wall that was open: its marks are there, and '
+      'there is nothing over the menu (BUG-764, BUG-765)', (t) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices(
+      library: FakeLibrary.items([
+        for (var i = 0; i < 200; i++)
+          LibraryItem(
+            id: 'm$i',
+            kind: ItemKind.movie,
+            title:
+                '${String.fromCharCode(65 + i ~/ 8)} film '
+                '${'$i'.padLeft(3, '0')}',
+            filePath: '/m$i.mkv',
+            addedAt: DateTime(2026, 1, 1).subtract(Duration(days: i)),
+          ),
+      ]),
+    );
+    await s.tvMode.load();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.desktop, section: Section.movies),
+    );
+    await settle(t, 20);
+    s.tvMode.set(true);
+    await settle(t, 20);
+    _shell(t).enterTvPage();
+    await settle(t, 6);
+    expect(_poster(), isNotNull);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    }
+    expect(_key('tv-mark-said'), findsOneWidget);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+
+    final tab = _shell(t).menuFocus[Section.movies]!..requestFocus();
+    await settle(t, 6);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(tab.hasPrimaryFocus, isTrue);
+    await end(t);
+  });
+
   testWidgets('the favorites alone', (t) async {
     final s = await open(t);
     await (s.library as FakeLibrary).setFavorite('movie-copper-sky', true);
