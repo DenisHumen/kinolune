@@ -319,6 +319,9 @@ func (h *Helper) takeOff(ctx context.Context, c *storage.Creator, pool string, e
 		if err != nil {
 			return err
 		}
+		if err := h.libraryHolds(pool); err != nil {
+			return err
+		}
 		s := old
 		s.Folders = nil
 		for _, f := range old.Folders {

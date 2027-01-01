@@ -215,6 +215,7 @@ func run(o options, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go sampler.Run(ctx)
 	go srv.KeepMedia(ctx)
+	go srv.KeepLibraryMove(ctx)
 	defer stop()
 	select {
 	case err := <-errs:

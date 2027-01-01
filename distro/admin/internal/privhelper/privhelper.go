@@ -121,6 +121,8 @@ type Request struct {
 	Folder *samba.Folder `json:"folder,omitempty"`
 	Adopt  bool          `json:"adopt,omitempty"`
 	Erase  bool          `json:"erase,omitempty"`
+	// Library: a library on its way to another pool (DIST-048).
+	Library *LibraryMove `json:"library,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -177,6 +179,7 @@ type Response struct {
 	Folders     []string              `json:"folders,omitempty"`
 	Inspection  *backup.Inspection    `json:"inspection,omitempty"`
 	Restore     *backup.Restore       `json:"restore,omitempty"`
+	LibraryMove *LibraryMove          `json:"library_move,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -222,6 +225,8 @@ type Paths struct {
 	// UIDHigh records the highest UID ever given to a NAS user, so a new
 	// user never gets the UID (and the old files) of a deleted one.
 	UIDHigh string
+	// LibraryMove is the state of a library on its way to another pool.
+	LibraryMove string
 	// Proc is /proc (tests): smbd processes are recognised by their comm.
 	Proc string
 }
@@ -241,6 +246,7 @@ var DefaultPaths = Paths{
 	SSHUnit:      "sshd.service",
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
+	LibraryMove:  "/var/lib/alpha/library-move.json",
 	Proc:         "/proc",
 }
 
@@ -374,6 +380,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return Response{Settings: &s, FolderStates: h.folderStates(s)}, err
 	case OpFolderCreate, OpFolderSet, OpFolderMove, OpFolderDelete:
 		return h.folderOp(ctx, req)
+	case OpLibraryMove, OpLibraryMoveStart, OpLibraryMoveSwitched, OpLibraryMoveStop:
+		return h.libraryOp(ctx, req)
 	case OpSharingSet:
 		if req.Settings == nil {
 			return Response{}, fail(CodeBadRequest, "settings missing")
@@ -1092,6 +1100,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 			}
 		}
 	}
+	h.tidyLibraryMove(ctx, nil)
 	accts, members, err := h.humans()
 	if err != nil {
 		return err

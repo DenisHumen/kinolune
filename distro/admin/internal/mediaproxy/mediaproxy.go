@@ -219,7 +219,23 @@ func (c *Client) PasswordChanged(ctx context.Context, user string) error {
 	return c.tell(ctx, http.MethodPost, "/system/users/"+url.PathEscape(user)+"/password-changed", nil)
 }
 
+// Error is an answer of the media server that is not a success.
+type Error struct{ Status int }
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("the media server: %d %s", e.Status, http.StatusText(e.Status))
+}
+
+// Do asks the media server as user (path below /api/v1/); out may be nil.
+func (c *Client) Do(ctx context.Context, user, method, path string, body, out any) error {
+	return c.do(ctx, user, method, "/api/v1/"+path, body, out)
+}
+
 func (c *Client) tell(ctx context.Context, method, path string, body any) error {
+	return c.do(ctx, "", method, path, body, nil)
+}
+
+func (c *Client) do(ctx context.Context, user, method, path string, body, out any) error {
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -235,14 +251,20 @@ func (c *Client) tell(ctx context.Context, method, path string, body any) error 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if user != "" {
+		req.Header.Set(UserHeader, user)
+	}
 	resp, err := c.transport.RoundTrip(req)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrDown, err)
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	defer func() { _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10)) }()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("the media server: %s", resp.Status)
+		return &Error{resp.StatusCode}
 	}
-	return nil
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }

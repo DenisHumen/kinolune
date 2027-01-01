@@ -1458,6 +1458,7 @@
   "poolact.no_too_late": "It is too late to go back, the change has to be finished.",
   "poolact.no_in_use": "A program keeps files open. Close them and try again.",
   "poolact.no_moving": "A shared folder is still being moved. Wait until it is done.",
+  "poolact.no_library_moving": "A library is still being moved. Wait until it ends.",
   "poolact.no_copying": "A backup or a restore is running. Wait until it is done.",
   "poolact.no_name_taken": "There is a pool with this name already.",
   "poolact.no_title": "This name will not do. Use up to 40 letters, digits, spaces, “-”, “_” and dots.",

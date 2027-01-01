@@ -47,9 +47,9 @@ func main() {
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.BackupOps)
+		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps, privhelper.BackupOps)
 	case "storage":
-		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps)
+		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps)
 	case "backup":
 		h.Only = privhelper.BackupOps
 	default:
@@ -107,6 +107,8 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	// Shared folders (DIST-047).
 	"move-folder":  func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveFolder(ctx, id) },
 	"tidy-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error { h.TidyFolders(ctx); return nil },
+	// A library goes to another pool (DIST-048).
+	"move-library": func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveLibrary(ctx, id) },
 	// A pool gets other disks or another protection (DIST-046).
 	"change-pool": func(ctx context.Context, h *privhelper.Helper, pool string) error { return h.ChangePool(ctx, pool) },
 	"backups":     func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },

@@ -145,6 +145,10 @@ type Server struct {
 	// archives: the connected media archives (nil: of this system, DIST-023).
 	archives func() []archive.Archive
 
+	// wake tells KeepLibraryMove that a library was sent on its way.
+	wakeOnce sync.Once
+	wake     chan struct{}
+
 	once    sync.Once
 	mux     *http.ServeMux
 	mu      sync.Mutex
@@ -231,6 +235,9 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
+	m.HandleFunc("GET /api/v1/library-move", s.admin(s.libraryMove))
+	m.HandleFunc("POST /api/v1/library-move", s.admin(s.startLibraryMove))
+	m.HandleFunc("DELETE /api/v1/library-move", s.admin(s.stopLibraryMove))
 	m.HandleFunc("POST /api/v1/sharing/folders", s.admin(s.createFolder))
 	m.HandleFunc("PUT /api/v1/sharing/folders/{id}", s.admin(s.setFolder))
 	m.HandleFunc("POST /api/v1/sharing/folders/{id}/move", s.admin(s.moveFolder))

@@ -89,6 +89,23 @@ components:
               expires_in: {type: integer}
               inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
+    LibraryMove:
+      type: object
+      properties:
+        move:
+          type: [object, "null"]
+          properties:
+            id: {type: string}
+            library: {type: integer}
+            title: {type: string}
+            by: {type: string}
+            from: {type: string, description: "folder below /var/srv/media", example: tank/Films}
+            to: {type: string, example: new/Films}
+            pool: {type: string}
+            phase: {type: string, enum: [copying, copied, cleaning, done, failed]}
+            error: {type: string, enum: [no_room, failed, refused]}
+            left: {type: integer, description: "files that changed in both places; they stay in the old folder"}
+            moved: {type: number, description: "share of the copying done, 0–1"}
     MediaArchive:
       type: object
       description: Disks with files and the disk "parity" that protects them (DIST-023)
@@ -1173,6 +1190,53 @@ paths:
               schema: {$ref: "#/components/schemas/Sharing"}
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/library-move:
+    get:
+      summary: How the move of a library to another pool goes (DIST-048); `move` is null when there is none
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Move a library of the media server to another pool, in the background
+      description: |
+        The films can be watched meanwhile, places in them and what was recognised stay. 409 says why in
+        `message`: `moving` (another move runs), `library_fixed` (the whole share, a folder elsewhere or a
+        library of the config file), `library_there` (the whole other pool is a library), `archive` (a media
+        archive gives its files away disk by disk), `pool_away`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [library, pool]
+              properties:
+                library: {type: integer}
+                pool: {type: string}
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Give the move up, or put the result of the last one away; 409 once the old files are being erased
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/media/{path}:
     parameters:
