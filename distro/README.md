@@ -19,6 +19,7 @@
 | `tests/signature-policy.sh` | DIST-002: устройство отклоняет неподписанный образ |
 | `tests/branding.sh` | DIST-003: брендинг Kinolune OS в собранном образе (os-release, нет бренда Fedora, логотип в `fastfetch`); также: `/boot` без автомонтирования (BUG-310), вход в режим восстановления (BUG-381), правило SELinux для `chpasswd` (BUG-382) |
 | `tests/rescue-login.sh`, `tests/rescue_login.py` | BUG-381: режим восстановления — администратор входит своим паролем, остальные нет; настоящие systemd, sulogin, su и PAM в контейнере, без аргумента на базовом образе, с аргументом на готовом |
+| `tests/recovery-screen.sh`, `tests/vm-recovery.sh` | DIST-039: экран восстановления — причина, действия, возврат на прежнюю версию через 30 секунд один раз; первый в контейнере по снимкам экрана, второй при настоящей загрузке в QEMU |
 | `branding/` | генератор логотипа для `fastfetch` из знака Kinolune и синхронизация ассетов бренда в `rootfs/` |
 | `scripts/run-vm.sh` | запуск диска в QEMU/KVM (2 vCPU, 3 GiB, SSH на `127.0.0.1:22522`, `VM_UEFI=1` для OVMF) |
 | `admin/` | `alpha-admin` (Go): бэкенд админки — вход пользователями ОС, REST поверх D-Bus, прокси к `alpha-updated`, самоподписанный TLS (DIST-013), см. [admin/README.md](admin/README.md) |
