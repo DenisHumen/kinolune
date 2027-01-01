@@ -1,0 +1,24 @@
+Kinolune OS  Recovery
+
+■ The system did not start
+
+This version of the system does not start. The previous one is still on the
+disk, your files are not touched.
+
+> Start the previous version
+  Restart and try again
+  Turn off
+
+Code: boot-version
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run · L log

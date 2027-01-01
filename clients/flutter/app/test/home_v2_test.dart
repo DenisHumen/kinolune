@@ -278,6 +278,32 @@ void main() {
     await _end(t);
   });
 
+  testWidgets('BUG-747: the menu of a poster on Home knows it is watched', (
+    t,
+  ) async {
+    setSurface(t, _desktop);
+    final services = await demoServices();
+    await t.pumpWidget(testApp(services));
+    await settle(t, 6);
+    final row = _key('home-row-movies');
+    await scrollHomeTo(t, row);
+    final card = find.descendant(of: row, matching: find.byType(PosterCard));
+    Future<void> menu() async {
+      await Scrollable.ensureVisible(t.element(card.first), alignment: .4);
+      await settle(t, 6);
+      await t.longPress(card.first);
+      await settle(t, 8);
+    }
+
+    await menu();
+    await t.tap(_key('item-menu-markWatched'));
+    await settle(t, 8);
+    await menu();
+    expect(_key('item-menu-markUnwatched'), findsOneWidget);
+    expect(_key('item-menu-markWatched'), findsNothing);
+    await _end(t);
+  });
+
   test('recently added movies and shows share one row, newest first', () {
     LibraryItem item(String id, ItemKind kind, int day) => LibraryItem(
       id: id,

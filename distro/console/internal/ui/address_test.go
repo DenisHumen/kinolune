@@ -246,3 +246,17 @@ func TestGivesUp(t *testing.T) {
 		t.Error("no way out while the server does not answer")
 	}
 }
+
+func TestTextSize(t *testing.T) {
+	n := 0
+	a := start(t, fake.New(t).Home(), func(o *Options) { o.Kiosk, o.TextSize = true, func() bool { n++; return true } })
+	a.keys("f9") // before the log-in too
+	a.keys("f1")
+	a.has("F9")
+	if n != 1 {
+		t.Error(n)
+	}
+	b := start(t, fake.New(t).Home(), func(o *Options) { o.Kiosk = true })
+	b.keys("f9", "f1")
+	b.hasNot("F9")
+}

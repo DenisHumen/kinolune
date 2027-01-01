@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -38,17 +37,27 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 
 // installLanguage is the language chosen in the installer ("" if unknown).
 func (s *Server) installLanguage() string {
-	if s.Info.Install == nil {
-		return ""
+	if i := s.install(); i != nil {
+		return i.Language
 	}
-	return s.Info.Install.Language
+	return ""
+}
+
+// install.json as it is now: the language may have been changed (DIST-068).
+func (s *Server) install() *InstallInfo {
+	if s.Info.InstallPath != "" {
+		if i, err := LoadInstallInfo(s.Info.InstallPath); err == nil {
+			return i
+		}
+	}
+	return s.Info.Install
 }
 
 // hostname is the current host name ("" if it cannot be read).
 func (s *Server) hostname() string {
 	hn := s.Info.Hostname
 	if hn == nil {
-		hn = os.Hostname
+		hn = Hostname
 	}
 	name, _ := hn()
 	return name
@@ -104,6 +113,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, authhelper.ErrDenied) {
 			lock := s.Limiter.Fail(user, addr)
+			s.noteLogin(r, user, true)
 			s.log().Warn("login failed", "user", user, "addr", addr, "lockout", lock.String())
 			if lock > 0 {
 				retryAfter(w, lock)
@@ -134,11 +144,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, NotAdminCode, NotAdminMessage)
 		return
 	}
-	token, sess := s.Sessions.Create(id.User, id.UID, role, addr, id.Ticket)
+	token, sess := s.Sessions.Create(id.User, id.UID, role, addr, id.Ticket, auth.CleanAgent(r.UserAgent()))
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: token, Path: "/",
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
+	s.noteLogin(r, id.User, false)
 	s.log().Info("login", "user", id.User, "role", string(role), "addr", addr)
 	writeJSON(w, http.StatusOK, sessionResponse{User: sess.User, Role: sess.Role, CSRFToken: sess.CSRF, Created: sess.Created})
 }

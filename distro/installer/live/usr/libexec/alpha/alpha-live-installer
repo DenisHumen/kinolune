@@ -220,7 +220,15 @@ case "$(tty 2>/dev/null)" in
     /dev/tty[0-9]*)
         udevadm settle --timeout=5 >/dev/null 2>&1 || true
         /usr/lib/systemd/systemd-vconsole-setup "$(tty)" >/dev/null 2>&1 \
-            || setfont LatArCyrHeb-16 >/dev/null 2>&1 || true ;;
+            || setfont ter-v16n >/dev/null 2>&1 || true
+        # The biggest font with at least 150 characters to a line, like on the
+        # screen of the installed system: the texts must be readable on a 4K monitor.
+        cols="$(stty size 2>/dev/null | cut -d' ' -f2)" # of 8 pixels each
+        if [[ "${cols:-0}" -ge 300 ]]; then
+            setfont ter-v32n >/dev/null 2>&1 || true
+        elif [[ "${cols:-0}" -ge 225 ]]; then
+            setfont ter-v24n >/dev/null 2>&1 || true
+        fi ;;
 esac
 
 run_tui || true

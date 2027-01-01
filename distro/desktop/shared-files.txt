@@ -9,6 +9,8 @@ usr/lib/bootc/kargs.d/20-kinolune-splash.toml
 usr/lib/bootupd/grub2-static/configs.d/13_kinolune_quiet.cfg
 usr/lib/greenboot/check/required.d/40_kinolune_var_writable.sh
 usr/lib/greenboot/check/required.d/41_kinolune_network.sh
+usr/lib/dracut/modules.d/95kinolune-recovery
+usr/lib/greenboot/green.d/46_kinolune_recovery.sh
 usr/lib/greenboot/red.d/40_kinolune_failed_update.sh
 usr/lib/systemd/system/alpha-ssh-firstboot.service
 usr/lib/systemd/system/alpha-updated-session.socket
@@ -31,6 +33,7 @@ usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
 usr/libexec/alpha/kinolune-disk-key
+usr/libexec/alpha/kinolune-recovery
 usr/libexec/alpha/kinolune-update-screen
 usr/share/alpha/containers
 usr/share/alpha/selinux/kinolune-rescue.cil

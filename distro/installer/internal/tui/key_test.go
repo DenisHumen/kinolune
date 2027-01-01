@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/DenisHumen/kinolune/distro/installer/internal/answers"
 )
 
@@ -32,6 +34,13 @@ func TestEncryptedDisk(t *testing.T) {
 		t.Error("encrypt is not in the answers")
 	}
 	h.golden("uk-09-key")
+	// On the computer's own screen the code is bigger, or there is none.
+	h.m.opt.Console = true
+	h.golden("console-uk-09-key-small")
+	h.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	h.golden("console-uk-09-key")
+	h.m.opt.Console = false
+	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	// Nobody goes past the key without its end.
 	for _, wrong := range []string{"", "cbdefghi"} {
 		h.keys("ctrl+u")

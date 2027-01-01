@@ -118,6 +118,16 @@ ok("without our login nobody gets in: root is locked")
 
 for mode in ("rescue", "emergency"):
     s = Screen(mode)
+    if mode == "emergency":  # the recovery screen comes first (DIST-039)
+        s.wait("Command line, for an administrator")
+        while "> Command line" not in s.seen:
+            s.type("\x1b[B")
+            s.wait("Enter run")
+            s.type("x")  # draws the screen again
+            time.sleep(0.3)
+            if select.select([s.fd], [], [], 1)[0]:
+                s.seen += os.read(s.fd, 65536).decode("utf-8", "replace")
+        s.type("\n")
     s.wait("recovery mode")
     s.sign_in("anna", PW)
     s.wait("bootc rollback")

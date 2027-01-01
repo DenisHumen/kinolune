@@ -228,6 +228,37 @@ def main_checks():
         expect(code, 401, f"login {user}", body)
     ok("system account, root and locked account cannot log in")
 
+    # --- name, settings file, support file (DIST-068) ---
+    name = sh("hostnamectl hostname")
+    code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": "attic", "timezone": "Europe/Kyiv", "language": "uk"})
+    expect(code, 200, "machine", b)
+    label = sh("matchpathcon -V /etc/hostname /var/lib/alpha/install.json /etc/localtime")
+    if (sh("hostnamectl hostname"), sh("cat /etc/hostname"), b["hostname"], b["timezone"]) != ("attic", "attic", "attic", "Europe/Kyiv"):
+        fail(f"rename: {b}")
+    if label.count("verified") != 3:
+        fail(f"SELinux labels after the rename: {label}")
+    code, info, _ = admin.call("GET", "/api/v1/info")
+    if info.get("hostname") != "attic":
+        fail(f"the daemon knows the old name: {info}")
+    code, f, h = admin.call("GET", "/api/v1/settings-file")
+    expect(code, 200, "settings file", f)
+    # boris was made past Kinolune: nobody of this server, and yet his name in
+    # the journal of a refused login must not go out below.
+    if "attachment" not in h.get("Content-Disposition", "") or not {"anna", "carla"} <= {p["name"] for p in f["people"]}:
+        fail(f"settings file: {f}")
+    code, b, _ = admin.call("POST", "/api/v1/settings-file/restore", {"admin_password": PASSWORD, "file": f})
+    expect(code, 200, "restore", b)
+    if [s for s in b["steps"] if s["state"] == "failed"]:
+        fail(f"restore: {b}")
+    code, f, _ = admin.call("GET", "/api/v1/support-file")
+    expect(code, 200, "support file", f)
+    if f.get("missing") or any(w in json.dumps(f) for w in ("anna", "boris", "attic")):
+        fail(f"support file: {f}")
+    code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": name})
+    expect(code, 200, "machine back", b)
+    ok("name and time zone changed, labels kept; settings file made and brought back; support file without names")
+
+    # Last: from here on anna is locked out.
     attacker = Client()
     codes = [attacker.login("anna", "guess")[0] for _ in range(5)]
     code, body, hdr = attacker.login("anna")
