@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
@@ -249,10 +250,10 @@ void main() {
     await settle(t, 6);
     expect(heard(), startsWith(songs[3].title));
 
-    await s.music.jumpTo(1);
+    s.music.jumpTo(1);
     await settle(t, 6);
     expect(heard(), startsWith(songs[3].title));
-    await s.music.jumpTo(3);
+    s.music.jumpTo(3);
     await settle(t, 6);
     expect(heard(), startsWith(songs[4].title), reason: 'its song plays');
     semantics.dispose();
