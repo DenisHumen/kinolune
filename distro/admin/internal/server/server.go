@@ -24,6 +24,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -121,6 +122,8 @@ type Server struct {
 	Disks       Disks
 	Power       Power
 	Updates     *updproxy.Client
+	// Media: the media server under this address and sign-in (DIST-048).
+	Media *mediaproxy.Client
 	// Accounts: users, Samba and SSH through the root helper (DIST-018).
 	Accounts Accounts
 	// UPSDir, UPSSettings: ups.RunDir and ups.SettingsPath if empty.
@@ -153,6 +156,10 @@ type Server struct {
 
 	// archives: the connected media archives (nil: of this system, DIST-023).
 	archives func() []archive.Archive
+
+	// wake tells KeepLibraryMove that a library was sent on its way.
+	wakeOnce sync.Once
+	wake     chan struct{}
 
 	once    sync.Once
 	mux     *http.ServeMux
@@ -243,6 +250,9 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
+	m.HandleFunc("GET /api/v1/library-move", s.admin(s.libraryMove))
+	m.HandleFunc("POST /api/v1/library-move", s.admin(s.startLibraryMove))
+	m.HandleFunc("DELETE /api/v1/library-move", s.admin(s.stopLibraryMove))
 	m.HandleFunc("POST /api/v1/sharing/folders", s.admin(s.createFolder))
 	m.HandleFunc("PUT /api/v1/sharing/folders/{id}", s.admin(s.setFolder))
 	m.HandleFunc("POST /api/v1/sharing/folders/{id}/move", s.admin(s.moveFolder))
@@ -340,6 +350,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/backups/{id}/stop", s.admin(s.stopBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/recovery-key", s.admin(s.renewBackupKey))
 	m.HandleFunc("GET /api/v1/backups/{id}/copies/{copy}", s.admin(s.inspectCopy))
+
+	m.HandleFunc(mediaPrefix, s.media)
 
 	m.HandleFunc("GET /api/v1/power", s.admin(s.powerStatus))
 	m.HandleFunc("POST /api/v1/power/{action}", s.admin(s.power))

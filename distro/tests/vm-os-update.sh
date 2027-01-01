@@ -120,9 +120,9 @@ vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = t
 [[ "$(version)" == "${V1}" ]] || die "booted $(version), expected ${V1}"
 log "OK v1 booted"
 
-# --- the first administrator, from the server itself (no setup code) -------------------
-TOKEN='' api POST /api/v1/auth/setup "{\"name\":\"${ADMIN}\",\"password\":\"${PASSWORD}\"}" >/dev/null \
-    || die "could not create the first administrator"
+# --- the administrator of the system is the one of the media server (DIST-048) --------
+vm "useradd -G wheel ${ADMIN} && printf '%s:%s\n' '${ADMIN}' '${PASSWORD}' | chpasswd" \
+    || die "could not create the administrator"
 sign_in
 [[ "$(state "d['version']")" == "${V1}" ]] || die "the server does not report ${V1}"
 [[ "$(vm "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8487/api/v1/system/update")" == 401 ]] \

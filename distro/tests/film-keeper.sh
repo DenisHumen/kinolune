@@ -52,6 +52,9 @@ timeout 60 systemctl is-system-running --wait >/dev/null || true
 mount --make-rshared /   # as systemd does on a machine
 for g in render video alpha-users alpha-admin; do groupadd -r "$g" 2>/dev/null || true; done
 useradd -G alpha-users maria
+# No Kinolune OS around the server here: it keeps its own accounts (DIST-048
+# is one-sign-in.sh).
+mkdir -p /etc/alpha-media && printf 'ALPHA_MEDIA_SYSTEM_DOOR=\nALPHA_MEDIA_SYSTEM_PASSWORDS=\n' > /etc/alpha-media/env
 cd /var/srv 2>/dev/null || { mkdir -p /var/srv && cd /var/srv; }
 install -d -o root -g alpha-users -m 2775 media
 install -d users users/maria timemachine

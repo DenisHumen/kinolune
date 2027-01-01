@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Services enabled in the NAS OS image (DIST-001). Applied with `systemctl preset` at build time.
 enable alpha-media.service
+enable alpha-media-auth.socket
 enable alpha-admin.service
 enable alpha-admin-auth.socket
 enable alpha-admin-console.socket
