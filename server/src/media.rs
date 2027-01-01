@@ -1473,6 +1473,63 @@ pub(crate) async fn file(
     send(&media, source, rel, &headers, Some(guard)).await
 }
 
+/// The words of a song kept beside it.
+///
+/// The `.lrc` file with the name of the file `id` in the same folder, as it
+/// is (API 1.33).
+#[utoipa::path(
+    get,
+    path = "/api/v1/files/{id}/lyrics",
+    tag = "media",
+    operation_id = "getFileLyrics",
+    params(("id" = i64, Path, description = "File id")),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The .lrc file", content_type = "application/octet-stream"),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "A device session without a profile", body = ApiError),
+        (status = 404, description = "No such file, or no words beside it", body = ApiError),
+    )
+)]
+pub(crate) async fn file_lyrics(
+    State(library): State<Library>,
+    State(media): State<Media>,
+    who: Option<Extension<Principal>>,
+    UrlPath(id): UrlPath<i64>,
+) -> Result<Response, AuthError> {
+    user(who)?;
+    let missing = || AuthError::NotFound("no words beside this file");
+    let (rel, path) = crate::stream::file_path(&library, &media, id)
+        .await
+        .map(|(path, rel)| (rel, path))?;
+    let found = tokio::task::spawn_blocking(move || {
+        let wanted = path.with_extension("lrc");
+        let wanted = wanted.file_name()?.to_str()?.to_owned();
+        // The extension may be written in any case.
+        std::fs::read_dir(path.parent()?)
+            .ok()?
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .find(|n| n.eq_ignore_ascii_case(&wanted))
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(missing)?;
+    let source = library
+        .with(move |conn| {
+            conn.query_row("SELECT source_id FROM files WHERE id = ?1", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .await?;
+    let rel = match rel.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{found}"),
+        None => found,
+    };
+    send(&media, source, rel, &HeaderMap::new(), None).await
+}
+
 /// Lists the sidecars of a library.
 ///
 /// Subtitles, NFO files and art next to the media that are not files of

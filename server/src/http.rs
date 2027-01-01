@@ -319,6 +319,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::file))
         .routes(routes!(media::library_sidecars))
         .routes(routes!(media::sidecar))
+        .routes(routes!(media::file_lyrics))
         .routes(routes!(crate::discs::list))
         .routes(routes!(crate::discs::clip))
         .routes(routes!(crate::stream::file_stream))

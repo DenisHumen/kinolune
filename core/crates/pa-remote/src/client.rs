@@ -48,6 +48,8 @@ fn told(why: String, old: bool) -> String {
     }
 }
 
+/// The words of a song are text: no more is read of them.
+const MAX_LYRICS: u64 = 1024 * 1024;
 const MAX_PART: u64 = 128 * 1024 * 1024;
 
 /// Called with every new refresh token, so the caller can store it in place
@@ -1185,6 +1187,16 @@ impl Client {
     /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
     pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    /// The `.lrc` file beside song `id` (API 1.33); `None` where there is none
+    /// and for a server that does not tell.
+    pub fn lyrics(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        match self.range(&format!("/api/v1/files/{id}/lyrics"), 0, MAX_LYRICS) {
+            Ok(words) => Ok(Some(words)),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     // --- the disc in a drive of the server (PLAY-020) --------------------------

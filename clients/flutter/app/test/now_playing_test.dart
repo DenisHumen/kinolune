@@ -348,6 +348,12 @@ void main() {
     await settle(t, 4);
     expect(next().take(3), [b, c, d]);
     expect(heard(), startsWith(c));
+
+    // BUG-810: «Back» closes it, and the remote is on its button again.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(find.byType(NowPlayingQueue), findsNothing);
+    expect(heard(), contains('Show queue'));
     semantics.dispose();
     await _done(t, s);
   });

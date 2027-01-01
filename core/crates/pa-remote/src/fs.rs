@@ -294,7 +294,12 @@ pub struct ServerFs {
     live: Live,
     /// How fast the server sends.
     meter: Arc<Meter>,
+    /// The words asked for last: looked at first, then read.
+    words: Mutex<Option<(String, Words)>>,
 }
+
+/// The `.lrc` file beside a song, if there is one.
+type Words = Option<Arc<[u8]>>;
 
 impl fmt::Debug for ServerFs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -317,6 +322,7 @@ impl ServerFs {
             read_ahead: DEFAULT_READ_AHEAD,
             tree: Mutex::new(None),
             listing: Mutex::new(()),
+            words: Mutex::new(None),
             live: Live::default(),
             meter: Arc::default(),
         }
@@ -519,6 +525,44 @@ impl ServerFs {
         }
     }
 
+    /// `Album/01.lrc` beside `Album/01.flac`: the server does not list such
+    /// files, it is asked for the words of the song (BUG-811).
+    fn words(&self, path: &VfsPath) -> pa_vfs::Result<Words> {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(None);
+        };
+        let Some((stem, ext)) = name.rsplit_once('.') else {
+            return Ok(None);
+        };
+        if !ext.eq_ignore_ascii_case("lrc") {
+            return Ok(None);
+        }
+        if let Some((at, words)) = &*lock(&self.words)
+            && at == path.as_str()
+        {
+            return Ok(words.clone());
+        }
+        let tree = self.tree()?;
+        let Some(Node::Dir(names)) = tree.nodes.get(dir.as_str()) else {
+            return Ok(None);
+        };
+        let song = names
+            .iter()
+            .filter(|n| n.rsplit_once('.').is_some_and(|(s, _)| s == stem))
+            .filter_map(|n| tree.nodes.get(dir.join(n).ok()?.as_str()))
+            .find_map(|n| match n {
+                Node::Media { id, .. } => Some(*id),
+                _ => None,
+            });
+        let words = match song {
+            Some(id) => self.client.lyrics(id).map_err(|e| vfs_error(&e))?,
+            None => None,
+        }
+        .map(Arc::from);
+        *lock(&self.words) = Some((path.as_str().to_owned(), words.clone()));
+        Ok(words)
+    }
+
     fn node(&self, path: &VfsPath) -> pa_vfs::Result<(Arc<Tree>, Node)> {
         let tree = self.tree()?;
         let node = tree
@@ -605,7 +649,18 @@ impl Vfs for ServerFs {
                 modified_ms: None,
             });
         }
-        Ok(metadata(&self.node(path)?.1))
+        match self.node(path) {
+            Ok((_, node)) => Ok(metadata(&node)),
+            Err(e) if e.kind() == ErrorKind::NotFound => match self.words(path)? {
+                Some(words) => Ok(Metadata {
+                    kind: EntryKind::File,
+                    size: words.len() as u64,
+                    modified_ms: None,
+                }),
+                None => Err(e),
+            },
+            Err(e) => Err(e),
+        }
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
@@ -629,7 +684,17 @@ impl Vfs for ServerFs {
         if let Some(file) = self.still_there(path)? {
             return Ok(Box::new(file));
         }
-        match self.node(path)?.1 {
+        let node = match self.node(path) {
+            Ok((_, node)) => node,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return match self.words(path)? {
+                    Some(words) => Ok(Box::new(Memory(words))),
+                    None => Err(e),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        match node {
             Node::Dir(_) => Err(VfsError::new(
                 ErrorKind::IsADirectory,
                 format!("{path}: is a folder"),
