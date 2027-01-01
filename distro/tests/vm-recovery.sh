@@ -116,6 +116,10 @@ screen_has() {
     done
     return 1
 }
+no_screen() { # what was there instead
+    tail -c "+$((mark + 1))" "${WORK_DIR}/serial.log" | tr -d '\000' | tail -c 6000 >&2
+    die "$1"
+}
 # The entry of the version in use, and a way to break its start.
 entry() { vm 'grep -l "$(grep -o "ostree=[^ ]*" /proc/cmdline)" /boot/loader/entries/*.conf | head -1'; }
 restart_broken() { # SED: what is changed in the first entry
@@ -127,9 +131,9 @@ restart_broken() { # SED: what is changed in the first entry
 # --- 1. a version that does not start -------------------------------------------------------
 first="$(entry)"
 restart_broken 's,ostree=/ostree/boot,ostree=/ostree/gone,'
-screen_has "The system did not start" 180 || die "no recovery screen (see ${WORK_DIR}/serial.log)"
-screen_has "Code: boot-version" 5 || die "another reason is on the screen"
-screen_has "starts by itself in" 5 || die "no countdown"
+screen_has "The system did not start" 180 || no_screen "no recovery screen (see ${WORK_DIR}/serial.log)"
+screen_has "Code: boot-version" 5 || no_screen "another reason is on the screen"
+screen_has "starts by itself in" 5 || no_screen "no countdown"
 log "OK a version that does not start: the recovery screen says so"
 sleep 20
 wait_ssh
@@ -149,7 +153,7 @@ log "OK the previous version was for once; the repaired ${V2} starts as usual"
 
 # --- 3. no disk -----------------------------------------------------------------------------
 restart_broken 's,root=UUID=[^ ]*,root=UUID=deadbeef-0000-4000-8000-000000000000 rd.timeout=15,'
-screen_has "Code: boot-disk" 300 || die "no recovery screen without a disk (see ${WORK_DIR}/serial.log)"
+screen_has "Code: boot-disk" 300 || no_screen "no recovery screen without a disk (see ${WORK_DIR}/serial.log)"
 screen_has "starts by itself in" 40 && die "a countdown, although the previous version would not help"
 log "OK without the system disk: the screen says so and waits"
 pid="$("${QEMU_EXEC_ARR[@]}" cat "${WORK_DIR}/qemu.pid")"
