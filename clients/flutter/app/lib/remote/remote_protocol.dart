@@ -268,6 +268,7 @@ class RemoteCommand {
   const RemoteCommand(
     this.button, {
     this.ms = 0,
+    this.held = false,
     this.from,
     this.profile,
     this.id,
@@ -277,6 +278,10 @@ class RemoteCommand {
 
   final RemoteButton button;
   final int ms;
+
+  /// The button is still down from the press before (DSN-068). A device that
+  /// does not know the word takes it as one more press, as it always did.
+  final bool held;
 
   /// The device whose title [RemoteButton.take] moves.
   final String? from;
@@ -297,6 +302,7 @@ class RemoteCommand {
   RemoteCommand by(String profile, {String? id}) => RemoteCommand(
     button,
     ms: ms,
+    held: held,
     from: from,
     profile: profile,
     id: id,
@@ -314,6 +320,7 @@ class RemoteCommand {
         'do': button.name,
         if (button == RemoteButton.seek || button == RemoteButton.skip)
           'ms': ms,
+        if (held) 'held': true,
         'from': ?from,
         'key': ?key,
         if (names.isNotEmpty) 'aliases': names,
@@ -350,6 +357,7 @@ class RemoteCommand {
     return RemoteCommand(
       button,
       ms: ms is num ? ms.toInt() : 0,
+      held: j['held'] == true,
       from: from is String ? from : null,
       profile: profile is String ? profile : null,
       id: id is String ? id : null,
@@ -365,6 +373,7 @@ class RemoteCommand {
       other is RemoteCommand &&
       other.button == button &&
       other.ms == ms &&
+      other.held == held &&
       other.from == from &&
       other.key == key &&
       listEquals(other.aliases, aliases);

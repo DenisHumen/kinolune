@@ -32,6 +32,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
 import '../tv_mode/library/tv_marks.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_shade.dart';
 import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
@@ -50,6 +51,7 @@ import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
+import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'playback.dart' show playVideo;
@@ -426,6 +428,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Widget _tvHead(AppLocalizations l, bool movies, int? total) => TvLibraryHead(
+    empty: total == 0 && _filter.isEmpty,
     title: movies ? l.navMovies : l.navShows,
     count: total,
     choice: tvChoiceWords(
@@ -1249,8 +1252,23 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                           : l.libraryEmptyHint),
                 // UI-042: back to what was found on the network.
                 action: _filter.isEmpty && !_services.profileControl.restricted
-                    ? const FindSourcesButton(
-                        key: ValueKey('library-find-sources'),
+                    ? Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 20,
+                        runSpacing: 10,
+                        children: [
+                          // The one thing to do from a sofa is said whole.
+                          if (d.isTv)
+                            KButton(
+                              key: const ValueKey('library-add-source'),
+                              label: l.homeAddSource,
+                              icon: Icons.add_rounded,
+                              onPressed: () => showAddSourceDialog(context),
+                            ),
+                          const FindSourcesButton(
+                            key: ValueKey('library-find-sources'),
+                          ),
+                        ],
                       )
                     : null,
               ),
@@ -2144,12 +2162,15 @@ class _ListRow extends StatelessWidget {
                     // UI-085: and has no colour while its server is off.
                     child: ReachBuilder(
                       id: item.id,
-                      builder: (context, away) => ReachArt(
-                        away: away,
-                        child: WatchedDim(
-                          watched: b?.state == WatchState.watched,
-                          highlighted: focused,
-                          child: PosterArt(item: item),
+                      builder: (context, away) => TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: WatchedDim(
+                            watched: b?.state == WatchState.watched,
+                            highlighted: focused,
+                            child: PosterArt(item: item),
+                          ),
                         ),
                       ),
                     ),

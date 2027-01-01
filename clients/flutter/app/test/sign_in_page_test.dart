@@ -229,6 +229,32 @@ void main() {
     await _end(t, c);
   });
 
+  for (final (name, answer) in [('a picture', _dot), ('no picture', null)]) {
+    testWidgets('on a Mac the view of the system stands on the page only when '
+        'there is no picture: $name (BUG-714)', (t) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        appleSheetChannel,
+        (call) async => call.method == 'draw' ? answer : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(appleSheetChannel, null),
+      );
+      SignInMarks.debugDraw = box;
+      SignInMarks.debugAppleOwn = (_) =>
+          const ColoredBox(key: ValueKey('own'), color: Color(0xFFFFFFFF));
+      final c = signInController(
+        SignInBackend(offered: AccountProvider.values.toSet()),
+      );
+      await _open(t, c);
+      final drawn = answer != null;
+      expect(_key('apple-button-picture'), drawn ? findsOne : findsNothing);
+      expect(_key('own'), drawn ? findsNothing : findsOne);
+      await _end(t, c);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
   testWidgets('a store build shows no button without use', (t) async {
     final c = signInController(SignInBackend());
     await _open(t, c);
