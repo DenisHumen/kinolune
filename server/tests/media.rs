@@ -654,6 +654,25 @@ async fn the_cover_inside_a_song_is_its_image() {
             None => assert_eq!(r.status, 404, "{}", r.text()),
         }
     }
+
+    // Words that are a link to something outside the library stay there.
+    #[cfg(unix)]
+    {
+        std::fs::write(tmp.path().join("secret.txt"), b"not for clients").unwrap();
+        std::os::unix::fs::symlink(
+            tmp.path().join("secret.txt"),
+            root.join("Music/Artist/Bare/01 - Two.lrc"),
+        )
+        .unwrap();
+        let two = files
+            .iter()
+            .find(|f| f["path"].as_str().unwrap().ends_with("Two.mp3"));
+        let file = two.unwrap()["id"].clone();
+        let r = server
+            .get(&format!("/api/v1/files/{file}/lyrics"), &member)
+            .await;
+        assert_eq!(r.status, 404, "{}", r.text());
+    }
 }
 
 /// `[[libraries]]` of the config are added and scanned at start; a second

@@ -97,8 +97,8 @@ pub fn is_hidden(root: &Path, path: &Path) -> bool {
 }
 
 /// Whether the canonical file `path` inside the canonical library folder
-/// `root` may be given out: a media file, a subtitle, a picture or an NFO,
-/// not in a hidden folder. The name is the real one: a link `film.mkv` to a
+/// `root` may be given out: a media file, a subtitle, a picture, an NFO or
+/// the words of a song, not in a hidden folder. The name is the real one: a link `film.mkv` to a
 /// key is still a key.
 pub fn servable(root: &Path, path: &Path) -> bool {
     use pa_scanner::structure::{IMAGE_EXTENSIONS, SUBTITLE_EXTENSIONS};
@@ -114,7 +114,8 @@ pub fn servable(root: &Path, path: &Path) -> bool {
         && (pa_scanner::media_kind(name).is_some()
             || SUBTITLE_EXTENSIONS.contains(&ext)
             || IMAGE_EXTENSIONS.contains(&ext)
-            || ext == "nfo")
+            || ext == "nfo"
+            || ext == "lrc")
 }
 
 /// Whether the server lacks the rights to list `dir` or to go into it.
