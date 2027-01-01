@@ -55,9 +55,11 @@ class TvSystemKeys {
 
   /// Whether [node] is the field this keeps in the upper half: nothing else
   /// scrolls the page for it.
-  static bool holds(FocusNode node) =>
-      current != null &&
-      identical(current!._raised, FocusedTextField.of(node)?.state);
+  static bool holds(FocusNode node) {
+    final raised = current?._raised;
+    return raised != null &&
+        identical(raised, FocusedTextField.of(node)?.state);
+  }
 
   /// To the upper half, where the keys do not stand.
   void _raise(FocusedTextField f) {
