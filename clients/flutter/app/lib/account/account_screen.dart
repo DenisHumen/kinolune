@@ -77,6 +77,7 @@ class AccountScreen extends StatefulWidget {
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
     this.onWatch,
+    this.onAlone,
     this.start,
     this.giftCodes = StorePayments.giftCodes,
   });
@@ -86,6 +87,9 @@ class AccountScreen extends StatefulWidget {
 
   /// SUB-043: «Смотреть» once the other devices let this one in.
   final VoidCallback? onWatch;
+
+  /// The first run goes on: the account has no other devices (SUB-051).
+  final VoidCallback? onAlone;
 
   /// BUG-488: pressed on a page before this one: the sign-in begins at once.
   final AccountProvider? start;
@@ -183,6 +187,11 @@ class _AccountScreenState extends State<AccountScreen> {
     final before = _phase;
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    // Nobody to look for in an account made just now.
+    if (_c.isNew && widget.onAlone != null) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return widget.onAlone!();
+    }
     final services = Services.maybeOf(context);
     if (services != null && canFindDevices(services, _c)) _findDevices();
   }
@@ -193,6 +202,7 @@ class _AccountScreenState extends State<AccountScreen> {
       account: _c,
       cloudSync: widget.cloudSync,
       onWatch: widget.onWatch,
+      onAlone: widget.onAlone,
     ),
   );
 
@@ -529,7 +539,9 @@ class _AccountScreenState extends State<AccountScreen> {
     final ban = account?.ban;
     // The remote starts at the first row that does something.
     final tv = KDensity.of(context).isTv;
-    final offer = widget.subscribe != null && !sub.status.entitles;
+    // BUG-498: nothing is sold to a blocked account, it could not use it.
+    final offer =
+        ban == null && widget.subscribe != null && !sub.status.entitles;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -651,9 +663,10 @@ class _AccountScreenState extends State<AccountScreen> {
           // SUB-040: no switch that only answers "Kinolune+ needed" while
           // Kinolune+ cannot be bought.
           if (widget.cloudSync case final cloud?
-              when kinolunePlusLaunched ||
-                  _c.cloudAllowed ||
-                  cloud.state.enabled)
+              when ban == null &&
+                  (kinolunePlusLaunched ||
+                      _c.cloudAllowed ||
+                      cloud.state.enabled))
             ListenableBuilder(
               listenable: cloud,
               builder: (context, _) => Column(
@@ -667,6 +680,23 @@ class _AccountScreenState extends State<AccountScreen> {
                     value: cloud.state.enabled,
                     onChanged: (on) => unawaited(cloud.setEnabled(on)),
                   ),
+                  if (cloud.step case final step?
+                      when cloud.state.enabled &&
+                          (cloud.keys ||
+                              step == AccountStep.ask ||
+                              step == AccountStep.off))
+                    SettingsSwitchTile(
+                      key: const ValueKey('account-keys'),
+                      icon: Icons.key_outlined,
+                      title: l.accountKeys,
+                      subtitle: cloud.keysFailed
+                          ? l.detailActionFailed
+                          : cloud.keys
+                          ? l.accountKeysOnHint
+                          : l.accountKeysOffHint,
+                      value: cloud.keys,
+                      onChanged: (on) => unawaited(cloud.setKeys(on)),
+                    ),
                   if (cloud.canRepeat)
                     SettingsTile(
                       key: const ValueKey('account-cloud-sync-retry'),
@@ -722,11 +752,14 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          l.accountDeleteHint,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: KColors.textSecondary),
+        Semantics(
+          container: true,
+          child: Text(
+            l.accountDeleteHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: KColors.textSecondary),
+          ),
         ),
       ],
     );
@@ -797,6 +830,8 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 16),
               Semantics(
+                // BUG-496: read on its own, not with the last line of the page.
+                container: true,
                 header: true,
                 child: WholeWords(
                   title,
@@ -806,11 +841,14 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               if (note != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: theme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                Semantics(
+                  container: true,
+                  child: Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: theme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -918,6 +956,7 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
   }
   if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
   final s = c.state;
+  if (c.step == AccountStep.waiting) return l.findDevicesNobody;
   if (!s.enabled) return l.accountCloudSyncHint;
   if (s.error == FolderSyncError.unpaired) return l.accountCloudSyncUnpaired;
   if (s.error != null || c.blocked != null) return l.accountCloudSyncFailed;

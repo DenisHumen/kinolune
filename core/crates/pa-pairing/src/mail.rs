@@ -72,11 +72,15 @@ impl Family {
     /// The current state for every other device that is or was in the
     /// family. A revoked one gets the roster without the key: it learns that
     /// it is out, as it would on the LAN.
+    ///
+    /// The account writes to itself as well (SUB-051): the next device that
+    /// signs in reads as the account, and hears of the ones it let in while
+    /// all the others were off.
     pub fn seal_updates(&self) -> Result<Vec<SealedUpdate>> {
         let mut out = Vec::new();
         let me = self.identity().device_id();
         for device in self.roster().devices() {
-            if device.device_id == me {
+            if device.device_id == me && !crate::account::is_account(me) {
                 continue;
             }
             // One record per key; a device added again has several.

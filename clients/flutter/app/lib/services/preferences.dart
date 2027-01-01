@@ -59,6 +59,9 @@ abstract class Preferences {
   /// by itself.
   static const cloudNewsUnread = 'cloud_news_unread';
 
+  /// SUB-051: 'true' after «Не сейчас» to the key at our backend.
+  static const accountKeysLater = 'account_keys_later';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 

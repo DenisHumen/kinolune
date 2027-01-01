@@ -363,10 +363,17 @@ class BrowserSignIn {
 
 /// A signed-in session: the bearer token and the account.
 class AccountSession {
-  const AccountSession({required this.token, required this.account});
+  const AccountSession({
+    required this.token,
+    required this.account,
+    this.created = false,
+  });
 
   final String token;
   final CloudAccount account;
+
+  /// Nobody had this account before this very sign-in.
+  final bool created;
 }
 
 /// Why an account call failed. [code]: `not_configured`, `network`,
@@ -862,6 +869,7 @@ class HttpAccountBackend
     return AccountSession(
       token: token,
       account: CloudAccount(id: id, provider: provider),
+      created: j['created'] == true,
     );
   }
 

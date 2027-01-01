@@ -36,9 +36,9 @@ use crate::{Catalog, Error, now_ms};
 const WRITE_BATCH: u32 = 2_000;
 /// A device's letters to the others, next to its journal
 /// ([`Catalog::exchange_family_mail`]).
-const MAIL_EXT: &str = ".family";
+pub(crate) const MAIL_EXT: &str = ".family";
 /// Largest letter file read.
-const MAX_MAIL: u64 = 1 << 20;
+pub(crate) const MAX_MAIL: u64 = 1 << 20;
 
 /// Status of cloud sync for the app.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -276,11 +276,11 @@ impl Catalog {
         };
         self.enable_sync(device_id)?;
         // The name says what the journal holds, too. One of an older version
-        // is written anew: without the PINs (SUB-032), or with lines sealed
-        // by the cipher before BUG-482, which iOS and tvOS do not have
-        // (BUG-710).
+        // is written anew: without the PINs (SUB-032) or the passwords of the
+        // sources (SUB-051), or with lines sealed by the cipher before
+        // BUG-482, which iOS and tvOS do not have (BUG-710).
         let ours = format!(
-            "{}:{}:pins:{}",
+            "{}:{}:passwords:{}",
             seal.family(),
             seal.epoch(),
             pa_sync::seal::FORM

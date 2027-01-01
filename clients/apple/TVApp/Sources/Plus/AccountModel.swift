@@ -61,6 +61,8 @@ final class AccountModel: ObservableObject {
 
     /// Signed in or out, Kinolune+ came or went.
     var onChange: (() -> Void)?
+    /// SUB-051: a sign-in on this screen ended well, not a session read at start.
+    var onSignIn: (() -> Void)?
 
     let backend: AccountBackend?
     private let keys: DeviceKeys
@@ -174,6 +176,7 @@ final class AccountModel: ObservableObject {
         phase = .signedIn
         save()
         await refresh()
+        onSignIn?()
     }
 
     func refreshIfOlder(than age: TimeInterval) async {

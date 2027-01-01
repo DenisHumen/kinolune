@@ -150,7 +150,12 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     // The account itself is free: no badge on its row (DSN-054).
-    final account = invite ? const AccountEntry() : AccountCard(sign: sign);
+    // BUG-496: a button of its own for a screen reader, without the words
+    // that stand below it.
+    final account = Semantics(
+      container: true,
+      child: invite ? const AccountEntry() : AccountCard(sign: sign),
+    );
     final store = selling && plusStoreBillingForPaywall() != null;
     final site = selling && plusWebCheckoutAllowed && issuer != null;
     final buttons = Align(
@@ -197,11 +202,14 @@ class KinolunePlusAccountSlot extends StatelessWidget {
           if ((store || site) && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                context.l10n.plusSandboxNote,
-                key: const ValueKey('kinolune-plus-sandbox'),
-                textAlign: invite ? TextAlign.center : TextAlign.start,
-                style: Theme.of(context).textTheme.bodySmall,
+              child: Semantics(
+                container: true,
+                child: Text(
+                  context.l10n.plusSandboxNote,
+                  key: const ValueKey('kinolune-plus-sandbox'),
+                  textAlign: invite ? TextAlign.center : TextAlign.start,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ),
         ],

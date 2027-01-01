@@ -807,7 +807,12 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// The sign-in of this run made the account: it has no other devices.
+  bool get isNew => _isNew;
+  bool _isNew = false;
+
   Future<void> _signedIn(AccountSession session) async {
+    _isNew = session.created;
     if (session.token != _token) {
       // A new session belongs to no device key yet: it registers this
       // device's key again (same key, same device at the backend) before
@@ -1422,6 +1427,7 @@ class AccountController extends ChangeNotifier {
     _keyTry = 0;
     _token = null;
     _account = null;
+    _isNew = false;
     avatar.end();
     _pending = null;
     _subscription = AccountSubscription.none;
