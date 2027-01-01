@@ -1,0 +1,16 @@
+[
+  ["h-off", "?set=three#home", 1440, 900, ["full"]],
+  ["h-up", "#home", 1440, 900, [".todo .row", "[data-do=\"upload:films\"]", "wait:2500"]],
+  ["h-up-done", "#home", 1440, 900, [".todo .row", "[data-do=\"upload:films\"]", "wait:9500"]],
+  ["h-first-done", "?set=new#home", 1440, 900, [".drop", "wait:10500"]],
+  ["hp-up", "#home", 390, 844, [".todo .row", "[data-do=\"upload:films\"]", "wait:2500"]],
+  ["h-t", "#home", 1024, 768, []],
+  ["hp-off", "?set=three#home", 390, 844, ["full"]],
+  ["h-q-port", "#home", 1440, 900, ["key:Control+k", "type:порт"]],
+  ["h-q-docker", "#home", 1440, 900, ["key:Control+k", "type:докер"]],
+  ["h-q-backup", "#home", 1440, 900, ["key:Control+k", "type:бэкап"]],
+  ["h-q-raid", "#home", 1440, 900, ["key:Control+k", "type:raid"]],
+  ["h-q-pihole", "#home", 1440, 900, ["key:Control+k", "type:пихол"]],
+  ["h-q-user", "#home", 1440, 900, ["key:Control+k", "type:пользователь"]],
+  ["h-q-temp", "#home", 1440, 900, ["key:Control+k", "type:температура"]]
+]
