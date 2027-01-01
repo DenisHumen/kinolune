@@ -150,13 +150,19 @@ class RustLibrary
   /// BUG-076: asks the core every hour to check the database for damage;
   /// the core checks at most once a day and repairs a damaged file in
   /// place. [openAppLibrary] turns it on.
+  ///
+  /// UI-076: the first time soon after the opening, which reads the whole
+  /// file only when it was not closed in order.
   bool get integrityChecks => _integrityTimer != null;
   set integrityChecks(bool on) {
     _integrityTimer?.cancel();
     _integrityTimer = null;
     if (!on || _closed) return;
-    _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+    _integrityTimer = Timer(integrityCheckAfterOpen, () {
       unawaited(_checkIntegrity(force: false));
+      _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+        unawaited(_checkIntegrity(force: false));
+      });
     });
   }
 
@@ -164,6 +170,9 @@ class RustLibrary
 
   /// How often the core is asked for its daily integrity check.
   static const integrityCheckEvery = Duration(hours: 1);
+
+  /// From the opening to the first one: Home is there and its services too.
+  static const integrityCheckAfterOpen = Duration(seconds: 10);
 
   /// The shortest time between two forced checks: a damage the repair
   /// cannot fix must not turn every refresh of a view into a check.

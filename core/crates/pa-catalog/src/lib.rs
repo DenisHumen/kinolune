@@ -357,7 +357,10 @@ pub struct Catalog {
 /// State of [`Catalog::check_integrity`].
 #[derive(Debug)]
 struct Integrity {
-    checked: Instant,
+    /// `None`: not yet since the library was opened (UI-076).
+    checked: Option<Instant>,
+    /// When the whole file was last found healthy (Unix ms); 0: it is not.
+    healthy_at_ms: i64,
     repaired: Option<Instant>,
     /// For [`Catalog::take_repair`].
     untold: Option<RepairReport>,
@@ -385,7 +388,8 @@ impl Catalog {
         }
         // A damaged file is kept aside and rebuilt from what is readable
         // (BUG-076); the next scan recomputes what was lost.
-        let (conn, repair) = pa_library::open_repairing(&path)?;
+        let opened = pa_library::open_known(&path)?;
+        let (conn, repair) = (opened.conn, opened.repair);
         let opened_at = Instant::now();
         if let Some(r) = &repair {
             log_repair(r, "on open");
@@ -412,9 +416,11 @@ impl Catalog {
             taste: Mutex::default(),
             utc_offset_min: AtomicI32::new(0),
             cloud_asked: AtomicBool::new(false),
-            // `open_repairing` has just checked it.
             integrity: Mutex::new(Integrity {
-                checked: opened_at,
+                // UI-076: a file closed in order is checked after the first
+                // screen; any other was checked just now.
+                checked: (!opened.check_due).then_some(opened_at),
+                healthy_at_ms: opened.checked_at_ms,
                 repaired: None,
                 untold: repair,
             }),
@@ -438,7 +444,11 @@ impl Catalog {
     pub fn check_integrity(&self, force: bool) -> Result<Option<RepairReport>, Error> {
         {
             let mut state = self.integrity.lock().unwrap_or_else(|e| e.into_inner());
-            if !force && state.checked.elapsed() < INTEGRITY_CHECK_INTERVAL {
+            if !force
+                && state
+                    .checked
+                    .is_some_and(|t| t.elapsed() < INTEGRITY_CHECK_INTERVAL)
+            {
                 return Ok(None);
             }
             if force
@@ -448,10 +458,18 @@ impl Catalog {
             {
                 return Ok(None);
             }
-            state.checked = Instant::now();
+            state.checked = Some(Instant::now());
         }
         // BUG-399: a file that cannot be checked now is not a damaged one.
         let problems = pa_library::file_problems(&self.path)?;
+        self.integrity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .healthy_at_ms = if problems.is_empty() {
+            pa_library::closed::now_ms()
+        } else {
+            0
+        };
         if problems.is_empty() {
             tracing::info!(target: "pa_catalog::repair", force, "library database checked: ok");
             // LIB-030: the daily copy, of a database just found healthy.
@@ -470,6 +488,7 @@ impl Catalog {
             let mut state = self.integrity.lock().unwrap_or_else(|e| e.into_inner());
             state.repaired = Some(Instant::now());
             if let Ok(r) = &report {
+                state.healthy_at_ms = pa_library::closed::now_ms();
                 state.untold = Some(r.clone());
             }
         }
@@ -524,6 +543,16 @@ impl Catalog {
         let busy: i64 = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
             .map_err(pa_library::Error::from)?;
+        if busy == 0 {
+            // UI-076: the next start needs not read the whole file first.
+            // Without the mark it does, so a failure costs only time.
+            let healthy_at_ms = self
+                .integrity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .healthy_at_ms;
+            let _ = pa_library::closed::remember(&self.path, healthy_at_ms);
+        }
         Ok(busy == 0)
     }
 

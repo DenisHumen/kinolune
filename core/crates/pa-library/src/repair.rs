@@ -18,6 +18,9 @@
 //! `backups/` first; when the rebuild loses user data, the newest intact
 //! copy is put back instead (LIB-030, [`crate::backups`]).
 //!
+//! UI-076: [`open_known`], which the app uses, leaves the check for after the
+//! first screen when the file is the one that was closed in order.
+//!
 //! While the app runs, [`repair_open`] does the same in place: the damaged
 //! file is copied aside, rebuilt into a new file, and the new pages are
 //! written over the open database with SQLite's backup API, so every other
@@ -150,6 +153,58 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
         let _ = backups::daily_copy_if_due(path);
     }
     Ok((conn, report))
+}
+
+/// A library opened by [`open_known`].
+pub struct Opened {
+    pub conn: Connection,
+    /// The repair of the file, if one was made.
+    pub repair: Option<RepairReport>,
+    /// When the whole file was last found healthy (Unix ms).
+    pub checked_at_ms: i64,
+    /// The file was not read whole this time: [`file_problems`] is still to
+    /// be asked, and the daily copy to be made.
+    pub check_due: bool,
+}
+
+/// UI-076: [`open_repairing`] for a file that may have been closed in order
+/// ([`crate::closed`]): it is opened at once and checked later. Any doubt (no
+/// mark, a changed file, migrations to apply, a failed opening) goes the
+/// whole way.
+pub fn open_known(path: impl AsRef<Path>) -> Result<Opened, Error> {
+    let path = path.as_ref();
+    if let Some(checked_at_ms) = crate::closed::take(path)
+        && up_to_date(path)
+        && let Ok(conn) = crate::open(path)
+    {
+        return Ok(Opened {
+            conn,
+            repair: None,
+            checked_at_ms,
+            check_due: true,
+        });
+    }
+    let (conn, repair) = open_repairing(path)?;
+    Ok(Opened {
+        conn,
+        repair,
+        checked_at_ms: crate::closed::now_ms(),
+        check_due: false,
+    })
+}
+
+/// The database has every migration of this build.
+fn up_to_date(path: &Path) -> bool {
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()
+    .and_then(|conn| {
+        conn.busy_timeout(crate::BUSY_TIMEOUT).ok()?;
+        schema_version(&conn)
+    })
+    .is_some_and(|v| v >= crate::latest_version())
 }
 
 /// Repairs the damaged database at `path` (see [`repair`]); when the
