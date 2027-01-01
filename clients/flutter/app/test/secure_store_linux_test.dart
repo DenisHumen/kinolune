@@ -132,6 +132,16 @@ void main() {
     expect(await read, session);
   });
 
+  test('the default keyring in the answer of the Secret Service', () {
+    String reply(String path) =>
+        'method return time=1 sender=:1.5 -> destination=:1.9 serial=7\n'
+        '   object path "$path"\n';
+    const login = '/org/freedesktop/secrets/collection/login';
+    expect(PlatformSecureStore.defaultKeyringPath(reply(login)), login);
+    expect(PlatformSecureStore.defaultKeyringPath(reply('/')), isNull);
+    expect(PlatformSecureStore.defaultKeyringPath(''), isNull);
+  });
+
   test('the other systems do not wait for the core', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final store = PlatformSecureStore(

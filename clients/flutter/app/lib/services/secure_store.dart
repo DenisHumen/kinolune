@@ -318,9 +318,9 @@ class PlatformSecureStore implements SecureStore {
         ]).timeout(const Duration(seconds: 2));
         if (r.exitCode == 0 &&
             '${r.stdout}'.contains('org.freedesktop.secrets')) {
-          if (await _defaultKeyringLocked()) {
+          if (!await _defaultKeyringOpen()) {
             debugPrint(
-              'The default keyring is locked or not made yet: secrets go to '
+              'The default keyring is not open: secrets go to '
               'the store of the core.',
             );
             return false;
@@ -337,50 +337,53 @@ class PlatformSecureStore implements SecureStore {
     return false;
   }
 
-  /// libsecret runs on the UI thread and waits for an unlock prompt when
-  /// the keyring is locked; on a headless or HTPC session that prompt never
-  /// comes and the app freezes (CORE-007). Reading `Locked` never prompts.
-  /// A keyring that does not answer counts as locked, and so does none at
-  /// all: making one asks for a password, too (BUG-677).
-  static Future<bool> _defaultKeyringLocked() async {
+  /// Whether libsecret can take a secret now. It runs on the UI thread and
+  /// waits for an unlock prompt when the keyring is locked; on a headless or
+  /// HTPC session that prompt never comes and the app freezes (CORE-007).
+  /// An error of the Secret Service even ends the app: the plugin throws
+  /// where nobody catches (BUG-677). So the keyring counts as open only when
+  /// it says so. Asking for the alias and `Locked` never prompts.
+  static Future<bool> _defaultKeyringOpen() async {
+    final alias = await _askSecretService('/org/freedesktop/secrets', [
+      'org.freedesktop.Secret.Service.ReadAlias',
+      'string:default',
+    ]);
+    final path = alias == null ? null : defaultKeyringPath(alias);
+    if (path == null) return false;
+    final locked = await _askSecretService(path, [
+      'org.freedesktop.DBus.Properties.Get',
+      'string:org.freedesktop.Secret.Collection',
+      'string:Locked',
+    ]);
+    return locked != null && locked.contains('boolean false');
+  }
+
+  /// The default keyring in the answer to `ReadAlias`; null: there is none
+  /// yet, and making one asks for a password.
+  @visibleForTesting
+  static String? defaultKeyringPath(String reply) {
+    final path = RegExp('object path "([^"]+)"').firstMatch(reply)?.group(1);
+    return path == '/' ? null : path;
+  }
+
+  /// The answer; null: an error, or none in time.
+  static Future<String?> _askSecretService(
+    String path,
+    List<String> call,
+  ) async {
     try {
       final r = await Process.run('dbus-send', [
         '--session',
         '--print-reply',
         '--reply-timeout=2000',
         '--dest=org.freedesktop.secrets',
-        '/org/freedesktop/secrets/aliases/default',
-        'org.freedesktop.DBus.Properties.Get',
-        'string:org.freedesktop.Secret.Collection',
-        'string:Locked',
+        path,
+        ...call,
       ]).timeout(const Duration(seconds: 3));
-      if (r.exitCode != 0) {
-        // A daemon that does not answer, or one without a default keyring.
-        const noReply = 'Did not receive a reply'; // l10n-ignore
-        return '${r.stderr}'.contains('NoReply') ||
-            '${r.stderr}'.contains(noReply) ||
-            await _noDefaultKeyring();
-      }
-      return '${r.stdout}'.contains('boolean true');
-    } on TimeoutException {
-      return true;
+      return r.exitCode == 0 ? '${r.stdout}' : null;
     } catch (_) {
-      return false;
+      return null;
     }
-  }
-
-  /// Reading the alias never prompts either; `/` stands for none.
-  static Future<bool> _noDefaultKeyring() async {
-    final r = await Process.run('dbus-send', [
-      '--session',
-      '--print-reply',
-      '--reply-timeout=2000',
-      '--dest=org.freedesktop.secrets',
-      '/org/freedesktop/secrets',
-      'org.freedesktop.Secret.Service.ReadAlias',
-      'string:default',
-    ]).timeout(const Duration(seconds: 3));
-    return r.exitCode == 0 && '${r.stdout}'.contains('object path "/"');
   }
 
   @override
