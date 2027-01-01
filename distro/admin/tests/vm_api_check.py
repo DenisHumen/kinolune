@@ -228,13 +228,6 @@ def main_checks():
         expect(code, 401, f"login {user}", body)
     ok("system account, root and locked account cannot log in")
 
-    attacker = Client()
-    codes = [attacker.login("anna", "guess")[0] for _ in range(5)]
-    code, body, hdr = attacker.login("anna")
-    if codes != [401] * 5 or code != 429 or not hdr.get("Retry-After"):
-        fail(f"lockout: {codes} then {code} {body}")
-    ok(f"5 wrong passwords -> locked (429, Retry-After {hdr.get('Retry-After')} s), even with the right one")
-
     # --- name, settings file, support file (DIST-068) ---
     name = sh("hostnamectl hostname")
     code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": "attic", "timezone": "Europe/Kyiv", "language": "uk"})
@@ -264,6 +257,14 @@ def main_checks():
     code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": name})
     expect(code, 200, "machine back", b)
     ok("name and time zone changed, labels kept; settings file made and brought back; support file without names")
+
+    # Last: from here on anna is locked out.
+    attacker = Client()
+    codes = [attacker.login("anna", "guess")[0] for _ in range(5)]
+    code, body, hdr = attacker.login("anna")
+    if codes != [401] * 5 or code != 429 or not hdr.get("Retry-After"):
+        fail(f"lockout: {codes} then {code} {body}")
+    ok(f"5 wrong passwords -> locked (429, Retry-After {hdr.get('Retry-After')} s), even with the right one")
 
 
 def reboot():

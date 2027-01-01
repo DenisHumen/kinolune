@@ -431,6 +431,24 @@ func Physical(h Health) Health {
 	return h
 }
 
+// strangers are the volumes that are not among the used devices of their pool,
+// and those of them that are open. While a disk may be joining, only the ones
+// with something on them count.
+func strangers(p Paths, vs []volume, used []string, full map[string]bool, joining bool) (gone, open []Disk) {
+	for _, v := range vs {
+		d := Disk{Path: filepath.Join(p.Mapper, v.Name)}
+		real, err := filepath.EvalSymlinks(d.Path)
+		if err == nil && slices.Contains(used, real) || joining && !full[v.Name] {
+			continue
+		}
+		gone = append(gone, d)
+		if err == nil {
+			open = append(open, d)
+		}
+	}
+	return gone, open
+}
+
 // tidyVolumes opens a disk that came too late for the start, and closes one
 // that was replaced or taken out of its pool.
 func tidyVolumes(ctx context.Context, run Runner, p Paths, x Pool) {
@@ -443,11 +461,28 @@ func tidyVolumes(ctx context.Context, run Runner, p Paths, x Pool) {
 			_, _ = run.Run(ctx, "", "systemctl", "start", "systemd-cryptsetup@"+v.Name+".service")
 		}
 	}
+	fi, err := os.Stat(p.Crypttab)
+	if len(vs) == 0 || err != nil {
+		return
+	}
 	// A disk that is joining at this moment does not belong to the pool yet, and
 	// it has just been written into crypttab. The helper has six minutes for it.
-	fi, err := os.Stat(p.Crypttab)
-	if len(vs) == 0 || err != nil || time.Since(fi.ModTime()) < 15*time.Minute {
-		return
+	// It is empty until the pool takes it; one that had something on it before
+	// the look at the pool and is not in it is a replaced one that came back.
+	// That one is let go at once: somebody wants to use it.
+	joining := time.Since(fi.ModTime()) < 15*time.Minute
+	content := func(at string) string {
+		out, _ := run.Run(ctx, "", "blkid", "-p", "-s", "TYPE", "-o", "value", at)
+		return strings.TrimSpace(out)
+	}
+	full := map[string]bool{}
+	if joining {
+		for _, v := range vs {
+			full[v.Name] = content(filepath.Join(p.Mapper, v.Name)) != ""
+		}
+		if !slices.ContainsFunc(vs, func(v volume) bool { return full[v.Name] }) {
+			return
+		}
 	}
 	h := status(ctx, run, p, x.Name, nil)
 	if _, _, mounted := Usage(filepath.Join(p.Pools, x.Name)); !mounted || h.State != HealthOK || LoadChange(p, x) != nil {
@@ -462,23 +497,15 @@ func tidyVolumes(ctx context.Context, run Runner, p Paths, x Pool) {
 		used = append(used, real)
 	}
 	c := &Creator{Run: run, Paths: p}
-	var gone []Disk
-	var empty []string
-	for _, v := range vs {
-		at := filepath.Join(p.Mapper, v.Name)
-		real, err := filepath.EvalSymlinks(at)
-		if err == nil && slices.Contains(used, real) {
-			continue
-		}
-		gone = append(gone, Disk{Path: at})
-		if dev := Backing(at); err == nil && dev != "" {
-			if out, _ := run.Run(ctx, "", "blkid", "-p", "-s", "TYPE", "-o", "value", at); strings.TrimSpace(out) == "" {
-				empty = append(empty, dev)
-			}
-		}
-	}
-	if len(gone) == len(vs) {
+	gone, backed := strangers(p, vs, used, full, joining)
+	if len(gone) == 0 || len(gone) == len(vs) {
 		return
+	}
+	var empty []string
+	for _, d := range backed {
+		if dev := Backing(d.Path); dev != "" && content(d.Path) == "" {
+			empty = append(empty, dev)
+		}
 	}
 	c.forgetVolumes(ctx, x.Crypt, gone)
 	// Nothing of the pool is left on them. With its header such a disk would

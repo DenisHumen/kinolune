@@ -196,3 +196,42 @@ func TestBacking(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// A replaced disk that is plugged in again is let go at once; one that is just
+// joining, and is not in the pool yet, never.
+func TestStrangers(t *testing.T) {
+	p := cryptPaths(t)
+	dev := t.TempDir()
+	var vs []volume
+	var used []string
+	for i, name := range []string{"kpool_a_1", "kpool_a_2", "kpool_a_old", "kpool_a_new", "kpool_a_lost"} {
+		vs = append(vs, volume{Name: name})
+		if name == "kpool_a_lost" {
+			continue // not open
+		}
+		at := filepath.Join(dev, "dm-"+string(rune('0'+i)))
+		if err := os.WriteFile(at, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(at, filepath.Join(p.Mapper, name)); err != nil {
+			t.Fatal(err)
+		}
+		if i < 2 {
+			used = append(used, at)
+		}
+	}
+	names := func(ds []Disk) string {
+		var out []string
+		for _, d := range ds {
+			out = append(out, strings.TrimPrefix(filepath.Base(d.Path), "kpool_a_"))
+		}
+		return strings.Join(out, " ")
+	}
+	full := map[string]bool{"kpool_a_1": true, "kpool_a_2": true, "kpool_a_old": true}
+	if gone, open := strangers(p, vs, used, full, true); names(gone) != "old" || names(open) != "old" {
+		t.Errorf("while a disk may be joining: %q, open %q", names(gone), names(open))
+	}
+	if gone, open := strangers(p, vs, used, nil, false); names(gone) != "old new lost" || names(open) != "old new" {
+		t.Errorf("later: %q, open %q", names(gone), names(open))
+	}
+}

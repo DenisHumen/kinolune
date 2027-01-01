@@ -1047,6 +1047,8 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     # RAID 5: the disk that step 9 took out joins as the fourth. The power goes in the middle.
     disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
+    # An encrypted one is opened with the others; the pool lets go of it within five minutes.
+    check "the replaced disk is free again" vm "for i in \$(seq 400); do test -z \"\$(ls /sys/block/${disk2}/holders)\" && exit 0; sleep 1; done; exit 1"
     vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
         cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
     before="$(pool_size media)"
