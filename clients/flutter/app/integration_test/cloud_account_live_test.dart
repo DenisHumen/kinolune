@@ -28,7 +28,7 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
-import 'package:kinolune/widgets/settings_tiles.dart';
+import 'package:kinolune/account/account_entry.dart';
 import 'package:material_ui/material_ui.dart';
 
 final _env = Platform.environment;
@@ -94,10 +94,11 @@ void main() {
     Finder key(String k) => find.byKey(ValueKey(k));
     bool shown(Finder f) => f.evaluate().isNotEmpty;
 
+    /// The last one is on the page on top: the settings keep theirs below.
     Future<void> tap(Finder f) async {
-      await tester.ensureVisible(f.first);
+      await tester.ensureVisible(f.last);
       await idle(250);
-      await tester.tap(f.first);
+      await tester.tap(f.last);
       await idle(600);
     }
 
@@ -154,7 +155,7 @@ void main() {
         );
       }
       await tap(
-        find.descendant(of: slot, matching: find.byType(SettingsTile)).first,
+        find.descendant(of: slot, matching: find.byType(AccountCard)).first,
       );
     }
 
@@ -163,6 +164,8 @@ void main() {
     await openAccount();
     await until('account screen', () => shown(key('account-signed-out')));
     if (phone) await shot('signed-out');
+    // The second device comes when the first one has Kinolune+.
+    if (!phone) await hear('plus', secs: 240);
     await tap(key('account-sign-in-google'));
     await until('the page', () => account.pendingUrl != null);
     if (phone) await shot('waiting-for-browser');
@@ -175,8 +178,16 @@ void main() {
       () => account.phase == AccountPhase.signedIn && !account.busy,
     );
     await shot('signed-in');
-
+    // SUB-043: it looks for the person's other devices at once.
     if (phone) {
+      await until(
+        'the search for the other devices',
+        () => shown(key('find-devices')),
+        secs: 20,
+      );
+      nav.popUntil((r) => r.isFirst);
+      await idle(900);
+      await open(AccountScreen(controller: account, cloudSync: cloud));
       await tap(key('account-gift'));
       await type(
         'account-gift-field',
@@ -185,21 +196,20 @@ void main() {
       await shot('gift-code');
       await tap(key('account-gift-activate'));
       await until('Kinolune+', () => account.cloudAllowed);
+      await until('the key of the account', () => cloud.keys);
       await shot('plus');
       tell('plus', '1');
-    } else {
-      await hear('plus');
-      await tap(key('account-refresh'));
-      await until('Kinolune+ here too', () => account.cloudAllowed);
     }
-    await back();
 
     // The family comes with the account (SUB-051): no code, no question.
     await until(
       'one family by the account',
       () => cloud.keys && services.sync.devices().length == 2,
-      secs: 60,
+      secs: 240,
     );
+    await shot('joined');
+    nav.popUntil((r) => r.isFirst);
+    await idle(900);
     await open(const DevicesScreen());
     await shot('family');
     await back();

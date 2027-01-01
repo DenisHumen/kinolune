@@ -1022,6 +1022,9 @@ def before(r: Run) -> None:
 def account_key(r: Run) -> None:
     """Signed in on a new device while all the others are off: everything is there (SUB-051)."""
     login, secret = f"{r.login}-key", "e2e-nas-password"  # gitleaks:allow (made up)
+    # Every open device holds about 1 GB; those of the other scenarios are done.
+    for d in r.devices.values():
+        d.stop()
     pc, phone, tablet = r.device("KeyPC"), r.device("KeyPhone"), r.device("KeyTablet")
 
     def step(d: Device, want: str, secs: float = 30) -> None:
