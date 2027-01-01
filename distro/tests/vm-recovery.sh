@@ -147,7 +147,8 @@ log "OK nobody was near: ${V1} started by itself"
 # --- 2. a good start ------------------------------------------------------------------------
 healthy || die "health checks failed on ${V1}"
 env="$(grubenv)"
-grep -q '^kinolune_recovered=' <<< "${env}" && die "the countdown is not allowed again: ${env}"
+grep -q '^kinolune_recovered=' <<< "${env}" &&
+    die "the countdown is not allowed again: ${env}; $(vm journalctl -b -u greenboot-healthcheck -o cat --no-pager | tail -30)"
 grep -q '^kinolune_previous=' <<< "${env}" && die "the previous version was chosen for more than once: ${env}"
 vm "mount -o remount,rw /boot 2>/dev/null; cp /root/entry '${first}' && sync"
 reboot_vm
