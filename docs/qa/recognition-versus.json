@@ -951,7 +951,7 @@
  "systems": [
   {
    "about": {
-    "commit": "31038d7ca",
+    "commit": "a6411c7c0",
     "date": "2027-01-01",
     "language": "ru-RU",
     "threshold": 0.92,
@@ -1300,6 +1300,191 @@
     "full": 626,
     "right": 680,
     "silent": 178,
+    "undecided": 57
+   }
+  },
+  {
+   "about": {
+    "corpus_sha256": "252f00d77041c46f2bb1d85599d8f7a0cc3caf2daf4fd00b975a3b5004ca53a7",
+    "date": "2027-01-01",
+    "digest": "sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+    "fetchers": {
+     "movies: Movie": [
+      "TheMovieDb"
+     ],
+     "tvshows: Episode": [],
+     "tvshows: Season": [],
+     "tvshows: Series": [
+      "TheMovieDb"
+     ]
+    },
+    "image": "jellyfin/jellyfin:12.4",
+    "language": "en-US",
+    "libraries": 61,
+    "provider_errors": 1,
+    "run": "en",
+    "scan_minutes": 24.7,
+    "valid": true,
+    "version": "12.4.0"
+   },
+   "all": {
+    "files": 4672,
+    "full": 3512,
+    "right": 3887,
+    "silent": 378,
+    "undecided": 407
+   },
+   "categories": {
+    "A1": {
+     "files": 564,
+     "full": 515,
+     "right": 533,
+     "silent": 31,
+     "undecided": 0
+    },
+    "A10": {
+     "files": 675,
+     "full": 529,
+     "right": 534,
+     "silent": 45,
+     "undecided": 96
+    },
+    "A11": {
+     "files": 302,
+     "full": 189,
+     "right": 189,
+     "silent": 21,
+     "undecided": 92
+    },
+    "A12": {
+     "files": 115,
+     "full": 108,
+     "right": 108,
+     "silent": 4,
+     "undecided": 3
+    },
+    "A13": {
+     "files": 232,
+     "full": 215,
+     "right": 215,
+     "silent": 0,
+     "undecided": 17
+    },
+    "A14": {
+     "files": 1013,
+     "full": 665,
+     "right": 765,
+     "silent": 69,
+     "undecided": 179
+    },
+    "A15": {
+     "files": 532,
+     "full": 330,
+     "right": 330,
+     "silent": 139,
+     "undecided": 63
+    },
+    "A16": {
+     "files": 743,
+     "full": 567,
+     "right": 658,
+     "silent": 38,
+     "undecided": 47
+    },
+    "A17": {
+     "files": 577,
+     "full": 425,
+     "right": 425,
+     "silent": 114,
+     "undecided": 38
+    },
+    "A2": {
+     "files": 961,
+     "full": 729,
+     "right": 865,
+     "silent": 53,
+     "undecided": 43
+    },
+    "A3": {
+     "files": 409,
+     "full": 348,
+     "right": 373,
+     "silent": 31,
+     "undecided": 5
+    },
+    "A4": {
+     "files": 438,
+     "full": 336,
+     "right": 359,
+     "silent": 25,
+     "undecided": 54
+    },
+    "A5": {
+     "files": 320,
+     "full": 243,
+     "right": 296,
+     "silent": 11,
+     "undecided": 13
+    },
+    "A6": {
+     "files": 2774,
+     "full": 2074,
+     "right": 2291,
+     "silent": 271,
+     "undecided": 212
+    },
+    "A7": {
+     "files": 787,
+     "full": 541,
+     "right": 637,
+     "silent": 70,
+     "undecided": 80
+    },
+    "A8": {
+     "files": 221,
+     "full": 153,
+     "right": 153,
+     "silent": 61,
+     "undecided": 7
+    },
+    "A9": {
+     "files": 258,
+     "full": 111,
+     "right": 228,
+     "silent": 14,
+     "undecided": 16
+    }
+   },
+   "kinds": {
+    "anime": {
+     "files": 2742,
+     "full": 2048,
+     "right": 2363,
+     "silent": 230,
+     "undecided": 149
+    },
+    "movie": {
+     "files": 1143,
+     "full": 925,
+     "right": 925,
+     "silent": 85,
+     "undecided": 133
+    },
+    "show": {
+     "files": 787,
+     "full": 539,
+     "right": 599,
+     "silent": 63,
+     "undecided": 125
+    }
+   },
+   "measured": true,
+   "name": "Jellyfin, en",
+   "test": {
+    "files": 915,
+    "full": 760,
+    "right": 817,
+    "silent": 41,
     "undecided": 57
    }
   },
