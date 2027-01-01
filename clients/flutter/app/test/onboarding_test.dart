@@ -90,14 +90,6 @@ class _RefusedLibrary extends FakeLibrary {
   }
 }
 
-/// Films of the person's other devices: this one has no source of its own.
-class _OthersLibrary extends FakeLibrary {
-  _OthersLibrary(super.items) : super.items();
-
-  @override
-  Future<List<MediaSource>> sources() async => const [];
-}
-
 Future<AppServices> _services({
   Preferences? prefs,
   SourceDiscovery discovery = demoDiscovery,
@@ -165,21 +157,22 @@ void main() {
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
   });
 
-  testWidgets('films that came from other devices: no setup after the app '
-      'was closed before «Watch» (BUG-715)', (tester) async {
-    final services = await _services(
-      library: _OthersLibrary(const [
-        LibraryItem(
-          id: 'm1',
-          kind: ItemKind.movie,
-          title: 'Copper Lantern',
-          filePath: '',
-        ),
-      ]),
-    );
-    expect(services.onboardingPending, isFalse);
+  testWidgets('let in by the own devices and closed before «Watch»: the next '
+      'start does not ask again (BUG-715)', (tester) async {
+    final prefs = MemoryPreferences();
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one');
+    final services = await _services(prefs: prefs, sync: sync);
     await _start(tester, services);
-    expect(find.byType(AppShell), findsOneWidget);
+    expect(prefs.values[Preferences.onboardingDone], isNull);
+    await sync.connectServer(
+      address: 'https://192.168.1.50:8487',
+      serverId: 'nas',
+      code: '123456',
+    );
+    await settle(tester, 6);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(prefs.values[Preferences.onboardingDone], 'true');
+    expect((await _services(prefs: prefs)).onboardingPending, isFalse);
   });
 
   testWidgets('Skip ends the setup and it is not shown again', (tester) async {
