@@ -292,6 +292,7 @@ tv-first-stills  # stills of the watched episodes over the large picture of Home
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-keyboard-place  # место клавиатуры в дереве, само ничего не показывает
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
+tv-pages  # BUG-736: the pages of the TV mode keep their place in the tree, nothing to press
 tv-quick-first  # DSN-064: the first page of the quick menu, a place
 tv-quick-options-*  # DSN-064: the page of a choice, a place
 tv-slot-*  # DSN-061: dynamic prefix; a place over the pages of the TV mode, what stands in it has keys of its own
