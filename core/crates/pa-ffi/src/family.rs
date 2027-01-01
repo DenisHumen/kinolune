@@ -532,6 +532,10 @@ impl SyncLibrary for Library {
         self.0.ready_receive(body).map_err(|e| e.to_string())
     }
 
+    fn chat_brought(&self) -> bool {
+        self.0.take_ready_shown()
+    }
+
     fn refuse_device(
         &self,
         key: &str,
@@ -868,6 +872,7 @@ impl FamilySync {
     pub fn listen(&self, listener: Arc<dyn FamilyListener>) {
         let events = self.service.subscribe();
         let catalog = Arc::clone(&self.library.catalog);
+        let library = Arc::downgrade(&self.library);
         let service = Arc::downgrade(&self.service);
         let answers = Arc::clone(&self.answers);
         std::thread::spawn(move || {
@@ -875,7 +880,15 @@ impl FamilySync {
             let mut asked = VecDeque::<FamilyAsk>::new();
             while let Ok(event) = events.recv() {
                 match event {
-                    ServiceEvent::LibraryChanged => listener.on_change(FamilyChange::Library),
+                    ServiceEvent::LibraryChanged => {
+                        listener.on_change(FamilyChange::Library);
+                        if let Some(library) = library.upgrade() {
+                            let listener = Arc::clone(&listener);
+                            library.describe_arrived(move || {
+                                listener.on_change(FamilyChange::Library);
+                            });
+                        }
+                    }
                     ServiceEvent::DevicesChanged | ServiceEvent::Paired { .. } => {
                         listener.on_change(FamilyChange::Devices);
                     }

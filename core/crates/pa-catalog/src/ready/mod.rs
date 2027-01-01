@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -203,6 +203,14 @@ pub(crate) struct ReadyShared {
     /// Rounds that are reading the files of the others.
     reading: AtomicUsize,
     lan: Mutex<lan::Lan>,
+    /// Files came that the library does not show yet.
+    due: AtomicBool,
+    /// Films appeared outside of a scan: the screens do not know (BUG-725).
+    shown: AtomicBool,
+    /// The same films, by source: nobody has fetched their posters yet.
+    undescribed: Mutex<BTreeMap<i64, usize>>,
+    /// Told when `undescribed` grows.
+    wake: Mutex<Option<pa_sync::OnRecord>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -297,18 +305,47 @@ impl Catalog {
         store.knows(&sync_id)
     }
 
+    /// Whether films of another device appeared since the last call, outside
+    /// of a scan (BUG-725): the screens have to be told.
+    pub fn take_ready_shown(&self) -> bool {
+        self.ready.shown.swap(false, Ordering::AcqRel)
+    }
+
+    /// How many films of each source appeared like that since the last call:
+    /// their posters and descriptions are to be fetched.
+    pub fn take_ready_undescribed(&self) -> BTreeMap<i64, usize> {
+        std::mem::take(&mut *lock(&self.ready.undescribed))
+    }
+
+    /// `call` runs when [`take_ready_undescribed`](Self::take_ready_undescribed)
+    /// has something new. It may only leave a note for somebody else.
+    pub(crate) fn on_ready_undescribed(&self, call: pa_sync::OnRecord) {
+        *lock(&self.ready.wake) = Some(call);
+    }
+
     /// The videos of a source that was never listed here appear at once, as
     /// another device has seen them: also when the source cannot be reached.
-    /// The listing that follows corrects them. Returns how many came.
+    /// What comes later is added until the first listing (BUG-725), which
+    /// corrects all of them. Returns how many are on the shelves now that
+    /// were not before. After an error the rest is done by the next call.
     pub(crate) fn ready_lay_out(
         &self,
         conn: &mut Connection,
         source_id: i64,
     ) -> Result<usize, Error> {
+        let done = self.ready_lay_source(conn, source_id);
+        if done.is_err() {
+            self.ready.due.store(true, Ordering::Release);
+        }
+        done
+    }
+
+    fn ready_lay_source(&self, conn: &mut Connection, source_id: i64) -> Result<usize, Error> {
         let (Some(store), Some(sync_id)) = (self.ready_store()?, sync_id(conn, source_id)?) else {
             return Ok(0);
         };
-        if !never_listed(conn, source_id)? {
+        let (films, empty) = films_and_empty(conn, source_id)?;
+        if !films || !(empty || store.laid(source_id)?) {
             return Ok(0);
         }
         let facts: Vec<Fact> = store
@@ -319,7 +356,10 @@ impl Catalog {
         if facts.is_empty() {
             return Ok(0);
         }
+        // Before the files: without the mark the rest could not follow.
+        store.set_laid(source_id, true)?;
         let now = now_ms();
+        let mut laid = 0;
         let tx = conn.transaction()?;
         {
             let mut insert = tx.prepare_cached(
@@ -328,12 +368,24 @@ impl Catalog {
             )?;
             for f in &facts {
                 let added = f.added_at_ms.clamp(0, now);
-                insert.execute(params![source_id, f.path, f.size, f.mtime_ms, added])?;
+                laid += insert.execute(params![source_id, f.path, f.size, f.mtime_ms, added])?;
             }
         }
+        // BUG-725: also before them. The library may be held a moment later,
+        // and the next call finds no new file.
+        if laid > 0 {
+            store.add_unshown(source_id, laid)?;
+        }
         tx.commit()?;
-        store.set_laid(source_id, true)?;
-        self.ready_apply(conn, source_id)
+        let waiting = store.unshown(source_id)?;
+        if waiting == 0 {
+            return Ok(0);
+        }
+        self.ready_apply(conn, source_id)?;
+        crate::recognize::run(conn, source_id, &mut |_, _| {})?;
+        pa_library::search::sync(conn)?;
+        store.set_shown(source_id)?;
+        Ok(waiting)
     }
 
     /// Gives the files of `source_id` that were not read here what other
@@ -443,16 +495,39 @@ impl Catalog {
     }
 
     /// Lays out the sources that wait for it, unless a scan is running: it
-    /// does that itself.
+    /// calls [`ready_show_due`](Self::ready_show_due) at its end.
     fn ready_show(&self) -> Result<(), Error> {
         let Ok(_serial) = self.scan_lock.try_lock() else {
             return Ok(());
         };
+        self.ready.due.store(false, Ordering::Release);
+        let done = self.ready_lay_all();
+        if done.is_err() {
+            self.ready.due.store(true, Ordering::Release);
+        }
+        done
+    }
+
+    /// Shows what came and could not be shown at once.
+    pub(crate) fn ready_show_due(&self) -> Result<(), Error> {
+        if self.ready.due.load(Ordering::Acquire) {
+            return self.ready_show();
+        }
+        Ok(())
+    }
+
+    fn ready_lay_all(&self) -> Result<(), Error> {
         let mut conn = pa_library::open(&self.path)?;
         for src in crate::sources::list(&conn)? {
-            if self.ready_lay_out(&mut conn, src.id)? > 0 {
-                crate::recognize::run(&mut conn, src.id, &mut |_, _| {})?;
-                pa_library::search::sync(&conn)?;
+            let laid = self.ready_lay_out(&mut conn, src.id)?;
+            if laid == 0 {
+                continue;
+            }
+            *lock(&self.ready.undescribed).entry(src.id).or_default() += laid;
+            self.ready.shown.store(true, Ordering::Release);
+            let wake = lock(&self.ready.wake).clone();
+            if let Some(wake) = wake {
+                wake.call();
             }
         }
         Ok(())
@@ -506,6 +581,9 @@ impl Catalog {
         parcel: Parcel,
     ) -> Result<(usize, usize), Error> {
         let facts = store.keep(&parcel.facts)?;
+        if facts > 0 {
+            self.ready.due.store(true, Ordering::Release);
+        }
         let now = now_s();
         let latest = now.saturating_add(MIN_LIFE_S);
         let answers: Vec<(String, String, CacheEntry)> = parcel
@@ -555,14 +633,15 @@ fn sync_id(conn: &Connection, source_id: i64) -> Result<Option<String>, Error> {
     Ok(id.flatten())
 }
 
-/// A source of films without a single file in the library.
-fn never_listed(conn: &Connection, source_id: i64) -> Result<bool, Error> {
+/// Whether it is a source of films for the library, and whether it has not a
+/// single file there.
+fn films_and_empty(conn: &Connection, source_id: i64) -> Result<(bool, bool), Error> {
     Ok(conn.query_row(
-        "SELECT content_type = 'video' AND scan_into_library
-                AND NOT EXISTS (SELECT 1 FROM files WHERE source_id = ?1)
+        "SELECT content_type = 'video' AND scan_into_library,
+                NOT EXISTS (SELECT 1 FROM files WHERE source_id = ?1)
          FROM sources WHERE id = ?1",
         [source_id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?)
 }
 

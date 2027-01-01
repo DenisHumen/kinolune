@@ -34,6 +34,9 @@ use crate::{Catalog, Error, now_ms};
 
 /// Own ops written per round at most.
 const WRITE_BATCH: u32 = 2_000;
+/// Ops the library did not take because it was held, before a round gives up:
+/// each waits for seconds.
+const MAX_BUSY: usize = 3;
 /// A device's letters to the others, next to its journal
 /// ([`Catalog::exchange_family_mail`]).
 pub(crate) const MAIL_EXT: &str = ".family";
@@ -310,7 +313,7 @@ impl Catalog {
         // read from its start in every round.
         let unsent = format!("{ours}{UNSENT}");
         let mut waits = family.as_deref() == Some(unsent.as_str());
-        let mut changed = 0;
+        let (mut changed, mut own_held) = (0, false);
         if !waits && (family.as_deref() != Some(ours.as_str()) || gone()) {
             // LIB-030 (5): a library back on a copy that still names an
             // older family key would write its journal anew from the copy
@@ -321,22 +324,30 @@ impl Catalog {
                 let folder = Folder::with_trust(vfs, trust).with_seal(seal);
                 match folder.own_ops(device_id) {
                     Ok(own) => {
-                        for op in &own {
-                            if let Ok(true) = self.apply_remote(op) {
-                                changed += 1;
-                            }
+                        let own = self.apply_cloud_ops(&own);
+                        changed += own.changed;
+                        // BUG-725: the journal is the only place that has it.
+                        own_held = own.held;
+                        if own.busy {
+                            let mut run = self.cloud_failed(codes::OTHER)?;
+                            run.changed = changed;
+                            return Ok(run);
                         }
                     }
                     Err(e) => return self.cloud_failed(BackendError::from(e).code()),
                 }
             }
-            match self.start_cloud_journal(device_id, seal, &unsent, vfs) {
-                Ok(true) => (cursors, snapshot, waits) = ("{}".to_owned(), 0, true),
-                Ok(false) => {}
-                Err(JournalError::Cloud(e)) => {
-                    return self.cloud_failed(BackendError::from(e).code());
+            // A secret store may refuse for days: the round goes on with the
+            // old journal, which is written anew once all of it is here.
+            if !own_held {
+                match self.start_cloud_journal(device_id, seal, &unsent, vfs) {
+                    Ok(true) => (cursors, snapshot, waits) = ("{}".to_owned(), 0, true),
+                    Ok(false) => {}
+                    Err(JournalError::Cloud(e)) => {
+                        return self.cloud_failed(BackendError::from(e).code());
+                    }
+                    Err(JournalError::Local(e)) => return Err(e),
                 }
-                Err(JournalError::Local(e)) => return Err(e),
             }
         }
         let mut cursors: Cursors = serde_json::from_str(&cursors).unwrap_or_default();
@@ -350,10 +361,16 @@ impl Catalog {
         // is changed while the round runs is for the next one (BUG-246): a
         // film playing would add a write for every position it saves.
         let mut until = self.cloud_pending_until()?;
+        let mut full = false;
         loop {
             let (pending, last_seq) = self.cloud_pending(until)?;
             let sent = match backend.send(device_id, &pending, now_u) {
                 Ok(s) => s,
+                // BUG-725: no room for the own ops, the others' still come.
+                Err(e) if e.code() == codes::FULL => {
+                    full = true;
+                    break;
+                }
                 Err(e) => return self.cloud_failed(e.code()),
             };
             written += sent.ops;
@@ -395,14 +412,8 @@ impl Catalog {
         // watched in it last year.
         let late = |op: &Op| !matches!(op.body, OpBody::ProfileUpsert { .. });
         ops.sort_by(|a, b| (late(a), &a.hlc, a.op_id).cmp(&(late(b), &b.hlc, b.op_id)));
-        let mut refused = 0;
-        for op in &ops {
-            match self.apply_remote(op) {
-                Ok(true) => changed += 1,
-                Ok(false) => {}
-                Err(_) => refused += 1,
-            }
-        }
+        let applied = self.apply_cloud_ops(&ops);
+        changed += applied.changed;
         let report = backend.last_report().cloned().unwrap_or_default();
         if report.unsigned + report.forged > 0 {
             tracing::warn!(
@@ -415,10 +426,23 @@ impl Catalog {
         let read_only = backend.status().health == Health::ReadOnly;
         // After the profiles: a conversation belongs to one (TWI-053).
         self.chat_round(Dest::Cloud, trust, vfs);
-        self.ready_give(Dest::Cloud, trust, vfs);
+        if !full {
+            self.ready_give(Dest::Cloud, trust, vfs);
+        }
+        if applied.held || own_held {
+            // BUG-725: the cursors and the time of the last round stay, the
+            // next round reads the ops again.
+            self.lock().execute(
+                "UPDATE sync_cloud SET snapshot_size = ?1 WHERE id = 1",
+                [signed(backend.snapshot_size())],
+            )?;
+            let mut run = self.cloud_failed(codes::OTHER)?;
+            (run.written, run.changed) = (written, changed);
+            return Ok(run);
+        }
         self.lock().execute(
             "UPDATE sync_cloud SET cursors = ?1, snapshot_size = ?2, last_sync_ms = ?3,
-                 last_error = NULL, devices = ?4, read_only = ?5, skipped = ?6
+                 devices = ?4, read_only = ?5, skipped = ?6, last_error = ?7
              WHERE id = 1",
             params![
                 serde_json::to_string(&cursors).map_err(|e| Error::Sync(e.to_string()))?,
@@ -427,7 +451,8 @@ impl Catalog {
                 i64::try_from(report.devices.len().saturating_sub(report.untrusted))
                     .unwrap_or(i64::MAX),
                 read_only,
-                i64::try_from(report.skipped + report.newer + refused).unwrap_or(i64::MAX),
+                i64::try_from(report.skipped + report.newer + applied.refused).unwrap_or(i64::MAX),
+                full.then_some(codes::FULL),
             ],
         )?;
         Ok(CloudSyncRun {
@@ -435,6 +460,59 @@ impl Catalog {
             written,
             changed,
         })
+    }
+
+    /// Writes `ops` into the library in their order (BUG-725). What failed
+    /// for a reason that may pass is tried once more at the end.
+    fn apply_cloud_ops(&self, ops: &[Op]) -> Applied {
+        let mut done = Applied::default();
+        let (mut again, mut busy) = (Vec::new(), 0);
+        for op in ops {
+            let Err(e) = self.apply_cloud_op(op, &mut done) else {
+                continue;
+            };
+            again.push(op);
+            busy += usize::from(matches!(e, Error::Library(_)));
+            if busy == MAX_BUSY {
+                (done.held, done.busy) = (true, true);
+                return done;
+            }
+        }
+        for op in again {
+            if let Err(e) = self.apply_cloud_op(op, &mut done) {
+                done.held = true;
+                if matches!(e, Error::Library(_)) {
+                    done.busy = true;
+                    break;
+                }
+            }
+        }
+        done
+    }
+
+    /// An error is one that may pass; an op that can never be applied is
+    /// counted as refused.
+    fn apply_cloud_op(&self, op: &Op, done: &mut Applied) -> Result<(), Error> {
+        match self.apply_remote(op) {
+            Ok(changed) => done.changed += usize::from(changed),
+            Err(e) => {
+                let passing = e.is_passing();
+                // The kind and the code only: never what the op says.
+                let register = op.body.register();
+                tracing::warn!(
+                    target: "pa_catalog::cloud_sync",
+                    op = register.split('\u{1f}').next().unwrap_or_default(),
+                    code = e.code(),
+                    passing,
+                    "an op of another device not applied"
+                );
+                if passing {
+                    return Err(e);
+                }
+                done.refused += 1;
+            }
+        }
+        Ok(())
     }
 
     /// LIB-030 (5): the library lost user data in a repair after the last
@@ -542,6 +620,18 @@ impl Catalog {
         tx.commit().map_err(Error::from)?;
         Ok(true)
     }
+}
+
+/// What became of the ops of a round.
+#[derive(Debug, Default)]
+struct Applied {
+    changed: usize,
+    /// Never to be applied here.
+    refused: usize,
+    /// Something is not in the library yet, and may be later.
+    held: bool,
+    /// It is the library that did not take it, not the secret store.
+    busy: bool,
 }
 
 /// Why a new journal could not be started.

@@ -83,6 +83,8 @@ pub const MAX_COMPACT_READ: u64 = 128 << 20;
 /// An own journal is compacted once it is this big and twice the size of
 /// its last snapshot ([`should_compact`]).
 pub const COMPACT_MIN_BYTES: u64 = 1 << 20;
+/// A sealed journal this big is compacted sooner (`should_compact_sealed`).
+const SEALED_LIMIT: u64 = 12 << 20;
 
 const EXT: &str = ".jsonl";
 const PART_EXT: &str = ".jsonl.part";
@@ -670,6 +672,13 @@ fn journal_device(name: &str) -> Option<&str> {
     is_valid_device_id(device).then_some(device)
 }
 
+/// BUG-725: the cloud takes no file over 16 MB, and a large snapshot doubles
+/// too late for it: from [`SEALED_LIMIT`] on a little growth is enough.
+fn should_compact_sealed(size: u64, snapshot_size: u64) -> bool {
+    should_compact(size, snapshot_size)
+        || size >= SEALED_LIMIT && size.saturating_sub(snapshot_size) >= COMPACT_MIN_BYTES
+}
+
 impl<'a> Folder<'a> {
     /// The folder on `vfs`, without the family's keys: it lists journals
     /// and announces this device with an empty journal, but reads no op
@@ -705,6 +714,22 @@ impl<'a> Folder<'a> {
     /// its ops are written and the others' read (BUG-040).
     pub fn signs_as(&self, device: &str) -> bool {
         self.signer(device).is_some()
+    }
+
+    /// Whether the own journal of `size` bytes, `snapshot_size` after its
+    /// last compaction, is worth another one.
+    pub(crate) fn wants_compact(&self, size: u64, snapshot_size: u64) -> bool {
+        if self.seal.is_some() {
+            should_compact_sealed(size, snapshot_size)
+        } else {
+            should_compact(size, snapshot_size)
+        }
+    }
+
+    /// Size of the journal of `device`, 0 without one.
+    pub(crate) fn journal_size(&self, device: &str) -> Result<u64, FolderError> {
+        let meta = stat_opt(self.vfs, &Self::journal(device)?)?;
+        Ok(meta.map_or(0, |m| m.size))
     }
 
     /// The keys, if they sign as `device`.
@@ -1430,6 +1455,18 @@ mod tests {
             COMPACT_MIN_BYTES * 2
         ));
         assert!(should_compact(COMPACT_MIN_BYTES * 4, COMPACT_MIN_BYTES * 2));
+    }
+
+    /// BUG-725: a journal whose snapshot is over 8 MB is rewritten before the
+    /// cloud refuses it, but not for a few new ops.
+    #[test]
+    fn a_large_sealed_journal_is_compacted_before_the_limit_of_the_cloud() {
+        const MB: u64 = 1 << 20;
+        assert!(!should_compact(13 * MB, 9 * MB));
+        assert!(should_compact_sealed(13 * MB, 9 * MB));
+        assert!(!should_compact_sealed(11 * MB, 9 * MB));
+        assert!(!should_compact_sealed(13 * MB + 1000, 13 * MB));
+        assert!(should_compact_sealed(2 * MB, MB));
     }
 
     #[test]

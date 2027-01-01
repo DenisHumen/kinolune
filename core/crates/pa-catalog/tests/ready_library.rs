@@ -8,8 +8,9 @@
 mod family;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use pa_catalog::pa_metadata::cache::{CacheEntry, ProviderCache, SqliteCache};
 use pa_catalog::pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
@@ -17,6 +18,7 @@ use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_sync::pages::LIBRARY;
 use pa_catalog::pa_sync::seal::SealKey;
+use pa_catalog::watch::{LibraryWatcher, WatchOptions, WatchReason};
 use pa_catalog::{Catalog, Connector, Error, MetadataOptions, MetadataProviders, Source};
 use pa_library::rusqlite::Connection;
 use pa_scanner::CancelToken;
@@ -114,7 +116,7 @@ fn film(n: usize, file: &str) -> serde_json::Value {
 
 struct Device {
     id: &'static str,
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     db: PathBuf,
     cache: PathBuf,
     share: Share,
@@ -127,7 +129,7 @@ struct Device {
 fn device(id: &'static str, films: &Path) -> Device {
     let dir = tempfile::tempdir().unwrap();
     let (db, cache) = (dir.path().join("library.db"), dir.path().join("cache"));
-    let catalog = Catalog::open(&db).unwrap();
+    let catalog = Arc::new(Catalog::open(&db).unwrap());
     catalog.set_cloud_sync(true, id).unwrap();
     catalog.share_ready(&cache).unwrap();
     let share = Share {
@@ -496,4 +498,158 @@ fn over_the_home_network_without_a_cloud() {
     assert!(taken.stamp().unwrap().0 >= 3000);
     // The same on both: they compare and have nothing to ask.
     assert_eq!(talk(&pc, &phone), 2);
+}
+
+/// BUG-725: a library that came after the scan of a source out of reach was
+/// laid out without a word: the shelves stayed empty, without posters.
+#[test]
+fn a_library_that_comes_after_the_scan_is_told_of() {
+    let (dir, (_c, cloud)) = (films(), storage());
+    let phone = device("phone", dir.path());
+    phone.share.off.store(true, Ordering::SeqCst);
+    phone.scan();
+    assert!(phone.shelves().is_empty());
+    // The watcher has nothing to scan.
+    sql(&phone.db, "UPDATE sources SET auto_scan = 0");
+    let (tx, events) = mpsc::channel();
+    let watcher = LibraryWatcher::start(
+        Arc::clone(&phone.catalog),
+        WatchOptions::default(),
+        Box::new(move |e| {
+            let _ = tx.send(e);
+        }),
+    )
+    .unwrap();
+
+    let pc = first(dir.path());
+    pc.round(&cloud, &key(1));
+    assert!(
+        !pc.catalog.take_ready_shown(),
+        "nothing new on the computer"
+    );
+    phone.round(&cloud, &key(1));
+    assert_eq!(phone.shelves().len(), 3);
+    assert!(phone.catalog.take_ready_shown());
+    let event = events.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!((event.source_id, event.full), (phone.source, false));
+    assert_eq!((event.reason, event.report.added), (WatchReason::Ready, 3));
+    assert!(event.may_have_changed());
+    watcher.stop();
+
+    // Once: the next round brings nothing.
+    phone.round(&cloud, &key(1));
+    assert!(!phone.catalog.take_ready_shown());
+    assert!(phone.catalog.take_ready_undescribed().is_empty());
+}
+
+/// BUG-725: the same over the home network.
+#[test]
+fn a_library_from_the_home_network_is_told_of() {
+    let dir = films();
+    let pc = first(dir.path());
+    let phone = device("phone", dir.path());
+    phone.share.off.store(true, Ordering::SeqCst);
+    phone.scan();
+    talk(&pc, &phone);
+    assert_eq!(phone.shelves().len(), 3);
+    assert!(phone.catalog.take_ready_shown());
+    let new = phone.catalog.take_ready_undescribed();
+    assert_eq!(new.into_iter().collect::<Vec<_>>(), [(phone.source, 3)]);
+    assert!(!pc.catalog.take_ready_shown());
+}
+
+/// BUG-725: a library that came in parts stayed at its first part until the
+/// source could be reached.
+#[test]
+fn the_rest_of_a_library_comes_while_the_share_is_away() {
+    let (dir, (_c, cloud)) = (films(), storage());
+    std::fs::remove_file(dir.path().join(FILMS[2])).unwrap();
+    let pc = device("laptop", dir.path());
+    let more = |name: &str, n: usize| {
+        write(dir.path(), name, n);
+        pc.scan();
+        pc.probed();
+        pc.round(&cloud, &key(1));
+    };
+    pc.scan();
+    pc.probed();
+    pc.round(&cloud, &key(1));
+    let phone = device("phone", dir.path());
+    phone.share.off.store(true, Ordering::SeqCst);
+    phone.round(&cloud, &key(1));
+    phone.scan();
+    assert_eq!(phone.shelves().len(), 2);
+    assert!(phone.catalog.take_ready_shown());
+
+    more(FILMS[2], 2);
+    phone.round(&cloud, &key(1));
+    assert_eq!(phone.shelves().len(), 3);
+    assert!(phone.catalog.take_ready_shown());
+
+    // Not in a source that is out of the library by now.
+    sql(&phone.db, "UPDATE sources SET scan_into_library = 0");
+    more("Quiet Harbor (2019).mkv", 9);
+    phone.round(&cloud, &key(1));
+    assert!(!phone.catalog.take_ready_shown());
+
+    // The share answers: from then on it says itself what is there.
+    sql(&phone.db, "UPDATE sources SET scan_into_library = 1");
+    phone.share.off.store(false, Ordering::SeqCst);
+    phone.scan();
+    assert_eq!(phone.shelves().len(), 4);
+    phone.share.off.store(true, Ordering::SeqCst);
+    more("Amber Ferry (2016).mkv", 11);
+    phone.round(&cloud, &key(1));
+    assert_eq!(phone.shelves().len(), 4);
+}
+
+/// Recognition of every film fails until [`RELEASE`].
+const HOLD: &str = "CREATE TRIGGER held BEFORE INSERT ON matches
+    BEGIN SELECT RAISE(ABORT, 'held'); END";
+const RELEASE: &str = "DROP TRIGGER held";
+
+/// A phone whose films were laid out, but not recognized: the library was
+/// held. The share is away.
+fn half_laid(films: &Path, cloud: &LocalFs) -> Device {
+    first(films).round(cloud, &key(1));
+    let phone = device("phone", films);
+    phone.share.off.store(true, Ordering::SeqCst);
+    sql(&phone.db, HOLD);
+    phone.round(cloud, &key(1));
+    let files: i64 = phone
+        .conn()
+        .query_row("SELECT count(*) FROM files", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!((files, phone.shelves().len()), (3, 0));
+    assert!(!phone.catalog.take_ready_shown());
+    sql(&phone.db, RELEASE);
+    phone
+}
+
+/// BUG-725: films laid out while the library was held are recognized in the
+/// next round, though it brings no new file.
+#[test]
+fn films_that_were_not_recognized_are_shown_by_the_next_round() {
+    let (dir, (_c, cloud)) = (films(), storage());
+    let phone = half_laid(dir.path(), &cloud);
+    phone.round(&cloud, &key(1));
+    assert_eq!(phone.shelves().len(), 3);
+    assert!(phone.catalog.take_ready_shown());
+    let new = phone.catalog.take_ready_undescribed();
+    assert_eq!(new.into_iter().collect::<Vec<_>>(), [(phone.source, 3)]);
+
+    phone.round(&cloud, &key(1));
+    assert!(!phone.catalog.take_ready_shown());
+}
+
+/// BUG-725: the same by a scan after a restart, while the share is away.
+#[test]
+fn films_that_were_not_recognized_are_shown_by_a_scan_after_a_restart() {
+    let (dir, (_c, cloud)) = (films(), storage());
+    let mut phone = half_laid(dir.path(), &cloud);
+    phone.catalog = Arc::new(Catalog::open(&phone.db).unwrap());
+    phone.catalog.share_ready(&phone.cache).unwrap();
+    phone.catalog.set_connector(Arc::new(phone.share.clone()));
+    phone.scan();
+    assert_eq!(phone.shelves().len(), 3);
 }

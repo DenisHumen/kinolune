@@ -5,7 +5,7 @@
 //! stops it.
 
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -37,6 +37,8 @@ struct TestLibrary {
     conn: Mutex<Connection>,
     replica: Mutex<Option<Replica>>,
     left: Mutex<Option<Left>>,
+    /// Something new that was no op.
+    brought: AtomicBool,
 }
 
 impl TestLibrary {
@@ -45,6 +47,7 @@ impl TestLibrary {
             conn: Mutex::new(pa_library::open_in_memory().unwrap()),
             replica: Mutex::new(None),
             left: Mutex::new(None),
+            brought: AtomicBool::new(false),
         })
     }
 
@@ -121,6 +124,10 @@ impl SyncLibrary for TestLibrary {
         };
         r.receive_into(&conn, op, now_ms())
             .map_err(|e| e.to_string())
+    }
+
+    fn chat_brought(&self) -> bool {
+        self.brought.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -1867,4 +1874,17 @@ fn the_next_code_outlives_the_pairing_before_it() {
         );
         tv.service.join(&next.qr).unwrap();
     }
+}
+
+/// BUG-725: what the library shows without an op (films another device has
+/// read) is told to the app, too.
+#[test]
+fn what_came_without_an_op_is_told_to_the_app() {
+    let (phone, _tablet) = family_of_two(None);
+    let events = phone.service.subscribe();
+    phone.library.brought.store(true, Ordering::SeqCst);
+    saw(&events, "change of the library", |e| {
+        matches!(e, ServiceEvent::LibraryChanged)
+    });
+    assert!(!phone.library.brought.load(Ordering::SeqCst));
 }

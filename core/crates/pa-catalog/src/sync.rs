@@ -297,7 +297,7 @@ impl Catalog {
         let tx = conn.transaction()?;
         let applied =
             pa_sources::sync::apply_remote(&tx, ctx.secrets.as_deref(), ctx.seal.as_ref(), op)
-                .map_err(|e| Error::Sync(e.to_string()))?;
+                .map_err(crate::error::source_op)?;
         if applied == pa_sources::sync::Applied::Deleted {
             crate::recognize::remove_orphans(&tx)?;
             pa_library::music::remove_orphans(&tx)?;
@@ -308,8 +308,7 @@ impl Catalog {
         }
         // SUB-043: one share under two ids became one, or a source the
         // family removed stays here only: the others have to hear of it.
-        let answer =
-            pa_sources::sync_leave::has_pending(&conn).map_err(|e| Error::Sync(e.to_string()))?;
+        let answer = pa_sources::sync_leave::has_pending(&conn).map_err(crate::error::source_op)?;
         drop((ctx, sync, conn));
         if answer {
             self.sync_sources()?;

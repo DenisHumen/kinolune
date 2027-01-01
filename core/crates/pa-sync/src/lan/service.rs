@@ -111,6 +111,11 @@ pub trait SyncLibrary: Send + Sync + 'static {
         let _ = body;
         Ok(Vec::new())
     }
+    /// Whether the library shows something new since the last call that came
+    /// by [`chat_receive`](Self::chat_receive) and not as an op (BUG-725).
+    fn chat_brought(&self) -> bool {
+        false
+    }
     /// When the library last lost user data (Unix ms), 0 if never (LIB-030):
     /// the other devices then [`restate`](Self::restate).
     fn restored_at(&self) -> u64 {
@@ -2288,19 +2293,29 @@ impl Inner {
             return;
         };
         let (inner, from) = (Arc::clone(self), frame.hlc.device.clone());
-        tokio::task::spawn_blocking(move || match inner.library.chat_receive(&body) {
-            Ok(answers) => {
-                let state = lock(&inner.state);
-                let node = state.running.as_ref().map(|r| Arc::clone(&r.node));
-                drop(state);
-                if let Some(node) = node {
-                    for body in answers {
-                        inner.send_chat(&node, Some(&from), &body);
+        tokio::task::spawn_blocking(move || {
+            match inner.library.chat_receive(&body) {
+                Ok(answers) => {
+                    let state = lock(&inner.state);
+                    let node = state.running.as_ref().map(|r| Arc::clone(&r.node));
+                    drop(state);
+                    if let Some(node) = node {
+                        for body in answers {
+                            inner.send_chat(&node, Some(&from), &body);
+                        }
                     }
                 }
+                Err(e) => tracing::warn!(error = %e, "sync: history of chat not taken"),
             }
-            Err(e) => tracing::warn!(error = %e, "sync: history of chat not taken"),
+            inner.tell_brought();
         });
+    }
+
+    /// Tells the app when the library shows something new that was no op.
+    fn tell_brought(&self) {
+        if self.library.chat_brought() {
+            self.emit(&ServiceEvent::LibraryChanged);
+        }
     }
 
     /// A `remote` frame for this device, its body opened; `None` for frames
@@ -4310,6 +4325,8 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         inner.restate_to_new(&node);
         inner.publish_pending(&node);
         inner.publish_chat(&node, &mut near);
+        // What waited for a scan is shown after it.
+        inner.tell_brought();
         drop(node);
         let interval = inner.config.flush_interval;
         let _ = tokio::time::timeout(interval, inner.flush.notified()).await;

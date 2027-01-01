@@ -543,7 +543,9 @@ impl CloudRounds {
         run.status.retry_after_ms = cache
             .busy_for()
             .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX).max(1));
-        if run.changed > 0 {
+        // BUG-725: films of a ready library are no ops.
+        let shown = catalog.take_ready_shown();
+        if run.changed > 0 || shown {
             peer.library_changed();
         }
         Ok(run.status)
