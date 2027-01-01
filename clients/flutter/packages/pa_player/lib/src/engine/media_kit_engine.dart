@@ -1334,9 +1334,9 @@ class MediaKitEngine
   /// The music is about to sound (again), at [index] if given. True when the
   /// queue had to be opened anew for it, which also starts it.
   Future<bool> _startsAnew({int? index}) async {
-    final dsd = _player.state.playlist.medias.any(
-      (m) => _dsdFiles.containsKey(m.uri),
-    );
+    final known = _player.state.playlist.medias;
+    final medias = known.isEmpty ? _handed?.queue.medias : known;
+    final dsd = medias?.any((m) => _dsdFiles.containsKey(m.uri)) ?? false;
     if (!dsd || _dopRates.isEmpty && !_dopWanted) return false;
     final rates = await _takeForDop();
     if (_disposed) return false;
@@ -1631,12 +1631,14 @@ class MediaKitEngine
       // The next track was slow to come, and the device was given back: it
       // is asked anew, it may be another one now.
       unawaited(
-        _dopRates.isNotEmpty && !_exclusiveSet
+        _dopRates.isNotEmpty && (!_exclusiveSet || _hushed)
             ? _startsAnew()
             : _applyExclusive(),
       );
     } else {
       _release = Timer(_device.linger, () {
+        // A queue that is slow to open is no pause.
+        if (_opening != null) return _onPlaying(false);
         _exclusive.playing = false;
         unawaited(_applyExclusive());
       });
@@ -1663,8 +1665,9 @@ class MediaKitEngine
     if (_exclusive.active == _exclusiveSet) return;
     try {
       if (_exclusiveSet) {
-        if (_dopRates.isNotEmpty) await _hush(on: true);
+        // First of all: who starts meanwhile has to ask for the device.
         _exclusiveSet = _unchanged = false;
+        if (_dopRates.isNotEmpty) await _hush(on: true);
         final film = _spdifSet;
         if (film) {
           _spdifSet = false;
