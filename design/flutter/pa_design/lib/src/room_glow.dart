@@ -82,7 +82,7 @@ class PaGlowBrush {
     Rect floor,
     double strength,
   ) {
-    const black = Color(0xFF000000);
+    final black = Paint().color; // Only its strength counts here.
     final whole = Offset.zero & Size(map.width * 1.0, map.height * 1.0);
     canvas
       ..save()
