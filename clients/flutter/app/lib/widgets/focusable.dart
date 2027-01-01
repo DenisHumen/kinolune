@@ -32,6 +32,7 @@ import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_input_signal.dart';
 import 'key_hold.dart';
 import 'tv_idle.dart';
 
@@ -240,6 +241,9 @@ class _KFocusableState extends State<KFocusable>
 
   Offset _pointer = _stillLight;
 
+  /// Until the light rests ([_live]).
+  Timer? _rest;
+
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
   late final _hold = KeyHold(
@@ -274,6 +278,7 @@ class _KFocusableState extends State<KFocusable>
     TvIdle.idle.removeListener(_onIdle);
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
     _hold.cancel();
+    _settle();
     _breath.dispose();
     if (identical(_lamp.value, this)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
@@ -308,11 +313,29 @@ class _KFocusableState extends State<KFocusable>
     _syncHighlight();
     final d = KDensity.of(context);
     if (d.isTv && widget.lift) _light(f);
-    if (f && d.isTv && !_reduceMotion) {
-      _breath.repeat(reverse: true);
+    if (f && d.isTv && widget.light) {
+      TvInputSignal.instance.addListener(_live);
+      _live();
     } else {
-      _breath.stop();
+      _settle();
     }
+  }
+
+  /// The light of the focused element drifts while somebody holds the remote
+  /// and rests after it, as the ring does (DSN-062). A TV always has a focus:
+  /// a light without rest would draw the whole night (DSN-074).
+  void _live() {
+    if (!mounted || _reduceMotion) return;
+    _rest?.cancel();
+    _rest = Timer(tvIdleAfter, _breath.stop);
+    if (!_breath.isAnimating) _breath.repeat(reverse: true);
+  }
+
+  void _settle() {
+    TvInputSignal.instance.removeListener(_live);
+    _rest?.cancel();
+    _rest = null;
+    _breath.stop();
   }
 
   void _tap() {
@@ -330,7 +353,10 @@ class _KFocusableState extends State<KFocusable>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Reduce Motion switched on while focused: stop the breathing light.
-    if (_reduceMotion && _breath.isAnimating) _breath.stop();
+    if (_reduceMotion && _breath.isAnimating) {
+      _rest?.cancel();
+      _breath.stop();
+    }
   }
 
   Widget _withBelow(Widget element) => switch (widget.below) {
