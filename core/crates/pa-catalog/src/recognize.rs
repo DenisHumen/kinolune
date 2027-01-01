@@ -1937,6 +1937,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_film_in_the_folder_of_its_series_keeps_the_episodes_apart() {
+        for film in [
+            "[sam] Violet Evergarden Movie (2020) [BD 720p].mkv",
+            "[Cleo] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv",
+        ] {
+            let d = "/Anime/Violet Evergarden";
+            let paths = [
+                format!("{d}/[GJM] Violet Evergarden - 02 [720p].mkv"),
+                format!("{d}/[GJM] Violet Evergarden - 03 [720p].mkv"),
+                format!("{d}/{film}"),
+            ];
+            let files: Vec<ListedFile> = paths
+                .iter()
+                .zip([
+                    (237_188_847, 1_455_000),
+                    (214_598_091, 1_457_000),
+                    (1_298_001_629, 8_391_000),
+                ])
+                .map(|(p, (size, ms))| ListedFile {
+                    duration_ms: Some(ms),
+                    ..ListedFile::new(p.as_str(), size)
+                })
+                .collect();
+            let g = analyze(&files, &StructureOptions::default());
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let plans = plan_files(&paths, &g);
+            let show = plans[0].as_ref().unwrap();
+            assert!(show.work.is_series(), "{show:?} {g:?}");
+            assert_eq!(show.work.title, "Violet Evergarden");
+            assert_eq!(plans[1].as_ref().unwrap().work.key(), show.work.key());
+            assert!(!plans[2].as_ref().unwrap().work.is_series());
+        }
+    }
+
     fn with_nfo(mut g: Vec<Group>, nfo: &str, ids: &[(&str, &str)]) -> Vec<Group> {
         let e = g
             .iter_mut()
