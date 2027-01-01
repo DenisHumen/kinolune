@@ -770,6 +770,11 @@ impl fmt::Debug for RemoteFile {
 }
 
 impl RemoteFile {
+    /// A handle that seeks around is not a film that plays.
+    fn aside(&self) -> bool {
+        self.block.load(Ordering::Relaxed) <= RANDOM_BLOCK
+    }
+
     /// Block `index` of blocks of `size` bytes.
     fn block(&self, index: u64, size: u64) -> Arc<Filling> {
         let start = index * size;
@@ -781,12 +786,8 @@ impl RemoteFile {
             let len = size.min(self.size.saturating_sub(start));
             let from = Arc::clone(&self.from);
             let open = move |at: u64| from.open(start + at, len - at).map_err(|e| vfs_error(&e));
-            Arc::new(Filling::new(
-                len,
-                Box::new(open),
-                None,
-                Arc::clone(&self.meter),
-            ))
+            let new = Filling::new(len, Box::new(open), None, Arc::clone(&self.meter));
+            Arc::new(if self.aside() { new.aside() } else { new })
         };
         for (_, other) in cache.iter() {
             other.leave();
@@ -863,7 +864,11 @@ impl ByteSource for RemoteFile {
         }
         let size = self.block.load(Ordering::Relaxed);
         let index = offset / size;
-        self.block(index, size).read_at(offset - index * size, buf)
+        let block = self.block(index, size);
+        // What is there already costs nothing.
+        let _turn =
+            (self.aside() && !block.has(offset - index * size)).then(|| self.meter.line.turn());
+        block.read_at(offset - index * size, buf)
     }
 
     /// Two ends of 64 KiB for a hash, a header for the probe: not 2 MiB of

@@ -50,6 +50,7 @@ pub mod family;
 mod fill;
 pub mod fs;
 pub mod jobs;
+mod line;
 pub mod live;
 pub mod model;
 mod pages;

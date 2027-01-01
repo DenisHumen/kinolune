@@ -53,6 +53,8 @@ struct Inner {
     len: u64,
     open: Open,
     meter: Arc<Meter>,
+    /// Not a film: it lets one read first.
+    aside: bool,
     stall: Duration,
     state: Mutex<State>,
     more: Condvar,
@@ -84,6 +86,7 @@ impl Filling {
             len,
             open,
             meter,
+            aside: false,
             stall: STALL,
             state: Mutex::new(State {
                 bytes: Vec::new(),
@@ -101,10 +104,23 @@ impl Filling {
         }))
     }
 
+    /// Of a read that is not a film ([`crate::line`]).
+    pub(crate) fn aside(mut self) -> Self {
+        if let Some(inner) = Arc::get_mut(&mut self.0) {
+            inner.aside = true;
+        }
+        self
+    }
+
     #[cfg(test)]
     fn with_stall(mut self, stall: Duration) -> Self {
         Arc::get_mut(&mut self.0).expect("new").stall = stall;
         self
+    }
+
+    /// Whether the byte at `offset` is there.
+    pub(crate) fn has(&self, offset: u64) -> bool {
+        (self.0.state().bytes.len() as u64) > offset
     }
 
     /// The reader went to another piece.
@@ -201,6 +217,7 @@ fn fill(inner: &Inner, turn: u64) {
             inner.more.notify_all();
         }
     };
+    let _film = (!inner.aside).then(|| inner.meter.line.film());
     let mut part = vec![0u8; 32 * 1024];
     loop {
         let (from, ready) = {

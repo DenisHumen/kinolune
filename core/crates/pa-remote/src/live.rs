@@ -28,6 +28,7 @@ use pa_vfs::{ErrorKind, VfsError, VfsPath};
 
 use crate::client::Client;
 use crate::fill::{Body, Filling};
+use crate::line::Line;
 use crate::model::{ClientProfile, Playback, PlaybackMethod};
 use crate::{Error, vfs_error};
 
@@ -269,12 +270,16 @@ const ENOUGH: u64 = 256 * 1024;
 /// How fast the server has been sending: bytes over the time spent waiting
 /// for them, so a player that reads slowly does not look like a slow link.
 #[derive(Debug, Default)]
-pub(crate) struct Meter(Mutex<VecDeque<(Instant, u64, Duration)>>);
+pub(crate) struct Meter {
+    reads: Mutex<VecDeque<(Instant, u64, Duration)>>,
+    /// Who reads first.
+    pub(crate) line: Line,
+}
 
 impl Meter {
     /// `bytes` came in `took`, from `at` on.
     pub(crate) fn add(&self, at: Instant, bytes: u64, took: Duration) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
         all.push_back((at, bytes, took));
         while all.len() > 200 {
             all.pop_front();
@@ -283,7 +288,7 @@ impl Meter {
 
     /// kbit/s of the last [`WINDOW`]; `None` when little was read.
     pub(crate) fn kbps(&self) -> Option<u32> {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
         while all
             .front()
             .is_some_and(|(at, _, took)| at.elapsed() > WINDOW + *took)
