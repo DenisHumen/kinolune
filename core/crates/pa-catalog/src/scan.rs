@@ -803,7 +803,10 @@ impl Catalog {
                 &mut conn,
                 source_id,
                 vfs,
-                &music_options(vfs),
+                &MusicOptions {
+                    covers: false,
+                    ..music_options(vfs)
+                },
                 cancel,
                 &mut |_| {},
             )?;

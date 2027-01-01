@@ -671,6 +671,18 @@ pub fn album_files(conn: &Connection, album_id: i64) -> Result<Vec<AlbumFile>, E
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// The albums with songs in source `source_id` that have no cover.
+pub fn albums_without_art(conn: &Connection, source_id: i64) -> Result<Vec<i64>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT a.id FROM music_albums a
+         WHERE a.art_kind IS NULL AND EXISTS (
+           SELECT 1 FROM music_tracks t JOIN files f ON f.id = t.file_id
+           WHERE t.album_id = a.id AND f.source_id = ?1 AND f.missing_since_ms IS NULL)",
+    )?;
+    let ids = stmt.query_map([source_id], |r| r.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
+}
+
 /// Sets (or clears) the cover of an album.
 pub fn set_album_art(
     conn: &Connection,

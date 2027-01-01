@@ -558,6 +558,80 @@ async fn media_api_serves_the_library() {
     server.stop().await;
 }
 
+/// A FLAC with no sound and `picture` as its front cover.
+fn song_with_cover(path: &Path, picture: &[u8]) {
+    let mut info = vec![0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0];
+    info.extend_from_slice(&((44_100u64 << 44 | 1 << 41 | 15 << 36 | 44_100).to_be_bytes()));
+    info.extend_from_slice(&[0; 16]);
+    let mut art = Vec::new();
+    art.extend_from_slice(&3u32.to_be_bytes());
+    art.extend_from_slice(&10u32.to_be_bytes());
+    art.extend_from_slice(b"image/jpeg");
+    art.extend_from_slice(&[0; 20]);
+    art.extend_from_slice(&u32::try_from(picture.len()).unwrap().to_be_bytes());
+    art.extend_from_slice(picture);
+    let mut file = b"fLaC".to_vec();
+    for (kind, body) in [(0u8, &info), (0x86, &art)] {
+        file.push(kind);
+        file.extend_from_slice(&u32::try_from(body.len()).unwrap().to_be_bytes()[1..]);
+        file.extend_from_slice(body);
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, file).unwrap();
+}
+
+/// BUG-766: the cover most albums have is inside their songs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_cover_inside_a_song_is_its_image() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    song_with_cover(&root.join("Music/Artist/Album/01 - One.flac"), JPEG);
+    media(&root, "Music/Artist/Bare/01 - Two.mp3", 2);
+    media(&root, "Music/Artist/Beside/01 - Three.mp3", 3);
+    std::fs::write(root.join("Music/Artist/Beside/cover.jpg"), JPEG).unwrap();
+    let server = start(&tmp.path().join("data"), &root).await;
+    let (_, member) = accounts(&server).await;
+    for (title, covered) in [("One", true), ("Two", false)] {
+        let r = server
+            .get(&format!("/api/v1/search?q={title}"), &member)
+            .await;
+        let item = r.json()["items"][0].clone();
+        assert_eq!(item["title"], title, "{}", r.text());
+        assert_eq!(item["has_poster"], covered, "{item}");
+        let id = item["id"].as_str().unwrap();
+        let r = server
+            .get(&format!("/api/v1/items/{id}/images/poster"), &member)
+            .await;
+        if covered {
+            assert_eq!(r.status, 200, "{}", r.text());
+            assert_eq!(r.headers["content-type"], "image/jpeg");
+            assert_eq!(r.body, JPEG);
+        } else {
+            assert_eq!(r.status, 404, "{}", r.text());
+        }
+    }
+
+    // The cover beside the songs is a sidecar: an app lists it like the
+    // poster beside a film and finds it in the folder of the album.
+    let r = server.get("/api/v1/libraries", &member).await;
+    let library = r.json()["libraries"][0]["id"].clone();
+    let list = format!("/api/v1/libraries/{library}/sidecars");
+    let r = server.get(&list, &member).await;
+    let covers = r.json()["sidecars"].as_array().unwrap().clone();
+    assert_eq!(covers.len(), 1, "{}", r.text());
+    assert_eq!(covers[0]["path"], "Music/Artist/Beside/cover.jpg");
+    assert_eq!(covers[0]["role"], "art");
+    let id = covers[0]["id"].as_i64().unwrap();
+    let r = server.get(&format!("/api/v1/sidecars/{id}"), &member).await;
+    assert_eq!((r.status, r.body), (200, JPEG.to_vec()));
+    let r = server
+        .get(&format!("/api/v1/sidecars/{}", id + 100), &member)
+        .await;
+    assert_eq!(r.status, 404);
+    let r = server.get(&format!("{list}?after={id}"), &member).await;
+    assert_eq!(r.json()["sidecars"], json!([]));
+}
+
 /// `[[libraries]]` of the config are added and scanned at start; a second
 /// start with a renamed library keeps one source.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
