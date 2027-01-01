@@ -356,6 +356,10 @@ abstract class Preferences {
   /// on this device: it is about its hardware.
   static const musicExclusive = 'music_exclusive';
 
+  /// MUS-010: `true` sends DSD files to the DAC as DSD, with the exclusive
+  /// output. About the hardware of this device, too.
+  static const musicDsdToDac = 'music_dsd_to_dac';
+
   /// Size limit of the image cache in bytes (LIB-013); absent = default.
   static const imageCacheMaxBytes = 'image_cache_max_bytes';
 

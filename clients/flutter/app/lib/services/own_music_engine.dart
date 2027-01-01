@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pa_core/music_engine.dart';
 
 import '../integration/player.dart';
+import 'core_dsd_streams.dart';
 import 'preferences.dart';
 
 class OwnMusicEngine {
@@ -38,9 +39,13 @@ class OwnMusicEngine {
   }
 
   /// The engines of the music player; [present] is the one of every other
-  /// player (null — media_kit).
+  /// player (null — media_kit, which gets DSD files through the core).
   PlayerEngineFactory engineFactory(PlayerEngineFactory? present) {
-    final base = present ?? MediaKitEngine.create;
+    final base =
+        present ??
+        ({bool video = true}) => video
+            ? MediaKitEngine.create()
+            : MediaKitEngine.createMusic(dsd: const CoreDsdStreams());
     return ({bool video = true}) => !available || video
         ? base(video: video)
         : MusicEngineSwitch(

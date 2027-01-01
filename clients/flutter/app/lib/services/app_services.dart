@@ -1807,6 +1807,9 @@ class AppServices extends ChangeNotifier {
         exclusive:
             musicExclusiveAvailable &&
             await preferences.read(Preferences.musicExclusive) == 'true',
+        dsdToDac:
+            musicDsdToDacAvailable &&
+            await preferences.read(Preferences.musicDsdToDac) == 'true',
       ),
     );
     subtitleSettings.value = SubtitleSettings.fromJson(
@@ -3648,17 +3651,24 @@ class AppServices extends ChangeNotifier {
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 
+  /// MUS-010: DSD as it is needs the exclusive output of a desktop.
+  static bool get musicDsdToDacAvailable =>
+      musicExclusiveAvailable &&
+      defaultTargetPlatform != TargetPlatform.android;
+
   /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
-  /// (MUS-009), kept in Preferences.
+  /// (MUS-009) and DSD for the DAC (MUS-010), kept in Preferences.
   Future<void> setMusicAudio({
     bool? gapless,
     ReplayGainMode? replayGain,
     bool? exclusive,
+    bool? dsdToDac,
   }) async {
     final AudioProfile p = music.audioProfile.copyWith(
       gapless: gapless,
       replayGain: replayGain,
       exclusive: exclusive,
+      dsdToDac: dsdToDac,
     );
     await music.setAudioProfile(p);
     notifyListeners();
@@ -3673,6 +3683,10 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.musicExclusive,
       p.exclusive ? 'true' : null,
+    );
+    await preferences.write(
+      Preferences.musicDsdToDac,
+      p.dsdToDac ? 'true' : null,
     );
   }
 

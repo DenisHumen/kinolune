@@ -4088,6 +4088,7 @@ name = "pa-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "pa-dsd",
  "pa-probe",
  "pa-vfs",
  "ringbuf",
@@ -4193,6 +4194,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-dsd"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pa-endpoints"
 version = "0.1.0"
 dependencies = [
@@ -4259,6 +4268,7 @@ dependencies = [
  "pa-audio",
  "pa-catalog",
  "pa-discovery",
+ "pa-dsd",
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
@@ -4298,6 +4308,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4606,6 +4617,7 @@ name = "pa-scanner"
 version = "0.1.0"
 dependencies = [
  "lofty",
+ "pa-dsd",
  "pa-library",
  "pa-model",
  "pa-vfs",

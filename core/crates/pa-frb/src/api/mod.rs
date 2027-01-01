@@ -17,6 +17,7 @@ pub mod disc;
 pub mod disc_drive;
 pub mod discovery;
 pub mod dlna;
+pub mod dsd;
 pub mod entitlements;
 pub mod episodes;
 pub mod events;

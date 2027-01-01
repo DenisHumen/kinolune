@@ -19,6 +19,7 @@ import 'api/disc.dart';
 import 'api/disc_drive.dart';
 import 'api/discovery.dart';
 import 'api/dlna.dart';
+import 'api/dsd.dart';
 import 'api/entitlements.dart';
 import 'api/episodes.dart';
 import 'api/events.dart';
@@ -1221,6 +1222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind dco_decode_box_autoadd_disc_kind(dynamic raw);
 
   @protected
+  DsdStream dco_decode_box_autoadd_dsd_stream(dynamic raw);
+
+  @protected
   EpisodeKind dco_decode_box_autoadd_episode_kind(dynamic raw);
 
   @protected
@@ -2381,10 +2385,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind dco_decode_disc_kind(dynamic raw);
 
   @protected
+  DsdStream dco_decode_dsd_stream(dynamic raw);
+
+  @protected
   EpisodeKind dco_decode_episode_kind(dynamic raw);
 
   @protected
   EpisodeNumber dco_decode_episode_number(dynamic raw);
+
+  @protected
+  ExclusiveRates dco_decode_exclusive_rates(dynamic raw);
 
   @protected
   ExtraKind dco_decode_extra_kind(dynamic raw);
@@ -2918,6 +2928,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
   Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
@@ -3206,6 +3222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind? dco_decode_opt_box_autoadd_disc_kind(dynamic raw);
+
+  @protected
+  DsdStream? dco_decode_opt_box_autoadd_dsd_stream(dynamic raw);
 
   @protected
   EpisodeKind? dco_decode_opt_box_autoadd_episode_kind(dynamic raw);
@@ -4499,6 +4518,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind sse_decode_box_autoadd_disc_kind(SseDeserializer deserializer);
+
+  @protected
+  DsdStream sse_decode_box_autoadd_dsd_stream(SseDeserializer deserializer);
 
   @protected
   EpisodeKind sse_decode_box_autoadd_episode_kind(SseDeserializer deserializer);
@@ -5925,10 +5947,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscKind sse_decode_disc_kind(SseDeserializer deserializer);
 
   @protected
+  DsdStream sse_decode_dsd_stream(SseDeserializer deserializer);
+
+  @protected
   EpisodeKind sse_decode_episode_kind(SseDeserializer deserializer);
 
   @protected
   EpisodeNumber sse_decode_episode_number(SseDeserializer deserializer);
+
+  @protected
+  ExclusiveRates sse_decode_exclusive_rates(SseDeserializer deserializer);
 
   @protected
   ExtraKind sse_decode_extra_kind(SseDeserializer deserializer);
@@ -6740,6 +6768,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
   Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -7118,6 +7152,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscKind? sse_decode_opt_box_autoadd_disc_kind(SseDeserializer deserializer);
+
+  @protected
+  DsdStream? sse_decode_opt_box_autoadd_dsd_stream(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EpisodeKind? sse_decode_opt_box_autoadd_episode_kind(
@@ -8683,6 +8722,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_disc_kind(
     DiscKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_dsd_stream(
+    DsdStream self,
     SseSerializer serializer,
   );
 
@@ -10694,10 +10739,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_disc_kind(DiscKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dsd_stream(DsdStream self, SseSerializer serializer);
+
+  @protected
   void sse_encode_episode_kind(EpisodeKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_episode_number(EpisodeNumber self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_exclusive_rates(
+    ExclusiveRates self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_extra_kind(ExtraKind self, SseSerializer serializer);
@@ -11690,6 +11744,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_64_strict(
     Uint64List self,
     SseSerializer serializer,
@@ -12149,6 +12215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_disc_kind(
     DiscKind? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_dsd_stream(
+    DsdStream? self,
     SseSerializer serializer,
   );
 

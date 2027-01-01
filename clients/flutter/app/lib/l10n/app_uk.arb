@@ -2593,6 +2593,8 @@
   "settingsMetadataTitle": "Метадані",
   "settingsMonitorFrameRate": "Частота монітора як у відео",
   "settingsMonitorFrameRateSubtitle": "На весь екран рух рівніший. Під час перемикання екран гасне на секунду",
+  "settingsMusicDsd": "Віддавати DSD прямо в ЦАП (DoP)",
+  "settingsMusicDsdSubtitle": "Для файлів DSF і DFF і ЦАП, який грає DSD. Чути тихе шипіння — вимкніть",
   "settingsMusicExclusive": "Монопольний вивід (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Інші програми замовкнуть. Зменште гучність підсилювача заздалегідь",
   "settingsMusicExclusiveUsbSubtitle": "Для USB-ЦАП. Зменште гучність підсилювача заздалегідь",

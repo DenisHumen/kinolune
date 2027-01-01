@@ -13,11 +13,14 @@
 pub mod api;
 mod app_lock;
 mod bus;
+mod dsd_streams;
+mod exclusive_rates;
 pub mod music_engine;
 mod shared;
 mod skip_queue;
 mod streams;
 mod threads;
+mod uri_source;
 // Generated and formatted by the codegen; `cargo fmt` would reorder imports.
 #[rustfmt::skip]
 mod frb_generated;
