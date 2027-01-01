@@ -34,6 +34,7 @@ class ProfilePickerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
+    final route = ModalRoute.of(context);
     final picker = SafeArea(
       // UI-080: the sides are in pageInsets.
       left: false,
@@ -64,7 +65,11 @@ class ProfilePickerScreen extends StatelessWidget {
               SizedBox(height: d.isTv ? 34 : (d.isPhone ? 44 : 60)),
               ProfileGrid(
                 onPicked: () {
-                  if (!atStart && context.mounted) Navigator.of(context).pop();
+                  // BUG-678: this page once, not Home under it after a
+                  // double click.
+                  if (!atStart && context.mounted && route!.isActive) {
+                    Navigator.of(context).pop();
+                  }
                 },
               ),
             ],
@@ -117,6 +122,8 @@ class _ProfileGridState extends State<ProfileGrid> {
   }
 
   Future<void> _pick(BuildContext tile, LibraryProfile p) async {
+    // BUG-678: a double click picks once.
+    if (_asked != null) return;
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final still = PaMotion.of(context).reduceMotion;
     final box = tile.findRenderObject();

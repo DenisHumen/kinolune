@@ -430,6 +430,7 @@
   "accountPageFor": "The account is free: with it your devices find each other. Kinolune+ needs it, too; everything else works without it.",
   "accountPageForNow": "The account is free: with it your devices find each other. Everything else works without it.",
   "accountPageForSoon": "The account is free: with it your devices find each other. Everything else works without it. The Kinolune+ subscription comes later.",
+  "accountPageNoCode": "Choose your account in the browser. The rest happens by itself.",
   "accountPageOffer": "Sign in to an account",
   "accountPageOpenHere": "Open the browser here",
   "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
@@ -535,6 +536,9 @@
       }
     }
   },
+  "accountPortBack": "Back to Kinolune. You can close this tab.",
+  "accountPortDone": "You are signed in",
+  "accountPortNotDone": "Not signed in",
   "accountPrivacy": "Privacy policy",
   "@accountPrivacy": {
     "description": "Link under the sign-in buttons"

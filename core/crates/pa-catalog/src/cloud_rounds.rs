@@ -215,6 +215,23 @@ impl CloudRounds {
         access: CloudAccess,
         wish: AccountWish,
     ) -> Result<AccountStep, Error> {
+        let step = self.account_step(catalog, peer, access, wish);
+        match &step {
+            Ok(step) => tracing::info!(target: "pa_catalog::cloud_sync", ?step, "account step"),
+            Err(e) => {
+                tracing::warn!(target: "pa_catalog::cloud_sync", error = %e, "account step");
+            }
+        }
+        step
+    }
+
+    fn account_step(
+        &self,
+        catalog: &Catalog,
+        peer: &impl AccountPeer,
+        access: CloudAccess,
+        wish: AccountWish,
+    ) -> Result<AccountStep, Error> {
         if !allowed_backend(&access.base_url) {
             return Err(Error::Sync("the backend must be https".into()));
         }
@@ -397,7 +414,13 @@ impl CloudRounds {
             &mut || peer.family_mail(),
         );
         let trust = peer.folder_trust();
-        let mut run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs)?;
+        let run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs);
+        let mut run = run.inspect_err(
+            |e| tracing::warn!(target: "pa_catalog::cloud_sync", error = %e, "cloud round"),
+        )?;
+        if let Some(code) = &run.status.last_error {
+            tracing::info!(target: "pa_catalog::cloud_sync", code, "cloud round");
+        }
         if run.status.last_error.is_none() {
             fs.done();
         }
