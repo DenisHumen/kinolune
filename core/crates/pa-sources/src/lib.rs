@@ -66,6 +66,7 @@ mod cloud;
 mod connect;
 pub mod device_key;
 mod device_sign_in;
+pub mod film_first;
 mod jellyfin;
 mod kinolune;
 mod manager;

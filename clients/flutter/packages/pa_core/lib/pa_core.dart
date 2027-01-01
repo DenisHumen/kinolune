@@ -30,6 +30,7 @@ export 'src/core_events.dart';
 export 'src/rust/api/events.dart'
     hide coreEventsListen, coreStreamClose, coreStreamNextId;
 export 'src/rust/api/files.dart';
+export 'src/rust/api/film_first.dart';
 export 'src/rust/api/folder_rules.dart';
 export 'src/rust/api/for_you.dart';
 export 'src/rust/api/franchise.dart';

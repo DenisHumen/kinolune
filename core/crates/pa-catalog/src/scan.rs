@@ -429,6 +429,9 @@ impl Catalog {
                 // UI-025: personal media is not music either.
                 if pa_library::personal::content_type(&conn, src.id)?
                     != Some(pa_library::personal::ContentType::Personal)
+                    // BUG-750: the songs wait for the end of a film that is
+                    // watched outside the home.
+                    && !(pa_sources::film_first::link_is_taken(src.id) && src.kind != "local")
                 {
                     pa_scanner::index_music(
                         &mut conn,

@@ -644,6 +644,17 @@ impl SourceOpener {
         Ok(lent)
     }
 
+    /// How a background reader of source `id` goes on beside a film
+    /// (BUG-750): the analysis of intros.
+    #[must_use]
+    pub fn pace(&self, id: i64) -> pa_sources::film_first::Pace {
+        let local = pa_library::open(self.catalog.path())
+            .map_err(Error::from)
+            .and_then(|conn| crate::sources::is_local(&conn, id))
+            .unwrap_or(false);
+        pa_sources::film_first::heavy(id, local)
+    }
+
     /// A handle of `path` of its own, for a reader that seeks a lot next to
     /// the player (trickplay): not shared and not kept.
     pub fn open_own(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
