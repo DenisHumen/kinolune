@@ -1635,6 +1635,16 @@ compose_by_hand() {
         "$3. Оновіть самі: cd $project && docker compose pull && docker compose up -d. Нічого не змінено"
 }
 
+# A compose file from before alpha.5 (BUG-752) takes every right away and gives
+# none back. Since then the image starts as root, to start the keeper that
+# deletes films and to become the server's own user: there it cannot, and
+# restarts for ever. Such a file gets the user it had before.
+compose_needs_user() {
+    case $(of .HostConfig.CapDrop "$NAME") in *ALL*) ;; *) return 1 ;; esac
+    case $(of .HostConfig.CapAdd "$NAME") in *SETUID*) return 1 ;; esac
+    ! compose config "$project_service" 2>/dev/null | grep -q '^    user:'
+}
+
 # Puts the file and, if the new server has worked on them, the data back.
 compose_undo() {
     [ ! -f "$compose_file$COMPOSE_KEPT" ] || { cat "$compose_file$COMPOSE_KEPT" > "$compose_file" && rm -f "$compose_file$COMPOSE_KEPT"; }
@@ -1735,14 +1745,29 @@ compose_update() {
     step "Updating" "Обновляю" "Оновлюю"
     data_back=
     undo=compose_undo
-    [ -n "$moving" ] || cp -p "$compose_file" "$compose_file$COMPOSE_KEPT"
+    user_line=
+    if compose_needs_user; then
+        [ -n "$compose_file" ] || compose_file=$(compose_file_of "$old_ref")
+        # Without the line the new version will not start, and the old one
+        # comes back.
+        [ -z "$compose_file" ] || [ ! -w "$compose_file" ] || user_line=1
+    fi
+    edit=1
+    [ -z "$moving" ] || [ -n "$user_line" ] || edit=
+    [ -z "$edit" ] || cp -p "$compose_file" "$compose_file$COMPOSE_KEPT"
     compose stop "$project_service" >/dev/null 2>&1
     in_data "$old_image" "$KEEP_DATA" "$(started "$NAME")" prune "$PRUNE_FAILED" || no_copy $?
     if [ -n "$moving" ]; then
         $DOCKER image tag "$image" "$old_ref"
     else
         $DOCKER image inspect "$new_ref" >/dev/null 2>&1 || $DOCKER image tag "$image" "$new_ref"
+    fi
+    if [ -n "$edit" ]; then
         sed "/^[[:space:]]*image:/s|$(printf '%s' "$old_ref" | sed 's/[.[\*^$|]/\\&/g')|$new_ref|" "$compose_file$COMPOSE_KEPT" > "$work/compose"
+        [ -z "$user_line" ] || {
+            sed "s|^\\([[:space:]]*\\)image:[[:space:]]*[\"']\\{0,1\\}$(printf '%s' "$new_ref" | sed 's/[.[\*^$|]/\\&/g')[\"']\\{0,1\\}\\([[:space:]].*\\)\\{0,1\\}\$|&\\
+\\1user: \"$IMAGE_USER:$IMAGE_USER\"|" "$work/compose" > "$work/compose.user" && mv "$work/compose.user" "$work/compose"
+        }
         # The same file, with its owner and rights.
         cat "$work/compose" > "$compose_file"
     fi
@@ -1755,10 +1780,13 @@ compose_update() {
     fi
     undo=
     in_data "$new_image" "$DROP_KEPT" || true
-    [ -n "$moving" ] || rm -f "$compose_file$COMPOSE_KEPT"
+    [ -z "$edit" ] || rm -f "$compose_file$COMPOSE_KEPT"
     echo
     say "Kinolune server is updated and running: $new_ref" "Сервер Kinolune обновлён и работает: $new_ref" "Сервер Kinolune оновлено, він працює: $new_ref"
     [ -n "$moving" ] || say "  The number of the version in $compose_file is changed too." "  Номер версии в $compose_file тоже изменён." "  Номер версії в $compose_file теж змінено."
+    [ -z "$user_line" ] || say "  The line user: \"$IMAGE_USER:$IMAGE_USER\" is added there: the file gives the server no rights to change its user by itself." \
+        "  Туда добавлена строка user: \"$IMAGE_USER:$IMAGE_USER\": файл не даёт серверу прав сменить пользователя самому." \
+        "  Туди додано рядок user: \"$IMAGE_USER:$IMAGE_USER\": файл не дає серверу прав змінити користувача самому."
 }
 
 foreign_previous() {
