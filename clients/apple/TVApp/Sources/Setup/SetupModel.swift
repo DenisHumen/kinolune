@@ -43,6 +43,12 @@ final class SetupModel: ObservableObject {
     private var answered: Set<Int64> = []
     /// LIB-030: a repair at launch came before the service was open.
     private var fillWhenOpen = false
+    /// BUG-734: the library is being read again after a change of the family;
+    /// what comes meanwhile asks for one more round, not for one each.
+    private var reloading = false
+    private var reloadAgain = false
+    /// Between two rounds.
+    private let reloadPause: Duration
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
     /// SYNC-023: own changes wait for the cloud.
@@ -53,6 +59,8 @@ final class SetupModel: ObservableObject {
     var onPlayingElsewhere: ((String, String) -> Void)?
 
     var isPaired: Bool { devices.contains { !$0.thisDevice } }
+
+    init(reloadPause: Duration = .seconds(1)) { self.reloadPause = reloadPause }
 
     private final class Changes: FamilyListener, @unchecked Sendable {
         let tell: @Sendable (FamilyChange) -> Void
@@ -80,10 +88,21 @@ final class SetupModel: ObservableObject {
 
     // MARK: The app
 
+    /// The name the other devices show. Without one of its own the system
+    /// says "Apple TV 4K (3rd generation) (at 1080p)": only "Apple TV 4K" stays.
+    nonisolated static func shortName(_ system: String) -> String {
+        let name = system
+            .replacingOccurrences(
+                of: #"\s*\((at \d+p|[^()]*generation)\)"#, with: "", options: .regularExpression
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Apple TV" : name
+    }
+
     /// The library is open: the family's sync runs if there is a family.
     func open(_ library: LibraryBrowsing?) async {
         guard service == nil, let library else { return }
-        let name = UIDevice.current.name
+        let name = Self.shortName(UIDevice.current.name)
         let made = await Task.detached { () -> LibrarySetup? in
             if library is FixtureLibrary { return FixtureSetup.shared }
             guard let core = library as? CoreLibrary else { return nil }
@@ -155,12 +174,32 @@ final class SetupModel: ObservableObject {
             onCloudPending?()
             return
         }
+        if change == .library {
+            await libraryArrived(service)
+            return
+        }
         devices = await Task.detached { service.devices }.value
         if change == .devices { onFamilyChanged?() }
-        guard change == .library else { return }
-        await onLibraryChanged?()
-        LivePlayback.shared.libraryReloaded()
-        await fillArrived()
+    }
+
+    /// The core tells of every operation of the sync, a long history is a
+    /// thousand of them. The first is shown at once, the rest in rounds.
+    private func libraryArrived(_ service: LibrarySetup) async {
+        guard !reloading else {
+            reloadAgain = true
+            return
+        }
+        reloading = true
+        defer { reloading = false }
+        while true {
+            reloadAgain = false
+            devices = await Task.detached { service.devices }.value
+            await onLibraryChanged?()
+            LivePlayback.shared.libraryReloaded()
+            await fillArrived()
+            guard reloadAgain else { return }
+            try? await Task.sleep(for: reloadPause)
+        }
     }
 
     /// A source answers: it is read if it never was (BUG-261). `newly`: it

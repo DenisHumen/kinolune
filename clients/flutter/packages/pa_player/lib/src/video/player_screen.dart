@@ -155,6 +155,7 @@ class PlayerScreen extends StatefulWidget {
     this.subtitleLanguages = const [],
     this.captionStyleLoader,
     this.onSubtitleMemory,
+    this.pickSubtitleFile,
     this.trackPolicy,
     this.audioProcessing,
     this.onAudioProcessing,
@@ -249,6 +250,10 @@ class PlayerScreen extends StatefulWidget {
   /// Called when the user picks a subtitle or audio track or changes a
   /// delay of an item with a [PlayRequest.seriesKey].
   final void Function(String seriesKey, TrackMemory memory)? onSubtitleMemory;
+
+  /// Lets the user choose a subtitle file in a window of the system; null
+  /// result: they closed it. Null: the player's own browser of files.
+  final Future<String?> Function()? pickSubtitleFile;
 
   /// Brightness of the swipe gesture; default [ScreenBrightness.platform].
   final ScreenBrightness? screenBrightness;
@@ -585,6 +590,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// One-finger vertical swipe or pinch in progress.
   _Gesture _gesture = _Gesture.none;
   Offset _gestureStart = Offset.zero;
+
+  /// Where the last finger came down.
+  Offset? _downAt;
   double _gestureFrom = 0;
 
   /// The credits segment the Up Next card was offered for.
@@ -661,6 +669,8 @@ class PlayerScreenState extends State<PlayerScreen>
       _engineUnavailable = true;
       return;
     }
+    // The player of the same page in another quality: still turned.
+    if (_turnedBy != null) _turnedBy = this;
     request = widget.request;
     _onProgress = widget.onProgress;
     if (widget.loudness case final loud?) {
@@ -857,6 +867,9 @@ class PlayerScreenState extends State<PlayerScreen>
         ended: _ended(s),
         rate: s.rate,
         hasNext: _next != null,
+        // Only as a pair: alone it would take the place of the skips by
+        // seconds on the lock screen of an iPhone (BUG-729).
+        hasPrevious: _next != null && !_live && widget.canSeek?.call() != false,
         seekable: !_live && widget.canSeek?.call() != false,
       ),
     );
@@ -1563,6 +1576,43 @@ class PlayerScreenState extends State<PlayerScreen>
     await engine.addExternalSubtitle(path);
   }
 
+  bool _pickingSubtitle = false;
+
+  /// Goes up with every item: [request] itself also changes within one.
+  int _item = 0;
+
+  /// «Load from file» through [PlayerScreen.pickSubtitleFile].
+  Future<void> pickSubtitleFile() async {
+    final pick = widget.pickSubtitleFile;
+    if (pick == null || _pickingSubtitle) return;
+    _pickingSubtitle = true;
+    final item = _item;
+    String? path;
+    var failed = false;
+    try {
+      path = await pick();
+    } on Object catch (e) {
+      debugPrint('PlayerScreen: no subtitle file: $e');
+      failed = true;
+    } finally {
+      _pickingSubtitle = false;
+    }
+    // The film went on meanwhile: the file is not for the next episode.
+    if (!mounted || _closing || item != _item) return;
+    if (path == null && !failed) return;
+    // The line stands in the middle of the picture, under the sheet.
+    if (osd.panel != OsdPanel.none) closePanel();
+    if (path != null && isSubtitleFileName(path)) return addSubtitleFile(path);
+    final bar = PlayerBarStrings.of(context);
+    showFeedback(
+      OsdFeedback(
+        icon: Icons.subtitles_off_outlined,
+        label: failed ? bar.fileNotOpened : bar.notSubtitles,
+      ),
+      time: const Duration(seconds: 3),
+    );
+  }
+
   /// A subtitle downloaded by «Найти субтитры» (PLAY-008): loaded,
   /// selected and remembered for the series like a pick from the list.
   Future<void> addDownloadedSubtitle(ExternalSubtitle subtitle) async {
@@ -1874,6 +1924,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void playNext(UpNextItem next, {bool auto = false}) {
     if (_engineUnavailable) return;
     if (_closing || !mounted) return;
+    _item++;
     // BUG-233: however it was started, the card has done its work; its
     // countdown would open the same item again.
     upNext.hide();
@@ -2075,7 +2126,8 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A click or a tap on the player takes keyboard focus back from a
   /// field beside it (the Twitch chat input), so the player's keys work
   /// again (BUG-066).
-  void _onPointerDown(PointerDownEvent _) {
+  void _onPointerDown(PointerDownEvent e) {
+    _downAt = e.localPosition;
     sleepTimer.userInput();
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
@@ -2132,6 +2184,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // On a Mac it ends after the window's animation, if there is one.
     final large = pip.leave();
     unawaited(pip.fullscreen(false));
+    letTurn();
     osd.removeListener(_onOsd);
     upNext.removeListener(_onUpNext);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
@@ -2518,7 +2571,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Long press on the video: 2× until released.
   void startHold() {
-    if (_engineUnavailable) return;
+    if (_engineUnavailable || osd.panel != OsdPanel.none) return;
     final s = engine.state.value;
     if (!s.playing || holding.value) return;
     _rateBeforeHold = s.rate;
@@ -2606,6 +2659,45 @@ class PlayerScreenState extends State<PlayerScreen>
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
     await setWindowFullscreen(!_fullscreen, viewer: this);
+  }
+
+  /// A phone turns the film by a button too: with its rotation lock on
+  /// nothing else does (BUG-729). A tablet has room as it stands and may
+  /// ignore the request.
+  bool _canTurn(Size size) =>
+      !kIsWeb &&
+      !widget.tvLayout &&
+      size.shortestSide < 600 &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
+
+  /// The player that holds the phone turned. A new one on the same page (a
+  /// quality of Twitch) takes it over before the old one is disposed.
+  static PlayerScreenState? _turnedBy;
+
+  /// On its side, or upright again.
+  void turn() {
+    final size = MediaQuery.sizeOf(context);
+    if (!_canTurn(size)) return;
+    _turnedBy = this;
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        size.width > size.height
+            ? const [DeviceOrientation.portraitUp]
+            : const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ],
+      ),
+    );
+  }
+
+  /// The phone turns as its owner set it again: the film is over, or it goes
+  /// on in a small window of the app.
+  void letTurn() {
+    if (!identical(_turnedBy, this)) return;
+    _turnedBy = null;
+    unawaited(SystemChrome.setPreferredOrientations(const []));
   }
 
   void _onWindowFullscreen() {
@@ -2700,6 +2792,7 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (_closing) return;
     _closing = true;
+    letTurn();
     upNext.hide();
     // PLAY-022: the timer belongs to this viewing.
     sleepTimer.detach(this);
@@ -3115,6 +3208,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     // UI-021: with TalkBack, VoiceOver, Narrator or Orca on, the OSD stays.
     osd.holdVisible = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+    // An unfolded phone has no button to turn back.
+    final size = MediaQuery.maybeSizeOf(context);
+    if (size != null && !_canTurn(size)) letTurn();
     // BUG-016: the player counts as open once its route has come in, so
     // the app's banners leave after the transition, not during it.
     if (!_counted && _route == null) {
@@ -3199,12 +3295,12 @@ class PlayerScreenState extends State<PlayerScreen>
                             label: inPip && pip.window
                                 ? null
                                 : PaPlayerStrings.of(context).toggleControls,
-                            onTap: inPip && pip.window ? null : osd.toggle,
+                            onTap: inPip && pip.window ? null : _onVideoTap,
                             child: GestureDetector(
                               key: const ValueKey('osd-video'),
                               excludeFromSemantics: true,
                               behavior: HitTestBehavior.opaque,
-                              onTap: osd.toggle,
+                              onTap: _onVideoTap,
                               onDoubleTapDown: (d) {
                                 _doubleTapAt = d.localPosition;
                                 _doubleTapKind = d.kind;
@@ -3332,22 +3428,30 @@ class PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// Beside an open panel a tap closes it, as beside any sheet.
+  void _onVideoTap() =>
+      osd.panel != OsdPanel.none ? closePanel() : osd.toggle();
+
   /// A finger on a side of the picture seeks; a mouse on a computer switches
   /// full screen wherever it stands (BUG-290). The place of the click is not
   /// even known for sure there: after the switch the window changed under a
   /// still pointer, and the next click may carry the old coordinates.
   void _onDoubleTap() {
+    if (osd.panel != OsdPanel.none) return closePanel();
     if (_isDesktop && _doubleTapKind == PointerDeviceKind.mouse) {
       toggleFullscreen();
       return;
     }
     final at = _doubleTapAt;
-    final w = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final w = size.width;
     if (at == null || w <= 0) return;
     if (at.dx < w / 3) {
       tapSeek(-1);
     } else if (at.dx > w * 2 / 3) {
       tapSeek(1);
+    } else if (_canTurn(size)) {
+      turn();
     } else {
       toggleFullscreen();
     }
@@ -3355,7 +3459,22 @@ class PlayerScreenState extends State<PlayerScreen>
 
   // ---- touch gestures: swipe (brightness / volume), pinch (zoom) ----------
 
+  /// The finger came down where the system's own swipes begin (Control
+  /// Center): what it does there is not for the film (BUG-729).
+  bool _fromEdge() {
+    final at = _downAt;
+    if (at == null) return false;
+    final edge = MediaQuery.systemGestureInsetsOf(context);
+    final height = MediaQuery.sizeOf(context).height;
+    return at.dy < math.max(44, edge.top) ||
+        at.dy > height - math.max(44, edge.bottom);
+  }
+
   void _onScaleStart(ScaleStartDetails d) {
+    if (osd.panel != OsdPanel.none) {
+      _gesture = _Gesture.none;
+      return;
+    }
     if (d.pointerCount >= 2 || d.kind == PointerDeviceKind.trackpad) {
       _gesture = _Gesture.pinch;
       _gestureFrom = pinchScale.value;
@@ -3364,6 +3483,10 @@ class PlayerScreenState extends State<PlayerScreen>
     // A mouse drag on the desktop is not a swipe.
     if (d.kind != PointerDeviceKind.touch &&
         d.kind != PointerDeviceKind.stylus) {
+      _gesture = _Gesture.none;
+      return;
+    }
+    if (_fromEdge()) {
       _gesture = _Gesture.none;
       return;
     }
@@ -4247,12 +4370,16 @@ class _Osd extends StatelessWidget {
                         child: _OnDrop(
                           visible: visible,
                           duration: fade,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ...?state.widget.osdActions?.call(context),
-                              _MoreButtons(state: state, layout: layout),
-                            ],
+                          // Long words on a narrow phone: smaller, not cut.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ...?state.widget.osdActions?.call(context),
+                                _MoreButtons(state: state, layout: layout),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4332,6 +4459,9 @@ class _Osd extends StatelessWidget {
                     onSelectSubtitle: state.selectSubtitle,
                     drawnSubtitle: state.drawnSubtitle,
                     onSubtitleFile: state.addSubtitleFile,
+                    onPickSubtitleFile: state.widget.pickSubtitleFile == null
+                        ? null
+                        : state.pickSubtitleFile,
                     onSubtitleDelay: state.setSubtitleDelay,
                     onSubtitleDownloaded: state.addDownloadedSubtitle,
                     subtitleLanguages: state.subtitlePreferences.languages,
@@ -4455,6 +4585,7 @@ class _MoreButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = PaPlayerStrings.of(context);
+    final size = MediaQuery.sizeOf(context);
     return ValueListenableBuilder<EngineState>(
       valueListenable: state.engine.state,
       builder: (context, s, _) => Row(
@@ -4468,7 +4599,17 @@ class _MoreButtons extends StatelessWidget {
               tooltip: l.pictureInPicture,
               onPressed: state.enterPip,
             ),
-          if (state._isDesktop)
+          if (state._canTurn(size))
+            sideButton(
+              layout,
+              key: const ValueKey('osd-fullscreen'),
+              glyph: size.width > size.height
+                  ? PlayerGlyph.shrink
+                  : PlayerGlyph.expand,
+              tooltip: PlayerBarStrings.of(context).rotate,
+              onPressed: state.turn,
+            )
+          else if (state._isDesktop)
             sideButton(
               layout,
               key: const ValueKey('osd-fullscreen'),
@@ -4672,6 +4813,7 @@ class _BottomBar extends StatelessWidget {
                             duration: s.duration,
                             buffer: s.buffer,
                             onSeek: state.seekTo,
+                            onDragging: (v) => state.osd.dragging = v,
                             step: state.widget.seekStep,
                             trickplay: state.request.trickplay,
                             chapters: chapters,
@@ -4768,7 +4910,7 @@ class _BottomBar extends StatelessWidget {
         title: state.request.title,
         facts: [
           if (chapter >= 0) chapterTitle(chapters, chapter, l),
-          if (liveBar == null && s.duration > Duration.zero)
+          if (liveBar == null && endIsAhead(s))
             bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
         ring: transportButton(
@@ -4853,6 +4995,7 @@ class _BottomBar extends StatelessWidget {
               duration: s.duration,
               buffer: s.buffer,
               onSeek: state.seekTo,
+              onDragging: (v) => state.osd.dragging = v,
               step: state.widget.seekStep,
               // A mouse on a computer in the TV mode.
               trickplay: state.request.trickplay,
@@ -4875,6 +5018,9 @@ Duration remainingOf(EngineState s) {
   final left = s.duration - s.position;
   return left.isNegative ? Duration.zero : left;
 }
+
+/// Whether «ends at» says anything: at the very end it does not.
+bool endIsAhead(EngineState s) => remainingOf(s) >= const Duration(seconds: 1);
 
 /// When the video ends at the current speed, from [now].
 DateTime endsAt(DateTime now, EngineState s) {
@@ -4918,7 +5064,7 @@ class _ChapterLine extends StatelessWidget {
           fontWeight: FontWeight.w500,
           shadows: _overPicture,
         );
-        final ends = state.widget.liveBar == null && s.duration > Duration.zero;
+        final ends = state.widget.liveBar == null && endIsAhead(s);
         return Wrap(
           spacing: 14,
           children: [

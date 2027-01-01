@@ -123,7 +123,7 @@ impl Account {
             }
             s => {
                 return Err(VfsError::new(
-                    ErrorKind::Other,
+                    crate::login::status_kind(s),
                     format!("{base_url}: user info: HTTP {s}"),
                 ));
             }

@@ -117,6 +117,13 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(audioTracks.element(boundBy: 0).isSelected)
         for _ in 0 ..< 3 where !audioTracks.element(boundBy: 0).hasFocus { remote.press(.left) }
         XCTAssertTrue(audioTracks.element(boundBy: 0).takesFocus())
+        // BUG-734: up from the first track is its own tab, not «Info» above it.
+        remote.press(.up)
+        XCTAssertTrue(app.buttons["player-tab-audio"].takesFocus())
+        XCTAssertEqual(audioTracks.count, 2)
+        remote.press(.down)
+        for _ in 0 ..< 3 where !audioTracks.element(boundBy: 0).hasFocus { remote.press(.left) }
+        XCTAssertTrue(audioTracks.element(boundBy: 0).takesFocus())
         remote.press(.right)
         remote.press(.select)
         wait(audioTracks.element(boundBy: 1), "selected == true", timeout: 5)
@@ -132,6 +139,30 @@ final class PlayerUITests: XCTestCase {
         remote.press(.menu)
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
         XCTAssertFalse(surface.exists)
+    }
+
+    // BUG-734: a started film can be started over.
+    func testAStartedFilmStartsOver() {
+        let app = launch(["-fixture-started"])
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-m3"].takesFocus())
+        remote.press(.select)
+        let play = app.buttons["detail-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
+        XCTAssertTrue(play.takesFocus())
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["detail-from-beginning"].takesFocus())
+        shot("detail-from-beginning")
+        remote.press(.select)
+        let surface = app.buttons["player-surface"]
+        XCTAssertTrue(surface.waitForExistence(timeout: 20))
+        wait(surface, "value == 'playing'")
+        remote.press(.playPause)
+        wait(surface, "value == 'paused'")
+        // It was left at 40 %: 4:00 of the made-up film, 0:08 of the clip.
+        let clip = ProcessInfo.processInfo.environment["PA_PLAYER_CLIP"] ?? ""
+        XCTAssertLessThan(seconds(app.staticTexts["player-elapsed"].label), clip.isEmpty ? 60 : 8)
     }
 
     func testEdgeClicksSkipTenSeconds() {

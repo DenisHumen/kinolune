@@ -4098,6 +4098,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-away"
+version = "0.1.0"
+dependencies = [
+ "pa-iroh",
+ "pa-remote",
+ "pa-runtime",
+ "pa-secrets",
+ "pa-sources",
+ "pa-vfs",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pa-catalog"
 version = "0.1.0"
 dependencies = [
@@ -4206,6 +4220,7 @@ dependencies = [
 name = "pa-ffi"
 version = "0.1.0"
 dependencies = [
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
  "pa-flavor",
@@ -4246,12 +4261,12 @@ dependencies = [
  "flutter_rust_bridge",
  "log",
  "pa-audio",
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
- "pa-iroh",
  "pa-jobs",
  "pa-library",
  "pa-log",
@@ -4308,6 +4323,7 @@ dependencies = [
  "hkdf",
  "iroh",
  "iroh-relay",
+ "pa-proxy",
  "pa-remote",
  "sha2",
  "thiserror 2.0.21",
@@ -4520,6 +4536,7 @@ version = "0.1.0"
 dependencies = [
  "pa-vfs",
  "tempfile",
+ "tokio",
  "uuid",
 ]
 

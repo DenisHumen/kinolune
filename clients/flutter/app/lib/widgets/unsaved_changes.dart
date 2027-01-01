@@ -44,6 +44,11 @@ class UnsavedChangesScope extends StatefulWidget {
     return _dirty.contains(top);
   }
 
+  /// For [NavigatorState.popUntil] to the first page: stops at a page with
+  /// changes nobody saved, since popUntil does not ask (BUG-733).
+  static bool stopsAt(Route<dynamic> route) =>
+      route.isFirst || _dirty.contains(route);
+
   @override
   State<UnsavedChangesScope> createState() => _UnsavedChangesScopeState();
 }

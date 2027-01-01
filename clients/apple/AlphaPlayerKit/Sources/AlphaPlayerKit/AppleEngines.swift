@@ -35,7 +35,7 @@ public enum AppleEngines {
     }
 
     /// `hosted`: the engines the player has a picture for. `ownEngine`: the
-    /// user's setting «Kinolune engine (beta)».
+    /// user's setting «Kinolune engine».
     public static func choose(_ media: AppleMediaFacts, hosted: [EngineKind], ownEngine: Bool) -> AppleEngineChoice {
         selectAppleEngines(
             media: media,

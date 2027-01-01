@@ -7,6 +7,7 @@
 // v0 fallback (Rust core off) the filters are hidden.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart';
@@ -184,7 +185,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
-        .listen((b) => setState(() => _badges = b));
+        .listen(
+          (b) => setState(() => _badges = b),
+          onError: (Object e) => debugPrint('Badges not read: $e'),
+        );
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
     // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
@@ -687,22 +691,35 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
     final t = _toolbar;
+    final cleared = !_filter.isEmpty;
     return [
-      if (_tvMarks.length > 1)
+      if (cleared || _tvMarks.length > 1)
         (
           '',
           [
-            TvChoice(
-              id: 'go-to',
-              label: l.libraryJumpTo,
-              chosen: false,
-              onTap: () => showTvChoices(
-                context,
-                title: l.libraryJumpTo,
-                changes: _tvChoice,
-                groups: () => _tvGoTo(l),
+            // BUG-686: all of them at once, and back to the wall.
+            if (cleared)
+              TvChoice(
+                id: 'filter-clear',
+                label: l.libraryFilterClear,
+                chosen: false,
+                onTap: () {
+                  TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+                  _setFilter(const LibraryFilter());
+                },
               ),
-            ),
+            if (_tvMarks.length > 1)
+              TvChoice(
+                id: 'go-to',
+                label: l.libraryJumpTo,
+                chosen: false,
+                onTap: () => showTvChoices(
+                  context,
+                  title: l.libraryJumpTo,
+                  changes: _tvChoice,
+                  groups: () => _tvGoTo(l),
+                ),
+              ),
           ],
         ),
       (
@@ -818,7 +835,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   /// keeps its dense wall.
   int _titleLines(KDensity d) => d.isPhone || d.isTv ? 1 : 2;
 
-  double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
+  /// BUG-731: as tall as its two lines and the bar need with large text.
+  double _rowExtent(KDensity d) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return math
+        .max(
+          d.isTv ? 104 : 88,
+          20 +
+              scaler.scale(d.type.caption) * 1.3 +
+              scaler.scale(d.type.caption2) * 1.5 +
+              9,
+        )
+        .ceilToDouble();
+  }
 
   /// Scrolls so that item [index] is at the top, with room [above] it.
   void _jumpTo(int index, {double above = 0}) {
@@ -1219,6 +1248,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
           if (paged == null || total == null)
             const SliverToBoxAdapter(child: SizedBox.shrink())
+          // BUG-731: a library that was not read is not an empty one.
+          else if (total == 0 && paged.error != null)
+            EmptySliver(
+              child: EmptyState(
+                key: const ValueKey('library-error'),
+                icon: Icons.error_outline,
+                title: l.searchGenreFailed,
+                action: KButton(
+                  key: const ValueKey('library-retry'),
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: _requery,
+                ),
+              ),
+            )
           // LIB-028: a first file on its way is not an empty library.
           else if (total == 0 &&
               _services.liveUploads

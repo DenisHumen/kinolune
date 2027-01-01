@@ -4,6 +4,8 @@
 // active and signs out on a chosen device or on all of them. BUG-045: a
 // warning when Twitch kept a removed device's refresh token.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/fakes/fake_twitch_history.dart';
@@ -67,12 +69,24 @@ Future<FakeTwitchAuthSync> _pump(
   return auth;
 }
 
+const _signedIn = core.CoreTwitchSharedState(
+  signedInHere: true,
+  offHere: false,
+  shared: false,
+  devices: [],
+  removedDeviceMaySignIn: false,
+  removedDeviceTookSignIn: false,
+);
+
 /// The core, refusing the first [failures] rounds as without a network.
 class _Core implements core.CoreTwitchAuthSync {
   _Core({this.failures = 0});
 
   int failures;
   int rounds = 0;
+
+  /// What [state] waits for: a sync round being written.
+  Completer<core.CoreTwitchSharedState>? busy;
 
   @override
   Future<core.CoreTwitchSharedState> reconcile() async {
@@ -85,14 +99,8 @@ class _Core implements core.CoreTwitchAuthSync {
   }
 
   @override
-  core.CoreTwitchSharedState state() => const core.CoreTwitchSharedState(
-    signedInHere: true,
-    offHere: false,
-    shared: false,
-    devices: [],
-    removedDeviceMaySignIn: false,
-    removedDeviceTookSignIn: false,
-  );
+  Future<core.CoreTwitchSharedState> state() async =>
+      await busy?.future ?? _signedIn;
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
@@ -320,7 +328,8 @@ void main() {
 
   testWidgets('a round that failed is tried again without an event', (t) async {
     final fake = _Core(failures: 2);
-    final service = CoreTwitchAuthSyncService.of(fake, null);
+    final service = CoreTwitchAuthSyncService.of(fake, null, first: _signedIn);
+    expect(service.state.value.signedInHere, isTrue, reason: 'from the start');
     await t.pump(const Duration(seconds: 1));
     expect(fake.rounds, 1);
     await t.pump(CoreTwitchAuthSyncService.firstRetry);
@@ -338,12 +347,48 @@ void main() {
 
   testWidgets('a disposed service does not try again', (t) async {
     final fake = _Core(failures: 1);
-    final service = CoreTwitchAuthSyncService.of(fake, null);
+    final service = CoreTwitchAuthSyncService.of(fake, null, first: _signedIn);
     await t.pump(const Duration(seconds: 1));
     service.dispose();
     await t.pump(const Duration(hours: 1));
     expect(fake.rounds, 1);
   });
+
+  // BUG-735: the core answers after the sync round that is being written.
+  for (final disposed in [false, true]) {
+    testWidgets('a late state after a failed round, disposed: $disposed', (
+      t,
+    ) async {
+      final busy = Completer<core.CoreTwitchSharedState>();
+      final fake = _Core(failures: 1)..busy = busy;
+      final service = CoreTwitchAuthSyncService.of(
+        fake,
+        null,
+        first: _signedIn,
+      );
+      await t.pump(const Duration(seconds: 1));
+      expect(fake.rounds, 1);
+      expect(service.state.value.signedInHere, isTrue);
+      if (disposed) service.dispose();
+      busy.complete(
+        const core.CoreTwitchSharedState(
+          signedInHere: false,
+          offHere: true,
+          shared: false,
+          devices: [],
+          removedDeviceMaySignIn: false,
+          removedDeviceTookSignIn: false,
+        ),
+      );
+      await t.pump();
+      if (!disposed) {
+        expect(service.state.value.offHere, isTrue);
+        service.dispose();
+      }
+      await t.pump(const Duration(hours: 1));
+      expect(fake.rounds, 1);
+    });
+  }
 
   test('the warning shows without a family and without a sign-in', () {
     expect(

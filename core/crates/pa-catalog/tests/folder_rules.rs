@@ -515,3 +515,47 @@ fn a_rule_received_for_scanned_files_moves_them() {
         .unwrap();
     assert!(left == 0 || after.work == before.work);
 }
+
+/// BUG-753: an OVA that becomes a plain series, here or by the rule of
+/// another device, loses the type only anime has.
+#[test]
+fn a_work_that_is_no_longer_anime_loses_the_anime_type() {
+    let file = "Movies/Pilot/Pilot Story (2019) 1080p.mkv".to_owned();
+    let ova = |lib: &Lib| {
+        let work = lib.work_of_path(&file);
+        lib.db()
+            .execute(
+                "UPDATE works SET kind = 'anime', anime_type = 'ova' WHERE id = ?1",
+                [work],
+            )
+            .unwrap();
+        work
+    };
+    let now = |lib: &Lib| -> (String, Option<String>) {
+        lib.db()
+            .query_row(
+                "SELECT kind, anime_type FROM works WHERE id = ?1",
+                [lib.work_of_path(&file)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    };
+    let a = library(std::slice::from_ref(&file), true);
+    synced(&a, "dev-a");
+    let work = ova(&a);
+    a.cat.set_work_kind(ItemRef::Show(work), "show").unwrap();
+    assert_eq!(now(&a), ("show".to_owned(), None));
+    let op = a
+        .cat
+        .pending_ops(100)
+        .unwrap()
+        .into_iter()
+        .find(|op| matches!(op.body, OpBody::FolderRule { .. }))
+        .unwrap();
+
+    let b = library(std::slice::from_ref(&file), true);
+    synced(&b, "dev-b");
+    ova(&b);
+    assert!(b.cat.apply_remote(&op).unwrap());
+    assert_eq!(now(&b), ("show".to_owned(), None));
+}

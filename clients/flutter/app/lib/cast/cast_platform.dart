@@ -2,10 +2,10 @@
 //
 // PLAY-012 (ADR-0153): the native half of casting on the channel
 // `app.kinolune/cast`. Android: the Google Cast sender SDK with the Default
-// Media Receiver (android/app/src/cast, a no-op in F-Droid builds). macOS:
-// AVRouteDetector, AVRoutePickerView and an AVPlayer for AirPlay
-// (macos/Runner/MainFlutterWindow.swift). Elsewhere the channel is missing
-// and casting is simply not offered.
+// Media Receiver (android/app/src/cast, a no-op in F-Droid builds). macOS
+// and iOS: AVRouteDetector, AVRoutePickerView and an AVPlayer for AirPlay
+// (macos/Runner/MainFlutterWindow.swift, ios/Runner/AirPlayBridge.swift).
+// Elsewhere the channel is missing and casting is simply not offered.
 
 import 'dart:async';
 
@@ -118,7 +118,8 @@ abstract class CastPlatform {
 
   /// AirPlay: prepares an AVPlayer with [load] and opens the system route
   /// picker at [anchor] (logical pixels in the window). True once the
-  /// player plays on an AirPlay device; false when the picker was closed.
+  /// player plays on an AirPlay device; false when the picker was closed;
+  /// throws when the chosen device shows no picture (iOS).
   Future<bool> airPlay(CastLoad load, Rect anchor);
 
   Future<CastStatus?> status();

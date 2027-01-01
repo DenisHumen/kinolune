@@ -68,6 +68,24 @@ final class PlayerScreenTests: XCTestCase {
         XCTAssertTrue(released, "the sounds are back after the player")
     }
 
+    /// BUG-734: libmpv draws by itself, tvOS must be told that a film runs.
+    func testAFilmKeepsTheScreenSaverAway() async throws {
+        let backend = FakePlayerBackend()
+        let model = PlayerModel(itemID: "m1", library: FakePlaybackLibrary(), makeBackend: { _ in backend })
+        try show(PlayerView(model: model))
+        let awake = await eventually { UIApplication.shared.isIdleTimerDisabled }
+        XCTAssertTrue(awake)
+        try backend.pause()
+        let paused = await eventually { !UIApplication.shared.isIdleTimerDisabled }
+        XCTAssertTrue(paused)
+        try backend.play()
+        let again = await eventually { UIApplication.shared.isIdleTimerDisabled }
+        XCTAssertTrue(again)
+        window?.rootViewController = UIViewController()
+        let released = await eventually { !UIApplication.shared.isIdleTimerDisabled }
+        XCTAssertTrue(released, "the screen saver is back after the player")
+    }
+
     func testABroadcastHoldsTheInterfaceSounds() async throws {
         let before = UISounds.shared.holds
         let twitch = FixtureTwitch(arguments: [])
