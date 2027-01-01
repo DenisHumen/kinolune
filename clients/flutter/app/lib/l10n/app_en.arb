@@ -3447,6 +3447,14 @@
   "@findDevicesFresh": {
     "description": "SUB-043: button under findDevicesAlone: goes on without the old library."
   },
+  "findDevicesFull": "No room for another device in your account",
+  "@findDevicesFull": {
+    "description": "BUG-679: title when the account has as many devices as it can have."
+  },
+  "findDevicesFullHint": "Sign one you no longer use out of the account, and this one goes on by itself.",
+  "@findDevicesFullHint": {
+    "description": "BUG-679: under findDevicesFull; a button opens the list of devices."
+  },
   "findDevicesIsYours": "Is “{device}” your device?",
   "@findDevicesIsYours": {
     "description": "SUB-043: away from home the new device asks, too.",
@@ -3519,6 +3527,14 @@
   "findDevicesSkip": "Skip",
   "@findDevicesSkip": {
     "description": "SUB-043: leaves the search for own devices."
+  },
+  "findDevicesTooOften": "Too many new devices lately",
+  "@findDevicesTooOften": {
+    "description": "BUG-679: title when too many new devices joined the account."
+  },
+  "findDevicesTooOftenHint": "A new one can join later. In the same home network it works now: open Kinolune on another device of yours.",
+  "@findDevicesTooOftenHint": {
+    "description": "BUG-679: under findDevicesTooOften."
   },
   "findDevicesWatch": "Watch",
   "@findDevicesWatch": {
@@ -4216,8 +4232,29 @@
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
   "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptyNothing": "No movies in “{name}” yet",
+  "@homeEmptyNothing": {
+    "description": "Empty Home: the only source was read and holds no movies",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeEmptyNothingHint": "Put movies into it or show another folder or server",
+  "homeEmptyNothingSeveral": "No movies in your folders yet",
+  "homeEmptySearching": "Looking for your movies…",
   "homeEmptySignIn": "Sign in to bring everything over from your other devices",
   "homeEmptyTitle": "This is where your movies will be",
+  "homeEmptyTrouble": "“{name}” does not open",
+  "@homeEmptyTrouble": {
+    "description": "Empty Home: a source cannot be opened; the reason is below",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
   "@homeFavorites": {

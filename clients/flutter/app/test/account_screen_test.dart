@@ -378,6 +378,43 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('signed in on the page: the app comes back by itself (BUG-676)', (
+    t,
+  ) async {
+    backend
+      ..pending = true
+      ..userCode = 'BCDF-GHJK';
+    final calls = <String>[];
+    const device = MethodChannel('app.kinolune/device');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(device, (
+      call,
+    ) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        device,
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      FormFactorScope(formFactor: FormFactor.phone, child: screen()),
+    );
+    await _press(t, 'account-sign-in-google');
+    await t.pump();
+    await t.pump();
+    await _press(t, 'account-open-browser');
+    await t.pump(const Duration(seconds: 1));
+    expect(calls, isNot(contains('returnToApp')));
+    backend.pending = false;
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(controller.phase, AccountPhase.signedIn);
+    expect(calls.where((m) => m == 'returnToApp'), hasLength(1));
+  });
+
   testWidgets('a backend without a code: no code block, sign-in still works', (
     t,
   ) async {

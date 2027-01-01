@@ -99,7 +99,7 @@ class AccountScreen extends StatefulWidget {
   /// SUB-012: cloud sync of this library (Kinolune+); hidden when null.
   final CloudSyncController? cloudSync;
 
-  /// Opens the sign-in page; default [openExternalLink].
+  /// Opens the sign-in page; default [openSignInLink].
   final AccountUrlOpener? openUrl;
   final AccountExportSaver saveExport;
   final AccountPhotoPicker pickPhoto;
@@ -144,7 +144,7 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);
+  Future<bool> _browse(Uri url) => (widget.openUrl ?? openSignInLink)(url);
 
   /// On a phone the browser covers the code it asks for: the code goes to
   /// the clipboard first (BUG-157).
@@ -192,6 +192,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final before = _phase;
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    if (_opened) unawaited(returnFromBrowser());
     // Nobody to look for in an account made just now.
     if (_c.isNew && widget.onAlone != null) {
       Navigator.of(context).popUntil((r) => r.isFirst);
@@ -728,8 +729,14 @@ class _AccountScreenState extends State<AccountScreen> {
               key: const ValueKey('account-devices'),
               icon: Icons.devices_rounded,
               title: l.accountDevicesTitle,
-              subtitle: l.accountDevicesHint,
-              subtitleLines: 2,
+              // BUG-679: what waits for the others here waits for a place.
+              subtitle: switch (_c.deviceRefused) {
+                null => l.accountDevicesHint,
+                AccountController.deviceRotationLimit =>
+                  '${l.findDevicesTooOften}. ${l.findDevicesTooOftenHint}',
+                _ => '${l.findDevicesFull}. ${l.findDevicesFullHint}',
+              },
+              subtitleLines: _c.deviceRefused == null ? 2 : 4,
               onTap: _c.busy
                   ? null
                   : () => Navigator.of(context).push(

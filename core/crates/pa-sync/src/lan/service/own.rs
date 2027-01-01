@@ -476,6 +476,14 @@ impl Inner {
                 self.join_ask(&family.family_id)?;
                 {
                     let mut state = lock(&self.state);
+                    if state.finding.is_none() {
+                        // BUG-675: the user left while the question was being
+                        // asked, and [`Self::find_own_stop`] saw none yet.
+                        let asking = state.asking.take();
+                        drop(state);
+                        drop(asking);
+                        return Err(ServiceError::new("expired", "not looking"));
+                    }
                     let hold = state.has_sources;
                     if let Some(a) = state.asking.as_mut() {
                         a.hold = hold;
