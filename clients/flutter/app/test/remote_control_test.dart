@@ -32,7 +32,7 @@ import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/sync/handoff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show PlaybackError, PlaybackErrorCode, PlayerScreen;
+    show PlaybackError, PlaybackErrorCode, PlayerScreen, PlayerScreenState;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -1703,6 +1703,49 @@ void main() {
       }
       await settle(t);
       expect(find.byType(PlayerScreen), findsNothing);
+      await _close(t, s);
+    });
+
+    // DSN-068: held on the phone it is held here: the strip runs, the film is
+    // moved once.
+    testWidgets('an arrow held on the phone runs the film', (t) async {
+      final (s, _, phone, engine) = await playing(t);
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      player.osd.hide();
+      await settle(t, 4);
+      Future<void> send(RemoteCommand c) async {
+        await phone.sendRemote(
+          RemoteFrameKind.command,
+          c.by('default').encode(),
+          to: 'ktv',
+        );
+        await t.pump(const Duration(milliseconds: 160));
+      }
+
+      final at = engine.state.value.position;
+      await send(const RemoteCommand(RemoteButton.right));
+      expect(player.thread!.open, isFalse);
+      expect(engine.state.value.position - at, const Duration(seconds: 10));
+      final before = engine.calls.where((c) => c.startsWith('seek')).length;
+      for (var i = 0; i < 8; i++) {
+        await send(const RemoteCommand(RemoteButton.right, held: true));
+      }
+      expect(player.thread!.open, isTrue);
+      expect(engine.state.value.playing, isFalse);
+      // It is let go: the strip stands and waits for «OK».
+      await t.pump(const Duration(milliseconds: 700));
+      final chosen = player.thread!.at;
+      expect(chosen - at, greaterThan(const Duration(seconds: 40)));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(player.thread!.at, chosen);
+      await send(const RemoteCommand(RemoteButton.ok));
+      expect(player.thread!.open, isFalse);
+      expect(engine.state.value.position, chosen);
+      expect(
+        engine.calls.where((c) => c.startsWith('seek')).length - before,
+        1,
+        reason: 'one seek for the whole hold',
+      );
       await _close(t, s);
     });
 

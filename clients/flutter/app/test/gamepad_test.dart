@@ -12,6 +12,7 @@ import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart';
 import 'package:kinolune/tv_mode/gamepad_input.dart';
+import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/tv_focus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +37,8 @@ class _Actions implements PadActions {
   void toggleTvMode() => calls.add('tv');
   @override
   void back() => calls.add('back');
+  @override
+  void padLost({required bool drove}) => calls.add('lost $drove');
   @override
   void scroll(double by) => scrolled += by;
 }
@@ -92,6 +95,32 @@ void main() {
     );
     await t.pump();
   }
+
+  // DSN-068: the signs of the buttons follow what the person holds.
+  testWidgets('the screen knows whether a gamepad is in the hands', (t) async {
+    TvInputSignal.instance.attach();
+    addTearDown(TvInputSignal.instance.detach);
+    await start(t);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // The remote or the keyboard takes over.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.dpadDown, 'one');
+    up(GamepadButton.dpadDown, 'one');
+    await t.pump();
+    down(GamepadButton.a, 'one');
+    up(GamepadButton.a, 'one');
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // It ran out of power.
+    lost.add('one');
+    await t.pump();
+    expect(gamepadDrives.value, isFalse);
+  });
 
   // BUG-407: the app listens while its widgets are made; the first of them
   // get a place only with the first frame.
@@ -215,7 +244,7 @@ void main() {
     final n = keys.length;
     await t.pump(const Duration(seconds: 5));
     expect(keys.length, n, reason: 'the arrow does not go on by itself');
-    expect(actions.calls, isEmpty, reason: 'nor does View');
+    expect(actions.calls, ['lost true'], reason: 'nor does View');
     // Back again: the first press counts.
     down(GamepadButton.a);
     expect(keys.last, '+Game Button A');
@@ -400,8 +429,10 @@ void main() {
     axis(GamepadAxis.rightTrigger, 1);
     down(GamepadButton.x);
     down(GamepadButton.y);
-    down(GamepadButton.start);
     expect(actions.calls, isEmpty);
+    // The quick menu is there over a film, too (DSN-064).
+    down(GamepadButton.start);
+    expect(actions.calls, ['settings']);
     expect(keys.where((k) => k.startsWith('+')), [
       '+Media Track Previous',
       '+Media Fast Forward',

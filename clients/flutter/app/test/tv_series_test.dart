@@ -13,25 +13,28 @@ import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/title/tv_series.dart';
+import 'package:kinolune/widgets/art_room.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart' hide pressKey;
 
 final _now = DateTime(2026, 11, 20, 12);
 
-LibraryItem _show({String? overview = 'A town by the sea and its light.'}) =>
-    LibraryItem(
-      id: 'show',
-      kind: ItemKind.show,
-      title: 'Long Voyage',
-      year: 2021,
-      filePath: '/media/Long Voyage',
-      backdropUrl: 'demo:backdrop/show',
-      posterUrl: 'demo:poster/show',
-      overview: overview,
-      addedAt: _now,
-      matchConfidence: .97,
-    );
+LibraryItem _show({
+  String? overview = 'A town by the sea and its light.',
+  String? backdrop = 'demo:backdrop/show',
+}) => LibraryItem(
+  id: 'show',
+  kind: ItemKind.show,
+  title: 'Long Voyage',
+  year: 2021,
+  filePath: '/media/Long Voyage',
+  backdropUrl: backdrop,
+  posterUrl: 'demo:poster/show',
+  overview: overview,
+  addedAt: _now,
+  matchConfidence: .97,
+);
 
 LibraryItem _ep(int s, int e) => LibraryItem(
   id: 'e-$s-$e',
@@ -64,9 +67,10 @@ Future<AppServices> _open(
   List<Progress> progress = const [],
   Size size = const Size(960, 540),
   bool hide = false,
+  String? backdrop = 'demo:backdrop/show',
 }) async {
   setSurface(t, size, dpr: 2);
-  final show = _show();
+  final show = _show(backdrop: backdrop);
   final s = await demoServices(
     library: FakeLibrary.items([
       show,
@@ -190,6 +194,30 @@ void main() {
           .pixels,
       0,
     );
+    await _close(t);
+  });
+
+  testWidgets('the first screen keeps the picture Home showed', (t) async {
+    String? art() => t
+        .widget<ArtRoomSource>(
+          find.descendant(
+            of: find.byType(ShowDetailScreen),
+            matching: find.byType(ArtRoomSource),
+          ),
+        )
+        .backdropUrl;
+    final started = [_at(2, 2, watched: true), _at(2, 3)];
+    // Seasons of the show do not change it.
+    await _open(t, progress: started);
+    expect(art(), 'demo:backdrop/show');
+    await _close(t);
+    // Without a picture of the show it is the episode it goes on with.
+    await _open(t, progress: started, backdrop: null);
+    expect(art(), 'demo:backdrop/2-3');
+    await _close(t);
+    // One nobody saw tells nothing.
+    await _open(t, backdrop: null, hide: true);
+    expect(art(), isNull);
     await _close(t);
   });
 

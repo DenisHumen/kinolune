@@ -20,11 +20,13 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'support/test_app.dart';
 
 /// The app's sounds service recording into a fake backend; restored after
-/// the test. [onByDefault] is what main() sets on TV.
+/// the test. [onByDefault] is what main() sets on TV; a [computer] has the
+/// sounds in its TV mode.
 FakeUiSoundsBackend _fakeSounds({
   bool supported = true,
   bool enabled = true,
   bool onByDefault = true,
+  bool computer = false,
 }) {
   final fake = FakeUiSoundsBackend(available: supported);
   var now = DateTime(2026, 12, 4);
@@ -35,7 +37,7 @@ FakeUiSoundsBackend _fakeSounds({
           clock: () => now = now.add(const Duration(seconds: 1)),
         )
         ..onByDefault = onByDefault
-        ..supported = true
+        ..supported = !computer
         ..enabled.value = enabled;
   final previous = UiSounds.debugReplace(sounds);
   addTearDown(() => UiSounds.debugReplace(previous));
@@ -105,6 +107,41 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.enter);
       await t.pump();
       expect(fake.sounds, isEmpty);
+    });
+
+    testWidgets('a held arrow: three steps are heard, the next press again', (
+      t,
+    ) async {
+      final fake = _fakeSounds();
+      await t.pumpWidget(
+        _host(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 9; i++)
+                TextButton(
+                  autofocus: i == 0,
+                  onPressed: () {},
+                  child: Text('$i'),
+                ),
+            ],
+          ),
+        ),
+      );
+      await t.pump();
+      fake.clear();
+      await t.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      for (var i = 0; i < 5; i++) {
+        await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+        await t.pump();
+      }
+      await t.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(fake.sounds, List.filled(3, UiSound.focus));
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(fake.sounds, List.filled(4, UiSound.focus));
     });
 
     testWidgets('a move that stays put is silent', (t) async {
@@ -301,8 +338,80 @@ void main() {
       expect(again.uiSounds.enabled.value, isTrue);
     });
 
+    testWidgets('a computer: heard in the TV mode only, and its beginning and '
+        'end (DSN-073)', (t) async {
+      final fake = _fakeSounds(enabled: false, computer: true);
+      final prefs = MemoryPreferences();
+      final s = await demoServices(preferences: prefs);
+      expect(s.uiSounds.enabled.value, isTrue, reason: 'on by default');
+      expect(s.uiSounds.supported, isFalse);
+      setSurface(t, const Size(1280, 720));
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.desktop));
+      await settle(t, 8);
+      final AppShellState shell = t.state(find.byType(AppShell));
+      shell.select(Section.movies);
+      await settle(t, 4);
+      expect(fake.sounds, isEmpty);
+
+      s.tvMode.toggle();
+      await t.pump();
+      expect(fake.sounds, [UiSound.lightsDown]);
+      await settle(t, 40);
+      expect(s.tvMode.on, isTrue);
+      fake.clear();
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      expect(fake.sounds, contains(UiSound.focus));
+
+      fake.clear();
+      s.tvMode.toggle();
+      await t.pump();
+      expect(fake.sounds, [UiSound.lightsUp]);
+      await settle(t, 40);
+      expect(s.tvMode.on, isFalse);
+      fake.clear();
+      shell.select(Section.shows);
+      await settle(t, 4);
+      expect(fake.sounds, isEmpty);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('a computer: the switch stands with the TV mode', (t) async {
+      final fake = _fakeSounds(enabled: false, computer: true);
+      final prefs = MemoryPreferences();
+      final s = await demoServices(preferences: prefs);
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(
+        testApp(s, section: Section.settings, formFactor: FormFactor.desktop),
+      );
+      await settle(t, 8);
+      await openSettingsGroup(t, 'interface');
+      final tile = find.byKey(const ValueKey('settings-tv-sounds'));
+      await t.scrollUntilVisible(
+        tile,
+        200,
+        scrollable: _page(),
+        maxScrolls: 60,
+      );
+      await settle(t, 2);
+      expect(
+        find.byKey(const ValueKey('settings-section-ui-sounds')),
+        findsNothing,
+      );
+      await t.tap(tile);
+      await settle(t, 3);
+      expect(prefs.values[Preferences.uiSounds], 'false');
+      await t.tap(tile);
+      await settle(t, 3);
+      expect(prefs.values[Preferences.uiSounds], isNull);
+      expect(fake.sounds, [UiSound.toggleOn], reason: 'what was turned on');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
     testWidgets('desktop: no setting where nothing plays', (t) async {
-      _fakeSounds(supported: false);
+      _fakeSounds(supported: false, computer: true);
       final s = await demoServices();
       setSurface(t, const Size(1280, 800));
       await t.pumpWidget(

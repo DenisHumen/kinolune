@@ -55,6 +55,9 @@ class UiSounds {
   /// True while a video plays (the app wires the player): no sounds then.
   bool Function() quiet = _never;
 
+  /// True while music plays where the sounds would be heard over it (a TV).
+  bool Function() music = _never;
+
   /// Screens that play video on their own (not through [quiet]) hold the
   /// sounds off while they are open: call the returned function on close.
   VoidCallback holdQuiet() {
@@ -69,7 +72,7 @@ class UiSounds {
 
   int _holds = 0;
 
-  bool get _silent => _holds > 0 || quiet();
+  bool get _silent => _holds > 0 || quiet() || music();
 
   bool _supported = false;
   bool _loaded = false;
@@ -97,11 +100,19 @@ class UiSounds {
   }
 
   /// Plays [sound] at once whatever the throttle says: the switch of the
-  /// setting itself.
+  /// setting itself. A computer has the sounds in its TV mode only, and the
+  /// switch outside of it too.
   void preview(UiSound sound) {
-    if (!supported) return;
-    _maybePreload();
+    if (!backend.available) return;
+    _load();
     unawaited(_play(sound, 0));
+  }
+
+  /// Plays [sound] at once, as a mode begins or ends: [supported] is about to
+  /// change. The setting and the silence over a film hold.
+  void change(UiSound sound) {
+    if (!enabled.value || _silent) return;
+    preview(sound);
   }
 
   /// Plays [sound] over a video and whatever «Звуки интерфейса» says: it has

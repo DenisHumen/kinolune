@@ -181,6 +181,11 @@ void main() {
     final chat = t.getRect(find.byType(TwitchReplayChatPanel));
     expect(chat.left, greaterThanOrEqualTo(video.right));
     expect(find.text(l.twitchReplayChatTitle), findsOneWidget);
+    // The words belong to a page: no yellow lines under them.
+    for (final e in find.byType(RichText).evaluate()) {
+      final style = (e.widget as RichText).text.style;
+      expect(style?.decoration, isNot(TextDecoration.underline));
+    }
 
     h.engine.emit(
       (s) => s.copyWith(position: const Duration(minutes: 12), playing: true),
@@ -203,6 +208,32 @@ void main() {
     expect(find.byType(TwitchReplayChatPanel).hitTestable(), findsNothing);
     await _close(t);
   }, skip: !full);
+
+  // DSN-072: on a TV it has the panel of a film too.
+  testWidgets('a TV: the panel with the chat and the chapters', (t) async {
+    await _open(
+      t,
+      _file(1),
+      formFactor: FormFactor.tv,
+      size: const Size(1920, 1080),
+    );
+    t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+    await settle(t, 6);
+    final panel = find.byKey(const ValueKey('tv-panel'));
+    Finder word(String w) => find.descendant(of: panel, matching: find.text(w));
+    expect(panel, findsOneWidget);
+    expect(word('Чат'), full ? findsOneWidget : findsNothing);
+    expect(word('Главы'), findsOneWidget);
+    expect(word('Субтитры'), findsNothing);
+    expect(find.byKey(const ValueKey('osd-scrubber')), findsOneWidget);
+    await capture(t, 'tv-stream-saved');
+    if (full) {
+      await t.tap(find.byKey(const ValueKey('twitch-saved-chat-toggle')));
+      await settle(t, 6);
+      expect(find.byType(TwitchReplayChatPanel).hitTestable(), findsNothing);
+    }
+    await _close(t);
+  });
 
   testWidgets('the next part brings its own chat', (t) async {
     final first = _file(1);

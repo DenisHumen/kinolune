@@ -203,8 +203,14 @@ class MoonPage extends StatelessWidget {
         final insets = MediaQuery.paddingOf(context);
         final room = box.maxHeight - insets.bottom;
         final large = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.35;
-        final beside = box.maxWidth > 620 && room < (d.isTv ? 380 : 430);
-        final moon = beside
+        // A TV has the words at the left and the moon at the right, 480 of
+        // 1920 (docs/design/tv-mode.md 10.13).
+        final beside = d.isTv
+            ? box.maxWidth > 620
+            : box.maxWidth > 620 && room < 430;
+        final moon = beside && d.isTv
+            ? math.min(room * .82, 240.0).clamp(96.0, 240.0)
+            : beside
             ? math.min(room * .82, box.maxWidth * .3).clamp(96.0, 260.0)
             // What the words need stays theirs: the action is in sight.
             : math
@@ -212,7 +218,7 @@ class MoonPage extends StatelessWidget {
                     math.min(room * (large ? .18 : .40), room - wordsRoom),
                     box.maxWidth * .62,
                   )
-                  .clamp(88.0, d.isTv ? 230.0 : 300.0);
+                  .clamp(88.0, 300.0);
         final words = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: beside
@@ -253,14 +259,26 @@ class MoonPage extends StatelessWidget {
               (beside ? 8 : 24) + insets.bottom,
             ),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: beside ? 860 : 520),
+              constraints: BoxConstraints(
+                // A TV: from one margin of the page to the other.
+                maxWidth: d.isTv && beside
+                    ? double.infinity
+                    : (beside ? 860 : 520),
+              ),
               child: beside
                   ? Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: d.isTv
+                          ? MainAxisSize.max
+                          : MainAxisSize.min,
                       children: [
-                        lamp,
-                        SizedBox(width: moon * .16),
-                        Flexible(child: words),
+                        if (!d.isTv) ...[lamp, SizedBox(width: moon * .16)],
+                        if (d.isTv) ...[
+                          Expanded(child: words),
+                          SizedBox(width: moon * .24),
+                          lamp,
+                          SizedBox(width: moon * .24),
+                        ] else
+                          Flexible(child: words),
                       ],
                     )
                   : Column(
