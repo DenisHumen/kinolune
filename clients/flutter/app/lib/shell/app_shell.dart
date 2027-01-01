@@ -137,6 +137,14 @@ class AppShell extends StatefulWidget {
   /// notices start under it, or they would cover Search and Settings.
   static final ValueNotifier<double> chromeTop = ValueNotifier<double>(0);
 
+  /// The remote goes to the open section in the top menu of a TV, as at the
+  /// start; false when there is no shell yet.
+  static bool focusTvMenu() {
+    final shell = AppShellState._current;
+    shell?.menuFocus[shell.tab]!.requestFocus();
+    return shell != null;
+  }
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -792,8 +800,16 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       ),
     );
     return switch (s) {
-      Section.settings => SectionLock(kind: LockKind.settings, child: nav),
-      Section.search => SectionLock(kind: LockKind.search, child: nav),
+      Section.settings => SectionLock(
+        kind: LockKind.settings,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
+      Section.search => SectionLock(
+        kind: LockKind.search,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
       _ => nav,
     };
   }
@@ -889,6 +905,22 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     });
   }
 
+  /// Into a section that the PIN has just opened (BUG-740): its pages are
+  /// built only now, in a frame or two.
+  void _enterOpened([int frames = 4]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !KDensity.of(context).isTv) return;
+        final page = _observers[_section]!.top;
+        final at = page is ModalRoute ? page.subtreeContext : null;
+        final first = at == null ? null : TvFocus.firstIn(FocusScope.of(at));
+        // The page takes the focus for itself once more as it opens.
+        if (first != null && !first.hasPrimaryFocus) first.requestFocus();
+        if (frames > 1) _enterOpened(frames - 1);
+      })
+      ..scheduleFrame();
+  }
+
   /// Up from what plays returns to where it was entered from.
   KeyEventResult tvMiniKey(FocusNode _, KeyEvent event) {
     final before = _beforeMini;
@@ -905,8 +937,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// The page's route: the scope right under the section's navigator (whose
-  /// own node is not a scope: TV-002, it was never found).
+  /// own node is not a scope: TV-002, it was never found). The PIN of a
+  /// closed section stands in place of the navigator (BUG-740).
   FocusNode? _tvPageScope(FocusNode node) {
+    final ctx = node.context;
+    final gate = ctx == null || !ctx.mounted ? null : SectionLock.scopeOf(ctx);
+    if (gate != null) return gate;
     final nav = _navKeys[_section]!.currentState?.focusNode;
     for (final n in [node, ...node.ancestors]) {
       if (identical(n.parent, nav)) return n;

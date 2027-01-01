@@ -142,7 +142,19 @@ class _StartupProbe {
     for (final line in trace.report()) {
       out('KINOLUNE_START $line');
     }
-    if (exitAfter) unawaited(stdout.flush().whenComplete(() => exit(0)));
+    if (exitAfter) unawaited(_leave());
+  }
+
+  /// In order, as when a person closes the window: after that the next start
+  /// need not check the library first (UI-076), and that is the start people
+  /// have.
+  static Future<void> _leave() async {
+    try {
+      await WidgetsBinding.instance.handleRequestAppExit();
+      await stdout.flush();
+    } finally {
+      exit(0);
+    }
   }
 }
 
