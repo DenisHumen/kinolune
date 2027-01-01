@@ -645,7 +645,7 @@ impl SourceOpener {
     }
 
     /// How a background reader of source `id` goes on beside a film
-    /// (BUG-750): previews, the analysis of intros.
+    /// (BUG-750): the analysis of intros.
     #[must_use]
     pub fn pace(&self, id: i64) -> pa_sources::film_first::Pace {
         let local = pa_library::open(self.catalog.path())

@@ -11,12 +11,13 @@
 //!
 //! | | at home | at home, a film is open | outside |
 //! |---|---|---|---|
-//! | [`heavy`]: containers, previews, intros | free | one at a time | not now |
+//! | [`heavy`]: containers, intros | free | one at a time | not now |
 //! | [`light`]: two small reads per file | free | one at a time | free; with a film not now |
 //! | [`link_is_taken`]: downloads | no | no | while a film is open |
 //!
-//! Files on the device itself are never held back. «Not now» leaves a file
-//! pending: the next look at the library takes it up again.
+//! Previews of the seek bar read the film itself and wait in `pa-remote`
+//! (BUG-722). Files on the device itself are never held back. «Not now»
+//! leaves a file pending: the next look at the library takes it up again.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
