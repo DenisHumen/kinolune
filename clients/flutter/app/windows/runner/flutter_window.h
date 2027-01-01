@@ -19,6 +19,7 @@
 #include "start_again.h"
 #include "system_media.h"
 #include "video_window.h"
+#include "waiting_cover.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -43,7 +44,7 @@ class FlutterWindow : public Win32Window {
   // it, with the icon in the middle. |Ready|: the first picture is there.
   void ShowEarly();
   void Ready();
-  void PaintWaiting(HWND window);
+  std::unique_ptr<WaitingCover> cover_;
   std::optional<start_again::Place> place_;
   bool tv_ = false;
   bool waiting_ = true;

@@ -9,7 +9,6 @@
 #include "audio_formats.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
-#include "resource.h"
 #include "start_again.h"
 #include "window_memory.h"
 
@@ -154,42 +153,20 @@ void FlutterWindow::ShowEarly() {
   if (again || full || tv_) {
     return;
   }
+  cover_ = std::make_unique<WaitingCover>(GetHandle());
   Show();
-  ::UpdateWindow(GetHandle());
+  cover_->Draw();
 }
 
 void FlutterWindow::Ready() {
-  if (!waiting_ || !flutter_controller_) {
+  if (!waiting_) {
     return;
   }
   waiting_ = false;
-  HWND view = flutter_controller_->view()->GetNativeWindow();
-  ::ShowWindow(view, SW_SHOWNA);
+  cover_ = nullptr;
   if (!::IsWindowVisible(GetHandle())) {
     Show();
-  } else if (::GetForegroundWindow() == GetHandle()) {
-    ::SetFocus(view);
   }
-}
-
-void FlutterWindow::PaintWaiting(HWND window) {
-  PAINTSTRUCT paint;
-  HDC dc = ::BeginPaint(window, &paint);
-  RECT area{};
-  ::GetClientRect(window, &area);
-  HBRUSH background = ::CreateSolidBrush(kWindowBackground);
-  ::FillRect(dc, &area, background);
-  ::DeleteObject(background);
-  const int size = ::MulDiv(96, ::GetDpiForWindow(window), 96);
-  auto icon = static_cast<HICON>(
-      ::LoadImageW(::GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON),
-                   IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
-  if (icon != nullptr) {
-    ::DrawIconEx(dc, (area.right - size) / 2, (area.bottom - size) / 2, icon,
-                 size, size, 0, nullptr, DI_NORMAL);
-    ::DestroyIcon(icon);
-  }
-  ::EndPaint(window, &paint);
 }
 
 bool FlutterWindow::OnCreate() {
@@ -210,9 +187,10 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  HWND view = flutter_controller_->view()->GetNativeWindow();
-  ::ShowWindow(view, SW_HIDE);
-  SetChildContent(view);
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  if (cover_) {
+    cover_->Over(flutter_controller_->view()->GetNativeWindow());
+  }
 
   // PLAY-DSK-003: HDR video in full screen.
   video_window_ = std::make_unique<VideoWindow>(
@@ -577,6 +555,7 @@ void FlutterWindow::AwaitCard() {
 }
 
 void FlutterWindow::OnDestroy() {
+  cover_ = nullptr;
   graphics_watch_ = nullptr;
   graphics_channel_ = nullptr;
   display_wake_ = nullptr;
@@ -617,12 +596,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   // UI-088.
-  if (waiting_ && message == WM_ERASEBKGND) {
-    return 1;
-  }
-  if (waiting_ && message == WM_PAINT) {
-    PaintWaiting(hwnd);
-    return 0;
+  if (cover_ && message == WM_SIZE) {
+    cover_->Fill();
   }
   if (message == WM_ENTERSIZEMOVE || message == WM_EXITSIZEMOVE) {
     held_ = message == WM_ENTERSIZEMOVE;

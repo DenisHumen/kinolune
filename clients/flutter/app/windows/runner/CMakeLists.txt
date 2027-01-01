@@ -18,6 +18,7 @@ add_executable(${BINARY_NAME} WIN32
   "start_again.cpp"
   "utils.cpp"
   "video_window.cpp"
+  "waiting_cover.cpp"
   "win32_window.cpp"
   "window_memory.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
