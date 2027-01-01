@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/src/engine/source_check.dart';
 import 'package:pa_player/testing.dart';
 
 const _pip = MethodChannel('test/pip');
@@ -29,7 +30,11 @@ class _Harness {
     loadNext: () async => _item(n + 1),
   );
 
-  Future<void> open(WidgetTester t, {int startMs = 0}) async {
+  Future<void> open(
+    WidgetTester t, {
+    int startMs = 0,
+    String uri = '/m/e1.mkv',
+  }) async {
     await t.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -38,7 +43,7 @@ class _Harness {
               MaterialPageRoute<void>(
                 builder: (_) => PlayerScreen(
                   request: PlayRequest(
-                    uri: '/m/e1.mkv',
+                    uri: uri,
                     title: 'Episode 1',
                     startPositionMs: startMs,
                   ),
@@ -329,6 +334,43 @@ void main() {
       await _close(t);
       expect(h.progress.map((p) => p.$1), everyElement(lessThan(7200000)));
       expect(h.progress.last.$1, at.inMilliseconds);
+    });
+
+    testWidgets('BUG-802: from a server it goes on when the server is back', (
+      t,
+    ) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      var answer = SourceAnswer.away;
+      var asked = 0;
+      PlayerScreenState.ask = (_) async {
+        asked++;
+        return answer;
+      };
+      final h = _Harness();
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      int opened() => h.engine.calls.where((c) => c.startsWith('open:')).length;
+      await h.cut(t, at);
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(seconds: 5));
+      }
+      expect(asked, 4);
+      expect(opened(), 1);
+      expect(_key('player-error'), findsOneWidget);
+
+      answer = SourceAnswer.gives;
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(h.lastOpen, 'open:1:0:2400000:true');
+      expect(_key('player-error'), findsNothing);
+
+      // It stops there again although the server is there: a broken file.
+      await h.cut(t, at);
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(seconds: 5));
+      }
+      expect(opened(), 2);
+      expect(_key('player-error'), findsOneWidget);
+      await _close(t);
     });
 
     testWidgets('a retry that fails too keeps the place for the next one', (

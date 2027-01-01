@@ -59,6 +59,8 @@ struct Inner {
     meter: Arc<Meter>,
     /// Not a film: it lets one read first.
     aside: bool,
+    /// Read only when all of it is there (BUG-802).
+    whole: bool,
     stall: Duration,
     state: Mutex<State>,
     more: Condvar,
@@ -99,6 +101,7 @@ impl Filling {
             open,
             meter,
             aside: false,
+            whole: false,
             stall: STALL,
             state: Mutex::new(State {
                 bytes: Vec::new(),
@@ -121,6 +124,16 @@ impl Filling {
     pub(crate) fn aside(mut self) -> Self {
         if let Some(inner) = Arc::get_mut(&mut self.0) {
             inner.aside = true;
+        }
+        self
+    }
+
+    /// Of a segment of a film: the player joins what it gets of one to the
+    /// next, so half a segment spoils all that follow. It is read when all of
+    /// it has arrived; what came before a failure stays (BUG-802).
+    pub(crate) fn whole(mut self) -> Self {
+        if let Some(inner) = Arc::get_mut(&mut self.0) {
+            inner.whole = true;
         }
         self
     }
@@ -182,7 +195,7 @@ impl ByteSource for Filling {
         let mut tries = 0;
         loop {
             s.read = Instant::now();
-            if at < s.bytes.len() {
+            if at < s.bytes.len() && (s.end || !self.0.whole) {
                 let n = buf.len().min(s.bytes.len() - at);
                 buf[..n].copy_from_slice(&s.bytes[at..at + n]);
                 return Ok(n);
@@ -269,6 +282,13 @@ fn fill(inner: &Inner, turn: u64) {
             if s.turn != turn {
                 return;
             }
+            if inner.whole && n == 0 && (s.bytes.len() as u64) < inner.len {
+                drop(s);
+                return fail(VfsError::new(
+                    ErrorKind::Unavailable,
+                    "the segment ended early",
+                ));
+            }
             let room = usize::try_from(inner.len)
                 .unwrap_or(usize::MAX)
                 .saturating_sub(s.bytes.len());
@@ -346,6 +366,47 @@ mod tests {
         assert_eq!(&buf[..3], b"def");
         assert_eq!(f.read_at(6, &mut buf).unwrap(), 0);
         assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_segment_is_read_only_when_all_of_it_is_there() {
+        let (tx, rx) = channel();
+        let asked = Arc::new(AtomicUsize::new(0));
+        let n = Arc::clone(&asked);
+        // The network is gone for the first question after the break.
+        let open: Open = Box::new(move |from| match n.fetch_add(1, Ordering::SeqCst) {
+            0 => Err(VfsError::new(ErrorKind::Unavailable, "away")),
+            _ => Ok(Box::new(&b"abcdef"[usize::try_from(from).unwrap()..])),
+        });
+        let f = Filling::new(6, open, Some(Box::new(Line(rx))), Arc::default()).whole();
+        tx.send(b"abc".to_vec()).unwrap();
+        tx.send(Vec::new()).unwrap();
+        let mut buf = [0; 6];
+        // Not the half that came.
+        let e = f.read_at(0, &mut buf).unwrap_err();
+        assert_eq!(e.kind(), ErrorKind::Unavailable);
+        assert_eq!(f.read_at(0, &mut buf).unwrap(), 6);
+        assert_eq!(&buf, b"abcdef");
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_segment_that_ended_early_is_asked_for_again() {
+        let (tx, rx) = channel();
+        let asked = Arc::new(AtomicUsize::new(0));
+        let f = Filling::new(
+            6,
+            rest(b"abcdef", &asked),
+            Some(Box::new(Line(rx))),
+            Arc::default(),
+        )
+        .whole();
+        tx.send(b"abc".to_vec()).unwrap();
+        drop(tx);
+        let mut buf = [0; 6];
+        assert!(f.read_at(0, &mut buf).is_err());
+        assert_eq!(f.read_at(0, &mut buf).unwrap(), 6);
+        assert_eq!(&buf, b"abcdef");
     }
 
     #[test]
