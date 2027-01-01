@@ -172,6 +172,7 @@ Future<void> playTwitchFile(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        loudness: Services.read(context).loudness,
         request: PlayRequest(
           uri: uri,
           title: title,

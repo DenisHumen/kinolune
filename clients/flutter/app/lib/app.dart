@@ -28,14 +28,16 @@ import 'features/updates/update_controller.dart' show UpdateController;
 import 'features/updates/update_section.dart';
 import 'flavor.dart';
 import 'integration/library.dart' show LibraryItem, UntitledEpisode;
-import 'integration/player.dart' show PlayerScreen;
+import 'integration/player.dart' show PlayerScreen, SystemMediaSession;
 import 'l10n/l10n.dart';
 import 'licenses.dart';
 import 'achievements/achievement_window.dart';
 import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
+import 'notices/tv_message.dart' show showTvWords;
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
@@ -59,6 +61,7 @@ import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
 import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/playback.dart' show nowPlayingOpen;
 import 'screens/routes.dart' show openItem;
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
@@ -85,6 +88,9 @@ import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/ambient/tv_ambient.dart';
+import 'tv_mode/entry/tv_curtain.dart';
+import 'tv_mode/entry/tv_display_picker.dart';
+import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
@@ -207,6 +213,32 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   );
 
   /// TV-005: a computer in «Режим ТВ» is a TV.
+  /// DSN-063: the TV mode stands in the window then, and says why.
+  void _noFullscreen() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final root = _tvRoot.currentState;
+    if (root == null || !_services.tvMode.on) return;
+    showTvWords(root, 'no-fullscreen', (l) => l.tvNoFullscreen);
+  });
+
+  /// DSN-063: the television was switched off. The film waits, and the window
+  /// is back on the desk with a word why.
+  void _displayGone() {
+    if (SystemMediaSession.instance.active?.info?.playing ?? false) {
+      SystemMediaSession.instance.togglePlay();
+    }
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      final context = _navigatorKey.currentContext;
+      if (!mounted || context == null || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(context.l10n.tvDisplayGone)));
+    });
+  }
+
+  Future<String?> _askDisplay(List<TvDisplay> displays) async {
+    final context = _navigatorKey.currentContext;
+    return context == null ? null : askTvDisplay(context, displays);
+  }
+
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
@@ -226,6 +258,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    _services.tvMode
+      ..onNoFullscreen = _noFullscreen
+      ..onDisplayGone = _displayGone
+      ..askDisplay = _askDisplay;
     if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
@@ -584,7 +620,9 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         profiles.pickerPending ||
         profiles.justWatchActive ||
         PlayerScreen.anyOpen.value ||
-        (_navigatorKey.currentState?.canPop() ?? false);
+        // The page of the music that plays has an idle screen of its own.
+        (!(nowPlayingOpen && _services.music.playing) &&
+            (_navigatorKey.currentState?.canPop() ?? false));
   }
 
   void _openFromAmbient(LibraryItem item) {
@@ -716,13 +754,21 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       // DSN-031: by default it follows the system «reduce transparency»
       // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
       // value in effect.
-      Widget glass(Widget child) => ValueListenableBuilder<bool>(
-        valueListenable: _services.reduceTransparency,
-        builder: (context, reduceTransparency, child) => PaGlassSettings(
+      final quality = _services.tvMode.quality;
+      Widget glass(Widget child) => ListenableBuilder(
+        listenable: Listenable.merge([_services.reduceTransparency, quality]),
+        builder: (context, child) => PaGlassSettings(
           // DSN-030: the glass of the active palette (№12 by default).
           scheme: KColors.glass,
-          performance: widget.performance,
-          reduceTransparency: reduceTransparency,
+          // DSN-062: a computer that cannot keep up draws a TV more simply,
+          // unless the person asked for all of the glass.
+          performance:
+              tv &&
+                  _services.reduceTransparencyMode.value !=
+                      ReduceTransparencyMode.off
+              ? quality.of(widget.performance)
+              : widget.performance,
+          reduceTransparency: _services.reduceTransparency.value,
           child: child!,
         ),
         child: child,
@@ -915,15 +961,20 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           // DSN-061: a TV box draws on the same canvas as a computer in the TV
           // mode, and both have the frame of the mode around their pages.
           child: tv || _services.tvMode.supported
-              ? TvModeScale(
-                  enabled: tv,
-                  interfaceSize: _services.tvMode.interfaceSize,
-                  child: TvRoot(
-                    key: _tvRoot,
+              ? TvCurtain(
+                  mode: _services.tvMode,
+                  child: TvModeScale(
                     enabled: tv,
-                    keys: _services.tvMode.on,
-                    locked: _services.loaded && _services.profileControl.locked,
-                    child: app,
+                    interfaceSize: _services.tvMode.interfaceSize,
+                    child: TvRoot(
+                      key: _tvRoot,
+                      enabled: tv,
+                      keys: _services.tvMode.on,
+                      quality: quality..busy = _tvBusy,
+                      locked:
+                          _services.loaded && _services.profileControl.locked,
+                      child: app,
+                    ),
                   ),
                 )
               : app,
