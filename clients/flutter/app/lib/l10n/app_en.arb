@@ -12784,6 +12784,10 @@
   "@tvGlassQuiet": {
     "description": "TV mode, settings: the glass without blur, for a weak device."
   },
+  "tvHints": "Hints",
+  "@tvHints": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvHoldBackHint": "To leave, open the menu by the clock or hold Back",
   "@tvHoldBackHint": {
     "description": "TV mode, shown once after entering it: how to leave."
@@ -12912,6 +12916,14 @@
   "@tvNoticesEmpty": {
     "description": "Quick menu of the TV mode, under «Notifications»: none came."
   },
+  "tvOpenOnDevice": "Open when a gamepad or a TV is connected",
+  "@tvOpenOnDevice": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvOpenOnPad": "Open when a gamepad is connected",
+  "@tvOpenOnPad": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvOpenSettings": "Open settings",
   "@tvOpenSettings": {
     "description": "TV mode, voice input: opens the settings of the system to allow the microphone."
@@ -12924,9 +12936,25 @@
   "@tvPadLow": {
     "description": "TV mode: message when the gamepad runs out of battery."
   },
+  "tvPadOk": "OK on the gamepad",
+  "@tvPadOk": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkLower": "Lower button",
+  "@tvPadOkLower": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkRight": "Right button",
+  "@tvPadOkRight": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvPersonalTab": "Personal in the top bar",
   "@tvPersonalTab": {
     "description": "TV mode, settings: shows personal media as a tab of the top bar."
+  },
+  "tvPersonalTabOff": "When off, it opens from the profile screen",
+  "@tvPersonalTabOff": {
+    "description": "DSN-073: a row of Settings, TV mode."
   },
   "tvPhoneLost": "Phone disconnected",
   "@tvPhoneLost": {
@@ -16149,33 +16177,5 @@
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {
     "description": "Title of the web upload screen."
-  },
-  "tvHints": "Hints",
-  "@tvHints": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvOpenOnDevice": "Open when a gamepad or a TV is connected",
-  "@tvOpenOnDevice": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvOpenOnPad": "Open when a gamepad is connected",
-  "@tvOpenOnPad": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvPadOk": "OK on the gamepad",
-  "@tvPadOk": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvPadOkLower": "Lower button",
-  "@tvPadOkLower": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvPadOkRight": "Right button",
-  "@tvPadOkRight": {
-    "description": "DSN-073: a row of Settings, TV mode."
-  },
-  "tvPersonalTabOff": "When off, it opens from the profile screen",
-  "@tvPersonalTabOff": {
-    "description": "DSN-073: a row of Settings, TV mode."
   }
 }
