@@ -269,7 +269,7 @@ func mdName(pool string) string {
 // deviceExists: the device node is there.
 func deviceExists(dev string) bool {
 	_, err := os.Stat(dev)
-	return err == nil
+	return err == nil && Backing(dev) != "" // an opened volume outlives its disk
 }
 
 // Status of the pool (root: btrfs reads its devices through ioctls).
@@ -332,7 +332,7 @@ func oldDisks(ctx context.Context, run Runner, uuid string, members []Member) []
 			continue
 		}
 		d := OldDisk{Device: dev}
-		about, _ := run.Run(ctx, "", "lsblk", "-dbnP", "-o", "MODEL,SERIAL,SIZE", dev)
+		about, _ := run.Run(ctx, "", "lsblk", "-dbnP", "-o", "MODEL,SERIAL,SIZE", Backing(dev))
 		for _, m := range pairRE.FindAllStringSubmatch(about, -1) {
 			switch m[1] {
 			case "MODEL":
@@ -430,8 +430,19 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) (err erro
 		}
 		return out, nil
 	}
+	x := info(c.Paths, pool)
+	join := func() error {
+		d, err := c.newDisk(ctx, x, disk)
+		disk = d
+		return err
+	}
+	defer func() {
+		if err != nil && filepath.Dir(disk.Path) == c.Paths.Mapper {
+			c.forgetVolumes(context.WithoutCancel(ctx), x.Crypt, []Disk{disk}) // free again for the next try
+		}
+	}()
 	if mdName(pool) != "" {
-		if _, err := run("wipefs", "-a", disk.Path); err != nil {
+		if err := join(); err != nil {
 			return err
 		}
 		md := "/dev/md/" + pool
@@ -501,7 +512,7 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) (err erro
 			}
 		}()
 	}
-	if _, err := run("wipefs", "-a", disk.Path); err != nil {
+	if err := join(); err != nil {
 		return err
 	}
 	// A check of both copies stands in the way; its mark stays, it begins again.

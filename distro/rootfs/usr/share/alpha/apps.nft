@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-050: the network of the apps (bridges kapp*). Loaded by
+# alpha-apps-firewall.service before the first container.
+#
+# To an app: only its published ports and only from the home network, also
+# when the router or a provider lets strangers as far as this computer.
+# From an app: the internet and the home network, but not this computer,
+# except the names of its own network (aardvark-dns on the bridge).
+table inet kinolune_apps
+delete table inet kinolune_apps
+table inet kinolune_apps {
+	chain forward {
+		type filter hook forward priority filter - 5; policy accept;
+		oifname != "kapp*" accept
+		ct state established,related accept
+		ct status dnat ip saddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } accept
+		drop
+	}
+	chain input {
+		type filter hook input priority filter - 5; policy accept;
+		iifname != "kapp*" accept
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		meta l4proto { tcp, udp } th dport 53 accept
+		drop
+	}
+}

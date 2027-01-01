@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MPL-2.0
+# One operation on the files of one person (DIST-049), started per connection
+# by alpha-admin-files.socket. It begins as root only to become that person:
+# what it may read and write is decided by the kernel, as for anyone else.
+[Unit]
+Description=Kinolune OS files helper
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-admin-files
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# A film of 100 GB over a slow Wi-Fi.
+RuntimeMaxSec=24h
+Nice=5
+IOSchedulingPriority=6
+# The key of the tickets, shared with the password check.
+RuntimeDirectory=kinolune-login
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# To become the person, and to make the folder of the trash before that.
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/srv
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

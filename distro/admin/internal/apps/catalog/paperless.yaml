@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Paperless-ngx
+services:
+  web:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    ports: ["8010:8000"]
+    environment:
+      PAPERLESS_REDIS: redis://cache:6379
+      PAPERLESS_DBENGINE: sqlite
+      PAPERLESS_SECRET_KEY: ${password:key}
+      PAPERLESS_OCR_LANGUAGE: eng
+      # At every start it gives the inbox to its own group.
+      USERMAP_GID: ${people}
+    volumes:
+      - data:/usr/src/paperless/data
+      - media:/usr/src/paperless/media
+      - export:/usr/src/paperless/export
+      - ${folder:inbox}:/usr/src/paperless/consume
+    depends_on: [cache]
+  cache:
+    image: docker.io/valkey/valkey:9
+    volumes: ["cache:/data"]
+x-kinolune:
+  category: files
+  license: GPL-3.0
+  site: https://docs.paperless-ngx.com
+  web: { port: 8010 }
+  memory: 2g
+  about:
+    en: Scanned documents and bills that you can find by their text.
+    ru: Сканы документов и счетов, которые находятся по тексту.
+    uk: Скани документів і рахунків, які можна знайти за текстом.
+  folders:
+    inbox:
+      optional: true
+      write: true
+      en: Where your scanner puts documents. Paperless takes them out of it.
+      ru: Куда сканер складывает документы. Paperless забирает их оттуда.
+      uk: Куди сканер складає документи. Paperless забирає їх звідти.

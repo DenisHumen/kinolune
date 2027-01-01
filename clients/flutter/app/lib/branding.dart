@@ -95,3 +95,7 @@ const kPlusCheckoutPath = 'plus/checkout/';
 /// Name of the paid subscription (ADR-0136, STRATEGY §12). Shown only by
 /// `widgets/kinolune_plus.dart`, and not before the launch (M13).
 const kPlusName = 'Kinolune+';
+
+/// Whether [by] is the account itself: it let a new device in, nobody did by
+/// hand (SUB-051, `NAME` in `pa-pairing/src/account.rs`).
+bool isPlusAccount(String by) => by == kPlusName;

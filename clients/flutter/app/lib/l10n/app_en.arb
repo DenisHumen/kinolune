@@ -6902,9 +6902,18 @@
     "description": "Second line of that notice."
   },
   "personNothing": "Nothing here with this person",
-  "@personNothing": {"description": "The page of a person whose titles are gone."},
+  "@personNothing": {
+    "description": "The page of a person whose titles are gone."
+  },
   "personTitles": "{count, plural, one{{count} title} other{{count} titles}}",
-  "@personTitles": {"description": "Under a person: in how many titles of the library.", "placeholders": {"count": {"type": "int"}}},
+  "@personTitles": {
+    "description": "Under a person: in how many titles of the library.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
@@ -7189,6 +7198,10 @@
         "type": "int"
       }
     }
+  },
+  "plusRowActive": "Active",
+  "@plusRowActive": {
+    "description": "DSN-076: under the name Kinolune+ in the account card, while the subscription works and its end is not known."
   },
   "plusSandboxNote": "Test mode: no money is charged.",
   "profilesActive": "Current",
@@ -8330,7 +8343,9 @@
     "description": "Search result group of Twitch channels (UI-045)."
   },
   "searchGroupPeople": "People",
-  "@searchGroupPeople": {"description": "Search result group of actors and crew (UI-087)."},
+  "@searchGroupPeople": {
+    "description": "Search result group of actors and crew (UI-087)."
+  },
   "searchGroupPersonal": "Personal media",
   "@searchGroupPersonal": {
     "description": "Search result group of videos from open personal libraries (UI-045)."
@@ -12423,7 +12438,9 @@
   "tourAdd": "Add “{name}”",
   "@tourAdd": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
   "tourAwakeHelp": "Falls asleep by itself? Turn sleep off in its power settings. A laptop also sleeps when its lid is closed.",
@@ -12445,7 +12462,9 @@
   "tourElsewhere": "The films are on another computer? Open {address} there, the command is on that page.",
   "@tourElsewhere": {
     "placeholders": {
-      "address": { "type": "String" }
+      "address": {
+        "type": "String"
+      }
     }
   },
   "tourEntry": "Films on another computer?",
@@ -12453,7 +12472,9 @@
   "tourFoundEarly": "“{name}” is already in sight",
   "@tourFoundEarly": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
   "tourFoundEarlyHint": "Skip the steps and add it",
@@ -12894,7 +12915,14 @@
     "description": "TV mode, menu of a film page: undoes tvRaisePicture."
   },
   "tvMessageAction": "{action}: in the menu by the clock",
-  "@tvMessageAction": {"description": "Under a message on a TV: where its action (Undo, Open) is for a minute.", "placeholders": {"action": {"type": "String"}}},
+  "@tvMessageAction": {
+    "description": "Under a message on a TV: where its action (Undo, Open) is for a minute.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "tvMicDenied": "Microphone access is needed",
   "@tvMicDenied": {
     "description": "TV mode, voice input: the microphone is not allowed."
