@@ -1,0 +1,27 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MPL-2.0
+"""Writes a whole copy of a SQLite database that is in use to standard output.
+
+    alpha-copy-sqlite FILE
+
+For backups of the media server (DIST-027, internal/backup/mediaserver.go).
+Runs as the owner of the database, not as root. All pages are read in one step,
+so the copy is one moment of the database and its writer does not wait.
+"""
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="alpha-copy-") as tmp:
+    src = sqlite3.connect(sys.argv[1], timeout=60)
+    dst = sqlite3.connect(tmp + "/copy")
+    src.backup(dst, pages=-1)
+    # The copy says "WAL" like the original: put its log into the file.
+    dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        sys.exit("the copy of the database is damaged")
+    dst.close()
+    src.close()
+    with open(tmp + "/copy", "rb") as f:
+        shutil.copyfileobj(f, sys.stdout.buffer, 1 << 20)

@@ -70,8 +70,11 @@ type SettingsFile struct {
 	// Versions of files: how often and how many.
 	Versions []SettingsVersions `json:"versions,omitempty"`
 	Notify   *notify.Settings   `json:"notify,omitempty"`
-	UPS      *ups.Settings      `json:"ups,omitempty"`
-	Updates  json.RawMessage    `json:"updates,omitempty"`
+	// Phone: notices went to a phone through ntfy. Whoever knows the address
+	// of the topic reads them, so the file does not have it.
+	Phone   bool            `json:"phone,omitempty"`
+	UPS     *ups.Settings   `json:"ups,omitempty"`
+	Updates json.RawMessage `json:"updates,omitempty"`
 	// Backups and Apps are told, so that nothing is forgotten; a person
 	// connects them again.
 	Backups []SettingsBackup `json:"backups,omitempty"`
@@ -186,7 +189,8 @@ func (s *Server) collect(ctx context.Context) (*SettingsFile, error) {
 	}
 	if resp.Notify != nil {
 		n := resp.Notify.Settings // the helper has taken the password out
-		n.NtfySince = time.Time{}
+		f.Phone = n.Ntfy != ""
+		n.Ntfy, n.NtfySince = "", time.Time{}
 		if n.Mail != nil {
 			n.Mail.Password, n.Mail.Since = "", time.Time{}
 		}
@@ -251,7 +255,7 @@ type Step struct {
 	// person has to do it), failed.
 	State string `json:"state"`
 	// Why: denied, bad_request, not_found, conflict, unavailable, failed;
-	// for hand: password, place, app.
+	// for hand: password, phone, place, app.
 	Why    string `json:"why,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	// Password of a new person, told this once.
@@ -440,11 +444,15 @@ func (x *stepper) restore(f SettingsFile) {
 			if n.Mail = resp.Notify.Settings.Mail; n.Mail != nil {
 				mail = nil
 			}
+			n.Ntfy = cmp.Or(n.Ntfy, resp.Notify.Settings.Ntfy) // a file of an older version has it
 			_, err = x.ask(s.Backups, privhelper.Request{Op: privhelper.OpNotifySet, Notify: n})
 		}
 		x.result("notify", "", err)
 		if mail != nil {
 			x.add("notify", mail.To, "hand", "password")
+		}
+		if f.Phone && n.Ntfy == "" {
+			x.add("notify", "", "hand", "phone")
 		}
 	}
 	if f.UPS != nil {

@@ -85,5 +85,19 @@ class Sources(unittest.TestCase):
             self.assertFalse((self.d / "out/sources.json").exists())
 
 
+class Presets(unittest.TestCase):
+    """What the preset turns on is named in the image build too: nothing else applies the preset there."""
+
+    def test_every_unit_is_turned_on(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        wanted = [l.split()[1:] for l in (root / "rootfs/usr/lib/systemd/system-preset/40-alpha.preset").read_text().splitlines() if l.startswith("enable ")]
+        built = (root / "Containerfile").read_text()
+        built = set(built[built.index("systemctl preset alpha-media.service"):].split(";")[0].replace("\\", " ").split())
+        names = {u[0].replace("@.", f"@{u[1]}.") if len(u) > 1 else u[0] for u in wanted}
+        self.assertGreater(len(names), 30)
+        # The session of a person at the screen exists in the desktop image only.
+        self.assertEqual(sorted(names - built), ["alpha-updated-session.socket"])
+
+
 if __name__ == "__main__":
     unittest.main()
