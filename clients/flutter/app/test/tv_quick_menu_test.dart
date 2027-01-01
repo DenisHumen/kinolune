@@ -112,6 +112,48 @@ void main() {
     expect(_menu, findsNothing);
   });
 
+  testWidgets('BUG-814: a screen reader hears every name once', (t) async {
+    final semantics = t.ensureSemantics();
+    await open(t);
+
+    /// Controls that say their name and then the words of it again.
+    List<String> twice() {
+      final found = <String>[];
+      void walk(SemanticsNode n) {
+        final data = n.getSemanticsData();
+        final [name, ...words] = [
+          for (final w in data.label.split('\n')) w.trim(),
+        ];
+        if (data.hasAction(SemanticsAction.tap) &&
+            words.any((w) => w.isNotEmpty && name.contains(w))) {
+          found.add(data.label);
+        }
+        n.visitChildren((c) {
+          walk(c);
+          return true;
+        });
+      }
+
+      walk(t.getSemantics(find.byType(MaterialApp)));
+      return found;
+    }
+
+    expect(twice(), isEmpty, reason: 'the bar');
+    await t.tap(_key('nav-tv-clock'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the tiles');
+    final volume = t.getSemantics(_key('tv-quick-volume')).getSemanticsData();
+    expect('${volume.label} ${volume.value}', 'Громкость 100 %');
+    await t.tap(_key('tv-quick-size'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the sizes');
+    await _press(t, LogicalKeyboardKey.escape);
+    await t.tap(_key('tv-quick-notices'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the messages');
+    semantics.dispose();
+  });
+
   testWidgets('«Back» on Home of a computer asks how to get out', (t) async {
     await open(t);
     final shell = t.state<AppShellState>(find.byType(AppShell));
