@@ -105,7 +105,7 @@ Widget _plain(Widget child, {bool still = false}) => MaterialApp(
     data: MediaQueryData(disableAnimations: still),
     child: FormFactorScope(
       formFactor: FormFactor.tv,
-      child: Material(child: child),
+      child: Material(child: Center(child: child)),
     ),
   ),
 );
@@ -320,7 +320,7 @@ void main() {
     await t.pumpWidget(testApp(s));
     await settle(t, 8);
     final film = (await library.movies().first).firstWhere(
-      (i) => i.tmdbId != null,
+      (i) => i.overview != null,
     );
     await _openTitle(t, film.id);
     final was = t.getRect(_key('detail-credits-waiting'));
@@ -331,8 +331,8 @@ void main() {
     expect(row.bottom, moreOrLessEquals(was.bottom, epsilon: 1));
   });
 
-  testWidgets('rows are as tall as what they wait for', (t) async {
-    for (final (form, size, dpr) in _forms) {
+  for (final (form, size, dpr) in _forms) {
+    testWidgets('${form.name}: rows are as tall as those that come', (t) async {
       setSurface(t, size, dpr: dpr);
       final s = await demoServices();
       await t.pumpWidget(
@@ -374,6 +374,6 @@ void main() {
       double h(String k) => t.getSize(_key(k)).height;
       expect(h('a'), moreOrLessEquals(h('b'), epsilon: 1), reason: form.name);
       expect(h('c'), moreOrLessEquals(h('d'), epsilon: 1), reason: form.name);
-    }
-  });
+    });
+  }
 }

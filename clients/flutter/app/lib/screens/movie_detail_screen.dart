@@ -574,7 +574,7 @@ class _MovieDetailState extends State<_MovieDetail> {
               ),
             ),
             // A film nobody recognised has no cast to wait for.
-            if (!_read && item.tmdbId != null)
+            if (!_read && item.overview != null)
               const SliverToBoxAdapter(child: CreditsWaiting())
             else if (cast.isNotEmpty)
               SliverToBoxAdapter(

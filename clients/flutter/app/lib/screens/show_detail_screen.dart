@@ -1208,7 +1208,7 @@ class _ShowDetailState extends State<_ShowDetail> {
                   ),
                 ),
               ),
-              if (!_detailsRead && show.tmdbId != null)
+              if (!_detailsRead && show.overview != null)
                 const SliverToBoxAdapter(child: CreditsWaiting())
               else if (cast.isNotEmpty)
                 SliverToBoxAdapter(
@@ -1601,9 +1601,11 @@ class _EpisodesWaiting extends StatelessWidget {
               padding: d.pageSides.copyWith(top: 16),
               child: Row(
                 children: [
-                  WaitingLine(
-                    width: 190,
-                    style: Theme.of(context).textTheme.labelMedium,
+                  Expanded(
+                    child: WaitingLine(
+                      width: 190,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
                   ),
                   WaitingRoom(
                     child: d.isCompact(context)
