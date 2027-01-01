@@ -175,7 +175,7 @@ func (h *Helper) Serve(ctx context.Context, conn net.Conn) error {
 			cancel()
 		}()
 	}
-	return h.do(ctx, req, user, list, in, conn, out)
+	return gone(h.do(ctx, req, user, list, in, conn, out))
 }
 
 func readLine(r *bufio.Reader, limit int) ([]byte, error) {
@@ -379,7 +379,7 @@ func (h *Helper) do(ctx context.Context, req Request, user string, list []Place,
 	return out.Encode(r)
 }
 
-// gone: whoever was downloading stopped; that is no error.
+// gone: whoever was downloading or uploading stopped; that is no error.
 func gone(err error) error {
 	if errors.Is(err, unix.EPIPE) || errors.Is(err, unix.ECONNRESET) || errors.Is(err, context.Canceled) {
 		return nil

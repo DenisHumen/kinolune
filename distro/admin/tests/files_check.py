@@ -281,8 +281,8 @@ def main():
     # --- who is in the family now -------------------------------------------------------------------
     good(ask(PRIV, "user_delete", user="carl", **ADMIN), "delete carl")
     carl.json("GET", "/api/v1/files", want=401)
-    if sh("journalctl -b --no-pager -u 'alpha-admin-files*' -p warning -q")[1]:
-        fail("complaints in the log")
+    if log := sh("journalctl -b --no-pager -u 'alpha-admin-files*' -p warning -q | grep -v 'Failed to read pids.max'")[1]:  # systemd in a container
+        fail(f"complaints in the log: {log[:2000]}")
     ok("a deleted person is out at once; nothing in the log")
 
 
