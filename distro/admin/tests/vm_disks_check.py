@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Checks of vm-disks-e2e.sh: a big upload that is cut off, bays, the spare disk (DIST-049, DIST-070)."""
+"""Checks of vm-disks-e2e.sh: a big upload that is cut off, bays, the spare disk (DIST-049, DIST-070),
+a key of SSH (DIST-067) and a folder that moves (DIST-072)."""
 
 import argparse
 import hashlib
 import http.cookiejar
 import json
+import os
 import shlex
 import socket
 import ssl
@@ -42,6 +44,7 @@ def part(at):
 class VM:
     def __init__(self, a):
         self.base, self.ssh, self.csrf = a.admin, shlex.split(a.ssh), ""
+        self.key = self.ssh[self.ssh.index("-i") + 1]
         self.jar = http.cookiejar.CookieJar()
         self.op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=TLS), urllib.request.HTTPCookieProcessor(self.jar))
 
@@ -187,6 +190,54 @@ def lost(v, state):
     need(all(", RAID1: " in x or "GlobalReserve" in x or "total=0.00B" in x for x in out.splitlines() if "total=" in x), f"one copy: {out}")
     film(v, state)
     ok("the spare disk took its place, both copies are there, people are told")
+
+
+def people(v, _state):
+    """Keys of SSH (DIST-067) and a folder that goes to another storage with its versions (DIST-072)."""
+    v.login()
+    with open(os.path.join(os.path.dirname(v.key), "anna.pub"), encoding="ascii") as f:
+        key = f.read().strip()
+    enter = [*(x if x != v.key else v.key.replace("vm_key", "anna") for x in v.ssh[:-1]), "-o", "IdentitiesOnly=yes", "anna@127.0.0.1", "id -un"]
+    enters = lambda: subprocess.run(enter, capture_output=True, text=True, check=False).stdout.strip() == "anna"
+    need(not enters(), "anna comes in without a key")
+    v.call("POST", "/api/v1/ssh/keys", {"key": key, "admin_password": PW})
+    need(enters(), "the key does not open the command line")
+    mine = subprocess.run(["ssh-keygen", "-l", "-f", v.key.replace("vm_key", "anna.pub")], capture_output=True, text=True, check=True).stdout.split()[1]
+    v.call("DELETE", "/api/v1/ssh/keys", {"id": mine, "admin_password": PW})
+    need(not enters(), "a removed key still opens it")
+    ok("a key of SSH lets in, a removed one does not")
+
+    disk = v.drive("other")
+    offered = {d["device"]: d["id"] for d in v.call("GET", "/api/v1/storage")["disks"]}
+    v.call("POST", "/api/v1/storage/pools", {"name": "second", "goal": "max_space", "disks": [offered[disk["device"]]], "admin_password": PW})
+    v.call("POST", "/api/v1/sharing/folders", {"name": "Документи", "everyone": "write", "pool": "tank", "trash": True, "versions": True})
+    place = lambda: next(p for p in v.call("GET", "/api/v1/files")["places"] if "Документи" in (p.get("name"), p.get("title")))
+    for n, text in ((1, b"first"), (2, b"second")):
+        q = urlencode({"path": f"{n}.txt", "size": len(text), "time": WHEN, "offset": 0})
+        v.call("PUT", f"/api/v1/files/{place()['id']}/upload?{q}", text)
+    v.call("POST", "/api/v1/snapshots", {"pool": "tank", "subvolume": "shares"})
+    folder = lambda: next(f for f in v.call("GET", "/api/v1/sharing")["folders"] if f["name"] == "Документи")
+    at = lambda: f"/var/srv/pools/{folder()['pool']}/shares/{folder()['dir']}"
+    v.sh(f"echo changed > '{at()}/1.txt'")
+    versions = lambda: v.call("GET", f"/api/v1/files/{place()['id']}/versions?{urlencode({'path': '1.txt'})}")["versions"]
+    had = versions()
+    need(had, "no version before the move")
+    v.call("POST", f"/api/v1/sharing/folders/{folder()['id']}/move", {"pool": "second"})
+    for _ in range(60):
+        f = folder()
+        if f["pool"] == "second" and not f.get("move_to") and not f.get("carry"):
+            break
+        time.sleep(2)
+    need(f["pool"] == "second" and not f.get("carry") and not f.get("move_error"), f"the folder has not moved: {f}")
+    need(v.sh(f"cat '{at()}/1.txt' '{at()}/2.txt'") == "changed\nsecond", "other files after the move")
+    now = versions()
+    need([x["size"] for x in now] == [x["size"] for x in had], f"versions before {had}, after {now}")
+    labels = v.sh(f"ls -Zd '{at()}' '{at()}/1.txt'")
+    need(labels.count("samba_share_t") == 2, f"labels: {labels}")
+    ok("a folder moved to another storage with its versions")
+
+
+def refused(v, _state):
     need(v.sh("getenforce") == "Enforcing", "SELinux is not enforcing")
     out = v.sh("journalctl --no-pager -o cat _TRANSPORT=audit | grep 'avc: *denied' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head", False)
     need(not out, f"SELinux denials: {out}")
@@ -197,13 +248,13 @@ def main():
     p = argparse.ArgumentParser()
     for a in ("--admin", "--state", "--ssh"):
         p.add_argument(a, required=True)
-    p.add_argument("step", choices=("first", "second", "lost"))
+    p.add_argument("step", choices=("first", "second", "lost", "people", "refused"))
     a = p.parse_args()
     state = {}
     if a.step != "first":
         with open(a.state, encoding="utf-8") as f:
             state = json.load(f)
-    {"first": first, "second": second, "lost": lost}[a.step](VM(a), state)
+    {"first": first, "second": second, "lost": lost, "people": people, "refused": refused}[a.step](VM(a), state)
     with open(a.state, "w", encoding="utf-8") as f:
         json.dump(state, f)
 

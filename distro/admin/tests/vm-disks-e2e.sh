@@ -8,7 +8,8 @@
 # middle, then the whole machine does, and the file goes on from there. DIST-070: the
 # numbers of the bays outlive a restart, a disk in use is not erased, and a disk pulled
 # out of the running mirror is replaced by the spare one without anybody. The file is the
-# same at the end, SELinux has refused nothing. Checks: vm_disks_check.py.
+# same at the end. Then a key of SSH (DIST-067) and a folder that goes to another storage
+# with its versions (DIST-072). SELinux has refused nothing in all of it. Checks: vm_disks_check.py.
 #
 # The file is mostly zeros and the pool compresses: the disks here take about 1 GB, not 60.
 # Requirements as distro/tests/vm-switch-rollback.sh, QEMU_EXEC and the engine as there.
@@ -67,11 +68,12 @@ fi
 "${ENGINE}" push -q "${LOCAL_REPO}:disks-e2e" >/dev/null
 "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:disks-e2e" "10.0.2.2:${REGISTRY_PORT}/alpha-os:disks-e2e" "${WORK_DIR}/disk.raw" "${KEY}.pub"
 
-for d in one two spare; do # empty ones, also after another run
+[[ -f "${WORK_DIR}/anna" ]] || ssh-keygen -q -t ed25519 -N '' -C anna@laptop -f "${WORK_DIR}/anna"
+for d in one two spare other; do # empty ones, also after another run
     truncate -s 0 "${WORK_DIR}/${d}.raw"
     truncate -s 24G "${WORK_DIR}/${d}.raw"
 done
-export VM_EXTRA_DISKS="${WORK_DIR}/one.raw ${WORK_DIR}/two.raw ${WORK_DIR}/spare.raw"
+export VM_EXTRA_DISKS="${WORK_DIR}/one.raw ${WORK_DIR}/two.raw ${WORK_DIR}/spare.raw ${WORK_DIR}/other.raw"
 start_vm
 check first
 log "The power goes off in the middle of the upload"
@@ -81,4 +83,6 @@ check second
 log "A disk is pulled out"
 pull two
 check lost
+check people
+check refused
 log "ALL CHECKS PASSED"
