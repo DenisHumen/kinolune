@@ -106,6 +106,11 @@ final class PlayerModel: ObservableObject {
     static let subtitleDelayStepMs: Int64 = 100
     static let subtitleDelayLimitMs: Int64 = 10000
     static let rates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    /// A film that stops at one place this often although its source answers
+    /// is broken (BUG-804).
+    static let comebackLimit = 5
+    /// Stops closer than this are at one place.
+    static let samePlaceMs: UInt64 = 10000
 
     @Published private(set) var phase: Phase = .preparing
     @Published private(set) var target: PlayTarget?
@@ -216,8 +221,8 @@ final class PlayerModel: ObservableObject {
     private var slowTask: Task<Void, Never>?
     /// Waits for the source that stopped sending the file (BUG-802).
     private var returnTask: Task<Void, Never>?
-    /// What went on by itself the last time, and where.
-    private var wentOn: (itemID: String, place: UInt64)?
+    /// How often a film went on by itself at one place (BUG-804).
+    private var comebacks: (itemID: String, place: UInt64, tries: Int)?
     private let saveQueue = DispatchQueue(label: "app.kinolune.tv.player.progress", qos: .utility)
     private(set) var previews: SeekPreviews?
     /// Called when the player should close (Menu at the top level, the end
@@ -300,11 +305,15 @@ final class PlayerModel: ObservableObject {
     // MARK: Start and stop
 
     /// Loads what to play, checks that the file opens and starts playing.
-    func start() async {
+    func start() async { await start(tracks: nil) }
+
+    /// `tracks`: chosen before the same film was opened again.
+    private func start(tracks: ChosenTracks?) async {
         guard !cancelled else { return }
         phase = .preparing
         remote.preparing(self)
         resetItemState()
+        wantedTracks = tracks
         let library = library
         let id = itemID
         let loaded: Result<(PlayTarget, PlayCheck), Error> = await Task.detached {
@@ -341,6 +350,7 @@ final class PlayerModel: ObservableObject {
     /// engine.
     func retry() async {
         returnTask?.cancel()
+        comebacks = nil
         await openAgain()
     }
 
@@ -349,35 +359,59 @@ final class PlayerModel: ObservableObject {
         // The library gives no place for the first 2 % and the last 5 % of a
         // film: the one of this player counts.
         if lastTickMs > 0 { startAt = lastTickMs }
+        let tracks = tracksToKeep()
         if let backend { drop(backend) }
         panel = nil
         playing = false
         buffering = false
-        await start()
+        await start(tracks: tracks)
+    }
+
+    /// The tracks for the same film in a new engine (BUG-804). Before this
+    /// one listed its own, those it was to get; none for another episode.
+    private func tracksToKeep() -> ChosenTracks? {
+        let listed = liveURI == nil
+            ? fileOpened && !(audioTracks.isEmpty && subtitleTracks.isEmpty)
+            : fileTracksKnown
+        guard backend != nil, engineItem == itemID, listed else { return wantedTracks }
+        var tracks = chosenTracks()
+        // A chosen subtitle file that the engine has not listed yet.
+        if liveURI == nil, let sidecar = wantedTracks?.sidecar { tracks.sidecar = sidecar }
+        return tracks
     }
 
     /// The network took the film away: as soon as its source gives it again,
-    /// it goes on by itself, as if «Try again» was pressed (BUG-802).
-    private func waitForSource() {
+    /// it goes on by itself, as if «Try again» was pressed (BUG-802). The
+    /// source may seem to be there too early, so one place gets a few tries
+    /// with growing pauses (BUG-804). `wasAway`: it did not answer just now.
+    private func waitForSource(wasAway: Bool = false) {
         returnTask?.cancel()
         guard let target else { return }
-        let library = library, item = itemID, place = lastTickMs
-        returnTask = Task { [weak self, pace] in
-            var wasAway = false
+        let library = library, item = itemID
+        var place = lastTickMs > 0 ? lastTickMs : target.startPositionMs
+        var before = 0
+        if !wasAway, let last = comebacks, last.itemID == item,
+           max(last.place, place) - min(last.place, place) < Self.samePlaceMs {
+            // The first place counts: a film that gets on a little is not stuck.
+            place = last.place
+            before = last.tries
+        }
+        returnTask = Task { [weak self, pace, place, before] in
+            var tries = before
             for _ in 0 ..< pace.asks {
-                guard (try? await Task.sleep(for: pace.ask)) != nil else { return }
+                let pause = pace.ask * (1 << min(tries, Self.comebackLimit - 1))
+                guard (try? await Task.sleep(for: pause)) != nil else { return }
                 let check = await Task.detached(priority: .utility) { library.checkPlay(target) }.value
                 guard !Task.isCancelled, let self, !self.cancelled, self.itemID == item,
                       case .failed = self.phase else { return }
                 guard check == .ready else {
-                    wasAway = true
+                    tries = 0
                     continue
                 }
                 // The source is there and the film stops at the same place
-                // again: the file is broken, not the network.
-                if !wasAway, let last = self.wentOn, last.itemID == item,
-                   max(last.place, place) - min(last.place, place) < 10000 { return }
-                self.wentOn = (item, place)
+                // again and again: the file is broken, not the network.
+                guard tries < Self.comebackLimit else { return }
+                self.comebacks = (item, place, tries + 1)
                 self.returnTask = nil
                 await self.openAgain()
                 return
@@ -483,6 +517,7 @@ final class PlayerModel: ObservableObject {
             remote.failed(itemID: itemID, why: why)
         case let .unreachable(details):
             fail(String(localized: "«\(target.sourceName)» does not answer. Check that it is on."), why: why, details: details)
+            waitForSource(wasAway: true)
         case let .notFound(details):
             fail(String(localized: "The file is no longer on «\(target.sourceName)»."), why: why, details: details)
         case let .failed(details):
@@ -741,6 +776,8 @@ final class PlayerModel: ObservableObject {
             // it say how far the file really played.
             if state.durationMs == 0 || state.positionMs < state.durationMs {
                 lastTickMs = state.positionMs
+                // It got past the place where it stopped.
+                if let last = comebacks, lastTickMs > last.place + Self.samePlaceMs { comebacks = nil }
             }
             saveProgress(force: false)
             updateUpNext()
@@ -766,6 +803,8 @@ final class PlayerModel: ObservableObject {
                 fallBack(to: next, for: target, reason: message)
             } else if lastTickMs == 0, !playing {
                 fail(Self.notOpened, details: message)
+                // The network may have gone while it opened (BUG-804).
+                if case .Source = error { waitForSource() }
             } else {
                 playbackStopped(error)
             }

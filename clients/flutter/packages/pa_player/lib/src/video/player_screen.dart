@@ -1282,7 +1282,7 @@ class PlayerScreenState extends State<PlayerScreen>
           if (governor.kbps != null) {
             _wantedInner = _carriedSubtitle;
             _noLines = 0;
-            await retry();
+            await _openAgain();
             governor.opened(_qualityNow);
             return;
           }
@@ -1775,9 +1775,26 @@ class PlayerScreenState extends State<PlayerScreen>
   bool _asksSource = false;
   Duration _sourceWaited = Duration.zero;
 
-  /// Where the film went on by itself the last time.
+  /// Where the film went on by itself the last time, and how many times it
+  /// was opened again there.
   Duration? _wentOnAt;
-  bool _sourceWasAway = false;
+  int _reopened = 0;
+
+  /// A film its source gives, which stops at the same place so many times, is
+  /// broken; one that does not open at all gets fewer tries (BUG-804).
+  static const _maxReopened = 4;
+  static const _maxOpened = 2;
+
+  void _forgetSource() {
+    _sourceTimer?.cancel();
+    _sourceTimer = null;
+    _sourceWaited = Duration.zero;
+    _wentOnAt = null;
+    _reopened = 0;
+  }
+
+  /// Nobody sees the film: it must not start behind another app.
+  bool get _unseen => _pausesInBackground && !_foreground && !pip.active.value;
 
   /// The network took the film away: as soon as its source gives it again,
   /// it goes on by itself, as if «Try again» was pressed (BUG-802).
@@ -1789,44 +1806,68 @@ class PlayerScreenState extends State<PlayerScreen>
         request.uri.startsWith('http') &&
         (code == PlaybackErrorCode.interrupted ||
             // A lower quality that does not open has its own way back.
-            code == PlaybackErrorCode.sourceAway && _governor?.kbps == null);
+            _governor?.kbps == null &&
+                (code == PlaybackErrorCode.sourceAway || _mayBeNetwork));
     if (!lost) {
       _sourceTimer?.cancel();
       _sourceTimer = null;
       if (code == null && engine.state.value.playing) {
         _sourceWaited = Duration.zero;
+        final before = _wentOnAt;
+        if (before != null &&
+            engine.state.value.position - before >
+                const Duration(seconds: 10)) {
+          _wentOnAt = null;
+          _reopened = 0;
+        }
       }
       return;
     }
     if (_sourceTimer != null || _asksSource || _sourceWaited >= _askFor) return;
-    _sourceWaited += _askEvery;
-    _sourceTimer = Timer(_askEvery, _askAgain);
+    final pause = _askEvery * (1 << _reopened);
+    _sourceWaited += pause;
+    _sourceTimer = Timer(pause, _askAgain);
+  }
+
+  /// The network may have come back just when mpv gave the file up: it then
+  /// says the file is bad.
+  bool get _mayBeNetwork {
+    final error = playbackError;
+    return error != null && worthAsking(error, request.uri);
   }
 
   Future<void> _askAgain() async {
     _sourceTimer = null;
+    if (_unseen) return;
     _asksSource = true;
     final uri = request.uri;
     final answer = await ask(uri);
     _asksSource = false;
-    if (!mounted || _closing) return;
-    if (uri == request.uri && playbackError != null) {
+    if (!mounted || _closing || _unseen) return;
+    final code = playbackError?.code;
+    if (uri == request.uri && code != null) {
+      final lost =
+          code == PlaybackErrorCode.interrupted ||
+          code == PlaybackErrorCode.sourceAway;
+      if (!lost && answer == SourceAnswer.refuses) return;
+      // The engine has asked the source itself.
+      if (code == PlaybackErrorCode.sourceAway) _reopened = 0;
       if (answer != SourceAnswer.gives) {
-        _sourceWasAway = true;
+        _reopened = 0;
       } else {
         // The source is there and the film stops at the same place again:
         // the file is broken, not the network.
         final at = engine.state.value.position;
         final before = _wentOnAt;
-        if (!_sourceWasAway &&
-            before != null &&
-            (at - before).abs() < const Duration(seconds: 10)) {
-          return;
+        if (before == null ||
+            (at - before).abs() >= const Duration(seconds: 10)) {
+          _reopened = 0;
         }
-        _sourceWasAway = false;
+        if (_reopened >= (lost ? _maxReopened : _maxOpened)) return;
+        _reopened++;
         _wentOnAt = at;
         _governor?.opened(_qualityNow);
-        await retry();
+        await _openAgain();
       }
     }
     if (mounted) _watchSource();
@@ -2033,6 +2074,7 @@ class PlayerScreenState extends State<PlayerScreen>
     upNext.hide();
     _next = null;
     _retryAt = null;
+    _forgetSource();
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
     _progress?.close(atEnd: _watchedFromCredits);
@@ -2075,6 +2117,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (state == AppLifecycleState.resumed) {
       // The caption settings may have changed while the app was away.
       _captionsLoaded = _loadCaptionStyle();
+      _watchSource();
       return;
     }
     // Backgrounded, hidden or about to be killed: save now.
@@ -2875,6 +2918,11 @@ class PlayerScreenState extends State<PlayerScreen>
   /// where it stopped if it had played. The engine opens it there: a
   /// moment at the start would be saved as the progress (BUG-233).
   Future<void> retry() {
+    _forgetSource();
+    return _openAgain();
+  }
+
+  Future<void> _openAgain() {
     if (_engineUnavailable) return Future.value();
     final s = engine.state.value;
     if (s.duration > Duration.zero && s.position > Duration.zero) {

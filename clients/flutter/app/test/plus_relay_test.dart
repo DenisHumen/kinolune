@@ -265,8 +265,8 @@ void main() {
     expect(calls, isEmpty);
   });
 
-  testWidgets('BUG-790: a backend that was down is asked once more by '
-      'itself', (t) async {
+  testWidgets('BUG-806: a backend that is down is asked again by itself, '
+      'less and less often', (t) async {
     final c = controller();
     fail = const PlusRelayException('unreachable');
     await c.grantNow();
@@ -276,13 +276,42 @@ void main() {
     await t.pump(const Duration(seconds: 2));
     expect(calls, hasLength(1));
 
-    // Still down after that: no more until something changes.
+    // It works: nothing more by itself.
+    await t.pump(const Duration(minutes: 30));
+    expect(calls, hasLength(1));
+
+    // Down for long: after 1, 2, 5, 10 and 10 minutes.
     fail = const PlusRelayException('unreachable');
     await c.grantNow(force: true);
-    await t.pump(const Duration(minutes: 2));
+    for (final minutes in [1, 2, 5, 10]) {
+      await t.pump(Duration(minutes: minutes));
+    }
+    // A try from elsewhere does not put off the one that waits.
+    await t.pump(const Duration(minutes: 9));
+    await c.grantNow(force: true);
     fail = null;
-    await t.pump(const Duration(minutes: 5));
+    await t.pump(const Duration(seconds: 59));
     expect(calls, hasLength(1));
+    await t.pump(const Duration(seconds: 2));
+    expect(calls, hasLength(2));
+
+    // The network came back, but not the backend: the short pause again.
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow(force: true);
+    await t.pump(const Duration(minutes: 1));
+    await c.networkChanged(online: true);
+    fail = null;
+    await t.pump(const Duration(seconds: 61));
+    expect(calls, hasLength(3));
+
+    // A refusal is not asked again.
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow(force: true);
+    fail = const PlusRelayException('plus_required');
+    await c.grantNow(force: true);
+    fail = null;
+    await t.pump(const Duration(minutes: 30));
+    expect(calls, hasLength(3));
 
     // No timer outlives the controller: the test fails on one.
     fail = const PlusRelayException('unreachable');

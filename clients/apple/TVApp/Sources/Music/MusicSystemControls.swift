@@ -101,15 +101,17 @@ final class MusicSystemControls {
     func update() {
         guard active, let player, let track = player.current else { return }
         let position = player.clock.positionMs
-        if let last = published, last.playing == player.playing, last.track == track.id {
+        // The time stands still while a track waits for its source (BUG-805).
+        let playing = player.playing && !player.buffering
+        if let last = published, last.playing == playing, last.track == track.id {
             let passed = last.playing ? Date().timeIntervalSince(last.at) * 1000 : 0
             if abs(Double(last.positionMs) + passed - Double(position)) < 1500 { return }
         }
-        published = (position, Date(), player.playing, track.id)
+        published = (position, Date(), playing, track.id)
         var info: [String: Any] = [
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(position) / 1000,
-            MPNowPlayingInfoPropertyPlaybackRate: player.playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
             MPMediaItemPropertyPlaybackDuration: Double(player.clock.durationMs) / 1000,
             MPMediaItemPropertyTitle: track.title,
         ]

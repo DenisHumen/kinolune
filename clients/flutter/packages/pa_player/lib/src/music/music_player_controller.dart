@@ -216,7 +216,9 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
     _noteCurrent();
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _watchSlow();
+    notifyListeners();
   }
 
   // -- a lost connection (BUG-803) -------------------------------------------
@@ -254,6 +256,26 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// The network took the music away: the current track waits for it.
   bool get waitsForSource => _waits;
+
+  /// The track has been waiting for the network long enough to say so.
+  bool get slow => _waits || _slow;
+  bool _slow = false;
+  Timer? _slowTimer;
+  static const _slowAfter = Duration(seconds: 2);
+
+  void _watchSlow() {
+    if (!_waits && buffering && playing && _fromNetwork(queue.current)) {
+      _slowTimer ??= Timer(_slowAfter, () {
+        _slow = true;
+        notifyListeners();
+      });
+      return;
+    }
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    _slow = false;
+  }
+
   bool _waits = false;
   bool _pausedByHand = false;
   Timer? _again;
@@ -336,6 +358,7 @@ class MusicPlayerController extends ChangeNotifier {
       _waited = Duration.zero;
       _again = Timer(_askEvery, _askAgain);
     }
+    _watchSlow();
     notifyListeners();
   }
 
@@ -749,6 +772,7 @@ class MusicPlayerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stopWaiting();
+    _slowTimer?.cancel();
     _silent?.cancel();
     loudness?.removeListener(_onLoudness);
     _session.dispose();

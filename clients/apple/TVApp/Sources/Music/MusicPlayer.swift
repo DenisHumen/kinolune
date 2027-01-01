@@ -4,6 +4,8 @@
 // (RootView), a video pauses it. The queue is mirrored into the engine's
 // playlist: what plays next is always known to it, so tracks join without
 // gaps, also after the queue was edited.
+// BUG-805: a track whose source went away waits for it and goes on from its
+// place; the engine alone would run through the rest of the queue.
 import Foundation
 import OSLog
 import PACore
@@ -36,6 +38,31 @@ final class MusicPlayer: ObservableObject {
         var checking = false
     }
 
+    /// BUG-805: how a source that went away is waited for.
+    struct Patience {
+        var ask: Duration = .seconds(5)
+        var limit: Duration = .seconds(600)
+    }
+
+    /// Where a track of the queue is.
+    private struct Place {
+        /// Less than this before the end counts as played to the end:
+        /// lengths of files are not exact.
+        static let tailMs: Int64 = 10000
+
+        /// Id of the queue entry.
+        var entry: Int
+        var ms: Int64 = 0
+        var durationMs: Int64 = 0
+        /// The engine played it, it was not only asked to.
+        var played = false
+
+        /// A track left here did not get to its end.
+        var isCut: Bool { played && durationMs > 0 && durationMs - ms > Self.tailMs }
+
+        func isNear(_ other: Place) -> Bool { entry == other.entry && abs(ms - other.ms) < Self.tailMs }
+    }
+
     /// Previous goes back to the start of the track after this time.
     static let restartAfterMs: Int64 = 3000
     static let seekStepMs: Int64 = 10000
@@ -45,6 +72,7 @@ final class MusicPlayer: ObservableObject {
     let clock = MusicClock()
     @Published private(set) var queue = MusicQueue()
     @Published private(set) var playing = false
+    /// Data of the source is awaited, also while a track opens.
     @Published private(set) var buffering = false
     @Published private(set) var lyrics: LyricsState = .none
     @Published private(set) var errorText: String?
@@ -77,17 +105,38 @@ final class MusicPlayer: ObservableObject {
     private var leaving: Int?
     private var reported: Int?
     private var lyricsTrack: String?
+    private let patience: Patience
+    /// The last place that played, or the one that was asked for.
+    private var place: Place?
+    /// Failures of the engine's queue that were looked into.
+    private var failures = 0
+    /// The track that stopped too early, while its source is asked why.
+    private var asking: Place?
+    /// The source is away: it is asked until it answers.
+    private(set) var waiting = false
+    /// Asks the source, for ``asking`` or ``waiting``.
+    private var sourceTask: Task<Void, Never>?
+    /// The source went away at ``place``: opening it waits for the source.
+    private var lostSource = false
+    /// Where the queue ended by a failure: Play goes on from there.
+    private var stopped: Place?
+    /// The place that was opened again last, so a broken file is not for ever.
+    private var wentBack: Place?
+    /// The queue was edited while the source was asked.
+    private var unsynced = false
     /// Called after a play was counted.
     var onPlayRecorded: (() -> Void)?
 
     init(
         makeEngine: @escaping () throws -> MusicEngine = MusicEngines.make,
         system: MusicSystemControls? = MusicSystemControls(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        patience: Patience = Patience()
     ) {
         self.makeEngine = makeEngine
         self.system = system
         self.defaults = defaults
+        self.patience = patience
         system?.player = self
     }
 
@@ -118,8 +167,14 @@ final class MusicPlayer: ObservableObject {
     }
 
     /// Opens the whole queue in the engine at the current position.
-    private func open(startMs: Int64 = 0, play: Bool = true) {
+    /// `waits`: for a source that went away.
+    private func open(startMs: Int64 = 0, play: Bool = true, waits: Bool = false) {
         guard let library, let current = queue.current else { return }
+        stopAsking()
+        lostSource = waits
+        stopped = nil
+        unsynced = false
+        place = Place(entry: current.id, ms: startMs)
         openings += 1
         let opening = openings
         self.opening = true
@@ -132,9 +187,11 @@ final class MusicPlayer: ObservableObject {
         // when the source does not answer or asks a password (BUG-261).
         mirror = []
         try? engine?.stop()
-        set(\.buffering, false)
+        set(\.buffering, play)
         let entries = queue.entries
         currentChanged()
+        // Going on inside a track is not another play of it.
+        if startMs > 0 { reported = current.id }
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 Result {
@@ -153,17 +210,25 @@ final class MusicPlayer: ObservableObject {
         }
     }
 
+    /// Opens the current track where it stood.
+    private func reopen() {
+        let startMs = place.flatMap { $0.entry == queue.current?.id ? $0.ms : nil } ?? 0
+        open(startMs: startMs, waits: lostSource)
+    }
+
     private func opened(_ check: PlayCheck, startMs: Int64) {
         switch check {
         case .ready:
             break
         case let .passwordNeeded(sourceId, sourceName, username):
             playing = false
+            set(\.buffering, false)
             passwordRequest = PasswordRequest(sourceID: sourceId, sourceName: sourceName, username: username)
             system?.update()
             return
         case .unreachable:
-            return fail(String(localized: "The source does not answer. Check that it is on and on this network."))
+            if lostSource, playing, let place { return wait(at: place) }
+            return fail(Self.noAnswer)
         case .notFound:
             return fail(String(localized: "The file of this track is gone."))
         case let .failed(details):
@@ -183,6 +248,8 @@ final class MusicPlayer: ObservableObject {
             system?.activate()
             try engine.open(entries.compactMap { uris[$0.trackID] }, index: index, startMs: startMs, play: playing)
             engineQueue = engine.status.queue
+            failures = 0
+            lostSource = false
             apply(engine.status)
         } catch {
             fail(details: String(describing: error))
@@ -208,8 +275,13 @@ final class MusicPlayer: ObservableObject {
         return !queue.shuffled && keys.count == 1
     }
 
+    private static var noAnswer: String {
+        String(localized: "The source does not answer. Check that it is on and on this network.")
+    }
+
     private func fail(_ text: String) {
         playing = false
+        set(\.buffering, false)
         errorText = text
         announcements += 1
         system?.update()
@@ -249,7 +321,7 @@ final class MusicPlayer: ObservableObject {
             return
         }
         passwordRequest = nil
-        open()
+        reopen()
     }
 
     // MARK: Engine reports
@@ -257,18 +329,27 @@ final class MusicPlayer: ObservableObject {
     private func apply(_ status: MusicEngineStatus) {
         guard status.queue == engineQueue, !opening else { return }
         if let leaving {
-            // The engine has not got to the track the user chose yet.
-            if status.currentIndex == leaving { return }
+            // The engine has not got to the track the user chose yet; one
+            // that failed at once may have brought it back here.
+            if status.currentIndex == leaving, status.failedTracks == failures { return }
             self.leaving = nil
         }
-        if let index = status.currentIndex, mirror.indices.contains(index),
-           let at = queue.entries.firstIndex(where: { $0.id == mirror[index] }), at != queue.position
-        {
+        // BUG-805: the tracks the engine runs through meanwhile are not shown.
+        if asking != nil, !status.loaded || status.ended { return set(\.buffering, playing) }
+        let entry = status.currentIndex.flatMap { mirror.indices.contains($0) ? mirror[$0] : nil }
+        let at = entry.flatMap { id in queue.entries.firstIndex { $0.id == id } }
+        let moved = at != nil && at != queue.position
+        if asking == nil, !ended, let track = stoppedEarly(status, moved: moved) {
+            ask(about: track.place, id: track.id, cut: track.cut)
+            if !status.loaded || status.ended { return set(\.buffering, playing) }
+        }
+        if let at, let entry, moved {
             queue.moveTo(at)
+            place = Place(entry: entry)
             currentChanged()
             announcements += 1
         }
-        set(\.buffering, status.buffering)
+        set(\.buffering, status.buffering || (!status.loaded && !status.ended && !status.paused))
         clock.positionMs = status.positionMs
         if status.durationMs > 0 { clock.durationMs = status.durationMs }
         if status.ended, !ended {
@@ -278,8 +359,133 @@ final class MusicPlayer: ObservableObject {
             ended = false
             set(\.playing, !status.paused)
         }
-        if status.loaded, !status.ended { recordPlay() }
+        if status.loaded, !status.ended {
+            recordPlay()
+            if status.positionMs > 0, let current = queue.current {
+                place = Place(entry: current.id, ms: status.positionMs, durationMs: clock.durationMs, played: true)
+            }
+        }
         system?.update()
+    }
+
+    // MARK: A source that went away (BUG-805)
+
+    /// The track that failed, or was left long before its end. An engine
+    /// that loses the source in the middle reports a normal end of the file.
+    private func stoppedEarly(
+        _ status: MusicEngineStatus, moved: Bool
+    ) -> (place: Place, id: String, cut: Bool)? {
+        guard var place else { return nil }
+        let failed = status.failedTracks > failures
+        let cut = (moved || status.ended) && place.isCut
+        guard failed || cut else { return nil }
+        // It played to its end: the one after it failed.
+        if failed, moved, place.played, !place.isCut,
+           let index = mirror.firstIndex(of: place.entry), mirror.indices.contains(index + 1)
+        {
+            place = Place(entry: mirror[index + 1])
+        }
+        guard let track = queue.entries.first(where: { $0.id == place.entry }) else { return nil }
+        return (place, track.trackID, cut)
+    }
+
+    /// Is it the file or the network? The engine goes on meanwhile.
+    private func ask(about lost: Place, id: String, cut: Bool) {
+        guard let library else { return }
+        asking = lost
+        sourceTask = Task { [weak self] in
+            let check = await Task.detached(priority: .userInitiated) { library.checkTrack(id: id) }.value
+            guard !Task.isCancelled else { return }
+            self?.answered(check, about: lost, cut: cut)
+        }
+    }
+
+    private func answered(_ check: PlayCheck, about lost: Place, cut: Bool) {
+        guard let engine else { return stopAsking() }
+        let skipped = engine.status.failedTracks - failures + (cut ? 1 : 0)
+        stopAsking()
+        // Taken out of the queue meanwhile: there is no place to go back to.
+        let queued = queue.entries.contains { $0.id == lost.entry }
+        if queued, case .unreachable = check {
+            if playing { return wait(at: lost) }
+            stand(at: lost)
+            return fail(Self.noAnswer)
+        }
+        // A file that is gone stays gone, and one that broke here twice is
+        // broken.
+        let worthIt = switch check {
+        case .ready, .passwordNeeded: queued && !(wentBack?.isNear(lost) ?? false)
+        default: false
+        }
+        // Several tracks in a row: the network was away and is back.
+        if skipped > 1, worthIt {
+            wentBack = lost
+            stand(at: lost)
+            return open(startMs: lost.ms, play: playing, waits: true)
+        }
+        // Only this file is broken: the engine is right to go on.
+        if place?.entry == lost.entry { place?.played = false }
+        if engine.status.ended, worthIt { stopped = lost }
+        apply(engine.status)
+        syncEdits()
+    }
+
+    /// Asks the source until it answers, then goes on from `lost`.
+    private func wait(at lost: Place) {
+        guard let library, let id = queue.entries.first(where: { $0.id == lost.entry })?.trackID else {
+            return fail(Self.noAnswer)
+        }
+        stand(at: lost)
+        waiting = true
+        playing = true
+        set(\.buffering, true)
+        errorText = Self.noAnswer
+        announcements += 1
+        system?.update()
+        sourceTask = Task { [weak self, patience] in
+            let clock = ContinuousClock()
+            let limit = clock.now + patience.limit
+            while clock.now < limit {
+                guard (try? await Task.sleep(for: patience.ask)) != nil else { return }
+                let check = await Task.detached(priority: .utility) { library.checkTrack(id: id) }.value
+                guard !Task.isCancelled, let self else { return }
+                if case .unreachable = check { continue }
+                return self.reopen()
+            }
+            self?.pause()
+        }
+    }
+
+    /// Stops the engine and puts the queue back to `lost`.
+    private func stand(at lost: Place) {
+        stopAsking()
+        mirror = []
+        leaving = nil
+        ended = false
+        stopped = nil
+        unsynced = false
+        lostSource = true
+        try? engine?.stop()
+        if let at = queue.entries.firstIndex(where: { $0.id == lost.entry }), at != queue.position {
+            queue.moveTo(at)
+            currentChanged()
+        }
+        place = lost
+        clock.positionMs = lost.ms
+    }
+
+    private func stopAsking() {
+        sourceTask?.cancel()
+        sourceTask = nil
+        waiting = false
+        if asking != nil { failures = engine?.status.failedTracks ?? 0 }
+        asking = nil
+    }
+
+    private func syncEdits() {
+        guard unsynced else { return }
+        unsynced = false
+        syncUpcoming()
     }
 
     private func set(_ path: ReferenceWritableKeyPath<MusicPlayer, Bool>, _ value: Bool) {
@@ -323,16 +529,29 @@ final class MusicPlayer: ObservableObject {
 
     func pause() {
         guard isActive else { return }
+        if let lost = asking, let status = engine?.status, !status.loaded || status.ended {
+            stand(at: lost)
+        } else {
+            stopAsking()
+            syncEdits()
+        }
         playing = false
+        set(\.buffering, false)
         try? engine?.pause()
         system?.update()
     }
 
     func resume() {
         guard isActive else { return }
-        // Over, failed or never opened: from the start of a track.
-        if ended { return go(to: 0) }
-        if errorText != nil || engine == nil || mirror.isEmpty { return open() }
+        if ended {
+            // Over: from the start. After a failure: where it happened.
+            guard let stopped else { return go(to: 0) }
+            wentBack = stopped
+            stand(at: stopped)
+            return reopen()
+        }
+        // Waiting, failed or never opened.
+        if errorText != nil || engine == nil || mirror.isEmpty { return reopen() }
         playing = true
         system?.activate()
         try? engine?.resume()
@@ -344,7 +563,9 @@ final class MusicPlayer: ObservableObject {
     }
 
     func previous() {
-        if clock.positionMs > Self.restartAfterMs || queue.previousPosition == nil { return seek(toMs: 0) }
+        if clock.positionMs > Self.restartAfterMs || queue.previousPosition == nil {
+            return waiting ? open() : seek(toMs: 0)
+        }
         if let at = queue.previousPosition { go(to: at) }
     }
 
@@ -356,9 +577,12 @@ final class MusicPlayer: ObservableObject {
     private func go(to position: Int) {
         queue.moveTo(position)
         guard let entry = queue.current else { return }
-        guard !opening, !ended, errorText == nil, let engine, let index = mirror.firstIndex(of: entry.id) else {
-            return open()
-        }
+        guard !opening, !ended, !unsynced, errorText == nil, let engine, !engine.status.ended,
+              let index = mirror.firstIndex(of: entry.id)
+        else { return open() }
+        stopAsking()
+        failures = engine.status.failedTracks
+        place = Place(entry: entry.id)
         playing = true
         clock.positionMs = 0
         currentChanged()
@@ -377,6 +601,7 @@ final class MusicPlayer: ObservableObject {
         if ended { return open(startMs: positionMs) }
         let at = min(max(0, positionMs), max(0, clock.durationMs - 500))
         clock.positionMs = at
+        if place?.entry == queue.current?.id { place?.ms = at }
         try? engine?.seek(toMs: at)
         system?.update()
     }
@@ -399,6 +624,12 @@ final class MusicPlayer: ObservableObject {
     }
 
     func stop() {
+        stopAsking()
+        place = nil
+        stopped = nil
+        wentBack = nil
+        lostSource = false
+        unsynced = false
         openings += 1
         opening = false
         queue.clear()
@@ -443,6 +674,8 @@ final class MusicPlayer: ObservableObject {
     /// Gives the engine the tracks after the current one again.
     private func syncUpcoming() {
         guard let library, !opening, !mirror.isEmpty else { return }
+        // The engine may be on a track that is not shown: after the answer.
+        guard asking == nil else { return unsynced = true }
         let missing = queue.upNext.map(\.trackID).filter { uris[$0] == nil }
         guard !missing.isEmpty else { return mirrorUpcoming() }
         let opening = openings

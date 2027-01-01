@@ -70,6 +70,8 @@ struct RootView: View {
             await setup.open(browse.library)
             // SUB-053: beside the cloud: each may wait for the network long.
             plus.away.onReachable = { [setup] in Task { await setup.tryAgain() } }
+            // BUG-806: what was watched meanwhile comes and goes at once.
+            plus.away.onNetwork = { [cloud = plus.cloud] in cloud.networkChanged() }
             Task { await plus.away.open(setup.service) }
             Task { await plus.cloud.open(setup.service) }
             await keepFresh()

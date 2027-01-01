@@ -14,6 +14,8 @@ struct NowPlayingView: View {
 
     /// Nobody touched the remote for this long.
     static let idleDelay: Duration = .seconds(12)
+    /// BUG-805: shorter waits, as between two tracks, show no spinner.
+    static let spinnerDelay: Duration = .milliseconds(700)
 
     @EnvironmentObject private var player: MusicPlayer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,6 +23,8 @@ struct NowPlayingView: View {
     @State private var idle = false
     @State private var activity = 0
     @State private var tint: Color?
+    /// The track has been waited for longer than ``spinnerDelay``.
+    @State private var slow = false
     @FocusState private var focus: Control?
 
     enum Control: Hashable { case wake, scrubber, shuffle, previous, play, next, repeatMode, lyrics, queue }
@@ -31,6 +35,8 @@ struct NowPlayingView: View {
         if case .none = player.lyrics { return false }
         return true
     }
+
+    private var waits: Bool { player.buffering && player.playing }
 
     private var showsSide: Bool {
         switch side {
@@ -72,6 +78,12 @@ struct NowPlayingView: View {
         .task(id: activity) {
             try? await Task.sleep(for: Self.idleDelay)
             if !Task.isCancelled { idle = true }
+        }
+        .task(id: waits) {
+            slow = false
+            guard waits else { return }
+            try? await Task.sleep(for: Self.spinnerDelay)
+            if !Task.isCancelled { slow = true }
         }
         .task(id: player.current?.artwork) {
             let track = player.current
@@ -169,7 +181,7 @@ struct NowPlayingView: View {
             control(.previous, "backward.fill", String(localized: "Previous")) { player.previous() }
             Button { player.playing ? player.pause() : player.resume() } label: {
                 ZStack {
-                    if player.buffering, player.playing {
+                    if slow, waits {
                         ProgressView()
                     } else {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 42))

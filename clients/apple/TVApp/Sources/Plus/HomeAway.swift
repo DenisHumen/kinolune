@@ -21,6 +21,8 @@ final class HomeAway: ObservableObject {
 
     /// BUG-799: a server that did not answer may be reached now.
     var onReachable: (() -> Void)?
+    /// BUG-806: another network, or the same one again. Not after a grant.
+    var onNetwork: (() -> Void)?
 
     private let account: AccountModel
     private let every: TimeInterval
@@ -35,8 +37,9 @@ final class HomeAway: ObservableObject {
     private var quietUntil: Date?
     /// The last try failed on the way: worth another one.
     private var failed = false
-    /// The one more try after a failure was made.
-    private var retried = false
+    /// Tries after a failure since the last good moment (BUG-806).
+    private var tries = 0
+    private let retryPauses: [TimeInterval]
     private var could = false
     private var accountID: String?
     private var running: (account: String, task: Task<Bool, Never>)?
@@ -47,13 +50,18 @@ final class HomeAway: ObservableObject {
     private let telling = DispatchQueue(label: "app.kinolune.tv.home-away", qos: .userInitiated)
 
     private static let shortest: TimeInterval = 5 * 60
-    private static let retry: TimeInterval = 60
+    /// The last one is repeated.
+    nonisolated static let retryPauses: [TimeInterval] = [60, 120, 300, 600]
     private static let refusals: Set = ["plus_required", "account_banned", "device_revoked", "unauthorized"]
 
     /// Made after ``CloudSync``, which hears of the account first.
-    init(account: AccountModel, every: TimeInterval = 12 * 3600, now: @escaping () -> Date = Date.init) {
+    init(
+        account: AccountModel, every: TimeInterval = 12 * 3600,
+        retryPauses: [TimeInterval] = HomeAway.retryPauses, now: @escaping () -> Date = Date.init
+    ) {
         self.account = account
         self.every = every
+        self.retryPauses = retryPauses
         self.now = now
         let before = account.onChange
         account.onChange = { [weak self] in
@@ -125,7 +133,7 @@ final class HomeAway: ObservableObject {
 
     func resume() {
         foreground = true
-        retried = false
+        tries = 0
         tick()
         // The wait for the relay ended with ``hide()``.
         if let quietLeft { ask(after: quietLeft) }
@@ -148,7 +156,7 @@ final class HomeAway: ObservableObject {
     func hide() {
         foreground = false
         ticking?.cancel()
-        waiting?.cancel()
+        stopWaiting()
     }
 
     // MARK: Inside
@@ -177,9 +185,9 @@ final class HomeAway: ObservableObject {
                 try service.relayGrant(base: base, account: id, token: token)
             }.value
             guard same(id) else { return false }
-            waiting?.cancel()
+            stopWaiting()
             failed = false
-            retried = false
+            tries = 0
             if let refused = answer.refused {
                 usedUp(refused)
                 return false
@@ -204,6 +212,9 @@ final class HomeAway: ObservableObject {
         if failed {
             again()
         } else {
+            // A refusal is not asked again by itself.
+            if quietLeft == nil { stopWaiting() }
+            tries = 0
             // Not awaited: what it brings may ask for a grant itself.
             Task { await account.cloudRefused() }
         }
@@ -223,17 +234,25 @@ final class HomeAway: ObservableObject {
     }
 
     private func again() {
-        // While the relay is used up, its own wait asks.
-        guard !retried, quietLeft == nil else { return }
-        retried = true
-        ask(after: Self.retry)
+        // While the relay is used up, its own wait asks. A try that came
+        // from elsewhere (Play) does not put off the one that waits.
+        guard waiting == nil, quietLeft == nil, let last = retryPauses.last else { return }
+        let pause = tries < retryPauses.count ? retryPauses[tries] : last
+        tries += 1
+        ask(after: pause)
+    }
+
+    private func stopWaiting() {
+        waiting?.cancel()
+        waiting = nil
     }
 
     private func ask(after wait: TimeInterval) {
-        waiting?.cancel()
+        stopWaiting()
         guard foreground else { return }
         waiting = Task { [weak self] in
-            guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil, !Task.isCancelled else { return }
+            self?.waiting = nil
             // Not in the task that waited: an answer cancels this one.
             Task { await self?.grant(force: true) }
         }
@@ -258,27 +277,30 @@ final class HomeAway: ObservableObject {
         let fresh = allowed && (!could || id != accountID)
         (could, accountID) = (allowed, id)
         guard allowed else {
-            waiting?.cancel()
+            stopWaiting()
             return
         }
         if fresh {
-            waiting?.cancel()
+            stopWaiting()
             (last, quietUntil, blocked) = (nil, nil, nil)
-            retried = false
+            tries = 0
         }
         // The cloud's own refusals come back here: they ask for nothing.
         if fresh || failed { Task { await grant(force: false) } }
     }
 
-    private func networkChanged() {
+    func networkChanged() {
         guard let service else { return }
         telling.async { service.networkChanged() }
         Task {
             await told()
             onReachable?()
+            onNetwork?()
         }
         guard failed else { return }
-        retried = false
+        tries = 0
+        // Else a failure now would wait for the old, longer pause.
+        if quietLeft == nil { stopWaiting() }
         Task { await grant(force: false) }
     }
 }

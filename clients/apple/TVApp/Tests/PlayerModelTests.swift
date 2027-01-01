@@ -613,12 +613,132 @@ final class PlayerModelTests: XCTestCase {
         await settle()
         XCTAssertEqual(m.phase, .playing)
         XCTAssertEqual(backend.opened.last?.startPositionMs, 900_000)
-        // It stops there again although the source is there: a broken file.
+        // BUG-804: the source may have seemed to be there too early, so it is
+        // tried again.
+        await stopsAgain(upTo: 1 + PlayerModel.comebackLimit)
+        XCTAssertEqual(m.phase, .playing)
+        // Past that place the count starts anew.
+        backend.emit(.position(positionMs: 920_000, bufferedMs: 920_000))
+        await settle()
+        await stopsAgain(upTo: 1 + 2 * PlayerModel.comebackLimit)
+        // It always stops there although the source is there: a broken file.
         backend.emit(.error(error: .Source(details: "read error")))
         await settle()
-        try? await Task.sleep(for: .milliseconds(200))
+        try? await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
-        XCTAssertEqual(backend.opened.count, 2)
+        XCTAssertEqual(backend.opened.count, 1 + 2 * PlayerModel.comebackLimit)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 920_000)
+        // «Try again» gives it all the tries once more.
+        await m.retry()
+        await settle()
+        await stopsAgain(upTo: 3 + 2 * PlayerModel.comebackLimit)
+        m.stop()
+    }
+
+    /// The source stops the film and it goes on, until it was opened `count`
+    /// times.
+    private func stopsAgain(upTo count: Int) async {
+        while backend.opened.count < count {
+            let next = backend.opened.count + 1
+            backend.emit(.error(error: .Source(details: "read error")))
+            await until("opened \(next) times") { self.backend.opened.count == next }
+            guard backend.opened.count == next else { return }
+            await settle()
+        }
+    }
+
+    /// BUG-804: also a film that was opened while the source was away.
+    func testAFilmOpensByItselfWhenItsSourceIsBack() async {
+        library.check = .unreachable(details: "no route")
+        library.resumeMs = 600_000
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        library.check = .ready
+        await until("it opens") { self.backend.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [600_000])
+        m.stop()
+    }
+
+    func testAClosedPlayerDoesNotWaitForItsSource() async {
+        library.check = .unreachable(details: "no route")
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        m.stop()
+        library.check = .ready
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(backend.opened.isEmpty)
+    }
+
+    /// BUG-804: the source goes away while the film opens from the beginning;
+    /// a file that never opens still ends on the card.
+    func testAFilmThatDoesNotOpenIsTriedAFewTimes() async {
+        backend.silent = true
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        await settle()
+        await stopsAgain(upTo: 1 + PlayerModel.comebackLimit)
+        backend.emit(.error(error: .Source(details: "cannot open")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(m.phase, .failed("This file could not be opened."))
+        XCTAssertEqual(backend.opened.count, 1 + PlayerModel.comebackLimit)
+        m.stop()
+    }
+
+    /// BUG-804: also when the film stops once more before it is open.
+    func testTheChosenTracksStayWhenAFilmGoesOn() async {
+        let second = FakePlayerBackend(), third = FakePlayerBackend()
+        second.silent = true
+        var made = [backend!, second, third]
+        let m = PlayerModel(
+            itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() },
+            pace: .init(ask: .milliseconds(10))
+        )
+        await m.start()
+        await settle()
+        m.selectAudio("a2")
+        m.selectSubtitle("s2")
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        backend.emit(.error(error: .Source(details: "read error")))
+        await until("it opens again") { second.opened.count == 1 }
+        await settle()
+        second.emit(.error(error: .Source(details: "read error")))
+        await until("and again") { third.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(third.audio, "a2")
+        XCTAssertEqual(third.subtitle, "s2")
+        XCTAssertEqual(m.audioTrack, "a2")
+        XCTAssertEqual(m.subtitleTrack, "s2")
+        XCTAssertEqual(third.opened.map(\.startPositionMs), [900_000])
+        m.stop()
+    }
+
+    /// The tracks of one episode are not those of the next one.
+    func testTheNextEpisodeDoesNotGetTheTracksOfTheLastOne() async {
+        let second = FakePlayerBackend()
+        var made = [backend!, second]
+        let m = PlayerModel(
+            itemID: "e1", library: library, makeBackend: { _ in made.removeFirst() },
+            reconnect: { false }, pace: .init(ask: .milliseconds(10))
+        )
+        await m.start()
+        await settle()
+        m.selectAudio("a2")
+        await settle()
+        library.check = .unreachable(details: "no route")
+        m.playNext()
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        library.check = .ready
+        await until("the next episode") { second.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(m.itemID, "e2")
+        XCTAssertNil(second.audio)
         m.stop()
     }
 

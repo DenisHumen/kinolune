@@ -27,8 +27,12 @@ final class CloudSync: ObservableObject {
         /// While another device has to be opened first: how often this one
         /// looks whether it was.
         var look: Duration = .seconds(12)
-        /// The first wait after a failure; doubles up to `every`.
+        /// The first wait after a failure; doubles up to `every`, but not
+        /// over ``longest``.
         var retry: Duration = .seconds(5)
+        /// BUG-806: the system does not tell when only the internet behind
+        /// the router went away and came back.
+        static let longest: Duration = .seconds(60)
     }
 
     static let off = FamilyCloud(
@@ -248,6 +252,17 @@ final class CloudSync: ObservableObject {
         }
     }
 
+    /// BUG-806: the network is back or another one: nothing waits for its
+    /// next try, and the open request may be dead.
+    func networkChanged() {
+        guard foreground else { return }
+        failures = 0
+        closeNews()
+        could = can
+        listen()
+        go()
+    }
+
     /// tvOS suspends the app: no open request, but what was changed just now
     /// still goes out.
     func hide() {
@@ -290,8 +305,8 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func backoff(_ failures: Int) -> Duration {
-        min(pace.retry * (1 << (min(failures, 10) - 1)), pace.every)
+    func backoff(_ failures: Int) -> Duration {
+        min(pace.retry * (1 << (min(failures, 10) - 1)), pace.every, Pace.longest)
     }
 
     private func accountChanged() {

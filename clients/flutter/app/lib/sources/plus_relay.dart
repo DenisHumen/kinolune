@@ -11,6 +11,7 @@
 // it. A grant lasts about a week, so a server stays reachable while its
 // owner's apps are closed for a few days.
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -187,11 +188,19 @@ class PlusRelayController extends ChangeNotifier {
   bool _lookAgain = false;
 
   /// BUG-790: the last try failed on the way, worth another one: when the
-  /// network is back, and once by itself after [_retryAfter].
+  /// network is back, and by itself after [_retryPauses] (BUG-806: the
+  /// system does not tell when only the internet behind it is back).
   bool _failed = false;
-  bool _retried = false;
+  int _tries = 0;
   Timer? _retry;
-  static const _retryAfter = Duration(minutes: 1);
+
+  /// The last one is repeated.
+  static const _retryPauses = [
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+  ];
 
   /// `not_configured`: this device is not registered yet, right after a
   /// sign-in (BUG-801).
@@ -339,7 +348,7 @@ class PlusRelayController extends ChangeNotifier {
   /// The device's connections changed.
   Future<void> networkChanged({required bool online}) async {
     if (!online) return;
-    _retried = false;
+    _retryAnew();
     if (_failed) await grantNow();
   }
 
@@ -347,18 +356,24 @@ class PlusRelayController extends ChangeNotifier {
   void _tried(String? failure) {
     _failed = _onTheWay.contains(failure);
     if (!_failed) {
-      _retry?.cancel();
-      _retry = null;
-      _retried = false;
+      _retryAnew();
       return;
     }
-    if (_retried) return;
-    _retried = true;
-    _retry?.cancel();
-    _retry = Timer(_retryAfter, () {
+    // A try that came from elsewhere does not put off the one that waits.
+    if (_retry != null) return;
+    final pause = _retryPauses[min(_tries, _retryPauses.length - 1)];
+    _tries++;
+    _retry = Timer(pause, () {
       _retry = null;
       unawaited(grantNow());
     });
+  }
+
+  /// The next failure waits for the first, short pause again.
+  void _retryAnew() {
+    _retry?.cancel();
+    _retry = null;
+    _tries = 0;
   }
 
   void _served() {
@@ -412,7 +427,7 @@ class PlusRelayController extends ChangeNotifier {
 
   /// The app came to the front.
   void onResume() {
-    _retried = false;
+    _retryAnew();
     unawaited(_look());
   }
 

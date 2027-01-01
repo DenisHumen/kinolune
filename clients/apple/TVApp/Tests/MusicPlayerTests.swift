@@ -161,11 +161,12 @@ final class MusicPlayerTests: XCTestCase {
 
     override func setUp() async throws { make() }
 
-    private func make(asksPassword: Bool = false) {
+    private func make(asksPassword: Bool = false, limit: Duration = .seconds(60)) {
         let engine = FakeMusicEngine()
         self.engine = engine
         library = FakeMusicLibrary(asksPassword: asksPassword)
-        player = MusicPlayer(makeEngine: { engine }, system: nil)
+        player = MusicPlayer(makeEngine: { engine }, system: nil,
+                             patience: .init(ask: .milliseconds(20), limit: limit))
         player.use(library)
     }
 
@@ -326,8 +327,10 @@ final class MusicPlayerTests: XCTestCase {
             try await wait("a plays") { library.plays == ["a"] && player.buffering }
 
             player.play(tracks("b"))
-            XCTAssertFalse(player.buffering)
+            // BUG-805: opening is a wait too.
+            XCTAssertTrue(player.buffering)
             try await wait("told") { player.passwordRequest != nil || player.errorText != nil }
+            XCTAssertFalse(player.buffering)
             // The engine reports on.
             engine.report { $0.positionMs += 200 }
             try await Task.sleep(for: .milliseconds(100))
@@ -343,6 +346,190 @@ final class MusicPlayerTests: XCTestCase {
             try await wait("b opens") { engine.opens == 2 }
             XCTAssertEqual(engine.uris, ["file:///b"])
         }
+    }
+
+    // MARK: BUG-805, a source that went away
+
+    private let away = PlayCheck.unreachable(details: "timed out")
+
+    /// «b» of three tracks plays at 40 s, then its source goes away.
+    private func loseTheSource() async throws {
+        try await start("a", "b", "c", at: 1)
+        engine.report { $0.positionMs = 40000 }
+        try await wait("b plays") { library.plays == ["b"] && player.clock.positionMs == 40000 }
+        for id in ["a", "b", "c"] { library.answer(id, away) }
+        // The cut track is a normal end for the engine, the next one fails.
+        engine.report {
+            $0.currentIndex = 2
+            $0.finishedTracks = 1
+            $0.failedTracks = 1
+            $0.loaded = false
+            $0.positionMs = 0
+            $0.ended = true
+        }
+        try await wait("waits") { player.waiting }
+    }
+
+    func testATrackGoesOnFromItsPlaceWhenTheSourceIsBack() async throws {
+        try await loseTheSource()
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(player.clock.positionMs, 40000)
+        XCTAssertTrue(player.playing)
+        XCTAssertTrue(player.buffering)
+        XCTAssertNotNil(player.errorText)
+        XCTAssertEqual(engine.opens, 1)
+        library.answer("b", .ready)
+        try await wait("goes on") { engine.opens == 2 }
+        XCTAssertEqual(engine.status.currentIndex, 1)
+        XCTAssertEqual(engine.status.positionMs, 40000)
+        XCTAssertFalse(player.waiting)
+        XCTAssertFalse(player.buffering)
+        XCTAssertNil(player.errorText)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(library.plays, ["b"])
+    }
+
+    func testACutTrackIsNotLeftForTheNextOne() async throws {
+        try await start("a", "b")
+        engine.report { $0.positionMs = 40000 }
+        try await wait("a plays") { player.clock.positionMs == 40000 }
+        library.answer("a", away)
+        // «b» was read ahead and plays.
+        engine.report { $0.currentIndex = 1; $0.finishedTracks = 1; $0.positionMs = 200 }
+        try await wait("waits") { player.waiting }
+        XCTAssertEqual(player.current?.id, "a")
+        XCTAssertEqual(player.clock.positionMs, 40000)
+    }
+
+    func testTheTrackAfterAFinishedOneIsWaitedFor() async throws {
+        try await start("a", "b", "c")
+        engine.report { $0.positionMs = 99000 }
+        try await wait("near the end") { player.clock.positionMs == 99000 }
+        library.answer("b", away)
+        engine.report { $0.currentIndex = 2; $0.finishedTracks = 1; $0.failedTracks = 1; $0.loaded = false }
+        try await wait("waits") { player.waiting }
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(player.clock.positionMs, 0)
+    }
+
+    func testPauseEndsTheWaitAndPlayKeepsThePlace() async throws {
+        try await loseTheSource()
+        player.pause()
+        XCTAssertFalse(player.waiting)
+        XCTAssertFalse(player.playing)
+        library.answer("b", .ready)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(engine.opens, 1)
+        // Play with the source still away waits again.
+        library.answer("b", away)
+        player.resume()
+        try await wait("waits again") { player.waiting }
+        library.answer("b", .ready)
+        try await wait("goes on") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(engine.status.positionMs, 40000)
+    }
+
+    func testAnotherTrackOrLibraryEndsTheWait() async throws {
+        try await loseTheSource()
+        library.answer("c", .ready)
+        player.next()
+        XCTAssertFalse(player.waiting)
+        try await wait("c opens") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "c")
+        XCTAssertEqual(engine.status.positionMs, 0)
+
+        make()
+        try await loseTheSource()
+        player.use(library)
+        library.answer("b", .ready)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(player.waiting)
+        XCTAssertFalse(player.isActive)
+        XCTAssertEqual(engine.opens, 1)
+    }
+
+    func testTheWaitHasALimit() async throws {
+        make(limit: .milliseconds(500))
+        try await loseTheSource()
+        try await wait("stands") { !player.waiting }
+        XCTAssertFalse(player.playing)
+        XCTAssertFalse(player.buffering)
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(player.clock.positionMs, 40000)
+        XCTAssertNotNil(player.errorText)
+    }
+
+    func testOneBrokenFileIsPassedOver() async throws {
+        try await start("a", "b", "c")
+        engine.report { $0.currentIndex = 1; $0.loaded = false }
+        try await wait("b is opened") { player.current?.id == "b" && player.buffering }
+        engine.report { $0.currentIndex = 2; $0.failedTracks = 1; $0.loaded = true }
+        try await wait("c plays") { player.current?.id == "c" && library.plays.last == "c" }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(player.waiting)
+        XCTAssertEqual(engine.opens, 1)
+    }
+
+    /// The network was back before the source was asked.
+    func testSeveralSkippedTracksAreGoneBackToOnce() async throws {
+        try await start("a", "b", "c")
+        for _ in 0 ..< 2 {
+            engine.report {
+                $0.currentIndex = 2
+                $0.failedTracks = 3
+                $0.loaded = false
+                $0.ended = true
+            }
+            try await wait("back to the first") { engine.opens == 2 }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(engine.opens, 2)
+        XCTAssertFalse(player.playing)
+        XCTAssertNotNil(player.errorText)
+    }
+
+    /// The cut and the failure after it may come in one report.
+    func testACutTrackAndAFailedOneAreGoneBackTo() async throws {
+        try await start("a", "b", "c", at: 1)
+        engine.report { $0.positionMs = 40000 }
+        try await wait("b plays") { player.clock.positionMs == 40000 }
+        engine.report {
+            $0.currentIndex = 2
+            $0.finishedTracks = 1
+            $0.failedTracks = 1
+            $0.loaded = false
+            $0.ended = true
+        }
+        try await wait("back to b") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(engine.status.positionMs, 40000)
+    }
+
+    func testMissingFilesInARowArePassedOver() async throws {
+        try await start("a", "b", "c", "d")
+        engine.report { $0.positionMs = 99000 }
+        try await wait("near the end") { player.clock.positionMs == 99000 }
+        for id in ["b", "c"] { library.answer(id, .notFound(details: "gone")) }
+        engine.report { $0.currentIndex = 3; $0.finishedTracks = 1; $0.failedTracks = 2; $0.positionMs = 200 }
+        try await wait("d plays") { player.current?.id == "d" }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(player.current?.id, "d")
+        XCTAssertTrue(player.playing)
+        XCTAssertNil(player.errorText)
+        XCTAssertEqual(engine.opens, 1)
+    }
+
+    func testPlayAfterAFailureDoesNotStartTheAlbumOver() async throws {
+        try await start("a", "b", at: 1)
+        engine.report { $0.positionMs = 40000 }
+        try await wait("b plays") { player.clock.positionMs == 40000 }
+        engine.report { $0.ended = true; $0.finishedTracks = 1 }
+        try await wait("stopped") { !player.playing }
+        player.resume()
+        try await wait("goes on") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(engine.status.positionMs, 40000)
     }
 
     /// BUG-734: English words of the core are not for the screen.

@@ -23,7 +23,7 @@ class _FakeCache implements ArtworkCache {
   _FakeCache(this.path);
 
   /// What every URL resolves to; `null` = offline and not cached.
-  final String? path;
+  String? path;
   final requests = <(String, int?)>[];
 
   @override
@@ -163,5 +163,113 @@ void main() {
     expect(width! % 64, 0);
     // Not available: the brand placeholder.
     expect(find.byType(BrandPlaceholder), findsOneWidget);
+  });
+
+  group('BUG-807: a picture that failed', () {
+    Future<void> show(
+      WidgetTester tester,
+      String url, {
+      bool wholeScreen = false,
+    }) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 100,
+            height: 150,
+            child: Artwork(
+              url: url,
+              seed: 'x',
+              style: ArtStyle.poster,
+              wholeScreen: wholeScreen,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    /// Lets the file be read and decoded, without moving the clock; on a busy
+    /// machine for as long as [until] needs.
+    Future<void> load(WidgetTester tester, {bool Function()? until}) async {
+      bool waits() => until != null && !until();
+      for (var i = 0; i < 10 || i < 500 && waits(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    for (final wholeScreen in [false, true]) {
+      testWidgets('comes when the network is back, whole screen: $wholeScreen', (
+        tester,
+      ) async {
+        addTearDown(imageCache.clear);
+        final cache = appArtworkCache = _FakeCache(null);
+        await show(tester, _url, wholeScreen: wholeScreen);
+        await load(tester);
+        expect(cache.requests, hasLength(1));
+        // A rebuild is not another failure.
+        await show(tester, _url, wholeScreen: wholeScreen);
+        await tester.pump(const Duration(seconds: 2));
+        expect(cache.requests, hasLength(1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(cache.requests, hasLength(2));
+        await load(tester);
+        // The pauses grow.
+        await tester.pump(const Duration(seconds: 9));
+        expect(cache.requests, hasLength(2));
+
+        cache.path = file;
+        await tester.pump(const Duration(seconds: 1));
+        expect(cache.requests, hasLength(3));
+        // No empty card while it loads.
+        expect(find.byType(BrandPlaceholder), findsOneWidget);
+        final placeholder = find.byType(BrandPlaceholder);
+        await load(tester, until: () => placeholder.evaluate().isEmpty);
+        expect(placeholder, findsNothing);
+        await tester.pump(const Duration(minutes: 5));
+        expect(cache.requests, hasLength(3));
+      });
+    }
+
+    testWidgets('is not asked for after the card is gone', (tester) async {
+      addTearDown(imageCache.clear);
+      final cache = appArtworkCache = _FakeCache(null);
+      await show(tester, _url);
+      await load(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+      expect(cache.requests, hasLength(1));
+    });
+
+    testWidgets('another address starts from the first pause', (tester) async {
+      addTearDown(imageCache.clear);
+      final cache = appArtworkCache = _FakeCache(null);
+      await show(tester, _url);
+      await load(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await show(tester, '$_url?next');
+      await load(tester);
+      expect(cache.requests, hasLength(2));
+      await tester.pump(const Duration(seconds: 2));
+      expect(cache.requests, hasLength(2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(cache.requests.map((r) => r.$1), [
+        _url,
+        '$_url?next',
+        '$_url?next',
+      ]);
+    });
+
+    testWidgets('a missing file is not tried again', (tester) async {
+      await show(tester, '${tmp.path}/none.jpg');
+      final placeholder = find.byType(BrandPlaceholder);
+      await load(tester, until: () => placeholder.evaluate().isNotEmpty);
+      expect(placeholder, findsOneWidget);
+      final key = tester.widget<Image>(find.byType(Image)).key;
+      await tester.pump(const Duration(minutes: 5));
+      expect(tester.widget<Image>(find.byType(Image)).key, key);
+    });
   });
 }

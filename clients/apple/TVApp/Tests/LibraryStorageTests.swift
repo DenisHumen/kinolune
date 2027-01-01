@@ -319,6 +319,38 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertEqual(cache.data(for: url.absoluteString), FakeImageSource.picture(url.absoluteString))
     }
 
+    /// BUG-807: the network returns while the card is on screen.
+    func testAPictureThatFailedIsAskedForAgain() async throws {
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        let source = FakeImageSource(bodies: [Data(), Data(), Data()])
+        let loader = CachedImageLoader(cache: ImageCache(directory: layout.imagesDirectory), source: source)
+        let image = await loader.imageWhenThere(url, pauses: [.milliseconds(1), .milliseconds(2)])
+        XCTAssertNotNil(image)
+        XCTAssertEqual(source.requests.count, 4, "the last pause repeats")
+    }
+
+    /// BUG-807: nothing is asked for after the card is gone.
+    func testACardThatIsGoneStopsAsking() async throws {
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        let source = FakeImageSource(silent: true)
+        let loader = CachedImageLoader(cache: ImageCache(directory: layout.imagesDirectory), source: source)
+        let card = Task { await loader.imageWhenThere(url, pauses: [.seconds(60)]) }
+        for _ in 0 ..< 500 where source.requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        card.cancel()
+        let image = await card.value
+        XCTAssertNil(image)
+        XCTAssertEqual(source.requests.count, 1)
+    }
+
+    func testALiveFrameThatFailedIsNotAskedForAgain() async throws {
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=1"))
+        let source = FakeImageSource(silent: true)
+        let loader = CachedImageLoader(cache: nil, source: source)
+        let image = await loader.imageWhenThere(url, pauses: [.milliseconds(1)])
+        XCTAssertNil(image)
+        XCTAssertEqual(source.requests.count, 1)
+    }
+
     /// BUG-734: a frame of a live stream is fetched each time and never kept
     /// on disk; the avatar of the channel is.
     func testALivePreviewDoesNotTouchTheDisk() async throws {

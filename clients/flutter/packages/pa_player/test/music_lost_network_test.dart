@@ -60,7 +60,7 @@ void main() {
     expect(c.queue.position, 1);
     expect(c.position, const Duration(seconds: 40));
     expect(c.waitsForSource, isTrue);
-    expect((c.playing, c.buffering), (true, true));
+    expect((c.playing, c.buffering, c.slow), (true, true, true));
     expect(c.recent.map((r) => r.title), ['Track 1'], reason: 'not skipped');
 
     await t.pump(const Duration(seconds: 20));
@@ -148,6 +148,18 @@ void main() {
     await t.pump();
     expect(c.queue.position, 2);
     expect(c.waitsForSource, isFalse);
+    c.dispose();
+  });
+
+  testWidgets('a track that stands still says so after a moment', (t) async {
+    await play(t);
+    engine.emit((s) => s.copyWith(buffering: true));
+    await t.pump(const Duration(seconds: 1));
+    expect(c.slow, isFalse);
+    await t.pump(const Duration(seconds: 2));
+    expect(c.slow, isTrue);
+    engine.emit((s) => s.copyWith(buffering: false));
+    expect(c.slow, isFalse);
     c.dispose();
   });
 

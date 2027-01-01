@@ -197,6 +197,59 @@ final class SourceRetryTests: XCTestCase {
         XCTAssertEqual(service.fills, [9, 9])
     }
 
+    /// BUG-806: the files were read, the network went away before the
+    /// posters: the core names no source, yet they are asked for again.
+    func testMissingPostersAreAskedForAgainByThemselves() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.failures = 3
+        setup.fill()
+        try await until("the hint goes") { setup.report?.errors.isEmpty == true }
+        XCTAssertNil(setup.progress, "without a word")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(service.fills, [nil, nil, nil, nil])
+    }
+
+    func testAnotherNetworkBringsTheMissingPosters() async throws {
+        let setup = SetupModel()
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.failures = 1
+        setup.fill()
+        try await until("the scan ends") { setup.report != nil }
+        var video = true
+        setup.isCovered = { video }
+        await setup.tryAgain()
+        XCTAssertEqual(service.fills, [nil], "not during a video")
+        video = false
+        await setup.checkAll()
+        try await until("the hint goes") { setup.report?.errors.isEmpty == true }
+        // Nothing is missing any more.
+        await setup.tryAgain()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.fills, [nil, nil])
+    }
+
+    /// BUG-806: the next try fell into a video, and a change of the family
+    /// came right after it.
+    func testATryDuringAVideoIsMadeAfterIt() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        var video = true
+        setup.isCovered = { video }
+        service.failures = 1
+        setup.fill()
+        try await until("the scan ends") { setup.report != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(service.fills, [nil], "not during a video")
+        video = false
+        await setup.fillArrived()
+        try await until("the hint goes") { setup.report?.errors.isEmpty == true }
+        XCTAssertEqual(service.fills, [nil, nil])
+    }
+
     /// What arrives during a video is read after it.
     func testNothingIsReadByItselfDuringAVideo() async throws {
         let setup = SetupModel()
