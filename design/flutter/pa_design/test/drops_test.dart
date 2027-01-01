@@ -66,6 +66,38 @@ void main() {
     expect(PaDrop.outline([at(0, 91), at(96, 60)], 31), isNot(same(a)));
   });
 
+  // UI-076: a blurred path takes render passes the first frame has to wait
+  // for, a blurred box does not.
+  testWidgets('before the lens separate drops cast the shadows of boxes',
+      (t) async {
+    addTearDown(PaLiquidGlass.reset);
+    PaLiquidGlass.debugAvailable = true;
+    PaLiquidGlass.strength.value = 0;
+    Widget bar(double gap) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: 300,
+              height: 40,
+              child: PaGlassDrops(drops: [
+                PaDrop.capsule(const Rect.fromLTWH(0, 0, 100, 40)),
+                PaDrop.capsule(Rect.fromLTWH(100 + gap, 0, 80, 40)),
+              ]),
+            ),
+          ),
+        );
+    final drops = find.byType(PaGlassDrops);
+    await t.pumpWidget(bar(60));
+    expect(
+        drops,
+        paints
+          ..rrect()
+          ..rrect());
+    // Joined by a neck it is one shape.
+    await t.pumpWidget(bar(6));
+    expect(drops, isNot(paints..rrect()));
+  });
+
   testWidgets('reduced transparency draws the same shape without a blur',
       (t) async {
     Widget glass({required bool reduce}) => Directionality(

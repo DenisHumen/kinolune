@@ -737,8 +737,8 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: kLocalizationsDelegates,
     debugShowCheckedModeBanner: false,
+    // Always dark, so there is no second theme: making one takes a moment.
     theme: buildKinoluneTheme(_formFactor),
-    darkTheme: buildKinoluneTheme(_formFactor),
     themeMode: ThemeMode.dark,
     scrollBehavior: KScrollBehavior(_formFactor),
     shortcuts: {
