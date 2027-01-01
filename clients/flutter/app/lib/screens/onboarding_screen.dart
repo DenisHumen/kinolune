@@ -41,6 +41,8 @@ import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../sync/cloud_sync_controller.dart';
+import '../sync/device_sync.dart' show AccountStep;
 import '../sync/family_join.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -151,8 +153,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _back() => _go(-1);
 
+  CloudSyncController? _cloud;
+
+  @override
+  void initState() {
+    super.initState();
+    cloudSyncOfApp.addListener(_cloudThere);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _cloudThere());
+  }
+
+  void _cloudThere() {
+    if (!mounted) return;
+    _cloud?.removeListener(_arrived);
+    _cloud = cloudSyncOfApp.value?..addListener(_arrived);
+    _arrived();
+  }
+
+  /// BUG-721: the app was closed while it waited for the other device, and
+  /// the account let this one in since. «Готово» over this page says it
+  /// itself.
+  void _arrived() {
+    if (!mounted || _cloud?.step != AccountStep.joined) return;
+    if (ModalRoute.of(context)?.isCurrent ?? true) widget.onFinish();
+  }
+
   @override
   void dispose() {
+    cloudSyncOfApp.removeListener(_cloudThere);
+    _cloud?.removeListener(_arrived);
     _landed?.cancel();
     _onward.dispose();
     super.dispose();

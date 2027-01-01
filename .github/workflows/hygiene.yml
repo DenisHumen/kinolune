@@ -135,6 +135,7 @@ jobs:
             --no-progress
             --max-retries 3
             --accept 200,206,429
+            docs/user/README.md 'docs/user/*/*-step-*.md'
             --exclude '^https://github\.com/DenisHumen/kinolune/(actions|security)'
             --exclude '^https://img\.shields\.io/'
             --exclude '^https://github\.com/DenisHumen/kinolune/blob/progress/'

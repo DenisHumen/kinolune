@@ -2,6 +2,8 @@
 
 # Troubleshooting
 
+The app does not see a computer, a NAS or a server? There is [a step-by-step guide](24-step-not-found.md) for that.
+
 ## Reporting a problem
 
 1. Repeat what does not work.
