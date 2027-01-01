@@ -85,12 +85,19 @@ export async function startMove(id) {
   });
 }
 
+/** The button that was pressed is gone with the move. */
+const toHead = () => { if (document.activeElement === document.body) document.querySelector('#main h1')?.focus({ preventScroll: true }); };
+
 async function stop() {
   const m = move;
   if (!await confirmDialog({ title: t('library.stop_title'), points: [['folder', t('library.stop_text', { name: m.title })]], ok: t('library.stop'), testid: 'library-stop-ask' })) return;
   take((await del(API, undefined, { label: t('library.task_stop') })).move);
+  toHead();
 }
-const putAway = async () => take((await del(API, undefined, { label: t('library.task_away') })).move);
+const putAway = async () => {
+  take((await del(API, undefined, { label: t('library.task_away') })).move);
+  toHead();
+};
 
 const said = (level, text, b) => { const el = alert(level, text); el.classList.add('said'); el.append(b); return el; };
 function view() {

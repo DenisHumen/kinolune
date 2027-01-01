@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { icon, obj } from './icons.js';
 import { best, byEar, few, norm, otherLayouts, rank } from './match.js';
 import { closeMenus } from './menu.js';
-import { hrefOf, levelOf, nameOf, parse, refs, signOf } from './objects.js';
+import { find, hrefOf, levelOf, nameOf, parse, refAt, refs, signOf } from './objects.js';
 import { store } from './store.js';
 import { tasks } from './tasks.js';
 import { fail } from './toast.js';
@@ -32,6 +32,8 @@ const WORDS = {
   'server/poweroff': 'выключить shutdown off вимкнути', 'server/reboot': 'перезагрузить reboot restart рестарт', 'server/updates': 'версия обновить version update', 'server/rename': 'имя назвать адрес hostname name rename імʼя', 'system/notify-setup': 'почта письмо телефон пуш push ntfy mail email gmail тихие часы ночь пошта', 'system/settings-save': 'экспорт export backup config конфиг переустановка', 'system/support': 'поддержка логи журнал помощь support logs help допомога', 'service/restart': 'reboot рестарт', 'service/log': 'лог logs журнал',
   'task/stop': 'отменить прервать cancel abort скасувати',
   'library/scan': 'сканировать новые фильмы scan refresh films', 'library/add': 'загрузить фильмы кино upload movies films', 'library/move': 'переезд фильмы move films',
+  'library/unknown': 'исправить название обложка не тот фильм wrong title cover match назва обкладинка', 'library/folder': 'где искать фильмы путь library path films де шукати', 'library/device': 'телефон телевизор код qr phone tv pair код телефон', 'library/trash': 'вернуть удалённые фильмы восстановить restore undelete deleted повернути видалені',
+  'film/fix': 'неправильный обложка название другой wrong cover title match неправильний обкладинка', 'film/delete': 'стереть убрать remove erase прибрати стерти', 'film/files': 'где лежит путь место path location де лежить',
 };
 const MAKE = {
   storage: 'создать новое хранилище raid рейд диск пул pool массив create new storage', share: 'создать новая папка smb самба samba create new folder', person: 'создать добавить новый человек пользователь юзер user аккаунт account create add new person користувач', backup: 'создать новая бэкап бекап backup копия копію create new', container: 'установить поставить docker докер программа install приложение app compose yaml застосунок',
@@ -52,12 +54,16 @@ const PLACES = [
   ['#/services/services', 'system', 'tree.services', 'процесс systemd лог logs журнал ошибка process'], ['#/services/updates', 'system', 'tab.updates', 'версия обновить update version откат rollback оновити'],
   ['#/services/notices', 'system', 'notice.title', 'почта telegram телеграм письмо mail email пошта ntfy push тихие часы ночь quiet'], ['#/services/settings', 'system', 'set.tab', 'имя часы время часовой пояс язык ups ибп бесперебойник батарея свет сброс сбросить заводские настройки hostname clock time zone language reset factory restore import час годинник скинути світло'],
   ['#/node/load', 'server', 'find.load', 'память ram процессор cpu температура тормозит график memory slow памʼять'],
+  ['#/library/unknown', 'library', 'find.lib_unknown', 'исправить название обложка не узнали wrong title cover match не впізнали', 'media'], ['#/library/folders', 'library', 'find.lib_folders', 'где искать фильмы библиотека путь сканировать path scan films бібліотека', 'media'],
+  ['#/library/devices', 'library', 'find.lib_devices', 'телефон телевизор подключить код qr phone tv pair connect підключити', 'media'], ['#/library/trash', 'library', 'find.lib_trash', 'удалённые фильмы вернуть восстановить restore undelete deleted видалені повернути', 'media'],
   ['#/files', 'folder', 'files.title', 'загрузить скачать upload download', 'files'], ['#/tasks', 'system', 'task.title', 'история журнал history'],
 ];
 const THINGS = ['library', 'network', 'server', 'system', 'pool', 'archive', 'disk', 'share', 'container', 'person', 'backup', 'versions', 'service', 'device'];
 
 /** Of the tasks only what runs: nobody looks for a copy of last month here. */
-const objects = () => [...THINGS.flatMap((k) => { try { return refs(k); } catch { return []; } }), ...tasks.running().map((x) => `task/${x.id}`)].filter((r) => nameOf(r));
+/** Films are many: only the one whose page is open has its actions here. */
+const openFilm = () => [refAt(location.hash.slice(2))].filter((r) => r?.startsWith('film/') && find(r));
+const objects = () => [...openFilm(), ...THINGS.flatMap((k) => { try { return refs(k); } catch { return []; } }), ...tasks.running().map((x) => `task/${x.id}`)].filter((r) => nameOf(r));
 const thing = (ref) => ({ key: hrefOf(ref), sign: signOf(ref), level: levelOf(ref), name: nameOf(ref), note: kindName(ref), href: hrefOf(ref) });
 const kindName = (ref) => { const [kind, id] = parse(ref); return id === 'all' ? '' : t(`find.kind.${kind}`); };
 const makers = () => createItems().filter((x) => !x.why).map((x) => ({ ...x, key: `make/${x.id}`, name: x.long || t('find.make', { what: x.label }), note: x.hint }));

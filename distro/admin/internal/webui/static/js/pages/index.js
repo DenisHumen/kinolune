@@ -6,6 +6,7 @@
 // A page registers the actions of its objects (actions.js) when its module is loaded.
 
 import * as home from './home.js';
+import * as film from './library-film.js';
 import * as library from './library.js';
 import * as apps from './apps.js';
 import * as catalog from './catalog.js';
@@ -28,6 +29,8 @@ export const ROUTES = [
   { path: 'setup/:step?', page: 'setup', feature: 'firstSteps', view: setup.view },
   { path: 'all', page: 'all', phone: true, view: home.everything },
   { path: 'tasks', page: 'tasks', view: tasks.view },
+  ...['unknown', 'folders', 'devices', 'trash'].map((tab) => ({ path: `library/${tab}`, page: 'library', feature: 'media', view: (main, ctx) => library.view(main, ctx, tab) })),
+  { path: 'library/:id', page: 'library', feature: 'media', view: film.film },
   { path: 'library', page: 'library', feature: 'media', view: library.view },
   { path: 'apps/:id/:tab?', page: 'apps', feature: 'apps', view: apps.app },
   { path: 'apps', page: 'apps', feature: 'apps', view: apps.group },
