@@ -54,6 +54,11 @@ var taskOf = map[string]taskRule{
 	"PUT /api/v1/ssh":                                  {kind: "ssh"},
 	"POST /api/v1/disks/{device}/mount":                {kind: "disk_mount", object: "{device}"},
 	"POST /api/v1/disks/{device}/unmount":              {kind: "disk_unmount", object: "{device}"},
+	"PUT /api/v1/disks/bays":                           {kind: "disk_bays"},
+	"POST /api/v1/disks/{device}/check":                {kind: "disk_check", object: "{device}", job: "disk/{device}"},
+	"PUT /api/v1/disks/{device}/spare":                 {kind: "disk_spare", object: "{device}"},
+	"POST /api/v1/disks/{device}/erase":                {kind: "disk_erase", object: "{device}"},
+	"POST /api/v1/disks/{device}/overwrite":            {kind: "disk_erase", object: "{device}", job: "disk/{device}"},
 	"POST /api/v1/storage/pools":                       {kind: "pool_create", object: "name"},
 	"POST /api/v1/storage/pools/{name}/replace":        {kind: "pool_replace", object: "{name}"},
 	"PUT /api/v1/storage/pools/{name}":                 {kind: "pool_rename", object: "title"},
@@ -97,6 +102,7 @@ var noTask = []string{
 	// somebody uploads or deletes. Long copies have their own list (DIST-049).
 	"PUT /api/v1/files/{place}/upload", "DELETE /api/v1/files/{place}/upload", "POST /api/v1/files/{place}/folder",
 	"POST /api/v1/files/{place}/do/{action}", "DELETE /api/v1/file-tasks/{id}",
+	"PUT /api/v1/disks/{device}/lamp",                                     // a minute of light
 	"POST /api/v1/storage/plan", "POST /api/v1/storage/pools/{name}/plan", // only asks
 	"POST /api/v1/snapshots/{pool}/resume",
 	"POST /api/v1/backups/disks/scan", // only looks

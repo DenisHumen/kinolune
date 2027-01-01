@@ -38,6 +38,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -70,7 +71,7 @@ const (
 )
 
 // StorageOps are done by the storage helper only.
-var StorageOps = append([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, append(poolOps, archiveOps...)...)
+var StorageOps = slices.Concat([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, poolOps, archiveOps, diskOps)
 
 // Error codes of Response.Error.
 const (
@@ -131,6 +132,10 @@ type Request struct {
 	Folder *samba.Folder `json:"folder,omitempty"`
 	Adopt  bool          `json:"adopt,omitempty"`
 	Erase  bool          `json:"erase,omitempty"`
+	// One disk (DIST-070). Full: all of it, and for a switch: on. Bays: the
+	// number of the bay by device, 0 for none.
+	Full bool           `json:"full,omitempty"`
+	Bays map[string]int `json:"bays,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
 }
@@ -232,6 +237,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Disks         string // disks.File
+	DiskLinks     string // disks.Dir, "" for the real one (tests)
 	// Lock serialises every change to users across the helper processes
 	// (one per connection): the last-administrator check and the change
 	// happen under it.
@@ -257,6 +264,7 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Disks:        disks.File,
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
 	Proc:         "/proc",
@@ -287,6 +295,8 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// DiskNotices: nil for the real ones (DIST-070).
+	DiskNotices *snapshots.Notices
 	// Tasks: the history of what was done (nil: of the system, DIST-066).
 	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
@@ -443,6 +453,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if slices.Contains(diskOps, req.Op) {
+			return h.diskOp(ctx, req)
+		}
 		if slices.Contains(poolOps, req.Op) {
 			return h.poolOp(ctx, req)
 		}

@@ -50,6 +50,8 @@ type Task struct {
 	Kind string `json:"kind"`
 	// Object it is about: the name of a pool, a person, a copy.
 	Object string `json:"object,omitempty"`
+	// Disk it is about, by disks.Names.Ref.
+	Disk string `json:"disk,omitempty"`
 	// User who began it; empty: the server itself.
 	User  string     `json:"user,omitempty"`
 	Start time.Time  `json:"start"`

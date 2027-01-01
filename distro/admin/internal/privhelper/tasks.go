@@ -13,6 +13,13 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
+func (h *Helper) history() *tasks.Store {
+	if h.Tasks != nil {
+		return h.Tasks
+	}
+	return tasks.Default()
+}
+
 // RunJob does the job name with id as a task of the history (DIST-066). Jobs
 // that only look around or tidy up every hour are not in it.
 func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Context) error) error {
@@ -62,9 +69,5 @@ func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Con
 	default:
 		return f(ctx)
 	}
-	s := h.Tasks
-	if s == nil {
-		s = tasks.Default()
-	}
-	return s.Run(ctx, key, t, progress, f)
+	return h.history().Run(ctx, key, t, progress, f)
 }
