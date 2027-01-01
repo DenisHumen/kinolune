@@ -630,9 +630,14 @@ fn sign_in_with_device_key(db: &std::path::Path, service: &Arc<SyncService>) {
 impl FamilySync {
     fn with_config(
         library: Arc<CoreLibraryBrowser>,
-        config: ServiceConfig,
+        mut config: ServiceConfig,
         store: Arc<dyn pa_secrets::SecretStore>,
     ) -> Result<Arc<Self>> {
+        // SYNC-023, SUB-053: away from home the server is reached as the
+        // files are.
+        config.lan.routes = Some(c::server_ways::server_routes(Arc::downgrade(
+            &library.catalog,
+        )));
         library.catalog.set_source_secrets(Arc::clone(&store));
         let sync = Arc::new(Library(Arc::clone(&library.catalog)));
         let service = Arc::new(SyncService::open(config, Arc::clone(&store), sync)?);

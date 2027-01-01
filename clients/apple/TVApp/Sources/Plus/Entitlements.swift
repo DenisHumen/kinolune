@@ -63,15 +63,25 @@ enum PlusSettings {
         var id: String { feature.rawValue }
     }
 
-    /// What a TV gets from Kinolune+ (ADR-0136 §2): the cloud copy of
-    /// progress and profiles. BUG-727: no row for the home server away from
-    /// home, this app opens it only at home.
+    /// What a TV gets from Kinolune+ (ADR-0136 §2): the own server away from
+    /// home (this app opens it there since SUB-053) and the cloud copy of
+    /// progress and profiles.
     static let rows: [Row] = [
+        Row(feature: .remoteRelay, title: String(localized: "Access Away from Home")),
         Row(feature: .cloudSync, title: String(localized: "Cloud Sync")),
     ]
 
-    /// The value shown next to a row.
-    static func state(of feature: PlusFeature, in entitlements: any Entitlements) -> String {
-        entitlements.allows(feature) ? String(localized: "Included") : String(localized: "Needs Kinolune+")
+    /// The value shown next to a row. `blocked`: why our relay does not work
+    /// now (``HomeAway/blocked``).
+    static func state(
+        of feature: PlusFeature, in entitlements: any Entitlements, blocked: String? = nil
+    ) -> String {
+        guard entitlements.allows(feature) else { return String(localized: "Needs Kinolune+") }
+        guard feature == .remoteRelay else { return String(localized: "Included") }
+        switch blocked {
+        case "relay_not_ready": return String(localized: "Coming soon")
+        case "relay_limit_reached", "relay_full": return String(localized: "Limit reached")
+        default: return String(localized: "Included")
+        }
     }
 }

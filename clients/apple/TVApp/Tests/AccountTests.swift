@@ -200,6 +200,28 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(FakeAccountServer.count("POST /v1/devices"), 0)
     }
 
+    /// SUB-053: its own token; the one of the cloud stays.
+    func testTheTokenForOurRelayIsItsOwn() async throws {
+        plus()
+        FakeAccountServer.answer(
+            "POST /v1/service-token", .init(body: #"{"token":"t1","aud":"sync","exp_ms":4102444800000}"#),
+            .init(body: #"{"token":"t2","aud":"relay","exp_ms":4102444800000}"#)
+        )
+        let account = try await signedIn()
+        let sync = try await account.cloudToken()
+        let relay = try await account.relayToken()
+        let again = try await account.cloudToken()
+        XCTAssertEqual([sync, relay, again], ["t1", "t2", "t1"])
+        let asked = FakeAccountServer.seen.filter { $0.path == "/v1/service-token" }
+        XCTAssertEqual(asked.map { $0.body["aud"] }, ["sync", "relay"])
+        XCTAssertNotNil(asked.last?.proof)
+        await account.signOut()
+        do {
+            _ = try await account.relayToken()
+            XCTFail("signed out")
+        } catch let e as AccountError { XCTAssertEqual(e.code, "not_configured") }
+    }
+
     func testAnEndedSubscriptionOnlyReadsTheCloud() async throws {
         plus(#"{"plan":"free","read_only":true}"#)
         let account = try await signedIn()

@@ -30,6 +30,25 @@ protocol PlaybackLibrary: Sendable {
     /// TV-008: the sources of the library and a connection check.
     func sources() throws -> [LibrarySource]
     func checkSource(id: Int64) -> PlayCheck
+    /// SUB-053: how the own server of a source is reached now; asks nothing
+    /// while a film plays.
+    func awayLink(sourceID: Int64) -> AwayLink
+    /// The size of a film on the own server; nil: another source, unknown.
+    func serverFileSize(_ target: PlayTarget) -> UInt64?
+    /// The film as the own server makes it at `kbps`, with the audio and
+    /// subtitle streams at these positions in the file; nil: it cannot now.
+    /// The address carries the proxy's token: never print it.
+    func liveURI(_ target: PlayTarget, kbps: UInt32, audio: UInt32?, subtitle: UInt32?) -> String?
+}
+
+/// Not on an own server away from home: demo, fixtures.
+extension PlaybackLibrary {
+    func awayLink(sourceID _: Int64) -> AwayLink {
+        AwayLink(away: false, relayed: false, capKbps: nil, linkKbps: nil)
+    }
+
+    func serverFileSize(_: PlayTarget) -> UInt64? { nil }
+    func liveURI(_: PlayTarget, kbps _: UInt32, audio _: UInt32?, subtitle _: UInt32?) -> String? { nil }
 }
 
 // MARK: - The core
@@ -66,6 +85,18 @@ extension CoreLibrary: PlaybackLibrary {
     func sources() throws -> [LibrarySource] { try browser.sources() }
 
     func checkSource(id: Int64) -> PlayCheck { browser.checkSource(sourceId: id) }
+
+    func awayLink(sourceID: Int64) -> AwayLink { browser.awayLink(sourceId: sourceID) }
+
+    func serverFileSize(_ target: PlayTarget) -> UInt64? {
+        browser.serverFileSize(sourceId: target.sourceId, relPath: target.relPath)
+    }
+
+    func liveURI(_ target: PlayTarget, kbps: UInt32, audio: UInt32?, subtitle: UInt32?) -> String? {
+        browser.liveUri(
+            sourceId: target.sourceId, relPath: target.relPath, kbps: kbps, audio: audio, subtitle: subtitle
+        )
+    }
 }
 
 /// Previews of the core: JPEG sheets decoded once per sheet, then cropped.

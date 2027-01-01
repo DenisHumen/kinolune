@@ -369,6 +369,15 @@ final class AccountModel: ObservableObject {
         return fresh.token
     }
 
+    /// SUB-053: a token to ask for our relay. Not kept: it is asked for about
+    /// twice a day.
+    func relayToken() async throws -> String {
+        guard let backend, let token, let account, thumbprint != nil else { throw AccountError(code: "not_configured") }
+        let fresh = try await backend.serviceToken(token, audience: "relay", proof: proof(for: account.id))
+        guard token == self.token else { throw AccountError(code: "not_configured") }
+        return fresh.token
+    }
+
     func cloudNews(peer: String?) async throws -> AsyncThrowingStream<CloudEvent, Error> {
         let service = try await cloudToken()
         guard let backend, let account else { throw AccountError(code: "not_configured") }

@@ -95,7 +95,7 @@
 "S%lld · E%lld" = "С%1$lld · Э%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвыпуски";
-"The source «%@» does not answer. Check that it is on and on this network. (%@)" = "Источник «%1$@» не отвечает. Проверьте, что он включён и находится в этой сети. (%2$@)";
+"The source «%@» does not answer. Check that it is on. (%@)" = "Источник «%1$@» не отвечает. Проверьте, что он включён. (%2$@)";
 "The file is no longer on «%@». (%@)" = "Файла больше нет на «%1$@». (%2$@)";
 "Playback stopped at %@ of %@." = "Воспроизведение остановилось на %1$@ из %2$@.";
 "Playback stopped at %@." = "Воспроизведение остановилось на %@.";
@@ -105,9 +105,12 @@
 "Mono" = "Моно";
 "Stereo" = "Стерео";
 "Forced" = "Форсированные";
+"Access Away from Home" = "Доступ вне дома";
 "Cloud Sync" = "Облачная синхронизация";
 "Included" = "Доступно";
 "Needs Kinolune+" = "Нужна Kinolune+";
+"Coming soon" = "Скоро";
+"Limit reached" = "Лимит исчерпан";
 "Free Kinolune+ until %@" = "Бесплатный Kinolune+ — до %@";
 "Last day of free Kinolune+" = "Последний день бесплатного Kinolune+";
 "Free Kinolune+ has ended" = "Бесплатный Kinolune+ закончился";

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @EnvironmentObject private var profiles: ProfileModel
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var account: AccountModel
+    @EnvironmentObject private var away: HomeAway
     @Environment(\.entitlements) private var entitlements
     @ObservedObject private var sounds = UISounds.shared
     @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
@@ -111,8 +112,12 @@ struct SettingsView: View {
                     .explained(.plus, $focus)
                 }
                 ForEach(PlusSettings.rows) { plus in
-                    row(plus.title, PlusSettings.state(of: plus.feature, in: entitlements), id: "settings-plus-\(plus.id)")
-                        .explained(.plus, $focus)
+                    row(
+                        plus.title,
+                        PlusSettings.state(of: plus.feature, in: entitlements, blocked: away.blocked),
+                        id: "settings-plus-\(plus.id)"
+                    )
+                    .explained(.plus, $focus)
                 }
             }
             Section("About") {
@@ -308,5 +313,6 @@ private struct AppearanceSection: View {
         .environmentObject(BrowseModel { FixtureLibrary() })
         .environmentObject(ProfileModel())
         .environmentObject(AccountModel())
+        .environmentObject(HomeAway(account: AccountModel()))
         .environmentObject(AppRouter())
 }
