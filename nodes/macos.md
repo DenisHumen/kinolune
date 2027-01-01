@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2027-01-01 19:19 UTC
+Пульс: 2027-01-01 19:27 UTC
 
 **Делаю:** alpha.33 и TestFlight 9.1 вышли, владелец проверяет. Смотрю свежий main на iPhone (BUG-757, BUG-743, BUG-744).
 
