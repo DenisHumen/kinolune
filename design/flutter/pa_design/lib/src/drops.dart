@@ -355,7 +355,8 @@ class _DropsPainter extends CustomPainter {
 
 /// A soft shadow outside the drops only.
 class _DropsShadow extends CustomPainter {
-  const _DropsShadow(this.drops, this.blend, this.shadow, this.presence);
+  _DropsShadow(this.drops, this.blend, this.shadow, this.presence)
+      : super(repaint: PaLiquidGlass.strength);
   final List<PaDrop> drops;
   final double blend;
   final BoxShadow shadow;
@@ -376,15 +377,15 @@ class _DropsShadow extends CustomPainter {
     final paint = shadow.toPaint()
       ..color = shadow.color.withValues(alpha: shadow.color.a * presence * .7);
     final shown = PaDrop._shown(drops);
-    if (PaDrop._joined(shown, blend)) {
-      canvas.drawPath(path.shift(shadow.offset), paint);
-    } else {
+    if (PaLiquidGlass.strength.value <= 0 && !PaDrop._joined(shown, blend)) {
       // The engine blurs a rounded box in one go; any other shape takes
       // three more render passes, and each of them waits its turn while the
-      // app starts (UI-076).
+      // app starts (UI-076). The eye cannot tell them apart.
       for (final d in shown) {
         canvas.drawRRect(d._box.shift(shadow.offset), paint);
       }
+    } else {
+      canvas.drawPath(path.shift(shadow.offset), paint);
     }
     canvas.restore();
   }
