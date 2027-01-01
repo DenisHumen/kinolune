@@ -201,36 +201,37 @@ void main() {
     }
 
     for (final wholeScreen in [false, true]) {
-      testWidgets('comes when the network is back, whole screen: $wholeScreen', (
-        tester,
-      ) async {
-        addTearDown(imageCache.clear);
-        final cache = appArtworkCache = _FakeCache(null);
-        await show(tester, _url, wholeScreen: wholeScreen);
-        await load(tester);
-        expect(cache.requests, hasLength(1));
-        // A rebuild is not another failure.
-        await show(tester, _url, wholeScreen: wholeScreen);
-        await tester.pump(const Duration(seconds: 2));
-        expect(cache.requests, hasLength(1));
-        await tester.pump(const Duration(seconds: 1));
-        expect(cache.requests, hasLength(2));
-        await load(tester);
-        // The pauses grow.
-        await tester.pump(const Duration(seconds: 9));
-        expect(cache.requests, hasLength(2));
+      testWidgets(
+        'comes when the network is back, whole screen: $wholeScreen',
+        (tester) async {
+          addTearDown(imageCache.clear);
+          final cache = appArtworkCache = _FakeCache(null);
+          await show(tester, _url, wholeScreen: wholeScreen);
+          await load(tester);
+          expect(cache.requests, hasLength(1));
+          // A rebuild is not another failure.
+          await show(tester, _url, wholeScreen: wholeScreen);
+          await tester.pump(const Duration(seconds: 2));
+          expect(cache.requests, hasLength(1));
+          await tester.pump(const Duration(seconds: 1));
+          expect(cache.requests, hasLength(2));
+          await load(tester);
+          // The pauses grow.
+          await tester.pump(const Duration(seconds: 9));
+          expect(cache.requests, hasLength(2));
 
-        cache.path = file;
-        await tester.pump(const Duration(seconds: 1));
-        expect(cache.requests, hasLength(3));
-        // No empty card while it loads.
-        expect(find.byType(BrandPlaceholder), findsOneWidget);
-        final placeholder = find.byType(BrandPlaceholder);
-        await load(tester, until: () => placeholder.evaluate().isEmpty);
-        expect(placeholder, findsNothing);
-        await tester.pump(const Duration(minutes: 5));
-        expect(cache.requests, hasLength(3));
-      });
+          cache.path = file;
+          await tester.pump(const Duration(seconds: 1));
+          expect(cache.requests, hasLength(3));
+          // No empty card while it loads.
+          expect(find.byType(BrandPlaceholder), findsOneWidget);
+          final placeholder = find.byType(BrandPlaceholder);
+          await load(tester, until: () => placeholder.evaluate().isEmpty);
+          expect(placeholder, findsNothing);
+          await tester.pump(const Duration(minutes: 5));
+          expect(cache.requests, hasLength(3));
+        },
+      );
     }
 
     testWidgets('is not asked for after the card is gone', (tester) async {
