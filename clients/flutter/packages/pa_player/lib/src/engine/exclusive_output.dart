@@ -33,11 +33,12 @@ class ExclusiveOutput {
 
   /// One mpv log message; true when the shared output has to take over.
   bool refusedBy({required String prefix, required String text}) {
-    if (!active ||
-        prefix != 'ao' ||
-        !text.contains('Failed to initialize audio driver')) {
-      return false;
-    }
+    // ALSA: the DAC was unplugged. libmpv asks it again and again and stands
+    // still; the words after the colon are in the language of the system.
+    final gone = prefix == 'ao/alsa' && text.contains('snd_pcm_status:');
+    final closed =
+        prefix == 'ao' && text.contains('Failed to initialize audio driver');
+    if (!active || !gone && !closed) return false;
     return _refused = true;
   }
 
