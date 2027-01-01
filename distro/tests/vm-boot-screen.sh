@@ -136,7 +136,8 @@ headless() {
     log "DONE no video card: ${now} s to ${goal}, with one ${usual} s"
 }
 if [[ "${ONLY:-}" == headless ]]; then
-    power_on 1280x800 7-usual 5
+    stop_vm # the plain video card of QEMU is enough here, no pictures are taken
+    "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
     settled
     old="$(boot_id)"
     vm systemctl reboot || true
