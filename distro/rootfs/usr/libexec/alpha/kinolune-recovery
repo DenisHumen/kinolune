@@ -1,0 +1,345 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# The recovery screen (DIST-039): what went wrong in plain words and up to three ways on,
+# the safe one first. It looks like the management in the terminal
+# (docs/design/console-tui-spec.md): one column, the focus is the inverted row.
+#
+#   kinolune-recovery start       in the initramfs: the system disk did not come up
+#   kinolune-recovery emergency   ExecStart of emergency.service: a part of the system did not
+#
+# Nobody gets a command line here without a password: the disk may have been opened by the
+# TPM chip already. In the emergency mode it is that of alpha-rescue-login.
+#
+# The previous version: GRUB reads /boot/grub2/custom.cfg after its menu is made; ours takes
+# the second entry once when kinolune_previous is set in grubenv.
+set -uo pipefail
+mode="${1:?start or emergency}"
+export LC_ALL=C
+
+boot=/run/kinolune-recovery/boot
+env_file="${boot}/grub2/grubenv"
+countdown="${KINOLUNE_RECOVERY_COUNTDOWN:-30}"
+
+declare -A T
+T[en.title]="The system did not start"
+T[ru.title]="Система не запустилась"
+T[uk.title]="Система не запустилася"
+T[en.head]="Recovery"; T[ru.head]="Восстановление"; T[uk.head]="Відновлення"
+T[en.disk]="The system disk was not found. Turn the computer off, check that the
+disk is firmly in place, and turn it on again."
+T[ru.disk]="Не найден системный диск. Выключите компьютер, проверьте, что диск
+плотно вставлен, и включите снова."
+T[uk.disk]="Не знайдено системний диск. Вимкніть комп'ютер, перевірте, що диск
+щільно вставлений, і ввімкніть знову."
+T[en.locked]="The encrypted system disk was not opened. Try again and type the recovery
+key that was shown during the installation."
+T[ru.locked]="Зашифрованный системный диск не открылся. Попробуйте ещё раз и введите
+запасной ключ, который показал установщик."
+T[uk.locked]="Зашифрований системний диск не відкрився. Спробуйте ще раз і введіть
+запасний ключ, який показав інсталятор."
+T[en.files]="The system disk is here, but its files cannot be read. The disk may be
+damaged."
+T[ru.files]="Системный диск на месте, но файлы на нём не читаются. Диск может быть
+повреждён."
+T[uk.files]="Системний диск на місці, але файли на ньому не читаються. Диск може бути
+пошкоджений."
+T[en.version]="This version of the system does not start. The previous one is still on the
+disk, your files are not touched."
+T[ru.version]="Эта версия системы не запускается. Прежняя версия осталась на диске,
+ваши файлы не тронуты."
+T[uk.version]="Ця версія системи не запускається. Попередня версія залишилася на диску,
+ваші файли не зачеплено."
+T[en.part]="A part of the system did not start:"
+T[ru.part]="Не запустилась часть системы:"
+T[uk.part]="Не запустилася частина системи:"
+T[en.again]="Restart and try again"
+T[ru.again]="Перезагрузить и попробовать ещё раз"
+T[uk.again]="Перезавантажити й спробувати ще раз"
+T[en.previous]="Start the previous version"
+T[ru.previous]="Запустить прежнюю версию"
+T[uk.previous]="Запустити попередню версію"
+T[en.off]="Turn off"; T[ru.off]="Выключить"; T[uk.off]="Вимкнути"
+T[en.terminal]="Command line, for an administrator"
+T[ru.terminal]="Командная строка, для администратора"
+T[uk.terminal]="Командний рядок, для адміністратора"
+T[en.code]="Code"; T[ru.code]="Код"; T[uk.code]="Код"
+T[en.count]="The previous version starts by itself in %d s. Any key stops this."
+T[ru.count]="Прежняя версия запустится сама через %d с. Любая клавиша остановит отсчёт."
+T[uk.count]="Попередня версія запуститься сама через %d с. Будь-яка клавіша зупинить відлік."
+T[en.noprevious]="The previous version could not be chosen. Choose it in the boot menu."
+T[ru.noprevious]="Не удалось выбрать прежнюю версию. Выберите её в меню загрузки."
+T[uk.noprevious]="Не вдалося вибрати попередню версію. Виберіть її в меню завантаження."
+T[en.keys]="↑↓ select · Enter run · L log"
+T[ru.keys]="↑↓ выбор · Enter выполнить · L журнал"
+T[uk.keys]="↑↓ вибір · Enter виконати · L журнал"
+T[en.logkeys]="↑↓ scroll · Esc back"; T[ru.logkeys]="↑↓ листать · Esc назад"; T[uk.logkeys]="↑↓ гортати · Esc назад"
+T[en.log]="Log: warnings and errors of this start"
+T[ru.log]="Журнал: предупреждения и ошибки этого запуска"
+T[uk.log]="Журнал: попередження й помилки цього запуску"
+t() { printf '%s' "${T[${lang}.$1]}"; }
+
+karg() { # NAME: the last value on the kernel command line
+    local w v=
+    read -r -a words < "${KINOLUNE_RECOVERY_CMDLINE:-/proc/cmdline}" || true
+    for w in "${words[@]}"; do [[ "${w}" == "$1="* ]] && v="${w#*=}"; done
+    printf '%s' "${v//\"/}"
+}
+
+# --- the boot partition ---------------------------------------------------
+
+# It is the one GRUB itself searches for: label "boot". Without one the folder on the system
+# disk (systems installed by "bootc install to-disk").
+mount_boot() { # ro|rw
+    mkdir -p "${boot}"
+    if [[ -n "${KINOLUNE_RECOVERY_BOOT:-}" ]]; then
+        boot="${KINOLUNE_RECOVERY_BOOT}" env_file="${KINOLUNE_RECOVERY_BOOT}/grub2/grubenv"
+        return 0
+    fi
+    if [[ -e /dev/disk/by-label/boot ]]; then
+        mount -t ext4 -o "$1,nodev,nosuid,noexec" /dev/disk/by-label/boot "${boot}" 2>/dev/null
+    else
+        local base=/
+        [[ "${mode}" == start ]] && base=/sysroot
+        [[ -d "${base}/boot/grub2" ]] && mount --bind "${base}/boot" "${boot}" 2>/dev/null &&
+            { [[ "$1" == ro ]] || mount -o remount,rw "${base}" 2>/dev/null; }
+    fi && [[ -d "${boot}/grub2" ]]
+}
+release_boot() { [[ -n "${KINOLUNE_RECOVERY_BOOT:-}" ]] || umount "${boot}" 2>/dev/null; }
+getenv() { grub2-editenv "${env_file}" list 2>/dev/null | sed -n "s/^$1=//p"; }
+
+has_previous() {
+    local entries=("${boot}"/loader/entries/*.conf)
+    [[ -e "${entries[0]}" && "${#entries[@]}" -ge 2 ]]
+}
+
+choose_previous() { # by itself: 1 when nobody pressed a key
+    mount_boot rw && has_previous || return 1
+    local cfg="${boot}/grub2/custom.cfg"
+    if ! grep -qsF kinolune_previous "${cfg}"; then
+        cat >> "${cfg}" <<'EOF' || return 1
+# Kinolune OS: the recovery screen asked for the previous version, once.
+if [ "${kinolune_previous}" ]; then
+  set default=1
+  unset kinolune_previous
+  save_env kinolune_previous
+fi
+EOF
+    fi
+    [[ -s "${env_file}" ]] || grub2-editenv "${env_file}" create || return 1
+    grub2-editenv "${env_file}" set kinolune_previous=1 || return 1
+    if [[ "${1:-}" == 1 ]]; then grub2-editenv "${env_file}" set kinolune_recovered=1 || return 1; fi
+    [[ "$(getenv kinolune_previous)" == 1 ]] || return 1
+    sync
+    release_boot
+    return 0
+}
+
+# --- what went wrong --------------------------------------------------------
+
+dev="${KINOLUNE_RECOVERY_DEV:-/dev}"
+device() { # UUID=… or LABEL=… or a path
+    case "$1" in
+    UUID=*) printf '%s' "${dev}/disk/by-uuid/${1#UUID=}" ;;
+    LABEL=*) printf '%s' "${dev}/disk/by-label/${1#LABEL=}" ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+reason() {
+    local root luks
+    if [[ "${mode}" == emergency ]]; then echo part; return; fi
+    root="$(karg root)" luks="$(karg rd.luks.uuid)"
+    [[ -n "${luks}" ]] || { luks="$(karg rd.luks.name)"; luks="${luks%%=*}"; }
+    luks="${luks#luks-}"
+    if [[ -n "${luks}" && ! -e "${dev}/disk/by-uuid/${luks}" ]]; then echo disk
+    elif [[ -n "${root}" && ! -e "$(device "${root}")" ]]; then
+        if [[ -n "${luks}" ]]; then echo locked; else echo disk; fi
+    elif [[ -d "${KINOLUNE_RECOVERY_SYSROOT:-/sysroot}/ostree" ]]; then echo version
+    else echo files
+    fi
+}
+
+# --- the screen -------------------------------------------------------------
+
+lang='' previous=0 recovered=''
+if mount_boot ro || mount_boot rw; then # a running system may have it open for writing
+    lang="$(getenv kinolune_lang)"
+    # shellcheck disable=SC2034 # read below
+    recovered="$(getenv kinolune_recovered)"
+    has_previous && previous=1
+    release_boot
+fi
+[[ "${mode}" == emergency ]] && lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'")"
+[[ -n "${lang}" ]] || lang="$(karg locale.LANG)"
+lang="${lang:0:2}"
+[[ -n "${lang}" && -n "${T[${lang}.title]:-}" ]] || lang=en
+
+ascii=1
+if [[ "${TERM:-linux}" == linux ]]; then
+    # The same rule as on the server's screen: the biggest font with 150 characters to a line.
+    if setfont ter-v16n 2>/dev/null; then
+        ascii=0
+        read -r _ cells < <(stty size 2>/dev/null) || cells=0
+        if ((cells >= 300)); then setfont ter-v32n; elif ((cells >= 225)); then setfont ter-v24n; fi 2>/dev/null
+    else
+        lang=en # the default font has no Cyrillic
+    fi
+fi
+
+why="$(reason)"
+case "${mode}" in
+start) actions=(again off) ;;
+*) actions=(again terminal) ;;
+esac
+((previous)) && actions=("${actions[0]}" previous "${actions[1]}")
+# A version that does not start has a remedy, and nobody may be near: then the previous one
+# is the safe way. Only once: kinolune_recovered is taken back after a good start.
+left=0
+if [[ "${why}" == version && "${previous}" == 1 && -z "${recovered}" ]]; then
+    left="${countdown}"
+    actions=(previous again off)
+fi
+unit=
+if [[ "${why}" == part ]]; then
+    read -r unit _ < <(systemctl list-units --failed --plain --no-legend 2>/dev/null)
+    [[ -n "${unit}" ]] && unit="$(systemctl show -p Description --value "${unit}" 2>/dev/null) (${unit})"
+fi
+
+width=80 height=24 margin=
+measure() {
+    local r c
+    read -r r c < <(stty size 2>/dev/null) || r=0 c=0
+    ((r >= 20)) || r=24
+    ((c >= 40)) || c=80
+    height="${r}" width="$((c < 80 ? c : 80))"
+    printf -v margin '%*s' "$(((c - width) / 2))" ''
+}
+chars() { local s="${1//[$'\x80'-$'\xbf']/}"; printf '%s' "${#s}"; } # of a UTF-8 text
+signs() { # for a serial line
+    if ((ascii)); then
+        local s="$1"
+        s="${s//■/[xx]}" s="${s//─/-}" s="${s// · / - }" s="${s//↑↓/Up/Down}"
+        printf '%s' "${s}"
+    else
+        printf '%s' "$1"
+    fi
+}
+out=()
+line() { out+=("${margin}${2:-}$(signs "$1")${2:+$'\e[0m'}"); }
+row() { # TEXT focus?
+    if [[ "$2" == 1 ]]; then
+        local s="> $1"
+        printf -v s '%s%*s' "${s}" "$((width - $(chars "${s}")))" ''
+        line "${s}" $'\e[7m'
+    else
+        line "  $1"
+    fi
+}
+rule() { local s; printf -v s '%*s' "${width}" ''; line "${s// /─}"; }
+paint() { # the last two lines are the rule and the keys
+    local keys="$1" i
+    printf '\e[H\e[2J'
+    for ((i = 0; i < ${#out[@]} && i < height - 2; i++)); do printf '%s\r\n' "${out[i]}"; done
+    for (( ; i < height - 2; i++)); do printf '\r\n'; done
+    out=(); rule; line "${keys}"
+    printf '%s\r\n%s' "${out[0]}" "${out[1]}"
+    out=()
+}
+bold=$'\e[1m'
+focus=0 message=
+screen() {
+    local l i
+    line "Kinolune OS  $(t head)" "${bold}"
+    line ""
+    line "■ $(t title)" "${bold}"
+    line ""
+    while IFS= read -r l; do line "${l}"; done <<< "$(t "${why}")"
+    [[ -n "${unit}" ]] && line "${unit:0:width}"
+    line ""
+    for i in "${!actions[@]}"; do row "$(t "${actions[i]}")" "$((i == focus))"; done
+    line ""
+    # shellcheck disable=SC2059 # the format is ours
+    if ((left > 0)); then line "$(printf "$(t count)" "${left}")"; line ""; fi
+    if [[ -n "${message}" ]]; then line "${message}"; line ""; fi
+    line "$(t code): boot-${why}"
+    paint "$(t keys)"
+}
+
+key() { # waits a second at most; prints up, down, enter, esc, a letter or nothing
+    local k rest=
+    IFS= read -r -s -n 1 -t 1 k || { (($? > 128)) && return 1; return 2; }
+    case "${k}" in
+    "") pressed=enter ;;
+    $'\e')
+        IFS= read -r -s -n 2 -t 0.1 rest
+        case "${rest}" in "[A" | OA) pressed=up ;; "[B" | OB) pressed=down ;; *) pressed=esc ;; esac ;;
+    *) pressed="${k}" ;;
+    esac
+}
+
+show_log() {
+    local all top n rc
+    mapfile -t all < <(journalctl -b -p warning --no-pager -o cat 2>/dev/null | tr -d '\000-\010\013-\037\177' | tail -n 2000)
+    n=$((height - 5)) top=$((${#all[@]} > n ? ${#all[@]} - n : 0))
+    while :; do
+        line "$(t log)" "${bold}"
+        line ""
+        local i s
+        for ((i = top; i < top + n && i < ${#all[@]}; i++)); do
+            # Names and messages come from outside: only plain characters, cut to the line.
+            s="${all[i]//[$'\x80'-$'\xff']/?}"
+            line "${s:0:width}"
+        done
+        paint "$(t logkeys)"
+        while :; do key; rc=$?; ((rc == 1)) || break; done
+        ((rc == 2)) && return
+        case "${pressed}" in
+        up) ((top > 0)) && ((top--)) ;;
+        down) ((top + n < ${#all[@]})) && ((top++)) ;;
+        *) return ;;
+        esac
+    done
+}
+
+# In the initramfs there is nothing to stop in order.
+force=()
+[[ "${mode}" == start ]] && force=(--force)
+leave() { stty "${tty_state}" 2>/dev/null; printf '\e[0m\e[?25h\e[H\e[2J'; }
+run() { # ACTION [1: by itself]
+    case "$1" in
+    again) leave; exec systemctl reboot "${force[@]}" ;;
+    off) leave; exec systemctl poweroff "${force[@]}" ;;
+    terminal) leave; exec /usr/libexec/alpha/alpha-rescue-login emergency ;;
+    previous)
+        if choose_previous "${2:-}"; then leave; exec systemctl reboot "${force[@]}"; fi
+        release_boot
+        message="$(t noprevious)" ;;
+    esac
+}
+
+tty_state="$(stty -g 2>/dev/null)" || exit 1 # no terminal
+trap '' INT QUIT TSTP
+stty -echo 2>/dev/null
+printf '\e[?25l'
+measure
+while :; do
+    screen
+    while :; do
+        key
+        rc=$?
+        ((rc == 1)) || break
+        if ((left > 0)); then
+            ((--left == 0)) && run previous 1
+            break
+        fi
+    done
+    ((rc == 1)) && continue
+    if ((rc == 2)); then leave; exit 1; fi # the terminal is gone
+    message=
+    if ((left > 0)); then left=0; continue; fi # the key that stops the countdown does nothing else
+    case "${pressed}" in
+    up) ((focus > 0)) && ((focus--)) ;;
+    down) ((focus < ${#actions[@]} - 1)) && ((focus++)) ;;
+    enter) run "${actions[focus]}" ;;
+    l | L) show_log ;;
+    esac
+done

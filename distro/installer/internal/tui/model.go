@@ -3,8 +3,9 @@
 // Package tui is the full-screen installer of Kinolune OS (DIST-006): a
 // Bubble Tea front end that asks the questions of the answer file one screen
 // at a time, then hands the very same answers.Answers to the installer of
-// DIST-005 (through Env). It draws with plain characters only, so it works on
-// the Linux console (tty1), a serial console and 80x24.
+// DIST-005 (through Env). It looks like the management in the terminal
+// (distro/console) and works on the Linux console (tty1), a serial console and
+// 80x24.
 package tui
 
 import (
@@ -72,6 +73,8 @@ type Options struct {
 	Tick time.Duration
 	// Now is the clock; nil: time.Now.
 	Now func() time.Time
+	// Console: a Linux console, whose font lacks some signs.
+	Console bool
 	// Repaint lists full repaints after the start (BUG-033). The Linux
 	// console of the live ISO may get its Cyrillic font only after the first
 	// screen is drawn (systemd-vconsole-setup runs again when the graphics

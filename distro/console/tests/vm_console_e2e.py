@@ -313,6 +313,24 @@ def tty1_screen(t):
     if "kinolune e2e" in s or "audit:" in s or "Media server" not in s:
         raise Failed("kernel messages on tty1:\n" + s)
     t.shot("08-services")
+    # F9: the next size of the text, without rights and without leaving; the
+    # program comes back with the one chosen last.
+    size = lambda: t.vm("stty size -F /dev/tty1").split()  # noqa: E731
+    sizes = [size()]
+    for n in range(3):
+        t.key("f9")
+        time.sleep(2)
+        sizes.append(size())
+        if "•" not in t.wait("Media server"):
+            raise Failed("signs are lost with the other size")
+        t.shot(f"08-text-size-{n + 1}")
+    if sizes[0] == sizes[1] or sizes[3] not in sizes[:2] or any(int(r) < 24 or int(c) < 80 for r, c in sizes):
+        raise Failed(f"sizes of the screen: {sizes}")
+    t.key("f9")
+    time.sleep(2)
+    chosen = size()
+    if t.vm("cat /var/lib/kinolune-console/font").strip() not in ("ter-v16n", "ter-v24n", "ter-v32n"):
+        raise Failed("the size is not remembered")
     t.type("0\n")
     t.wait("The ordinary log-in of the system appears", "exit")
     t.shot("09-command-line-page")
@@ -320,6 +338,8 @@ def tty1_screen(t):
     t.shell()
     t.type("exit\n")
     t.management()
+    if size() != chosen:
+        raise Failed(f"another size after the log-in: {size()}, not {chosen}")
 
 
 def tty1_broken(t):
