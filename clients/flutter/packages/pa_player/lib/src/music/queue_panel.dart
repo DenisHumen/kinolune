@@ -51,13 +51,6 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
 
   MusicPlayerController get c => widget.controller;
 
-  /// Round the list, to find its first song.
-  final _list = FocusNode(
-    debugLabel: 'np-queue-list',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
-
   /// The handles of a TV, by the key of their entry: a song that moves is
   /// built anew in its new place.
   final _handles = <Object, FocusNode>{};
@@ -72,13 +65,13 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
     super.initState();
     if (!widget.tv) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _list.traversalDescendants.firstOrNull?.requestFocus();
+      final first = c.queue.upNextEntries.firstOrNull;
+      if (mounted && first != null) _row(first.key).requestFocus();
     });
   }
 
   @override
   void dispose() {
-    _list.dispose();
     for (final n in [..._handles.values, ..._rows.values]) {
       n.dispose();
     }
@@ -195,12 +188,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
             ],
           ),
           const SizedBox(height: 4),
-          Expanded(
-            child: Focus(
-              focusNode: _list,
-              child: _faded(_history ? _historyList(l) : _queueList(l)),
-            ),
-          ),
+          Expanded(child: _faded(_history ? _historyList(l) : _queueList(l))),
         ],
       ),
     );
