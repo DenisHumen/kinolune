@@ -839,6 +839,17 @@ abstract final class TvFocus {
                       n.rect.center.dx < r.center.dx))
           n,
     ];
+    // What lies inside the element, as the ✕ of a song of the queue
+    // (BUG-769).
+    final inside = [
+      if (right)
+        for (final n in from.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              !n.rect.isEmpty &&
+              n.rect.center.dx > r.center.dx)
+            n,
+    ];
     if (line.isNotEmpty) {
       double gap(FocusNode n) =>
           right ? n.rect.left - r.right : r.left - n.rect.right;
@@ -849,7 +860,25 @@ abstract final class TvFocus {
           (b.rect.center.dy - r.center.dy).abs(),
         );
       });
-      return (line.first, false);
+      // Two of them lie in the row: the nearer one first.
+      if (!inside.contains(line.first)) return (line.first, false);
+    }
+    if (inside.isNotEmpty) {
+      return (
+        inside.reduce((a, b) => b.rect.left < a.rect.left ? b : a),
+        false,
+      );
+    }
+    // And from there back out: to the row, not to the page round it.
+    if (!right) {
+      for (final n in from.ancestors) {
+        if (n is FocusScopeNode) break;
+        if (n.canRequestFocus &&
+            !n.skipTraversal &&
+            n.rect.height < r.height * 4) {
+          return (n, false);
+        }
+      }
     }
     final row = rowOf(fromCtx);
     // Off a row the line's end is no trap: the nearest element that way on

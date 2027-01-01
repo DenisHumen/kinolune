@@ -424,6 +424,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/search?q=dune", 401)],
         ),
         (
+            "GET /api/v1/files/{id}/lyrics",
+            vec![call("GET", "/api/v1/files/1/lyrics", 401)],
+        ),
+        (
             "GET /api/v1/files/{id}",
             vec![call("GET", "/api/v1/files/1", 401)],
         ),

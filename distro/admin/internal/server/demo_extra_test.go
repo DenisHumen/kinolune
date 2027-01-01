@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -158,68 +157,15 @@ const demoCrypt = "0a1b2c3d4e5f"
 // demoMedia is a media server at its door: three libraries, one of them with a
 // folder that is closed, and seven films with drawn posters.
 func demoMedia(t *testing.T, e *env) {
-	films := []struct {
-		title string
-		year  int
-		hue   string
-	}{
-		{"Night Harbour", 2024, "#3c5a73"}, {"Третий этаж", 2023, "#8a5a44"}, {"Paper Lanterns", 2022, "#a4463c"}, {"The Long Winter Road", 2025, "#55707a"},
-		{"Тиша над озером", 2021, "#3f6b57"}, {"Signal from the North", 2026, "#4a4e78"}, {"Kitchen at Four", 2020, "#8c7a3d"},
-	}
-	day := func(n int) int64 { return time.Now().AddDate(0, 0, -n).UnixMilli() }
-	scan := time.Time{}
 	mux := http.NewServeMux()
 	out := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	mux.HandleFunc("GET /api/v1/libraries", func(w http.ResponseWriter, _ *http.Request) {
-		out(w, map[string]any{"server_id": "demo", "libraries": []any{
-			map[string]any{"id": 1, "name": "Фильмы и сериалы", "kind": "local", "movies": 412, "shows": 37},
-			map[string]any{"id": 2, "name": "Home videos", "kind": "local", "movies": 86, "shows": 0},
-			map[string]any{"id": 3, "name": "Music", "kind": "local", "movies": 0, "shows": 0}}})
-	})
-	mux.HandleFunc("GET /api/v1/libraries/status", func(w http.ResponseWriter, _ *http.Request) {
-		lib := func(id int, name, folder, content string, files int, more map[string]any) map[string]any {
-			m := map[string]any{"id": id, "name": name, "path": "/var/srv/media/media/" + folder, "kind": "local", "content": content, "managed": "api",
-				"files": files, "last_scan_finished_ms": day(0) - 7_200_000, "last_error": nil, "closed_folders": 0, "closed_folder": nil, "open_command": nil, "closed_disk": false}
-			for k, v := range more {
-				m[k] = v
-			}
-			return m
-		}
-		var running any
-		if time.Since(scan) < 12*time.Second {
-			running = map[string]any{"library_id": 1, "stage": "reading", "files_found": 1204, "processed": int(time.Since(scan).Seconds() * 100), "total": 1204}
-		}
-		out(w, map[string]any{"scan": running, "queued_scans": 0, "metadata": nil, "last_metadata": nil, "metadata_enabled": true, "libraries": []any{
-			lib(1, "Фильмы и сериалы", "films", "video", 1204, nil), lib(2, "Home videos", "home", "personal", 86, nil),
-			lib(3, "Music", "music", "music", 5310, map[string]any{"closed_folders": 2, "closed_folder": "/var/srv/media/media/music/Live"})}})
-	})
+	lib := newDemoLibrary(out)
+	lib.serve(mux)
+	media := newDemoWall(lib).serve(mux)
 	mux.HandleFunc("POST /system/users/{name}/password-changed", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("POST /api/v1/libraries/scan", func(w http.ResponseWriter, _ *http.Request) {
-		scan = time.Now()
-		w.WriteHeader(http.StatusAccepted)
-		out(w, map[string]any{})
-	})
-	mux.HandleFunc("GET /api/v1/items", func(w http.ResponseWriter, _ *http.Request) {
-		items := []any{}
-		for i, f := range films {
-			items = append(items, map[string]any{"id": fmt.Sprintf("m%d", i+1), "kind": "movie", "title": f.title, "year": f.year, "library_id": 1,
-				"path": f.title + ".mkv", "duration_ms": 6_300_000, "added_ms": day(i), "has_poster": i != 4, "has_backdrop": false, "versions": 1, "uid": fmt.Sprintf("demo:m%d", i+1)})
-		}
-		out(w, map[string]any{"total": 412, "offset": 0, "items": items})
-	})
-	mux.HandleFunc("GET /api/v1/items/{id}/images/poster", func(w http.ResponseWriter, r *http.Request) {
-		var n int
-		_, _ = fmt.Sscanf(r.PathValue("id"), "m%d", &n)
-		if n < 1 || n > len(films) {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "image/svg+xml")
-		fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360"><rect width="240" height="360" fill="%s"/><circle cx="%d" cy="130" r="58" fill="#fff" fill-opacity=".16"/><path d="M0 290l80-70 60 50 100-90v180H0z" fill="#000" fill-opacity=".3"/></svg>`, films[n-1].hue, 60+n*18)
-	})
 	demoAround(mux, out)
 
 	dir, err := os.MkdirTemp("", "dmedia")
@@ -232,6 +178,6 @@ func demoMedia(t *testing.T, e *env) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go func() { _ = http.Serve(ln, mux) }()
+	go func() { _ = http.Serve(ln, media) }()
 	e.srv.Media = mediaproxy.New(filepath.Join(dir, "door"))
 }
