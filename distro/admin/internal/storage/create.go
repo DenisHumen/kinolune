@@ -542,7 +542,7 @@ type Pool struct {
 	// UUID of its filesystem.
 	UUID string `json:"uuid,omitempty"`
 	// Encrypted: its disks are; Crypt is the id of its key.
-	Encrypted bool   `json:"encrypted,omitempty"`
+	Encrypted bool   `json:"encrypted"`
 	Crypt     string `json:"-"`
 	// Mounted: its top level is mounted now.
 	Mounted bool `json:"mounted"`

@@ -141,6 +141,7 @@
   ],
   "pools": [
     {
+      "encrypted": false,
       "free": 0,
       "health": {
         "members": [

@@ -105,6 +105,8 @@ def volumes():
 
 
 def listed():
+    if not os.path.exists("/etc/crypttab"):
+        return []  # before the first encrypted pool
     return sorted(re.findall(r"^(kpool_\S+)", open("/etc/crypttab", encoding="utf-8").read(), re.M))
 
 
