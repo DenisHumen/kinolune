@@ -138,11 +138,11 @@
 
 ## 17. «curl | sh»? Серьёзно?
 
-**EN.** A fair worry. You can read the script first, it is in the repository, or skip it and use the Compose file. The script says what it will do and asks before it does it. The server accepts connections from the home network only, opens no ports on the router and runs without rights to change the system.
+**EN.** A fair worry. You can read the script first, it is in the repository, or skip it and use the Compose file. The script says what it will do and asks before it does it. The server accepts connections from the home network only and opens no ports on the router. The part that talks to the network cannot change your files; a small separate helper deletes a film when the owner asks for it.
 
-**RU.** Справедливое опасение. Скрипт можно сначала прочитать, он лежит в репозитории, или обойтись без него: есть файл Compose. Скрипт говорит, что сделает, и спрашивает. Сервер принимает подключения только из домашней сети, не открывает порты на роутере и работает без прав менять систему.
+**RU.** Справедливое опасение. Скрипт можно сначала прочитать, он лежит в репозитории, или обойтись без него: есть файл Compose. Скрипт говорит, что сделает, и спрашивает. Сервер принимает подключения только из домашней сети и не открывает порты на роутере. Та его часть, что говорит с сетью, менять файлы не может; фильм удаляет отдельный маленький помощник, когда об этом просит владелец.
 
-**UK.** Слушне побоювання. Скрипт можна спершу прочитати, він лежить у репозиторії, або обійтися без нього: є файл Compose. Скрипт каже, що зробить, і питає. Сервер приймає підключення лише з домашньої мережі, не відкриває портів на роутері й працює без прав змінювати систему.
+**UK.** Слушне побоювання. Скрипт можна спершу прочитати, він лежить у репозиторії, або обійтися без нього: є файл Compose. Скрипт каже, що зробить, і питає. Сервер приймає підключення лише з домашньої мережі й не відкриває портів на роутері. Та його частина, що говорить із мережею, змінювати файли не може; фільм видаляє окремий маленький помічник, коли про це просить власник.
 
 ## 18. Это правда открытый код, если есть App Store и подписка?
 

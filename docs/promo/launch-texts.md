@@ -74,7 +74,7 @@ Kinolune показує фільми, серіали й музику, які у 
 Більшу частину коду написано за допомогою ШІ-агентів. Історія відкрита, результат можна оцінити самим.
 ```
 
-## 2. Короткий пост: X, Mastodon, Telegram
+## 2. Короткий пост: Mastodon, Telegram, X
 
 До 500 знаков. Вложение — ролик 30 с с субтитрами.
 
@@ -121,6 +121,20 @@ Kinolune вийшов в App Store, для iPhone та iPad.
 Інші пристрої: kinolune.com
 
 (Зроблено за допомогою ШІ-агентів, код відкритий.)
+```
+
+Для X без платного аккаунта предел 280 знаков, ссылки там считаются за 23. Про ИИ — ответом под постом.
+
+```text
+Kinolune is on the App Store for iPhone and iPad. It plays films you already have: from a folder, a NAS or your own server, and remembers where you stopped. Free, open source, no account. On desktop and Android it is still an alpha. {App Store}
+```
+
+```text
+Kinolune вышел в App Store для iPhone и iPad. Играет фильмы, которые у вас уже есть: из папки, с NAS или со своего сервера, и помнит, где вы остановились. Бесплатно, код открыт, без аккаунта. На компьютерах и Android ещё альфа. {App Store}
+```
+
+```text
+Kinolune вийшов в App Store для iPhone та iPad. Відтворює фільми, які у вас уже є: з папки, з NAS чи з власного сервера, і памʼятає, де ви зупинилися. Безкоштовно, код відкритий, без акаунта. На компʼютерах і Android ще альфа. {App Store}
 ```
 
 ## 3. Hacker News: факты для владельца
