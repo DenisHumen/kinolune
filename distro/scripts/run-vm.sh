@@ -56,6 +56,7 @@ fi
 
 system=(-drive "file=${DISK},format=raw,if=virtio,cache=unsafe")
 if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then # the named ones come first, and it would start from them
+    # shellcheck disable=SC2054 # the commas belong to QEMU
     system=(-drive "file=${DISK},format=raw,if=none,id=f-system,cache=unsafe" -device virtio-blk-pci,drive=f-system,bootindex=0)
 fi
 extra=()
