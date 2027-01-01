@@ -138,7 +138,9 @@ def main():
     for name, pool, who in ((NAME, "one", {"boris": "write", "anna": "none"}), ("Docs", "two", {"carl": "none", "boris": "write"})):
         spec = {"name": name, "pool": pool, "everyone": "read", "people": who, "trash": True, "versions": True}
         good(ask(STORAGE, "folder_create", folder=spec), "folder_create")
-    sh("usermod -aG alpha-users anna")
+    # The installer puts the owner into wheel only (BUG-749).
+    if "alpha-users" in sh("id -nG anna")[1].split():
+        fail("anna is the owner as the installer makes them")
     for _ in range(50):
         if sh("curl -sk https://127.0.0.1/health")[0] == 0:
             break

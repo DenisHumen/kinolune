@@ -111,3 +111,14 @@ func (f GroupFiles) Account(user string) (Account, bool) {
 	}
 	return a, true
 }
+
+// GroupID is the number of the group name.
+func (f GroupFiles) GroupID(name string) (int, bool) {
+	for _, r := range colonRecords(f.Group) {
+		if len(r) > 3 && r[0] == name {
+			n, err := strconv.Atoi(r[2])
+			return n, err == nil
+		}
+	}
+	return 0, false
+}
