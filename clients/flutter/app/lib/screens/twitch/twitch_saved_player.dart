@@ -219,6 +219,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
               n.onProgress(pos, dur);
             },
             loadNext: _next(n.loadNext),
+            episode: false,
           );
         };
 
