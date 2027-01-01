@@ -32,7 +32,7 @@ function Wait-Text([string]$text, [int]$seconds) {
 }
 function Click([string]$text) {
   $r = Kq click $text
-  if (($r -join "`n") -match 'FAIL|not found') { throw "cannot click '$text': $($r | Select-Object -Last 1)" }
+  if (($r -join "`n") -match 'FAIL|not found|nothing on screen') { throw "cannot click '$text': $($r | Select-Object -Last 1)" }
 }
 function Version { (Get-Item $exe).VersionInfo.ProductVersion }
 function Install-Old {
