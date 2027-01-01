@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show WidgetBuilder;
 
+import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import 'progress_reporter.dart';
 
@@ -18,6 +19,7 @@ class UpNextItem {
     this.onStart,
     this.loadNext,
     this.franchiseTitle,
+    this.episode = true,
     this.picture,
   });
 
@@ -36,6 +38,17 @@ class UpNextItem {
   final String? franchiseTitle;
 
   bool get franchise => franchiseTitle != null;
+
+  /// [request] is an episode. False: another video of a playlist, which is
+  /// not promised as «Next Episode» (BUG-689).
+  final bool episode;
+
+  /// What the player calls it.
+  String headingIn(PaPlayerStrings l) => franchise
+      ? l.upNextFranchise
+      : episode
+      ? l.nextEpisode
+      : l.upNext;
 }
 
 /// State of the Up Next card.
