@@ -212,12 +212,31 @@ components:
         daily: {type: integer, minimum: 1, maximum: 90}
         weekly: {type: integer, minimum: 0, maximum: 104}
         protect: {type: integer, minimum: 1, maximum: 30}
+    UPS:
+      type: object
+      required: [ups, settings]
+      properties:
+        ups:
+          type: [object, "null"]
+          description: "Null: no UPS is connected. Numbers are missing if it does not tell them."
+          properties:
+            state: {type: string, enum: [online, battery, low, lost], description: "`low`: the server is being turned off"}
+            model: {type: string}
+            charge: {type: integer, description: percent}
+            load: {type: integer, description: percent}
+            runtime: {type: integer, description: seconds left}
+            since: {type: string, format: date-time}
+            battery_old: {type: boolean}
+        settings:
+          type: object
+          properties:
+            shutdown_charge: {type: integer, minimum: 10, maximum: 90}
     Task:
       type: object
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -1220,6 +1239,34 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/ups:
+    get:
+      summary: The uninterruptible power supply and the charge at which the server turns off
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UPS"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: The charge at which the server turns off in a power cut
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shutdown_charge]
+              properties:
+                shutdown_charge: {type: integer, minimum: 10, maximum: 90}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UPS"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
@@ -1330,7 +1377,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}

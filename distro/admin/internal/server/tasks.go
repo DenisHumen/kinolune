@@ -84,6 +84,7 @@ var taskOf = map[string]taskRule{
 	"DELETE /api/v1/backups/{id}":                      {kind: "backup_delete", object: "{id}"},
 	"POST /api/v1/backups/{id}/run":                    {kind: "backup", object: "{id}", job: "backup/{id}"},
 	"POST /api/v1/backups/{id}/recovery-key":           {kind: "backup_key", object: "{id}"},
+	"PUT /api/v1/ups":                                  {kind: "ups"},
 	"POST /api/v1/power/{action}":                      {kind: "power", object: "{action}"},
 }
 
