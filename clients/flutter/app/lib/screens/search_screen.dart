@@ -101,6 +101,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// The TV can listen (a system speech recognizer).
   bool _voice = false;
+  final _speak = FocusNode(debugLabel: 'search voice');
 
   bool _shown = false;
 
@@ -179,6 +180,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _music?.dispose();
     _text.dispose();
     _field.dispose();
+    _speak.dispose();
     _bestPlay.dispose();
     super.dispose();
   }
@@ -267,10 +269,29 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _listen() async {
     final l = context.l10n;
     final language = Localizations.localeOf(context).toLanguageTag();
-    final text = await VoiceInput.instance.listen(
-      language: language,
-      prompt: l.searchVoicePrompt,
-    );
+    final String? text;
+    try {
+      text = await VoiceInput.instance.listen(
+        language: language,
+        prompt: l.searchVoicePrompt,
+      );
+    } on VoiceFailure catch (e) {
+      if (!mounted) return;
+      // Once more is one press away.
+      _speak.requestFocus();
+      ScaffoldMessenger.maybeOf(context)
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(switch (e) {
+              VoiceFailure.notHeard => l.tvNotHeard,
+              VoiceFailure.microphone => l.tvMicDenied,
+              VoiceFailure.failed => l.searchVoiceFailed,
+            }),
+          ),
+        );
+      return;
+    }
     if (!mounted || text == null) return;
     _setText(text);
     _submit(text);
@@ -549,6 +570,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       const SizedBox(width: 12),
                                       KButton(
                                         key: const ValueKey('search-voice'),
+                                        focusNode: _speak,
                                         label: l.searchVoice,
                                         icon: Icons.mic,
                                         onPressed: _listen,

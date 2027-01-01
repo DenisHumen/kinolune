@@ -41,6 +41,7 @@ class _FakeVoice extends VoiceInput {
   _FakeVoice(this.text);
 
   final String? text;
+  VoiceFailure? failure;
   final asked = <String?>[];
 
   @override
@@ -49,6 +50,7 @@ class _FakeVoice extends VoiceInput {
   @override
   Future<String?> listen({String? language, String? prompt}) async {
     asked.add(language);
+    if (failure case final failure?) throw failure;
     return text;
   }
 }
@@ -450,6 +452,44 @@ void main() {
       expect(_focusIn(mic), isFalse);
       expect(_focusIn(phone), isFalse);
       expect(_focusIn(find.byKey(const ValueKey('search-best-play'))), isTrue);
+    });
+
+    testWidgets('TV: a voice that was not heard says why, and the button is '
+        'ready again (DSN-070)', (t) async {
+      setSurface(t, const Size(1920, 1080));
+      final voice = _FakeVoice(null);
+      VoiceInput.instance = voice;
+      await t.pumpWidget(
+        testApp(
+          await demoServices(),
+          formFactor: FormFactor.tv,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      final mic = find.byKey(const ValueKey('search-voice'));
+      final l = AppLocalizations.of(t.element(mic));
+      for (final (failure, words) in [
+        (VoiceFailure.notHeard, l.tvNotHeard),
+        (VoiceFailure.microphone, l.tvMicDenied),
+        (VoiceFailure.failed, l.searchVoiceFailed),
+      ]) {
+        voice.failure = failure;
+        _field(t).focusNode!.requestFocus();
+        await settle(t, 2);
+        await t.tap(mic);
+        await settle(t, 8);
+        expect(find.text(words), findsOneWidget, reason: failure.name);
+        expect(_focusIn(mic), isTrue);
+        expect(_field(t).controller!.text, isEmpty);
+      }
+      // «Back» on the listening screen: nothing to say.
+      voice.failure = null;
+      await t.pump(const Duration(seconds: 12));
+      await settle(t, 8);
+      await t.tap(mic);
+      await settle(t, 8);
+      expect(find.text(l.searchVoiceFailed), findsNothing);
     });
 
     testWidgets('no voice button off the TV', (t) async {

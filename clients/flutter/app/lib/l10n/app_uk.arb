@@ -2121,6 +2121,7 @@
   "searchPromptMessage": "Введіть назву, рік, виконавця або альбом",
   "searchPromptTitle": "Пошук у медіатеці",
   "searchVoice": "Голосом",
+  "searchVoiceFailed": "Голосовий пошук зараз не працює. Наберіть назву",
   "searchVoicePrompt": "Скажіть, що знайти",
   "searchWaiting": "Шукаємо…",
   "secretsNotSaved": "Не збережено: сховище ключів системи недоступне. Спробуйте ще раз.",
