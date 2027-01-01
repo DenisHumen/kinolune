@@ -12601,6 +12601,8 @@
   "@tvLowerPicture": {
     "description": "TV mode, menu of a film page: undoes tvRaisePicture."
   },
+  "tvMessageAction": "{action}: in the menu by the clock",
+  "@tvMessageAction": {"description": "Under a message on a TV: where its action (Undo, Open) is for a minute.", "placeholders": {"action": {"type": "String"}}},
   "tvMicDenied": "Microphone access is needed",
   "@tvMicDenied": {
     "description": "TV mode, voice input: the microphone is not allowed."
