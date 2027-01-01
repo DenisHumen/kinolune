@@ -838,18 +838,25 @@ class AppShellState extends State<AppShell> with FirstFramePart {
 
   /// A link opened a title over a page the remote had not been on yet: back
   /// on it nothing had the focus and «OK» did nothing (BUG-696).
-  void _focusAfterPop() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !KDensity.of(context).isTv) return;
-      final now = FocusManager.instance.primaryFocus;
-      final page = _navKeys[_section]!.currentState?.focusNode;
-      if (now is! FocusScopeNode ||
-          now.focusedChild != null ||
-          ![now, ...now.ancestors].contains(page)) {
-        return;
-      }
-      TvFocus.firstIn(now)?.requestFocus();
-    });
+  ///
+  /// Not in the first frame: what the page left may still go from the list
+  /// under it (a playlist that was deleted), and scrolling to a card then
+  /// broke the tree of a screen reader.
+  void _focusAfterPop([int frames = 2]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (frames > 1) return _focusAfterPop(frames - 1);
+        if (!mounted || !KDensity.of(context).isTv) return;
+        final now = FocusManager.instance.primaryFocus;
+        final page = _navKeys[_section]!.currentState?.focusNode;
+        if (now is! FocusScopeNode ||
+            now.focusedChild != null ||
+            ![now, ...now.ancestors].contains(page)) {
+          return;
+        }
+        TvFocus.firstIn(now)?.requestFocus();
+      })
+      ..scheduleFrame();
   }
 
   /// The focus goes from the top menu of a TV into the page of the section
