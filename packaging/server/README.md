@@ -109,6 +109,7 @@ curl -k https://localhost:8487/health
   ```
 
   или из исходников с `--build-arg VIDEO_DRIVERS="intel amd"`.
+- **Диск в приводе (PLAY-020):** `--device /dev/sr0:/dev/sr0:r` и группа-владелец `/dev/sr0` (`--group-add`; узнать: `ls -ln /dev/sr0`). Установщик передаёт приводы сам; USB-привод должен быть подключён до запуска контейнера. Монтировать диск не нужно: сервер читает его с устройства.
 - **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
 - **Первый запуск:** пока нет владельца, сервер создаёт одноразовый код настройки в `/var/lib/kinolune-server/setup-code.txt`, пишет путь в лог (`docker logs kinolune-server`) и отвечает `"setup_required": true` на `/health`. Показать код: `docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt` (в compose — `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`). Приложение спросит код при добавлении сервера (ADR-0162, ADR-0188); `install-server.sh` печатает его сам.
 - **Обновление:** `docker compose pull && docker compose up -d`.
@@ -162,7 +163,7 @@ systemctl status kinolune-server
 curl -k https://localhost:8487/health
 ```
 
-- Служба работает от отдельного пользователя `kinolune-server` (группы `video` и `render` для `/dev/dri`), данные — в `/var/lib/kinolune-server`.
+- Служба работает от отдельного пользователя `kinolune-server` (группы `video` и `render` для `/dev/dri`, `cdrom` для диска в приводе), данные — в `/var/lib/kinolune-server`.
 - Дайте пользователю доступ на чтение к медиа: например, `sudo setfacl -R -m u:kinolune-server:rX /srv/media` (или общая группа).
 - Настройки: переменные `ALPHA_MEDIA_*` в `/etc/kinolune-server/env` (например `ALPHA_MEDIA_LOG=debug`), файл конфигурации — `ExecStart=/usr/local/bin/alpha-media --config /etc/kinolune-server/server.toml` через `systemctl edit kinolune-server`. Все параметры: `alpha-media --help`.
 - **Счётчик установок (SUB-030):** раз в день сервер сообщает проекту, что он установлен: система, версия и случайный номер на один день. Только в сборках с адресом бэкенда (сегодня таких нет) и только после ответа администратора на веб-странице сервера; галочка там же. Выключить без страницы: `ALPHA_MEDIA_INSTALL_COUNT=off` или `[stats] install_count = false`.

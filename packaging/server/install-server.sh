@@ -1738,6 +1738,12 @@ $extra"
         if [ -e /dev/dri/renderD128 ]; then
             set -- "$@" --device /dev/dri --group-add "$(group_of /dev/dri/renderD128)"
         fi
+        # A disc in the drive plays on the devices of the family (PLAY-020).
+        for drive in /dev/sr[0-9]*; do
+            [ -b "$drive" ] || continue
+            harmless_group "$(group_of "$drive")" || continue
+            set -- "$@" --device "$drive:$drive:r" --group-add "$(group_of "$drive")"
+        done
     fi
     # The server can give up the right to change files (Landlock), so that a
     # disk plugged in later is not writable for it either. Where it cannot,
@@ -2671,7 +2677,7 @@ service_install() {
         getent group "$SVC_USER" >/dev/null || groupadd --system "$SVC_USER"
         getent passwd "$SVC_USER" >/dev/null ||
             useradd --system --gid "$SVC_USER" --home-dir "$DATA_DIR" --shell /usr/sbin/nologin --comment "Kinolune media server" "$SVC_USER"
-        for g in video render; do getent group "$g" >/dev/null && usermod -aG "$g" "$SVC_USER" || true; done
+        for g in video render cdrom; do getent group "$g" >/dev/null && usermod -aG "$g" "$SVC_USER" || true; done
     fi
     install -d -m 0750 -o "$SVC_USER" -g "$SVC_USER" "$DATA_DIR"
     install -d -m 0750 -o root -g "$SVC_USER" "$CONF_DIR"

@@ -29,8 +29,9 @@ Environment=NO_COLOR=1
 EnvironmentFile=-/etc/alpha-media/env
 # render/video: the GPU for hardware transcoding (05 §4.3); alpha-users: the
 # Media share (/var/srv/media, 2775 root:alpha-users); alpha-admin:
-# /run/alpha-updated/api.sock, updates of the system from the app (DIST-035).
-SupplementaryGroups=render video alpha-users alpha-admin
+# /run/alpha-updated/api.sock, updates of the system from the app (DIST-035);
+# cdrom: the disc in the drive (PLAY-020).
+SupplementaryGroups=render video cdrom alpha-users alpha-admin
 # For the folders the owner chose for recordings and uploads, if any.
 ReadWritePaths=/var/srv/media
 NoNewPrivileges=yes
@@ -42,6 +43,9 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
+# ProtectClock lets a service open its own list of devices only: the disc in
+# the drive is read from /dev/sr0, never written (PLAY-020).
+DeviceAllow=block-sr r
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

@@ -24,7 +24,9 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **Video stutters over the network.** "Speed test" on the Sources screen tells you whether the speed is enough for 4K. For a trip, download the movie beforehand.
 
-**"This file can't be played".** ISO images do not play yet; the message gives the reason. For Blu-ray folders (`BDMV`) the longest playlist plays.
+**"This file can't be played".** The message gives the reason: a copy-protected disc or image, or a rare format. An ISO image plays from the library: add its folder as a source. For Blu-ray folders (`BDMV`) the longest playlist plays.
+
+**Kinolune does not notice the disc in the drive.** Wait half a minute: the drive has to read it. On Linux your user must be allowed to read the drive (usually the `cdrom` group, `optical` on Arch). For a disc in the server see [the server](13-server.md#a-disc-in-the-servers-drive). A disc with photos or documents, and a damaged one, are not shown.
 
 **No sound, or the wrong subtitles.** Choose the track in the Audio or Subtitles tab — the choice is remembered for the show. Automatic choice is in Settings → Playback → Languages and sound.
 

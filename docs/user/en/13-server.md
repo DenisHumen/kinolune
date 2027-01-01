@@ -203,6 +203,14 @@ hwaccel = "vaapi"        # auto, none, nvenc, qsv, vaapi, amf, rkmpp, v4l2m2m
 max_transcodes = 2       # how many films to convert at once
 ```
 
+## A disc in the server's drive
+
+Put an unprotected Blu-ray or DVD into the drive of the server, built in or USB, and your devices offer to watch it ([A disc in the drive](06-playback.md#a-disc-in-the-drive)). There is nothing to mount: the server reads the disc itself, and never writes to it. It only has to be allowed to read the drive:
+
+- **Installed with one command, as a service, or Kinolune OS:** already allowed.
+- **Installed with one command, in Docker:** allowed for the drives that were connected then. Connected a USB drive later? Run the same command again.
+- **Your own Docker Compose:** uncomment the lines about `/dev/sr0` in `compose.yaml`. The drive has to be connected when the container starts.
+
 ## Free access away from home
 
 With Kinolune+ there is nothing to set up ([how it works](#when-you-are-away-from-home)). Without it there are three ways. The fields named here are in the app: "Settings → Server → your server → More options", section "Access away from home". Open it once at home, near the server: the app remembers how to find the server.
