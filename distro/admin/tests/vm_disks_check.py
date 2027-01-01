@@ -103,6 +103,8 @@ def upload(v, have, until):
 
 def first(v, state):
     v.sh(f"useradd -m -G wheel anna; echo 'anna:{PW}' | chpasswd")
+    need("zram0" in v.sh("swapon --show"), "no compressed swap in memory")
+    ok("memory that nobody uses is compressed")
     v.login()
     one, two, spare = (v.drive(s) for s in ("one", "two", "spare"))
     offered = {d["device"]: d["id"] for d in v.call("GET", "/api/v1/storage")["disks"]}
