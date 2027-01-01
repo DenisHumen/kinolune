@@ -19,8 +19,12 @@ import '../theme/kinolune_theme.dart';
 /// chosen in the same dialog) with nothing in it focused, and buttons in
 /// focus are drawn as on the pages.
 class TvFormFocus extends StatefulWidget {
-  const TvFormFocus({super.key, required this.child});
+  const TvFormFocus({super.key, this.tries = 0, required this.child});
 
+  /// Grows each time the action of the form came back with an error: the
+  /// remote then stands on the action (BUG-681). On a field it would open
+  /// the keyboard of the TV over the words that say what is wrong.
+  final int tries;
   final Widget child;
 
   @override
@@ -45,8 +49,14 @@ class _TvFormFocusState extends State<TvFormFocus> {
   /// read): what comes later takes the focus from it.
   FocusNode? _standIn;
 
+  late int _seen = widget.tries;
+
   void _focusFirst() {
     if (!mounted) return;
+    if (_seen != widget.tries) {
+      _seen = widget.tries;
+      if (_focusAction()) return;
+    }
     final primary = FocusManager.instance.primaryFocus;
     if (_node.hasFocus && (primary == null || primary != _standIn)) return;
     // Nothing chosen in the form yet: focus is nowhere, on the dialog's
@@ -75,6 +85,20 @@ class _TvFormFocusState extends State<TvFormFocus> {
     if (best == null || best == primary) return;
     _standIn = rank > TvFocusRank.field.index ? best : null;
     best.requestFocus();
+  }
+
+  bool _focusAction() {
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    for (final n in _node.traversalDescendants) {
+      final ctx = n.context;
+      if (n is FocusScopeNode || !n.canRequestFocus) continue;
+      if (ctx == null || !ctx.mounted) continue;
+      if (_rankOf(ctx) != TvFocusRank.action) continue;
+      _standIn = null;
+      n.requestFocus();
+      return true;
+    }
+    return false;
   }
 
   static TvFocusRank _rankOf(BuildContext ctx) {
