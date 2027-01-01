@@ -1574,10 +1574,40 @@ class SeasonEpisodesScreen extends StatefulWidget {
 class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
   late final Stream<ShowEpisodes> _episodes = widget.watch();
 
+  /// On a TV the remote starts on the episode to watch next, or on the first
+  /// one: without a focus OK does nothing (BUG-692).
+  late final int _start = () {
+    final next = _nextId(widget.initial);
+    final at = widget.initial
+        .inSeason(widget.season)
+        .indexWhere((e) => e.item.id == next);
+    return at < 0 ? 0 : at;
+  }();
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  /// The grid builds its cards on demand: the page opens where the one that
+  /// takes the focus is.
+  ScrollController _scrollFor(BuildContext context, double width) {
+    final d = KDensity.of(context);
+    final grid = _gridFor(context, width - d.pageInsets.horizontal);
+    return ScrollController(
+      initialScrollOffset: _start ~/ grid.columns * (grid.height + grid.gap),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final canMark = canMarkEpisodes(context);
+    final first = d.isTv
+        ? widget.initial.inSeason(widget.season).elementAtOrNull(_start)
+        : null;
     return TitledPage(
       title: widget.title,
       body: StreamBuilder<ShowEpisodes>(
@@ -1588,32 +1618,54 @@ class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
           final inSeason = eps.inSeason(widget.season);
           return ValueListenableBuilder<bool>(
             valueListenable: Services.of(context).hideSpoilers,
-            builder: (context, hide, _) => CustomScrollView(
-              scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    d.pageInsets.left,
-                    d.isTv ? 14 : 18,
-                    d.pageInsets.right,
-                    d.bottomOf(context) + 24,
+            builder: (context, hide, _) => LayoutBuilder(
+              builder: (context, c) => CustomScrollView(
+                controller: d.isTv
+                    ? _scroll ??= _scrollFor(context, c.maxWidth)
+                    : null,
+                scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      d.pageInsets.left,
+                      d.isTv ? 14 : 18,
+                      d.pageInsets.right,
+                      d.bottomOf(context) + 24,
+                    ),
+                    sliver: _EpisodeList(
+                      episodes: inSeason,
+                      order: eps.order,
+                      hideSpoilers: hide,
+                      nextId: _nextId(eps),
+                      all: eps.episodes,
+                      canMark: canMark,
+                      focusedId: first?.item.id,
+                    ),
                   ),
-                  sliver: _EpisodeList(
-                    episodes: inSeason,
-                    order: eps.order,
-                    hideSpoilers: hide,
-                    nextId: _nextId(eps),
-                    all: eps.episodes,
-                    canMark: canMark,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+/// The grid of «Все серии» in [width]: as many columns as keep a card at most
+/// as wide as planned, and the height of a card with its text.
+({int columns, double gap, double height}) _gridFor(
+  BuildContext context,
+  double width,
+) {
+  final d = KDensity.of(context);
+  final gap = d.isTv ? 20.0 : 16.0;
+  final cardWidth = d.isTv ? 300.0 : 320.0;
+  final columns = ((width + gap) / (cardWidth + gap)).ceil().clamp(1, 1 << 20);
+  final card = (width - gap * (columns - 1)) / columns;
+  // Still + three text lines (code, title, two of overview).
+  final textScale = MediaQuery.textScalerOf(context).scale(1);
+  return (columns: columns, gap: gap, height: card * 9 / 16 + 112 * textScale);
 }
 
 /// Episodes of a season (BUG-019), on the «Все серии» screen since UI-055:
@@ -1628,12 +1680,16 @@ class _EpisodeList extends StatelessWidget {
     this.nextId,
     this.all = const [],
     this.canMark = false,
+    this.focusedId,
   });
 
   final List<ShowEpisode> episodes;
   final EpisodeOrder order;
   final bool hideSpoilers;
   final String? nextId;
+
+  /// Takes the focus when the page opens.
+  final String? focusedId;
 
   /// Every episode of the show in the page's order (UI-049: «все
   /// предыдущие»).
@@ -1659,6 +1715,7 @@ class _EpisodeList extends StatelessWidget {
       order: order,
       hideSpoilers: hideSpoilers,
       next: e.item.id == nextId,
+      autofocus: e.item.id == focusedId,
       width: double.infinity,
       horizontal: horizontal,
       onTap: () => play(e),
@@ -1672,24 +1729,16 @@ class _EpisodeList extends StatelessWidget {
         ),
       );
     }
-    final gap = d.isTv ? 20.0 : 16.0;
-    final cardWidth = d.isTv ? 300.0 : 320.0;
-    // Still + three text lines (code, title, two of overview).
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return FocusTraversalGroup(
       child: SliverLayoutBuilder(
         builder: (context, c) {
-          // As many columns as keep a card at most [cardWidth] wide.
-          final columns = ((c.crossAxisExtent + gap) / (cardWidth + gap))
-              .ceil()
-              .clamp(1, 1 << 20);
-          final width = (c.crossAxisExtent - gap * (columns - 1)) / columns;
+          final grid = _gridFor(context, c.crossAxisExtent);
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: gap,
-              mainAxisSpacing: gap,
-              mainAxisExtent: width * 9 / 16 + 112 * textScale,
+              crossAxisCount: grid.columns,
+              crossAxisSpacing: grid.gap,
+              mainAxisSpacing: grid.gap,
+              mainAxisExtent: grid.height,
             ),
             itemCount: episodes.length,
             itemBuilder: (context, i) => card(episodes[i]),
@@ -1707,6 +1756,7 @@ class _EpisodeCard extends StatelessWidget {
   const _EpisodeCard({
     super.key,
     this.focusNode,
+    this.autofocus = false,
     required this.episode,
     required this.order,
     required this.hideSpoilers,
@@ -1727,6 +1777,8 @@ class _EpisodeCard extends StatelessWidget {
 
   /// The node of the card in the episode row (UI-055: the remote walks it).
   final FocusNode? focusNode;
+
+  final bool autofocus;
 
   /// The episode to watch next.
   final bool next;
@@ -1944,6 +1996,7 @@ class _EpisodeCard extends StatelessWidget {
         width: width,
         child: KFocusable(
           focusNode: focusNode,
+          autofocus: autofocus,
           onActivate: onTap,
           lift: true,
           radius: radius,
