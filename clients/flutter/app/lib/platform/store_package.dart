@@ -22,8 +22,7 @@ import '../flavor.dart';
 class StorePackagePaths extends PathProviderPlatform {
   /// [home]: `%LOCALAPPDATA%\Packages\<family>`. [system]: the folders of a
   /// program without a package.
-  StorePackagePaths({required this.home, required PathProviderPlatform system})
-    : _system = system;
+  StorePackagePaths({required this.home, required this._system});
 
   /// Before anything asks for a folder; nothing to do outside the package.
   static void install() {
