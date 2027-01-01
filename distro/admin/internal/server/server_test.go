@@ -689,6 +689,8 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/network/connections/{uuid}/address:", "/api/v1/network/address-change:", "/api/v1/network/address-change/confirm:",
 		"/api/v1/network/wireless:", "/api/v1/firewall:", "/api/v1/firewall/openings/{name}:", "/api/v1/disks:",
 		"/api/v1/machine:", "/api/v1/settings-file:", "/api/v1/settings-file/restore:", "/api/v1/support-file:", "/api/v1/reset:",
+		"/api/v1/network/wifi:", "/api/v1/network/wifi/scan:", "/api/v1/network/wifi/connect:", "/api/v1/network/wifi/trial:", "/api/v1/network/wifi/trial/confirm:",
+		"/api/v1/network/wifi/saved/{uuid}:", "/api/v1/network/check:",
 		"/api/v1/notify:", "/api/v1/notify/test:",
 		"/api/v1/disks/bays:", "/api/v1/disks/{device}/check:", "/api/v1/disks/{device}/lamp:", "/api/v1/disks/{device}/spare:", "/api/v1/disks/{device}/erase:", "/api/v1/disks/{device}/overwrite:",
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",

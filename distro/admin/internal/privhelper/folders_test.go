@@ -169,7 +169,7 @@ func startMove(t *testing.T, h *Helper, f samba.Folder) {
 	t.Helper()
 	resp, err := h.Handle(ctx, Request{Op: OpFolderMove, Folder: &samba.Folder{ID: f.ID, Pool: "new"}})
 	must(t, err)
-	if resp.Settings.Folders[0].MoveTo != "new" || !strings.Contains(text(t, h.Paths.SambaConf), "read only = yes") {
+	if resp.Settings.Folders[0].MoveTo != "new" || !strings.Contains(text(t, h.Paths.SambaConf), "read only = no") {
 		t.Fatalf("%+v", resp.Settings)
 	}
 }
@@ -233,6 +233,66 @@ func TestFolderMoveNoRoom(t *testing.T) {
 	if g := s.Folders[0]; g.Pool != "tank" || g.MoveTo != "" || g.MoveError != "no_room" || text(t, at) != "hello" {
 		t.Fatalf("%+v", g)
 	}
+}
+
+// People work in the folder while it is copied, and a cut does not begin anew.
+func TestFolderMoveWhilePeopleWork(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	old, tmp := filepath.Join(h.Storage.Pools, "tank/shares/Docs"), filepath.Join(h.Storage.Pools, "new/shares", movingPrefix+f.ID)
+	long := time.Now().Add(-time.Hour)
+	for _, n := range []string{"same", "edited", "gone", "chmod"} {
+		must(t, os.WriteFile(old+"/"+n, []byte(n), 0o640))
+		must(t, os.Chtimes(old+"/"+n, long, long))
+	}
+	time.Sleep(1100 * time.Millisecond) // what was there before the move began
+	startMove(t, h, f)
+	// The machine goes down after the first round.
+	cut, stop := context.WithCancel(ctx)
+	usage := h.Usage
+	run := h.Run
+	h.Run = runnerFunc(func(c context.Context, in, name string, args ...string) (string, error) {
+		if name == "btrfs" && slices.Contains(args, "sync") {
+			stop()
+		}
+		return run.Run(c, in, name, args...)
+	})
+	if err := h.MoveFolder(cut, f.ID); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	h.Run, h.Usage = run, usage
+	was, err := os.Stat(tmp + "/same")
+	must(t, err)
+	// Work goes on meanwhile.
+	must(t, os.WriteFile(old+"/edited", []byte("edited twice"), 0o640))
+	must(t, os.Remove(old+"/gone"))
+	must(t, os.Chmod(old+"/chmod", 0o600))
+	must(t, os.WriteFile(old+"/added", []byte("added"), 0o640))
+	must(t, h.MoveFolder(ctx, f.ID))
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	must(t, err)
+	if g := s.Folders[0]; g.Pool != "new" || g.Busy() || g.MoveClosed || g.MoveDir != "" {
+		t.Fatalf("%+v", g)
+	}
+	at := filepath.Join(h.Storage.Pools, "new/shares/Docs")
+	if text(t, at+"/edited") != "edited twice" || text(t, at+"/added") != "added" {
+		t.Error("the work of the meantime is lost")
+	}
+	if _, err := os.Stat(at + "/gone"); err == nil {
+		t.Error("a deleted file came back")
+	}
+	if fi, _ := os.Stat(at + "/chmod"); fi.Mode().Perm() != 0o600 {
+		t.Error("new rights are lost:", fi.Mode())
+	}
+	if now, _ := os.Stat(at + "/same"); !os.SameFile(was, now) {
+		t.Error("copied twice")
+	}
+}
+
+type runnerFunc func(ctx context.Context, in, name string, args ...string) (string, error)
+
+func (f runnerFunc) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	return f(ctx, in, name, args...)
 }
 
 // A person stops the move from the history of tasks: the folder stays where

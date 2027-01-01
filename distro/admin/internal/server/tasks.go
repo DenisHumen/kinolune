@@ -41,6 +41,8 @@ var taskOf = map[string]taskRule{
 	"PUT /api/v1/network/wireless":                     {kind: "wireless"},
 	"PUT /api/v1/network/connections/{uuid}/address":   {kind: "net_address"},
 	"DELETE /api/v1/network/address-change":            {kind: "net_address_back"},
+	"POST /api/v1/network/wifi/connect":                {kind: "wifi_connect"},
+	"DELETE /api/v1/network/wifi/saved/{uuid}":         {kind: "wifi_forget"},
 	"PUT /api/v1/firewall/openings/{name}":             {kind: "firewall", object: "{name}"},
 	"POST /api/v1/users":                               {kind: "user_create", object: "name"},
 	"PUT /api/v1/users/{name}/password":                {kind: "user_password", object: "{name}"},
@@ -110,7 +112,9 @@ var taskOf = map[string]taskRule{
 // noTask: these change nothing a person would look for later.
 var noTask = []string{
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
-	"POST /api/v1/network/address-change/confirm", // belongs to net_address
+	"POST /api/v1/network/address-change/confirm",                                  // belongs to net_address
+	"POST /api/v1/network/wifi/trial/confirm", "DELETE /api/v1/network/wifi/trial", // belong to wifi_connect
+	"POST /api/v1/network/wifi/scan", "POST /api/v1/network/check", // change nothing
 	"POST /api/v1/notices/{id}/read",
 	"DELETE /api/v1/library-move", // the task itself says so
 	// Files of people are theirs: other administrators do not read here what

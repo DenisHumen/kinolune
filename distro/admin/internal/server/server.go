@@ -76,6 +76,13 @@ type Network interface {
 	KeepAddress(ctx context.Context) (*system.AddressChange, error)
 	RevertAddress(ctx context.Context) (*system.AddressChange, error)
 	AddressChange(ctx context.Context) *system.AddressChange
+	// Wi-Fi and the way out (DIST-071).
+	Wifi(ctx context.Context, scan bool) (system.WifiState, error)
+	ConnectWifi(ctx context.Context, want system.WifiRequest) (*system.WifiTrial, error)
+	KeepWifi(ctx context.Context) (*system.WifiTrial, error)
+	RevertWifi(ctx context.Context) (*system.WifiTrial, error)
+	ForgetWifi(ctx context.Context, uuid string) error
+	CheckNetwork(ctx context.Context, probe system.Probe) (system.NetworkCheck, error)
 }
 
 // Firewall is the firewalld part (system.Firewalld).
@@ -240,6 +247,13 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/network/connections/{uuid}/address", s.admin(s.changeAddress))
 	m.HandleFunc("POST /api/v1/network/address-change/confirm", s.admin(s.keepAddress))
 	m.HandleFunc("DELETE /api/v1/network/address-change", s.admin(s.revertAddress))
+	m.HandleFunc("GET /api/v1/network/wifi", s.admin(s.wifi))
+	m.HandleFunc("POST /api/v1/network/wifi/scan", s.admin(s.scanWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/connect", s.admin(s.connectWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/trial/confirm", s.admin(s.keepWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/trial", s.admin(s.revertWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/saved/{uuid}", s.admin(s.forgetWifi))
+	m.HandleFunc("POST /api/v1/network/check", s.admin(s.checkNetwork))
 
 	m.HandleFunc("GET /api/v1/firewall", s.admin(s.firewallStatus))
 	m.HandleFunc("PUT /api/v1/firewall/openings/{name}", s.admin(s.setOpening))

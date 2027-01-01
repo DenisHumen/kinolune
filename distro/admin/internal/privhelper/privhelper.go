@@ -213,6 +213,8 @@ type Response struct {
 	Notify *NotifyState `json:"notify,omitempty"`
 	// DIST-068.
 	Machine *Machine `json:"machine,omitempty"`
+	// DIST-071.
+	NetProbe *NetProbe `json:"net_probe,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
@@ -510,6 +512,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if req.Op == OpNetProbe {
+			return Response{NetProbe: probeInternet(ctx, probeAddresses)}, nil
+		}
 		if slices.Contains(NotifyOps, req.Op) {
 			return h.notifyOp(ctx, req)
 		}
@@ -1194,7 +1199,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 		}
 	}
 	for _, f := range s.Folders {
-		if f.MoveTo != "" { // a restart has cut it off
+		if f.Busy() { // a restart has cut it off
 			if err := h.startMove(ctx, f.ID); err != nil {
 				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
 			}
