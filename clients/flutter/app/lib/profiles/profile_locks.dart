@@ -26,6 +26,10 @@ class SectionLock extends StatelessWidget {
   final LockKind kind;
   final Widget child;
 
+  /// What the remote walks in on the PIN page [context] is on, if it is one.
+  static FocusNode? scopeOf(BuildContext context) =>
+      context.findAncestorStateOfType<_LockedPageState>()?._scope;
+
   @override
   Widget build(BuildContext context) {
     final ctl = Services.of(context).profileControl;

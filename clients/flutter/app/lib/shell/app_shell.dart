@@ -884,8 +884,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// The page's route: the scope right under the section's navigator (whose
-  /// own node is not a scope: TV-002, it was never found).
+  /// own node is not a scope: TV-002, it was never found). The PIN of a
+  /// closed section stands in place of the navigator (BUG-730).
   FocusNode? _tvPageScope(FocusNode node) {
+    final ctx = node.context;
+    final gate = ctx == null || !ctx.mounted ? null : SectionLock.scopeOf(ctx);
+    if (gate != null) return gate;
     final nav = _navKeys[_section]!.currentState?.focusNode;
     for (final n in [node, ...node.ancestors]) {
       if (identical(n.parent, nav)) return n;

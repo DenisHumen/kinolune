@@ -410,7 +410,7 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await settle(t, 2);
     }
-    expect(_focus.debugLabel, startsWith('menu-'));
+    expect(_focus, bar);
   });
 
   testWidgets('BUG-696: back from a title a link opened, Home has the '
