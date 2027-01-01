@@ -16,8 +16,6 @@ on:
       new_run:
         description: A dry run of release-app.yml with the new setup (its number); empty, the released one
         default: ""
-  push:
-    branches: [test/windows-upgrade-library]
 
 permissions:
   contents: read

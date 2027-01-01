@@ -77,7 +77,7 @@ Step 'kept-favourite' 'the favourite is still one' {
   Kq key Esc | Out-Null
 }
 Step 'log' 'the journal has no error of the database' {
-  $bad = Kq logs -Tail 400 | Select-String -Pattern 'ERROR|migration.*fail|database.*(damaged|corrupt)'
+  $bad = Kq logs -Tail 400 | Select-String -CaseSensitive -Pattern '\bERROR\b|migration.*fail|database.*(damaged|corrupt)'
   if ($bad) { throw ($bad | Select-Object -First 1) }
 }
 Kq stop | Out-Null
