@@ -37,7 +37,6 @@ class TvTurn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PlacedByPage(
-    rows: false,
     child: Focus(
       canRequestFocus: false,
       skipTraversal: true,

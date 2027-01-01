@@ -17,10 +17,13 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
+import 'package:kinolune/platform/screen_held.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/ambient/tv_ambient.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -58,6 +61,17 @@ void main() {
   String title(WidgetTester t) =>
       t.widget<Text>(find.byKey(const ValueKey('tv-ambient-title'))).data!;
 
+  test('a TV box remembers the time too, with no mode to enter', () async {
+    final preferences = MemoryPreferences();
+    await TvMode(
+      preferences: preferences,
+      supported: false,
+    ).setAmbientMinutes(10);
+    final again = TvMode(preferences: preferences, supported: false);
+    await again.load();
+    expect(again.ambientMinutes, 10);
+  });
+
   testWidgets('it comes after five minutes, a key gives the remote back', (
     t,
   ) async {
@@ -90,6 +104,25 @@ void main() {
     await close(t, s);
   });
 
+  testWidgets('not while another program keeps the screen on', (t) async {
+    var call = true;
+    debugScreenHeld = () => call;
+    addTearDown(() => debugScreenHeld = null);
+    final s = await open(t, minutes: 2);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await wait(t, const Duration(minutes: 2, seconds: 2));
+    expect(_screen, findsNothing);
+    await wait(t, const Duration(minutes: 10));
+    expect(_screen, findsNothing);
+    // The call is over: within a minute, not after two more.
+    call = false;
+    await wait(t, const Duration(minutes: 1, seconds: 2));
+    expect(_screen, findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    await close(t, s);
+  });
+
   testWidgets('another picture every two minutes, «OK» opens the film', (
     t,
   ) async {
@@ -113,23 +146,40 @@ void main() {
     await close(t, s);
   });
 
-  testWidgets('never: the setting, a player, a page over the shell', (t) async {
-    final s = await open(t, minutes: 0);
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
-    await wait(t, const Duration(minutes: 30));
-    expect(_screen, findsNothing);
+  testWidgets(
+    'never by the setting; over the music its cover, not over a page',
+    (t) async {
+      final s = await open(t, minutes: 0);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await wait(t, const Duration(minutes: 30));
+      expect(_screen, findsNothing);
 
-    await s.tvMode.setAmbientMinutes(2);
-    final tracks = await libraryMusic(s.library).musicTracks().first;
-    await s.music.play([musicRequest(tracks.first)]);
-    openNowPlaying(t.element(find.byType(AppShell)));
-    await settle(t, 20);
-    expect(find.byType(NowPlayingScreen), findsOneWidget);
-    await wait(t, const Duration(minutes: 5));
-    expect(_screen, findsNothing);
-    s.music.pause();
-    await close(t, s);
-  });
+      await s.tvMode.setAmbientMinutes(2);
+      final tracks = await libraryMusic(s.library).musicTracks().first;
+      await s.music.play([musicRequest(tracks.first)]);
+      openNowPlaying(t.element(find.byType(AppShell)));
+      await settle(t, 20);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      // The last press: the minutes count from it.
+      TvInputSignal.instance.report();
+      // The music plays on: its cover, not a film (docs/design/tv-mode.md 8).
+      await wait(t, const Duration(minutes: 2, seconds: 2));
+      expect(_screen, findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-ambient-cover')), findsOneWidget);
+      expect(title(t), startsWith(tracks.first.title));
+      await capture(t, 'dsn-074-ambient-music');
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(t, 8);
+      expect(_screen, findsNothing);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      // Paused, it is a page somebody left open.
+      s.music.pause();
+      await settle(t, 2);
+      await wait(t, const Duration(minutes: 5));
+      expect(_screen, findsNothing);
+      await close(t, s);
+    },
+  );
 
   test('only titles that wait to be watched, or favourites', () async {
     final s = await demoServices();

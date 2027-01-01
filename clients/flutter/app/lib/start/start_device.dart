@@ -61,12 +61,14 @@ Future<StartDevice> readStartDevice() async {
   // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.
   FilmHaptics.instance.onByDefault = Platform.isIOS;
   unawaited(FilmHaptics.instance.detect());
-  // UI-065: soft interface sounds, on by default on TV only (Android plays
-  // them; elsewhere the backend is silent); never over a video.
+  // UI-065: soft interface sounds, on by default on TV only, and that is what
+  // a computer is in its TV mode (AppServices turns them on with it). Android
+  // and Windows play them, elsewhere the backend is silent; never over a video.
   UiSounds.instance
-    ..onByDefault = formFactor == FormFactor.tv
+    ..onByDefault =
+        formFactor == FormFactor.tv || formFactor == FormFactor.desktop
     ..quiet = (() => PlayerScreen.anyOpen.value)
-    ..supported = true;
+    ..supported = formFactor != FormFactor.desktop;
   return StartDevice(
     formFactor: formFactor,
     performance: performance,

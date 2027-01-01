@@ -14,12 +14,17 @@
 // melting into the page, and the page opens round it out of the box it lay
 // in. With `pull` the page also follows a finger down, back into that box.
 
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlassStill, PaMotion;
 
 import '../theme/kinolune_theme.dart';
+import '../theme/page_change.dart' show KPageWords;
+import '../tv_mode/parts/tv_floor.dart' show TvFloor;
+import '../tv_mode/parts/tv_light.dart' show TvSoftMap;
 
 /// The poster a page grows out of.
 @immutable
@@ -97,13 +102,23 @@ class FilmOrigin {
 
 /// The page of a film that grows out of [origin].
 class FilmRoute<T> extends PageRoute<T> {
-  FilmRoute({required this.builder, required this.origin, this.pull = false});
+  FilmRoute({
+    required this.builder,
+    required this.origin,
+    this.pull = false,
+    this.soft,
+  });
 
   final WidgetBuilder builder;
   final FilmOrigin origin;
 
   /// A finger pulls the page down, back to where it came from.
   final bool pull;
+
+  /// On a TV: the soft light of the poster. Two sharp pictures never show
+  /// through each other there (DSN-062): the poster melts into it, and out of
+  /// it comes the picture of the page.
+  final TvSoftMap? soft;
 
   /// Where the picture lands in the page; null: it melts into it.
   _FilmLandingState? _landing;
@@ -124,6 +139,9 @@ class FilmRoute<T> extends PageRoute<T> {
     stiffness: 250,
     ratio: 1,
   );
+
+  /// The poster is all light by here.
+  static const melted = .2;
 
   @override
   Color? get barrierColor => null;
@@ -244,10 +262,15 @@ class FilmRoute<T> extends PageRoute<T> {
     final start = lands ? (_box ?? from) : from;
     _flying = lands && v < 1;
     var rect = start == null ? whole : Rect.lerp(start, whole, v)!;
+    final tv = KDensity.of(context).isTv;
     if (from != null && !lands && v < 1) {
       // Taller than the page is at this width there would be a dark band
-      // under it: by the time the poster is gone the shape is the page's.
-      final fit = Curves.easeOut.transform((v / .4).clamp(0.0, 1.0));
+      // under it: by the time the poster is gone the shape is the page's. On
+      // a TV the window covers its card and the rim round it first, the page
+      // covers the window, and the shape is right when the words come.
+      final fit = Curves.easeOut.transform(
+        ((tv ? v - melted : v) / (tv ? .3 : .4)).clamp(0.0, 1.0),
+      );
       final h = rect.width * size.height / size.width;
       rect = Rect.fromLTWH(
         rect.left,
@@ -260,15 +283,25 @@ class FilmRoute<T> extends PageRoute<T> {
     // The page keeps its layout and is only drawn smaller, as wide as the
     // window: nothing of it is cut off on the way.
     // Round a picture that lands it stands still and the box opens over it.
-    final scale = done || lands ? 1.0 : rect.width / size.width;
+    final scale = done || lands
+        ? 1.0
+        : tv
+        ? math.max(rect.width / size.width, rect.height / size.height)
+        : rect.width / size.width;
     final shift = lands && !done
         ? Offset(size.width / 2 - rect.center.dx, -rect.top)
         : Offset.zero;
     final corner = lands ? (origin.boxRadius ?? origin.radius) : origin.radius;
     final radius = done ? 0.0 : corner * (1 - v) + 84 * v * (1 - v);
+    double gone(double from, double to) =>
+        1 - Curves.easeInOut.transform(((v - from) / (to - from)).clamp(0, 1));
+    final melts = !lands && from != null ? soft : null;
     final poster = from == null || lands
         ? 0.0
-        : 1 - Curves.easeInOut.transform((v / .42).clamp(0.0, 1.0));
+        : melts != null
+        ? gone(0, melted)
+        : gone(0, .42);
+    final light = melts == null ? 0.0 : gone(melted, .46);
     // The same tree from the first frame to the last: the page keeps its
     // state.
     return Stack(
@@ -284,6 +317,7 @@ class FilmRoute<T> extends PageRoute<T> {
         Positioned.fromRect(
           rect: rect,
           child: Opacity(
+            key: const ValueKey('film-window'),
             opacity: from == null ? v.clamp(0.0, 1.0) : 1,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
@@ -308,10 +342,21 @@ class FilmRoute<T> extends PageRoute<T> {
                       child: page,
                     ),
                   ),
+                  if (light > 0)
+                    IgnorePointer(
+                      child: RawImage(
+                        key: const ValueKey('film-light'),
+                        image: melts!.image,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                        opacity: AlwaysStoppedAnimation(light),
+                      ),
+                    ),
                   if (poster > 0)
                     IgnorePointer(
                       child: ExcludeSemantics(
                         child: Opacity(
+                          key: const ValueKey('film-poster'),
                           opacity: poster,
                           child: FittedBox(
                             fit: BoxFit.cover,
@@ -557,7 +602,10 @@ class FilmWords extends StatefulWidget {
 }
 
 class _FilmWordsState extends State<FilmWords> {
-  CurvedAnimation? _words;
+  Animation<double>? _words;
+
+  /// [_words] of a [FilmRoute], made here.
+  CurvedAnimation? _own;
   FilmRoute<Object?>? _route;
 
   @override
@@ -566,16 +614,20 @@ class _FilmWordsState extends State<FilmWords> {
     if (_words != null) return;
     if (ModalRoute.of(context) case final FilmRoute<Object?> r) {
       _route = r;
-      _words = CurvedAnimation(
+      _words = _own = CurvedAnimation(
         parent: r.animation!,
         // Under words that travel with a landing picture the rows wait
         // until those are nearly in place.
         curve: widget._sliver
             ? const Interval(.8, 1, curve: Curves.easeOut)
             : const Interval(.5, .92, curve: Curves.easeOut),
-      )..addListener(_faded);
-      _fading = _words!.value < 1;
+      );
+    } else {
+      // A page that came in place of another one on a TV.
+      _words = KPageWords.take(context);
     }
+    _words?.addListener(_faded);
+    _fading = (_words?.value ?? 1) < 1;
   }
 
   /// While the words fade in, glass among them has no page to bend.
@@ -588,9 +640,8 @@ class _FilmWordsState extends State<FilmWords> {
 
   @override
   void dispose() {
-    _words
-      ?..removeListener(_faded)
-      ..dispose();
+    _words?.removeListener(_faded);
+    _own?.dispose();
     super.dispose();
   }
 
@@ -634,5 +685,10 @@ Route<void> filmRoute(
   if (origin == null || PaMotion.of(context).reduceMotion) {
     return MaterialPageRoute<void>(builder: page);
   }
-  return FilmRoute<void>(builder: page, origin: origin, pull: pull);
+  return FilmRoute<void>(
+    builder: page,
+    origin: origin,
+    pull: pull,
+    soft: KDensity.of(context).isTv ? TvFloor.instance.focused : null,
+  );
 }

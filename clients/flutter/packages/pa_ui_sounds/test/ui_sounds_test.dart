@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -24,6 +25,18 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
   return (s, fake, (ms) => now = now.add(Duration(milliseconds: ms)));
 }
 
+/// The files of the package from the disk.
+class _Files extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    const start = 'packages/pa_ui_sounds/';
+    expect(key, startsWith(start));
+    return ByteData.sublistView(
+      File(key.substring(start.length)).readAsBytesSync(),
+    );
+  }
+}
+
 /// Lets the microtask that plays the sounds of one key press run.
 Future<void> _flush() => Future<void>.delayed(Duration.zero);
 
@@ -37,6 +50,71 @@ void main() {
     }
     expect(fake.sounds, UiSound.values);
     expect(fake.preloads, 1);
+  });
+
+  test('a mode begins: heard though the sounds are not on yet, but not with '
+      'the setting off or over a film', () async {
+    final (s, fake, _) = _service(supported: false);
+    s.change(UiSound.lightsDown);
+    expect(fake.sounds, [UiSound.lightsDown]);
+    s
+      ..enabled.value = false
+      ..change(UiSound.lightsUp)
+      ..enabled.value = true
+      ..quiet = (() => true)
+      ..change(UiSound.lightsUp)
+      ..quiet = (() => false)
+      ..music = (() => true)
+      ..change(UiSound.lightsUp);
+    expect(fake.sounds, [UiSound.lightsDown]);
+  });
+
+  test('nothing is heard over the music of a TV', () async {
+    final (s, fake, tick) = _service();
+    var music = true;
+    s.music = () => music;
+    s.fire(UiSound.select);
+    await _flush();
+    expect(fake.sounds, isEmpty);
+    music = false;
+    tick(500);
+    s.fire(UiSound.select);
+    await _flush();
+    expect(fake.sounds, [UiSound.select]);
+  });
+
+  group('Windows is given the files', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannelUiSoundsBackend.channel;
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    test('once, all of them, before the first sound', () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      final backend = BytesUiSoundsBackend(bundle: _Files());
+      await Future.wait([
+        backend.preload(),
+        backend.play(UiSound.focus, 2),
+        backend.play(UiSound.back, 0),
+      ]);
+      expect([for (final c in calls) c.method], ['load', 'play', 'play']);
+      final files = calls.first.arguments as Map<Object?, Object?>;
+      expect(files.keys, [for (final s in UiSound.values) s.name]);
+      expect((files['focus']! as List).length, 3);
+      expect((files['focus']! as List).first, isA<Uint8List>());
+      expect(calls[1].arguments, {'sound': 'focus', 'variant': 2});
+    });
+
+    test('no player there: silence, nothing thrown', () async {
+      final backend = BytesUiSoundsBackend(bundle: _Files());
+      await backend.preload();
+      await backend.play(UiSound.select, 0);
+    });
   });
 
   test('a held arrow ticks at most every 70 ms, in three pitches', () async {
@@ -94,9 +172,11 @@ void main() {
 
     final (no, noFake, _) = _service(supported: false);
     no.fire(UiSound.select);
-    no.preview(UiSound.toggleOn);
     await _flush();
     expect(noFake.played, isEmpty);
+    // The switch itself is heard: a computer outside of its TV mode.
+    no.preview(UiSound.toggleOn);
+    expect(noFake.sounds, [UiSound.toggleOn]);
 
     final (s, fake, tick) = _service();
     var video = true;
@@ -163,8 +243,13 @@ void main() {
         final rate = data.getUint32(24, Endian.little);
         final pcm = bytes.length - 44;
         final ms = pcm / 2 / rate * 1000;
-        // The bell of an achievement rings on: not an answer to a key.
-        final longest = sound == UiSound.unlock ? 700 : 250;
+        // The bell of an achievement rings on, and so do the lights: not an
+        // answer to a key.
+        final longest = switch (sound) {
+          UiSound.unlock || UiSound.lightsDown => 700,
+          UiSound.lightsUp => 350,
+          _ => 250,
+        };
         expect(ms, inInclusiveRange(30, longest), reason: f);
         var peak = 0;
         for (var i = 44; i + 1 < bytes.length; i += 2) {

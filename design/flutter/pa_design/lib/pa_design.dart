@@ -29,6 +29,7 @@ export 'src/icons.g.dart';
 export 'src/liquid_glass.dart';
 export 'src/motion.dart';
 export 'src/performance.dart';
+export 'src/room_glow.dart';
 export 'src/room_light.dart';
 export 'src/source_badge.dart';
 export 'src/sources.g.dart';

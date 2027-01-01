@@ -279,6 +279,7 @@ class PaMoonRing extends StatefulWidget {
     this.inset = 4,
     this.scale = 1,
     this.gain = 1,
+    this.awake,
     this.child,
   });
 
@@ -306,11 +307,44 @@ class PaMoonRing extends StatefulWidget {
   /// Strength of its light.
   final double gain;
 
+  /// On a TV: tells of every press of the remote. The ring then lives while
+  /// it is [active]: half a turn at once ([PaRingPace.answer]), after it a
+  /// slow one, and rest once nobody has pressed anything for a while. On a
+  /// weak device it stands still.
+  final Listenable? awake;
+
   /// The lens.
   final Widget? child;
 
   @override
   State<PaMoonRing> createState() => _PaMoonRingState();
+}
+
+/// How fast the light of a ring that lives goes round, in turns a second
+/// (DSN-062, docs/design/tv-mode.md 6).
+abstract final class PaRingPace {
+  /// The slow walk: a turn in 16 seconds.
+  static const walk = 1 / 16;
+
+  /// The answer to the focus: about half a turn, in [answers] seconds.
+  static const answers = .8;
+
+  /// Seconds without a press before it comes to rest, and how long that takes.
+  static const rests = 8.0, settles = 1.5;
+
+  /// What the answer adds to the walk [since] seconds after the focus came.
+  static double answer(double since) {
+    if (since < 0 || since >= answers) return 0;
+    final left = 1 - since / answers;
+    // The area under it and the walk is half a turn.
+    return 3 / answers * (.5 - walk * answers) * left * left;
+  }
+
+  /// The share of the walk [idle] seconds after the last press.
+  static double calm(double idle) {
+    final left = 1 - ((idle - rests) / settles).clamp(0.0, 1.0);
+    return left * left * (3 - 2 * left);
+  }
 }
 
 class _PaMoonRingState extends State<PaMoonRing>
@@ -328,7 +362,35 @@ class _PaMoonRingState extends State<PaMoonRing>
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
   double _left = 0;
-  bool _still = false, _met = false;
+  bool _still = false, _met = false, _weak = false;
+
+  /// Seconds since the focus came and since the last press ([_lives]).
+  double _since = double.infinity, _idle = double.infinity;
+
+  bool get _lives => widget.awake != null && !widget.busy;
+
+  /// A press, or the focus that has just come.
+  void _wake({bool answer = false}) {
+    if (!_lives || !widget.active || _still || _weak) return;
+    _idle = 0;
+    if (answer) _since = 0;
+    if (_ticker.isActive) return;
+    _last = Duration.zero;
+    _ticker.start();
+  }
+
+  void _pressed() => _wake();
+
+  void _live(double dt) {
+    _since += dt;
+    _idle += dt;
+    if (!widget.active || _idle >= PaRingPace.rests + PaRingPace.settles) {
+      return _ticker.stop();
+    }
+    final v =
+        PaRingPace.walk * PaRingPace.calm(_idle) + PaRingPace.answer(_since);
+    _turn.value = (_turn.value + dt * v) % 1;
+  }
 
   void _tick(Duration now) {
     final dt = ((now - _last).inMicroseconds / 1e6).clamp(0.0, .1);
@@ -341,6 +403,7 @@ class _PaMoonRingState extends State<PaMoonRing>
       }
       return;
     }
+    if (_lives) return _live(dt);
     _left -= dt;
     if (_left <= 0) return _ticker.stop();
     // Slows down over the last second and comes to rest.
@@ -360,12 +423,19 @@ class _PaMoonRingState extends State<PaMoonRing>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = PaMotion.of(context).reduceMotion;
+    _weak = PaGlassSettings.maybeOf(context)?.performance ==
+        PaPerformanceProfile.reduced;
+    if (!_met) widget.awake?.addListener(_pressed);
+    if (_weak && _lives) _ticker.stop();
     if (_still) {
       _ticker.stop();
       _turn.value = 0;
       if (widget.busy) _run(_greeting);
     } else if (widget.busy || (widget.greet && !_met)) {
       _run(_greeting);
+    } else if (!_met) {
+      // It may come with the focus on it.
+      _wake(answer: true);
     }
     _met = true;
   }
@@ -373,17 +443,25 @@ class _PaMoonRingState extends State<PaMoonRing>
   @override
   void didUpdateWidget(PaMoonRing old) {
     super.didUpdateWidget(old);
-    if (widget.active && !old.active) _run(_answer);
+    if (old.awake != widget.awake) {
+      old.awake?.removeListener(_pressed);
+      widget.awake?.addListener(_pressed);
+    }
+    if (widget.active && !old.active) {
+      _lives ? _wake(answer: true) : _run(_answer);
+    }
     if (widget.busy && !old.busy) _run(_greeting);
     if (old.busy && !widget.busy) {
       _turn.value = 0;
       _breath.value = 1;
       if (_still) _ticker.stop();
+      _wake();
     }
   }
 
   @override
   void dispose() {
+    widget.awake?.removeListener(_pressed);
     _ticker.dispose();
     _turn.dispose();
     _breath.dispose();
