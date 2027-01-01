@@ -84,6 +84,7 @@ func (f *Fake) udisks() error {
 		udIface + ".Filesystem": {"MountPoints": mounts("/sysroot", "/var")},
 	}
 	objs[BlockPath("sda")] = map[string]map[string]any{udIface + ".Block": block("sda", drvHDD, 4000787030016, "", "", "", "")}
+	objs[BlockPath("sda")][udIface+".Block"]["Symlinks"] = mounts("/dev/disk/by-id/wwn-0x50014ee2b1", "/dev/disk/by-path/pci-0000:00:17.0-ata-3")
 	objs[BlockPath("sda1")] = map[string]map[string]any{
 		udIface + ".Block":      block("sda1", drvHDD, 4000785104896, "filesystem", "btrfs", "media", MediaUUID),
 		udIface + ".Filesystem": {"MountPoints": mounts()},
