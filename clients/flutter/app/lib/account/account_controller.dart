@@ -364,6 +364,16 @@ class AccountController extends ChangeNotifier {
   /// code…); null when it has one or no account is signed in.
   String? get deviceError => _deviceError;
 
+  /// [deviceError]: too many new devices joined the account lately.
+  static const deviceRotationLimit = 'device_rotation_limit';
+
+  /// BUG-679: the account takes no more devices, so nothing comes to this one
+  /// through our backend: `device_limit` or [deviceRotationLimit].
+  String? get deviceRefused => switch (_deviceError) {
+    final e? when e == 'device_limit' || e == deviceRotationLimit => e,
+    _ => null,
+  };
+
   /// Who the next store purchase is for: the signed-in account and its
   /// purchase reference; null without an account (the purchase still
   /// works, it is bound later through "Restore purchases" and `claim`).
@@ -1274,7 +1284,10 @@ class AccountController extends ChangeNotifier {
       if (_token != token) return;
       // The session itself is gone: the refresh handles it.
       if (e.code == 'unauthorized') rethrow;
-      _unregistered(e.code);
+      // BUG-679: too many new devices lately is not just a busy backend.
+      _unregistered(
+        e.message == deviceRotationLimit ? deviceRotationLimit : e.code,
+      );
     }
   }
 

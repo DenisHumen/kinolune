@@ -3439,6 +3439,22 @@
   "@findDevicesFresh": {
     "description": "SUB-043: button under findDevicesAlone: goes on without the old library."
   },
+  "findDevicesFull": "No room for another device in your account",
+  "@findDevicesFull": {
+    "description": "BUG-679: title when the account has as many devices as it can have."
+  },
+  "findDevicesFullHint": "Sign one you no longer use out of the account, and this one goes on by itself.",
+  "@findDevicesFullHint": {
+    "description": "BUG-679: under findDevicesFull; a button opens the list of devices."
+  },
+  "findDevicesTooOften": "Too many new devices lately",
+  "@findDevicesTooOften": {
+    "description": "BUG-679: title when too many new devices joined the account."
+  },
+  "findDevicesTooOftenHint": "A new one can join later. In the same home network it works now: open Kinolune on another device of yours.",
+  "@findDevicesTooOftenHint": {
+    "description": "BUG-679: under findDevicesTooOften."
+  },
   "findDevicesIsYours": "Is “{device}” your device?",
   "@findDevicesIsYours": {
     "description": "SUB-043: away from home the new device asks, too.",
