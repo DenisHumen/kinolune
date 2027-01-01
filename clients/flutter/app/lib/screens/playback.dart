@@ -260,20 +260,22 @@ Future<void> _playVideo(
     final server = copy == OfflineState.done
         ? null
         : ownServerOf(services, item);
+    var off = false;
     if (server != null &&
         !await reachOwnServer(
           context,
           server,
           busy: () => opening.waiting(context),
           answered: opening.ready,
+          off: () => off = true,
         )) {
       return;
     }
     if (server != null) opening.ready();
     if (!context.mounted || !opening.wanted) return;
-    // UI-085: another server or a disk that is off: said at once, and it is
-    // asked again in case it has just been turned on.
-    if (server == null && services.outOfReach.contains(item.id)) {
+    // UI-085: a server or a disk that is off: said at once, and it is asked
+    // again in case it has just been turned on.
+    if ((server == null || off) && services.outOfReach.contains(item.id)) {
       for (final id in services.outOfReach.down) {
         services.availability.retry('source:$id'); // l10n-ignore
       }
