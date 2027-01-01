@@ -344,6 +344,9 @@ class MediaKitEngine
     holding: _isVideo && _opened != null,
   );
 
+  /// How long a silent server is waited for, seconds.
+  static const networkPatienceSecs = 30;
+
   Future<void> _configure({required bool video}) async {
     final p = _player.platform;
     if (p is! mk.NativePlayer) return;
@@ -358,6 +361,13 @@ class MediaKitEngine
       // BUG-222: without it libmpv shares the audio session with other
       // apps, and iOS gives such an app no lock screen controls.
       if (_iosSession) await p.setProperty('audio-exclusive', 'yes');
+      // BUG-722: media_kit gives a server five seconds. On mobile data the
+      // first bytes of a film from home take longer, and each new try began
+      // from nothing. A live stream keeps them: there it is better to ask
+      // again.
+      if (!mpvOptions.containsKey('cache')) {
+        await p.setProperty('network-timeout', '$networkPatienceSecs');
+      }
       for (final e in mpvOptions.entries) {
         await p.setProperty(e.key, e.value);
       }

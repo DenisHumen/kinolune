@@ -109,6 +109,8 @@ Root: HKCU; Subkey: "Software\Classes\kinolune"; ValueType: string; ValueData: "
 Root: HKCU; Subkey: "Software\Classes\kinolune"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\kinolune\DefaultIcon"; ValueType: string; ValueData: """{app}\Kinolune.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\kinolune\shell\open\command"; ValueType: string; ValueData: """{app}\Kinolune.exe"" ""%1"""
+; Where the window was closed (UI-088, runner/window_memory.cpp).
+Root: HKCU; Subkey: "Software\app.kinolune.Kinolune"; Flags: uninsdeletekey dontcreatekey
 
 [Run]
 ; An interactive install offers to start the app; a silent update started

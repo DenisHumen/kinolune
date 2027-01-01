@@ -275,6 +275,9 @@ impl Catalog {
             });
         };
         self.enable_sync(device_id)?;
+        // Before the sources of the others come: they are scanned at once
+        // (SYNC-027).
+        self.ready_take(Dest::Cloud, trust, vfs);
         // The name says what the journal holds, too. One of an older version
         // is written anew: without the PINs (SUB-032) or the passwords of the
         // sources (SUB-051), or with lines sealed by the cipher before
@@ -391,6 +394,7 @@ impl Catalog {
         let read_only = backend.status().health == Health::ReadOnly;
         // After the profiles: a conversation belongs to one (TWI-053).
         self.chat_round(Dest::Cloud, trust, vfs);
+        self.ready_give(Dest::Cloud, trust, vfs);
         self.lock().execute(
             "UPDATE sync_cloud SET cursors = ?1, snapshot_size = ?2, last_sync_ms = ?3,
                  last_error = NULL, devices = ?4, read_only = ?5, skipped = ?6
