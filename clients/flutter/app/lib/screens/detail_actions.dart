@@ -332,7 +332,7 @@ class DetailRoundButton extends StatelessWidget {
                               ),
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(
-                                  maxWidth: 240,
+                                  maxWidth: 340,
                                 ),
                                 child: Text(
                                   label,
