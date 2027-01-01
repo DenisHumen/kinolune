@@ -181,6 +181,22 @@ def setup():
         fail("chpasswd stayed in the domain of the helper")
     ok("API: a new password works, the old one does not; chpasswd is not denied its SELinux domain")
 
+    # A key from the web control opens the command line, also under SELinux
+    # (DIST-067); a removed one does not.
+    sh("rm -f /tmp/web-key /tmp/web-key.pub; ssh-keygen -q -t ed25519 -N '' -C web -f /tmp/web-key")
+    enter = "ssh -i /tmp/web-key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null anna@127.0.0.1 id -un 2>/dev/null || true"
+    code, body = c.call("POST", "/api/v1/ssh/keys", {"user": "anna", "key": sh("cat /tmp/web-key.pub"), "admin_password": PASSWORD})
+    expect(code, 200, "add an SSH key", body)
+    mine = [k for k in body["keys"] if k["comment"] == "web"]
+    label = sh("ls -Z /var/home/anna/.ssh/authorized_keys")
+    if len(mine) != 1 or "ssh_home_t" not in label or sh(enter) != "anna":
+        fail(f"the key does not open the command line: {body} {label}")
+    code, body = c.call("DELETE", "/api/v1/ssh/keys", {"user": "anna", "id": mine[0]["id"], "admin_password": PASSWORD})
+    expect(code, 200, "remove an SSH key", body)
+    if sh(enter) != "":
+        fail("a removed key still opens the command line")
+    ok("API: an SSH key opens the command line, a removed one does not")
+
     code, body = c.call("GET", "/api/v1/users")
     users = {u["name"]: u for u in body["users"]}
     if not users.get("carla", {}).get("samba") or not users["carla"]["admin"]:

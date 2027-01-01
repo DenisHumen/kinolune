@@ -1,0 +1,24 @@
+Kinolune OS  Recovery
+
+[xx] The system did not start
+
+The system disk was not found. Turn the computer off, check that the
+disk is firmly in place, and turn it on again.
+
+> Restart and try again
+  Start the previous version
+  Turn off
+
+Code: boot-disk
+
+
+
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------
+Up/Down select - Enter run - L log

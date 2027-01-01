@@ -29,6 +29,10 @@ type Copier struct {
 	// Files and Bytes copied, special files (sockets, devices) skipped.
 	Files, Skipped int
 	Bytes          int64
+	// Twin is a file below Twins that has the same content and lies on the
+	// disks of To ("": none): its blocks are shared instead of copied.
+	Twins *os.Root
+	Twin  func(fi fs.FileInfo) string
 	// Progress hears of bytes as they are written (nil: nobody asks).
 	Progress func(n int64)
 }
@@ -129,7 +133,7 @@ func (c *Copier) file(src, dst string, fi fs.FileInfo) error {
 		return err
 	}
 	defer out.Close()
-	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.Fd(), ficlone, in.Fd()); e != 0 {
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.Fd(), ficlone, in.Fd()); e != 0 && !c.twin(out, fi) {
 		w := io.Writer(out)
 		if c.Progress != nil {
 			w = counted{out, c.Progress}
@@ -146,6 +150,26 @@ func (c *Copier) file(src, dst string, fi fs.FileInfo) error {
 	c.Files++
 	c.Bytes += fi.Size()
 	return out.Close()
+}
+
+func (c *Copier) twin(out *os.File, fi fs.FileInfo) bool {
+	if c.Twin == nil {
+		return false
+	}
+	p := c.Twin(fi)
+	if p == "" {
+		return false
+	}
+	in, err := c.Twins.Open(p)
+	if err != nil {
+		return false // cleaned away meanwhile
+	}
+	defer in.Close()
+	if st, err := in.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() != fi.Size() || !st.ModTime().Equal(fi.ModTime()) {
+		return false
+	}
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.Fd(), ficlone, in.Fd())
+	return e == 0
 }
 
 // Dress gives the folder dst the owner, rights and time of src.

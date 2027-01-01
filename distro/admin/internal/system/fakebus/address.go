@@ -24,6 +24,7 @@ type nmState struct {
 
 type checkpoint struct {
 	device dbus.ObjectPath
+	active dbus.ObjectPath // of the device
 	saved  map[dbus.ObjectPath]settings
 	timer  *time.Timer
 }
@@ -193,7 +194,7 @@ func (f *Fake) checkpointCreate(devs []dbus.ObjectPath, secs, flags uint32) (dbu
 	}
 	f.nm.made++
 	p := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/Checkpoint/%d", f.nm.made))
-	c := &checkpoint{device: devs[0], saved: map[dbus.ObjectPath]settings{}}
+	c := &checkpoint{device: devs[0], active: objectOf(f.props[devs[0]][nmIface+".Device"]["ActiveConnection"]), saved: map[dbus.ObjectPath]settings{}}
 	for k, v := range f.nm.mem {
 		c.saved[k] = copyOf(v)
 	}
@@ -213,6 +214,7 @@ func (f *Fake) rollbackLocked(p dbus.ObjectPath) bool {
 		return false
 	}
 	c.timer.Stop()
+	f.wifiBackLocked(c)
 	for k, v := range c.saved {
 		if f.nm.disk[k] != nil {
 			f.nm.disk[k] = copyOf(v)

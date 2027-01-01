@@ -54,6 +54,10 @@ type Session struct {
 	Addr     string    `json:"-"`
 	// Ticket opens the files of this person (authhelper.NewTicket).
 	Ticket string `json:"-"`
+	// ID names the session in a list; it opens nothing.
+	ID string `json:"-"`
+	// Agent: what the browser says about itself.
+	Agent string `json:"-"`
 
 	key string
 }
@@ -103,10 +107,10 @@ func hashToken(token string) string {
 }
 
 // Create starts a session and returns its secret token.
-func (s *Store) Create(user string, uid int, role Role, addr, ticket string) (string, *Session) {
+func (s *Store) Create(user string, uid int, role Role, addr, ticket, agent string) (string, *Session) {
 	token := RandomToken(32)
 	now := s.now()
-	sess := &Session{User: user, UID: uid, Role: role, CSRF: RandomToken(32), Created: now, LastSeen: now, Addr: addr, Ticket: ticket, key: hashToken(token)}
+	sess := &Session{User: user, UID: uid, Role: role, CSRF: RandomToken(32), Created: now, LastSeen: now, Addr: addr, Ticket: ticket, ID: RandomToken(9), Agent: agent, key: hashToken(token)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sessions == nil {
@@ -184,6 +188,39 @@ func (s *Store) RevokeUser(user, keepToken string) int {
 		}
 	}
 	return n
+}
+
+// List gives the live sessions of user ("" is everybody), the last used first.
+func (s *Store) List(user string) []Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneLocked(s.now())
+	out := []Session{}
+	for _, sess := range s.sessions {
+		if user == "" || sess.User == user {
+			out = append(out, *sess)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].LastSeen.Equal(out[j].LastSeen) {
+			return out[i].LastSeen.After(out[j].LastSeen)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// End ends the session with this ID if it is one of user ("" is anybody's).
+func (s *Store) End(id, user string) (Session, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, sess := range s.sessions {
+		if sess.ID == id && (user == "" || sess.User == user) {
+			delete(s.sessions, k)
+			return *sess, true
+		}
+	}
+	return Session{}, false
 }
 
 // Len returns the number of live sessions.

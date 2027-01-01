@@ -362,6 +362,9 @@ func (m *Model) downLines() []string {
 // helpLines are the keys, in the place of the content.
 func (m *Model) helpLines() []string {
 	keys := []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit"}
+	if m.o.TextSize != nil {
+		keys = append(keys, "size")
+	}
 	if !m.o.Kiosk {
 		keys = append(keys, "mouse")
 	}

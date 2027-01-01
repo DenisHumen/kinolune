@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 )
 
 // InstallInfoPath is written by the installer (DIST-005).
@@ -50,6 +52,17 @@ func LoadInstallInfo(path string) (*InstallInfo, error) {
 		return nil, err
 	}
 	return &info, nil
+}
+
+// Hostname of this computer. The unit has a host name of its own
+// (ProtectHostname=), which stays the old one after a change.
+func Hostname() (string, error) {
+	if b, err := os.ReadFile("/etc/hostname"); err == nil {
+		if name := strings.TrimSpace(string(b)); name != "" {
+			return name, nil
+		}
+	}
+	return os.Hostname()
 }
 
 // SystemUUIDs are the OS file systems from install.json (all but the data
@@ -145,7 +158,7 @@ func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 	if b, err := os.ReadFile(filepath.Join(proc, "cpuinfo")); err == nil {
 		resp.CPUs = strings.Count(string(b), "\nprocessor") + boolInt(strings.HasPrefix(string(b), "processor"))
 	}
-	if i := s.Info.Install; i != nil {
+	if i := s.install(); i != nil {
 		v := &installView{InstalledAt: i.InstalledAt, Language: i.Language, UpdateChannel: i.UpdateChannel}
 		if i.DataPool != nil {
 			v.DataPool, v.DataPoolPath = i.DataPool.Name, i.DataPool.Mountpoint
@@ -170,4 +183,22 @@ func (s *Server) systemHistory(w http.ResponseWriter, r *http.Request, _ *auth.S
 		resp["points"] = s.Metrics.Points()
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// loadSteps are the steps of GET /api/v1/system/load in minutes.
+var loadSteps = map[string]int{"": 15, "1": 1, "5": 5, "15": 15, "30": 30, "60": 60}
+
+// systemLoad is GET /api/v1/system/load?step=MINUTES: who took the processor
+// and the memory in the last day.
+func (s *Server) systemLoad(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	step, ok := loadSteps[r.URL.Query().Get("step")]
+	if !ok {
+		writeError(w, http.StatusBadRequest, "bad_request", "step: 1, 5, 15, 30 or 60 minutes")
+		return
+	}
+	l := s.Load
+	if l == nil {
+		l = &metrics.Load{}
+	}
+	writeJSON(w, http.StatusOK, l.Day(time.Duration(step)*time.Minute))
 }

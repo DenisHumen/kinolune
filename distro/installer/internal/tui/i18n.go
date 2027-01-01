@@ -24,8 +24,8 @@ func langIndex(code string) int {
 	return 0
 }
 
-// texts: key -> {uk, en, ru}. Only plain characters that the Linux console
-// font (LatArCyrHeb-16) has: no arrows, no box drawing, no ellipsis.
+// texts: key -> {uk, en, ru}. Only characters of Terminus, the font of the
+// live console (distro/console/kit/fonts_test.go checks the screens).
 var texts = map[string][3]string{
 	"app":  {"Встановлення", "Installer", "Установка"},
 	"step": {"Крок %d з %d", "Step %d of %d", "Шаг %d из %d"},
@@ -92,27 +92,27 @@ var texts = map[string][3]string{
 		"VirtualBox: Settings, System, Enable EFI.",
 		"VirtualBox: Settings, System, Enable EFI.",
 	},
-	"keys.bios": {"Вгору/Вниз: мова  Enter: вимкнути або перезавантажити", "Up/Down: language  Enter: power off or reboot", "Вверх/Вниз: язык  Enter: выключить или перезагрузить"},
+	"keys.bios": {"↑↓ мова · Enter вимкнути або перезавантажити", "↑↓ language · Enter power off or reboot", "↑↓ язык · Enter выключить или перезагрузить"},
 
-	"keys.list":    {"Вгору/Вниз: вибір  Enter: далі  Esc: назад  Ctrl+C: вихід", "Up/Down: select  Enter: next  Esc: back  Ctrl+C: exit", "Вверх/Вниз: выбор  Enter: далее  Esc: назад  Ctrl+C: выход"},
-	"keys.disk":    {"Вгору/Вниз: диск  Enter: вибрати  R: оновити  Esc: назад  Ctrl+C: вихід", "Up/Down: disk  Enter: choose  R: rescan  Esc: back  Ctrl+C: exit", "Вверх/Вниз: диск  Enter: выбрать  R: обновить  Esc: назад  Ctrl+C: выход"},
-	"keys.form":    {"Tab/Вниз: наступне поле  Пробіл: перемкнути  Enter: далі  Esc: назад", "Tab/Down: next field  Space: toggle  Enter: next  Esc: back", "Tab/Вниз: следующее поле  Пробел: переключить  Enter: далее  Esc: назад"},
-	"keys.confirm": {"Введіть ім'я диска й натисніть Enter  Esc: назад  Ctrl+C: вихід", "Type the disk name and press Enter  Esc: back  Ctrl+C: exit", "Введите имя диска и нажмите Enter  Esc: назад  Ctrl+C: выход"},
+	"keys.list":    {"↑↓ вибір · Enter далі · Esc назад · Ctrl+C вихід", "↑↓ select · Enter next · Esc back · Ctrl+C exit", "↑↓ выбор · Enter далее · Esc назад · Ctrl+C выход"},
+	"keys.disk":    {"↑↓ диск · Enter вибрати · R оновити · Esc назад · Ctrl+C вихід", "↑↓ disk · Enter choose · R rescan · Esc back · Ctrl+C exit", "↑↓ диск · Enter выбрать · R обновить · Esc назад · Ctrl+C выход"},
+	"keys.form":    {"Tab наступне поле · Пробіл перемкнути · Enter далі · Esc назад", "Tab next field · Space toggle · Enter next · Esc back", "Tab следующее поле · Пробел переключить · Enter далее · Esc назад"},
+	"keys.confirm": {"Введіть ім'я диска й натисніть Enter · Esc назад · Ctrl+C вихід", "Type the disk name and press Enter · Esc back · Ctrl+C exit", "Введите имя диска и нажмите Enter · Esc назад · Ctrl+C выход"},
 	"keys.wait":    {"Зачекайте, не вимикайте комп'ютер", "Please wait, do not power off the computer", "Подождите, не выключайте компьютер"},
-	"keys.menu":    {"Вгору/Вниз: вибір  Enter: виконати", "Up/Down: select  Enter: run", "Вверх/Вниз: выбор  Enter: выполнить"},
+	"keys.menu":    {"↑↓ вибір · Enter виконати", "↑↓ select · Enter run", "↑↓ выбор · Enter выполнить"},
 
 	"disk.title": {"Диск для системи", "System disk", "Диск для системы"},
 	"disk.intro": {
-		"Виберіть диск. УСЕ, ЩО НА НЬОМУ Є, БУДЕ СТЕРТО. Інші диски не змінюються.",
-		"Choose a disk. EVERYTHING ON IT WILL BE ERASED. Other disks are not touched.",
-		"Выберите диск. ВСЁ, ЧТО НА НЁМ ЕСТЬ, БУДЕТ СТЁРТО. Другие диски не меняются.",
+		"Виберіть диск. Усе, що на ньому є, буде стерто. Інші диски не змінюються.",
+		"Choose a disk. Everything on it will be erased. Other disks are not touched.",
+		"Выберите диск. Всё, что на нём есть, будет стёрто. Другие диски не меняются.",
 	},
 	"disk.none": {
 		"Немає диска, на який можна встановити систему (потрібно щонайменше %s).",
 		"There is no disk the system can be installed to (at least %s is needed).",
 		"Нет диска, на который можно установить систему (нужно не меньше %s).",
 	},
-	"disk.empty":    {"диск порожній", "the disk looks empty", "диск пустой"},
+	"disk.empty":    {"Диск порожній", "The disk looks empty", "Диск пустой"},
 	"disk.erase":    {"Буде стерто:", "Will be erased:", "Будет стёрто:"},
 	"disk.more":     {"і ще %d", "and %d more", "и ещё %d"},
 	"disk.excluded": {"Не пропонуються:", "Not offered:", "Не предлагаются:"},
@@ -165,10 +165,12 @@ var texts = map[string][3]string{
 	},
 	"key.title": {"Запасний ключ диска", "Recovery key of the disk", "Запасной ключ диска"},
 	"key.why": {
-		"Запишіть ключ або зніміть QR-код телефоном. Він відкриє диск, якщо зламається чип TPM або диск переставлять в інший комп'ютер. Більше ключ не покажемо.",
-		"Write the key down, or take a picture of the QR code. It opens the disk when the TPM chip fails or the disk goes into another computer. The key is not shown again.",
-		"Запишите ключ или снимите QR-код телефоном. Он откроет диск, если сломается чип TPM или диск переставят в другой компьютер. Больше ключ не покажем.",
+		"%s Він відкриє диск, якщо зламається чип TPM або диск переставлять в інший комп'ютер. Більше ключ не покажемо.",
+		"%s It opens the disk when the TPM chip fails or the disk goes into another computer. The key is not shown again.",
+		"%s Он откроет диск, если сломается чип TPM или диск переставят в другой компьютер. Больше ключ не покажем.",
 	},
+	"key.write":       {"Запишіть ключ.", "Write the key down.", "Запишите ключ."},
+	"key.write_qr":    {"Запишіть ключ або зніміть QR-код телефоном.", "Write the key down, or take a picture of the QR code.", "Запишите ключ или снимите QR-код телефоном."},
 	"key.ask":         {"Введіть останні 8 літер ключа:", "Type the last 8 letters of the key:", "Введите последние 8 букв ключа:"},
 	"key.wrong":       {"Не збігається. Потрібні 8 літер після останнього дефіса.", "They do not match. Type the 8 letters after the last dash.", "Не совпадает. Нужны 8 букв после последнего дефиса."},
 	"err.root_size":   {"Розмір системи: ціле число ГіБ, щонайменше %d.", "System size: a whole number of GiB, at least %d.", "Размер системы: целое число ГиБ, не меньше %d."},
@@ -219,7 +221,7 @@ var texts = map[string][3]string{
 	"sum.lang":     {"Мова", "Language", "Язык"},
 	"sum.static":   {"%s, шлюз %s, DNS %s", "%s, gateway %s, DNS %s", "%s, шлюз %s, DNS %s"},
 	"sum.on":       {"порт %s", "port %s", "порт %s"},
-	"sum.wipe":     {"УВАГА: усі дані на %s буде знищено без можливості відновлення.", "WARNING: all data on %s will be destroyed and cannot be recovered.", "ВНИМАНИЕ: все данные на %s будут уничтожены без возможности восстановления."},
+	"sum.wipe":     {"Усі дані на %s буде знищено без можливості відновлення.", "All data on %s will be destroyed and cannot be recovered.", "Все данные на %s будут уничтожены без возможности восстановления."},
 	"sum.confirm":  {"Щоб почати, введіть ім'я диска %s:", "To start, type the disk name %s:", "Чтобы начать, введите имя диска %s:"},
 	"sum.dryrun":   {"Пробний запуск: на диск нічого не записується.", "Dry run: nothing is written to the disk.", "Пробный запуск: на диск ничего не записывается."},
 	"err.confirm":  {"Ім'я не збігається. Введіть %s або натисніть Esc.", "The name does not match. Type %s or press Esc.", "Имя не совпадает. Введите %s или нажмите Esc."},
@@ -233,8 +235,8 @@ var texts = map[string][3]string{
 	"prog.left":    {"лишилось ~%s", "~%s left", "осталось ~%s"},
 	"prog.copy":    {"%s з %s, %s/с, ще %s", "%s of %s, %s/s, %s left", "%s из %s, %s/с, ещё %s"},
 	"prog.written": {"записано %s, %s/с", "%s written, %s/s", "записано %s, %s/с"},
-	"keys.tasks":   {"L: журнал команд  Зачекайте, не вимикайте комп'ютер", "L: command log  Please wait, do not power off the computer", "L: журнал команд  Подождите, не выключайте компьютер"},
-	"keys.log":     {"L: кроки встановлення  Зачекайте, не вимикайте комп'ютер", "L: installation steps  Please wait, do not power off the computer", "L: шаги установки  Подождите, не выключайте компьютер"},
+	"keys.tasks":   {"L журнал команд · Зачекайте, не вимикайте комп'ютер", "L command log · Please wait, do not power off the computer", "L журнал команд · Подождите, не выключайте компьютер"},
+	"keys.log":     {"L кроки встановлення · Зачекайте, не вимикайте комп'ютер", "L installation steps · Please wait, do not power off the computer", "L шаги установки · Подождите, не выключайте компьютер"},
 	"fail.task":    {"Не вдався крок: %s", "Failed step: %s", "Не удался шаг: %s"},
 
 	"task.partition":  {"Розмітка диска", "Partitioning the disk", "Разметка диска"},
@@ -267,13 +269,13 @@ var texts = map[string][3]string{
 		"Файл kinolune-answers.json позволяет повторить установку: текстовое меню найдёт его на флешке.",
 	},
 	"save.hash":   {"Пароль зберігається лише як хеш yescrypt.", "The password is stored only as a yescrypt hash.", "Пароль хранится только как хеш yescrypt."},
-	"save.plain":  {"УВАГА: пароль буде у файлі відкритим текстом. Видаліть файл після використання.", "WARNING: the password is stored in clear text. Delete the file after use.", "ВНИМАНИЕ: пароль будет в файле открытым текстом. Удалите файл после использования."},
+	"save.plain":  {"Пароль буде у файлі відкритим текстом. Видаліть файл після використання.", "The password is stored in clear text. Delete the file after use.", "Пароль будет в файле открытым текстом. Удалите файл после использования."},
 	"save.local":  {"У live-системі: %s (зникне після перезавантаження)", "In the live system: %s (gone after reboot)", "В live-системе: %s (пропадёт после перезагрузки)"},
 	"save.none":   {"Підключіть флешку з FAT, exFAT або ext4 і натисніть R.", "Plug in a USB stick with FAT, exFAT or ext4 and press R.", "Подключите флешку с FAT, exFAT или ext4 и нажмите R."},
 	"save.ok":     {"Збережено: %s", "Saved: %s", "Сохранено: %s"},
 	"save.failed": {"Не вдалося зберегти: %s", "Cannot save: %s", "Не удалось сохранить: %s"},
-	"keys.key":    {"Enter - далі", "Enter - next", "Enter - далее"},
-	"keys.save":   {"Вгору/Вниз: куди  Enter: зберегти  R: оновити  Esc: назад", "Up/Down: where  Enter: save  R: rescan  Esc: back", "Вверх/Вниз: куда  Enter: сохранить  R: обновить  Esc: назад"},
+	"keys.key":    {"Enter далі", "Enter next", "Enter далее"},
+	"keys.save":   {"↑↓ куди · Enter зберегти · R оновити · Esc назад", "↑↓ where · Enter save · R rescan · Esc back", "↑↓ куда · Enter сохранить · R обновить · Esc назад"},
 }
 
 // tr translates key into lang (index into Languages), formatting args.

@@ -19,7 +19,7 @@ ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3
 # GOPROXY=direct, which would need git).
 FROM ${BASE_IMAGE} AS go-build
 # hadolint ignore=DL3041
-RUN dnf -y install --setopt=install_weak_deps=False golang && dnf clean all
+RUN dnf -y install --setopt=install_weak_deps=False golang terminus-fonts-console && dnf clean all
 ENV GOCACHE=/tmp/go-cache GOPATH=/tmp/go GOTOOLCHAIN=local \
     GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly
 COPY installer/go.mod installer/go.sum /src/installer/
@@ -34,6 +34,8 @@ ARG ALPHA_OS_VERSION=0.0.0-dev
 RUN cd /src/installer && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -X main.version=${ALPHA_OS_VERSION}" \
         -o /out/alpha-installer ./cmd/alpha-installer && \
+    # The font of the live console has every character of the screens.
+    KINOLUNE_CONSOLE_FONTS=/usr/lib/kbd/consolefonts CGO_ENABLED=0 go test -run TestFont ./internal/tui && \
     # MIT/BSD notices of the Go modules linked into the binary go into the image.
     go list -deps -f '{{if not .Standard}}{{with .Module}}{{.Path}} {{.Dir}}{{end}}{{end}}' \
         ./cmd/alpha-installer | sort -u | grep -v '^github.com/DenisHumen/' | \
@@ -56,7 +58,7 @@ RUN set -eux; \
     dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
         grub2-efi-x64-cdboot grub2-pc-modules shim-x64 dracut-live \
         xorriso squashfs-tools isomd5sum python3 \
-        util-linux dosfstools e2fsprogs btrfs-progs podman smartmontools kbd kbd-misc nano avahi; \
+        util-linux dosfstools e2fsprogs btrfs-progs podman smartmontools kbd kbd-misc terminus-fonts-console nano avahi; \
     # Firmware the installer never needs (GPU, NPU, audio, WWAN). The installed OS keeps
     # its own firmware: this only trims the live system.
     rpm -e --nodeps nvidia-gpu-firmware amd-gpu-firmware intel-gpu-firmware intel-npu-firmware \
@@ -87,8 +89,8 @@ RUN set -eux; \
         -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Kinolune OS '"${ALPHA_OS_VERSION%%+*}"' Installer"/' \
         /usr/lib/os-release; \
     printf 'ALPHA_OS_VERSION=%s\n' "${ALPHA_OS_VERSION}" > /usr/share/alpha/installer/version; \
-    # Console font with Cyrillic (ru/uk texts on tty1) and a US keymap.
-    printf 'KEYMAP=us\nFONT=LatArCyrHeb-16\n' > /etc/vconsole.conf; \
+    # The console font of the installed system (Cyrillic, lines and signs) and a US keymap.
+    printf 'KEYMAP=us\nFONT=ter-v16n\n' > /etc/vconsole.conf; \
     # Our installer owns tty1 (and the serial console when it is the kernel console);
     # no login prompts there. Other VTs keep getty: Alt+F2 gives a root shell for experts.
     systemctl enable alpha-live-installer@tty1.service alpha-live-installer@ttyS0.service \

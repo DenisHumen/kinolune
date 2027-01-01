@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,7 +100,7 @@ func run(o options, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("-allow-net: %w", err)
 	}
-	hostname, _ := os.Hostname()
+	hostname, _ := server.Hostname()
 	cert, err := tlscert.LoadOrCreate(o.stateDir, hostname, time.Now())
 	if err != nil {
 		return err
@@ -119,6 +120,8 @@ func run(o options, log *slog.Logger) error {
 
 	// The summary graphs (DIST-040): an hour of load, sampled in memory.
 	sampler := &metrics.Sampler{}
+	// And a day of it by who takes it (DIST-074), kept over a restart.
+	load := &metrics.Load{File: filepath.Join(o.stateDir, "load.jsonl")}
 
 	srv := &server.Server{
 		Verifier:    &authhelper.Client{Socket: o.authSocket, Timeout: 15 * time.Second},
@@ -134,20 +137,23 @@ func run(o options, log *slog.Logger) error {
 		Media:       mediaproxy.New(o.mediaSocket),
 		Accounts:    &privhelper.Client{Socket: o.privSocket},
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
-		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
-		Backups: &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
-		Apps:    &privhelper.Client{Socket: o.appsSocket, Timeout: 110 * time.Second},
-		Files:   &files.Client{Socket: o.filesSocket},
-		Notices: &notify.Store{Dir: notify.DefaultDir},
-		Tasks:   tasks.Default(),
-		Metrics: sampler,
+		Storage:    &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
+		Backups:    &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
+		Apps:       &privhelper.Client{Socket: o.appsSocket, Timeout: 110 * time.Second},
+		Files:      &files.Client{Socket: o.filesSocket},
+		Notices:    &notify.Store{Dir: notify.DefaultDir},
+		Tasks:      tasks.Default(),
+		Metrics:    sampler,
+		Load:       load,
+		Logins:     auth.Logins{File: filepath.Join(o.stateDir, "logins.json")},
+		FirstSteps: filepath.Join(o.stateDir, "first-steps.json"),
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},
 		Info: server.Info{
 			OSVersion:      server.ReadOSVersion(o.versionFile),
 			TLSFingerprint: cert.Fingerprint,
-			Install:        install,
+			Install:        install, InstallPath: o.installInfo,
 		},
 		Log: log,
 	}
@@ -223,6 +229,7 @@ func run(o options, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go sampler.Run(ctx)
+	go load.Run(ctx)
 	go srv.KeepMedia(ctx)
 	go srv.KeepLibraryMove(ctx)
 	defer stop()

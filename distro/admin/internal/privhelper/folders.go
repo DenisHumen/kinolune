@@ -101,7 +101,7 @@ func (h *Helper) folderStates(s samba.Settings) map[string]FolderState {
 		if fi, err := os.Lstat(f.Path(h.Storage.Pools)); !mounted || err != nil || !fi.IsDir() {
 			st.Away = true
 		}
-		if f.MoveTo != "" {
+		if f.Busy() {
 			if b, err := os.ReadFile(h.progressFile(f.ID)); err == nil {
 				_ = json.Unmarshal(b, &st)
 			}
@@ -134,7 +134,7 @@ func (h *Helper) folderOp(ctx context.Context, req Request) (Response, error) {
 		if i < 0 {
 			return fail(CodeNotFound, "no such folder")
 		}
-		if s.Folders[i].MoveTo != "" {
+		if s.Folders[i].MoveTo != "" || req.Op == OpFolderMove && s.Folders[i].Busy() {
 			return fail(CodeConflict, "moving")
 		}
 		switch req.Op {
@@ -218,7 +218,8 @@ func freeDir(s samba.Settings, root *os.Root, pool, name string, adopt bool) (di
 func (h *Helper) createFolder(ctx context.Context, s *samba.Settings, f samba.Folder, adopt bool) error {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	f.ID, f.Dir, f.MoveTo, f.MoveError = hex.EncodeToString(b[:]), "", "", ""
+	f = f.Settled()
+	f.ID, f.Dir = hex.EncodeToString(b[:]), ""
 	if err := h.checkFolder(*s, f); err != nil {
 		return err
 	}
@@ -352,13 +353,15 @@ func (h *Helper) moveFolder(ctx context.Context, s *samba.Settings, i int, pool 
 	if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, f.Pool)); !mounted {
 		return fail(CodeConflict, "pool_away")
 	}
-	f.MoveTo, f.MoveError = pool, ""
+	now := time.Now().UTC()
+	f.MoveTo, f.MoveSince, f.MoveError = pool, &now, ""
 	if err := h.changeFolder(ctx, s, i, f); err != nil {
 		return err
 	}
 	_ = os.Remove(h.progressFile(f.ID))
 	if err := h.startMove(ctx, f.ID); err != nil {
-		f.MoveTo, f.MoveError = "", "failed"
+		f = f.Settled()
+		f.MoveError = "failed"
 		_ = h.changeFolder(ctx, s, i, f)
 		return err
 	}
@@ -450,9 +453,11 @@ func (h *Helper) folderByID(id string) (samba.Settings, int, error) {
 	return s, slices.IndexFunc(s.Folders, func(f samba.Folder) bool { return f.ID == id }), nil
 }
 
-// MoveFolder copies the files of a folder to its new pool, then switches the
-// share over, then erases the old files. Cut off anywhere it can be started
-// again: until the switch the old files are the folder, after it the new ones.
+// MoveFolder brings a folder to its new pool. People work in it while its files
+// are copied, round after round; only for the last one, which finds little, it
+// is closed for writing. Then the share is switched over, the old files go and
+// the previous versions follow. Cut off anywhere it goes on from there: what is
+// copied is not copied again, and until the switch the old files are the folder.
 func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	if !samba.ValidFolderID(id) {
 		return errors.New("bad folder id")
@@ -461,16 +466,17 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if i < 0 || s.Folders[i].MoveTo == "" {
+	if i < 0 || !s.Folders[i].Busy() {
 		return nil
 	}
 	f := s.Folders[i]
 	defer os.Remove(h.progressFile(id))
 	// After a start of the machine the pools may come a little later.
 	for end := h.now().Add(5 * time.Minute); ; {
-		_, _, a := h.usage(filepath.Join(h.Storage.Pools, f.Pool))
-		_, _, b := h.usage(filepath.Join(h.Storage.Pools, f.MoveTo))
-		if a && b {
+		if !slices.ContainsFunc(storage.List(h.Storage), func(p storage.Pool) bool {
+			_, _, mounted := h.usage(filepath.Join(h.Storage.Pools, p.Name))
+			return f.Uses(p.Name) && !mounted
+		}) {
 			break
 		}
 		if h.now().After(end) {
@@ -482,12 +488,15 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 		case <-time.After(5 * time.Second):
 		}
 	}
-	err = h.copyFolder(ctx, f)
+	if f.MoveTo == "" {
+		return h.carryVersions(ctx, f)
+	}
+	f, err = h.copyFolder(ctx, f)
 	stopped := errors.Is(context.Cause(ctx), tasks.ErrStopped)
 	if ctx.Err() != nil && !stopped {
-		return ctx.Err() // the machine goes down: it begins anew after the start
+		return ctx.Err() // the machine goes down: it goes on after the start
 	}
-	ctx = context.WithoutCancel(ctx)
+	late := context.WithoutCancel(ctx)
 	why := ""
 	switch {
 	case stopped && err != nil:
@@ -498,11 +507,17 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	case err != nil:
 		why = "failed"
 	}
-	if e := h.locked(func() error { return h.finishMove(ctx, id, why) }); e != nil {
+	if e := h.locked(func() error { return h.finishMove(late, id, why) }); e != nil {
 		return errors.Join(err, e)
 	}
-	h.TidyFolders(ctx)
-	return err
+	h.TidyFolders(late)
+	if err != nil {
+		return err
+	}
+	if s, i, err = h.folderByID(id); err != nil || i < 0 || s.Folders[i].Carry == nil {
+		return err
+	}
+	return h.carryVersions(ctx, s.Folders[i])
 }
 
 // moveStopped by a person.
@@ -510,77 +525,211 @@ const moveStopped = "stopped"
 
 var errNoRoom = errors.New("too little room on the new pool")
 
-func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) error {
+// progressOf a move: said at most once a second.
+func (h *Helper) progressOf(id string, total int64) func(n int64) {
+	var done int64
+	var said time.Time
+	return func(n int64) {
+		done += n
+		if now := time.Now(); now.Sub(said) > time.Second {
+			said = now
+			b, _ := json.Marshal(FolderState{Moved: min(float64(done)/float64(max(total, 1)), 0.99)})
+			_ = samba.WriteAtomic(h.progressFile(id), b, 0o644)
+		}
+	}
+}
+
+// editFolder changes what is noted about a folder; the shares stay as they are.
+func (h *Helper) editFolder(id string, change func(*samba.Folder)) (f samba.Folder, err error) {
+	err = h.locked(func() error {
+		s, i, err := h.folderByID(id)
+		if err != nil {
+			return err
+		}
+		if i < 0 {
+			return errGone
+		}
+		change(&s.Folders[i])
+		f = s.Folders[i]
+		return samba.SaveSettings(h.Paths.Settings, s)
+	})
+	return f, err
+}
+
+var errGone = errors.New("the folder was removed meanwhile")
+
+// openRounds while people work in the folder: the second one finds what was
+// changed during the first, which may take hours.
+const openRounds = 2
+
+// copyFolder makes the copy on the new pool and puts it in its place there.
+func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) (samba.Folder, error) {
 	from, err := os.OpenRoot(h.sharesDir(f.Pool))
 	if err != nil {
-		return err
+		return f, err
 	}
 	defer from.Close()
 	to, err := os.OpenRoot(h.sharesDir(f.MoveTo))
 	if err != nil {
-		return err
+		return f, err
 	}
 	defer to.Close()
 	tmp := movingPrefix + f.ID
-	if err := to.RemoveAll(tmp); err != nil {
-		return err
+	if f.MoveDir != "" {
+		// Cut off right before the switch: the copy is in its place already.
+		if _, err := to.Lstat(tmp); errors.Is(err, fs.ErrNotExist) {
+			if err := to.Rename(f.MoveDir, tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return f, err
+			}
+		}
 	}
-	var total int64
-	if err := fs.WalkDir(from.FS(), f.Dir, func(_ string, d fs.DirEntry, err error) error {
+	err = h.copyRounds(ctx, from, to, &f, tmp)
+	if err != nil && (ctx.Err() == nil || errors.Is(context.Cause(ctx), tasks.ErrStopped)) {
+		_ = to.RemoveAll(tmp)
+	}
+	return f, err
+}
+
+func (h *Helper) copyRounds(ctx context.Context, from, to *os.Root, f *samba.Folder, tmp string) error {
+	since := time.Time{}
+	if f.MoveSince != nil {
+		since = *f.MoveSince
+	}
+	var need int64
+	if err := fs.WalkDir(from.FS(), f.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p != f.Dir && errors.Is(err, fs.ErrNotExist) {
+				return nil // people work here
+			}
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return ctx.Err()
+		}
+		fi, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if d.Type().IsRegular() {
-			fi, err := d.Info()
-			if err != nil {
-				return err
-			}
-			total += fi.Size()
+		if same, err := sameFile(from, to, p, tmp+strings.TrimPrefix(p, f.Dir), fi); err != nil || !same {
+			need += fi.Size()
 		}
 		return ctx.Err()
 	}); err != nil {
 		return err
 	}
-	if _, free, _ := h.usage(filepath.Join(h.Storage.Pools, f.MoveTo)); free < uint64(total)+moveSpare {
+	m := h.SnapshotManager(ctx)
+	old := int64(0)
+	if f.Versions {
+		n, err := m.CarryNeeds(ctx, f.Pool, f.Dir)
+		if err != nil {
+			return err
+		}
+		old = n
+	}
+	if _, free, _ := h.usage(filepath.Join(h.Storage.Pools, f.MoveTo)); free < uint64(need)+uint64(old)+moveSpare {
 		return errNoRoom
 	}
-	var done int64
-	var said time.Time
-	c := &snapshots.Copier{From: from, To: to, Progress: func(n int64) {
-		done += n
-		if now := time.Now(); now.Sub(said) > time.Second {
-			said = now
-			b, _ := json.Marshal(FolderState{Moved: min(float64(done)/float64(max(total, 1)), 0.99)})
-			_ = samba.WriteAtomic(h.progressFile(f.ID), b, 0o644)
+	c := &snapshots.Copier{From: from, To: to, Progress: h.progressOf(f.ID, need)}
+	none := func(string) bool { return false }
+	round := func() (int, error) {
+		at := time.Now()
+		n, err := mirror(ctx, c, f.Dir, tmp, since, none)
+		if err != nil {
+			return n, err
 		}
-	}}
-	err = c.Copy(ctx, f.Dir, tmp)
-	if err == nil && c.Skipped > 0 {
-		h.log().Warn("special files were left out", "folder", f.Name, "count", c.Skipped)
+		// Noted: after a cut only what changed since then is looked at anew.
+		since = at
+		_, err = h.editFolder(f.ID, func(x *samba.Folder) { x.MoveSince = &at })
+		return n, err
 	}
-	if err == nil {
-		// On the disks before the old ones go.
-		_, err = h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, f.MoveTo))
+	if !f.MoveClosed {
+		for range openRounds {
+			n, err := round()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				break
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := h.closeForMove(ctx, f, to, m); err != nil {
+			return err
+		}
 	}
-	if err != nil && (ctx.Err() == nil || errors.Is(context.Cause(ctx), tasks.ErrStopped)) {
-		_ = to.RemoveAll(tmp)
+	// What was on its way to the disk when the folder was closed comes too.
+	for range 10 {
+		n, err := round()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			break
+		}
 	}
-	return err
-}
-
-func (h *Helper) finishMove(ctx context.Context, id, why string) error {
-	s, i, err := h.folderByID(id)
-	if err != nil {
+	if c.Skipped > 0 {
+		h.log().Warn("special files were left out", "folder", f.Name)
+	}
+	// On the disks before the old ones go.
+	if _, err := h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, f.MoveTo)); err != nil {
 		return err
 	}
-	if i < 0 {
-		return nil
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := to.Lstat(f.MoveDir); !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(errors.New("somebody took the place of the folder"), err)
+	}
+	return to.Rename(tmp, f.MoveDir)
+}
+
+// closeForMove: from now on nobody writes, and the new place is chosen: a name
+// that neither the files there nor the versions have.
+func (h *Helper) closeForMove(ctx context.Context, f *samba.Folder, to *os.Root, m *snapshots.Manager) error {
+	return h.locked(func() error {
+		s, i, err := h.folderByID(f.ID)
+		if err != nil {
+			return err
+		}
+		if i < 0 {
+			return errGone
+		}
+		x := s.Folders[i]
+		for n := 1; ; n++ { // files of a folder removed earlier may be there
+			x.MoveDir = x.Dir
+			if n > 1 {
+				x.MoveDir = fmt.Sprintf("%s-%d", x.Dir, n)
+			}
+			_, err := to.Lstat(x.MoveDir)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if err != nil && !m.InVersions(x.MoveTo, x.MoveDir) {
+				break
+			}
+		}
+		x.MoveClosed = true
+		*f = x
+		return h.changeFolder(ctx, &s, i, x)
+	})
+}
+
+// finishMove switches the share over, or leaves it where it is (why).
+func (h *Helper) finishMove(ctx context.Context, id, why string) error {
+	s, i, err := h.folderByID(id)
+	if err != nil || i < 0 {
+		return err
 	}
 	f := s.Folders[i]
 	if why != "" {
-		f.MoveTo, f.MoveError = "", why
-		if why == moveStopped {
-			f.MoveError = "" // no error
+		f = f.Settled()
+		if why != moveStopped { // no error
+			f.MoveError = why
 		}
 		h.log().Warn("shared folder not moved", "name", f.Name, "why", why)
 		return h.changeFolder(ctx, &s, i, f)
@@ -590,34 +739,55 @@ func (h *Helper) finishMove(ctx context.Context, id, why string) error {
 		return err
 	}
 	defer from.Close()
-	to, err := os.OpenRoot(h.sharesDir(f.MoveTo))
-	if err != nil {
-		return err
-	}
-	defer to.Close()
-	dir := ""
-	for n := 1; dir == ""; n++ { // files of a folder removed earlier may be there
-		x := f.Dir
-		if n > 1 {
-			x = fmt.Sprintf("%s-%d", f.Dir, n)
-		}
-		if _, err := to.Lstat(x); errors.Is(err, fs.ErrNotExist) {
-			dir = x
-		} else if err != nil {
-			return err
+	oldPool, oldDir, newPool, newDir := f.Pool, f.Dir, f.MoveTo, f.MoveDir
+	f = f.Settled()
+	f.Pool, f.Dir = newPool, newDir
+	if f.Versions {
+		m := h.SnapshotManager(ctx)
+		if last, fresh, err := m.CarryBegin(ctx, oldPool, oldDir, newPool); err != nil {
+			// The files are whole; better here without their past than nowhere.
+			h.log().Error("the previous versions stay on the old pool", "name", f.Name, "err", err)
+		} else if last != "" {
+			f.Carry = &samba.Carry{Pool: oldPool, Dir: oldDir, Last: last, Fresh: fresh}
 		}
 	}
-	if err := to.Rename(movingPrefix+id, dir); err != nil {
-		return err
-	}
-	oldDir := f.Dir
-	f.Pool, f.Dir, f.MoveTo = f.MoveTo, dir, ""
 	if err := h.changeFolder(ctx, &s, i, f); err != nil {
-		_ = to.Rename(dir, movingPrefix+id)
 		return err
 	}
 	h.log().Info("shared folder moved", "name", f.Name, "pool", f.Pool)
 	return from.Rename(oldDir, eraseName())
+}
+
+// carryVersions brings the previous versions after the folder. Stopped by a
+// person, the rest of them stays on the old pool.
+func (h *Helper) carryVersions(ctx context.Context, f samba.Folder) error {
+	m, v := h.SnapshotManager(ctx), *f.Carry
+	need, err := m.CarryNeeds(ctx, v.Pool, v.Dir)
+	if err == nil {
+		err = m.Carry(ctx, snapshots.Carrying{Folder: f.ID, From: v.Pool, FromDir: v.Dir, Last: v.Last, To: f.Pool, Dir: f.Dir, Fresh: v.Fresh, Before: v.Before,
+			Progress: h.progressOf(f.ID, need),
+			Done: func(before string) error {
+				_, err := h.editFolder(f.ID, func(x *samba.Folder) {
+					if x.Carry != nil {
+						x.Carry.Before = before
+					}
+				})
+				return err
+			}})
+	}
+	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), tasks.ErrStopped) {
+		return ctx.Err()
+	}
+	if err != nil {
+		h.log().Warn("previous versions left on the old pool", "name", f.Name, "err", err)
+	}
+	if _, e := h.editFolder(f.ID, func(x *samba.Folder) { x.Carry = nil }); e != nil && !errors.Is(e, errGone) {
+		return errors.Join(err, e)
+	}
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	return err
 }
 
 // TidyFolders erases what removed and moved folders left, goes on with moves
@@ -629,7 +799,7 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 		return
 	}
 	for _, f := range s.Folders {
-		if f.MoveTo == "" {
+		if !f.Busy() {
 			continue
 		}
 		if out, _ := h.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", folderUnit(f.ID)); strings.TrimSpace(out) == "inactive" {
@@ -657,10 +827,11 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 		}
 		moving := map[string]bool{}
 		for _, f := range s.Folders {
-			if f.MoveTo != "" {
+			if f.Busy() {
 				moving[movingPrefix+f.ID] = true
 			}
 		}
+		h.SnapshotManager(ctx).CarryTidy(ctx, p.Name, func(id string) bool { return moving[movingPrefix+id] })
 		for _, e := range names {
 			if n := e.Name(); strings.HasPrefix(n, erasePrefix) || strings.HasPrefix(n, movingPrefix) && !moving[n] {
 				if err := root.RemoveAll(n); err != nil {

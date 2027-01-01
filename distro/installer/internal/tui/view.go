@@ -16,10 +16,16 @@ import (
 	"github.com/DenisHumen/kinolune/distro/installer/internal/install"
 )
 
+// The look is that of the management in the terminal (distro/console,
+// docs/design/console-tui-spec.md): one column of 80 cells in the middle, no
+// frames, the focus is the inverted row, colour only on the status signs,
+// which always have words beside them.
+const column = 80
+
 // View implements tea.Model: header, body, message line and key hints,
 // exactly m.h lines of at most m.w columns.
 func (m *Model) View() string {
-	cw := m.w - 2
+	cw := m.width()
 	var body []string
 	keys := ""
 	switch {
@@ -52,32 +58,68 @@ func (m *Model) View() string {
 		body, keys = m.viewSave(cw), tr(m.lang, "keys.save")
 	}
 
-	left := " Kinolune OS " + m.opt.Version + " - " + tr(m.lang, "app")
+	left := "Kinolune OS " + m.opt.Version + "  " + tr(m.lang, "app")
 	right := ""
 	if m.scr <= scrSummary && !m.quitOpen && !m.opt.BIOS {
-		right = tr(m.lang, "step", int(m.scr)+1, wizardSteps) + " "
+		right = tr(m.lang, "step", int(m.scr)+1, wizardSteps)
 	}
-	lines := []string{kit.Header.Render(kit.Fit(left, right, m.w)), ""}
-	room := m.h - 4
-	if len(body) > room {
-		body = body[:room]
-	}
-	for _, l := range body {
-		lines = append(lines, " "+l)
-	}
-	for len(lines) < m.h-2 {
+	lines := []string{kit.Title.Render(kit.Fit(left, right, cw)), ""}
+	lines = append(lines, body[:min(len(body), m.room())]...)
+	for len(lines) < m.h-3 {
 		lines = append(lines, "")
 	}
-	msgLine := ""
+	msg := ""
 	if m.msg != "" {
-		w := kit.Wrap(m.msg, cw)
-		msgLine = " " + kit.Warn.Render(w[0])
+		msg = attention(kit.Wrap(m.msg, cw-2)[0])
 	}
-	lines = append(lines, msgLine, kit.Keys.Render(kit.Fit(" "+keys, "", m.w)))
+	lines = append(lines, msg, strings.Repeat("─", cw), kit.Truncate(keys, cw))
+	margin := strings.Repeat(" ", (m.w-cw)/2)
 	for i, l := range lines {
-		lines[i] = kit.Truncate(l, m.w)
+		if l = kit.Truncate(l, cw); l != "" {
+			l = margin + l
+		}
+		if m.opt.Console {
+			l = kit.Console(l)
+		}
+		lines[i] = l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// room is the number of lines for the body.
+func (m *Model) room() int { return m.h - 5 }
+
+// row is a line that can be chosen: the one in focus is marked and inverted.
+func row(sel bool, s string, cw int) string {
+	s = kit.Marker(sel) + s
+	if sel {
+		return kit.Focus.Render(kit.Pad(kit.Truncate(s, cw), cw))
+	}
+	return s
+}
+
+// inputRow is the same around a text field: the field draws a cursor itself,
+// and the inversion stops before it.
+func inputRow(label, field string) string {
+	head := kit.Focus.Render(kit.Marker(true) + label)
+	if label != "" {
+		head += "  "
+	}
+	return head + "[" + field + "]"
+}
+
+func attention(s string) string { return kit.SignWarn.Render("▲") + " " + s }
+func bad(s string) string       { return kit.SignBad.Render("■") + " " + kit.Title.Render(s) }
+func good(s string) string      { return kit.SignOK.Render("●") + " " + kit.Title.Render(s) }
+
+// warning is attention over several lines.
+func warning(s string, cw int) []string {
+	out := kit.Wrap(s, cw-2)
+	for i, l := range out {
+		out[i] = "  " + kit.Title.Render(l)
+	}
+	out[0] = attention(strings.TrimPrefix(out[0], "  "))
+	return out
 }
 
 func serial(d disks.Disk) string {
@@ -93,15 +135,11 @@ func serial(d disks.Disk) string {
 func (m *Model) viewLang(cw int) []string {
 	out := []string{kit.Title.Render(tr(m.langIdx, "lang.title")), ""}
 	for i, l := range Languages {
-		row := kit.Marker(i == m.langIdx) + l.Name
-		if i == m.langIdx {
-			row = kit.Sel.Render(row)
-		}
-		out = append(out, row)
+		out = append(out, row(i == m.langIdx, l.Name, cw))
 	}
 	out = append(out, "")
 	if m.opt.BIOS {
-		out = append(out, kit.Warn.Render(tr(m.langIdx, "bios.title")))
+		out = append(out, bad(tr(m.langIdx, "bios.title")))
 		out = append(out, kit.Wrap(tr(m.langIdx, "bios.why"), cw)...)
 		out = append(out, "")
 		out = append(out, kit.Wrap(tr(m.langIdx, "bios.do"), cw)...)
@@ -115,7 +153,7 @@ func (m *Model) viewLang(cw int) []string {
 	out = append(out, kit.Wrap(tr(m.langIdx, "lang.intro"), cw)...)
 	out = append(out, m.viewWeb(cw)...)
 	if m.opt.DryRun {
-		out = append(out, "", kit.OK.Render(tr(m.langIdx, "sum.dryrun")))
+		out = append(out, "", good(tr(m.langIdx, "sum.dryrun")))
 	}
 	return out
 }
@@ -141,7 +179,7 @@ func (m *Model) viewWeb(cw int) []string {
 		}
 		out = append(out, "  https://"+a)
 	}
-	out = append(out, "  "+kit.Sel.Render(tr(m.langIdx, "web.pin", spaced(m.web.PIN))))
+	out = append(out, "  "+kit.Title.Render(tr(m.langIdx, "web.pin", spaced(m.web.PIN))))
 	return append(out, kit.Wrap(tr(m.langIdx, "web.warn"), cw)...)
 }
 
@@ -159,7 +197,7 @@ func (m *Model) viewDisk(cw int) []string {
 	out = append(out, kit.Wrap(tr(m.lang, "disk.intro"), cw)...)
 	out = append(out, "")
 	if m.diskErr != nil {
-		out = append(out, kit.Warn.Render(tr(m.lang, "disk.error", m.diskErr.Error())))
+		out = append(out, bad(tr(m.lang, "disk.error", m.diskErr.Error())))
 	}
 	if len(m.cands) == 0 {
 		out = append(out, kit.Wrap(tr(m.lang, "disk.none", disks.FormatDecimal(disks.DefaultMinSize)), cw)...)
@@ -180,28 +218,28 @@ func (m *Model) viewDisk(cw int) []string {
 		d := m.cands[i]
 		mark := " "
 		if d.HasData() {
-			mark = "!"
+			mark = "▲"
 		}
-		row := kit.Marker(i == m.diskIdx) + mark + " " + kit.Pad(kit.Truncate(d.Model, 28), wModel) + "  " +
+		text := mark + " " + kit.Pad(kit.Truncate(d.Model, 28), wModel) + "  " +
 			strings.Repeat(" ", wSize-lipgloss.Width(d.SizeString())) + d.SizeString() + "  " +
 			kit.Pad(d.KindLabel(), wKind) + "  " + kit.Pad(d.Path, wPath)
 		if s := serial(d); s != "" {
-			row += "  " + s
+			text += "  " + s
 		}
-		row = strings.TrimRight(row, " ")
-		if i == m.diskIdx {
-			row = kit.Sel.Render(row)
+		text = strings.TrimRight(text, " ")
+		if i != m.diskIdx {
+			text = strings.Replace(text, "▲", kit.SignWarn.Render("▲"), 1)
 		}
-		out = append(out, row)
+		out = append(out, row(i == m.diskIdx, text, cw))
 	}
 	if len(m.cands) > 0 {
 		d := m.cands[m.diskIdx]
 		out = append(out, "")
 		if d.HasData() || len(d.Findings) > 0 {
-			out = append(out, kit.Warn.Render(tr(m.lang, "disk.erase")+" "+d.Path))
+			out = append(out, attention(tr(m.lang, "disk.erase")+" "+d.Path))
 			out = append(out, m.findingLines(d, 3)...)
 		} else {
-			out = append(out, tr(m.lang, "disk.empty")+": "+d.Path)
+			out = append(out, kit.SignOK.Render("●")+" "+tr(m.lang, "disk.empty")+": "+d.Path)
 		}
 	}
 	if len(m.blocked) > 0 {
@@ -212,10 +250,10 @@ func (m *Model) viewDisk(cw int) []string {
 				virtual++
 				continue
 			}
-			out = append(out, kit.Muted.Render("  - "+b.disk.Model+" "+b.disk.SizeString()+" "+b.disk.Path+": "+b.reason))
+			out = append(out, kit.Dim.Render("  "+b.disk.Model+" "+b.disk.SizeString()+" "+b.disk.Path+": "+b.reason))
 		}
 		if virtual > 0 {
-			out = append(out, kit.Muted.Render("  - "+tr(m.lang, "disk.virtual", virtual)))
+			out = append(out, kit.Dim.Render("  "+tr(m.lang, "disk.virtual", virtual)))
 		}
 	}
 	return out
@@ -225,10 +263,10 @@ func (m *Model) findingLines(d disks.Disk, limit int) []string {
 	var out []string
 	for i, f := range d.Findings {
 		if i == limit {
-			out = append(out, "    "+tr(m.lang, "disk.more", len(d.Findings)-limit))
+			out = append(out, "  "+tr(m.lang, "disk.more", len(d.Findings)-limit))
 			break
 		}
-		out = append(out, "  - "+findingText(m.lang, f))
+		out = append(out, "  "+findingText(m.lang, f))
 	}
 	return out
 }
@@ -250,11 +288,14 @@ func (m *Model) viewForm(cw int) []string {
 	labelW := f.LabelWidth(text)
 	for i, x := range f.Visible() {
 		sel := i == f.Focus
-		row := x.Row(sel, text(x.Label), labelW)
-		if sel {
-			row = kit.Sel.Render(row)
+		switch line := x.Row(sel, text(x.Label), labelW); {
+		case sel && x.Kind == kit.Text:
+			out = append(out, inputRow(kit.Pad(text(x.Label), labelW), kit.Pad(x.In.View(), x.In.Width)))
+		case sel:
+			out = append(out, kit.Focus.Render(kit.Pad(kit.Truncate(line, cw), cw)))
+		default:
+			out = append(out, line)
 		}
-		out = append(out, row)
 	}
 	out = append(out, "")
 	switch m.scr {
@@ -264,7 +305,7 @@ func (m *Model) viewForm(cw int) []string {
 			out = append(out, kit.Wrap(tr(m.lang, "layout.crypt_help"), cw)...)
 		} else {
 			for _, l := range kit.Wrap(tr(m.lang, "layout.notpm"), cw) {
-				out = append(out, kit.Muted.Render(l))
+				out = append(out, kit.Dim.Render(l))
 			}
 		}
 	case scrUser:
@@ -328,20 +369,18 @@ func (m *Model) viewSummary(cw int) []string {
 			if i == 0 {
 				label = tr(m.lang, r[0])
 			}
-			out = append(out, kit.Pad(label, labelW)+"  "+l)
+			out = append(out, kit.Dim.Render(kit.Pad(label, labelW))+"  "+l)
 		}
 	}
 	out = append(out, "")
 	if m.opt.DryRun {
-		out = append(out, kit.OK.Render(tr(m.lang, "sum.dryrun")))
+		out = append(out, good(tr(m.lang, "sum.dryrun")))
 	} else {
-		for _, l := range kit.Wrap(tr(m.lang, "sum.wipe", d.Path), cw) {
-			out = append(out, kit.Warn.Render(l))
-		}
+		out = append(out, warning(tr(m.lang, "sum.wipe", d.Path), cw)...)
 		out = append(out, m.findingLines(*d, 2)...)
 	}
 	out = append(out, "", tr(m.lang, "sum.confirm", d.Name))
-	out = append(out, kit.Sel.Render("> ["+kit.Pad(m.confirm.View(), m.confirm.Width)+"]"))
+	out = append(out, inputRow("", kit.Pad(m.confirm.View(), m.confirm.Width)))
 	return out
 }
 
@@ -369,22 +408,22 @@ func (m *Model) viewProgress(cw int) []string {
 	if step == "" {
 		step = "..."
 	}
-	out = append(out, kit.Sel.Render(kit.Truncate(step, cw)), tr(m.lang, "prog.elapsed", m.elapsed()), "")
-	room := m.h - 4 - len(out) - 2
+	out = append(out, kit.Title.Render(kit.Truncate(step, cw)), tr(m.lang, "prog.elapsed", m.elapsed()), "")
+	room := m.room() - len(out) - 2
 	out = append(out, m.tail(room, cw)...)
 	if m.opt.LogPath != "" {
-		for len(out) < m.h-4-1 {
+		for len(out) < m.room()-1 {
 			out = append(out, "")
 		}
-		out = append(out, kit.Muted.Render(tr(m.lang, "prog.log", m.opt.LogPath)))
+		out = append(out, kit.Dim.Render(tr(m.lang, "prog.log", m.opt.LogPath)))
 	}
 	return out
 }
 
 // Column widths of the task list (DIST-034): it fits the 80x24 console.
 const (
-	taskName = 26
-	taskBar  = 22
+	taskName = 28
+	taskBar  = 24
 )
 
 // nowMs is the screen time in milliseconds since the installation started.
@@ -394,39 +433,40 @@ func (m *Model) nowMs() int64 { return m.now.Sub(m.started).Milliseconds() }
 // total bar with the time left on top.
 func (m *Model) viewTasks(cw int) []string {
 	now := max(m.nowMs(), m.tasks.Last)
-	name := min(taskName, max(cw-taskBar-14, 10))
+	name := min(taskName, max(cw-taskBar-16, 10))
 	total := m.tasks.Overall(now)
-	line := "     " + kit.Pad(tr(m.lang, "prog.total"), name) + " " + kit.Bar(total, taskBar, now) + " " + percent(total)
+	line := "  " + kit.Pad(tr(m.lang, "prog.total"), name) + " " + bar(total, taskBar, now) + " " + percent(total)
 	if m.tasks.Failed() == nil {
 		line += "  " + tr(m.lang, "prog.left", dur(m.tasks.Remaining(now)))
 	}
-	out := []string{kit.Title.Render(kit.Truncate(line, cw)), "     " + tr(m.lang, "prog.elapsed", m.elapsed()), ""}
+	out := []string{kit.Title.Render(kit.Truncate(line, cw)), "  " + tr(m.lang, "prog.elapsed", m.elapsed()), ""}
 	for _, k := range m.tasks.Tasks {
-		mark, st := "[  ]", kit.Muted
-		switch k.State {
-		case install.Running:
-			mark, st = "[>>]", kit.Sel
-		case install.Finished:
-			mark, st = "[ok]", kit.OK
-		case install.Failed:
-			mark, st = "[!!]", kit.Warn
-		}
-		row := kit.Pad(tr(m.lang, "task."+string(k.ID)), name)
+		text := kit.Pad(tr(m.lang, "task."+string(k.ID)), name)
 		if k.State != install.Pending {
 			f := k.Fraction()
-			row += " " + kit.Bar(f, taskBar, now) + " " + percent(f) + " " + fmt.Sprintf("%6s", dur(k.Elapsed(now)))
+			text += " " + bar(f, taskBar, now) + " " + percent(f) + " " + fmt.Sprintf("%6s", dur(k.Elapsed(now)))
 		}
-		out = append(out, kit.Truncate(st.Render(mark)+" "+row, cw))
+		switch k.State {
+		case install.Running:
+			text = kit.Title.Render("► " + text)
+		case install.Finished:
+			text = kit.SignOK.Render("●") + " " + text
+		case install.Failed:
+			text = kit.SignBad.Render("■") + " " + kit.Title.Render(text)
+		default:
+			text = kit.Dim.Render("○ " + text)
+		}
+		out = append(out, kit.Truncate(text, cw))
 		if detail := m.taskDetail(k); detail != "" {
-			out = append(out, kit.Muted.Render(kit.Truncate("     "+detail, cw)))
+			out = append(out, kit.Truncate("  "+detail, cw))
 		}
 	}
 	if m.opt.LogPath != "" {
 		// Below the title and its blank line (viewProgress).
-		for len(out) < m.h-4-1-2 {
+		for len(out) < m.room()-1-2 {
 			out = append(out, "")
 		}
-		out = append(out, kit.Muted.Render(kit.Truncate(tr(m.lang, "prog.log", m.opt.LogPath), cw)))
+		out = append(out, kit.Dim.Render(kit.Truncate(tr(m.lang, "prog.log", m.opt.LogPath), cw)))
 	}
 	return out
 }
@@ -448,11 +488,23 @@ func (m *Model) taskDetail(k *install.Task) string {
 	return ""
 }
 
+// bar is a solid one; an unknown amount (f < 0) is a block that runs back and
+// forth with the time now (ms).
+func bar(f float64, w int, now int64) string {
+	if f >= 0 {
+		return kit.Gauge(f, w)
+	}
+	const block = 4
+	at := int(now/250) % (2 * (w - block))
+	at = min(at, 2*(w-block)-at)
+	return strings.Repeat("░", at) + strings.Repeat("█", block) + strings.Repeat("░", w-block-at)
+}
+
 func percent(f float64) string {
 	if f < 0 {
-		return "    "
+		return "     "
 	}
-	return fmt.Sprintf("%3d%%", int(f*100))
+	return fmt.Sprintf("%3d %%", int(f*100))
 }
 
 // dur rounds to seconds: 3m05s.
@@ -491,7 +543,7 @@ func (m *Model) tail(n, cw int) []string {
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		out[i] = kit.Muted.Render(kit.Truncate(l, cw))
+		out[i] = kit.Dim.Render(kit.Truncate(l, cw))
 	}
 	return out
 }
@@ -499,11 +551,7 @@ func (m *Model) tail(n, cw int) []string {
 func (m *Model) menuLines() []string {
 	var out []string
 	for i, a := range m.menu {
-		row := kit.Marker(i == m.menuIdx) + tr(m.lang, "act."+a)
-		if i == m.menuIdx {
-			row = kit.Sel.Render(row)
-		}
-		out = append(out, row)
+		out = append(out, row(i == m.menuIdx, tr(m.lang, "act."+a), min(m.w, column)))
 	}
 	return out
 }
@@ -517,7 +565,7 @@ func (m *Model) viewDone(cw int) []string {
 	var out []string
 	switch {
 	case m.err != nil:
-		out = append(out, kit.Warn.Render(tr(m.lang, "fail.title")), "")
+		out = append(out, bad(tr(m.lang, "fail.title")), "")
 		if m.tasks != nil {
 			if k := m.tasks.Failed(); k != nil {
 				out = append(out, tr(m.lang, "fail.task", tr(m.lang, "task."+string(k.ID))), "")
@@ -535,15 +583,15 @@ func (m *Model) viewDone(cw int) []string {
 			out = append(out, tr(m.lang, "prog.log", m.opt.LogPath))
 		}
 	case m.opt.DryRun:
-		out = append(out, kit.OK.Render(tr(m.lang, "done.dry")), "", tr(m.lang, "done.dry1"), "")
-		out = append(out, m.tail(m.h-4-len(out)-len(m.menu)-2, cw)...)
+		out = append(out, good(tr(m.lang, "done.dry")), "", tr(m.lang, "done.dry1"), "")
+		out = append(out, m.tail(m.room()-len(out)-len(m.menu)-2, cw)...)
 	default:
 		a := m.final
 		url := AdminURL(a)
 		if a.Network.Mode == answers.NetworkStatic {
 			url += " (https://" + strings.SplitN(a.Network.Address, "/", 2)[0] + ")"
 		}
-		out = append(out, kit.OK.Render(tr(m.lang, "done.title")), "", tr(m.lang, "done.next"))
+		out = append(out, good(tr(m.lang, "done.title")), "", tr(m.lang, "done.next"))
 		out = append(out, kit.Hang(tr(m.lang, "done.n1"), cw)...)
 		out = append(out, kit.Hang(tr(m.lang, "done.n2", url), cw)...)
 		for _, l := range kit.Wrap(tr(m.lang, "done.n2b"), cw-3) {
@@ -562,26 +610,20 @@ func (m *Model) viewSave(cw int) []string {
 	if _, hashed := m.SavedAnswers(); hashed {
 		out = append(out, tr(m.lang, "save.hash"))
 	} else {
-		for _, l := range kit.Wrap(tr(m.lang, "save.plain"), cw) {
-			out = append(out, kit.Warn.Render(l))
-		}
+		out = append(out, warning(tr(m.lang, "save.plain"), cw)...)
 	}
 	out = append(out, "")
 	usb := 0
 	for i, t := range m.saves {
-		var row string
+		var text string
 		if t.Device == "" {
-			row = tr(m.lang, "save.local", t.Path)
+			text = tr(m.lang, "save.local", t.Path)
 		} else {
 			usb++
-			row = strings.Join(strings.Fields(fmt.Sprintf("%s %s %s %s (%s)", t.Device, quote(t.Label), t.FSType,
+			text = strings.Join(strings.Fields(fmt.Sprintf("%s %s %s %s (%s)", t.Device, quote(t.Label), t.FSType,
 				disks.FormatDecimal(t.Size), t.Disk)), " ")
 		}
-		row = kit.Marker(i == m.saveIdx) + row
-		if i == m.saveIdx {
-			row = kit.Sel.Render(row)
-		}
-		out = append(out, row)
+		out = append(out, row(i == m.saveIdx, text, cw))
 	}
 	if usb == 0 {
 		out = append(out, "", tr(m.lang, "save.none"))
@@ -596,14 +638,10 @@ func quote(s string) string {
 	return fmt.Sprintf("%q", s)
 }
 
-func (m *Model) viewQuit(int) []string {
+func (m *Model) viewQuit(cw int) []string {
 	out := []string{kit.Title.Render(tr(m.lang, "quit.title")), ""}
 	for i, a := range m.quitItems() {
-		row := kit.Marker(i == m.quitIdx) + tr(m.lang, "act."+a)
-		if i == m.quitIdx {
-			row = kit.Sel.Render(row)
-		}
-		out = append(out, row)
+		out = append(out, row(i == m.quitIdx, tr(m.lang, "act."+a), cw))
 	}
 	return out
 }

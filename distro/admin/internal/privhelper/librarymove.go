@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -367,7 +366,7 @@ func (h *Helper) copyLibrary(ctx context.Context, root *os.Root, m *LibraryMove)
 	}}
 	for round := 0; ; round++ {
 		m.Checked = time.Now()
-		n, err := mirror(ctx, c, m.From, m.tmp())
+		n, err := mirror(ctx, c, m.From, m.tmp(), time.Time{}, notFilms)
 		if err != nil {
 			return err
 		}
@@ -465,8 +464,8 @@ func changedSince(fi fs.FileInfo, t time.Time) bool {
 // the previous versions, which are mounted in the media folder of a pool.
 func notFilms(name string) bool { return name == ".kinolune-trash" || name == ".snapshots" }
 
-func sameFile(root *os.Root, src, dst string, a fs.FileInfo) (bool, error) {
-	b, err := root.Lstat(dst)
+func sameFile(from, to *os.Root, src, dst string, a fs.FileInfo) (bool, error) {
+	b, err := to.Lstat(dst)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -474,11 +473,11 @@ func sameFile(root *os.Root, src, dst string, a fs.FileInfo) (bool, error) {
 		return false, err
 	}
 	if a.Mode()&fs.ModeSymlink != 0 {
-		x, err := root.Readlink(src)
+		x, err := from.Readlink(src)
 		if err != nil {
 			return false, err
 		}
-		y, err := root.Readlink(dst)
+		y, err := to.Readlink(dst)
 		return x == y, err
 	}
 	return a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()), nil
@@ -509,7 +508,7 @@ func eachFile(ctx context.Context, root *os.Root, src, dst string, f func(src, d
 				return err
 			}
 		case fi.Mode().IsRegular(), fi.Mode()&fs.ModeSymlink != 0:
-			same, err := sameFile(root, s, d, fi)
+			same, err := sameFile(root, root, s, d, fi)
 			if err != nil {
 				return err
 			}
@@ -532,7 +531,10 @@ func namesIn(root *os.Root, dir string) ([]string, error) {
 
 // mirror makes dst what src is now and returns how many things it had to
 // change.
-func mirror(ctx context.Context, c *snapshots.Copier, src, dst string) (int, error) {
+//
+// A file is copied again when its size or time differ, or when anything about
+// it (rights, attributes) changed after since. skip: names that stay behind.
+func mirror(ctx context.Context, c *snapshots.Copier, src, dst string, since time.Time, skip func(string) bool) (int, error) {
 	if err := c.To.Mkdir(dst, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return 0, err
 	}
@@ -545,8 +547,12 @@ func mirror(ctx context.Context, c *snapshots.Copier, src, dst string) (int, err
 	if err != nil {
 		return 0, err
 	}
+	now := make(map[string]bool, len(names))
+	for _, n := range names {
+		now[n] = true
+	}
 	for _, n := range there {
-		if !slices.Contains(names, n) { // deleted or renamed meanwhile
+		if !now[n] { // deleted or renamed meanwhile
 			if err := c.To.RemoveAll(path.Join(dst, n)); err != nil {
 				return 0, err
 			}
@@ -559,7 +565,7 @@ func mirror(ctx context.Context, c *snapshots.Copier, src, dst string) (int, err
 		}
 		s, d := path.Join(src, n), path.Join(dst, n)
 		fi, err := c.From.Lstat(s)
-		if errors.Is(err, fs.ErrNotExist) || notFilms(n) {
+		if errors.Is(err, fs.ErrNotExist) || skip(n) {
 			continue
 		}
 		if err != nil {
@@ -571,7 +577,7 @@ func mirror(ctx context.Context, c *snapshots.Copier, src, dst string) (int, err
 			}
 		}
 		if fi.IsDir() {
-			k, err := mirror(ctx, c, s, d)
+			k, err := mirror(ctx, c, s, d, since, skip)
 			if errors.Is(err, fs.ErrNotExist) {
 				k, err = 1, nil // gone meanwhile: the next round
 			}
@@ -581,10 +587,11 @@ func mirror(ctx context.Context, c *snapshots.Copier, src, dst string) (int, err
 			changed += k
 			continue
 		}
-		same, err := sameFile(c.From, s, d, fi)
+		same, err := sameFile(c.From, c.To, s, d, fi)
 		if err != nil {
 			return 0, err
 		}
+		same = same && (since.IsZero() || !changedSince(fi, since))
 		if same || !fi.Mode().IsRegular() && fi.Mode()&fs.ModeSymlink == 0 {
 			continue
 		}

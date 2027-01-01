@@ -55,7 +55,10 @@ login-start)
     # shell; they stay in the journal.
     dmesg --console-off
     # The default font has no Cyrillic for sure.
-    setfont -C "/dev/${tty}" ter-v16n 2>/dev/null
+    # The size chosen with F9; the file is written by a program without rights.
+    font="$(head -c 20 /var/lib/kinolune-console/font 2>/dev/null)"
+    [[ "${font}" =~ ^ter-v(16|24|32)n$ ]] || font=ter-v16n
+    setfont -C "/dev/${tty}" "${font}" 2>/dev/null
     ;;
 login-end)
     dmesg --console-on
