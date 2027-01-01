@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -119,6 +120,8 @@ func run(o options, log *slog.Logger) error {
 
 	// The summary graphs (DIST-040): an hour of load, sampled in memory.
 	sampler := &metrics.Sampler{}
+	// And a day of it by who takes it (DIST-074), kept over a restart.
+	load := &metrics.Load{File: filepath.Join(o.stateDir, "load.jsonl")}
 
 	srv := &server.Server{
 		Verifier:    &authhelper.Client{Socket: o.authSocket, Timeout: 15 * time.Second},
@@ -141,6 +144,7 @@ func run(o options, log *slog.Logger) error {
 		Notices: &notify.Store{Dir: notify.DefaultDir},
 		Tasks:   tasks.Default(),
 		Metrics: sampler,
+		Load:    load,
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},
@@ -223,6 +227,7 @@ func run(o options, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go sampler.Run(ctx)
+	go load.Run(ctx)
 	go srv.KeepMedia(ctx)
 	go srv.KeepLibraryMove(ctx)
 	defer stop()

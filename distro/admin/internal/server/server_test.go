@@ -24,6 +24,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
@@ -681,7 +682,7 @@ func TestSystemInfo(t *testing.T) {
 func TestOpenAPICoversRoutes(t *testing.T) {
 	doc := string(OpenAPI())
 	for _, p := range []string{
-		"/api/v1/info:", "/api/v1/session:", "/api/v1/system:", "/api/v1/services:", "/api/v1/services/{unit}:",
+		"/api/v1/info:", "/api/v1/session:", "/api/v1/system:", "/api/v1/system/load:", "/api/v1/services:", "/api/v1/services/{unit}:",
 		"/api/v1/services/{unit}/restart:", "/api/v1/services/{unit}/journal:", "/api/v1/network:",
 		"/api/v1/network/connections:", "/api/v1/network/connections/{uuid}/up:", "/api/v1/network/connections/{uuid}/down:",
 		"/api/v1/network/connections/{uuid}/address:", "/api/v1/network/address-change:", "/api/v1/network/address-change/confirm:",
@@ -732,3 +733,26 @@ func TestInstallInfo(t *testing.T) {
 }
 
 func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
+
+func TestLoadOfADay(t *testing.T) {
+	e := newEnv(t)
+	c := e.admin()
+	r := c.do("GET", "/api/v1/system/load", nil)
+	want(t, r, 200, "")
+	if !strings.Contains(string(r.raw), `"groups":[]`) {
+		t.Errorf("before the first sample: %s", r.raw)
+	}
+	e.srv.Load = &metrics.Load{}
+	e.srv.Load.Seed([]metrics.LoadPoint{
+		{T: 3600, Use: map[string]metrics.Use{metrics.GroupSystem: {CPU: 0.1, Memory: 5}}},
+		{T: 3660, Temp: 50, Use: map[string]metrics.Use{metrics.GroupSystem: {CPU: 0.3, Memory: 7}, "app:immich": {CPU: 0.2, Memory: 9, Cache: 1}}},
+	})
+	r = c.do("GET", "/api/v1/system/load?step=1", nil)
+	want(t, r, 200, "")
+	for _, x := range []string{`"step":60`, `"times":[3600,3660]`, `"temperature":50`, `"id":"app:immich","cpu":0.2,"memory":9,"cache":1`, `"cpus":[null,0.2]`, `"memories":[5,7]`} {
+		if !strings.Contains(string(r.raw), x) {
+			t.Errorf("no %s in %s", x, r.raw)
+		}
+	}
+	want(t, c.do("GET", "/api/v1/system/load?step=2", nil), 400, "bad_request")
+}

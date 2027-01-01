@@ -912,6 +912,48 @@ paths:
                         disk_read: {type: number, description: bytes/s}
                         disk_write: {type: number, description: bytes/s}
         "401": {$ref: "#/components/responses/Unauthorized"}
+  /api/v1/system/load:
+    get:
+      summary: Who took the processor and the memory in the last day - the media server, each app, shared folders, the system (DIST-074)
+      description: |
+        A sample a minute from the control groups of the services, the numbers
+        of systemd-cgtop. The day survives a restart of the server. A time the
+        server was off is a gap in times.
+      parameters:
+        - name: step
+          in: query
+          description: Minutes summed up in one value
+          schema: {type: integer, enum: [1, 5, 15, 30, 60], default: 15}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [step, times, temperature, temperatures, groups]
+                properties:
+                  step: {type: integer, description: seconds between times}
+                  times: {type: array, items: {type: integer, description: unix s}}
+                  temperature: {type: number, description: "of the processor now, °C; 0 when the machine does not tell"}
+                  temperatures: {type: array, description: the highest of each step, items: {type: number}}
+                  groups:
+                    type: array
+                    description: Who takes the most memory now comes first
+                    items:
+                      type: object
+                      required: [id, cpu, memory, cache, cpu_day, memory_top, cpus, memories]
+                      properties:
+                        id: {type: string, description: "media, files, system or app:ID"}
+                        cpu: {type: number, description: "0..1 of all cores, the last minute"}
+                        memory: {type: integer, description: bytes its programs hold}
+                        cache: {type: integer, description: bytes of files kept in memory for it; the system gives them up when needed}
+                        cpu_day: {type: number, description: the average of the time kept}
+                        memory_top: {type: integer, description: the most in the time kept}
+                        cpus: {type: array, description: one per times; null where it did not run, items: {type: [number, "null"]}}
+                        memories: {type: array, items: {type: [integer, "null"]}}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
   /api/v1/services:
     get:
       summary: Status of the OS services the admin UI knows

@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 )
 
 // InstallInfoPath is written by the installer (DIST-005).
@@ -170,4 +172,22 @@ func (s *Server) systemHistory(w http.ResponseWriter, r *http.Request, _ *auth.S
 		resp["points"] = s.Metrics.Points()
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// loadSteps are the steps of GET /api/v1/system/load in minutes.
+var loadSteps = map[string]int{"": 15, "1": 1, "5": 5, "15": 15, "30": 30, "60": 60}
+
+// systemLoad is GET /api/v1/system/load?step=MINUTES: who took the processor
+// and the memory in the last day.
+func (s *Server) systemLoad(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	step, ok := loadSteps[r.URL.Query().Get("step")]
+	if !ok {
+		writeError(w, http.StatusBadRequest, "bad_request", "step: 1, 5, 15, 30 or 60 minutes")
+		return
+	}
+	l := s.Load
+	if l == nil {
+		l = &metrics.Load{}
+	}
+	writeJSON(w, http.StatusOK, l.Day(time.Duration(step)*time.Minute))
 }

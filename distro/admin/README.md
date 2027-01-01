@@ -111,6 +111,14 @@ DIST-076. ИБП по USB находится сам: `kinolune-ups.service` сп
 
 Проверка с настоящим драйвером и поддельным источником: `distro/admin/tests/ups-container.sh` (2 минуты). На сервере: `cat /run/kinolune-ups/status.json`, `journalctl -u kinolune-ups`.
 
+## Нагрузка по приложениям
+
+DIST-074, `internal/metrics/load.go`. Раз в минуту `alpha-admin` читает счётчики ядра (`/sys/fs/cgroup/system.slice/<служба>`) и раскладывает процессор и память по тем, кто их занял: `media` (медиатека вместе с FFmpeg), `files` (общие папки и файлы в браузере), `app:ID` (все контейнеры приложения вместе), `system` (всё остальное). Числа те же, что у `systemd-cgtop`. Память делится на две части: `memory` программа держит сама, `cache` занята её файлами, и система отдаёт это место, когда оно кому-то нужно.
+
+`GET /api/v1/system/load?step=15` отдаёт сутки по шагам (1, 5, 15, 30 или 60 минут). Сутки лежат в `/var/lib/alpha/admin/load.jsonl`: строка на замер, пишутся по пять сразу, чтобы не будить системный диск; старый файл становится `load.jsonl.old`, больше двух суток на диске не бывает. Температура процессора берётся из `hwmon`, в виртуальной машине её нет (0).
+
+Сверка с настоящим `systemd-cgtop`: `distro/admin/tests/load-container.sh` (минута).
+
 ## История задач
 
 DIST-066. `GET /api/v1/tasks` отдаёт всё, что делалось на сервере: кто начал, ход, итог, причина сбоя. Последние 1000 записей, не старше полугода (`internal/tasks`, файл `/var/lib/alpha/tasks/tasks.json`).
@@ -153,6 +161,7 @@ DIST-066. `GET /api/v1/tasks` отдаёт всё, что делалось на 
 | `POST /api/v1/users`, `PUT /api/v1/users/{name}/password\|admin`, `DELETE /api/v1/users/{name}` | да + `admin_password` | создать пользователя NAS (группа `alpha-users`, пароль ОС и Samba, папки в `Users` и `TimeMachine`), сменить пароль, дать или снять права администратора, удалить (папки сохраняются как `deleted-<имя>-<время>` для `root:wheel`) |
 | `GET\|PUT /api/v1/sharing` | да | общие папки Samba: `media_guest_read` (чтение `Media` без пароля, по умолчанию выключено), `time_machine`; конфиг проверяется `testparm` и перечитывается |
 | `GET\|PUT /api/v1/ssh` | да | SSH (по умолчанию выключен, только ключи): включить или выключить `sshd` вместе с открытием `ssh` в firewall |
+| `GET /api/v1/system/load` | да | кто занимал процессор и память за сутки, температура (DIST-074) |
 | `GET\|PUT /api/v1/notify`, `POST …/test` | да | куда сообщать (DIST-073): почта, ntfy, темы, тихие часы; проверочное уведомление |
 | `GET /api/v1/disks`, `POST /api/v1/disks/{dev}/mount\|unmount` | да | диски, разделы, сводка SMART (ATA и NVMe: статус, температура, часы, плохие сектора); монтирование файловых систем с данными. Файловые системы самой ОС (из `install.json` и смонтированные в `/`, `/sysroot`, `/boot`, `/var`…) не трогаются; отмонтировать можно только то, что под `/var/srv`, `/srv`, `/run/media`, `/media` |
 | `POST /api/v1/disks/{dev}/check`, `PUT …/{lamp\|spare}`, `POST …/{erase\|overwrite}`, `PUT /api/v1/disks/bays` | да (+ `admin_password` для запасного и стирания) | действия с диском (DIST-070). В теле `id` диска из списка: имя `sdb` могло перейти к другому |

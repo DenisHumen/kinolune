@@ -144,6 +144,8 @@ type Server struct {
 	DiskSettings string
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
+	// Load: the last day of it, by who takes it (DIST-074).
+	Load *metrics.Load
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -224,6 +226,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/system", s.admin(s.systemInfo))
 	m.HandleFunc("GET /api/v1/system/history", s.admin(s.systemHistory))
+	m.HandleFunc("GET /api/v1/system/load", s.admin(s.systemLoad))
 
 	m.HandleFunc("GET /api/v1/services", s.admin(s.listServices))
 	m.HandleFunc("GET /api/v1/services/{unit}", s.admin(s.getService))
