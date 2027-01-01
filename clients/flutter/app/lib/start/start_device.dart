@@ -45,7 +45,8 @@ Future<StartDevice> readStartDevice() async {
   // keeps the frosted recipe. Loaded before the first frame so the glass
   // does not change under the eye.
   // DSN-053: the ring of light around the first button; without it a plain
-  // rim would change into it a moment later. For all: it has no blur.
+  // rim would change into it a moment later. For all: it has no blur. On
+  // Windows it grows out of the plain rim with the lens (late_lens.dart).
   await StartTrace.instance.step(
     'glass',
     () => [

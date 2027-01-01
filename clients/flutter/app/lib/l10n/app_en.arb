@@ -4208,7 +4208,7 @@
   "@healthSyncAlone": {
     "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
   },
-  "healthSyncAuto": "Starts by itself once a network folder is added",
+  "healthSyncAuto": "Starts by itself once there is a network folder it can write to",
   "@healthSyncAuto": {
     "description": "Health screen: automatic folder sync (SYNC-015) without a folder yet."
   },
@@ -12559,7 +12559,7 @@
   "tracksDownmixHint": "Always stereo suits headphones and TV speakers: 5.1 and 7.1 sound is mixed into two channels before Volume Boost.",
   "tracksDownmixStereo": "Always stereo",
   "tracksLanguagesDone": "Done",
-  "tracksLanguagesHint": "In order of preference: tap a language to add or remove it.",
+  "tracksLanguagesHint": "In order of preference: press a language to add or remove it.",
   "tracksLanguagesNone": "None chosen",
   "tracksLanguagesTitle": "Preferred languages",
   "tracksLfe": "Subwoofer (LFE) in stereo",

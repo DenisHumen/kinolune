@@ -23,6 +23,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // Operations on the shared folders people make (DIST-047).
@@ -72,6 +73,16 @@ func (h *Helper) sharesDir(pool string) string {
 
 func (h *Helper) progressFile(id string) string {
 	return filepath.Join(filepath.Dir(h.Paths.Lock), "folder-"+id+".json")
+}
+
+// moved of the files of a folder, 0–1; -1: not known.
+func (h *Helper) moved(id string) float64 {
+	var st FolderState
+	b, err := os.ReadFile(h.progressFile(id))
+	if err != nil || json.Unmarshal(b, &st) != nil {
+		return -1
+	}
+	return st.Moved
 }
 
 func (h *Helper) usage(dir string) (size, free uint64, mounted bool) {
@@ -472,11 +483,16 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 		}
 	}
 	err = h.copyFolder(ctx, f)
-	if ctx.Err() != nil {
+	stopped := errors.Is(context.Cause(ctx), tasks.ErrStopped)
+	if ctx.Err() != nil && !stopped {
 		return ctx.Err() // the machine goes down: it begins anew after the start
 	}
+	ctx = context.WithoutCancel(ctx)
 	why := ""
 	switch {
+	case stopped && err != nil:
+		// A person changed their mind: the folder stays where it is.
+		why = moveStopped
 	case errors.Is(err, errNoRoom) || errors.Is(err, syscall.ENOSPC):
 		why = "no_room"
 	case err != nil:
@@ -488,6 +504,9 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	h.TidyFolders(ctx)
 	return err
 }
+
+// moveStopped by a person.
+const moveStopped = "stopped"
 
 var errNoRoom = errors.New("too little room on the new pool")
 
@@ -543,7 +562,7 @@ func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) error {
 		// On the disks before the old ones go.
 		_, err = h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, f.MoveTo))
 	}
-	if err != nil && ctx.Err() == nil {
+	if err != nil && (ctx.Err() == nil || errors.Is(context.Cause(ctx), tasks.ErrStopped)) {
 		_ = to.RemoveAll(tmp)
 	}
 	return err
@@ -560,7 +579,10 @@ func (h *Helper) finishMove(ctx context.Context, id, why string) error {
 	f := s.Folders[i]
 	if why != "" {
 		f.MoveTo, f.MoveError = "", why
-		h.log().Error("shared folder not moved", "name", f.Name, "why", why)
+		if why == moveStopped {
+			f.MoveError = "" // no error
+		}
+		h.log().Warn("shared folder not moved", "name", f.Name, "why", why)
 		return h.changeFolder(ctx, &s, i, f)
 	}
 	from, err := os.OpenRoot(h.sharesDir(f.Pool))

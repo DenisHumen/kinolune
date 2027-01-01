@@ -41,6 +41,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // Operations.
@@ -107,6 +108,12 @@ type Request struct {
 	Devids []int  `json:"devids,omitempty"`
 	Title  string `json:"title,omitempty"`
 	UUID   string `json:"uuid,omitempty"`
+	// Encrypt the disks of a new pool. Key: the recovery key of one that is
+	// connected; Exposed: it may lie on a system disk that is not encrypted
+	// (DIST-063).
+	Encrypt bool   `json:"encrypt,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Exposed bool   `json:"exposed,omitempty"`
 	// Slot: which disk of an archive (DIST-023).
 	Slot string `json:"slot,omitempty"`
 	// Versions of files and backups (DIST-027).
@@ -162,21 +169,25 @@ type Response struct {
 	ChangePlan *storage.ChangePlan `json:"change_plan,omitempty"`
 	Contents   *PoolContents       `json:"contents,omitempty"`
 	Found      []storage.Found     `json:"found,omitempty"`
+	// CanEncrypt: this system can keep the keys of encrypted pools
+	// (OpPoolStatus, DIST-063).
+	CanEncrypt bool `json:"can_encrypt,omitempty"`
 	// DIST-023.
 	Archives      []archive.Status `json:"archives,omitempty"`
 	FoundArchives []archive.Found  `json:"found_archives,omitempty"`
 	// DIST-027. Done: the snapshot or the path that was made; Kept: where
 	// what was written during a restore is.
-	Snapshots   []snapshots.Subvolume `json:"snapshots,omitempty"`
-	Files       *snapshots.Listing    `json:"files,omitempty"`
-	Done        string                `json:"done,omitempty"`
-	Kept        string                `json:"kept,omitempty"`
-	Backups     *BackupState          `json:"backups,omitempty"`
-	Backup      *backup.View          `json:"backup,omitempty"`
-	RecoveryKey string                `json:"recovery_key,omitempty"`
-	Folders     []string              `json:"folders,omitempty"`
-	Inspection  *backup.Inspection    `json:"inspection,omitempty"`
-	Restore     *backup.Restore       `json:"restore,omitempty"`
+	Snapshots []snapshots.Subvolume `json:"snapshots,omitempty"`
+	Files     *snapshots.Listing    `json:"files,omitempty"`
+	Done      string                `json:"done,omitempty"`
+	Kept      string                `json:"kept,omitempty"`
+	Backups   *BackupState          `json:"backups,omitempty"`
+	Backup    *backup.View          `json:"backup,omitempty"`
+	// RecoveryKey of a copy or of an encrypted pool: it is told once.
+	RecoveryKey string             `json:"recovery_key,omitempty"`
+	Folders     []string           `json:"folders,omitempty"`
+	Inspection  *backup.Inspection `json:"inspection,omitempty"`
+	Restore     *backup.Restore    `json:"restore,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -269,6 +280,8 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// Tasks: the history of what was done (nil: of the system, DIST-066).
+	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
 	Usage func(dir string) (size, free uint64, mounted bool)
 	Chown func(path string, uid, gid int) error
@@ -398,13 +411,14 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 			return Response{}, fail(CodeConflict, "name_taken")
 		}
 		var plan storage.Plan
-		err := h.storageLocked(func() (err error) { plan, err = h.createPool(ctx, req); return err })
+		var key string
+		err := h.storageLocked(func() (err error) { plan, key, err = h.createPool(ctx, req); return err })
 		if err != nil {
 			return Response{}, err
 		}
-		return Response{Plan: &plan}, nil
+		return Response{Plan: &plan, RecoveryKey: key}, nil
 	case OpPoolStatus:
-		return Response{Health: h.poolHealth(ctx)}, nil
+		return Response{Health: h.poolHealth(ctx), CanEncrypt: h.Storage.CanEncrypt()}, nil
 	case OpPoolReplace:
 		if err := h.storageLocked(func() error { return h.replaceDisk(ctx, req) }); err != nil {
 			return Response{}, err
@@ -695,7 +709,7 @@ func (h *Helper) storageLocked(f func() error) error {
 func (h *Helper) poolHealth(ctx context.Context) map[string]storage.Health {
 	out := map[string]storage.Health{}
 	for _, p := range storage.List(h.Storage) {
-		out[p.Name] = storage.Status(ctx, h.Run, h.Storage, p.Name, nil)
+		out[p.Name] = storage.Physical(storage.Status(ctx, h.Run, h.Storage, p.Name, nil))
 	}
 	return out
 }
@@ -737,30 +751,33 @@ func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
 
 // createPool: the administrator's password, then the disks checked again
 // here as root (never trusting the daemon's list), then the pool.
-func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, error) {
+func (h *Helper) createPool(ctx context.Context, req Request) (_ storage.Plan, key string, _ error) {
 	if err := h.verifyAdmin(req); err != nil {
-		return storage.Plan{}, err
+		return storage.Plan{}, "", err
 	}
 	if err := storage.ValidName(req.Pool); err != nil {
-		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
+		return storage.Plan{}, "", fail(CodeBadRequest, "%v", err)
 	}
 	disks, err := h.freeDisks(ctx, req)
 	if err != nil {
-		return storage.Plan{}, err
+		return storage.Plan{}, "", err
 	}
 	sizes := make([]uint64, len(disks))
 	for i, d := range disks {
 		sizes[i] = d.Size
 	}
 	if _, err := storage.Compute(req.Goal, sizes); err != nil {
-		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
+		return storage.Plan{}, "", fail(CodeBadRequest, "%v", err)
 	}
-	h.log().Info("creating a pool", "pool", req.Pool, "goal", req.Goal, "disks", req.Disks, "actor", req.Actor)
-	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: os.Lchown}
+	h.log().Info("creating a pool", "pool", req.Pool, "goal", req.Goal, "encrypted", req.Encrypt, "disks", req.Disks, "actor", req.Actor)
+	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: os.Lchown, Encrypt: req.Encrypt}
 	plan, err := c.Create(ctx, req.Pool, req.Goal, disks)
 	if err != nil {
 		h.log().Error("pool not created", "pool", req.Pool, "err", err)
-		return storage.Plan{}, fail(CodeFailed, "%v", err)
+		if refused := (*storage.RefusedError)(nil); errors.As(err, &refused) {
+			return storage.Plan{}, "", fail(CodeConflict, "%s", refused.Code)
+		}
+		return storage.Plan{}, "", fail(CodeFailed, "%v", err)
 	}
 	// Versions from the first day; trouble here is no reason to fail the pool:
 	// the hourly run tries again.
@@ -768,7 +785,7 @@ func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, err
 		h.log().Error("folders of snapshots", "pool", req.Pool, "err", err)
 	}
 	h.log().Info("pool created", "pool", req.Pool, "layout", plan.Layout.Describe(), "capacity", plan.Capacity)
-	return plan, nil
+	return plan, c.Key, nil
 }
 
 // CheckPassword validates a new password: length and no control characters

@@ -3,6 +3,7 @@
 package privhelper
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // folderHelper: pools "tank" and "new", both mounted.
@@ -230,6 +232,43 @@ func TestFolderMoveNoRoom(t *testing.T) {
 	s, _ := samba.LoadSettings(h.Paths.Settings)
 	if g := s.Folders[0]; g.Pool != "tank" || g.MoveTo != "" || g.MoveError != "no_room" || text(t, at) != "hello" {
 		t.Fatalf("%+v", g)
+	}
+}
+
+// A person stops the move from the history of tasks: the folder stays where
+// it is, whole and open for writing, and nothing is left on the other pool.
+func TestFolderMoveStopped(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Tasks = &tasks.Store{Dir: t.TempDir(), Live: t.TempDir(), Every: 2 * time.Millisecond}
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	at := filepath.Join(h.Storage.Pools, "tank/shares/Docs/a")
+	must(t, os.WriteFile(at, []byte("hello"), 0o640))
+	startMove(t, h, f)
+	must(t, h.Tasks.Ask("move-folder/"+f.ID, "anna"))
+	usage := h.Usage
+	h.Usage = func(dir string) (uint64, uint64, bool) {
+		if l, _ := h.Tasks.List(); strings.HasSuffix(dir, "new") && l[0].State == tasks.Running {
+			_, _ = h.Tasks.Stop(l[0].ID)
+			time.Sleep(50 * time.Millisecond)
+		}
+		return usage(dir)
+	}
+	err := h.RunJob(ctx, "move-folder", f.ID, func(ctx context.Context) error { return h.MoveFolder(ctx, f.ID) })
+	if err == nil {
+		t.Fatal("it was moved")
+	}
+	s, _ := samba.LoadSettings(h.Paths.Settings)
+	if g := s.Folders[0]; g.Pool != "tank" || g.MoveTo != "" || g.MoveError != "" || text(t, at) != "hello" {
+		t.Errorf("%+v", g)
+	}
+	if left, _ := os.ReadDir(filepath.Join(h.Storage.Pools, "new/shares")); len(left) != 0 {
+		t.Errorf("left on the other pool: %v", left)
+	}
+	if !strings.Contains(text(t, h.Paths.SambaConf), "read only = no") {
+		t.Error("still closed for writing")
+	}
+	if l, _ := h.Tasks.List(); len(l) != 1 || l[0].State != tasks.Stopped || l[0].Kind != "folder_move" || l[0].Object != "Docs" || l[0].User != "anna" {
+		t.Errorf("%+v", l)
 	}
 }
 

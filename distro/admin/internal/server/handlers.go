@@ -565,6 +565,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body *bytes.Reader
+	later := false // in the maintenance window, not now
 	if route.Method == http.MethodPost || route.Method == http.MethodPut {
 		if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 			writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send application/json")
@@ -580,6 +581,10 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		body = bytes.NewReader(raw)
+		var q struct {
+			When string `json:"when"`
+		}
+		later = json.Unmarshal(raw, &q) == nil && q.When == "maintenance"
 	}
 	var resp *updproxy.Response
 	var err error
@@ -594,6 +599,9 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 			status = resp.Status
 		}
 		s.audit(r, sess, "update "+route.Method+" "+route.Upstream, err, "status", status)
+	}
+	if route.Admin {
+		s.followUpdate(sess, route, later, resp, err)
 	}
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "update_agent_unavailable", err.Error())

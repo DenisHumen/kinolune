@@ -37,7 +37,8 @@
 #                            it is turned off then; found by itself on Debian and Ubuntu);
 #      VM_TPM=1              a TPM 2.0 from swtpm (run through QEMU_EXEC like QEMU);
 #      VM_ENCRYPT=1          the system disk is encrypted (DIST-022, needs VM_TPM=1): everything
-#                            runs on it, and the TPM is exchanged for an empty one;
+#                            runs on it, and the TPM is exchanged for an empty one; the pool of
+#                            step 5b is encrypted too (DIST-063);
 #      ONLY_ENCRYPT=1        after the installation only that, without steps 6-11;
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
@@ -532,7 +533,7 @@ echo "candidates: ${ids}"
 "${c[@]}" -H "X-CSRF-Token: ${csrf}" --data "{\"goal\":\"balanced\",\"disks\":[${ids}]}" "${A}/api/v1/storage/plan"
 echo
 code="$("${c[@]}" -o /root/pool-create.json -w '%{http_code}' -H "X-CSRF-Token: ${csrf}" --max-time 340 \
-    --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"admin_password\":\"kinolune-test-pw\"}" \
+    --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"encrypt\":${1:-false},\"admin_password\":\"kinolune-test-pw\"}" \
     "${A}/api/v1/storage/pools")"
 cat /root/pool-create.json
 echo
@@ -545,13 +546,28 @@ fi
 POOL
     vm_put "${W}/admin.sh" /root/admin.sh
     vm_put "${W}/pool.sh" /root/pool.sh
-    vm bash /root/pool.sh | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
+    # DIST-063: on an encrypted system the pool is encrypted too.
+    vm bash /root/pool.sh "$([[ "${VM_ENCRYPT}" == 1 ]] && echo true || echo false)" | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
     check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
     check "md array: RAID 5 on 3 disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p' | tr '\n' ' '")" = "raid5 3 "
     check "pool mounted" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
     check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos shares "
     check "media subvolume in the media folder" grep -q 'subvol=/media' <<< "$(vm findmnt -no OPTIONS /var/srv/media/media)"
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
+    pool_luks() { # every disk of the pool is LUKS, the array is on the opened volumes
+        check "$1: the three disks of the pool are LUKS" test "$(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}' | xargs -n1 blkid -p -s TYPE -o value" | sort | uniq -c | xargs)" = "3 crypto_LUKS"
+        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -c 'active sync  */dev/\(dm-\|mapper/\)'")" = 3
+        check "$1: one key file, for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d/kinolune-pool-*.key")" = "600 root"
+    }
+    if [[ "${VM_ENCRYPT}" == 1 ]]; then
+        pool_luks "new pool"
+        POOL_KEY="$(grep -oE '"recovery_key":"([a-z]{8}-){7}[a-z]{8}"' "${W}/pool.txt" | cut -d'"' -f4)"
+        check "the recovery key of the pool was shown" test -n "${POOL_KEY}"
+        for d in $(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}'"); do
+            check "the recovery key opens ${d}" opens "${POOL_KEY}" "${d}"
+        done
+        check "the key of the pool is not in the journal" vm "! journalctl --no-pager | grep -qF '${POOL_KEY}'"
+    fi
     # DIST-047: a folder on the pool. SELinux: smbd reads what the helper made, its trash and versions.
     admin POST /api/v1/users '{"username":"olena","password":"Olena-pass-1","admin":false,"admin_password":"kinolune-test-pw"}' \
         >> "${W}/admin.log" || die "FAILED: a second user (see ${W}/admin.log)"
@@ -576,6 +592,7 @@ POOL
     vm systemctl is-system-running --wait >/dev/null || true
     check "pool mounted after a restart" test "$(vm findmnt -no FSTYPE /var/srv/media/media)" = btrfs
     [[ -z "${VM_SMB_PORT:-}" ]] || check "the shared folder is there after a restart" folder_smb 'get a/one.txt /dev/null'
+    [[ "${VM_ENCRYPT}" != 1 ]] || pool_luks "after a restart"
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
@@ -597,6 +614,8 @@ POOL
         sleep 5
     done
     check "no failure notice after the first sync" sh -c "! grep -q '\"key\":\"raid:media\"' '${W}/notices-synced.json'"
+    [[ "${VM_ENCRYPT}" != 1 ]] || check "SELinux denied nothing around the encrypted pool" test -z \
+        "$(vm "journalctl --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'crypt|mdadm|kpool|storage'" || true)"
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
