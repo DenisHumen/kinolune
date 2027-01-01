@@ -26,14 +26,17 @@ void main() {
 
   Future<bool> open(Uri url) async => true;
 
-  AccountController controller({FakeDeviceKeys? deviceKeys}) =>
-      AccountController(
-        backend: HttpAccountBackend(server.baseUrl),
-        store: store,
-        entitlements: entitlements,
-        deviceKeys: deviceKeys ?? keys,
-        platform: 'android',
-      );
+  AccountController controller({
+    FakeDeviceKeys? deviceKeys,
+    Duration keyAgain = const Duration(seconds: 1),
+  }) => AccountController(
+    keyAgain: keyAgain,
+    backend: HttpAccountBackend(server.baseUrl),
+    store: store,
+    entitlements: entitlements,
+    deviceKeys: deviceKeys ?? keys,
+    platform: 'android',
+  );
 
   Future<AccountController> signedIn() async {
     final c = controller();
@@ -167,6 +170,23 @@ void main() {
     expect(c.phase, AccountPhase.signedIn);
     expect(c.deviceError, 'locked');
     expect(server.devices, isEmpty);
+  });
+
+  // BUG-704: a fast backend answers before the store of the keys is open.
+  test('a key store that opens late is asked again after a start', () async {
+    await signedIn();
+    keys.failWith = 'unavailable';
+    final again = controller(keyAgain: const Duration(milliseconds: 20));
+    addTearDown(again.dispose);
+    await again.restore();
+    expect(again.deviceId, isNull);
+    expect(server.boundEntitlements.last, isFalse);
+    keys.failWith = null;
+    while (!server.boundEntitlements.last) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(again.deviceId, 'dev-1');
+    expect(again.deviceError, isNull);
   });
 
   test('a device removed elsewhere gets a new key on refresh', () async {

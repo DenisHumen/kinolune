@@ -148,6 +148,7 @@ class AccountController extends ChangeNotifier {
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
     this.readAgain = const Duration(seconds: 3),
+    this.keyAgain = const Duration(seconds: 1),
     this._askApple,
     this._askWindow,
   }) : _backend = backend,
@@ -379,6 +380,15 @@ class AccountController extends ChangeNotifier {
   static const _readTries = 5;
   int _readTry = 0;
   Timer? _readTimer;
+
+  /// BUG-704: the pause before the store of the device key is asked again;
+  /// each next one is twice as long. At a start the session may be read
+  /// before that store is open. Without the key there is no cloud sync, and
+  /// nothing else would ask before the app comes to the front much later.
+  final Duration keyAgain;
+  static const _keyTries = 6;
+  int _keyTry = 0;
+  Timer? _keyTimer;
 
   /// The session was read, asked for once more in front, or replaced by a
   /// new sign-in.
@@ -1107,6 +1117,8 @@ class AccountController extends ChangeNotifier {
     try {
       var key = await keys.ensure(id);
       if (_token != token) return;
+      _keyTimer?.cancel();
+      _keyTry = 0;
       if (!key.created &&
           _deviceId != null &&
           _deviceThumbprint == key.thumbprint) {
@@ -1137,7 +1149,15 @@ class AccountController extends ChangeNotifier {
         }
       }
     } on DeviceKeyException catch (e) {
-      if (_token == token) _unregistered(e.code);
+      if (_token != token) return;
+      _unregistered(e.code);
+      if (_keyTry < _keyTries && !_disposed) {
+        _keyTimer?.cancel();
+        _keyTimer = Timer(
+          keyAgain * (1 << _keyTry++),
+          () => unawaited(refresh()),
+        );
+      }
     } on AccountException catch (e) {
       if (_token != token) return;
       // The session itself is gone: the refresh handles it.
@@ -1344,6 +1364,7 @@ class AccountController extends ChangeNotifier {
     _attempt++;
     _claimFollowUpTimer?.cancel();
     _readTimer?.cancel();
+    _keyTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }
@@ -1397,6 +1418,8 @@ class AccountController extends ChangeNotifier {
     _work++; // Whatever was asked for this account is over.
     _busy = false;
     _claimFollowUpTimer?.cancel();
+    _keyTimer?.cancel();
+    _keyTry = 0;
     _token = null;
     _account = null;
     avatar.end();
