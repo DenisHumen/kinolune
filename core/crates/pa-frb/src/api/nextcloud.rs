@@ -273,30 +273,42 @@ impl CoreNextcloud {
 
     /// Adds the signed-in account as a source named `name` (default:
     /// `Nextcloud · <user>`), or with `source_id` signs that source in
-    /// again (a revoked app password). The sign-in ends.
+    /// again (a revoked app password). The sign-in ends unless this
+    /// fails.
     pub fn finish(
         &self,
         handle: u64,
         name: Option<String>,
         source_id: Option<i64>,
     ) -> NcResult<CoreManagedSource> {
-        // In one step: a `cancel` or `poll` in between would be lost.
+        // The secret store and the database: not under the lock.
         let (server, pin, account) = {
             let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
             let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
             let account = p.account.take().ok_or_else(not_granted)?;
-            let taken = (p.server.clone(), p.tls_pin.clone(), account);
-            pending.remove(&handle);
-            taken
+            (p.server.clone(), p.tls_pin.clone(), account)
         };
         let pin = pin.as_deref();
-        let source = match source_id {
-            Some(id) => self.sources.relink_nextcloud(id, &server, &account, pin)?,
+        let added = match source_id {
+            Some(id) => self.sources.relink_nextcloud(id, &server, &account, pin),
             None => self
                 .sources
-                .create_nextcloud(&server, &account, pin, name.as_deref())?,
+                .create_nextcloud(&server, &account, pin, name.as_deref()),
         };
-        Ok(source.into())
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        match added {
+            Ok(source) => {
+                pending.remove(&handle);
+                Ok(source.into())
+            }
+            Err(e) => {
+                // The user may press again, unless they left meanwhile.
+                if let Some(p) = pending.get_mut(&handle) {
+                    p.account = Some(account);
+                }
+                Err(e.into())
+            }
+        }
     }
 
     /// The certificate of the server at `address` (`sha256:…`), to show
@@ -329,5 +341,66 @@ impl CoreNextcloud {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&handle);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    /// An account of a server that answers only who signed in.
+    fn signed_in() -> SignInState {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = s::pa_nextcloud::ServerInfo {
+            base_url: format!("http://{}", listener.local_addr().unwrap()),
+            product: "Nextcloud".into(),
+            version: "31.0.4".into(),
+            major: 31,
+            maintenance: false,
+        };
+        let answer = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            let body = r#"{"ocs":{"data":{"id":"anna"}}}"#;
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        let account = s::nextcloud_password_login(&server, "anna", "made-up", None).unwrap();
+        answer.join().unwrap();
+        SignInState {
+            sign_in: None,
+            server,
+            tls_pin: None,
+            account: Some(account),
+        }
+    }
+
+    #[test]
+    fn a_failed_finish_keeps_the_sign_in() {
+        let sources = s::SourceManager::new(
+            pa_library::open_in_memory().unwrap(),
+            Arc::new(pa_secrets::MemoryStore::new()),
+        );
+        let core = CoreNextcloud {
+            sources: Arc::new(sources),
+            pending: Mutex::new(HashMap::from([(1, signed_in())])),
+            next: AtomicU64::new(2),
+        };
+        // No such source to sign in again.
+        assert!(core.finish(1, None, Some(999)).is_err());
+        assert!(core.finish(1, None, None).is_ok(), "pressed again");
+        assert!(core.pending.lock().unwrap().is_empty());
     }
 }

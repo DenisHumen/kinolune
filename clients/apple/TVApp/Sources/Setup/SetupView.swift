@@ -144,8 +144,10 @@ struct FillCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(report.cancelled ? String(localized: "Stopped") : String(localized: "Files found: \(Int(report.files))"))
                     .font(.system(size: 29, weight: .semibold)).foregroundStyle(p.text).accessibilityIdentifier("fill-report")
-                ForEach(report.errors.prefix(3), id: \.self) { error in
-                    Text(error).font(.system(size: 24)).foregroundStyle(p.textMuted).lineLimit(2)
+                if !report.errors.isEmpty {
+                    Text("Not everything could be read. Look in Settings → Sources.")
+                        .font(.system(size: 24)).foregroundStyle(p.textMuted).lineLimit(2)
+                        .accessibilityIdentifier("fill-errors")
                 }
             }
         }

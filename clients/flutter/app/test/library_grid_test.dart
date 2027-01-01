@@ -472,6 +472,38 @@ void main() {
       expect(_title('Ab title 0'), findsNothing);
     });
 
+    test('only letters that lead somewhere, in the order of the grid', () {
+      List<(String, int)> strip(List<(String, int, int)> index) => [
+        for (final e in usefulAlphabet([
+          for (final (letter, offset, count) in index)
+            AlphabetEntry(letter: letter, offset: offset, count: count),
+        ]))
+          (e.letter, e.offset),
+      ];
+      // Watched titles last: «B» has only those. Two runs of «#», signs.
+      expect(
+        strip([
+          ('#', 0, 2),
+          ('A', 2, 10),
+          ('B', 19, 1),
+          ('C', 12, 0),
+          ('Д', 12, 4), // l10n-ignore
+          ('千', 16, 1),
+          ('君', 17, 1),
+          ('#', 18, 1),
+        ]),
+        [('#', 0), ('A', 2), ('Д', 12), ('千', 16), ('B', 19)], // l10n-ignore
+      );
+      // Few films, or one letter for all of them.
+      expect(strip([('A', 0, 2), ('B', 2, 3)]), isEmpty);
+      expect(strip([('A', 0, 50)]), isEmpty);
+    });
+
+    testWidgets('a few films have no index', (t) async {
+      await _pump(t, await _services(_items));
+      expect(find.byKey(const ValueKey('alphabet-index')), findsNothing);
+    });
+
     testWidgets('only shown when sorted by title', (t) async {
       await _pump(t, await _services(many));
       await _tapKey(t, 'sort-button');

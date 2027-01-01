@@ -29,6 +29,14 @@ final Map<String, String Function(AppLocalizations)> _defaultNames = {
       name(lookupAppLocalizations(locale)): name,
 };
 
+final Set<String> _ownFolderNames = {
+  for (final locale in AppLocalizations.supportedLocales)
+    lookupAppLocalizations(locale).filesStorageDevice,
+};
+
+/// Whether the app itself gave [stored] to its folder on the device.
+bool isOwnFolderName(String stored) => _ownFolderNames.contains(stored);
+
 extension PlaceNames on AppLocalizations {
   /// How a library or a source called [stored] is shown (BUG-437): a name
   /// the app gave follows the language, a name of the user stays as it is.

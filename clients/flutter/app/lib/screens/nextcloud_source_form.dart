@@ -330,7 +330,9 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       final saved = await Services.read(context).addedMediaServer(added);
       if (mounted) Navigator.of(context).pop(saved);
     } catch (e) {
-      _fail(e, step: _Step.signedIn);
+      // Added and then refused: that sign-in is over, a new one begins with
+      // the address. Otherwise the same one can be pressed again.
+      _fail(e, step: _handle == null ? _Step.address : _Step.signedIn);
     }
   }
 

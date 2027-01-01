@@ -15,6 +15,7 @@ import '../offline/offline_downloads.dart' show OfflineState;
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_manager.dart' show ManagedSource;
+import '../sources/source_text.dart' show sourceSpokenName;
 import '../theme/kinolune_theme.dart';
 import 'availability_status.dart';
 import 'focusable.dart' show KButton;
@@ -147,6 +148,9 @@ TargetAvailability? _refused(AppServices services, ManagedSource? source) {
   return t?.status == Availability.noAccess ? t : null;
 }
 
+String _name(AppLocalizations l, ManagedSource m) =>
+    sourceSpokenName(l, m.name, m.type);
+
 String? _refusedWhy(AppLocalizations l, TargetAvailability t) =>
     switch (availabilityReason(t)) {
       final reason? => availabilityReasonText(l, reason),
@@ -160,11 +164,11 @@ String outOfReachText(AppServices services, AppLocalizations l, String path) {
   final of = _sourceOf(off, path);
   if (_refused(services, of) case final t?) {
     return [
-      '${l.availabilityLineNoAccess(t.name)}.',
+      '${l.availabilityLineNoAccess(targetName(l, t))}.',
       ?_refusedWhy(l, t),
     ].join(' ');
   }
-  return of == null ? l.outOfReachSome : l.outOfReachServer(of.name);
+  return of == null ? l.outOfReachSome : l.outOfReachServer(_name(l, of));
 }
 
 /// «Enter the password» of a source that refuses us.
@@ -255,6 +259,8 @@ class ServerOffNotice extends StatelessWidget {
             ? _refused(services, all.first)
             : null;
         final off = silent.isEmpty ? all : silent;
+        // Two of one name are counted, not named.
+        final names = {for (final m in off) _name(l, m)};
         final shown = reach.value.isNotEmpty && off.isNotEmpty;
         // BUG-627: a phone in flight mode blames no server.
         final noNetwork = _noNetwork(services, off);
@@ -288,13 +294,13 @@ class ServerOffNotice extends StatelessWidget {
                         : Icons.power_settings_new_rounded,
                     margin: margin,
                     text: refused != null
-                        ? l.availabilityLineNoAccess(refused.name)
+                        ? l.availabilityLineNoAccess(targetName(l, refused))
                         : noNetwork
                         ? l.availabilityLineNoNetwork
                         : off.length == 1
-                        ? l.outOfReachTitle(off.single.name)
-                        : off.length == 2
-                        ? l.outOfReachSeveral(off.map((m) => m.name).join(', '))
+                        ? l.outOfReachTitle(names.single)
+                        : off.length == 2 && names.length == 2
+                        ? l.outOfReachSeveral(names.join(', '))
                         : l.outOfReachMany(off.length),
                     detail: refused != null
                         ? _refusedWhy(l, refused)

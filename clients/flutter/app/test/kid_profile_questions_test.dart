@@ -90,6 +90,7 @@ void main() {
         await t.pumpWidget(testApp(s));
         await settle(t);
         final found = kid ? findsNothing : findsOneWidget;
+        await lookOnHomeFor(t, _key('home-review-banner'));
         expect(_key('home-review-banner'), found);
         t.state<AppShellState>(find.byType(AppShell)).select(Section.movies);
         await settle(t, 6);

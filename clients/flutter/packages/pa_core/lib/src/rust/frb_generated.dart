@@ -70608,7 +70608,8 @@ class CoreNextcloudImpl extends RustOpaque implements CoreNextcloud {
 
   /// Adds the signed-in account as a source named `name` (default:
   /// `Nextcloud · <user>`), or with `source_id` signs that source in
-  /// again (a revoked app password). The sign-in ends.
+  /// again (a revoked app password). The sign-in ends unless this
+  /// fails.
   Future<CoreManagedSource> finish({
     required BigInt handle,
     String? name,
