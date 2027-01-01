@@ -96,7 +96,7 @@ Some shows and anime have several episode orders. On the show page, the "TMDB or
 
 Settings → Metadata:
 
-- **Metadata language** — "Same as the interface", Russian or English. Titles and descriptions update after the next scan.
+- **Metadata language** — "Same as the interface", "English", "Русский" or "Українська". Titles and descriptions update after the next scan.
 - **TMDB API key** — GitHub builds already include a key. You need your own only if you built the app yourself or want your own quota.
 - **Update the anime database** — check GitHub once a day for a new anime database (on). "Anime database" shows the version and a "Check now" button.
 - **Recognise anime by its frames** — **on by default**. For anime not recognised by name (and for a show or film that looks like anime), up to 10 frames of an episode are sent to trace.moe. No file name or other data is sent. Before the first upload a one-time notice appears on the home screen: frames are sent only after «Got it», «Turn off» turns frame recognition off. A title recognised this way says «Recognised by its frames (trace.moe)» on its page.
