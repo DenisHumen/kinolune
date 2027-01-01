@@ -689,7 +689,7 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/notify:", "/api/v1/notify/test:",
 		"/api/v1/disks/bays:", "/api/v1/disks/{device}/check:", "/api/v1/disks/{device}/lamp:", "/api/v1/disks/{device}/spare:", "/api/v1/disks/{device}/erase:", "/api/v1/disks/{device}/overwrite:",
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",
-		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:",
+		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:", "/api/v1/users/{name}/folders:", "/api/v1/users/{name}/computers:", "/api/v1/users/{name}/sign-out:",
 		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/media/{path}:", "/api/v1/library-move:", "/api/v1/ssh:",
 		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:", "/api/v1/ups:",
 		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",

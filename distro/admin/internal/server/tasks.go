@@ -46,6 +46,8 @@ var taskOf = map[string]taskRule{
 	"PUT /api/v1/users/{name}/password":                {kind: "user_password", object: "{name}"},
 	"PUT /api/v1/users/{name}/admin":                   {kind: "user_admin", object: "{name}"},
 	"DELETE /api/v1/users/{name}":                      {kind: "user_delete", object: "{name}"},
+	"PUT /api/v1/users/{name}/folders":                 {kind: "user_folders", object: "{name}"},
+	"POST /api/v1/users/{name}/sign-out":               {kind: "user_sign_out", object: "{name}"},
 	"PUT /api/v1/sharing":                              {kind: "sharing"},
 	"POST /api/v1/sharing/folders":                     {kind: "folder_create", object: "name"},
 	"PUT /api/v1/sharing/folders/{id}":                 {kind: "folder_change", object: "name"},

@@ -147,6 +147,8 @@ type Request struct {
 	By     string           `json:"by,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
+	// Access to folders by id: OpUserFolders, OpUserCreate (DIST-075).
+	Access map[string]string `json:"access,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -217,6 +219,8 @@ type Response struct {
 	Problems []apps.Problem    `json:"problems,omitempty"`
 	Log      []apps.Line       `json:"log,omitempty"`
 	Secrets  map[string]string `json:"secrets,omitempty"`
+	// DIST-075.
+	SMB []SMBClient `json:"smb,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -448,6 +452,10 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	case OpSSHGet:
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
+	case OpUserFolders:
+		return h.userFolders(ctx, req)
+	case OpUserSMB, OpUserSMBEnd:
+		return h.smbOp(ctx, req)
 	case OpUPSSet:
 		if req.UPS == nil {
 			return Response{}, fail(CodeBadRequest, "ups is required")
@@ -910,6 +918,14 @@ func (h *Helper) createUser(ctx context.Context, req Request) error {
 	if taken {
 		return fail(CodeConflict, "the name %q is taken", req.User)
 	}
+	// Before the account is made: a mistake must not leave half of it.
+	settings, err := samba.LoadSettings(h.Paths.Settings)
+	if err != nil {
+		return err
+	}
+	if err := checkAccess(settings, req.Access); err != nil {
+		return err
+	}
 	groups := samba.UsersGroup
 	if req.Admin != nil && *req.Admin {
 		groups += ",wheel"
@@ -928,7 +944,10 @@ func (h *Helper) createUser(ctx context.Context, req Request) error {
 		return err
 	}
 	h.log().Info("user created", "user", req.User, "by", req.Actor, "admin", req.Admin != nil && *req.Admin)
-	return h.ensureDirs(ctx, req.User)
+	if err := h.ensureDirs(ctx, req.User); err != nil {
+		return err
+	}
+	return h.setAccess(ctx, req.User, req.Access)
 }
 
 // setPasswords sets the OS and the Samba password.
