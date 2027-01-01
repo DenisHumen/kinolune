@@ -31,6 +31,9 @@ func TestEveryChangeIsInTheHistory(t *testing.T) {
 	}
 	kinds := []string{"scrub", "archive_restore", "update_planned", "update_cancel"}
 	for r, rule := range taskOf {
+		if i := strings.Index(r, "{action} "); i > 0 {
+			r = r[:i+len("{action}")]
+		}
 		if !seen[r] {
 			t.Errorf("%s: no such route", r)
 		}

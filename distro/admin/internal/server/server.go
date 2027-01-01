@@ -261,6 +261,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change", s.admin(s.changePool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/cancel", s.admin(s.simplePoolOp(privhelper.OpPoolChangeCancel)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/retry", s.admin(s.simplePoolOp(privhelper.OpPoolChangeRetry)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/recovery-key", s.admin(s.simplePoolOp(privhelper.OpPoolKey)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/detach", s.admin(s.simplePoolOp(privhelper.OpPoolDetach)))
 	m.HandleFunc("GET /api/v1/storage/archives/found", s.admin(s.foundArchives))
 	m.HandleFunc("POST /api/v1/storage/archives/attach", s.admin(s.attachArchive))

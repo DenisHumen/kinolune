@@ -270,7 +270,7 @@ const (
 // rotates: one of the disks has platters.
 func rotates(devs []string) bool {
 	for _, d := range devs {
-		b, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(d), "queue/rotational"))
+		b, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(Backing(d)), "queue/rotational"))
 		if err != nil || strings.TrimSpace(string(b)) != "0" {
 			return true
 		}
@@ -288,6 +288,12 @@ func (c *Creator) PlanChange(ctx context.Context, pool string, w Wish) (ChangePl
 	mnt := filepath.Join(c.Paths.Pools, pool)
 	h := Status(ctx, c.Run, c.Paths, pool, c.Exists)
 	refuse := ""
+	if x.Crypt != "" {
+		w.Add = slices.Clone(w.Add)
+		for i := range w.Add {
+			w.Add[i].Size -= min(w.Add[i].Size, luksHeader)
+		}
+	}
 	switch {
 	case !x.Mounted || h.ReadOnly:
 		return ChangePlan{Refuse: RefuseAway}, nil
@@ -443,7 +449,7 @@ btrfs filesystem show . | sed -n "s|.*devid *\([0-9]*\) .* path $new\$|\1|p"`
 
 // StartChange checks a wish once more, takes the new disks into the pool and
 // starts the job for the rest.
-func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (ChangePlan, error) {
+func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (_ ChangePlan, err error) {
 	plan, err := c.PlanChange(ctx, pool, w)
 	if err != nil {
 		return plan, err
@@ -453,6 +459,16 @@ func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (ChangeP
 	}
 	x := info(c.Paths, pool)
 	mnt := filepath.Join(c.Paths.Pools, pool)
+	if x.Crypt != "" && len(w.Add) > 0 {
+		if w.Add, err = c.encrypt(ctx, x.Name, x.Crypt, w.Add); err != nil {
+			return plan, err
+		}
+		defer func() {
+			if err != nil && LoadChange(c.Paths, x) == nil { // they have not joined
+				c.forgetVolumes(context.WithoutCancel(ctx), x.Crypt, w.Add)
+			}
+		}()
+	}
 	ch := &Change{Goal: plan.Then.Goal, From: x.Layout, To: plan.Then.Layout, Remove: w.Remove, Started: time.Now().UTC().Truncate(time.Second), Phase: PhaseConvert}
 	if mdLayoutRE.MatchString(x.Layout) {
 		ch.Phase, ch.Array = PhaseGrow, plan.Then.Disks

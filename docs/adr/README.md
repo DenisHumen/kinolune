@@ -331,6 +331,7 @@
 | [NNNN](NNNN-ios-push-text.md) | Текст уведомления на закрытом iPhone: расширение открывает его ключом, который подходит только к уведомлениям; под блокировкой приложения текста нет | Принято | SUB-048 |
 | [NNNN](NNNN-app-store-straight.md) | Kinolune+ в App Store — напрямую через StoreKit 2, без RevenueCat; купить можно без аккаунта, привязка при входе; уточняет ADR-0220 | Принят | SUB-016 |
 | [NNNN](NNNN-system-disk-encryption.md) | Шифрование системного диска Kinolune OS: LUKS2, ключ в TPM (PCR 7), запасной ключ показывается один раз; по умолчанию выключено | Предложен | DIST-022 |
+| [NNNN](NNNN-encrypted-pools.md) | Шифрование хранилищ Kinolune OS: LUKS2 под каждым диском, один ключ на хранилище; только при зашифрованном системном диске, по умолчанию выключено | Предложен | DIST-063 |
 | [NNNN](NNNN-microsoft-store-package.md) | Microsoft Store: MSIX без подписи из zip варианта store; данные в `LocalState` пакета, медиатека обычной версии копируется один раз; winget ставит установщик | Предложен | PKG-007, PKG-006 |
 | NNNN | [Аккаунт — участник семьи устройств; его ключи лежат у нашего бэкенда](NNNN-account-key.md) | Предложен | SUB-051 |
 | NNNN | [Приложения Kinolune OS: Podman и Quadlet, права по одному](NNNN-kinolune-os-apps-podman-quadlet.md) | Предложен | DIST-050 |

@@ -231,3 +231,11 @@ ok("no units, networks, containers", sh("ls /etc/containers/systemd/kinolune; sy
 ask("app_adopt", app={"id": me, "pool": "two"})
 a = settled(me)
 ok("it is back with its data", not a.get("error") and get(8099).strip() == "it's 42 100%" and inside(W, "cat /data/x") == "x", a)
+
+# --- the history of tasks (DIST-066) ------------------------------------------------------
+done = json.load(open("/var/lib/alpha/tasks/tasks.json"))
+kinds = {t["kind"] for t in done}
+ok("every job is in the history", {"app_install", "app_update", "app_move", "app_remove"} <= kinds, kinds)
+ok("nothing runs for ever", not [t for t in done if t["state"] == "running"], done)
+ok("the version that did not start is a failed task", any(t["kind"] == "app_update" and t["state"] == "failed" and t.get("error") for t in done), done)
+ok("the history is for the daemon to read", sh("stat -c '%G' /var/lib/alpha/tasks/tasks.json").strip() == "alpha-admin")

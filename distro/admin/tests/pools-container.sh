@@ -5,6 +5,7 @@
 # real btrfs on loop devices, in a container:
 #
 #   distro/admin/tests/pools-container.sh       # ~6 min, 12 GB
+#   distro/admin/tests/pools-container.sh crypt # encrypted pools (DIST-063), ~4 min
 #
 # tests/pools_check.py asks the helper as the web daemon does and compares the files after
 # every step; jobs are killed half way and the pool is mounted anew, as after a power cut.
@@ -12,12 +13,13 @@
 # ENGINE=docker|podman, NAME=container name, KEEP=1 leaves the container.
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
+CHECK="${1:-pools}"
 
 NAME="${NAME:-kinolune-pools-test}"
 "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
 # Only the loop devices of this container go: the kernel shares them with the host.
 cleanup() {
-    "${ENGINE}" exec "${NAME}" sh -c 'systemctl stop smb.service "kinolune-*"; for m in $(findmnt -rno TARGET | grep -E "^/var/srv/(media|pools)/" | sort -r); do umount -l "$m"; done; for d in $(cat /var/lab/devs); do losetup -d "$d"; done' >/dev/null 2>&1 || true
+    "${ENGINE}" exec "${NAME}" sh -c 'systemctl stop smb.service "kinolune-*"; for m in $(findmnt -rno TARGET | grep -E "^/var/srv/(media|pools)/" | sort -r); do umount -l "$m"; done; for v in /dev/mapper/kpool_*; do [ ! -e "$v" ] || cryptsetup close "${v##*/}"; done; for d in $(cat /var/lab/devs); do losetup -d "$d"; done' >/dev/null 2>&1 || true
     "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
 }
 [[ "${KEEP:-0}" == 1 ]] || trap cleanup EXIT
@@ -28,7 +30,7 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 "${ENGINE}" exec -i "${NAME}" bash -s <<'EOS'
 set -euo pipefail
 timeout 60 systemctl is-system-running --wait >/dev/null || true
-dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel samba samba-client python3 btrfs-progs >/dev/null
+dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel samba samba-client python3 btrfs-progs cryptsetup >/dev/null
 export GOTOOLCHAIN=local GOFLAGS="-trimpath -mod=readonly" GOCACHE=/var/lab/gocache GOPATH=/var/lab/gopath
 cp -a /src/distro/admin /var/lab/admin
 cp -a /src/distro/i18n /var/lab/i18n
@@ -54,13 +56,16 @@ mkdir -p /usr/local/bin
 printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/chcon; chmod 0755 /usr/local/bin/chcon
 
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
+# /dev of a container has no nodes of its own for opened LUKS disks either.
+dm=$(awk '$2=="device-mapper"{print $1}' /proc/devices)
+for i in $(seq 0 31); do [[ -z "$dm" || -e "/dev/dm-$i" ]] || mknod "/dev/dm-$i" b "$dm" "$i"; done
 mount --make-rshared / # as systemd does on a machine
 : > /var/lab/devs
 for i in 1 2 3 4; do
     truncate -s 8G "/var/lab/d$i"
     losetup -f --show "/var/lab/d$i" >> /var/lab/devs
 done
-# Loop devices stand for disks, and nobody makes the links of udev here. Other loop
+# Loop devices stand for disks, and udev makes no links of their new filesystems in time. Other loop
 # devices of the host are not ours to look at.
 cat > /usr/local/bin/lsblk <<'EOF'
 #!/bin/bash
@@ -69,10 +74,13 @@ cat > /usr/local/bin/lsblk <<'EOF'
 EOF
 chmod 0755 /usr/local/bin/lsblk
 mkdir -p /dev/disk/by-uuid
+# The pools may keep their keys when the system disk is encrypted: here it only says so.
+install -d -m 0700 /etc/cryptsetup-keys.d
+head -c 32 /dev/urandom > /etc/cryptsetup-keys.d/kinolune-root.key
 cat > /var/lab/links <<'EOF'
 #!/bin/bash
 while sleep 0.3; do
-    for d in $(cat /var/lab/devs); do
+    for d in $(cat /var/lab/devs) $(ls -d /dev/mapper/kpool_* 2>/dev/null); do
         u="$(blkid -p -s UUID -o value "$d" 2>/dev/null)" && [[ -n "$u" ]] && ln -sfn "$d" "/dev/disk/by-uuid/$u"
     done
 done
@@ -85,5 +93,5 @@ systemctl start alpha-admin-priv.socket alpha-admin-storage.socket
 systemctl start smb.service
 EOS
 log "Helpers, Samba and four disks are up; running checks"
-"${ENGINE}" exec -i "${NAME}" python3 - < "${DISTRO_DIR}/admin/tests/pools_check.py"
+"${ENGINE}" exec -i "${NAME}" python3 - < "${DISTRO_DIR}/admin/tests/${CHECK}_check.py"
 log "ALL CHECKS PASSED"
