@@ -3190,6 +3190,8 @@
   "subtitlesOnlineErrorNetwork": "Нет связи с OpenSubtitles",
   "subtitlesOnlineErrorNoKey": "Нет ключа API: добавьте свой",
   "subtitlesOnlineErrorOther": "OpenSubtitles ответил ошибкой",
+  "subtitlesOnlineErrorSubdlKey": "SubDL не принял ключ API",
+  "subtitlesOnlineErrorSubdlNetwork": "Нет связи с SubDL",
   "subtitlesOnlineKeyHint": "Ключ приложения уже встроен: свой нужен, только если хотите пользоваться им.",
   "subtitlesOnlineLogin": "Логин OpenSubtitles",
   "subtitlesOnlineNoAccount": "Без входа: лимит скачиваний — на адрес сети",
