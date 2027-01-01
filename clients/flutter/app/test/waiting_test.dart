@@ -117,6 +117,8 @@ Future<void> _openTitle(WidgetTester t, String id) async {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
+
   group('PaWaiting', () {
     const shapes = PaWaiting(
       label: 'Loading',
@@ -269,6 +271,7 @@ void main() {
       expect(_key('show-waiting'), findsNothing);
       final first = find.byWidgetPredicate(
         (w) => '${w.key}'.contains('show-episode-row') && w is ListView,
+        skipOffstage: false,
       );
       final row = t.getRect(first);
       // The air over the cards.
