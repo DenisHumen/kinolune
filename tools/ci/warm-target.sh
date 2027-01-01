@@ -31,6 +31,15 @@ for d in target hook; do
 done
 echo "CARGO_TARGET_DIR=$KR_CACHE/pr-target" >> "$GITHUB_ENV"
 
+# Each test makes databases of its own, and SQLite waits for the disk, which this
+# server shares with others: 52 s for a test that takes 0.6 s without the waiting.
+# What a test wrote need not outlive a power cut.
+if command -v cc >/dev/null; then
+  printf 'int fsync(int fd) { return 0; }\nint fdatasync(int fd) { return 0; }\n' > "$RUNNER_TEMP/no-fsync.c"
+  cc -shared -fPIC -O2 -o "$RUNNER_TEMP/no-fsync.so" "$RUNNER_TEMP/no-fsync.c"
+  echo "LD_PRELOAD=$RUNNER_TEMP/no-fsync.so" >> "$GITHUB_ENV"
+fi
+
 # The build hook of pa_core compiles the core for the tests of these.
 for p in app packages/pa_core packages/pa_library packages/pa_player; do
   shared="clients/flutter/$p/.dart_tool/hooks_runner/shared/pa_core"
