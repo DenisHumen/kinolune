@@ -10,6 +10,8 @@
 //	                               users' folders (alpha-samba-config.service)
 //	alpha-admin-priv snapshots     make due snapshots, clean old ones
 //	                               (alpha-snapshots.timer, DIST-027)
+//	alpha-admin-priv ups           watch the uninterruptible power supply
+//	                               (kinolune-ups.service)
 //	alpha-admin-priv backups       start due backups (alpha-backups.timer)
 //	alpha-admin-priv backup ID     one backup job (alpha-backup@ID.service)
 //	alpha-admin-priv restore ID    one restore (alpha-restore@ID.service)
@@ -104,6 +106,8 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 		h.TidyFolders(ctx)
 		return h.SnapshotManager(ctx).Tick(ctx)
 	},
+	// The uninterruptible power supply (DIST-076).
+	"ups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.WatchUPS(ctx) },
 	// Shared folders (DIST-047).
 	"move-folder":  func(ctx context.Context, h *privhelper.Helper, id string) error { return h.MoveFolder(ctx, id) },
 	"tidy-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error { h.TidyFolders(ctx); return nil },

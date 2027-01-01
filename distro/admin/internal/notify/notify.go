@@ -62,6 +62,13 @@ const (
 	CodeBackupDiskDone    = "backup_disk_done"
 	CodeRestoreDone       = "restore_done"
 	CodeRestoreFailed     = "restore_failed"
+
+	// The uninterruptible power supply (DIST-076).
+	CodeUPSBattery  = "ups_on_battery"
+	CodeUPSBack     = "ups_power_back"
+	CodeUPSShutdown = "ups_shutdown"
+	CodeUPSOld      = "ups_battery_old"
+	CodeUPSLost     = "ups_lost"
 )
 
 // Notice is one problem.

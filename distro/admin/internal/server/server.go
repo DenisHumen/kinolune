@@ -121,6 +121,8 @@ type Server struct {
 	Updates     *updproxy.Client
 	// Accounts: users, Samba and SSH through the root helper (DIST-018).
 	Accounts Accounts
+	// UPSDir, UPSSettings: ups.RunDir and ups.SettingsPath if empty.
+	UPSDir, UPSSettings string
 	// Storage: pools through the storage helper (DIST-015).
 	Storage Accounts
 	// Backups: copies through the backup helper (DIST-027).
@@ -235,6 +237,8 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
+	m.HandleFunc("GET /api/v1/ups", s.admin(s.upsStatus))
+	m.HandleFunc("PUT /api/v1/ups", s.admin(s.setUPS))
 
 	m.HandleFunc("GET /api/v1/disks", s.admin(s.disks))
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
