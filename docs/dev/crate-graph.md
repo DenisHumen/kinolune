@@ -179,6 +179,7 @@ flowchart LR
   pa_frb --> pa_update
   pa_frb --> pa_vfs
   pa_frb --> pa_vfs_http
+  pa_iroh --> pa_proxy
   pa_iroh --> pa_remote
   pa_jellyfin -. dev .-> pa_trickplay
   pa_jellyfin --> pa_vfs
@@ -374,7 +375,7 @@ flowchart LR
 | `pa-plex` | `core/crates/pa-plex` | 4 | Plex client (NET-012, NET-013): plex.tv PIN sign-in (a code entered at plex.tv/link), Plex Home users, servers and their connections (local, remote, relay) with the best one picked automatically, libraries and playlists, the server's libraries as a read-only pa-vfs tree, timeline and scrobble reports, watched marks, Continue Watching and the transcoder on request |
 | `pa-plus-token` | `core/crates/pa-plus-token` | 7 | Kinolune+ passes signed with Ed25519 (format kl2): app and service passes, per-device signing and request proofs (SUB-024, SUB-033) |
 | `pa-probe` | `core/crates/pa-probe` | 3 | Container analysis over libavformat (LGPL FFmpeg loaded at run time) through pa-vfs: duration, codecs, HDR and Dolby Vision, audio, subtitles, chapters, tags, attachments (LIB-006) |
-| `pa-proxy` | `core/crates/pa-proxy` | 1 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
+| `pa-proxy` | `core/crates/pa-proxy` | 2 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
 | `pa-recognition` | `core/crates/pa-recognition` | 3 | Media recognition core (sans-IO): filename parser with N-best hypotheses, title normalization and local title index, Provider boundary |
 | `pa-recognition-eval` | `tools/recognition-eval` | 2 | Recognition test-corpus format: JSON Schema, taxonomy and validator (META-001) |
 | `pa-remote` | `core/crates/pa-remote` | 9 | Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket, and RemoteAccess: LAN, direct and relayed transports outside the home (SUB-006) |
