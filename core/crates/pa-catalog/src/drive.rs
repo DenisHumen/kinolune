@@ -23,10 +23,11 @@ use std::time::Duration;
 use pa_disc_drive::{Content, DiscDrives, Loaded, Watch};
 use pa_model::{MediaKey, MediaKind, PlaybackItem};
 use pa_scanner::disc::{DiscKind, DiscPlan, Protection};
+use pa_sources::pa_remote;
 use pa_vfs::{ByteSource, EntryKind, ErrorKind, Vfs, VfsError, VfsPath};
 use sha2::{Digest, Sha256};
 
-use crate::disc::{DiscPlayback, DiscTitleFiles, playback};
+use crate::disc::{DiscFile, DiscPlayback, DiscStream, DiscTitleFiles, StreamKind, playback};
 use crate::{Catalog, Error};
 
 /// The source id under which the stream proxy serves the discs in the drives:
@@ -244,6 +245,28 @@ impl DiscShelf {
             .cloned()
     }
 
+    /// [`open`](Self::open) by the name of the clip alone (`00010.m2ts`): the
+    /// clips of a disc are in one folder.
+    ///
+    /// # Errors
+    ///
+    /// As [`open`](Self::open).
+    pub fn open_clip(&self, id: &str, name: &str) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        let path = self
+            .disc(id)
+            .and_then(|d| d.playback)
+            .and_then(|p| {
+                p.main
+                    .iter()
+                    .chain(&p.extras)
+                    .flat_map(|t| t.angles.iter().flatten())
+                    .find(|f| f.rel_path.rsplit('/').next() == Some(name))
+                    .and_then(|f| VfsPath::parse(f.rel_path.strip_prefix(id)?).ok())
+            })
+            .ok_or_else(|| VfsError::new(ErrorKind::NotFound, "no such clip"))?;
+        self.open(id, &path)
+    }
+
     /// Opens `path`, a file a title of disc `id` plays.
     ///
     /// # Errors
@@ -343,6 +366,82 @@ pub fn disc_id(vfs: &dyn Vfs, name: &str) -> String {
     hex(&hash.finalize())
 }
 
+/// A disc in a drive of the own server, as the server tells it: its files are
+/// those of the server's source ([`pa_remote::fs::DISC_DIR`]). `None` for a
+/// kind this version does not know.
+pub(crate) fn of_server(d: pa_remote::model::Disc) -> Option<DriveDisc> {
+    let kind = match d.kind.as_str() {
+        "bluray" => DriveDiscKind::BluRay,
+        "dvd" => DriveDiscKind::Dvd,
+        "audio_cd" => DriveDiscKind::AudioCd,
+        _ => return None,
+    };
+    let protection = d.protection.as_deref().map(|p| match p {
+        "bdplus" => Protection::BdPlus,
+        "css" => Protection::Css,
+        _ => Protection::Aacs,
+    });
+    let id = d.id;
+    let title = |t: pa_remote::model::DiscTitle| DiscTitleFiles {
+        id: t.id,
+        duration_ms: t.duration_ms,
+        angles: t
+            .angles
+            .into_iter()
+            .map(|clips| {
+                clips
+                    .into_iter()
+                    .map(|c| DiscFile {
+                        rel_path: format!("{}/{id}/{}", pa_remote::fs::DISC_DIR, c.name),
+                        local_path: None,
+                        size: c.size,
+                        start_ms: None,
+                        length_ms: c.length_ms,
+                    })
+                    .collect()
+            })
+            .collect(),
+        chapters_ms: t.chapters_ms,
+        streams: t
+            .streams
+            .into_iter()
+            .map(|s| DiscStream {
+                kind: if s.kind == "audio" {
+                    StreamKind::Audio
+                } else {
+                    StreamKind::Subtitle
+                },
+                id: s.id,
+                codec: s.codec,
+                lang: s.language,
+            })
+            .collect(),
+        uhd: t.uhd,
+        is_3d: t.is_3d,
+    };
+    let playback = d.main.map(|main| DiscPlayback {
+        kind: if kind == DriveDiscKind::Dvd {
+            DiscKind::Dvd
+        } else {
+            DiscKind::BluRay
+        },
+        protection: None,
+        volume_id: d.name.clone(),
+        main: Some(title(main)),
+        extras: d.extras.into_iter().map(title).collect(),
+        // The menu is read from the disc itself, which only the server can.
+        menu: false,
+    });
+    Some(DriveDisc {
+        name: d.name,
+        drive: String::new(),
+        kind,
+        playback: playback.filter(|_| protection.is_none()),
+        protection,
+        id,
+    })
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -359,6 +458,14 @@ fn disc_key(id: &str) -> Result<MediaKey, Error> {
 }
 
 impl Catalog {
+    /// The discs in the drives of the own server `source_id`; none for any
+    /// other source. Asks the server.
+    pub fn server_discs(&self, source_id: i64) -> Result<Vec<DriveDisc>, Error> {
+        let source = crate::sources::get(&self.lock(), source_id)?
+            .ok_or_else(|| Error::NotFound(format!("source {source_id}")))?;
+        self.connector().discs(&source).unwrap_or(Ok(Vec::new()))
+    }
+
     /// Records where the active profile is on the disc `id`; near its end the
     /// disc counts as watched, like a film.
     pub fn save_disc_progress(

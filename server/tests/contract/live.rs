@@ -685,6 +685,12 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/anidb",
             vec![call("DELETE", "/api/v1/anidb", 204)],
         ),
+        // PLAY-020: a virtual drive is in `server/tests/discs.rs`.
+        ("GET /api/v1/discs", vec![call("GET", "/api/v1/discs", 401)]),
+        (
+            "GET /api/v1/discs/{id}/clips/{name}",
+            vec![call("GET", "/api/v1/discs/0a/clips/00010.m2ts", 401)],
+        ),
         (
             "GET /api/v1/files/{id}/trickplay",
             vec![call("GET", "/api/v1/files/1/trickplay", 401)],

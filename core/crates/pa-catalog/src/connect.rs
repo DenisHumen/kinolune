@@ -29,7 +29,7 @@ use pa_metadata::shared::{AnswerSource, SharedCache};
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
 use crate::any_way::{AnyWay, Patience, Silent};
-use crate::drive::{DRIVE_SOURCE, DiscShelf};
+use crate::drive::{DRIVE_SOURCE, DiscShelf, DriveDisc};
 use crate::news::{News, ServerNews};
 use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
@@ -58,6 +58,12 @@ pub trait Connector: Send + Sync + fmt::Debug {
     /// (SRV-032); `None` (the default) for every other source. Asks nothing
     /// yet.
     fn answers(&self, _source: &Source) -> Option<Arc<dyn AnswerSource>> {
+        None
+    }
+
+    /// The discs in the drives of the server of `source` (PLAY-020). `None`
+    /// (the default): this source has no drives.
+    fn discs(&self, _source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
         None
     }
 
@@ -185,6 +191,21 @@ impl Connector for SourcesConnector {
             Ok(Box::new(ServerNews::new(events, fs)) as Box<dyn News>)
         })
     }
+
+    fn discs(&self, source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
+        (source.kind == "kinolune").then(|| {
+            let lost = |e: String| Error::Io(e);
+            let fs = self
+                .manager
+                .kinolune(source.id)
+                .map_err(|e| lost(e.to_string()))?;
+            let discs = fs.client().discs().map_err(|e| lost(e.to_string()))?;
+            Ok(discs
+                .into_iter()
+                .filter_map(crate::drive::of_server)
+                .collect())
+        })
+    }
 }
 
 /// Local folders at once; anything else waits for the connector that
@@ -268,6 +289,13 @@ impl Connector for PendingConnector {
             Some(c) => c.news(source),
             None => Some(Err(Error::Io("the secret store is not open yet".into()))),
         }
+    }
+
+    fn discs(&self, source: &Source) -> Option<Result<Vec<DriveDisc>, Error>> {
+        if source.kind != "kinolune" {
+            return None;
+        }
+        self.settled().discs(source)
     }
 }
 
