@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../integration/library.dart';
 import '../services/preferences.dart';
+import 'disc_film.dart';
 
 /// `MY_HOLIDAY_2024` → «My holiday 2024»: names on discs are written in
 /// capitals with underscores. A name somebody wrote with care stays as it is.
@@ -26,6 +27,7 @@ class DriveDiscs extends ChangeNotifier {
     required this.library,
     required this.preferences,
     this.hasDrives = false,
+    this.lookup,
   });
 
   final Library library;
@@ -33,6 +35,41 @@ class DriveDiscs extends ChangeNotifier {
 
   /// This device may have a drive: a computer.
   final bool hasDrives;
+
+  /// Finds the film of a disc; null: nobody is asked.
+  final DiscLookup? lookup;
+
+  /// The banner waits no longer for its name.
+  static const lookupTime = Duration(seconds: 3);
+
+  final _films = <String, DiscFilm>{};
+
+  /// The film on [disc], when it is known for certain.
+  DiscFilm? filmOf(DriveDisc disc) => _films[disc.id];
+
+  /// The answer is kept: the same disc has its name at once, also offline.
+  Future<void> _learn(DriveDisc disc) async {
+    final ask = lookup;
+    if (ask == null || _films.containsKey(disc.id) || !asksForFilm(disc)) {
+      return;
+    }
+    final asked = discQuestion(disc.name);
+    if (asked == null) return;
+    try {
+      final key = Preferences.discFilm(disc.id);
+      var film = DiscFilm.decode(await preferences.read(key) ?? '');
+      if (film == null) {
+        film = theFilm(asked, await ask(asked.title, asked.year));
+        if (film == null) return;
+        await preferences.write(key, film.encode());
+      }
+      _films[disc.id] = film;
+      if (!_disposed && isIn(disc.id)) notifyListeners();
+    } catch (e) {
+      // No network or no provider: asked again when it is put in again.
+      debugPrint('Film of a disc not found: $e');
+    }
+  }
 
   LibraryDriveDiscs? get _source => switch (library) {
     final LibraryDriveDiscs l => l,
@@ -131,6 +168,11 @@ class DriveDiscs extends ChangeNotifier {
     if (before.isNotEmpty || now.isNotEmpty) notifyListeners();
     for (final d in before) {
       if (!isIn(d.id)) _gone.add(d);
+    }
+    if (now.isNotEmpty) {
+      await Future.wait([for (final d in now) _learn(d)])
+          .timeout(lookupTime, onTimeout: () => const []);
+      if (_disposed || _takes[from] != take) return;
     }
     await _tell(from, now);
   }

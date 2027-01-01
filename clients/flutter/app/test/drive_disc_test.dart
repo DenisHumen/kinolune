@@ -14,6 +14,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/library/disc_film.dart';
 import 'package:kinolune/library/drive_discs.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/sources_screen.dart';
@@ -45,9 +46,13 @@ final _film = DiscTitle(
   ],
 );
 
-DriveDisc _bluRay({String? server, bool extras = false}) => DriveDisc(
+DriveDisc _bluRay({
+  String? server,
+  bool extras = false,
+  String name = 'MY_HOLIDAY',
+}) => DriveDisc(
   id: 'abc',
-  name: 'MY_HOLIDAY',
+  name: name,
   kind: DriveDiscKind.bluRay,
   sourceId: server,
   playback: DiscPlayback(
@@ -456,6 +461,85 @@ void main() {
       await pumpEventQueue();
       expect(gone, ['abc']);
       d.dispose();
+    });
+
+    test('a film known for certain gives the disc its name', () async {
+      final lib = _Drives();
+      final prefs = MemoryPreferences();
+      final asked = <(String, int?)>[];
+      var answer = [
+        const DiscFilm(title: 'The Quiet Orbit', year: 2019, posterUrl: 'p'),
+        const DiscFilm(title: 'The Quiet Orbit II', year: 2022),
+      ];
+      DriveDiscs make() => DriveDiscs(
+        library: lib,
+        preferences: prefs,
+        hasDrives: true,
+        lookup: (title, year) async {
+          asked.add((title, year));
+          return answer;
+        },
+      )..start();
+      final disc = _bluRay(name: 'THE_QUIET_ORBIT_DISC_1');
+      var d = make();
+      String? told;
+      d.found.listen((x) => told = d.filmOf(x)?.title);
+      lib.put([disc]);
+      await pumpEventQueue();
+      expect(asked, [('the quiet orbit', null)]);
+      expect(told, 'The Quiet Orbit', reason: 'the banner has the name');
+      expect(d.filmOf(disc)?.posterUrl, 'p');
+      d.dispose();
+
+      // The next start: nobody is asked.
+      answer = [];
+      d = make();
+      lib.put([disc]);
+      await pumpEventQueue();
+      expect(asked, hasLength(1));
+      expect(d.filmOf(disc)?.year, 2019);
+      d.dispose();
+    });
+
+    test('no answer, no network: the disc keeps its own name', () async {
+      final lib = _Drives();
+      final d = DriveDiscs(
+        library: lib,
+        preferences: MemoryPreferences(),
+        hasDrives: true,
+        lookup: (_, _) async => throw StateError('offline'),
+      )..start();
+      final told = <String>[];
+      d.found.listen((x) => told.add(x.id));
+      lib.put([_bluRay()]);
+      await pumpEventQueue();
+      expect(told, ['abc']);
+      expect(d.filmOf(_bluRay()), isNull);
+      d.dispose();
+    });
+
+    test('what a volume is asked for', () {
+      expect(discQuestion('QUIET_ORBIT_2019'), (
+        title: 'quiet orbit',
+        year: 2019,
+      ));
+      expect(discQuestion('QUIET_ORBIT_UHD_D2')?.title, 'quiet orbit');
+      for (final nobodys in ['DVD_VIDEO', 'BDMV', 'NEW', '20190412', '', 'X']) {
+        expect(discQuestion(nobodys), isNull, reason: nobodys);
+      }
+    });
+
+    test('a doubt is no answer', () {
+      const old = DiscFilm(title: 'Dune', year: 1984);
+      const now = DiscFilm(title: 'Dune', year: 2021);
+      expect(theFilm((title: 'dune', year: null), [old, now]), isNull);
+      expect(theFilm((title: 'dune', year: 2021), [old, now]), same(now));
+      expect(theFilm((title: 'dun', year: null), [now]), isNull);
+      const marks = DiscFilm(title: "Ocean's: Eleven & Co.");
+      expect(
+        theFilm((title: 'oceans eleven and co', year: null), [marks]),
+        same(marks),
+      );
     });
 
     test('names as people write them', () {

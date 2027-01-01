@@ -32,8 +32,9 @@ import 'playback.dart' show ProgressWriter, discChapters;
 /// the sofa.
 const discNoticeStays = Duration(seconds: 20);
 
-String driveDiscTitle(AppLocalizations l, DriveDisc d) {
-  final name = discName(d.name);
+/// The film of [d] when [discs] know it, else what the disc calls itself.
+String driveDiscTitle(AppLocalizations l, DriveDisc d, DriveDiscs discs) {
+  final name = discs.filmOf(d)?.title ?? discName(d.name);
   return name.isEmpty ? l.driveDiscUntitled : name;
 }
 
@@ -88,7 +89,7 @@ class DriveDiscNotices {
         kind: InAppNoticeKind.disc,
         title: (l) => d.name.isEmpty
             ? l.driveDiscFound
-            : l.driveDiscFoundNamed(driveDiscTitle(l, d)),
+            : l.driveDiscFoundNamed(driveDiscTitle(l, d, services.driveDiscs)),
         body: (l) =>
             driveDiscTrouble(l, d) ??
             '${_kind(l, d)} · ${_place(services, l, d)}',
@@ -136,7 +137,11 @@ Future<void> playDriveDisc(
   // Taken out while the server was asked.
   if (!discs.isIn(disc.id)) return _tellGone(services, null);
   if (relayed) {
-    return _say(context, driveDiscTitle(l, disc), l.driveDiscThroughRelay);
+    return _say(
+      context,
+      driveDiscTitle(l, disc, discs),
+      l.driveDiscThroughRelay,
+    );
   }
   final navigator = Navigator.of(context, rootNavigator: true);
   final guest = services.watchesAsGuest;
@@ -161,7 +166,7 @@ Future<void> playDriveDisc(
       context,
       PlayRequest(
         uri: angles.first,
-        title: driveDiscTitle(l, disc),
+        title: driveDiscTitle(l, disc, discs),
         startPositionMs: start,
         durationMs: title.durationMs,
         chapters: title.chaptersMs.length < 2 ? null : discChapters(title),
@@ -228,7 +233,7 @@ Future<void> _say(BuildContext context, String title, String text) =>
 Future<void> showDriveDisc(BuildContext context, DriveDisc disc) async {
   final services = Services.read(context);
   final l = context.l10n;
-  final name = driveDiscTitle(l, disc);
+  final name = driveDiscTitle(l, disc, services.driveDiscs);
   if (driveDiscTrouble(l, disc) case final trouble?) {
     return _say(context, name, trouble);
   }
@@ -325,8 +330,14 @@ class DriveDiscRows extends StatelessWidget {
                 for (final d in discs)
                   ThingRow(
                     key: ValueKey('drive-disc-${d.id}'),
-                    picture: const ThingPicture(icon: Icons.album_outlined),
-                    title: driveDiscTitle(l, d),
+                    picture: ThingPicture(
+                      icon: Icons.album_outlined,
+                      url: services.driveDiscs.filmOf(d)?.posterUrl,
+                      aspect: services.driveDiscs.filmOf(d)?.posterUrl == null
+                          ? 1
+                          : 2 / 3,
+                    ),
+                    title: driveDiscTitle(l, d, services.driveDiscs),
                     detail: [
                       _kind(l, d),
                       _place(services, l, d),
