@@ -173,12 +173,12 @@ class _PaLightScopeState extends State<PaLightScope>
 
   @override
   Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerHover: (e) {
-      if (e.kind == ui.PointerDeviceKind.mouse) _move(e.position);
-    },
-    child: _LightScope(light: _light, child: widget.child),
-  );
+        behavior: HitTestBehavior.translucent,
+        onPointerHover: (e) {
+          if (e.kind == ui.PointerDeviceKind.mouse) _move(e.position);
+        },
+        child: _LightScope(light: _light, child: widget.child),
+      );
 }
 
 class _LightScope extends InheritedWidget {
@@ -425,8 +425,7 @@ class _PaMoonRingState extends State<PaMoonRing>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = PaMotion.of(context).reduceMotion;
-    _weak =
-        PaGlassSettings.maybeOf(context)?.performance ==
+    _weak = PaGlassSettings.maybeOf(context)?.performance ==
         PaPerformanceProfile.reduced;
     if (!_met) widget.awake?.addListener(_pressed);
     if (_weak && _lives) _ticker.stop();
@@ -473,9 +472,8 @@ class _PaMoonRingState extends State<PaMoonRing>
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.busy
-        ? (_still ? null : .62)
-        : widget.progress?.clamp(0.0, 1.0);
+    final p =
+        widget.busy ? (_still ? null : .62) : widget.progress?.clamp(0.0, 1.0);
     final gain = widget.gain * (widget.active ? 1.2 : 1);
     Widget edge = _Edge(
       radius: 9999,
@@ -565,18 +563,18 @@ class PaSpectralDecoration extends Decoration {
   @override
   PaSpectralDecoration? lerpFrom(Decoration? a, double t) =>
       a is PaSpectralDecoration
-      ? PaSpectralDecoration(
-          radius: radius,
-          // While it goes out it stays the line it was.
-          light: opacity > 0 ? light : a.light,
-          opacity: a.opacity + (opacity - a.opacity) * t,
-          gap: opacity > 0 ? gap : a.gap,
-          scale: scale,
-          towards: Offset.lerp(a.towards, towards, t)!,
-          quiet: quiet,
-          dark: dark,
-        )
-      : null;
+          ? PaSpectralDecoration(
+              radius: radius,
+              // While it goes out it stays the line it was.
+              light: opacity > 0 ? light : a.light,
+              opacity: a.opacity + (opacity - a.opacity) * t,
+              gap: opacity > 0 ? gap : a.gap,
+              scale: scale,
+              towards: Offset.lerp(a.towards, towards, t)!,
+              quiet: quiet,
+              dark: dark,
+            )
+          : null;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
@@ -632,9 +630,7 @@ class _SpectralBoxPainter extends BoxPainter {
       );
     }
     if (k > 0) {
-      look
-          ._lit(k)
-          .paint(
+      look._lit(k).paint(
             canvas,
             box,
             radius,
@@ -672,35 +668,35 @@ class _Look {
 
   /// The look of [light], [t] of it there.
   static _Look of(PaEdgeLight light, double scale, double t) => switch (light) {
-    PaEdgeLight.faint => _Look(
-      width: .5 * scale,
-      spread: .35 * scale,
-      gain: .3 * t,
-      base: .09 * t,
-      reach: 1.1,
-    ),
-    PaEdgeLight.quiet => _Look(
-      width: .55 * scale,
-      spread: .5 * scale,
-      gain: .62 * t,
-      base: .10 * t,
-      reach: 1.5,
-    ),
-    PaEdgeLight.lit => _Look(
-      width: .85 * scale,
-      spread: .8 * scale,
-      gain: 1.05 * t,
-      base: .16 * t,
-      reach: 1.35,
-    ),
-    PaEdgeLight.focus => _Look(
-      width: 1.15 * scale,
-      spread: .8 * scale,
-      gain: .8 * t,
-      base: .86 * t,
-      reach: 1.6,
-    ),
-  };
+        PaEdgeLight.faint => _Look(
+            width: .5 * scale,
+            spread: .35 * scale,
+            gain: .3 * t,
+            base: .09 * t,
+            reach: 1.1,
+          ),
+        PaEdgeLight.quiet => _Look(
+            width: .55 * scale,
+            spread: .5 * scale,
+            gain: .62 * t,
+            base: .10 * t,
+            reach: 1.5,
+          ),
+        PaEdgeLight.lit => _Look(
+            width: .85 * scale,
+            spread: .8 * scale,
+            gain: 1.05 * t,
+            base: .16 * t,
+            reach: 1.35,
+          ),
+        PaEdgeLight.focus => _Look(
+            width: 1.15 * scale,
+            spread: .8 * scale,
+            gain: .8 * t,
+            base: .86 * t,
+            reach: 1.6,
+          ),
+      };
 
   /// The line of light on the rim of [box].
   void paint(
@@ -843,14 +839,14 @@ class _Edge extends LeafRenderObjectWidget {
 
   @override
   _RenderEdge createRenderObject(BuildContext context) => _RenderEdge(
-    radius: radius,
-    look: look,
-    turn: turn,
-    turnsArc: turnsArc,
-    light: PaLightScope.maybeOf(context),
-    plain: _plain(context),
-    quiet: _quiet(context),
-  );
+        radius: radius,
+        look: look,
+        turn: turn,
+        turnsArc: turnsArc,
+        light: PaLightScope.maybeOf(context),
+        plain: _plain(context),
+        quiet: _quiet(context),
+      );
 
   @override
   void updateRenderObject(BuildContext context, _RenderEdge r) => r
@@ -874,13 +870,13 @@ class _RenderEdge extends RenderBox {
     required PaLight? light,
     required Color plain,
     required bool quiet,
-  }) : _radius = radius,
-       _look = look,
-       _turn = turn,
-       _turnsArc = turnsArc,
-       _light = light,
-       _plain = plain,
-       _quiet = quiet;
+  })  : _radius = radius,
+        _look = look,
+        _turn = turn,
+        _turnsArc = turnsArc,
+        _light = light,
+        _plain = plain,
+        _quiet = quiet;
 
   double _radius;
   set radius(double v) {
@@ -1005,9 +1001,7 @@ class _RenderEdge extends RenderBox {
       final a = turn * 2 * math.pi, c = math.cos(a), s = math.sin(a);
       light = Offset(light.dx * c - light.dy * s, light.dx * s + light.dy * c);
     }
-    _look
-        ._lit(k)
-        .paint(
+    _look._lit(k).paint(
           context.canvas,
           box,
           r,

@@ -36,9 +36,9 @@ class PaDrop {
 
   /// Between two drops.
   static PaDrop lerp(PaDrop a, PaDrop b, double t) => PaDrop(
-    Rect.lerp(a.rect, b.rect, t)!,
-    radius: a.radius + (b.radius - a.radius) * t,
-  );
+        Rect.lerp(a.rect, b.rect, t)!,
+        radius: a.radius + (b.radius - a.radius) * t,
+      );
 
   double _distance(double x, double y) {
     final r = math.min(radius, rect.shortestSide / 2);
@@ -86,9 +86,9 @@ class PaDrop {
 
   /// The drops that are there, from the left.
   static List<PaDrop> _shown(List<PaDrop> drops) => [
-    for (final d in drops)
-      if (d.rect.width > .5 && d.rect.height > .5) d,
-  ]..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+        for (final d in drops)
+          if (d.rect.width > .5 && d.rect.height > .5) d,
+      ]..sort((a, b) => a.rect.left.compareTo(b.rect.left));
 
   /// Whether a neck grows between two of [shown].
   static bool _joined(List<PaDrop> shown, double blend) {
@@ -101,9 +101,9 @@ class PaDrop {
 
   /// This drop on its own.
   RRect get _box => RRect.fromRectAndRadius(
-    rect,
-    Radius.circular(math.min(radius, rect.height / 2)),
-  );
+        rect,
+        Radius.circular(math.min(radius, rect.height / 2)),
+      );
 
   static Path _outline(List<PaDrop> drops, double blend) {
     final path = Path();
@@ -156,8 +156,7 @@ class PaDrop {
                 identical(o, d) ||
                 o.rect.left > x + 8 + blend * 2 ||
                 o.rect.right < x - blend * 2,
-          ))
-            step = 8;
+          )) step = 8;
         }
       } else if (distance(drops, blend, Offset(x, cy)) <= 0) {
         lo = math.max(lo, 0);
@@ -226,7 +225,9 @@ class PaGlassDrops extends StatelessWidget {
 
   /// The veil of glass without its lens.
   static Color plainOf(BuildContext context) =>
-      PaGlassSettings.schemeOf(context).regular.tint
+      PaGlassSettings.schemeOf(context)
+          .regular
+          .tint
           .withValues(alpha: plainVeil);
 
   @override
