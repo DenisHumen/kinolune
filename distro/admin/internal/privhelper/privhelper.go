@@ -35,6 +35,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
@@ -42,6 +43,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/ups"
 )
 
 // Operations.
@@ -56,6 +58,8 @@ const (
 	OpSharingSet   = "sharing_set"
 	OpSSHGet       = "ssh_get"
 	OpSSHSet       = "ssh_set"
+	// The charge at which the server turns off in a power cut (DIST-076).
+	OpUPSSet = "ups_set"
 	// OpPoolCreate wipes the chosen disks and builds a data pool (DIST-015);
 	// needs an administrator's password.
 	OpPoolCreate = "pool_create"
@@ -85,7 +89,7 @@ const (
 	MinPassword = 8
 	MaxPassword = authhelper.MaxPassword
 	maxFullName = 64
-	maxLine     = 16 << 10
+	maxLine     = 512 << 10 // an app with many containers
 )
 
 // Request is what the daemon sends.
@@ -130,6 +134,10 @@ type Request struct {
 	Erase  bool          `json:"erase,omitempty"`
 	// Library: a library on its way to another pool (DIST-048).
 	Library *LibraryMove `json:"library,omitempty"`
+	// Apps (DIST-050).
+	App *AppRequest `json:"app,omitempty"`
+	// UPS: OpUPSSet.
+	UPS *ups.Settings `json:"ups,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -192,6 +200,12 @@ type Response struct {
 	Restore     *backup.Restore    `json:"restore,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
+	// DIST-050. Problems: the app was not taken, and why.
+	Apps     *AppState         `json:"apps,omitempty"`
+	App      *apps.App         `json:"app,omitempty"`
+	Problems []apps.Problem    `json:"problems,omitempty"`
+	Log      []apps.Line       `json:"log,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -230,6 +244,7 @@ type Paths struct {
 	RootKeys      string // /root/.ssh/authorized_keys
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
+	UPS           string // ups.SettingsPath
 	// Lock serialises every change to users across the helper processes
 	// (one per connection): the last-administrator check and the change
 	// happen under it.
@@ -256,6 +271,7 @@ var DefaultPaths = Paths{
 	RootKeys:     "/root/.ssh/authorized_keys",
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
+	UPS:          ups.SettingsPath,
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
 	LibraryMove:  "/var/lib/alpha/library-move.json",
@@ -287,6 +303,8 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// AppManager: nil for the real system (DIST-050).
+	AppManager *apps.Manager
 	// Tasks: the history of what was done (nil: of the system, DIST-066).
 	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
@@ -374,6 +392,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return h.snapshotOp(ctx, req)
 	case slices.Contains(BackupOps, req.Op):
 		return h.backupOp(ctx, req)
+	case slices.Contains(AppOps, req.Op):
+		return h.appOp(ctx, req)
 	}
 	switch req.Op {
 	case OpUsers:
@@ -406,6 +426,17 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	case OpSSHGet:
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
+	case OpUPSSet:
+		if req.UPS == nil {
+			return Response{}, fail(CodeBadRequest, "ups is required")
+		}
+		if err := req.UPS.Validate(); err != nil {
+			return Response{}, fail(CodeBadRequest, "%v", err)
+		}
+		if err := ups.SaveSettings(h.Paths.UPS, *req.UPS); err != nil {
+			return Response{}, err
+		}
+		return Response{}, nil
 	case OpSSHSet:
 		if req.Enabled == nil {
 			return Response{}, fail(CodeBadRequest, "enabled missing")
@@ -1269,4 +1300,10 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		return resp, fmt.Errorf("%w: %s", base, resp.Message)
 	}
 	return resp, nil
+}
+
+// WatchUPS until ctx ends; without a UPS it returns at once.
+func (h *Helper) WatchUPS(ctx context.Context) error {
+	n := notices(ctx, h.log())
+	return ups.New(h.log(), n.Raise, n.Resolve).Watch(ctx)
 }

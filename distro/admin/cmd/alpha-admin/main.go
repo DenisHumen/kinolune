@@ -45,7 +45,6 @@ type options struct {
 	privSocket    string
 	storageSocket string
 	backupSocket  string
-	filesSocket   string
 	updatedSocket string
 	mediaSocket   string
 	consoleSocket string
@@ -56,6 +55,8 @@ type options struct {
 	allowNet      string
 	journalctl    string
 	logLevel      string
+	filesSocket   string
+	appsSocket    string
 }
 
 func main() {
@@ -66,6 +67,7 @@ func main() {
 	flag.StringVar(&o.authSocket, "auth-socket", "/run/alpha-admin/auth.sock", "socket of the password helper (alpha-admin-auth)")
 	flag.StringVar(&o.privSocket, "priv-socket", "/run/alpha-admin/priv.sock", "socket of the users/Samba/SSH helper (alpha-admin-priv)")
 	flag.StringVar(&o.storageSocket, "storage-socket", "/run/alpha-admin/storage.sock", "socket of the storage helper (alpha-admin-priv -ops storage, DIST-015)")
+	flag.StringVar(&o.appsSocket, "apps-socket", "/run/alpha-admin/apps.sock", "socket of the apps helper (alpha-admin-priv -ops apps, DIST-050)")
 	flag.StringVar(&o.backupSocket, "backup-socket", "/run/alpha-admin/backup.sock", "socket of the backup helper (alpha-admin-priv -ops backup, DIST-027)")
 	flag.StringVar(&o.filesSocket, "files-socket", "/run/alpha-admin/files.sock", "socket of the files helper (alpha-admin-files, DIST-049)")
 	flag.StringVar(&o.updatedSocket, "updated-socket", updproxy.DefaultSocket, "API socket of alpha-updated")
@@ -134,6 +136,7 @@ func run(o options, log *slog.Logger) error {
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
 		Backups: &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
+		Apps:    &privhelper.Client{Socket: o.appsSocket, Timeout: 110 * time.Second},
 		Files:   &files.Client{Socket: o.filesSocket},
 		Notices: &notify.Store{Dir: notify.DefaultDir},
 		Tasks:   tasks.Default(),

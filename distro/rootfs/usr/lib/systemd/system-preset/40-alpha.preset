@@ -35,6 +35,15 @@ enable alpha-admin-backup.socket
 enable alpha-snapshots.timer
 enable alpha-backups.timer
 enable kinolune-archives.timer
+# DIST-050: apps in containers; they are updated by a person, not by Podman's timer.
+enable alpha-admin-apps.socket
+enable alpha-apps.service
+enable alpha-apps-newer.timer
+disable podman-auto-update.timer
+disable podman.socket
+# DIST-076: the uninterruptible power supply; NUT's own services stay off.
+enable kinolune-ups.service
+disable nut*
 # DIST-043: progress of an update on the screen while the machine goes down.
 enable kinolune-boot-progress.service
 # DIST-022: the TPM opens the encrypted disk again after a firmware update.

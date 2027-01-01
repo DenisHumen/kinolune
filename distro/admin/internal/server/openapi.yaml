@@ -106,9 +106,65 @@ components:
             error: {type: string, enum: [no_room, failed, refused]}
             left: {type: integer, description: "files that changed in both places; they stay in the old folder"}
             moved: {type: number, description: "share of the copying done, 0–1"}
-    FilePlace:
+    AppProblem:
       type: object
       properties:
+        where: {type: string, description: "services.web.ports.0, folders.media"}
+        code: {type: string, description: "port_taken, folder_gone, folder_closed, refused, unsupported…"}
+        value: {type: string}
+        fatal: {type: boolean}
+    App:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        catalog: {type: string}
+        pool: {type: string}
+        source: {type: string, description: "the Compose text it was made from, without passwords; only in GET /api/v1/apps/{id}/compose"}
+        autostart: {type: boolean}
+        stopped: {type: boolean, description: "by a person"}
+        created: {type: string, format: date-time}
+        web: {type: object, properties: {port: {type: integer}, path: {type: string}, https: {type: boolean}}}
+        phase: {type: string, enum: [installing, updating, undoing, moving, removing]}
+        step: {type: string, description: "fetch: nothing has changed yet, the job can be stopped"}
+        done: {type: integer, description: "images fetched"}
+        of: {type: integer}
+        move_to: {type: string}
+        error: {type: string, enum: [image, no_room, start, undone, pool_away, stayed, cancelled, failed]}
+        detail: {type: string, description: "what the container has written, or the error of the system"}
+        before: {type: object, description: "the version before the last update is kept", additionalProperties: {type: string}}
+        before_at: {type: string, format: date-time}
+        newer: {type: boolean, description: "there is a newer version"}
+        left_out: {type: array, items: {type: string}, description: "folders that an app from a disk had and a person has to give again"}
+        secrets: {type: array, items: {type: object}, description: "passwords that stand in commands as ${secret:NAME}"}
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              image: {type: string}
+              digest: {type: string}
+              entrypoint: {type: array, items: {type: string}}
+              command: {type: array, items: {type: string}}
+              user: {type: string}
+              env: {type: array, items: {type: object, properties: {name: {type: string}, value: {type: string}, secret: {type: boolean}}}}
+              ports: {type: array, items: {type: object, properties: {host: {type: integer}, container: {type: integer}, proto: {type: string, enum: [tcp, udp]}}}}
+              mounts: {type: array, items: {type: object, properties: {data: {type: string, description: "own data of the app"}, folder: {type: string, description: "a folder of the server"}, target: {type: string}, write: {type: boolean}, read_only: {type: boolean, description: "own data that this service only reads"}}}}
+              hostname: {type: string}
+              aliases: {type: array, items: {type: string}}
+              after: {type: array, items: {type: object, properties: {name: {type: string}, healthy: {type: boolean}}}}
+              memory: {type: integer, format: int64}
+              cpus: {type: number}
+              gpu: {type: boolean}
+        status:
+          type: object
+          properties:
+            state: {type: string, enum: [running, starting, restarting, stopped, away]}
+            memory: {type: integer, format: int64}
+            cpu: {type: integer, format: int64, description: "nanoseconds since the start"}
+            services: {type: object, additionalProperties: {type: object}}
+    FilePlace:
         id: {type: string, description: "home, media or the id of a shared folder"}
         kind: {type: string, enum: [home, media, folder]}
         name: {type: string, description: "Of a shared folder"}
@@ -117,17 +173,11 @@ components:
         versions: {type: boolean}
         moving: {type: boolean, description: "On its way to another pool: read only"}
     FileEntry:
-      type: object
-      properties:
-        name: {type: string}
         dir: {type: boolean}
         size: {type: integer, format: int64}
         time: {type: string, format: date-time}
         hidden: {type: boolean}
     FileTask:
-      type: object
-      properties:
-        id: {type: string}
         op: {type: string}
         to: {type: string}
         dir: {type: string}
@@ -229,12 +279,31 @@ components:
         daily: {type: integer, minimum: 1, maximum: 90}
         weekly: {type: integer, minimum: 0, maximum: 104}
         protect: {type: integer, minimum: 1, maximum: 30}
+    UPS:
+      type: object
+      required: [ups, settings]
+      properties:
+        ups:
+          type: [object, "null"]
+          description: "Null: no UPS is connected. Numbers are missing if it does not tell them."
+          properties:
+            state: {type: string, enum: [online, battery, low, lost], description: "`low`: the server is being turned off"}
+            model: {type: string}
+            charge: {type: integer, description: percent}
+            load: {type: integer, description: percent}
+            runtime: {type: integer, description: seconds left}
+            since: {type: string, format: date-time}
+            battery_old: {type: boolean}
+        settings:
+          type: object
+          properties:
+            shutdown_charge: {type: integer, minimum: 10, maximum: 90}
     Task:
       type: object
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, library_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -1168,6 +1237,70 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Sharing"}
+  /api/v1/library-move:
+    get:
+      summary: How the move of a library to another pool goes (DIST-048); `move` is null when there is none
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Move a library of the media server to another pool, in the background
+      description: |
+        The films can be watched meanwhile, places in them and what was recognised stay. 409 says why in
+        `message`: `moving` (another move runs), `library_fixed` (the whole share, a folder elsewhere or a
+        library of the config file), `library_there` (the whole other pool is a library), `archive` (a media
+        archive gives its files away disk by disk), `pool_away`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [library, pool]
+              properties:
+                library: {type: integer}
+                pool: {type: string}
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Give the move up, or put the result of the last one away; 409 once the old files are being erased
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LibraryMove"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/media/{path}:
+    parameters:
+      - {name: path, in: path, required: true, schema: {type: string}, example: libraries/status}
+      - {name: X-Kinolune-System-User, in: header, schema: {type: string}, description: "never taken from the browser: the backend names the signed-in administrator itself"}
+    get:
+      summary: The media server, with the sign-in of this page (DIST-048)
+      description: |
+        `/api/v1/media/<path>` is `/api/v1/<path>` of the media server; its bodies and codes are described in
+        docs/api/openapi.json. Only a fixed list is forwarded (internal/mediaproxy): `libraries`, `folders`,
+        `items`, `search`, `review`, `deletions`, `jobs`, `users`, `devices`, `pair/invite`, `storage`,
+        `transcode/hwaccel` and `system/{activity,log,network,name}`. Anything else is 404.
+        POST, PUT, PATCH and DELETE work the same way and need the CSRF token.
+      responses:
+        "200": {description: The answer of the media server}
+        "404": {$ref: "#/components/responses/Error"}
+        "502": {description: "`media_failed`: the media server refused this page or answered with an error of its own"}
+        "503": {description: "`media_unavailable`: the media server does not answer"}
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
@@ -1237,70 +1370,34 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
-  /api/v1/library-move:
+  /api/v1/ups:
     get:
-      summary: How the move of a library to another pool goes (DIST-048); `move` is null when there is none
+      summary: The uninterruptible power supply and the charge at which the server turns off
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/LibraryMove"}
-    post:
+              schema: {$ref: "#/components/schemas/UPS"}
+    put:
       security: [{session: [], csrf: []}]
-      summary: Move a library of the media server to another pool, in the background
-      description: |
-        The films can be watched meanwhile, places in them and what was recognised stay. 409 says why in
-        `message`: `moving` (another move runs), `library_fixed` (the whole share, a folder elsewhere or a
-        library of the config file), `library_there` (the whole other pool is a library), `archive` (a media
-        archive gives its files away disk by disk), `pool_away`.
+      summary: The charge at which the server turns off in a power cut
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [library, pool]
+              required: [shutdown_charge]
               properties:
-                library: {type: integer}
-                pool: {type: string}
-      responses:
-        "202":
-          description: Started
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/LibraryMove"}
-        "400": {$ref: "#/components/responses/Error"}
-        "404": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-    delete:
-      security: [{session: [], csrf: []}]
-      summary: Give the move up, or put the result of the last one away; 409 once the old files are being erased
+                shutdown_charge: {type: integer, minimum: 10, maximum: 90}
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/LibraryMove"}
-        "409": {$ref: "#/components/responses/Error"}
-  /api/v1/media/{path}:
-    parameters:
-      - {name: path, in: path, required: true, schema: {type: string}, example: libraries/status}
-      - {name: X-Kinolune-System-User, in: header, schema: {type: string}, description: "never taken from the browser: the backend names the signed-in administrator itself"}
-    get:
-      summary: The media server, with the sign-in of this page (DIST-048)
-      description: |
-        `/api/v1/media/<path>` is `/api/v1/<path>` of the media server; its bodies and codes are described in
-        docs/api/openapi.json. Only a fixed list is forwarded (internal/mediaproxy): `libraries`, `folders`,
-        `items`, `search`, `review`, `deletions`, `jobs`, `users`, `devices`, `pair/invite`, `storage`,
-        `transcode/hwaccel` and `system/{activity,log,network,name}`. Anything else is 404.
-        POST, PUT, PATCH and DELETE work the same way and need the CSRF token.
-      responses:
-        "200": {description: The answer of the media server}
-        "404": {$ref: "#/components/responses/Error"}
-        "502": {description: "`media_failed`: the media server refused this page or answered with an error of its own"}
-        "503": {description: "`media_unavailable`: the media server does not answer"}
+              schema: {$ref: "#/components/schemas/UPS"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/ssh:
     get:
       summary: SSH server state (off by default, keys only)
@@ -1411,7 +1508,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}
@@ -2172,6 +2269,206 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps:
+    get:
+      security: [{session: []}]
+      summary: Installed apps with their states, and data of apps left on the pools (DIST-050)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {apps: {type: array, items: {$ref: "#/components/schemas/App"}}, left: {type: array, items: {type: object, properties: {pool: {type: string}, id: {type: string}, title: {type: string}, catalog: {type: string}, created: {type: string, format: date-time}, images: {type: array, items: {type: string}}, here: {type: boolean, description: "it was installed on this computer"}}}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "503": {$ref: "#/components/responses/Error"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Install an app
+      description: |
+        One of three: `catalog` with `folders` (name of a folder of the entry to its path); `app`, a whole
+        record, for example from POST /api/v1/apps/compose; `left`, the id of data on `pool`.
+        The work goes on in the background, see `phase` in GET /api/v1/apps. 409 says why in `message`:
+        `pool_away`, `too_many`, `name_taken`. An app from `left` of another computer gets no folders and no
+        video card: they are in `left_out`, and it waits stopped until a person gives them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
+      responses:
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422":
+          description: The app was not taken; what to change
+          content:
+            application/json:
+              schema: {type: object, properties: {error: {type: string, enum: [problems]}, message: {type: string}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}}}
+  /api/v1/apps/catalog:
+    get:
+      security: [{session: []}]
+      summary: Apps that can be installed with one button; the list is a part of the system
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {apps: {type: array, items: {type: object}}, categories: {type: array, items: {type: string}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+  /api/v1/apps/compose:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Read a Docker Compose file; nothing is installed
+      description: |
+        `asks`: variables of the file without a value, give them in `values` and ask again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [text], properties: {text: {type: string, maxLength: 131072}, values: {type: object, additionalProperties: {type: string}}}}
+      responses:
+        "200":
+          description: What the file says
+          content:
+            application/json:
+              schema: {type: object, properties: {app: {$ref: "#/components/schemas/App"}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}, asks: {type: array, items: {type: string}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+  /api/v1/apps/compose/text:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Write the form of an app as a Compose file (DIST-054)
+      description: |
+        Changes only the lines of `text` that the form has changed: comments and lines that the form does not
+        know stay. `whole` is false when that was not possible and the file is written anew.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [app], properties: {app: {$ref: "#/components/schemas/App"}, text: {type: string}}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {text: {type: string}, whole: {type: boolean}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/compose:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      security: [{session: []}]
+      summary: An installed app as a Compose file, without its passwords (DIST-054)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {app: {$ref: "#/components/schemas/App"}, text: {type: string}, whole: {type: boolean}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Change an app; the whole record is replaced and the app starts again
+      description: |
+        An empty value of a secret variable keeps the one that is there. 409: `busy`, `pool_away`,
+        `password_needed`: another command, image or folder could show the passwords of the app, so send
+        `admin_password` too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: "#/components/schemas/App"}, {type: object, properties: {admin_password: {type: string, format: password}}}]}
+      responses:
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "422":
+          description: The app was not taken; what to change
+          content:
+            application/json:
+              schema: {type: object, properties: {error: {type: string, enum: [problems]}, message: {type: string}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}}}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Remove an app; its data stays on the pool unless erase_data is set (administrator's password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {erase_data: {type: boolean}, admin_password: {type: string, format: password}}}
+      responses:
+        "202":
+          description: Taken
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/{action}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: action, in: path, required: true, schema: {type: string, enum: [start, stop, autostart, update, undo, cancel, move, secrets]}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Start, stop, start with the computer, update, undo the update, stop the fetching, move to another pool, show passwords
+      description: |
+        `update` keeps the data as it was; a version that does not start goes back by itself (`error`
+        is `undone`). `cancel` works while images are fetched (`step` is `fetch`). `secrets` needs `admin_password`. 409 says why in `message`: `busy`, `pool_away`,
+        `no_before`, `no_job`, `not_installed`, `same_pool`, `files_there`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {on: {type: boolean, description: "autostart"}, pool: {type: string, description: "move"}, admin_password: {type: string, format: password, description: "secrets"}}}
+      responses:
+        "200":
+          description: 'secrets: the passwords, "service/NAME" to value'
+          content:
+            application/json:
+              schema: {type: object, properties: {secrets: {type: object, additionalProperties: {type: string}}}}
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/log:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      security: [{session: []}]
+      summary: The last lines of what the app has written
+      parameters:
+        - {name: service, in: query, schema: {type: string}}
+        - {name: lines, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 200}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {lines: {type: array, items: {type: object, properties: {at: {type: string, format: date-time}, service: {type: string}, text: {type: string}}}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/backups:
     get:
       security: [{session: []}]

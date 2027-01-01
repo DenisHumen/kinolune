@@ -32,7 +32,7 @@ type taskRule struct {
 	job string
 }
 
-// taskOf a route. A changing route that is not here is no task: look at
+// taskOf a route, or of one action of a route ("… {action} update"). A changing route that is not here is no task: look at
 // noTask, a test demands that each is in one of the two.
 var taskOf = map[string]taskRule{
 	"POST /api/v1/services/{unit}/restart":             {kind: "service_restart", object: "{unit}"},
@@ -85,6 +85,16 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/backups/{id}/run":                    {kind: "backup", object: "{id}", job: "backup/{id}"},
 	"POST /api/v1/backups/{id}/recovery-key":           {kind: "backup_key", object: "{id}"},
 	"POST /api/v1/library-move":                        {kind: "library_move", job: "library"},
+	"POST /api/v1/apps":                                {kind: "app_install", job: "app-new"},
+	"PUT /api/v1/apps/{id}":                            {kind: "app_change", object: "{id}", job: "app/{id}"},
+	"DELETE /api/v1/apps/{id}":                         {kind: "app_remove", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} start":            {kind: "app_start", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} stop":             {kind: "app_stop", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} autostart":        {kind: "app_autostart", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} update":           {kind: "app_update", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} undo":             {kind: "app_undo", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} move":             {kind: "app_move", object: "{id}", job: "app/{id}"},
+	"PUT /api/v1/ups":                                  {kind: "ups"},
 	"POST /api/v1/power/{action}":                      {kind: "power", object: "{action}"},
 }
 
@@ -102,6 +112,8 @@ var noTask = []string{
 	"POST /api/v1/snapshots/{pool}/resume",
 	"POST /api/v1/backups/disks/scan", // only looks
 	"POST /api/v1/backups/{id}/confirm",
+	"POST /api/v1/apps/compose", "POST /api/v1/apps/compose/text", // only read a file
+	"POST /api/v1/apps/{id}/{action}",                                // the other actions: cancel is told by the task itself
 	"POST /api/v1/backups/{id}/stop", "POST /api/v1/tasks/{id}/stop", // the task itself says so
 }
 
@@ -112,6 +124,9 @@ const quick = time.Second
 // asTask does h and writes it into the history.
 func (s *Server) asTask(w http.ResponseWriter, r *http.Request, sess *auth.Session, h func(http.ResponseWriter)) {
 	rule, ok := taskOf[r.Pattern]
+	if !ok {
+		rule, ok = taskOf[r.Pattern+" "+r.PathValue("action")]
+	}
 	if !ok || s.Tasks == nil {
 		h(w)
 		return
@@ -233,6 +248,11 @@ func (s *Server) remember(resp privhelper.Response) {
 	if resp.Settings != nil {
 		for _, f := range resp.Settings.Folders {
 			s.names[f.ID] = f.Name
+		}
+	}
+	if resp.Apps != nil {
+		for _, a := range resp.Apps.Apps {
+			s.names[a.ID] = a.Title
 		}
 	}
 	if resp.Backups != nil {

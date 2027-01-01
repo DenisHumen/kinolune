@@ -335,6 +335,7 @@
 | [NNNN](NNNN-encrypted-pools.md) | Шифрование хранилищ Kinolune OS: LUKS2 под каждым диском, один ключ на хранилище; только при зашифрованном системном диске, по умолчанию выключено | Предложен | DIST-063 |
 | [NNNN](NNNN-microsoft-store-package.md) | Microsoft Store: MSIX без подписи из zip варианта store; данные в `LocalState` пакета, медиатека обычной версии копируется один раз; winget ставит установщик | Предложен | PKG-007, PKG-006 |
 | NNNN | [Аккаунт — участник семьи устройств; его ключи лежат у нашего бэкенда](NNNN-account-key.md) | Предложен | SUB-051 |
+| NNNN | [Приложения Kinolune OS: Podman и Quadlet, права по одному](NNNN-kinolune-os-apps-podman-quadlet.md) | Предложен | DIST-050 |
 | NNNN | [Файлы Kinolune OS в браузере — своя реализация; с файлами работает процесс самого человека](NNNN-files-in-the-browser.md) | Предложен | DIST-049 |
 | [NNNN](NNNN-server-updates-at-night.md) | Домашний сервер обновляет ночью таймер самой машины: только подписанный выпуск, когда никто не смотрит, с копией данных и возвратом | Принят | SRV-035 |
 | [NNNN](NNNN-dsd-as-a-wav-made-while-read.md) | DSD — файл WAV, который ядро делает во время чтения: PCM 176,4 кГц или DoP для libmpv; тишину DoP держит наш патч | Предложен | MUS-010 |

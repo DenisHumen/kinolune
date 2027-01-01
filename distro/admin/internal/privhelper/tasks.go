@@ -7,11 +7,16 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
+
+// appTasks: what a phase of an app is called in the history.
+var appTasks = map[string]string{apps.PhaseInstalling: "app_install", apps.PhaseUpdating: "app_update", apps.PhaseUndoing: "app_undo",
+	apps.PhaseMoving: "app_move", apps.PhaseRemoving: "app_remove"}
 
 func libraryTask(m LibraryMove) tasks.Task {
 	return tasks.Task{Kind: "library_move", Object: m.Title, User: m.By}
@@ -67,6 +72,37 @@ func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Con
 			err := job(ctx)
 			if now, e := h.loadLibraryMove(); ctx.Err() != nil && e == nil && (now == nil || now.ID != id || now.Phase != PhaseCopying) {
 				return errors.Join(err, tasks.ErrStopped) // given up by a person
+			}
+			return err
+		}
+	case apps.Jobs:
+		m, err := h.Apps()
+		if err != nil {
+			return f(ctx)
+		}
+		a, err := m.Load(id)
+		if err != nil || a.Phase == "" {
+			return f(ctx)
+		}
+		t.Kind, t.Object, key = appTasks[a.Phase], a.Title, "app/"+id
+		if a.Phase == apps.PhaseInstalling {
+			if a.Was != nil {
+				t.Kind = "app_change"
+			} else {
+				key = "app-new" // it had no id when it was asked for
+			}
+		}
+		progress = func(context.Context) float64 {
+			if a, err := m.Load(id); err == nil && a.Of > 0 {
+				return float64(a.Done) / float64(a.Of)
+			}
+			return -1
+		}
+		job, phase := f, a.Phase
+		f = func(ctx context.Context) error {
+			err := job(ctx)
+			if now, e := m.Load(id); ctx.Err() != nil && (e != nil || now.Phase != phase) {
+				return errors.Join(err, tasks.ErrStopped) // canceled, or something else was asked for
 			}
 			return err
 		}
