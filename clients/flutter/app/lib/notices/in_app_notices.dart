@@ -51,6 +51,9 @@ enum InAppNoticeKind {
   /// A Twitch stream on another device: its chat here, or a link sent to
   /// this phone (TWI-038).
   twitchChat,
+
+  /// A short message with an action on a TV, «Removed · Undo» (BUG-687).
+  message,
 }
 
 /// A text of a notice in the current UI language.

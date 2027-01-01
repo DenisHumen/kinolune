@@ -990,6 +990,7 @@ class _NoticeCardState extends State<_NoticeCard> {
   InAppNoticeKind.remoteDefault => (Icons.public_rounded, null),
   InAppNoticeKind.disc => (Icons.album_outlined, null),
   InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
+  InAppNoticeKind.message => (Icons.info_outline_rounded, KColors.onArt),
   InAppNoticeKind.availability => (
     Icons.cloud_off_outlined,
     KColors.statusWarning,

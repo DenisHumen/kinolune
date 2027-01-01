@@ -12247,6 +12247,8 @@
   "subtitlesOnlineErrorNetwork": "Cannot reach OpenSubtitles",
   "subtitlesOnlineErrorNoKey": "No API key: add your own",
   "subtitlesOnlineErrorOther": "OpenSubtitles answered with an error",
+  "subtitlesOnlineErrorSubdlKey": "SubDL refused the API key",
+  "subtitlesOnlineErrorSubdlNetwork": "Cannot reach SubDL",
   "subtitlesOnlineKeyHint": "The app's key is built in: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineLogin": "OpenSubtitles login",
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",
@@ -12661,6 +12663,8 @@
   "@tvLowerPicture": {
     "description": "TV mode, menu of a film page: undoes tvRaisePicture."
   },
+  "tvMessageAction": "{action}: in the menu by the clock",
+  "@tvMessageAction": {"description": "Under a message on a TV: where its action (Undo, Open) is for a minute.", "placeholders": {"action": {"type": "String"}}},
   "tvMicDenied": "Microphone access is needed",
   "@tvMicDenied": {
     "description": "TV mode, voice input: the microphone is not allowed."
