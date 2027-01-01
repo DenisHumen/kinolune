@@ -29,6 +29,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../config.dart';
+import '../platform/come_forward.dart';
 import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_avatar.dart';
@@ -153,6 +154,7 @@ class AccountController extends ChangeNotifier {
     this._askApple,
     this._askWindow,
     this._openPort,
+    this._comeForward,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -176,6 +178,7 @@ class AccountController extends ChangeNotifier {
       askApple: appleSheetHere(),
       askWindow: signInWindowHere(),
       openPort: signInPortHere(),
+      comeForward: comeForwardHere(),
     );
   }
 
@@ -206,6 +209,9 @@ class AccountController extends ChangeNotifier {
 
   /// Where the browser of a computer brings the answer (SUB-052).
   final OpenSignInPort? _openPort;
+
+  /// Brings the app over that browser once its answer is here.
+  final VoidCallback? _comeForward;
 
   /// After a claim that waits for the store's notification, the status is
   /// asked for again this much later (the webhook binds the purchase).
@@ -664,6 +670,7 @@ class AccountController extends ChangeNotifier {
             .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
         if (attempt != _attempt) break;
         if (link != null) {
+          _comeForward?.call();
           final done = await _takeTicket(
             source,
             request,

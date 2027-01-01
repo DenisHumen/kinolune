@@ -70,6 +70,18 @@ Future<void> closeWindowFullscreen(Object viewer) async {
   }
 }
 
+/// The next viewer that opens fills the window: the app started again and the
+/// film goes on as it was watched (BUG-427).
+void nextViewerFillsWindow() => _nextFills = true;
+bool _nextFills = false;
+
+/// [viewer] opens: whether it is to fill the window, asked once.
+Future<void> openWindowFullscreen(Object viewer) async {
+  if (!_nextFills) return;
+  _nextFills = false;
+  if (!_fullscreen.value) await setWindowFullscreen(true, viewer: viewer);
+}
+
 /// The app's full screen comes back after the mini window, unless the app
 /// left it meanwhile.
 Future<void> restoreAppFullscreen(Object viewer) async {
