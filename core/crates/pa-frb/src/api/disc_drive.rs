@@ -23,7 +23,7 @@ pub struct CoreDriveDisc {
     pub id: String,
     /// Name of the volume (`MY_MOVIE`); may be empty.
     pub name: String,
-    /// `bluray`, `dvd` or `audio_cd`.
+    /// `bluray`, `dvd`, `audio_cd` or `files`.
     pub kind: String,
     /// `aacs`, `bdplus` or `css`: the disc is protected and is not played.
     pub protection: Option<String>,

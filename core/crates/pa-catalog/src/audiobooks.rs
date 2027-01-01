@@ -271,7 +271,7 @@ fn book_folder(rel_path: &str) -> &str {
 
 /// Natural order: digit runs compare by value (`2` before `10`), the rest
 /// without case.
-fn natural(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural(a: &str, b: &str) -> Ordering {
     let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
     loop {
         match (x.peek().copied(), y.peek().copied()) {
