@@ -40,9 +40,10 @@ const (
 // subvolume before every update.
 const VarSubvolume = "@var"
 
-// DataMountBase is where data partitions are mounted: /srv is a symlink to
-// var/srv on bootc systems, fstab needs the real path.
-const DataMountBase = "/var/srv/data"
+// DataMountBase is where the storages are. The data partition becomes one at
+// the first start (DIST-077, alpha-admin-priv personal-folders): that makes its
+// folders and mounts it.
+const DataMountBase = "/var/srv/pools"
 
 // GPT partition type GUIDs (Discoverable Partitions Specification).
 const (
@@ -94,6 +95,15 @@ func PartitionPath(disk string, n int) string {
 		return fmt.Sprintf("%sp%d", disk, n)
 	}
 	return fmt.Sprintf("%s%d", disk, n)
+}
+
+// Suggest says whether a disk of this size has room for files beside the
+// system, and how big the system gets then. Two versions of the system, the
+// programs of the apps and their updates have to fit; films go beside them.
+func Suggest(diskSize uint64) (data bool, rootGiB int) {
+	rest := int((diskSize - min(diskSize, ESPSize+BootSize+gptOverhead)) / GiB)
+	root := min(max(rest/3, 24), answers.DefaultRootSizeGiB)
+	return rest >= root+answers.MinDataSizeGiB, root
 }
 
 // PlanLayout computes the GPT layout for a disk of diskSize bytes.

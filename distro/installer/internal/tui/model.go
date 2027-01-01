@@ -345,6 +345,13 @@ func (m *Model) chooseDisk(path string) error {
 	if err != nil {
 		return err
 	}
+	// Another disk: what fits it. Not over an answer file, and not over what
+	// was typed for this disk.
+	if m.opt.Base == nil && (m.target == nil || m.target.Path != d.Path || m.target.Size != d.Size) {
+		data, root := install.Suggest(d.Size)
+		m.forms[scrLayout].Get("data").On = data
+		m.forms[scrLayout].Get("root").In.SetValue(strconv.Itoa(root))
+	}
 	m.target = &d
 	return nil
 }

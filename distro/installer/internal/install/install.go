@@ -256,7 +256,9 @@ func mkfsCmd(p Part) Cmd {
 	case "ext4":
 		return Cmd{Name: "mkfs.ext4", Args: []string{"-F", "-q", "-L", p.Label, p.FSDevice()}}
 	default:
-		return Cmd{Name: "mkfs.btrfs", Args: []string{"-f", "-q", "-L", p.Label, p.FSDevice()}}
+		// The layout of a storage of one disk (admin/internal/storage), said aloud:
+		// the defaults of mkfs change with its versions.
+		return Cmd{Name: "mkfs.btrfs", Args: []string{"-f", "-q", "-d", "single", "-m", "dup", "-L", p.Label, p.FSDevice()}}
 	}
 }
 

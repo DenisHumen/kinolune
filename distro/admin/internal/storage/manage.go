@@ -151,6 +151,9 @@ func (c *Creator) TakeOff(ctx context.Context, pool string, erase bool) error {
 	if x.Name == "" {
 		return fmt.Errorf("no pool %q", pool)
 	}
+	if x.System {
+		return &RefusedError{RefuseSystem}
+	}
 	disks, md := c.members(ctx, x), mdName(pool)
 	var volumes []Disk
 	var under []string

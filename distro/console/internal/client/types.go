@@ -110,11 +110,13 @@ type Pool struct {
 	Layout string `json:"layout"`
 	UUID   string `json:"uuid"`
 	// Encrypted: its disks are (DIST-063).
-	Encrypted bool        `json:"encrypted"`
-	Mounted   bool        `json:"mounted"`
-	Size      uint64      `json:"size"`
-	Free      uint64      `json:"free"`
-	Health    *PoolHealth `json:"health"`
+	Encrypted bool `json:"encrypted"`
+	// System: it is a part of the system disk (DIST-077).
+	System  bool        `json:"system"`
+	Mounted bool        `json:"mounted"`
+	Size    uint64      `json:"size"`
+	Free    uint64      `json:"free"`
+	Health  *PoolHealth `json:"health"`
 }
 
 // Label is what people call the pool (DIST-046).

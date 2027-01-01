@@ -315,6 +315,9 @@ func (m *Model) poolPage(name string) *page {
 		if x.Encrypted {
 			crypt = m.t("pool.encrypted")
 		}
+		if x.System {
+			rows = append(append(rows, m.para(m.t("pools.system_text"))...), row{})
+		}
 		if x.Size > 0 {
 			u := x.Size - min(x.Free, x.Size)
 			used, free = m.usedOf(u, x.Size)+" ("+percent(float64(u), float64(x.Size))+")", m.bytes(x.Free)
@@ -333,7 +336,7 @@ func (m *Model) poolPage(name string) *page {
 		default:
 			rows = append(rows, row{}, button("replace", more(m.t("pool.replace")), "tui.k.open", func() tea.Cmd { return m.push(m.replacePage(name)) }))
 		}
-		if x.Encrypted {
+		if x.Encrypted && !x.System {
 			rows = append(rows, row{}, button("key", more(m.t("bk.renew")), "tui.k.open", func() tea.Cmd { return m.push(m.newKeyPage(name)) }))
 		}
 		return append(rows, m.noticeRows(func(n client.Notice) bool {

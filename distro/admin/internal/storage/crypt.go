@@ -264,6 +264,9 @@ func (c *Creator) forgetVolumes(ctx context.Context, id string, disks []Disk) {
 
 // newDisk makes a disk ready to join the pool x: empty, or a volume of it.
 func (c *Creator) newDisk(ctx context.Context, x Pool, d Disk) (Disk, error) {
+	if x.System && x.Encrypted {
+		return d, &RefusedError{RefuseSystemOpen}
+	}
 	if x.Crypt == "" {
 		if out, err := c.Run.Run(ctx, "", "wipefs", "-a", d.Path); err != nil {
 			return d, fmt.Errorf("wipefs -a %s: %w: %s", d.Path, err, strings.TrimSpace(out))

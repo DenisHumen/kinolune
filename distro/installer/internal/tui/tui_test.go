@@ -167,8 +167,19 @@ func (h *harness) golden(name string) {
 // defaults and a password.
 func (h *harness) quickToSummary() {
 	h.t.Helper()
-	h.keys("enter", "enter", "enter", "enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
+	h.keys("enter", "enter")
+	h.pastLayout()
+	h.keys("enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
 	h.want(scrSummary)
+}
+
+// pastLayout: as many fields as the layout has, with files on the disk or not.
+func (h *harness) pastLayout() {
+	h.t.Helper()
+	for h.want(scrLayout); h.m.scr == scrLayout && h.m.msg == ""; {
+		h.keys("enter")
+	}
+	h.want(scrHost)
 }
 
 // walkToSummary fills every screen with valid answers (data partition and a
@@ -186,7 +197,7 @@ func (h *harness) walkToSummary(goldenPrefix string) {
 	g("02-disk")
 	h.keys("enter")
 	h.want(scrLayout)
-	h.keys("space", "down")
+	h.keys("down")
 	h.typeField("100")
 	g("03-layout")
 	h.keys("enter", "enter")
@@ -231,7 +242,7 @@ func TestGoldenScreensEnglishAndRussian(t *testing.T) {
 			}
 			h.keys("enter")
 			h.golden(lang + "-02-disk")
-			h.keys("enter", "enter", "enter", "enter", "enter", "=correct horse", "down", "=correct horse", "enter", "enter", "enter")
+			h.keys("enter", "enter", "enter", "enter", "enter", "enter", "enter", "=correct horse", "down", "=correct horse", "enter", "enter", "enter")
 			h.want(scrSummary)
 			h.golden(lang + "-07-summary")
 		})

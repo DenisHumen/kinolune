@@ -136,6 +136,9 @@ func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err er
 		case OpPoolChangeRetry:
 			return c.RetryChange(ctx, req.Pool)
 		case OpPoolDetach, OpPoolErase:
+			if slices.ContainsFunc(storage.List(h.Storage), func(p storage.Pool) bool { return p.Name == req.Pool && p.System }) {
+				return &storage.RefusedError{Code: storage.RefuseSystem}
+			}
 			return h.takeOff(ctx, c, req.Pool, req.Op == OpPoolErase)
 		case OpPoolKey:
 			key, err := c.NewKey(ctx, req.Pool)

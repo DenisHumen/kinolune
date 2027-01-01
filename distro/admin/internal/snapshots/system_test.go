@@ -4,6 +4,7 @@ package snapshots
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,49 @@ func TestSystemPoolName(t *testing.T) {
 }
 
 // The system disk as the installer makes it: /var is the subvolume @var.
+// With a part of the disk for files (DIST-077) they go there, and the copies of Macs.
+func TestPersonalFoldersBesideTheSystem(t *testing.T) {
+	b := btrfslab.New(t, "512M")
+	uuid, files := b.AddDisk("512M", "btrfs"), b.AddDisk("512M", "btrfs")
+	srv := b.Dir + "/var/srv"
+	if err := os.MkdirAll(b.Dir+"/var", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	btrfslab.Must(t, "mount", b.Disks[uuid], b.Dir+"/var")
+	t.Cleanup(func() { _ = exec.Command("umount", "-R", b.Dir+"/var").Run() })
+	m := &Manager{Run: b, Paths: b.Paths, Dir: b.Dir + "/state", System: srv + "/system", Users: srv + "/users", Disk: b.Disks[files],
+		Synced: func() bool { return true }}
+	macs := srv + "/timemachine"
+	btrfslab.Must(t, "mkdir", "-p", macs, m.Users+"/anna")
+	btrfslab.Must(t, "chmod", "0751", macs)
+	on := func(dir string) string { return btrfslab.Must(t, "findmnt", "-n", "-v", "-o", "SOURCE", dir) }
+	start := func() {
+		t.Helper()
+		if err := errors.Join(m.MountUsers(context.Background()), m.MountTimeMachine(context.Background(), macs)); err != nil {
+			t.Fatal(err)
+		}
+		if on(m.System) != b.Disks[files] || on(macs) != b.Disks[files] {
+			t.Fatalf("on %s and %s, not %s", on(m.System), on(macs), b.Disks[files])
+		}
+	}
+	start()
+	if !exists(m.Users+"/anna") || btrfslab.Must(t, "stat", "-c", "%a", macs) != "751" {
+		t.Error("a folder is lost or has another mode")
+	}
+	btrfslab.Must(t, "touch", macs+"/copy")
+	btrfslab.Must(t, "umount", m.Users, m.System, macs)
+	start()
+	if !exists(macs+"/copy") || !exists(m.Users+"/anna") {
+		t.Error("lost after a restart")
+	}
+	// What an older system has in place is not covered.
+	btrfslab.Must(t, "umount", macs)
+	btrfslab.Must(t, "touch", macs+"/old")
+	if err := m.MountTimeMachine(context.Background(), macs); err != nil || !exists(macs+"/old") {
+		t.Error("the older copies are hidden", err)
+	}
+}
+
 func TestPersonalFoldersOnBtrfs(t *testing.T) {
 	b := btrfslab.New(t, "512M")
 	uuid := b.AddDisk("512M", "btrfs")

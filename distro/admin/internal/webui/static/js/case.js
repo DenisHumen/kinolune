@@ -35,11 +35,16 @@ export function membersOf(ref) {
   });
 }
 /** Disks that are in no storage and do not hold the system. */
+const taken = () => new Set([...refs('pool'), ...refs('archive')].flatMap((r) => membersOf(r).map((m) => m.ref)));
 export function freeDisks() {
-  const taken = new Set([...refs('pool'), ...refs('archive')].flatMap((r) => membersOf(r).map((m) => m.ref)));
-  return (store.data('disks')?.drives || []).filter((d) => !d.system && !taken.has(`disk/${d.id}`)).map((d) => `disk/${d.id}`);
+  const used = taken();
+  return (store.data('disks')?.drives || []).filter((d) => !d.system && !used.has(`disk/${d.id}`)).map((d) => `disk/${d.id}`);
 }
-export const systemDisks = () => (store.data('disks')?.drives || []).filter((d) => d.system).map((d) => `disk/${d.id}`);
+/** The disks of the system; one that keeps a storage too stands there (DIST-077). */
+export function systemDisks() {
+  const used = taken();
+  return (store.data('disks')?.drives || []).filter((d) => d.system).map((d) => `disk/${d.id}`).filter((r) => !used.has(r));
+}
 
 /** One disk as a link. small: a plate, for more than eight. used: how full its storage is, 0..1. */
 export function bay(ref, { used = 0, small = false } = {}) {

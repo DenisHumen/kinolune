@@ -59,7 +59,8 @@ type InstallInfoDisk struct {
 	Encrypted bool `json:"encrypted,omitempty"`
 }
 
-// InstallInfoPool is the optional data partition.
+// InstallInfoPool is the optional data partition, a storage from the first
+// start on (DIST-077).
 type InstallInfoPool struct {
 	Name       string `json:"name"`
 	Mountpoint string `json:"mountpoint"`
@@ -138,10 +139,6 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 		"UUID=%s /var btrfs subvol=/%s,compress=zstd:1 0 0\n", VarSubvolume, uuids[LabelRoot], VarSubvolume)
 	var pool *InstallInfoPool
 	if data, ok := in.Layout.Part(LabelData); ok {
-		fstab += fmt.Sprintf("UUID=%s %s btrfs compress=zstd:1,nofail 0 0\n", uuids[LabelData], data.Mountpoint)
-		if err := os.MkdirAll(filepath.Join(deploy, data.Mountpoint), 0o755); err != nil {
-			return err
-		}
 		pool = &InstallInfoPool{Name: a.Disk.DataPool, Mountpoint: data.Mountpoint, UUID: uuids[LabelData]}
 	}
 	if err := appendFile(filepath.Join(etc, "fstab"), fstab, 0o644); err != nil {

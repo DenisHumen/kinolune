@@ -49,10 +49,12 @@ export const taskNote = (x) => [x.label ? '' : aboutWord(x), share(x) || (x.obje
 
 /* ---- what can be done with one ---- */
 const took = (x) => { const sec = ((x.end || Date.now()) - x.start) / 1000; return sec < 60 ? t('task.took_less') : duration(sec); };
+/** Why it failed, in the language of the person; '' when only the program has words for it. */
+const reason = (x) => { const k = [`err.${x.code}`, `upd.err.${x.code}`].find((y) => x.code && !/^(system$|version-)/.test(x.code) && has(y)); return k ? t(k) : ''; };
 const details = (x) => dialog({
   title: taskName(x), testid: 'task-details', wide: true,
   buttons: [refOf(x) ? { label: t('task.open', { name: aboutWord(x) }), onClick: () => { location.hash = hrefOf(refOf(x)); return true; } } : null, { label: t('common.close'), kind: 'primary' }].filter(Boolean),
-  body: h('div.stack', x.state === 'cut' ? h('p', t('task.cut_text')) : null, x.error && !x.server ? h('p', x.error) : null,
+  body: h('div.stack', x.state === 'cut' ? h('p', t('task.cut_text')) : null, x.error && !x.server ? h('p', x.error) : null, x.server && reason(x) ? h('p', reason(x)) : null,
     kv([[t('task.status'), taskState(x)], [t('task.col_user'), whoOf(x)], [t('task.col_start'), dateTime(x.start)], [t('task.col_end'), x.end ? dateTime(x.end) : '—'], [t('task.took'), took(x)],
       x.status ? [t('task.d_status'), String(x.status)] : null, x.code ? [t('task.d_code'), x.code, { mono: true }] : null]),
     x.error && x.server ? h('div', h('p.mut', t('task.said')), h('pre.code', x.error)) : null),

@@ -87,11 +87,12 @@ function care(ctx, p) {
   if (ctx.features.backups && store.data('backups')) {
     const list = copiesOf(p);
     const last = list.map((b) => b.status?.success).filter(Boolean).sort().pop();
-    rows.push(['copy', t('pools.backup'), list.length ? [list.map((b) => b.name).join(', '), last ? t('pools.backup_last', { when: when(last) }) : t('pools.backup_not_yet')].join('. ') : t('pools.backup_none'),
+    rows.push(['copy', t('pools.backup'), list.length ? [list.map((b) => b.name).join(', '), last ? t('pools.backup_last', { when: when(last) }) : t('pools.backup_not_yet')].join('. ') : keeps(p) ? t('pools.backup_none') : t('pools.backup_none_single'),
       linkButton({ label: list.length ? t('act.open') : t('pools.set_up'), href: list.length === 1 ? `#/backups/to/${enc(list[0].id)}` : '#/backups', small: true })]);
   }
-  if (p.encrypted) rows.push(['lock', t('pool.encryption'), t('pools.encrypted_text'), button({ label: t('pools.key_renew'), small: true, testid: 'pool-key-new', held: keyWaits(p), onClick: () => exclusive(`act:${p.name}`, () => renewKey(p)) })]);
+  if (p.encrypted) rows.push(['lock', t('pool.encryption'), t('pools.encrypted_text'), p.system ? null : button({ label: t('pools.key_renew'), small: true, testid: 'pool-key-new', held: keyWaits(p), onClick: () => exclusive(`act:${p.name}`, () => renewKey(p)) })]);
   else if (store.data('storage')?.can_encrypt) rows.push(['lock', t('pool.encryption'), t('pools.encrypt_off')]);
+  if (p.system) rows.unshift(['hard-drive', t('pools.system_row'), t('pools.system_text')]);
   const spare = spareRow(p);
   if (spare) rows.unshift(spare);
   return rows.length ? panel({ title: t('pools.care') }, facts(rows)) : null;
