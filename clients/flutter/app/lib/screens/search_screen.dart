@@ -16,7 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCrescent;
+import 'package:pa_design/pa_design.dart' show PaCrescent, PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -40,6 +40,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -1171,7 +1172,32 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
           final hits = snap.data;
           final Widget body;
           if (snap.connectionState != ConnectionState.done) {
-            body = const WaitingRows();
+            body = _isList(widget.section)
+                ? WorkWaiting(rows: 8, label: l.searchWaiting)
+                : PaWaiting(
+                    label: l.searchWaiting,
+                    child: Padding(
+                      padding: d.pageSides,
+                      child: Wrap(
+                        spacing: d.gap,
+                        runSpacing: 18,
+                        children: [
+                          for (var i = 0; i < 24; i++)
+                            SizedBox(
+                              width: _cardWidth(d, widget.section),
+                              child: WaitingCard(
+                                aspect: switch (widget.section) {
+                                  SearchSection.movies ||
+                                  SearchSection.shows => 2 / 3,
+                                  SearchSection.episodes => 16 / 9,
+                                  _ => 1,
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
           } else if (hits == null || hits.items.isEmpty) {
             body = SizedBox(
               height: 260,

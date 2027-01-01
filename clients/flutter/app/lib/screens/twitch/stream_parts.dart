@@ -43,11 +43,11 @@ import '../../widgets/glass_pill.dart';
 import '../../widgets/hero_art.dart';
 import '../../widgets/hero_scrim.dart';
 import '../../widgets/k_overlays.dart';
-import '../../widgets/k_waiting.dart';
 import '../../widgets/k_window.dart';
 import '../../widgets/liquid_tabs.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/thing_row.dart';
+import '../../widgets/waiting.dart';
 import '../detail_actions.dart' show OnGlass;
 import '../detail_sections.dart' show DetailPageBody;
 
@@ -901,31 +901,6 @@ class StreamNote extends StatelessWidget {
   }
 }
 
-/// A place something will stand in.
-class _Shape extends StatelessWidget {
-  const _Shape({this.width, this.height, this.radius});
-
-  final double? width;
-  final double? height;
-  final double? radius;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(
-        radius ?? KDensity.of(context).cardRadius,
-      ),
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [KColors.overlay(.12), KColors.overlay(.05)],
-      ),
-    ),
-  );
-}
-
 /// Rows of cards that are being read, in their places. [lead]: a page that
 /// will have a picture across its top.
 class StreamShapes extends StatelessWidget {
@@ -966,20 +941,24 @@ class StreamShapes extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 14,
                 children: [
-                  _Shape(
+                  WaitingShape(
                     width: d.isPhone ? 240 : 380,
                     height: d.type.display,
                     radius: 10,
                   ),
-                  const _Shape(width: 190, height: 14, radius: 7),
-                  _Shape(width: d.isPhone ? 170 : 200, height: 54, radius: 27),
+                  const WaitingShape(width: 190, height: 14, radius: 7),
+                  WaitingShape(
+                    width: d.isPhone ? 170 : 200,
+                    height: 54,
+                    radius: 27,
+                  ),
                 ],
               ),
             ),
           for (var r = 0; r < rows; r++) ...[
             Padding(
               padding: EdgeInsets.fromLTRB(d.pageInsets.left, 6, 0, 14),
-              child: const _Shape(width: 132, height: 18, radius: 6),
+              child: const WaitingShape(width: 132, height: 18, radius: 6),
             ),
             SizedBox(
               height: h,
@@ -989,7 +968,7 @@ class StreamShapes extends StatelessWidget {
                 padding: EdgeInsets.only(left: d.pageInsets.left),
                 itemCount: 9,
                 separatorBuilder: (_, _) => SizedBox(width: d.gap),
-                itemBuilder: (_, _) => _Shape(width: w, height: h),
+                itemBuilder: (_, _) => WaitingShape(width: w, height: h),
               ),
             ),
             SizedBox(height: d.rowGap + 34),
@@ -1021,14 +1000,22 @@ class RowShapes extends StatelessWidget {
             for (var i = 0; i < rows; i++)
               Row(
                 children: [
-                  const _Shape(width: 46, height: 46, radius: 23),
+                  const WaitingShape(width: 46, height: 46, radius: 23),
                   const SizedBox(width: 14),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 8,
                     children: [
-                      _Shape(width: 120.0 + i % 3 * 26, height: 13, radius: 6),
-                      _Shape(width: 190.0 - i % 2 * 34, height: 11, radius: 5),
+                      WaitingShape(
+                        width: 120.0 + i % 3 * 26,
+                        height: 13,
+                        radius: 6,
+                      ),
+                      WaitingShape(
+                        width: 190.0 - i % 2 * 34,
+                        height: 11,
+                        radius: 5,
+                      ),
                     ],
                   ),
                 ],
@@ -1041,22 +1028,42 @@ class RowShapes extends StatelessWidget {
   }
 }
 
-/// Something is being read where neither its shape nor its size is known.
-class StreamWaiting extends StatelessWidget {
-  const StreamWaiting({super.key, this.size = 40});
-
-  final double size;
+/// The lines of a chat that is being read, the newest at the bottom.
+class ChatShapes extends StatelessWidget {
+  const ChatShapes({super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(32),
-    child: Center(
-      child: Semantics(
-        label: context.l10n.twitchWaiting,
-        child: KWaiting(size: size),
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return PaWaiting(
+      label: context.l10n.twitchChatConnecting,
+      child: SingleChildScrollView(
+        primary: false,
+        reverse: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            for (var i = 0; i < 24; i++)
+              Row(
+                children: [
+                  WaitingLine(width: 48.0 + i * 7 % 5 * 9, style: style),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: WaitingLine(
+                      width: 90.0 + i * 5 % 7 * 24,
+                      style: style,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The page of a phone goes into the dark under the round «Back» that floats

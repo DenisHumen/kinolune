@@ -110,6 +110,7 @@ class _MovieDetailState extends State<_MovieDetail> {
 
   /// The library knows details (not v0) and they were read.
   bool _probes = false;
+  bool _read = false;
 
   /// UI-036: the trailer banner and the «Трейлер» button.
   late final TrailerController _trailer = TrailerController(item: _item)
@@ -197,6 +198,7 @@ class _MovieDetailState extends State<_MovieDetail> {
     final disc = await discOf(library, _item);
     if (!mounted) return;
     setState(() {
+      _read = true;
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
       _discMenu = (disc?.menu ?? false) && library is LibraryDiscMenu;
@@ -571,7 +573,10 @@ class _MovieDetailState extends State<_MovieDetail> {
                     DetailSection(title: title, child: strip),
               ),
             ),
-            if (cast.isNotEmpty)
+            // A film nobody recognised has no cast to wait for.
+            if (!_read && item.tmdbId != null)
+              const SliverToBoxAdapter(child: CreditsWaiting())
+            else if (cast.isNotEmpty)
               SliverToBoxAdapter(
                 child: DetailSection(
                   title: l.detailCastCrew,

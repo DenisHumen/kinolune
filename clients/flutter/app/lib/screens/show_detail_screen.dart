@@ -40,6 +40,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../achievements/achievements_ui.dart';
 import '../integration/library.dart';
@@ -73,6 +74,7 @@ import '../widgets/liquid_tabs.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/tv_focus.dart' show TvFocus;
+import '../widgets/waiting.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -141,6 +143,7 @@ class _ShowDetailState extends State<_ShowDetail> {
   int? _season;
   bool _seasonFromRoute = false;
   ItemDetails _details = ItemDetails.empty;
+  bool _detailsRead = false;
 
   /// Probe data and resume source of the target episode, by its id.
   String? _targetId;
@@ -421,6 +424,7 @@ class _ShowDetailState extends State<_ShowDetail> {
         debugPrint('Details of ${_show.id} not read: $e');
       }
     }
+    if (mounted) setState(() => _detailsRead = true);
   }
 
   /// Probe data and the device of the saved position (SYNC-003) of the
@@ -540,7 +544,16 @@ class _ShowDetailState extends State<_ShowDetail> {
           if (snap.hasData) _episodesChanged(eps);
           return ValueListenableBuilder<bool>(
             valueListenable: Services.of(context).hideSpoilers,
-            builder: (context, hide, _) => _page(context, eps, target, hide),
+            builder: (context, hide, _) => _page(
+              context,
+              eps,
+              target,
+              hide,
+              waits:
+                  !snap.hasData &&
+                  !snap.hasError &&
+                  snap.connectionState != ConnectionState.done,
+            ),
           );
         },
       ),
@@ -551,8 +564,9 @@ class _ShowDetailState extends State<_ShowDetail> {
     BuildContext context,
     ShowEpisodes eps,
     _Target? target,
-    bool hideSpoilers,
-  ) {
+    bool hideSpoilers, {
+    required bool waits,
+  }) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
@@ -791,7 +805,13 @@ class _ShowDetailState extends State<_ShowDetail> {
     }
 
     final play = t == null
-        ? null
+        ? (waits
+              ? PaWaiting(
+                  child: WaitingButton(
+                    width: d.isCompact(context) ? double.infinity : 230,
+                  ),
+                )
+              : null)
         : KButton(
             key: showPlayKey,
             autofocus: !d.isPhone,
@@ -1002,7 +1022,7 @@ class _ShowDetailState extends State<_ShowDetail> {
                     item: show,
                     trailer: _trailer,
                     art: heroArt,
-                    strip: inSeason.isNotEmpty,
+                    strip: inSeason.isNotEmpty || waits,
                     child: info,
                   ),
                 ),
@@ -1144,6 +1164,10 @@ class _ShowDetailState extends State<_ShowDetail> {
                     ),
                   ),
                 ),
+              if (waits)
+                const SliverToBoxAdapter(
+                  child: _EpisodesWaiting(key: ValueKey('show-waiting')),
+                ),
               // UI-055: one lazy row of the season's episodes (BUG-019: a
               // thousand of them as fast as ten).
               if (inSeason.isNotEmpty)
@@ -1184,7 +1208,9 @@ class _ShowDetailState extends State<_ShowDetail> {
                   ),
                 ),
               ),
-              if (cast.isNotEmpty)
+              if (!_detailsRead && show.tmdbId != null)
+                const SliverToBoxAdapter(child: CreditsWaiting())
+              else if (cast.isNotEmpty)
                 SliverToBoxAdapter(
                   child: _shelf(
                     d.isTv,
@@ -1478,33 +1504,24 @@ class _SeasonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final width = d.isPhone
-        ? math.min(300.0, MediaQuery.sizeOf(context).width * .72)
-        : (d.isTv ? tvEpisodeWidth : 300.0);
-    // Still + three text lines (code, title, two of overview).
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final up = upcoming;
+    // UI-072: no empty band under episodes without an overview.
+    final (width, height) = _episodeCardSize(
+      context,
+      overview:
+          up != null ||
+          episodes.any((e) => e.item.overview?.isNotEmpty ?? false),
+    );
     final next = nextId == null
         ? -1
         : episodes.indexWhere((e) => e.item.id == nextId);
-    final up = upcoming;
     int number(int i) => i < episodes.length
         ? episodes[i].item.episode ?? i + 1
         : up?.$2.episode ?? i + 1;
     return EpisodeRow(
       count: episodes.length + (up == null ? 0 : 1),
       cardWidth: width,
-      // UI-072: no empty band under episodes without an overview.
-      cardHeight: d.isTv
-          ? tvEpisodeHeight(textScale)
-          : width * 9 / 16 +
-                (!d.isCompact(context) ||
-                            episodes.any(
-                              (e) => e.item.overview?.isNotEmpty ?? false,
-                            ) ||
-                            up != null
-                        ? 112
-                        : 68) *
-                    textScale,
+      cardHeight: height,
       startIndex: next < 0 ? null : next,
       onUp: onUp,
       rangeLabel: (first, last) => (
@@ -1544,6 +1561,70 @@ class _SeasonRow extends StatelessWidget {
               : null,
         );
       },
+    );
+  }
+}
+
+/// A card of [_SeasonRow]: the still and three lines of text (code, title,
+/// two of [overview]).
+(double, double) _episodeCardSize(
+  BuildContext context, {
+  bool overview = true,
+}) {
+  final d = KDensity.of(context);
+  final text = MediaQuery.textScalerOf(context).scale(1);
+  if (d.isTv) return (tvEpisodeWidth, tvEpisodeHeight(text));
+  final width = d.isPhone
+      ? math.min(300.0, MediaQuery.sizeOf(context).width * .72)
+      : 300.0;
+  final words = !d.isCompact(context) || overview ? 112 : 68;
+  return (width, width * 9 / 16 + words * text);
+}
+
+/// The line of the season and its episodes while they are read.
+class _EpisodesWaiting extends StatelessWidget {
+  const _EpisodesWaiting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final (width, height) = _episodeCardSize(context);
+    final all = context.l10n.showEpisodesAll;
+    return PaWaiting(
+      label: context.l10n.libraryWaiting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // One season: on a TV there is no line over its episodes.
+          if (!d.isTv)
+            Padding(
+              padding: d.pageSides.copyWith(top: 16),
+              child: Row(
+                children: [
+                  WaitingLine(
+                    width: 190,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  WaitingRoom(
+                    child: d.isCompact(context)
+                        ? TextButton(onPressed: null, child: Text(all))
+                        : KButton(icon: Icons.grid_view_rounded, label: all),
+                  ),
+                ],
+              ),
+            ),
+          SizedBox(height: d.isTv ? 10 : 6),
+          WaitingRow(
+            titled: false,
+            width: width,
+            aspect: 16 / 9,
+            gap: d.isTv ? 20 : 16,
+            top: episodeRowTop,
+            height: episodeRowHeight(height),
+            bottom: 0,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -20,6 +20,7 @@ import '../widgets/kinolune_plus.dart';
 import '../widgets/moon.dart';
 import '../widgets/page_bar.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 import 'achievement_icon.dart';
 import 'achievements_controller.dart';
 
@@ -198,6 +199,10 @@ class AchievementsScreen extends StatelessWidget {
       body: _Reader(
         read: (c) => itemId == null ? c.all() : c.of(itemId!),
         builder: (context, view, all) => switch (view) {
+          _ when all == null && view != AchievementsView.none => const Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(width: 760, child: WorkWaiting(rows: 7)),
+          ),
           _ when all == null => const SizedBox.shrink(),
           AchievementsView.none => const SizedBox.shrink(),
           AchievementsView.silhouettes => const _Invitation(),

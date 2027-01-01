@@ -58,6 +58,7 @@ import '../widgets/local_pictures.dart';
 import '../widgets/pad_unless_empty.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/moon.dart';
+import '../widgets/waiting.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BooksRow;
 import 'file_browser_screen.dart';
@@ -275,7 +276,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   known(moviesSnap) &&
                   known(showsSnap) &&
                   (films || known(tracksSnap));
-              if (!read || !_continueRead) return const SizedBox.expand();
+              if (!read || !_continueRead) {
+                return _HomeWaiting(
+                  key: const ValueKey('home-waiting'),
+                  goesOn: _continue.value.isNotEmpty,
+                );
+              }
               StartTrace.instance.mark('home');
               List<LibraryItem> titles(
                 ItemKind kind,
@@ -1505,6 +1511,67 @@ class _Hero extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The shapes of Home while the library is read: the picture with its words,
+/// then the shelves; on a TV the first row stands where it will.
+class _HomeWaiting extends StatelessWidget {
+  const _HomeWaiting({super.key, required this.goesOn});
+
+  /// The first shelf is «Continue watching».
+  final bool goesOn;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final dense = d.isTv && Services.of(context).tvMode.denseHome.value;
+    final Widget first;
+    if (d.isTv) {
+      final plan = TvFirstPlan(MediaQuery.sizeOf(context), dense: dense);
+      final margin = d.pageInsets.left;
+      first = SizedBox(
+        height: plan.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (var i = 0; i < 8; i++)
+              Positioned(
+                left: margin + plan.left(i),
+                top: plan.rowTop,
+                width: plan.width(i),
+                height: plan.rowHeight,
+                child: const WaitingShape(),
+              ),
+            Positioned(
+              left: margin,
+              top: plan.captionTop,
+              child: const WaitingShape(width: 210, height: 17, radius: 9),
+            ),
+          ],
+        ),
+      );
+    } else {
+      first = WaitingWords(
+        height: _Hero.heightOf(context, d),
+        bottom: d.isCompact(context) ? 16 : 28,
+      );
+    }
+    final width = dense
+        ? TvDense.posterHeight(MediaQuery.sizeOf(context).height) * 2 / 3
+        : d.posterWidth;
+    return WaitingPage(
+      label: context.l10n.libraryWaiting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          first,
+          if (goesOn && !d.isTv)
+            WaitingRow(width: d.landscapeWidth, aspect: 16 / 9),
+          for (var i = 0; i < 2; i++) WaitingRow(width: width, aspect: 2 / 3),
+        ],
       ),
     );
   }
