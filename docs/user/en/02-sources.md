@@ -11,12 +11,14 @@ One source can hold everything mixed together: movies, shows, anime, music, audi
 ## Adding a source
 
 1. Settings → Library & sources → **Add source** (or the "Add your first source" step of the setup assistant).
-2. At the top, under "On this network", Kinolune lists the shared folders and servers it found. Pick one and the address is filled in. If the list is empty, choose a type under "Add manually".
+2. At the top, under "On this network", Kinolune lists the shared folders and servers it found. Pick one and the address is filled in. If the list is empty, choose a place under "Where are your files?": "Computer or NAS", "Media server" or "Cloud".
 3. Fill in the form and press "Add and scan". Kinolune checks the connection, scans the files and starts recognising titles. Progress is shown in the side menu, in Settings and on the Sources screen.
 
 The films are on another computer and the list is empty? Press **"Films on another computer?"** at the bottom of the window: Kinolune shows step by step how to share them from Windows, a Mac or a NAS, or to set up a server on Linux, and then finds them on the network ([the same in words](13-server.md)).
 
 Supported: folder on this device, SMB (Windows, NAS), WebDAV, SFTP, FTP/FTPS, NFS, Plex, Jellyfin, Emby, Subsonic (Navidrome), DLNA/UPnP servers and M3U playlists.
+
+Never done this before? There are guides with one action and a picture in every step: [Windows](16-step-windows-folder.md), [Mac](17-step-mac-folder.md), [Linux](18-step-linux-folder.md), [a NAS or a router](19-step-nas-router.md), [Plex, Jellyfin, Emby](23-step-media-servers.md).
 
 ### Common form fields
 

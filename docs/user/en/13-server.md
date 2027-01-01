@@ -4,6 +4,8 @@
 
 The Kinolune server is a program for an always-on computer, mini PC or NAS. It keeps your library and serves it to the Kinolune apps on your home network. It runs in your home, with no cloud and no sign-up. Your own server on your home network is free.
 
+Doing this for the first time? There are step-by-step guides with pictures: [in Docker](21-step-server-docker.md) and [as a Linux service](22-step-server-service.md).
+
 You do not need a server: Kinolune can read files straight from folders and NAS shares (see [Sources](02-sources.md)). A server gives all your devices one shared library, so each device does not scan it again.
 
 ## Films on Windows, a Mac or a NAS: no server needed
