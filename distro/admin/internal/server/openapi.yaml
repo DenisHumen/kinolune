@@ -556,6 +556,22 @@ components:
             dir: {type: string, description: "folder in `<pool>/shares`; stays when the name changes"}
             move_to: {type: string, description: "the pool the files are being copied to; read-only meanwhile"}
             move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
+    FirstSteps:
+      type: object
+      required: [steps, next, finished, hidden]
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            required: [id, state]
+            properties:
+              id: {type: string, enum: [storage, films, folder, phone]}
+              state: {type: string, enum: [done, todo, skipped, none, unknown], description: "none - nothing to do it with, as no free disk; unknown - who knows it does not answer"}
+              count: {type: integer, description: free disks (storage) or libraries without files yet (films)}
+        next: {type: string, description: the first step to do; empty if there is none}
+        finished: {type: boolean}
+        hidden: {type: boolean}
     SSH:
       type: object
       properties:
@@ -1123,6 +1139,37 @@ paths:
       responses:
         "200": {description: OK}
         "404": {$ref: "#/components/responses/Error"}
+  /api/v1/first-steps:
+    get:
+      summary: The way from a fresh system to the first film on a phone (DIST-052)
+      description: |
+        The server finds out what is done, so the steps can be left and gone
+        on with from any device. A step that was done once stays done.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FirstSteps"}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Skip steps, hide them or show them again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skipped: {type: array, items: {type: string, enum: [storage, films, folder, phone]}, description: all that are skipped}
+                hidden: {type: boolean}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FirstSteps"}
+        "400": {$ref: "#/components/responses/Error"}
   /api/v1/users:
     get:
       summary: People's accounts (UID >= 1000) with administrator, NAS and Samba status

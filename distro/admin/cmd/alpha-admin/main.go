@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -134,13 +135,14 @@ func run(o options, log *slog.Logger) error {
 		Media:       mediaproxy.New(o.mediaSocket),
 		Accounts:    &privhelper.Client{Socket: o.privSocket},
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
-		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
-		Backups: &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
-		Apps:    &privhelper.Client{Socket: o.appsSocket, Timeout: 110 * time.Second},
-		Files:   &files.Client{Socket: o.filesSocket},
-		Notices: &notify.Store{Dir: notify.DefaultDir},
-		Tasks:   tasks.Default(),
-		Metrics: sampler,
+		Storage:    &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
+		Backups:    &privhelper.Client{Socket: o.backupSocket, Timeout: 170 * time.Second},
+		Apps:       &privhelper.Client{Socket: o.appsSocket, Timeout: 110 * time.Second},
+		Files:      &files.Client{Socket: o.filesSocket},
+		Notices:    &notify.Store{Dir: notify.DefaultDir},
+		Tasks:      tasks.Default(),
+		FirstSteps: filepath.Join(o.stateDir, "first-steps.json"),
+		Metrics:    sampler,
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},
