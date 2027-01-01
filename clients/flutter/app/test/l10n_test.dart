@@ -230,6 +230,8 @@ void main() {
         'profiles',
         'offline',
         'outOfReach',
+        // UI-058: «Films on another computer?».
+        'tour',
         // PLAY-004: Settings → Languages and sound.
         'tracks',
         // PKG-018: in-app updates.

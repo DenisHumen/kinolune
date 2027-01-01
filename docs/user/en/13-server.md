@@ -6,6 +6,17 @@ The Kinolune server is a program for an always-on computer, mini PC or NAS. It k
 
 You do not need a server: Kinolune can read files straight from folders and NAS shares (see [Sources](02-sources.md)). A server gives all your devices one shared library, so each device does not scan it again.
 
+## Films on Windows, a Mac or a NAS: no server needed
+
+The app shows all of this step by step: on the first start, or under "Add a source", press **"Films on another computer?"** and choose where they are. At the end Kinolune looks for the computer on the network and offers to add it.
+
+- **Windows.** Right-click the folder with the films → Properties → Sharing → Share… → Share. In the app, sign in with the name and the password of that computer; its PIN will not do. Cannot see the computer? Settings → Network & internet → your connection → Private network.
+- **Mac.** System Settings → General → Sharing → File Sharing. Press the "i", add the folder with the films, and in Options… tick your name under Windows File Sharing: without it the Mac refuses the password.
+- **NAS.** SMB has to be on among the file services in its settings; it usually is. Sign in with the name and the password of the NAS.
+- **Plex, Jellyfin, Emby.** Turn your server on, choose it in Kinolune and sign in as usual.
+
+While the computer is off or asleep, its films cannot be watched. Both devices have to be on the same network: a guest Wi-Fi and a VPN get in the way. For Linux there is the command below, for a separate computer [Kinolune OS](14-nas-os.md).
+
 ## Install in one command
 
 Works on Linux (Debian 12+, Ubuntu 22.04+, Fedora, Arch and relatives) and on a Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/). Open a terminal on the computer that holds your films and paste:

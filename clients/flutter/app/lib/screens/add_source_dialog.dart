@@ -45,6 +45,7 @@ import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
+import 'server_tour_screen.dart';
 import 'smb_setup.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
@@ -689,6 +690,18 @@ class _PlaceChooserState extends State<_PlaceChooser> {
               onTap: () => widget.onType(SourceType.playlist),
               trailing: const RowChevron(),
             ),
+          // UI-058: who has nothing to choose here is shown how to get it.
+          ThingRow(
+            key: const ValueKey('source-tour'),
+            picture: const ThingPicture(icon: Icons.live_help_outlined),
+            title: l.tourEntry,
+            detail: l.tourEntryHint,
+            onTap: () {
+              final nav = Navigator.of(context)..pop();
+              unawaited(openServerTour(nav.context));
+            },
+            trailing: const RowChevron(),
+          ),
           const SizedBox(height: 4),
         ],
       ),
