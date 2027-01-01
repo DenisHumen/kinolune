@@ -1332,6 +1332,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
           if (services.tvMode.supported) ...[
             services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
             l.tvModeOnStart,
+            services.tvMode.displays == null ? l.tvOpenOnPad : l.tvOpenOnDevice,
+            l.tvPadOk,
             if (services.soundsOfTvMode && services.uiSounds.backend.available)
               l.settingsUiSoundsTitle,
           ],
@@ -1339,10 +1341,13 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.tvAmbientAfter,
           l.navHome,
           l.tvLivingStills,
+          if (services.personal != null) l.tvPersonalTab,
+          l.tvHints,
           if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
         hints: [
           l.tvHomeLarge,
+          if (services.tvMode.supported) ...[l.tvPadOkLower, l.tvPadOkRight],
           l.tvCaptionsAfterSkip,
           l.tvHomeDense,
           if (KDensity.of(context).isTv) ...[
