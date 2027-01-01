@@ -21,7 +21,7 @@ const (
 )
 
 // NotifyOps are done by the helper with the network.
-var NotifyOps = []string{OpNotify, OpNotifySet, OpNotifyTest}
+var NotifyOps = []string{OpNotify, OpNotifySet, OpNotifyTest, OpNetProbe}
 
 // NotifyState is the settings without the password, and how it goes.
 type NotifyState struct {

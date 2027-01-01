@@ -41,17 +41,23 @@ var taskOf = map[string]taskRule{
 	"PUT /api/v1/network/wireless":                     {kind: "wireless"},
 	"PUT /api/v1/network/connections/{uuid}/address":   {kind: "net_address"},
 	"DELETE /api/v1/network/address-change":            {kind: "net_address_back"},
+	"POST /api/v1/network/wifi/connect":                {kind: "wifi_connect"},
+	"DELETE /api/v1/network/wifi/saved/{uuid}":         {kind: "wifi_forget"},
 	"PUT /api/v1/firewall/openings/{name}":             {kind: "firewall", object: "{name}"},
 	"POST /api/v1/users":                               {kind: "user_create", object: "name"},
 	"PUT /api/v1/users/{name}/password":                {kind: "user_password", object: "{name}"},
 	"PUT /api/v1/users/{name}/admin":                   {kind: "user_admin", object: "{name}"},
 	"DELETE /api/v1/users/{name}":                      {kind: "user_delete", object: "{name}"},
+	"PUT /api/v1/users/{name}/folders":                 {kind: "user_folders", object: "{name}"},
+	"POST /api/v1/users/{name}/sign-out":               {kind: "user_sign_out", object: "{name}"},
 	"PUT /api/v1/sharing":                              {kind: "sharing"},
 	"POST /api/v1/sharing/folders":                     {kind: "folder_create", object: "name"},
 	"PUT /api/v1/sharing/folders/{id}":                 {kind: "folder_change", object: "name"},
 	"POST /api/v1/sharing/folders/{id}/move":           {kind: "folder_move", object: "{id}", job: "move-folder/{id}"},
 	"DELETE /api/v1/sharing/folders/{id}":              {kind: "folder_delete", object: "{id}"},
 	"PUT /api/v1/ssh":                                  {kind: "ssh"},
+	"POST /api/v1/ssh/keys":                            {kind: "ssh_key_add", object: "user"},
+	"DELETE /api/v1/ssh/keys":                          {kind: "ssh_key_remove", object: "user"},
 	"POST /api/v1/disks/{device}/mount":                {kind: "disk_mount", object: "{device}"},
 	"POST /api/v1/disks/{device}/unmount":              {kind: "disk_unmount", object: "{device}"},
 	"PUT /api/v1/disks/bays":                           {kind: "disk_bays"},
@@ -99,6 +105,9 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/apps/{id}/{action} update":           {kind: "app_update", object: "{id}", job: "app/{id}"},
 	"POST /api/v1/apps/{id}/{action} undo":             {kind: "app_undo", object: "{id}", job: "app/{id}"},
 	"POST /api/v1/apps/{id}/{action} move":             {kind: "app_move", object: "{id}", job: "app/{id}"},
+	"PUT /api/v1/machine":                              {kind: "machine"},
+	"POST /api/v1/settings-file/restore":               {kind: "settings_restore"},
+	"POST /api/v1/reset":                               {kind: "reset"},
 	"PUT /api/v1/notify":                               {kind: "notify"},
 	"PUT /api/v1/ups":                                  {kind: "ups"},
 	"POST /api/v1/power/{action}":                      {kind: "power", object: "{action}"},
@@ -108,6 +117,10 @@ var taskOf = map[string]taskRule{
 var noTask = []string{
 	"POST /api/v1/backups/host",                      // only looks at another NAS
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
+	"POST /api/v1/network/address-change/confirm",                                  // belongs to net_address
+	"POST /api/v1/network/wifi/trial/confirm", "DELETE /api/v1/network/wifi/trial", // belong to wifi_connect
+	"POST /api/v1/network/wifi/scan", "POST /api/v1/network/check", // change nothing
+	"DELETE /api/v1/sessions", "DELETE /api/v1/sessions/{id}", // so are these
 	"POST /api/v1/network/address-change/confirm", // belongs to net_address
 	"POST /api/v1/notices/{id}/read",
 	"DELETE /api/v1/library-move", // the task itself says so
@@ -116,6 +129,7 @@ var noTask = []string{
 	"PUT /api/v1/files/{place}/upload", "DELETE /api/v1/files/{place}/upload", "POST /api/v1/files/{place}/folder",
 	"POST /api/v1/files/{place}/do/{action}", "DELETE /api/v1/file-tasks/{id}",
 	"POST /api/v1/notify/test",
+	"PUT /api/v1/first-steps",                                             // only what this page shows
 	"PUT /api/v1/disks/{device}/lamp",                                     // a minute of light
 	"POST /api/v1/storage/plan", "POST /api/v1/storage/pools/{name}/plan", // only asks
 	"POST /api/v1/snapshots/{pool}/resume",

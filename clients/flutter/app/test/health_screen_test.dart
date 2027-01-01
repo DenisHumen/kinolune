@@ -35,6 +35,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sources/source_text.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -228,6 +229,27 @@ void main() {
       expect(h.text!.contains('0xC'), isFalse);
       expect(h.fix, ErrorFix.editSource);
       expect(h.source?.id, '3');
+    });
+
+    test('a source is called by its name, one with an address by its kind', () {
+      String name(String stored, SourceType? type) =>
+          sourceSpokenName(ru, stored, type);
+      for (final own in ['NAS', 'nas', 'Films 2.0', 'Фильмы: 4K']) {
+        expect(name(own, SourceType.smb), own);
+      }
+      for (final address in [
+        '192.0.2.10',
+        '192.0.2.10:8096',
+        '2001:db8::1',
+        'nas.local',
+        'https://192.0.2.10/dav',
+        '',
+      ]) {
+        expect(name(address, SourceType.webdav), ru.sourcesNetworkFolder);
+        expect(name(address, SourceType.dlna), ru.sourcesTypeDlna);
+      }
+      // A device of the family has no kind of source.
+      expect(name('TV', null), 'TV');
     });
 
     test('storage: plenty, low, critical, unknown', () {

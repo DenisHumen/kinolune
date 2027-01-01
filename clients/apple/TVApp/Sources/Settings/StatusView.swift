@@ -66,11 +66,10 @@ struct StatusView: View {
         }
     }
 
-    /// "Scanned <date>", String(localized: "Scanning…") or the last error.
+    /// "Scanned <date>", "Scanning…" or that it does not answer; the words of
+    /// the last error are English and stay out (BUG-734).
     static func state(of source: TVSourceStatus) -> String {
-        if source.unreachable, let error = source.lastError {
-            return String(localized: "Unreachable: \(error)")
-        }
+        if source.unreachable { return String(localized: "Not answering") }
         if let finished = source.lastScanFinished { return String(localized: "Scanned \(format(finished))") }
         if source.lastScanStarted != nil { return String(localized: "Scanning…") }
         return String(localized: "Not scanned")

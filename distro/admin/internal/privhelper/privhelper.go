@@ -17,6 +17,7 @@ package privhelper
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -147,6 +149,10 @@ type Request struct {
 	By     string           `json:"by,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
+	// Machine: OpMachineSet.
+	Machine *Machine `json:"machine,omitempty"`
+	// Access to folders by id: OpUserFolders, OpUserCreate (DIST-075).
+	Access map[string]string `json:"access,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -169,6 +175,8 @@ type SSHState struct {
 	// AuthorizedKeys counts keys of root and of the users (keys only:
 	// password log-in is off).
 	AuthorizedKeys int `json:"authorized_keys"`
+	// Keys that a person can recognise (DIST-067).
+	Keys []SSHKey `json:"keys"`
 }
 
 // Response is what the helper answers.
@@ -210,6 +218,10 @@ type Response struct {
 	Restore     *backup.Restore    `json:"restore,omitempty"`
 	// Notify: where notices go, without the password (DIST-073).
 	Notify *NotifyState `json:"notify,omitempty"`
+	// DIST-068.
+	Machine *Machine `json:"machine,omitempty"`
+	// DIST-071.
+	NetProbe *NetProbe `json:"net_probe,omitempty"`
 	// DIST-048.
 	LibraryMove *LibraryMove `json:"library_move,omitempty"`
 	// DIST-050. Problems: the app was not taken, and why.
@@ -218,6 +230,8 @@ type Response struct {
 	Problems []apps.Problem    `json:"problems,omitempty"`
 	Log      []apps.Line       `json:"log,omitempty"`
 	Secrets  map[string]string `json:"secrets,omitempty"`
+	// DIST-075.
+	SMB []SMBClient `json:"smb,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -234,8 +248,16 @@ func (ExecRunner) Run(ctx context.Context, stdin, name string, args ...string) (
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8"}
-	out, err := cmd.CombinedOutput()
+	// What a command says besides its answer must not get into the answer:
+	// smbstatus warns about the network this unit has not, and its JSON could
+	// not be read (DIST-075).
+	var answer, all bytes.Buffer
+	both := &lockedWriter{w: &all}
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&answer, both), both
+	err := cmd.Run()
+	out := answer.Bytes()
 	if err != nil {
+		out = all.Bytes()
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > 400 {
 			msg = msg[:400]
@@ -243,6 +265,18 @@ func (ExecRunner) Run(ctx context.Context, stdin, name string, args ...string) (
 		return string(out), fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, msg)
 	}
 	return string(out), nil
+}
+
+// lockedWriter: the two outputs of a command come from two goroutines.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
 }
 
 // Paths of the files the helper reads and writes.
@@ -257,6 +291,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Hostname      string
+	Install       string // install.json of the installer
 	Notify        string // notify.SettingsPath
 	NotifySent    string // notify.SentPath
 	Disks         string // disks.File
@@ -288,6 +324,8 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Hostname:     "/etc/hostname",
+	Install:      "/var/lib/alpha/install.json",
 	Notify:       notify.SettingsPath,
 	NotifySent:   notify.SentPath,
 	Disks:        disks.File,
@@ -449,6 +487,12 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	case OpSSHGet:
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
+	case OpSSHKeyAdd, OpSSHKeyRemove:
+		return h.sshKeyOp(ctx, req)
+	case OpUserFolders:
+		return h.userFolders(ctx, req)
+	case OpUserSMB, OpUserSMBEnd:
+		return h.smbOp(ctx, req)
 	case OpUPSSet:
 		if req.UPS == nil {
 			return Response{}, fail(CodeBadRequest, "ups is required")
@@ -460,6 +504,21 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 			return Response{}, err
 		}
 		return Response{}, nil
+	case OpMachine, OpMachineSet:
+		var m Machine
+		err := h.locked(func() (err error) {
+			if req.Op == OpMachineSet {
+				if req.Machine == nil {
+					return fail(CodeBadRequest, "machine missing")
+				}
+				if err := h.setMachine(ctx, *req.Machine); err != nil {
+					return err
+				}
+			}
+			m, err = h.machine(ctx)
+			return err
+		})
+		return Response{Machine: &m}, err
 	case OpSSHSet:
 		if req.Enabled == nil {
 			return Response{}, fail(CodeBadRequest, "enabled missing")
@@ -488,6 +547,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if req.Op == OpNetProbe {
+			return Response{NetProbe: probeInternet(ctx, probeAddresses)}, nil
+		}
 		if slices.Contains(NotifyOps, req.Op) {
 			return h.notifyOp(ctx, req)
 		}
@@ -588,6 +650,7 @@ func sessionPIDs(out, user string) []int {
 		} `json:"sessions"`
 	}
 	if err := json.Unmarshal([]byte(out), &st); err != nil {
+		slog.Warn("smbstatus: no answer that can be read, old connections go on", "err", err)
 		return nil
 	}
 	var pids []int
@@ -911,6 +974,14 @@ func (h *Helper) createUser(ctx context.Context, req Request) error {
 	if taken {
 		return fail(CodeConflict, "the name %q is taken", req.User)
 	}
+	// Before the account is made: a mistake must not leave half of it.
+	settings, err := samba.LoadSettings(h.Paths.Settings)
+	if err != nil {
+		return err
+	}
+	if err := checkAccess(settings, req.Access); err != nil {
+		return err
+	}
 	groups := samba.UsersGroup
 	if req.Admin != nil && *req.Admin {
 		groups += ",wheel"
@@ -929,7 +1000,10 @@ func (h *Helper) createUser(ctx context.Context, req Request) error {
 		return err
 	}
 	h.log().Info("user created", "user", req.User, "by", req.Actor, "admin", req.Admin != nil && *req.Admin)
-	return h.ensureDirs(ctx, req.User)
+	if err := h.ensureDirs(ctx, req.User); err != nil {
+		return err
+	}
+	return h.setAccess(ctx, req.User, req.Access)
 }
 
 // setPasswords sets the OS and the Samba password.
@@ -1172,7 +1246,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 		}
 	}
 	for _, f := range s.Folders {
-		if f.MoveTo != "" { // a restart has cut it off
+		if f.Busy() { // a restart has cut it off
 			if err := h.startMove(ctx, f.ID); err != nil {
 				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
 			}
@@ -1240,7 +1314,7 @@ func (h *Helper) keysIn(path string, owner int) int {
 }
 
 func (h *Helper) ssh(ctx context.Context) (SSHState, error) {
-	st := SSHState{AuthorizedKeys: h.countKeys()}
+	st := SSHState{AuthorizedKeys: h.countKeys(), Keys: h.sshKeys()}
 	out, _ := h.Run.Run(ctx, "", "systemctl", "is-enabled", h.Paths.SSHUnit)
 	st.Enabled = strings.TrimSpace(out) == "enabled"
 	out, _ = h.Run.Run(ctx, "", "systemctl", "is-active", h.Paths.SSHUnit)

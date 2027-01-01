@@ -63,7 +63,7 @@ func PlacesUnder(pools string, s samba.Settings, user string) []Place {
 		if may != samba.Read && may != samba.Write {
 			continue
 		}
-		out = append(out, Place{ID: f.ID, Kind: KindFolder, Name: f.Name, Write: may == samba.Write && f.MoveTo == "", Moving: f.MoveTo != "",
+		out = append(out, Place{ID: f.ID, Kind: KindFolder, Name: f.Name, Write: may == samba.Write && !f.MoveClosed, Moving: f.MoveTo != "",
 			Trash: f.Trash, Versions: f.Versions, path: f.Path(pools), file: 0o660, dir: 0o770 | fs.ModeSetgid,
 			pool: filepath.Join(pools, f.Pool), sub: f.Dir})
 	}

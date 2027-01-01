@@ -104,6 +104,10 @@ class ProfilesScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(
+          // BUG-756: an index makes a node around all the rows; cut at the edge as
+          // they scroll, it holds them still for a screen reader on Windows.
+          addSemanticIndexes: false,
+
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
             8,
@@ -663,6 +667,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
           ),
         ),
         body: ListView(
+          // BUG-756: an index makes a node around all the rows; cut at the edge as
+          // they scroll, it holds them still for a screen reader on Windows.
+          addSemanticIndexes: false,
+
           controller: _scroll,
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,

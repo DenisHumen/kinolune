@@ -25,6 +25,8 @@ polkit.addRule(function (action, subject) {
         // NetworkManager: switch connections, Wi-Fi radio on/off.
         "org.freedesktop.NetworkManager.network-control",
         "org.freedesktop.NetworkManager.enable-disable-wifi",
+        // DIST-071: look for Wi-Fi networks.
+        "org.freedesktop.NetworkManager.wifi.scan",
         // DIST-039, decided by the owner on 2026-12-23: change the address,
         // always under a checkpoint that rolls back by itself. NetworkManager
         // has no smaller right than "change the saved networks of the

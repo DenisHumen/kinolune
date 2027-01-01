@@ -690,13 +690,30 @@ func (m *Manager) massChange(ctx context.Context, pool, sv string, ts []time.Tim
 	}
 	var total, lost int64
 	n := 0
-	err := files(ctx, m.PathOf(pool, sv, old.Format(Layout)), func(i uint64, id fileID, _ int64) {
+	count := func(i uint64, id fileID, _ int64) {
 		total += id.size
 		if live[i] != id {
 			lost += id.size
 			n++
 		}
-	})
+	}
+	before := m.PathOf(pool, sv, old.Format(Layout))
+	var err error
+	if sv != samba.FoldersDir {
+		err = files(ctx, before, count)
+	} else {
+		// A whole shared folder goes only by an administrator's hand, moved or
+		// removed: whoever writes into one cannot do that.
+		var es []fs.DirEntry
+		if es, err = os.ReadDir(before); err != nil {
+			return Pause{}, false, err
+		}
+		for _, e := range es {
+			if exists(filepath.Join(dir, e.Name())) {
+				err = errors.Join(err, files(ctx, filepath.Join(before, e.Name()), count))
+			}
+		}
+	}
 	if err == nil {
 		// Deleted while it was read: what was not seen is not lost.
 		_, err = os.Lstat(dir)

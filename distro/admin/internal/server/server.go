@@ -28,6 +28,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -76,6 +77,13 @@ type Network interface {
 	KeepAddress(ctx context.Context) (*system.AddressChange, error)
 	RevertAddress(ctx context.Context) (*system.AddressChange, error)
 	AddressChange(ctx context.Context) *system.AddressChange
+	// Wi-Fi and the way out (DIST-071).
+	Wifi(ctx context.Context, scan bool) (system.WifiState, error)
+	ConnectWifi(ctx context.Context, want system.WifiRequest) (*system.WifiTrial, error)
+	KeepWifi(ctx context.Context) (*system.WifiTrial, error)
+	RevertWifi(ctx context.Context) (*system.WifiTrial, error)
+	ForgetWifi(ctx context.Context, uuid string) error
+	CheckNetwork(ctx context.Context, probe system.Probe) (system.NetworkCheck, error)
 }
 
 // Firewall is the firewalld part (system.Firewalld).
@@ -104,9 +112,11 @@ type Info struct {
 	TLSFingerprint string
 	// Install is /var/lib/alpha/install.json (nil if absent).
 	Install *InstallInfo
+	// InstallPath: read it again each time.
+	InstallPath string
 	// ProcRoot is /proc (tests).
 	ProcRoot string
-	// Hostname returns the host name (os.Hostname).
+	// Hostname returns the host name (Hostname if nil).
 	Hostname func() (string, error)
 }
 
@@ -142,8 +152,17 @@ type Server struct {
 	Tasks *tasks.Store
 	// DiskSettings: the numbers of the bays and the spare disks ("": disks.File).
 	DiskSettings string
+	// FirstSteps: the file of the first steps (DIST-052).
+	FirstSteps string
+	stepsMu    sync.Mutex
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
+	// Load: the last day of it, by who takes it (DIST-074).
+	Load *metrics.Load
+	// Logins: who logged in, and wrong passwords (DIST-067).
+	Logins auth.Logins
+	// Known tells whether a name is an account here (nil: of the system).
+	Known func(name string) bool
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -156,6 +175,8 @@ type Server struct {
 
 	// archives: the connected media archives (nil: of this system, DIST-023).
 	archives func() []archive.Archive
+	// pools: of a test (nil: of this system).
+	pools func() []storage.Pool
 
 	// wake tells KeepLibraryMove that a library was sent on its way.
 	wakeOnce sync.Once
@@ -224,6 +245,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/system", s.admin(s.systemInfo))
 	m.HandleFunc("GET /api/v1/system/history", s.admin(s.systemHistory))
+	m.HandleFunc("GET /api/v1/system/load", s.admin(s.systemLoad))
 
 	m.HandleFunc("GET /api/v1/services", s.admin(s.listServices))
 	m.HandleFunc("GET /api/v1/services/{unit}", s.admin(s.getService))
@@ -238,6 +260,13 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/network/connections/{uuid}/address", s.admin(s.changeAddress))
 	m.HandleFunc("POST /api/v1/network/address-change/confirm", s.admin(s.keepAddress))
 	m.HandleFunc("DELETE /api/v1/network/address-change", s.admin(s.revertAddress))
+	m.HandleFunc("GET /api/v1/network/wifi", s.admin(s.wifi))
+	m.HandleFunc("POST /api/v1/network/wifi/scan", s.admin(s.scanWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/connect", s.admin(s.connectWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/trial/confirm", s.admin(s.keepWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/trial", s.admin(s.revertWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/saved/{uuid}", s.admin(s.forgetWifi))
+	m.HandleFunc("POST /api/v1/network/check", s.admin(s.checkNetwork))
 
 	m.HandleFunc("GET /api/v1/firewall", s.admin(s.firewallStatus))
 	m.HandleFunc("PUT /api/v1/firewall/openings/{name}", s.admin(s.setOpening))
@@ -247,6 +276,9 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/users/{name}/password", s.admin(s.setUserPassword))
 	m.HandleFunc("PUT /api/v1/users/{name}/admin", s.admin(s.setUserAdmin))
 	m.HandleFunc("DELETE /api/v1/users/{name}", s.admin(s.deleteUser))
+	m.HandleFunc("PUT /api/v1/users/{name}/folders", s.admin(s.setUserFolders))
+	m.HandleFunc("GET /api/v1/users/{name}/computers", s.admin(s.userComputers))
+	m.HandleFunc("POST /api/v1/users/{name}/sign-out", s.admin(s.signOutUser))
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
@@ -260,6 +292,17 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
+	m.HandleFunc("GET /api/v1/machine", s.admin(s.machine))
+	m.HandleFunc("PUT /api/v1/machine", s.admin(s.setMachine))
+	m.HandleFunc("GET /api/v1/settings-file", s.admin(s.settingsFile))
+	m.HandleFunc("POST /api/v1/settings-file/restore", s.admin(s.restoreSettings))
+	m.HandleFunc("GET /api/v1/support-file", s.admin(s.supportFile))
+	m.HandleFunc("POST /api/v1/reset", s.admin(s.reset))
+	m.HandleFunc("POST /api/v1/ssh/keys", s.admin(s.addSSHKey))
+	m.HandleFunc("DELETE /api/v1/ssh/keys", s.admin(s.removeSSHKey))
+	m.HandleFunc("GET /api/v1/sessions", s.person(s.listSessions))
+	m.HandleFunc("DELETE /api/v1/sessions", s.person(s.endSessions))
+	m.HandleFunc("DELETE /api/v1/sessions/{id}", s.person(s.endSession))
 	m.HandleFunc("GET /api/v1/notify", s.admin(s.notifyState))
 	m.HandleFunc("PUT /api/v1/notify", s.admin(s.setNotify))
 	m.HandleFunc("POST /api/v1/notify/test", s.admin(s.testNotify))
@@ -281,6 +324,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
 	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
+	m.HandleFunc("GET /api/v1/first-steps", s.admin(s.firstStepsInfo))
+	m.HandleFunc("PUT /api/v1/first-steps", s.admin(s.setFirstSteps))
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))

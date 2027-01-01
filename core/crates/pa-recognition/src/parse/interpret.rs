@@ -78,6 +78,21 @@ fn plain(t: &Classified) -> bool {
     t.tok.bracket.is_none()
 }
 
+/// `(500) Days of Summer`: the name starts with a number in parentheses that
+/// is too big and too plain to be an episode (`(01) Pilot`, `(001) Pilot`).
+fn number_opens_title(toks: &[Classified], brackets: &[Bracket]) -> bool {
+    let (Some(b), Some(t)) = (brackets.first(), toks.first()) else {
+        return false;
+    };
+    let digits = &t.tok.text;
+    b.open == '('
+        && b.tokens == (0..1)
+        && matches!(t.tag, Tag::Num(_))
+        && digits.len() == 3
+        && !digits.starts_with('0')
+        && digits.bytes().all(|c| c.is_ascii_digit())
+}
+
 /// Finds the release group and the ambiguity points.
 pub(crate) fn analyze(
     name: &str,
@@ -401,8 +416,11 @@ pub(crate) fn analyze(
             .rfind(|&k| candidate(k) && toks[k].tok.dash_before);
         let in_bracket = || {
             brackets.iter().enumerate().find_map(|(bi, b)| {
-                (Some(bi) != group_bracket && b.tokens.len() == 1 && candidate(b.tokens.start))
-                    .then_some(b.tokens.start)
+                (Some(bi) != group_bracket
+                    && b.tokens.len() == 1
+                    && candidate(b.tokens.start)
+                    && !(bi == 0 && number_opens_title(&toks, &brackets)))
+                .then_some(b.tokens.start)
             })
         };
         let at_title_end = || {
@@ -790,7 +808,8 @@ fn join_title(parts: &[Piece<'_>]) -> String {
 ///   work's name. The season, part and kind fields are still filled.
 /// - A year in parentheses in the same place: `Hunter x Hunter (2011) - 26`.
 /// - A parenthesized phrase of plain words inside a title run:
-///   `You Are (Not) Alone`.
+///   `You Are (Not) Alone`, and a big number in front of it:
+///   `(500) Days of Summer`. `(01) Pilot` and `(001) Pilot` are episodes.
 ///
 /// The flag is `true` for qualifiers (the title without them becomes an
 /// alternative title) and `false` for phrases that are just title words.
@@ -865,11 +884,12 @@ fn title_qualifiers(a: &Analysis, marker: &dyn Fn(usize) -> bool) -> Vec<Option<
             && toks[s..e].iter().all(|t| {
                 t.tag == Tag::Free && t.tok.text.chars().all(|c| c.is_alphabetic() || c == '\'')
             });
+        let inner_number = bi == 0 && number_opens_title(toks, &a.brackets);
         let before = s > 0 && plain(&toks[s - 1]) && toks[s - 1].tag == Tag::Free;
         let after = toks
             .get(e)
             .is_some_and(|t| plain(t) && t.tag == Tag::Free && !t.tok.dash_before);
-        if inner_words && before && after {
+        if after && (inner_number || (inner_words && before)) {
             for (k, slot) in keep.iter_mut().enumerate().take(e).skip(s) {
                 let mut text = toks[k].tok.text.clone();
                 if k == s {
@@ -938,7 +958,11 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         let t = &toks[k];
         if let Some((text, qualifier)) = &keep[k] {
             // Kept in the title (`2nd Season`, `(2011)`, `(Not)`).
-            if state == 1 {
+            if state == 0 && !qualifier && !seen_marker_before_title {
+                // `(500) Days of Summer`.
+                state = 1;
+                titles.push(vec![(Cow::Owned(text.clone()), false)]);
+            } else if state == 1 {
                 let title = titles.last_mut().expect("title started");
                 if *qualifier && base_title.is_none() {
                     base_title = Some(join_title(title));

@@ -21,6 +21,8 @@ import '../screens/connection_status_screen.dart';
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/relay_refusal.dart';
+import '../sources/source_manager.dart' show SourceType;
+import '../sources/source_text.dart' show sourceSpokenName;
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
 import 'calm_error.dart';
@@ -68,6 +70,10 @@ String availabilityWhen(BuildContext context, DateTime? t, DateTime now) {
   return l.devicesFolderAt(availabilityTime(context, t, now));
 }
 
+/// The name of [t] for a person; the devices of the family keep theirs.
+String targetName(AppLocalizations l, TargetAvailability t) =>
+    sourceSpokenName(l, t.name, SourceType.fromCoreKind(t.kind));
+
 /// The line of a target: «Нет доступа к NAS с 14:05».
 String availabilityLine(
   BuildContext context,
@@ -75,7 +81,7 @@ String availabilityLine(
   DateTime now,
 ) {
   final l = context.l10n;
-  final name = l.placeName(t.name);
+  final name = targetName(l, t);
   final since = t.since;
   final at = since == null ? null : availabilityTime(context, since, now);
   return switch (t.status) {
@@ -577,10 +583,7 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
                 child: Text(
-                  l.availabilitySyncPaused(
-                    l.placeName(c.target.name),
-                    c.pending,
-                  ),
+                  l.availabilitySyncPaused(targetName(l, c.target), c.pending),
                   key: ValueKey('availability-sync-paused-${c.target.id}'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -591,7 +594,7 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
               for (final c in model.channels)
                 Text(
                   l.availabilitySyncLast(
-                    l.placeName(c.target.name),
+                    targetName(l, c.target),
                     availabilityWhen(context, c.lastSync, now),
                   ),
                   style: rowDetailStyle(context),

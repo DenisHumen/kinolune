@@ -6,26 +6,14 @@
 
 import 'dart:async';
 
-import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/reader_scroll.dart';
 import 'support/test_app.dart';
-
-/// Where Windows finds the node: from the corner of each node around it.
-double _top(WidgetTester t, Finder f) {
-  final node = t.getSemantics(f);
-  var rect = node.rect;
-  for (SemanticsNode? n = node; n != null; n = n.parent) {
-    if (n.transform case final m?) rect = MatrixUtils.transformRect(m, rect);
-    if (n.parent case final around?) {
-      rect = rect.shift(around.rect.topLeft);
-    }
-  }
-  return rect.top / t.view.devicePixelRatio;
-}
 
 void main() {
   testWidgets('the rows of a page scroll for a screen reader too', (t) async {
@@ -40,21 +28,34 @@ void main() {
           .push(MaterialPageRoute<void>(builder: (_) => const AboutScreen())),
     );
     await settle(t, 12);
-    final row = find.byKey(const ValueKey('about-repo'));
-    final before = (t.getTopLeft(row).dy, _top(t, row));
-    await t.drag(
-      find
-          .descendant(
-            of: find.byType(AboutScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-      const Offset(0, -200),
+    await expectReaderScrolls(
+      t,
+      page: find.byType(AboutScreen),
+      row: find.byKey(const ValueKey('about-repo')),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the profiles scroll for a screen reader (BUG-756)', (t) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(500, 320));
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(
+      testApp(await demoServices(), section: Section.settings),
     );
     await settle(t, 8);
-    final drawn = before.$1 - t.getTopLeft(row).dy;
-    expect(drawn, greaterThan(150));
-    expect(before.$2 - _top(t, row), closeTo(drawn, 1));
+    unawaited(
+      Navigator.of(
+        t.element(find.byType(Scaffold).last),
+      ).push(MaterialPageRoute<void>(builder: (_) => const ProfilesScreen())),
+    );
+    await settle(t, 12);
+    await expectReaderScrolls(
+      t,
+      page: find.byType(ProfilesScreen),
+      row: find.byKey(const ValueKey('profiles-add')),
+    );
     handle.dispose();
   });
 }

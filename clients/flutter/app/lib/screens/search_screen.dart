@@ -41,7 +41,8 @@ import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
 import '../widgets/work_page.dart' show WorkWaiting;
-import 'music/music_pages.dart' show openAlbum, openArtist;
+import 'music/album_menu.dart' show showAlbumMenu;
+import 'music/music_pages.dart' show openAlbum, openArtist, showTrackMenu;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
 import 'detail_sections.dart' show PersonPhoto;
@@ -105,8 +106,12 @@ class _SearchScreenState extends State<SearchScreen> {
   ValueNotifier<int>? _focusRequests;
   LibraryTicks? _ticks;
 
-  /// The library changed while another section was open.
+  /// The library changed while the results were not on screen.
   bool _stale = false;
+
+  /// Tickers are off in a hidden section and under a page or a player that
+  /// covers this one: a film saves its place every couple of seconds.
+  bool _seen = true;
 
   /// The TV can listen (a system speech recognizer).
   bool _voice = false;
@@ -153,7 +158,8 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     }
     _shown = shown;
-    if (shown && _stale) _libraryChanged();
+    _seen = shown && TickerMode.valuesOf(context).enabled;
+    if (_seen && _stale) _libraryChanged();
     // Ctrl/Cmd+K, «/» and the menu ask for the field (UI-045).
     final requests = context
         .findAncestorStateOfType<AppShellState>()
@@ -253,7 +259,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _libraryChanged() {
     final search = _search;
     if (!mounted || search == null) return;
-    _stale = !_shown;
+    _stale = !_seen;
     if (_stale) return;
     // What is being searched now may have missed the change.
     search.busy ? _ticks?.again() : unawaited(search.refresh());
@@ -823,6 +829,7 @@ class _FoundWhileTyping extends StatelessWidget {
               title: i.title,
               subtitle: i.year?.toString() ?? '',
               onTap: () => remember(() => openItem(context, i)),
+              onContextMenu: (p) => _menu(context, i, p),
             ),
           ],
         ],
@@ -943,6 +950,8 @@ Widget _card(
         title: albumTitle(l, a),
         subtitle: albumArtist(l, a),
         onTap: () => remember(() => openAlbum(context, h.music!, a)),
+        onContextMenu: (at) =>
+            showAlbumMenu(context, h.music!, a, position: at),
       );
     case SearchSection.audiobooks:
       final b = item as Audiobook;
@@ -975,6 +984,13 @@ Widget _tile(
         track: tracks[i],
         showArt: true,
         onTap: () => remember(() => playTracks(context, tracks, i)),
+        // BUG-739: the menu of the lists of the music.
+        onContextMenu: (at) => showTrackMenu(
+          context,
+          libraryMusic(Services.read(context).library),
+          MusicTrack.fromItem(tracks[i]),
+          position: at,
+        ),
       );
     case SearchSection.personal:
       final hit = item as PersonalHit;
@@ -1272,16 +1288,27 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
   late Future<SearchHits?> _hits = widget.load();
   LibraryTicks? _ticks;
 
+  /// As on the search screen: a covered page waits with reading.
+  bool _seen = true;
+  bool _stale = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Channels are of the network, not of the library.
     if (widget.section == SearchSection.channels) return;
+    _seen = TickerMode.valuesOf(context).enabled;
+    if (_seen && _stale) _libraryChanged();
     _ticks ??= LibraryTicks(
       Services.of(context).libraryChanges(),
-      // Not read: the old results stay.
-      () => unawaited(_again().onError<Object>((_, _) {})),
+      _libraryChanged,
     );
+  }
+
+  void _libraryChanged() {
+    _stale = !_seen;
+    // Not read: the old results stay.
+    if (_seen) unawaited(_again().onError<Object>((_, _) {}));
   }
 
   @override
@@ -1293,7 +1320,11 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
   /// The same results once more; the old ones stay on screen meanwhile.
   Future<void> _again() async {
     final hits = await widget.load();
-    if (mounted) setState(() => _hits = SynchronousFuture(hits));
+    if (!mounted) return;
+    // Braces: a callback that returns a future is an error of setState.
+    setState(() {
+      _hits = SynchronousFuture(hits);
+    });
   }
 
   @override
@@ -1385,6 +1416,10 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
             );
           }
           return ListView(
+            // BUG-756: an index makes a node around all the rows; cut at the edge as
+            // they scroll, it holds them still for a screen reader on Windows.
+            addSemanticIndexes: false,
+
             clipBehavior: Clip.none,
             padding: EdgeInsets.only(top: 8, bottom: d.bottomOf(context) + 90),
             children: [body],

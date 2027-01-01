@@ -890,13 +890,13 @@ impl<'g> Planner<'g> {
     /// The plan of an extra of group `gi`.
     fn extra(&mut self, gi: usize, path: &str) -> Option<FilePlan> {
         if let Some(named) = own_plan(path, true) {
+            // `Title - NCED` has no episode number, so its name alone reads
+            // as a film: a series of the same title is its work.
             let key = named.work.key();
-            let same = self
-                .playable(gi)
-                .iter()
-                .flatten()
-                .find(|p| p.work.key() == key)
-                .cloned();
+            let as_series = work_key(true, &named.work.title, named.work.year);
+            let playable = self.playable(gi);
+            let with = |key: &str| playable.iter().flatten().find(|p| p.work.key() == key);
+            let same = with(&key).or_else(|| with(&as_series)).cloned();
             if let Some(mut p) = same {
                 self.add_nfo_ids(gi, None, &mut p);
                 return Some(p.as_extra());
@@ -1915,6 +1915,60 @@ mod tests {
             let p = p.as_ref().unwrap();
             assert_eq!(p.role, PlanRole::Extra);
             assert!(p.episodes.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_bare_ncop_with_a_checksum_joins_the_show() {
+        for dir in ["", "Extras/"] {
+            let d = "/Anime/[Doki] Hellsing (BD 1080p)/";
+            let paths = [
+                format!("{d}[Doki] Hellsing - 04 (BD 1080p) [084534B8].mkv"),
+                format!("{d}[Doki] Hellsing - 05 (BD 1080p) [CCA57952].mkv"),
+                format!("{d}{dir}[Doki] Hellsing - NCED (BD 1080p) [5888FFDD].mkv"),
+            ];
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let g = groups(&paths);
+            let plans = plan_files(&paths, &g);
+            let (works, of) = group_works(&plans);
+            assert_eq!(works.len(), 1, "{works:?} {g:?}");
+            assert_eq!(of, [Some(0); 3], "{g:?}");
+            assert_eq!(plans[2].as_ref().unwrap().role, PlanRole::Extra);
+        }
+    }
+
+    #[test]
+    fn a_film_in_the_folder_of_its_series_keeps_the_episodes_apart() {
+        for film in [
+            "[sam] Violet Evergarden Movie (2020) [BD 720p].mkv",
+            "[Cleo] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv",
+        ] {
+            let d = "/Anime/Violet Evergarden";
+            let paths = [
+                format!("{d}/[GJM] Violet Evergarden - 02 [720p].mkv"),
+                format!("{d}/[GJM] Violet Evergarden - 03 [720p].mkv"),
+                format!("{d}/{film}"),
+            ];
+            let files: Vec<ListedFile> = paths
+                .iter()
+                .zip([
+                    (237_188_847, 1_455_000),
+                    (214_598_091, 1_457_000),
+                    (1_298_001_629, 8_391_000),
+                ])
+                .map(|(p, (size, ms))| ListedFile {
+                    duration_ms: Some(ms),
+                    ..ListedFile::new(p.as_str(), size)
+                })
+                .collect();
+            let g = analyze(&files, &StructureOptions::default());
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let plans = plan_files(&paths, &g);
+            let show = plans[0].as_ref().unwrap();
+            assert!(show.work.is_series(), "{show:?} {g:?}");
+            assert_eq!(show.work.title, "Violet Evergarden");
+            assert_eq!(plans[1].as_ref().unwrap().work.key(), show.work.key());
+            assert!(!plans[2].as_ref().unwrap().work.is_series());
         }
     }
 

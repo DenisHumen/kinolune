@@ -81,6 +81,10 @@ final class TwitchModelTests: XCTestCase {
         model.stop()
     }
 
+    func testTheWordsOfTheCoreAreNotShown() {
+        XCTAssertEqual(TwitchError.message(TwitchError.Failed(details: "raw words")), "That did not work. Try again.")
+    }
+
     func testDarkNamesAreLightened() throws {
         XCTAssertNil(Color(chatHex: nil))
         XCTAssertNil(Color(chatHex: "#12"))

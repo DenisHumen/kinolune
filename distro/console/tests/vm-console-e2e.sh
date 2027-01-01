@@ -292,7 +292,8 @@ log "OK updated to ${V2} and rolled back to ${V1}"
 
 # --- the end -----------------------------------------------------------------------------
 vm "systemctl is-active --quiet kinolune-console@tty1.service" || die "no management on tty1 after the update and the rollback"
-denied="$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'kinolune|console.sock|setfont|agetty|NetworkManager'" || true)"
+# Without the name of the computer, which is "kinolune" too.
+denied="$(vm "journalctl -b --no-pager -o cat _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'kinolune|console.sock|setfont|agetty|NetworkManager'" || true)"
 [[ -z "${denied}" ]] || die "SELinux denials: ${denied}"
 # Searched here: a command line in the VM would put the password into its journal.
 if vm "journalctl --no-pager" | grep -cF "${PASSWORD}" >/dev/null; then die "the password is in the journal"; fi

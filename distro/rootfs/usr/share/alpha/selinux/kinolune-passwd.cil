@@ -7,3 +7,6 @@
 ; new password leaves a denial in the journal.
 ; passwd_t may do less than unconfined_service_t: nobody gains rights by this.
 (allow unconfined_service_t passwd_t (process2 (nnp_transition)))
+; The same one step further: PAM of chpasswd asks unix_chkpwd, which the stock
+; policy runs in chkpwd_t. Without this the question fails and leaves denials.
+(allow passwd_t chkpwd_t (process2 (nnp_transition)))

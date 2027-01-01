@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 
+import '../../errors/friendly_errors.dart';
 import '../../integration/library.dart' show Progress;
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
@@ -150,7 +151,9 @@ Future<void> showSavedFileMenu(
         );
       } catch (e) {
         messenger?.showSnackBar(
-          SnackBar(content: Text(l.twitchArchiveDeleteError('$e'))),
+          SnackBar(
+            content: Text(l.twitchArchiveDeleteError(errorTextOf(l, e))),
+          ),
         );
       }
   }
