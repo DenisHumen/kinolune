@@ -175,6 +175,32 @@ void main() {
     }
   });
 
+  testWidgets('Home says to open the other device, until it is open', (
+    t,
+  ) async {
+    setSurface(t, const Size(390, 844));
+    final sync = FakeDeviceSync.demo()
+      ..accountSteps = [AccountStep.waiting, AccountStep.joined];
+    final c = _cloud(sync);
+    addTearDown(() => cloudSyncOfApp.value = null);
+    cloudSyncOfApp.value = c;
+    await c.load();
+    await t.pumpWidget(
+      _around(
+        await demoServices(sync: sync),
+        const Scaffold(body: HomeOwnDevices()),
+      ),
+    );
+    await settle(t);
+    expect(find.text(en.findDevicesNobody), findsOneWidget);
+    await t.pump(const Duration(seconds: 13));
+    await settle(t);
+    expect(find.text(en.findDevicesNobody), findsNothing);
+    cloudSyncOfApp.value = null;
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
   testWidgets('a sign-in ends with everything here, nobody else asked', (
     t,
   ) async {

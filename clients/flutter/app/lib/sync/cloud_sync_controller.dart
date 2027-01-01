@@ -375,6 +375,9 @@ class CloudSyncController extends ChangeNotifier {
       !_later && (_step == AccountStep.ask || _step == AccountStep.separate);
   bool _later = false;
 
+  /// Nothing comes before another device is opened once: Home says so.
+  bool get waits => !_later && _step == AccountStep.waiting;
+
   Timer? _looking;
 
   Future<void> _takeStep({
@@ -398,6 +401,7 @@ class CloudSyncController extends ChangeNotifier {
       if (_disposed) return;
       _step = step;
       again = step == AccountStep.waiting;
+      if (before != step) _later = false;
       if (step == AccountStep.ask && before != step) {
         _later =
             await preferences?.read(Preferences.accountKeysLater) == 'true';
