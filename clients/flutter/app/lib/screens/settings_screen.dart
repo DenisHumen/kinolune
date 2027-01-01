@@ -1322,28 +1322,47 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
-    // TV-005: a computer as a TV.
-    if (services.tvMode.supported)
+    // TV-005: a computer as a TV; a TV box has what belongs to a TV.
+    if (services.tvMode.supported || KDensity.of(context).isTv)
       _Entry(
         SettingsGroup.interface,
         const TvModeSettingsSection(),
         terms: [
           l.tvModeTitle,
-          services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
-          l.tvModeOnStart,
+          if (services.tvMode.supported) ...[
+            services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
+            l.tvModeOnStart,
+            if (services.soundsOfTvMode && services.uiSounds.backend.available)
+              l.settingsUiSoundsTitle,
+          ],
           l.tvModeSize,
           l.tvAmbientAfter,
+          l.navHome,
+          l.tvLivingStills,
+          if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
-        words: [l.tvModeSubtitle, 'Big Picture'],
+        hints: [
+          l.tvHomeLarge,
+          l.tvCaptionsAfterSkip,
+          l.tvHomeDense,
+          if (KDensity.of(context).isTv) ...[
+            l.tvGlassAuto,
+            l.tvGlassFull,
+            l.tvGlassQuiet,
+          ],
+        ],
+        words: [
+          l.tvModeSubtitle,
+          'Big Picture',
+          if (KDensity.of(context).isTv) l.settingsReduceTransparency,
+        ],
       ),
     _Entry(
       SettingsGroup.interface,
       const AppearanceSettingsSection(),
       terms: [
         l.settingsAppearanceTitle,
-        l.settingsReduceTransparency,
-        if (KDensity.of(context).isTv && !services.tvMode.supported)
-          l.tvModeSize,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparency,
         if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,
@@ -1354,7 +1373,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsPalette,
       ],
       hints: [
-        l.settingsReduceTransparencySubtitle,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
         l.settingsWatchedLastSubtitle,
       ],
@@ -1380,7 +1399,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
-    if (services.uiSounds.supported)
+    // On a computer they are a part of the TV mode and stand there.
+    if (services.uiSounds.supported && !services.soundsOfTvMode)
       _Entry(
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),

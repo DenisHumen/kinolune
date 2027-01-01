@@ -17,6 +17,7 @@ import 'package:pa_design/pa_design.dart'
 
 import '../../theme/kinolune_theme.dart' show KMotion;
 import '../../theme/tv_colours.dart';
+import '../tv_input_signal.dart';
 
 export '../../theme/tv_colours.dart';
 
@@ -173,6 +174,8 @@ class TvRing extends StatelessWidget {
     progress: progress,
     busy: busy,
     active: focused,
+    // Its light walks round while somebody is at the remote (DSN-062).
+    awake: TvInputSignal.instance,
     scale: 1.25,
     child: child,
   );

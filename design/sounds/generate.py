@@ -306,6 +306,34 @@ def unlock() -> list[float]:
     return finish(s, -19)
 
 
+def lights(down: bool) -> list[float]:
+    """The TV mode begins: a low soft sigh as the lights of a cinema go down.
+    It ends: the same breath upwards, half as long."""
+    length = 0.62 if down else 0.32
+    s = silence(length)
+    swell = 0.14 if down else 0.07
+    noise_burst(
+        s, start=0, amp=0.30, rise=swell, fall=length - swell - 0.02,
+        seed=20261231,
+    )
+    s = lowpass(s, 420)
+    peak = max(abs(x) for x in s) or 1.0
+    s = [x / peak * 0.35 for x in s]
+    root, to = (220.0, 146.8) if down else (174.6, 220.0)
+    tail = 0.13 if down else 0.07
+    tone(
+        s, start=0, freq=root, amp=0.8, attack=swell, tau=tail,
+        glide_to=to, glide=length * 0.7,
+    )
+    tone(
+        s, start=0.01, freq=root * 1.5, amp=0.35, attack=swell, tau=tail * 0.8,
+        glide_to=to * 1.5, glide=length * 0.7,
+    )
+    s = lowpass(s, 1200)
+    s = reverb(s, 0.18)
+    return finish(s, -22)
+
+
 SOUNDS = {
     "focus.wav": lambda: focus(1.0),
     "focus_2.wav": lambda: focus(1.03),
@@ -318,6 +346,8 @@ SOUNDS = {
     "error.wav": error,
     "long_press.wav": long_press,
     "unlock.wav": unlock,
+    "lights_down.wav": lambda: lights(True),
+    "lights_up.wav": lambda: lights(False),
 }
 
 

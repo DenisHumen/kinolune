@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+import '../tv_mode/home/tv_dense.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/for_you.dart';
@@ -454,7 +455,7 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
           note: _note,
           itemCount: cards.length,
           height:
-              d.posterWidth * 1.5 +
+              TvDense.posterWidth(context) * 1.5 +
               cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
               (d.isTv ? 12 : 6),
           itemBuilder: (context, i) => cards[i],
@@ -477,7 +478,7 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
       includeSemantics: false,
       child: PosterCard(
         item: item,
-        width: d.posterWidth,
+        width: TvDense.posterWidth(context),
         spokenNote: reason,
         onFocus: (f) => _point(item, f),
         onHighlight: d.isDesktop || defaultTargetPlatform == TargetPlatform.iOS
@@ -500,12 +501,11 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
   }
 
   Widget _undoCard(BuildContext context, ForYouDismissed gone) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
     return SizedBox(
       key: const ValueKey('for-you-undo'),
-      width: d.posterWidth,
+      width: TvDense.posterWidth(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

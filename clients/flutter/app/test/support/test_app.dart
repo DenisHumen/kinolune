@@ -47,6 +47,7 @@ import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/subsonic_link.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/trakt/trakt_link.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart' show TvMode;
 import 'package:kinolune/twitch/live_notifications.dart'
     show LiveNotifier, NoLiveNotifier;
 import 'package:kinolune/twitch/twitch_archive.dart';
@@ -160,6 +161,7 @@ Future<AppServices> demoServices({
   DeviceSync? sync,
   TwitchBackend? twitch,
   Preferences? preferences,
+  TvMode? tvMode,
   SecretStorageInfo secretStorage = const SecretStorageInfo.unknown(),
   SourceManager Function(Library library)? sourceManager,
   PlayerEngineFactory? engineFactory,
@@ -244,6 +246,7 @@ Future<AppServices> demoServices({
     availability: availability,
     clock: () => demoNow,
     imageCache: demoImageCache(),
+    tvMode: tvMode,
     preferences: preferences,
     // TWI-013: the fake Helix with made-up channels, signed in.
     twitchBackend: twitch ?? FakeTwitchBackend.demo(now: demoNow),
@@ -464,6 +467,10 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// In or out of the TV mode (DSN-063): a test has no window that answers, so
+/// the curtain waits for it as long as it ever does.
+Future<void> throughCurtain(WidgetTester tester) => settle(tester, 45);
 
 /// Empties Flutter's image cache, the pictures still loading included.
 ///

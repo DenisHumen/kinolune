@@ -4,7 +4,11 @@
 // height is (a TV, large text), in a face of the theme, and an error is
 // alone on the screen.
 
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
@@ -32,6 +36,7 @@ Future<(FakePlayerEngine, PlayerScreenState)> _open(
   SkipMode mode = SkipMode.button,
   List<SkipSegment> segments = const [_intro],
   bool next = false,
+  ValueNotifier<bool>? gamepad,
 }) async {
   t.view
     ..devicePixelRatio = 1
@@ -44,6 +49,7 @@ Future<(FakePlayerEngine, PlayerScreenState)> _open(
     MaterialApp(
       home: PlayerScreen(
         tvLayout: tv,
+        gamepad: gamepad,
         request: PlayRequest(
           uri: '/m/1.mkv',
           title: 'E1',
@@ -132,6 +138,46 @@ void main() {
       await _close(t);
     });
   }
+
+  testWidgets('a TV: the sign on «Skip» is of what is in the hands', (t) async {
+    final gamepad = ValueNotifier(false);
+    addTearDown(gamepad.dispose);
+    final (_, state) = await _open(
+      t,
+      size: const Size(960, 540),
+      tv: true,
+      gamepad: gamepad,
+    );
+    state.osd.hide();
+    await _wait(t);
+    expect(_key('osd-skip-segment'), findsOneWidget);
+    expect(find.text('OK'), findsOneWidget);
+    expect(_key('osd-pad-sign'), findsNothing);
+    // It is taken while the offer stands.
+    gamepad.value = true;
+    await _wait(t, 2);
+    expect(find.text('OK'), findsNothing);
+    expect(_key('osd-pad-sign'), findsOneWidget);
+    if (Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] case final dir?) {
+      final box = t.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(
+              of: _key('osd-skip-segment'),
+              matching: find.byType(RepaintBoundary),
+            )
+            .last,
+      );
+      await t.runAsync(() async {
+        final image = await box.toImage(pixelRatio: 2);
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/pad-sign.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+    gamepad.value = false;
+    await _wait(t, 2);
+    expect(find.text('OK'), findsOneWidget);
+    await _close(t);
+  });
 
   for (final (name, size, tv, text) in [
     ('phone', const Size(390, 844), false, 1.0),
