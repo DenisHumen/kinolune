@@ -56,6 +56,10 @@ var errPlain = errors.New("the mail server does not encrypt the connection")
 // Letter sends text from the box m. The connection is always encrypted: port
 // 465 from the start, any other by STARTTLS, and without it nothing is said.
 func (o Out) Letter(ctx context.Context, m Mail, subject, text, host string) error {
+	return o.deliver(ctx, m, m.Port == 465, subject, text, host)
+}
+
+func (o Out) deliver(ctx context.Context, m Mail, atOnce bool, subject, text, host string) error {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	conf := &tls.Config{ServerName: m.Host, RootCAs: o.Roots, MinVersion: tls.VersionTLS12}
@@ -67,7 +71,7 @@ func (o Out) Letter(ctx context.Context, m Mail, subject, text, host string) err
 	if end, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(end)
 	}
-	if m.Port == 465 {
+	if atOnce {
 		t := tls.Client(conn, conf)
 		if err := t.HandshakeContext(ctx); err != nil {
 			return err

@@ -31,6 +31,7 @@ type post struct {
 	conf    *tls.Config
 	roots   *x509.CertPool
 	plain   bool   // no STARTTLS
+	atOnce  bool   // TLS from the first byte, as on port 465
 	auth    string // ways to sign in
 	refuses bool
 	mu      sync.Mutex
@@ -70,6 +71,9 @@ func (p *post) box() *Mail {
 
 func (p *post) serve(c net.Conn) {
 	defer c.Close()
+	p.mu.Lock()
+	plain, atOnce, auth, refuses := p.plain, p.atOnce, p.auth, p.refuses
+	p.mu.Unlock()
 	r, safe := bufio.NewReader(c), false
 	say := func(s string) { fmt.Fprintf(c, "%s\r\n", s) }
 	line := func() string { s, _ := r.ReadString('\n'); return strings.TrimRight(s, "\r\n") }
@@ -85,6 +89,13 @@ func (p *post) serve(c net.Conn) {
 		}
 	}
 	un := func(s string) string { b, _ := base64.StdEncoding.DecodeString(s); return string(b) }
+	if atOnce {
+		t := tls.Server(c, p.conf)
+		if t.Handshake() != nil {
+			return
+		}
+		c, r, safe = t, bufio.NewReader(t), true
+	}
 	say("220 hello")
 	for {
 		cmd := line()
@@ -93,10 +104,10 @@ func (p *post) serve(c net.Conn) {
 			return
 		case "EHLO":
 			say("250-hi")
-			if !p.plain && !safe {
+			if !plain && !safe {
 				say("250-STARTTLS")
 			}
-			say("250 AUTH " + p.auth)
+			say("250 AUTH " + auth)
 		case "STARTTLS":
 			say("220 go")
 			t := tls.Server(c, p.conf)
@@ -116,7 +127,7 @@ func (p *post) serve(c net.Conn) {
 			x := strings.Split(un(f[2]), "\x00")
 			signed(x[1], x[2])
 		case "RCPT":
-			if p.refuses {
+			if refuses {
 				say("550 no such box")
 				continue
 			}
@@ -140,6 +151,9 @@ func (p *post) serve(c net.Conn) {
 	}
 }
 
+// set changes p for the connections to come.
+func (p *post) set(f func()) { p.mu.Lock(); defer p.mu.Unlock(); f() }
+
 func read(t *testing.T, letter string) (subject, body string) {
 	t.Helper()
 	m, err := mail.ReadMessage(strings.NewReader(letter))
@@ -160,7 +174,7 @@ func read(t *testing.T, letter string) (subject, body string) {
 func TestLetter(t *testing.T) {
 	for _, auth := range []string{"PLAIN LOGIN", "LOGIN"} {
 		p := newPost(t)
-		p.auth = auth
+		p.set(func() { p.auth = auth })
 		out := Out{Roots: p.roots}
 		if err := out.Test(t.Context(), Settings{Mail: p.box()}, ByMail, "ru", "nas"); err != nil {
 			t.Fatal(auth, err)
@@ -174,17 +188,25 @@ func TestLetter(t *testing.T) {
 		if err := out.Letter(t.Context(), *m, "x", "y", "nas"); Reason(err) != "auth" {
 			t.Error(err)
 		}
-		p.refuses = true
+		p.set(func() { p.refuses = true })
 		if err := out.Letter(t.Context(), *p.box(), "x", "y", "nas"); Reason(err) != "address" {
 			t.Error(err)
 		}
+	}
+	s := newPost(t)
+	s.set(func() { s.atOnce = true })
+	if err := (Out{Roots: s.roots}).deliver(t.Context(), *s.box(), true, "x", "y", "nas"); err != nil || len(s.letters) != 1 || s.open {
+		t.Error(err, len(s.letters))
+	}
+	if err := (Out{}).deliver(t.Context(), *s.box(), true, "x", "y", "nas"); Reason(err) != "tls" {
+		t.Error(err)
 	}
 	// Never a password in the open, nor to somebody with a strange certificate.
 	p := newPost(t)
 	if err := (Out{}).Letter(t.Context(), *p.box(), "x", "y", "nas"); Reason(err) != "tls" {
 		t.Error(err)
 	}
-	p.plain = true
+	p.set(func() { p.plain = true })
 	if err := (Out{Roots: p.roots}).Letter(t.Context(), *p.box(), "x", "y", "nas"); Reason(err) != "tls" || p.tries != 0 {
 		t.Error(err, p.tries)
 	}
