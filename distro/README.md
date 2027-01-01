@@ -40,6 +40,7 @@
 | `branding/plymouth/kinolune/` | DIST-043: тема загрузки (Plymouth), картинки рисует `design/scripts/boot-moon-build.mjs` |
 | `tests/vm-os-update.sh` | DIST-035, DIST-019: установленная система с v1; первый администратор медиасервера; через `/api/v1/system/update` — проверка видит v2, «установить» перезагружает в v2, «откатить» — обратно в v1 |
 | `tests/vm-install.sh` | DIST-005, DIST-008: установка `alpha-installer` по файлу ответов на виртуальный NVMe (UEFI), загрузка установленной системы, проверки по SSH (`bootc status`, `/health` медиасервера и `/healthz` админки, `smbclient`), `bootc upgrade --check` против реестра. `VM_SECURE_BOOT=1` — OVMF с Secure Boot и ключами Microsoft, `VM_TPM=1` — TPM 2.0 из swtpm, `VM_HDDS=3` — три пустых SATA-диска рядом с NVMe (установщик их не трогает). В CI — job `vm-install` в `distro.yml`: ночью, на main и вручную |
+| `tests/vm-disc.sh`, `tests/make-dvd.sh` | PLAY-020: DVD в виртуальном приводе сервера — медиасервер видит фильм, дорожки и главы без монтирования, отдаёт клип кусками, извлечение и повторная вставка, SELinux; диск делается на месте из пробной картинки |
 | `tests/wifi-hwsim.sh`, `tests/wifi-hwsim-vm.sh` | DIST-032: Wi-Fi приложения (клиент NetworkManager, `tool/nm_probe.dart`) в VM Fedora Cloud с `mac80211_hwsim` — точки WPA2 и открытая, пользователь группы `kinolune` без root |
 | `.work/` | локальные артефакты (диски, ключи SSH, логи); в git не попадает |
 
