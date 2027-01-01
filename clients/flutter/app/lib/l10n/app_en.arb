@@ -12252,7 +12252,7 @@
   "tracksDownmixHint": "Always stereo suits headphones and TV speakers: 5.1 and 7.1 sound is mixed into two channels before Volume Boost.",
   "tracksDownmixStereo": "Always stereo",
   "tracksLanguagesDone": "Done",
-  "tracksLanguagesHint": "In order of preference: tap a language to add or remove it.",
+  "tracksLanguagesHint": "In order of preference: press a language to add or remove it.",
   "tracksLanguagesNone": "None chosen",
   "tracksLanguagesTitle": "Preferred languages",
   "tracksLfe": "Subwoofer (LFE) in stereo",
