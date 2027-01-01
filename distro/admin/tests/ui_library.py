@@ -2,7 +2,7 @@
 """Browser scenario of tests/one-disk.sh: the library page with a real media server (DIST-048).
 
 The film of ui_first_film.py is on the wall, opens, goes to the trash and comes back; the
-language of descriptions is that of the person, and can be changed (BUG-771).
+language of descriptions is that of the person, and can be changed (BUG-771). With UI_POSTERS=1 (an image with a TMDB key) it has a poster (BUG-775).
 Environment: as ui_first_film.py.
 """
 
@@ -36,6 +36,11 @@ def run(page):
     page.goto(f"{URL}#/library")
     film = t("library-wall").locator("ul.wall a").first
     expect(film).to_be_visible(timeout=120_000)
+    if os.environ.get("UI_POSTERS"):
+        poster = film.locator("img").first
+        expect(poster).to_be_visible(timeout=180_000)
+        page.wait_for_function("(i) => i.complete && i.naturalWidth > 0", arg=poster.element_handle(), timeout=60_000)
+        log("it has its poster")
     shot(page, "1-wall")
     film.click()
     expect(t("film")).to_be_visible()

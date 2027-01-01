@@ -77,9 +77,16 @@ FROM ${BASE_IMAGE} AS media-build
 RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
 COPY --from=media-src / /src/
 ARG MEDIA_JOBS=4
-RUN --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
+# BUG-775: the project's TMDB key (DEC-008), baked in as in packaging/server/Dockerfile:
+# without it the server finds no posters and no descriptions. A build secret, so that it
+# is in no layer and no history. Engines do not look at secrets when they reuse a layer:
+# MEDIA_KEY says whether there is one.
+ARG MEDIA_KEY=none
+RUN --mount=type=secret,id=tmdb \
+    --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
     --mount=type=cache,id=alpha-media-target,target=/src/target \
-    cd /src && \
+    cd /src && echo "TMDB key: ${MEDIA_KEY}" && \
+    CARGO_PA_TMDB_API_KEY="$(cat /run/secrets/tmdb 2>/dev/null || true)" \
     CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
     cargo build --locked --release -j "${MEDIA_JOBS}" -p pa-server --features twitch --bin alpha-media && \
     install -D -m 0755 target/release/alpha-media /out/alpha-media

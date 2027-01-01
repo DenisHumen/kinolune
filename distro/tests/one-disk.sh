@@ -8,6 +8,7 @@ ADMIN_TESTS="${DISTRO_DIR}/admin/tests"
 OUT="${W}/one-disk"
 UI_V1="0.0.1-install.1"
 UI_V2="0.0.1-install.2"
+[[ -z "${PA_TMDB_API_KEY:-}" ]] || export UI_POSTERS=1
 export UI_V1 UI_V2 UI_USER=admin UI_PASS=kinolune-test-pw UI_ONE_DISK=1
 export UI_URL="https://127.0.0.1:${VM_ADMIN_PORT}/" UI_MEDIA="https://127.0.0.1:${MEDIA_PORT}"
 POOL=/var/srv/pools/media
@@ -95,6 +96,7 @@ vm_start power-cut \
 wait_ssh
 vm systemctl is-system-running --wait >/dev/null || true
 kept "after a power cut"
-DENIED="$(vm "journalctl -o cat --no-pager _TRANSPORT=audit | grep 'avc: *denied' | grep 'permissive=0' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head -20" || true)"
+# loadkeys: of Fedora itself, the keyboard is set all the same.
+DENIED="$(vm "journalctl -o cat --no-pager _TRANSPORT=audit | grep 'avc: *denied' | grep 'permissive=0' | grep -v -e '{ mac_admin } .*comm=\"chcon\"' -e '{ dac_override } .*comm=\"loadkeys\"' | sort -u | head -20" || true)"
 check "SELinux refused nothing: ${DENIED}" test -z "${DENIED}"
 log "ALL CHECKS OF ONE DISK PASSED"

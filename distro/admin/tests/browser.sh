@@ -20,7 +20,7 @@ browser() {
         "${ENGINE}" run --rm --network host --init --ipc host --user "$(id -u):$(id -g)" \
             --name "${CONTAINER_PREFIX:-pa-test}-ui-e2e-browser" \
             -e UI_URL -e UI_USER -e UI_PASS -e UI_V1 -e UI_V2 -e UI_MEDIA \
-            -e UI_OUT=/out -e UI_ONE_DISK -e UI_FILM="/out/${FILM}" -e HOME=/tmp \
+            -e UI_OUT=/out -e UI_ONE_DISK -e UI_POSTERS -e UI_FILM="/out/${FILM}" -e HOME=/tmp \
             -v "${ADMIN_TESTS}:/t:ro" -v "${OUT}:/out" \
             "${PLAYWRIGHT_IMAGE}" sh -c "pip install -q --disable-pip-version-check --target /tmp/pw \
                 'playwright==${PLAYWRIGHT_VERSION}' && PYTHONPATH=/tmp/pw python3 /t/$1"
