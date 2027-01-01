@@ -8651,6 +8651,69 @@
   "@serverMoreDetail": {
     "description": "SRV-029: what is inside «More options»"
   },
+  "serverNightBusy": "Version {version} is out. The server was in use last night and will try again",
+  "@serverNightBusy": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightCurrent": "This is the latest version",
+  "@serverNightCurrent": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightFailed": "Version {version} did not start here. The previous one works, and the next one will be tried",
+  "@serverNightFailed": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightOff": "Off: the server has to be updated by hand",
+  "@serverNightOff": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightSwitchFailed": "Not saved. Check the connection with the server",
+  "@serverNightSwitchFailed": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightTitle": "Update by itself at night",
+  "@serverNightTitle": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightUnreachable": "There was no internet last night. The server will try again",
+  "@serverNightUnreachable": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightUnverified": "Version {version} could not be checked, so it was not installed",
+  "@serverNightUnverified": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightUpdated": "Updated on {date} to version {version}",
+  "@serverNightUpdated": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightWaiting": "Between 3 and 5 o'clock, when nobody is watching",
+  "@serverNightWaiting": {
+    "description": "SRV-035: the server updates itself at night."
+  },
   "serverOsAuto": "Update automatically",
   "@serverOsAuto": {
     "description": "Updates of Kinolune OS on the server screen (DIST-035)."

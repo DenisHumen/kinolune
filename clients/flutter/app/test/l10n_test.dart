@@ -264,6 +264,7 @@ void main() {
         // SRV-021: setting up the own server from the app.
         'serverSetup',
         'serverMachine',
+        'serverNight',
         'serverManage',
         'serverFamily',
         'serverCompat',
