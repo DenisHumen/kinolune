@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/voice_input.dart';
 import 'package:kinolune/screens/search_model.dart';
@@ -468,7 +469,7 @@ void main() {
       );
       await settle(t);
       final mic = find.byKey(const ValueKey('search-voice'));
-      final l = AppLocalizations.of(t.element(mic));
+      final l = t.element(mic).l10n;
       for (final (failure, words) in [
         (VoiceFailure.notHeard, l.tvNotHeard),
         (VoiceFailure.microphone, l.tvMicDenied),
