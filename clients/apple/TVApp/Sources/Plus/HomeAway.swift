@@ -19,6 +19,9 @@ final class HomeAway: ObservableObject {
     /// Why the last grant did not come; nil after one.
     @Published private(set) var blocked: String?
 
+    /// BUG-799: a server that did not answer may be reached now.
+    var onReachable: (() -> Void)?
+
     private let account: AccountModel
     private let every: TimeInterval
     private let now: () -> Date
@@ -185,6 +188,7 @@ final class HomeAway: ObservableObject {
             last = answer.servers > 0 ? now() : nil
             quietUntil = nil
             blocked = nil
+            if answer.url != nil { onReachable?() }
             return answer.url != nil
         } catch let e as AccountError {
             code = e.code
@@ -269,6 +273,10 @@ final class HomeAway: ObservableObject {
     private func networkChanged() {
         guard let service else { return }
         telling.async { service.networkChanged() }
+        Task {
+            await told()
+            onReachable?()
+        }
         guard failed else { return }
         retried = false
         Task { await grant(force: false) }

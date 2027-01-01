@@ -6,6 +6,7 @@
 
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -32,8 +33,12 @@ List<SignInWay> _ways(
 class _Quiet implements AccountBackend, SignInProvidersSource {
   Set<AccountProvider>? offered = {_google};
 
+  /// Why the answer does not come.
+  AccountException? lost;
+
   @override
-  Future<Set<AccountProvider>?> signInProviders() async => offered;
+  Future<Set<AccountProvider>?> signInProviders() async =>
+      lost == null ? offered : throw lost!;
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
@@ -69,6 +74,43 @@ void main() {
       expect(_ways({_google}, appleDevice: true, store: true), const [
         SignInWay(_google, _ready),
       ]);
+    });
+
+    test('a lost answer does not take Apple away on its own device '
+        '(BUG-794)', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const both = [SignInWay(_apple, _ready), SignInWay(_google, _ready)];
+      final onlyGoogle = _ways(
+        {_google},
+        appleDevice: true,
+        store: !AppFlavor.isFull,
+      );
+      for (final answer in [
+        {_google},
+        null, // A backend that is too old to know the question.
+      ]) {
+        final backend = _Quiet()..lost = const AccountException('network');
+        final c = AccountController(
+          backend: backend,
+          store: MemorySecureStore(),
+          entitlements: MemoryEntitlements(),
+        );
+        await c.loadSignInWays();
+        expect(c.signInWays, both);
+        var told = 0;
+        c.addListener(() => told++);
+        backend
+          ..lost = null
+          ..offered = answer;
+        await c.loadSignInWays();
+        expect(c.signInWays, onlyGoogle);
+        expect(told, 1);
+        // What was answered once stays.
+        backend.lost = const AccountException('network');
+        await c.loadSignInWays();
+        expect(c.signInWays, onlyGoogle);
+      }
     });
 
     test('a backend with no way at all leaves no empty screen', () {

@@ -2470,13 +2470,26 @@ class AppServices extends ChangeNotifier {
     if (draft.scanIntoLibrary) _refuseOverlap(draft);
     if (!check) return _addSource(draft);
     final known = {for (final s in await sourceManager.list()) s.id};
-    final added = await sourceManager.create(draft);
+    // BUG-793: one that fails must leave no removal behind, which would
+    // take the same share from the person's other devices.
+    var added = await sourceManager.create(draft.withSync(SourceSyncMode.off));
     if (await sourceTrouble(added.id) case final trouble?) {
       if (!known.contains(added.id)) {
         await sourceManager.delete(added.id);
         await removeSource(added.id);
       }
       throw trouble;
+    }
+    if (draft.sync != SourceSyncMode.off) {
+      // As the check left it: it may have learnt the key of the server.
+      final now = (await sourceManager.list()).firstWhere(
+        (m) => m.id == added.id,
+        orElse: () => added,
+      );
+      added = await sourceManager.update(
+        added.id,
+        draftOf(now).withSync(draft.sync),
+      );
     }
     return _added(added);
   }

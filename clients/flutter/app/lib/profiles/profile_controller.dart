@@ -23,9 +23,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
 
 import '../integration/library.dart';
 import '../services/preferences.dart';
+import '../sync/cloud_sync_controller.dart' show CloudSyncController;
 import 'pin_limiter.dart';
 
 /// The answer to a PIN.
@@ -178,6 +180,72 @@ class ProfileController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// BUG-795: this device has just joined the person's others, whose
+  /// profiles may still be on their way.
+  bool _asksWhenOthersCome = false;
+  CloudSyncController? _firstRound;
+
+  /// Asks who is watching, once, as soon as there are several people, now or
+  /// when the first round of [cloud] has brought them.
+  void askWhenOthersCome(CloudSyncController? cloud) {
+    if (store == null || _asksWhenOthersCome || _pickerPending) return;
+    _asksWhenOthersCome = true;
+    PlayerScreen.anyOpen.addListener(_askOthers);
+    _firstRound = cloud?..addListener(_roundMoved);
+    _askOthers();
+    _roundMoved();
+  }
+
+  void _askNoMore() {
+    if (!_asksWhenOthersCome) return;
+    _asksWhenOthersCome = false;
+    PlayerScreen.anyOpen.removeListener(_askOthers);
+    _firstRound?.removeListener(_roundMoved);
+    _firstRound = null;
+  }
+
+  void _askOthers() {
+    // Not under a film: after it.
+    if (!_asksWhenOthersCome || _all.length < 2 || PlayerScreen.anyOpen.value) {
+      return;
+    }
+    _askNoMore();
+    if (!_pickerOnStart || _pickerPending) return;
+    _pickerPending = true;
+    _openedByLock = false;
+    notifyListeners();
+  }
+
+  /// A round that went through has brought everybody: a profile made much
+  /// later does not ask.
+  void _roundMoved() {
+    final cloud = _firstRound;
+    if (cloud == null ||
+        cloud.busy ||
+        cloud.blocked != null ||
+        cloud.state.error != null ||
+        cloud.state.lastSync == null) {
+      return;
+    }
+    cloud.removeListener(_roundMoved);
+    _firstRound = null;
+    unawaited(_lookOnce());
+  }
+
+  Future<void> _lookOnce() async {
+    try {
+      await _reload();
+    } catch (e) {
+      // The next [refresh] reads them.
+      debugPrint('Profiles not read: $e');
+      return;
+    }
+    if (!_asksWhenOthersCome) return;
+    if (_all.length < 2) _askNoMore();
+    _askOthers();
+    notifyListeners();
+  }
+
   /// «Просто посмотреть» (DSN-073): someone watches on a TV without being
   /// anyone. The library, its filters and its locks stay those of [active],
   /// so a child under limits stays under them; nothing that is played is
@@ -193,6 +261,7 @@ class ProfileController extends ChangeNotifier {
 
   void watchAsGuest() {
     if (!canBeGuest) return;
+    _askNoMore();
     _guest = true;
     _pickerPending = false;
     _settingsUnlocked = false;
@@ -326,6 +395,7 @@ class ProfileController extends ChangeNotifier {
   Future<void> refresh() async {
     if (store == null) return;
     await _reload();
+    _askOthers();
     notifyListeners();
   }
 
@@ -523,6 +593,7 @@ class ProfileController extends ChangeNotifier {
       return PinCheck.wrong;
     }
     onLeft?.call();
+    _askNoMore();
     _guest = false;
     _settingsUnlocked = false;
     _searchUnlocked = false;
@@ -593,6 +664,7 @@ class ProfileController extends ChangeNotifier {
     }
     final s = store!;
     var p = await _managed(() => s.createProfile(settings));
+    _askNoMore();
     if (pin != null) await _managed(() => s.setProfilePin(p.id, pin));
     if (justWatch) await _writeJustWatch(p.syncId, true);
     if (folders != null) {
@@ -773,6 +845,7 @@ class ProfileController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _askNoMore();
     limiter.dispose();
     super.dispose();
   }

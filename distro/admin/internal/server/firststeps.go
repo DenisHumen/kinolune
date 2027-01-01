@@ -25,7 +25,7 @@ const (
 	StepStorage = "storage" // a pool of the disks, or a media archive
 	StepFilms   = "films"   // a library with files
 	StepFolder  = "folder"  // a shared folder to put them in from a computer
-	StepPhone   = "phone"   // a phone or a TV that is signed in
+	StepPhone   = "phone"   // a phone or a TV that is signed in, with a code or a password
 )
 
 var firstSteps = []string{StepStorage, StepFilms, StepFolder, StepPhone}
@@ -139,7 +139,22 @@ func (s *Server) lookAtStep(r *http.Request, sess *auth.Session, id string) Firs
 		err := s.askMedia(ctx, sess.User, "devices", &d)
 		for _, x := range d.Devices {
 			if x.Kind != "server" && x.Revoked == nil {
-				return done(true, err)
+				return done(true, nil)
+			}
+		}
+		if err != nil {
+			return done(false, err)
+		}
+		// Who typed a name and a password is no paired device, but is in.
+		var u struct {
+			Users []struct {
+				Sessions int `json:"sessions"`
+			} `json:"users"`
+		}
+		err = s.askMedia(ctx, sess.User, "users", &u)
+		for _, x := range u.Users {
+			if x.Sessions > 0 {
+				return done(true, nil)
 			}
 		}
 		return done(false, err)

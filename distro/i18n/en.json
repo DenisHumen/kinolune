@@ -1950,7 +1950,7 @@
   "home.disk_no": "no. {n}",
   "home.films_add": "Add films",
   "home.films_hint": "From a computer, over the home network",
-  "home.films_how": "Open the “Media” folder on a computer and drag films into it. They appear in the library in a few minutes.",
+  "home.films_how": "Open this folder on a computer and drag films into it. They appear in the library in a few minutes.",
   "home.films_sign": "The name and the password are the ones you sign in here with.",
   "home.films_soon": "Films will be here",
   "home.library_all": "Whole library, {n}",
@@ -2620,7 +2620,7 @@
   "first.pool_text": "This is the place for files. Choose the disks, the server does the rest.",
   "first.no_disk": "Insert a disk for files: a button to create storage will appear here.",
   "first.title": "All set. Add the first films",
-  "first.text": "Put them into the “Media” folder from a computer. The server finds descriptions and posters by itself.",
+  "first.text": "Put them into the “Films” folder from a computer. The server finds descriptions and posters by itself.",
   "may.none": "None",
   "may.read": "View",
   "may.write": "Change",
@@ -3894,5 +3894,12 @@
   "film.none_text": "The film may have been deleted or turned out to be a copy of another one",
   "film.to_library": "Open the library",
   "film.not_shown": "It could not be opened",
-  "film.one": "Film"
+  "film.one": "Film",
+  "library.films_folder": "Films",
+  "library.language": "Language of descriptions",
+  "library.language_hint": "Titles, descriptions and covers",
+  "library.language_label": "Describe films in",
+  "library.language_text": "Films found already are updated by themselves. Where there is no description in this language, another one stays.",
+  "library.language_set": "Language chosen, descriptions are being updated",
+  "library.task_language": "Language of descriptions"
 }

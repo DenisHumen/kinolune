@@ -18,22 +18,6 @@ on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   # A change of tools/mpv or tools/ffmpeg is not here: its build is published
   # by prebuilt.yml some time later, and the nightly run takes it.
-  push:
-    branches: [main]
-    paths:
-      - "core/crates/pa-probe/**"
-      - "core/crates/pa-trickplay/**"
-      - "core/crates/pa-player-io/**"
-      - "core/crates/pa-catalog/src/music_sound*"
-      - "core/crates/pa-catalog/tests/music_sound.rs"
-      - "server/src/trickplay.rs"
-      - "server/tests/trickplay_server.rs"
-      - "clients/flutter/packages/pa_player/lib/**"
-      - "clients/flutter/packages/pa_player/test/*_libmpv_test.dart"
-      - "clients/flutter/packages/pa_player/pubspec.yaml"
-      - "tools/qa/media/**"
-      - "tools/ci/libmpv_skips.py"
-      - ".github/workflows/real-libs.yml"
   workflow_dispatch:
   schedule:
     - cron: "35 1 * * *"

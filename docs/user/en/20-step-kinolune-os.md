@@ -110,7 +110,7 @@ From your usual computer, with the name and the password from the installer. On 
 
 ![The address for Windows, and the one for a Mac and Linux](../../screenshots/steps/en/media-address.svg)
 
-**What appears:** the folder `Media`. Copy the films into it.
+**What appears:** the folder `Media`. Copy the films into it. If you have made a storage already, open its folder inside `Media`, and “Films” in that.
 
 **If it didn't work.** Doesn't open? Check the cable, or find the computer in the list of devices of your router and type its numbers instead of `kinolune.local`.
 

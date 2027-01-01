@@ -19,13 +19,8 @@ on:
       - tools/recognition-eval/external/**
       - tools/recognition-eval/label/**
       - .github/workflows/parser-external.yml
-  push:
-    branches: [main]
-    paths:
-      - core/crates/pa-recognition/**
-      - tools/crates/pa-eval/**
-      - tools/recognition-eval/external/**
-      - tools/recognition-eval/label/**
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "35 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -43,7 +38,7 @@ env:
 jobs:
   guessit-anitomy:
     name: guessit and anitomy cases
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

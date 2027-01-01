@@ -164,6 +164,14 @@ func (d *demoLibrary) serve(mux *http.ServeMux) {
 	}
 	done := func(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 
+	language := "ru-RU"
+	on("GET /api/v1/system/language", func(w http.ResponseWriter, _ *http.Request) { d.out(w, map[string]string{"language": language}) })
+	on("PUT /api/v1/system/language", func(w http.ResponseWriter, r *http.Request) {
+		var v struct{ Language string }
+		_ = json.NewDecoder(r.Body).Decode(&v)
+		language = v.Language
+		done(w)
+	})
 	on("GET /api/v1/libraries/status", func(w http.ResponseWriter, _ *http.Request) { d.out(w, d.status()) })
 	on("POST /api/v1/libraries/scan", func(w http.ResponseWriter, _ *http.Request) { d.start(1); w.WriteHeader(http.StatusAccepted) })
 	on("POST /api/v1/libraries/{id}/scan", func(w http.ResponseWriter, r *http.Request) {

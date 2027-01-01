@@ -32,6 +32,10 @@ pub struct MusicOptions {
     pub batch_size: usize,
     /// Clock override, Unix milliseconds (tests). `None`: the system clock.
     pub now_ms: Option<i64>,
+    /// Look again for a cover beside the albums that have none: one put
+    /// there later changes no song (BUG-766). Lists the folders of these
+    /// albums.
+    pub covers: bool,
 }
 
 impl Default for MusicOptions {
@@ -40,6 +44,7 @@ impl Default for MusicOptions {
             threads: 4,
             batch_size: 200,
             now_ms: None,
+            covers: true,
         }
     }
 }
@@ -202,6 +207,19 @@ pub fn index_music(
     for album_id in &touched {
         pick_art(conn, *album_id, source_id, vfs, &mut folders)?;
     }
+    let mut found = Vec::new();
+    if options.covers {
+        for album_id in music::albums_without_art(conn, source_id)? {
+            if cancel.is_cancelled() {
+                break;
+            }
+            if !touched.contains(&album_id)
+                && let Some(art) = pick_art(conn, album_id, source_id, vfs, &mut folders)?
+            {
+                found.push((album_id, art));
+            }
+        }
+    }
     let tx = conn.transaction()?;
     for album_id in touched {
         if music::refresh_album(&tx, album_id, now)? {
@@ -209,6 +227,10 @@ pub fn index_music(
             let art = pick_art(&tx, album_id, source_id, vfs, &mut folders)?;
             music::set_album_art(&tx, album_id, art.as_ref())?;
         }
+    }
+    for (album_id, art) in found {
+        music::set_album_art(&tx, album_id, Some(&art))?;
+        report.albums_refreshed += 1;
     }
     report.orphans = music::remove_orphans(&tx)?;
     tx.commit()?;

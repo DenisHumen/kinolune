@@ -446,6 +446,23 @@ WHERE ",
     pa_library::work_allowed!("e.work_id")
 );
 
+/// The name under a song of the picture inside it (BUG-766):
+/// `Album/01.flac/!cover`. [`crate::SourceOpener`] opens it like a file that
+/// lies there, so a cover in a song goes the way of `cover.jpg`.
+macro_rules! embedded_cover {
+    () => {
+        "!cover"
+    };
+}
+
+const EMBEDDED_COVER: &str = embedded_cover!();
+
+/// The song whose picture `rel` names, if it names one.
+#[must_use]
+pub fn embedded_cover_of(rel: &str) -> Option<&str> {
+    rel.strip_suffix(EMBEDDED_COVER)?.strip_suffix('/')
+}
+
 const TRACK_SQL: &str = concat!(
     "
 SELECT t.id, t.title, t.track_number, t.duration_ms, t.year, a.title,
@@ -454,7 +471,11 @@ SELECT t.id, t.title, t.track_number, t.duration_ms, t.year, a.title,
        f.source_id, s.uri, f.path, ",
     added_at!("f"),
     " AS added,
-       CASE WHEN a.art_kind = 'folder' AND a.art_source_id = f.source_id THEN a.art_path END
+       CASE WHEN a.art_source_id = f.source_id THEN
+         CASE a.art_kind WHEN 'folder' THEN a.art_path
+                         WHEN 'embedded' THEN a.art_path || '/",
+    embedded_cover!(),
+    "' END END
 FROM music_tracks t
 JOIN files f ON f.id = t.file_id AND f.missing_since_ms IS NULL
 JOIN sources s ON s.id = f.source_id

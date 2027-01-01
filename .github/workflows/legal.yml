@@ -37,27 +37,8 @@ on:
       - packaging/app/apple/**
       - docs/design/references/**
       - .github/workflows/legal.yml
-  push:
-    branches: [main]
-    paths:
-      - Cargo.lock
-      - "**/Cargo.toml"
-      - .cargo/deny.toml
-      - "**/pubspec.lock"
-      - "**/Package.swift"
-      - tools/*/versions.sh
-      - tools/legal/**
-      - tools/demo/**
-      - REUSE.toml
-      - design/**
-      - clients/flutter/app/assets/**
-      - clients/apple/**
-      # PKG-013: the privacy manifests and the sources they speak for.
-      - clients/flutter/app/ios/**
-      - clients/flutter/app/macos/**
-      - packaging/app/apple/**
-      - docs/design/references/**
-      - .github/workflows/legal.yml
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "40 4 * * *"
 
 permissions:
   contents: read
@@ -71,7 +52,8 @@ concurrency:
 jobs:
   audit:
     name: licence audit (crates, pub, SwiftPM, native, assets)
-    runs-on: ubuntu-latest
+    # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

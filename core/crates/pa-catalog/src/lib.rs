@@ -245,7 +245,7 @@ pub use frame_search::{
 };
 pub use franchise::FranchiseNext;
 pub use import_v0::ImportReport;
-pub use items::{Item, ItemKind, ItemRef, SearchGroup, Unplayable};
+pub use items::{Item, ItemKind, ItemRef, SearchGroup, Unplayable, embedded_cover_of};
 pub use knowledge::{KnowledgePlan, NfoReport, NfoTarget, RenameTarget};
 pub use labels::{CategoryInfo, LabelSpace, LabelTarget, LabeledFile, Labels, RatedItem, TagInfo};
 pub use lists::{CollectionInfo, CollectionKind, PlaylistInfo, Version};

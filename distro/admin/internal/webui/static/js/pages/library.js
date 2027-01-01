@@ -6,11 +6,13 @@ import { register } from '../actions.js';
 import { post } from '../api.js';
 import { levelOf } from '../objects.js';
 import { poolTitle } from '../store.js';
-import { art, blank, button, h, linkButton, num, page, t, tn, toast } from '../ui.js';
+import { art, blank, button, errText, h, linkButton, num, page, t, tn, toast } from '../ui.js';
 import { moment, placeOf } from './files-api.js';
+import { filmPlace } from './film-place.js';
 import { deviceAction, deviceCount, devices } from './library-devices.js';
 import { canOpen, folderAction, folderCount, folders, howToOpen, trouble } from './library-folders.js';
 import { away } from './library-item.js';
+import { languageAction } from './library-language.js';
 import { moveBox, startMove, whyNot } from './library-move.js';
 import { trash, trashAction, trashCount } from './library-trash.js';
 import { unknown, unknownAction, unknownCount } from './library-unknown.js';
@@ -18,8 +20,12 @@ import { counts, wall } from './library-wall.js';
 
 export { poster } from './library-item.js';
 
-const MEDIA_FILES = '#/shares/Media/files';
 const canAdd = () => Boolean(placeOf('media')?.write);
+/** The film folder in the browser: films are put in there. */
+async function addFilms(ctx) {
+  try { ctx.navigate(`#/shares/Media/files/${encodeURIComponent(await filmPlace())}`); } catch (e) { toast(errText(e), 'bad'); }
+}
+const addButton = (ctx, icon) => button({ label: t('library.add'), icon, kind: 'primary', testid: 'library-add', onClick: () => addFilms(ctx) });
 
 export async function scan(ctx) {
   await post('/api/v1/media/libraries/scan', undefined, { label: t('library.task_scan') });
@@ -34,11 +40,11 @@ register('library', (ctx) => {
   const last = Math.max(0, ...libs.map((l) => l.last_scan_finished_ms || 0));
   return [
     [
-      canAdd() ? { id: 'add', label: t('library.add'), hint: t('library.add_hint'), icon: 'movie', href: MEDIA_FILES } : null,
+      canAdd() ? { id: 'add', label: t('library.add'), hint: t('library.add_hint'), icon: 'movie', run: () => addFilms(ctx) } : null,
       libs.length ? { id: 'scan', label: t('library.scan'), hint: last ? t('library.last_scan', { when: moment(last) }) : t('library.scan_hint'), icon: 'refresh', why: status.scan ? t('library.scanning') : undefined, run: () => scan(ctx) } : null,
       status ? deviceAction() : null,
     ],
-    [unknownAction(), folderAction(), trashAction()],
+    [unknownAction(), folderAction(), trashAction(), status ? languageAction(ctx) : null],
     why === null || why === undefined ? null : [{ id: 'move', label: t('library.move'), hint: t('library.move_hint'), icon: 'swap', why: why || undefined, testid: 'library-move-open', run: () => startMove() }],
   ];
 });
@@ -55,8 +61,8 @@ const empty = (store) => {
   const s = store.data('libraryStatus');
   return Boolean(s && counts()?.all === 0 && !s.scan && !s.queued_scans && !away().length);
 };
-const moon = () => blank({ art: art.moon(), level: 1, title: t('library.empty'), text: t('library.empty_text'),
-  action: h('div.go', canAdd() ? linkButton({ label: t('library.add'), href: MEDIA_FILES, kind: 'primary', testid: 'library-add' }) : null, linkButton({ label: t('library.take_folder'), href: '#/library/folders', testid: 'library-take' })) });
+const moon = (ctx) => blank({ art: art.moon(), level: 1, title: t('library.empty'), text: t('library.empty_text'),
+  action: h('div.go', canAdd() ? addButton(ctx) : null, linkButton({ label: t('library.take_folder'), href: '#/library/folders', testid: 'library-take' })) });
 
 export function view(main, ctx, tab = 'all') {
   const { store } = ctx;
@@ -82,7 +88,7 @@ export function view(main, ctx, tab = 'all') {
       return {
         level, state: s.data && !libs().length ? null : level === 'bad' ? t('library.silent') : s.status === 'loading' ? t('common.loading') : s.data?.scan ? t('library.scanning') : level === 'warn' && sick ? `${sick.name}: ${lower(trouble(sick))}` : count || t('status.ok'),
         text: level === 'bad' ? t('library.failed_text') : [level === 'ok' ? '' : count, t('library.lead')].filter(Boolean).join('. '),
-        main: level === 'warn' && sick && tab !== 'folders' ? cure(sick) : canAdd() && libs().length ? linkButton({ label: t('library.add'), icon: 'add', href: MEDIA_FILES, kind: 'primary', testid: 'library-add' }) : null,
+        main: level === 'warn' && sick && tab !== 'folders' ? cure(sick) : canAdd() && libs().length ? addButton(ctx, 'add') : null,
       };
     },
   });
@@ -112,7 +118,7 @@ export function view(main, ctx, tab = 'all') {
   wall(films, ctx);
   ctx.watch(['libraries', 'libraryStatus', 'storage', 'deletions', 'places'], () => {
     const bare = empty(store);
-    if (bare && !none.firstChild?.isEqualNode(moon())) none.replaceChildren(moon());
+    if (bare && !none.firstChild?.isEqualNode(moon(ctx))) none.replaceChildren(moon(ctx));
     films.hidden = bare;
     none.hidden = !bare;
     // With no music, no home videos and nothing in the trash either there is nothing for the head and the tabs to tell.

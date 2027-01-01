@@ -16,6 +16,7 @@ import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/integration/library.dart' show ProfileSettings;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
@@ -697,6 +698,33 @@ void main() {
     await t.tap(_key('family-kept-out-ok'));
     await settle(t);
     expect(_key('family-kept-out'), findsNothing);
+  });
+
+  testWidgets('«Watch» before the other people came: asked when they do '
+      '(BUG-795)', (t) async {
+    final store = FakeProfiles();
+    final services = await demoServices(
+      sync: FakeDeviceSync.demo(),
+      preferences: MemoryPreferences(),
+      profiles: store,
+    );
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    unawaited(
+      openJoined(
+        t.element(find.byType(Navigator).first).navigator,
+        onWatch: () {},
+      ),
+    );
+    await settle(t);
+    await t.tap(_key('find-devices-watch'));
+    await settle(t);
+    expect(_key('profile-picker-start'), findsNothing);
+    await store.createProfile(const ProfileSettings(name: 'Sam'));
+    await services.arrivedForTest();
+    await settle(t);
+    expect(_key('profile-picker-start'), findsOneWidget);
   });
 
   testWidgets('the setup opened again leaves Home where it is (BUG-707)', (

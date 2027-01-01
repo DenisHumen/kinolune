@@ -35,5 +35,8 @@
 {"name": "lib-film-away", "to": "#/library/m1001", "size": "desktop", "answers": {"/api/v1/storage": {"archives": [], "can_encrypt": true, "disks": [], "goals": [], "pools": [{"name": "media", "uuid": "demo-media", "mounted": false, "encrypted": false, "size": 3999000000000, "free": 0, "layout": "btrfs raid1/raid1", "health": {"state": "down", "members": [], "rebuild": -1}}]}, "/api/v1/media/deletions/plan": 500}},
 {"name": "lib-film-away-phone", "to": "#/library/m1001", "size": "phone", "answers": {"/api/v1/storage": {"archives": [], "can_encrypt": true, "disks": [], "goals": [], "pools": [{"name": "media", "uuid": "demo-media", "mounted": false, "encrypted": false, "size": 3999000000000, "free": 0, "layout": "btrfs raid1/raid1", "health": {"state": "down", "members": [], "rebuild": -1}}]}, "/api/v1/media/deletions/plan": 500}},
 {"name": "lib-wall-find-episodes", "to": "#/library", "do": ["fill:[data-testid=library-find]=паром", "wait:900"]},
-{"name": "lib-wall-find-episodes-phone", "to": "#/library", "size": "phone", "do": ["fill:[data-testid=library-find]=огни", "wait:900"]}
+{"name": "lib-wall-find-episodes-phone", "to": "#/library", "size": "phone", "do": ["fill:[data-testid=library-find]=огни", "wait:900"]},
+
+  {"name": "lib-language", "to": "#/library", "do": ["[data-testid=library-language-open]", "wait:600"]},
+  {"name": "lib-language-phone", "to": "#/library", "size": "phone", "do": ["[data-testid=all-actions]", "[data-testid=library-language-open]", "wait:600"]}
 ]

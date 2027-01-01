@@ -984,6 +984,11 @@ class RustLibrary
     return streamUrl(base, i.sourceId.toInt(), rel);
   }
 
+  /// Whether [localPoster] is the picture inside a song (`01.flac/!cover`),
+  /// which only the core can take out.
+  static bool isCoverInside(String? localPoster) =>
+      localPoster?.endsWith('/!cover') ?? false;
+
   /// URL of [relPath] of source [sourceId] on the core's stream proxy at
   /// [base]: every path segment percent-encoded.
   static String streamUrl(String base, int sourceId, String relPath) {
@@ -1009,7 +1014,10 @@ class RustLibrary
     // Provider art first (as v0: TMDB poster, else the local image).
     // Network sources: the poster or cover the core found next to the
     // files (LIB-007 groups), through the stream proxy (LIB-019).
-    final poster = i.posterUrl ?? (network ? _localPosterUri(i) : null);
+    // A cover inside a song (BUG-766) is no file anywhere: always so.
+    final poster =
+        i.posterUrl ??
+        (network || isCoverInside(i.localPoster) ? _localPosterUri(i) : null);
     final beside = poster != null || network
         ? null
         : switch (kind) {
@@ -3991,7 +3999,7 @@ class _RustLiveQuality implements LiveQuality {
   @override
   Future<ServerWay> way() async {
     final w = await _core.kinoluneAway(sourceId: _sourceId);
-    return ServerWay(away: w.away, kbps: w.linkKbps);
+    return ServerWay(away: w.away, kbps: w.linkKbps, known: w.known);
   }
 
   @override

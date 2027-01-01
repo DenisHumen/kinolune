@@ -155,6 +155,7 @@ type Server struct {
 	// FirstSteps: the file of the first steps (DIST-052).
 	FirstSteps string
 	stepsMu    sync.Mutex
+	filmsMu    sync.Mutex
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
 	// Load: the last day of it, by who takes it (DIST-074).
@@ -324,6 +325,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
 	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
+	m.HandleFunc("POST /api/v1/library-films", s.admin(s.filmsPlace))
 	m.HandleFunc("GET /api/v1/first-steps", s.admin(s.firstStepsInfo))
 	m.HandleFunc("PUT /api/v1/first-steps", s.admin(s.setFirstSteps))
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))

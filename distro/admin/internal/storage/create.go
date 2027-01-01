@@ -360,7 +360,8 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		if sys, ok := statOwner(st); ok && c.Chown != nil {
 			_ = c.Chown(filepath.Join(tmp, "media"), sys.uid, sys.gid)
 		}
-		_ = os.Chmod(filepath.Join(tmp, "media"), st.Mode().Perm()|os.ModeSetgid)
+		// Not its mode: with a storage the media folder itself may be closed.
+		_ = os.Chmod(filepath.Join(tmp, "media"), 0o775|os.ModeSetgid)
 	}
 	// SELinux labels live on the filesystem (one superblock cannot be
 	// mounted twice with different context= options): the subvolumes are

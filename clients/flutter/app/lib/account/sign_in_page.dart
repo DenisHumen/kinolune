@@ -239,9 +239,11 @@ class SignInChoice extends StatelessWidget {
         // A store takes no promises (PKG-013).
         : l.accountPageForNow;
     final last = _MoonAndWords.wordsLast(context);
+    // BUG-794: the window has closed, its answer waits for the net.
+    final away = controller.busy && controller.reconnecting;
     return _MoonAndWords(
       moon: moon,
-      needs: errorText == null ? 450 : 520,
+      needs: errorText == null && !away ? 450 : 520,
       words: (context, centred) => Column(
         key: const ValueKey('account-signed-out'),
         mainAxisSize: MainAxisSize.min,
@@ -258,6 +260,10 @@ class SignInChoice extends StatelessWidget {
               children: [
                 if (errorText case final e?) ...[
                   _Trouble(code: controller.error, text: e),
+                  const SizedBox(height: 14),
+                ],
+                if (away) ...[
+                  _Status(controller: controller, centred: centred),
                   const SizedBox(height: 14),
                 ],
                 SignInButtons(
@@ -278,6 +284,12 @@ class SignInChoice extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (away)
+                KButton(
+                  key: const ValueKey('account-cancel-sign-in'),
+                  label: l.commonCancel,
+                  onPressed: controller.cancelSignIn,
+                ),
               if (onSkip != null)
                 KButton(
                   key: const ValueKey('account-skip'),

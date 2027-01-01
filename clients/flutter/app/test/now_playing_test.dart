@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
@@ -36,6 +37,16 @@ Future<void> _done(WidgetTester t, AppServices s) async {
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
 }
+
+/// The remote on the song [title] of the queue.
+void _row(WidgetTester t, String title) => Focus.of(
+  t.element(
+    find.descendant(
+      of: find.byType(NowPlayingQueue),
+      matching: find.text(title),
+    ),
+  ),
+).requestFocus();
 
 void main() {
   setUpAll(loadAppFonts);
@@ -223,6 +234,123 @@ void main() {
       await _done(t, s);
     });
   }
+
+  testWidgets('TV: the remote stays on its song as the music goes on, and a '
+      'screen reader hears where it is (BUG-767, BUG-768)', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final semantics = t.ensureSemantics();
+    final s = await demoServices();
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([for (final x in tracks.take(6)) musicRequest(x)]);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    openNowPlaying(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    String heard() => [
+      for (final n in find.semantics.byFlag(SemanticsFlag.isFocused).evaluate())
+        n.label,
+    ].join('|');
+    final songs = s.music.queue.ordered;
+
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    expect(heard(), contains(songs[0].title), reason: 'the line');
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[3].title));
+
+    s.music.jumpTo(1);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[3].title));
+    s.music.jumpTo(3);
+    await settle(t, 6);
+    expect(heard(), startsWith(songs[4].title), reason: 'its song plays');
+    semantics.dispose();
+    await _done(t, s);
+  });
+
+  testWidgets('TV: the queue opens with the remote in it, a song is moved and '
+      'removed without a finger (BUG-769)', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final semantics = t.ensureSemantics();
+    final s = await demoServices();
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([for (final x in tracks.take(6)) musicRequest(x)]);
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    openNowPlaying(t.element(find.byType(AppShell)));
+    await settle(t, 20);
+    await t.tap(find.byKey(const ValueKey('np-show-queue')));
+    await settle(t, 20);
+    String heard() => [
+      for (final n in find.semantics.byFlag(SemanticsFlag.isFocused).evaluate())
+        n.label,
+    ].join('|');
+    List<String> next() => [
+      for (final e in s.music.queue.upNextEntries) e.request.title,
+    ];
+    final first = next();
+    final a = first[0], b = first[1], c = first[2], d = first[3];
+    expect(heard(), startsWith(a));
+    Color? ink(String button, int at) => t
+        .widget<Icon>(
+          find.descendant(
+            of: find.byKey(ValueKey('queue-$button-$at')),
+            matching: find.byType(Icon),
+          ),
+        )
+        .color;
+    expect(
+      ink('remove', 1),
+      isNot(ink('remove', 2)),
+      reason: 'dark on the white row',
+    );
+
+    // Into the row, and back out of it.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(heard(), contains('Remove from queue'));
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(heard(), contains('Move'));
+    await pressKey(t, LogicalKeyboardKey.arrowLeft);
+    expect(heard(), contains('Remove from queue'));
+    await pressKey(t, LogicalKeyboardKey.arrowLeft);
+    expect(heard(), startsWith(a));
+
+    // Taken up, two places down, one up, put down.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    expect(heard(), contains('Move with Up and Down'));
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    expect(next().take(4), [b, c, a, d]);
+    expect(
+      ink('move', 3),
+      isNot(ink('move', 2)),
+      reason: 'lit in its new place',
+    );
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    await settle(t, 4);
+    expect(next().take(4), [b, a, c, d]);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 4);
+    expect(next().take(4), [b, a, c, d], reason: 'it lies');
+
+    // Removed: the next one has the remote.
+    _row(t, a);
+    await settle(t, 4);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 4);
+    expect(next().take(3), [b, c, d]);
+    expect(heard(), startsWith(c));
+    semantics.dispose();
+    await _done(t, s);
+  });
 
   testWidgets('TV left alone keeps the cover, the name and the line', (
     t,

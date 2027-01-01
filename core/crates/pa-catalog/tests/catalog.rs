@@ -691,6 +691,91 @@ fn items_carry_local_posters_from_folder_groups() {
     );
 }
 
+/// A FLAC of one second of nothing with `picture` inside.
+fn song_with_cover(path: &Path, picture: &[u8]) {
+    let block = |kind: u8, last: bool, body: &[u8]| {
+        let mut b = vec![kind | if last { 0x80 } else { 0 }];
+        b.extend_from_slice(&u32::try_from(body.len()).unwrap().to_be_bytes()[1..]);
+        b.extend_from_slice(body);
+        b
+    };
+    let mut info = vec![0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0];
+    // 44.1 kHz, stereo, 16 bit, 44100 samples.
+    info.extend_from_slice(&((44_100u64 << 44 | 1 << 41 | 15 << 36 | 44_100).to_be_bytes()));
+    info.extend_from_slice(&[0; 16]);
+    let mut art = Vec::new();
+    art.extend_from_slice(&3u32.to_be_bytes());
+    art.extend_from_slice(&9u32.to_be_bytes());
+    art.extend_from_slice(b"image/png");
+    art.extend_from_slice(&[0; 20]);
+    art.extend_from_slice(&u32::try_from(picture.len()).unwrap().to_be_bytes());
+    art.extend_from_slice(picture);
+    let mut file = b"fLaC".to_vec();
+    file.extend(block(0, false, &info));
+    file.extend(block(6, true, &art));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, file).unwrap();
+}
+
+#[test]
+fn a_cover_inside_a_song_is_the_cover() {
+    // BUG-766: nobody asked for the pictures inside the songs.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    let picture = [b"\x89PNG\r\n\x1a\n".as_slice(), &[7; 5000]].concat();
+    song_with_cover(&root.join("Music/Artist/Inside/01 - One.flac"), &picture);
+    song_with_cover(&root.join("Music/Artist/Beside/01 - Two.flac"), &picture);
+    std::fs::write(root.join("Music/Artist/Beside/cover.jpg"), b"beside").unwrap();
+    media(&root, "Music/Artist/Bare/01 - Three.mp3", 6);
+    let cat = std::sync::Arc::new(Catalog::open(dir.path().join("db/library.db")).unwrap());
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    scan_all(&cat);
+
+    let tracks = cat.tracks().unwrap();
+    let cover = |album: &str| {
+        tracks
+            .iter()
+            .find(|t| t.rel_path.contains(album))
+            .unwrap_or_else(|| panic!("{album} in {tracks:?}"))
+            .local_poster
+            .clone()
+    };
+    let inside = cover("Inside").unwrap();
+    assert_eq!(inside, "Music/Artist/Inside/01 - One.flac/!cover");
+    assert_eq!(
+        pa_catalog::embedded_cover_of(&inside),
+        Some("Music/Artist/Inside/01 - One.flac")
+    );
+    assert_eq!(
+        cover("Beside").as_deref(),
+        Some("Music/Artist/Beside/cover.jpg"),
+        "the file beside the songs first"
+    );
+    assert_eq!(cover("Bare"), None);
+
+    // A cover put there later changes no song, and is found all the same.
+    std::fs::write(root.join("Music/Artist/Bare/folder.jpg"), b"later").unwrap();
+    scan_all(&cat);
+    let bare = cat.tracks().unwrap();
+    let bare = bare.iter().find(|t| t.rel_path.contains("Bare")).unwrap();
+    assert_eq!(
+        bare.local_poster.as_deref(),
+        Some("Music/Artist/Bare/folder.jpg")
+    );
+
+    let opener = pa_catalog::SourceOpener::new(std::sync::Arc::clone(&cat));
+    let source = cat.sources().unwrap()[0].id;
+    let path = |rel: &str| pa_vfs::VfsPath::parse(rel).unwrap();
+    let file = opener.open_file(source, &path(&inside)).unwrap();
+    let mut read = vec![0; usize::try_from(file.size()).unwrap()];
+    file.read_exact_at(0, &mut read).unwrap();
+    assert_eq!(read, picture);
+    assert_eq!(file.read_at(file.size(), &mut [0; 4]).unwrap(), 0);
+    let none = opener.open_file(source, &path("Music/Artist/Bare/01 - Three.mp3/!cover"));
+    assert_eq!(none.unwrap_err().kind(), pa_vfs::ErrorKind::NotFound);
+}
+
 /// SRV-034: an NFO that comes later, or changes, corrects what the name was
 /// taken for; what the user said stays, and an NFO that did not change says
 /// nothing new.

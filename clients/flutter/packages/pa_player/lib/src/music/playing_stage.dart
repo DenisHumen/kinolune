@@ -1086,6 +1086,7 @@ class PlayingLine extends StatefulWidget {
 
 class _PlayingLineState extends State<PlayingLine> {
   final _focus = FocusNode(debugLabel: 'PlayingLine');
+  bool _has = false;
 
   @override
   void dispose() {
@@ -1125,9 +1126,12 @@ class _PlayingLineState extends State<PlayingLine> {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _onKey,
+      onFocusChange: (v) => setState(() => _has = v),
       child: Semantics(
         container: true,
         slider: true,
+        focusable: true,
+        focused: _has,
         label: widget.label,
         value: '$at / ${formatDuration(widget.duration)}',
         increasedValue: formatDuration(widget.position + widget.step),
@@ -1265,6 +1269,8 @@ class _StagePillState extends State<_StagePill> {
     final motion = PaMotion.of(context);
     return Semantics(
       button: true,
+      focusable: true,
+      focused: _focused,
       selected: widget.selected,
       label: widget.label,
       excludeSemantics: true,

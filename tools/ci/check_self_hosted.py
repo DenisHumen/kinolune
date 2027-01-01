@@ -33,7 +33,7 @@ import sys
 import yaml
 
 ALLOWED_EVENTS = {"push", "pull_request", "workflow_dispatch", "schedule", "merge_group"}
-SECRET_RE = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*|secrets\[")
+SECRET_RE = re.compile(r"(?<![A-Za-z_])secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*|secrets\[")
 REQUIRED_IN_RUNS_ON = (
     "vars.KINOLUNE_SELF_HOSTED",
     "github.event.pull_request.head.repo.full_name == github.repository",

@@ -525,7 +525,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = _insidePage(from, intent.direction);
+      final moved =
+          !TvFocus._onlyPagesAbove(from, intent.direction) &&
+          _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -769,6 +771,33 @@ abstract final class TvFocus {
     return list != null;
   }
 
+  /// Up from the menu: what was scrolled away over the screen is a page under
+  /// the menu, not a place over it (BUG-764).
+  static bool _onlyPagesAbove(FocusNode from, TraversalDirection dir) {
+    final scope = from.nearestScope;
+    final context = from.context;
+    if (dir != TraversalDirection.up ||
+        scope == null ||
+        context == null ||
+        !context.mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    var pages = false;
+    for (final n in scope.traversalDescendants) {
+      if (identical(n, from) ||
+          n is FocusScopeNode ||
+          !(n.context?.mounted ?? false) ||
+          n.rect.isEmpty ||
+          n.rect.center.dy >= from.rect.top) {
+        continue;
+      }
+      if (identical(ModalRoute.of(n.context!), route)) return false;
+      pages = true;
+    }
+    return pages;
+  }
+
   /// Right over or under [r]: no more than its own height away. Right from a
   /// song went past a whole row, up to the tabs of the music (BUG-763).
   static bool _beside(Rect r, Rect n) =>
@@ -810,6 +839,17 @@ abstract final class TvFocus {
                       n.rect.center.dx < r.center.dx))
           n,
     ];
+    // What lies inside the element, as the ✕ of a song of the queue
+    // (BUG-769).
+    final inside = [
+      if (right)
+        for (final n in from.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              !n.rect.isEmpty &&
+              n.rect.center.dx > r.center.dx)
+            n,
+    ];
     if (line.isNotEmpty) {
       double gap(FocusNode n) =>
           right ? n.rect.left - r.right : r.left - n.rect.right;
@@ -820,7 +860,25 @@ abstract final class TvFocus {
           (b.rect.center.dy - r.center.dy).abs(),
         );
       });
-      return (line.first, false);
+      // Two of them lie in the row: the nearer one first.
+      if (!inside.contains(line.first)) return (line.first, false);
+    }
+    if (inside.isNotEmpty) {
+      return (
+        inside.reduce((a, b) => b.rect.left < a.rect.left ? b : a),
+        false,
+      );
+    }
+    // And from there back out: to the row, not to the page round it.
+    if (!right) {
+      for (final n in from.ancestors) {
+        if (n is FocusScopeNode) break;
+        if (n.canRequestFocus &&
+            !n.skipTraversal &&
+            n.rect.height < r.height * 4) {
+          return (n, false);
+        }
+      }
     }
     final row = rowOf(fromCtx);
     // Off a row the line's end is no trap: the nearest element that way on

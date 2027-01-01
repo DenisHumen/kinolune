@@ -76,7 +76,8 @@ func TestCreatePool(t *testing.T) {
 		t.Error(out)
 	}
 	sent := api.Sent()
-	if last := sent[len(sent)-1]; last.Path != "/storage/pools" || last.Body["name"] != "archive" {
+	// After it comes the folder of films.
+	if last := sent[len(sent)-2]; last.Path != "/storage/pools" || last.Body["name"] != "archive" {
 		t.Error(last, out)
 	}
 }
