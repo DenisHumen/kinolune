@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
+import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../profiles/profile_controller.dart';
 import '../screens/devices_screen.dart' show devicesErrorText;
@@ -566,10 +567,9 @@ class _KeptOutWindowState extends State<KeptOutWindow> {
   }
 }
 
-/// Who let a new device in: the account did it itself (SUB-051, `NAME` in
-/// `pa-pairing/src/account.rs`), or a person on another device.
+/// Who let a new device in: the account itself, or a person on another device.
 String _letIn(AppLocalizations l, String by) =>
-    by == 'Kinolune+' ? l.familyJoinedNewsAccount : l.familyJoinedNewsBy(by);
+    isPlusAccount(by) ? l.familyJoinedNewsAccount : l.familyJoinedNewsBy(by);
 
 /// ««Phone» теперь среди ваших устройств». Pops false for «Это не я».
 class NewDeviceNews extends StatelessWidget {
