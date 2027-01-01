@@ -206,6 +206,7 @@ func (s *Server) setUserPassword(w http.ResponseWriter, r *http.Request, sess *a
 		}
 	}
 	s.Sessions.RevokeUser(name, keep)
+	s.peopleChanged(name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -229,6 +230,7 @@ func (s *Server) setUserAdmin(w http.ResponseWriter, r *http.Request, sess *auth
 	if !*req.Admin {
 		s.Sessions.RevokeUser(name, "")
 	}
+	s.peopleChanged("")
 	u, ok := s.findUser(w, r, sess, name)
 	if !ok {
 		return
@@ -248,6 +250,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return
 	}
 	s.Sessions.RevokeUser(name, "")
+	s.peopleChanged("")
 	w.WriteHeader(http.StatusNoContent)
 }
 

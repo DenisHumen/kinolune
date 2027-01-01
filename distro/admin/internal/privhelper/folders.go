@@ -638,10 +638,13 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 			}
 		}
 	}
+	var mountedPools []string
+	defer func() { h.tidyLibraryMove(ctx, mountedPools) }()
 	for _, p := range storage.List(h.Storage) {
 		if _, _, mounted := h.usage(filepath.Join(h.Storage.Pools, p.Name)); !mounted {
 			continue
 		}
+		mountedPools = append(mountedPools, p.Name)
 		root, err := os.OpenRoot(h.sharesDir(p.Name))
 		if err != nil {
 			continue

@@ -25,6 +25,10 @@ func (h *Helper) history() *tasks.Store {
 var appTasks = map[string]string{apps.PhaseInstalling: "app_install", apps.PhaseUpdating: "app_update", apps.PhaseUndoing: "app_undo",
 	apps.PhaseMoving: "app_move", apps.PhaseRemoving: "app_remove"}
 
+func libraryTask(m LibraryMove) tasks.Task {
+	return tasks.Task{Kind: "library_move", Object: m.Title, User: m.By}
+}
+
 // RunJob does the job name with id as a task of the history (DIST-066). Jobs
 // that only look around or tidy up every hour are not in it.
 func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Context) error) error {
@@ -56,6 +60,21 @@ func (h *Helper) RunJob(ctx context.Context, name, id string, f func(context.Con
 			}
 		}
 		progress = func(context.Context) float64 { return m.Progress(id) }
+	case "move-library":
+		m, err := h.loadLibraryMove()
+		if err != nil || m == nil || m.ID != id || m.Phase != PhaseCopying {
+			return f(ctx) // erasing the old files is no work of its own
+		}
+		t, key = libraryTask(*m), ""
+		progress = func(context.Context) float64 { return h.moved(m.progressName()) }
+		job := f
+		f = func(ctx context.Context) error {
+			err := job(ctx)
+			if now, e := h.loadLibraryMove(); ctx.Err() != nil && e == nil && (now == nil || now.ID != id || now.Phase != PhaseCopying) {
+				return errors.Join(err, tasks.ErrStopped) // given up by a person
+			}
+			return err
+		}
 	case apps.Jobs:
 		m, err := h.Apps()
 		if err != nil {

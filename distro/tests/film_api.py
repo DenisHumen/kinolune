@@ -5,10 +5,11 @@
     python3 film_api.py delete <title> <true: for good>
     python3 film_api.py restore|purge <path of an entry of the trash>
 
-The owner is made at the first use. For film-keeper.sh and vm-install.sh.
+The owner is made at the first use, unless FILM_NAME and FILM_PASSWORD are an
+administrator of Kinolune OS (DIST-048). For film-keeper.sh and vm-install.sh.
 """
 
-import json, ssl, sys, time, urllib.error, urllib.request as u
+import json, os, ssl, sys, time, urllib.error, urllib.request as u
 tls = ssl._create_unverified_context()
 def call(method, path, body=None, key=None):
     r = u.Request("https://127.0.0.1:8487" + path, method=method, data=None if body is None else json.dumps(body).encode())
@@ -20,7 +21,7 @@ def call(method, path, body=None, key=None):
             return a.status, json.loads(raw) if raw[:1] in (b"{", b"[") else raw
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
-who = {"name": "Anna", "password": "lab only password"}
+who = {"name": os.environ.get("FILM_NAME", "Anna"), "password": os.environ.get("FILM_PASSWORD", "lab only password")}
 code, j = call("POST", "/api/v1/auth/login", who)
 if code != 200:
     code, j = call("POST", "/api/v1/auth/setup", who)
