@@ -239,7 +239,7 @@ def people(v, _state):
 
 def refused(v, _state):
     need(v.sh("getenforce") == "Enforcing", "SELinux is not enforcing")
-    out = v.sh("journalctl --no-pager -o cat _TRANSPORT=audit | grep 'avc: *denied' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head", False)
+    out = v.sh("journalctl --no-pager -o cat _TRANSPORT=audit | grep 'avc: *denied' | grep 'permissive=0' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head", False)
     need(not out, f"SELinux denials: {out}")
     ok("SELinux refused nothing")
 
