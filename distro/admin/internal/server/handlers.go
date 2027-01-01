@@ -113,6 +113,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, authhelper.ErrDenied) {
 			lock := s.Limiter.Fail(user, addr)
+			s.noteLogin(r, user, true)
 			s.log().Warn("login failed", "user", user, "addr", addr, "lockout", lock.String())
 			if lock > 0 {
 				retryAfter(w, lock)
@@ -143,11 +144,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, NotAdminCode, NotAdminMessage)
 		return
 	}
-	token, sess := s.Sessions.Create(id.User, id.UID, role, addr, id.Ticket)
+	token, sess := s.Sessions.Create(id.User, id.UID, role, addr, id.Ticket, auth.CleanAgent(r.UserAgent()))
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: token, Path: "/",
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
+	s.noteLogin(r, id.User, false)
 	s.log().Info("login", "user", id.User, "role", string(role), "addr", addr)
 	writeJSON(w, http.StatusOK, sessionResponse{User: sess.User, Role: sess.Role, CSRFToken: sess.CSRF, Created: sess.Created})
 }

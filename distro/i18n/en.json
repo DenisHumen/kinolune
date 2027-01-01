@@ -422,6 +422,8 @@
   "task.k.reset": "Settings reset",
   "task.k.wifi_connect": "Joining Wi-Fi",
   "task.k.wifi_forget": "Wi-Fi network forgotten",
+  "task.k.ssh_key_add": "Add an SSH key",
+  "task.k.ssh_key_remove": "Remove an SSH key",
   "task.k.power": "Server power",
   "task.k.update_check": "Update check",
   "task.k.update_download": "Update download",

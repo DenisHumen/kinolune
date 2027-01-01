@@ -422,6 +422,8 @@
   "task.k.reset": "Сброс настроек",
   "task.k.wifi_connect": "Подключение к Wi-Fi",
   "task.k.wifi_forget": "Забыта сеть Wi-Fi",
+  "task.k.ssh_key_add": "Добавить ключ SSH",
+  "task.k.ssh_key_remove": "Убрать ключ SSH",
   "task.k.power": "Питание сервера",
   "task.k.update_check": "Проверка обновлений",
   "task.k.update_download": "Загрузка обновления",

@@ -155,6 +155,10 @@ type Server struct {
 	Metrics *metrics.Sampler
 	// Load: the last day of it, by who takes it (DIST-074).
 	Load *metrics.Load
+	// Logins: who logged in, and wrong passwords (DIST-067).
+	Logins auth.Logins
+	// Known tells whether a name is an account here (nil: of the system).
+	Known func(name string) bool
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -285,6 +289,11 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/settings-file/restore", s.admin(s.restoreSettings))
 	m.HandleFunc("GET /api/v1/support-file", s.admin(s.supportFile))
 	m.HandleFunc("POST /api/v1/reset", s.admin(s.reset))
+	m.HandleFunc("POST /api/v1/ssh/keys", s.admin(s.addSSHKey))
+	m.HandleFunc("DELETE /api/v1/ssh/keys", s.admin(s.removeSSHKey))
+	m.HandleFunc("GET /api/v1/sessions", s.person(s.listSessions))
+	m.HandleFunc("DELETE /api/v1/sessions", s.person(s.endSessions))
+	m.HandleFunc("DELETE /api/v1/sessions/{id}", s.person(s.endSession))
 	m.HandleFunc("GET /api/v1/notify", s.admin(s.notifyState))
 	m.HandleFunc("PUT /api/v1/notify", s.admin(s.setNotify))
 	m.HandleFunc("POST /api/v1/notify/test", s.admin(s.testNotify))

@@ -145,6 +145,7 @@ func run(o options, log *slog.Logger) error {
 		Tasks:   tasks.Default(),
 		Metrics: sampler,
 		Load:    load,
+		Logins:  auth.Logins{File: filepath.Join(o.stateDir, "logins.json")},
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},

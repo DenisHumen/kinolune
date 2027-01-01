@@ -422,6 +422,8 @@
   "task.k.reset": "Скидання налаштувань",
   "task.k.wifi_connect": "Підключення до Wi-Fi",
   "task.k.wifi_forget": "Забуто мережу Wi-Fi",
+  "task.k.ssh_key_add": "Додати ключ SSH",
+  "task.k.ssh_key_remove": "Прибрати ключ SSH",
   "task.k.power": "Живлення сервера",
   "task.k.update_check": "Перевірка оновлень",
   "task.k.update_download": "Завантаження оновлення",
