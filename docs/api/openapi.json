@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.29"
+    "version": "1.30"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -6495,6 +6495,120 @@
         ]
       }
     },
+    "/api/v1/system/night-update": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Whether the server updates itself at night, and what the last night\nbrought.",
+        "description": "For administrators.",
+        "operationId": "nightUpdate",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Turns the nightly update on or off.",
+        "description": "Only where its timer is set up (`installed`). For administrators.",
+        "operationId": "setNightUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NightUpdateSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The timer is not set up here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/update": {
       "get": {
         "tags": [
@@ -10693,6 +10807,59 @@
           }
         },
         "additionalProperties": false
+      },
+      "NightUpdate": {
+        "type": "object",
+        "description": "What the last night brought.",
+        "required": [
+          "installed",
+          "enabled",
+          "result",
+          "from",
+          "to",
+          "at_ms"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, ms since 1970; 0 without the timer.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The server updates itself at night."
+          },
+          "from": {
+            "type": "string",
+            "description": "The version before."
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "The timer is set up on this computer."
+          },
+          "result": {
+            "type": "string",
+            "description": "`on` (no night yet), `current` (nothing newer), `updated`, `failed`\n(the new version did not start, the old one is back), `busy`\n(somebody used the server all night), `unverified` (no signature of\nours) or `unreachable` (no internet); empty without the timer. New\nresults may be added."
+          },
+          "to": {
+            "type": "string",
+            "description": "The version it was about; empty when there was none."
+          }
+        }
+      },
+      "NightUpdateSwitch": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/night-update`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Update at night."
+          }
+        }
       },
       "NowPlaying": {
         "type": "object",
