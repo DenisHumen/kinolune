@@ -30,6 +30,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart'
     show FakePurchaseBackend, StoreReceipt;
 
+import 'support/reader_scroll.dart';
 import 'support/test_app.dart'
     show demoServices, loadAppFonts, setSurface, settle, testApp;
 
@@ -249,6 +250,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('works without it'), findsWidgets);
+  });
+
+  testWidgets('the rows scroll for a screen reader too (BUG-756)', (t) async {
+    final handle = t.ensureSemantics();
+    t.view.physicalSize = const Size(964, 420);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await controller.signIn(AccountProvider.google, open);
+    await t.pumpWidget(screen());
+    await t.pumpAndSettle();
+    await expectReaderScrolls(
+      t,
+      page: find.byType(AccountScreen),
+      row: find.byKey(const ValueKey('account-sign-out')),
+    );
+    handle.dispose();
   });
 
   group('the switch of cloud sync that does not turn (BUG-416)', () {

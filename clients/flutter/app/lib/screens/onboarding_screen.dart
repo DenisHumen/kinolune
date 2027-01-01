@@ -23,6 +23,7 @@
 import '../account/account_controller.dart';
 import '../account/account_entry.dart';
 import '../account/start_sign_in.dart';
+import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -68,37 +69,56 @@ import 'server_tour_screen.dart';
 enum OnboardingStep { welcome, sources, done }
 
 /// Opens the setup again (Settings, the library). It closes itself when
-/// done or skipped. [step]: where it starts — the library opens it at what
-/// was found on the network.
+/// done or skipped; «Смотреть» goes to Home from wherever it was opened.
+/// [step]: where it starts — the library opens it at what was found on the
+/// network.
 Future<void> openOnboarding(
   BuildContext context, {
   OnboardingStep step = OnboardingStep.welcome,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (route) => OnboardingScreen(
-      initialStep: step,
-      onFinish: () {
-        unawaited(Services.read(route).completeOnboarding());
-        // BUG-707: «Смотреть» after the devices were found goes to the first
-        // page by itself. One more pop would take Home away.
-        if (ModalRoute.of(route)?.isActive ?? false) {
-          Navigator.of(route).pop();
+}) {
+  final shell = context.findAncestorStateOfType<AppShellState>();
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (route) {
+        void close() {
+          unawaited(Services.read(route).completeOnboarding());
+          // BUG-707: «Смотреть» after the devices were found goes to the first
+          // page by itself. One more pop would take Home away.
+          if (ModalRoute.of(route)?.isActive ?? false) {
+            Navigator.of(route).pop();
+          }
         }
+
+        return OnboardingScreen(
+          initialStep: step,
+          onFinish: close,
+          onWatch: () {
+            close();
+            if (shell == null || !shell.mounted) return;
+            shell.select(Section.home);
+            shell.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
+          },
+        );
       },
     ),
-  ),
-);
+  );
+}
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.onFinish,
+    this.onWatch,
     this.onTryDemo,
     this.initialStep = OnboardingStep.welcome,
   });
 
   /// "Open home" on the last step or "Skip" on any.
   final VoidCallback onFinish;
+
+  /// «Смотреть»: this device is among the person's others, there is something
+  /// to watch. Null: [onFinish].
+  final VoidCallback? onWatch;
 
   /// Loads the built-in demo library (open films) to look around;
   /// null hides the button (setup opened again later).
@@ -177,7 +197,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// itself.
   void _arrived() {
     if (!mounted || _cloud?.step != AccountStep.joined) return;
-    if (ModalRoute.of(context)?.isCurrent ?? true) widget.onFinish();
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      (widget.onWatch ?? widget.onFinish)();
+    }
   }
 
   @override
@@ -272,7 +294,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       moon: _moon,
                                       onStart: _next,
                                       onTryDemo: widget.onTryDemo,
-                                      onSetupDone: widget.onFinish,
+                                      onSetupDone:
+                                          widget.onWatch ?? widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
                                       only: _only,
