@@ -71,7 +71,7 @@ enum TourWay {
 
   /// More about it in the language of the app.
   Uri more(String language) => switch (this) {
-    linux => tourServerUrl(language),
+    linux => tourServerUrl,
     os => tourOsUrl(language),
     _ => userGuideUrl(language, '13-server'),
   };

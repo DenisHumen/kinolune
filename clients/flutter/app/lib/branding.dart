@@ -40,7 +40,8 @@ Uri plusTermsUrl(String language) => _sitePage(language, 'terms');
 
 /// The pages that the tour «Films on another computer?» sends to (UI-058).
 /// They must exist: docs/dev/app-links.md, checked in CI.
-Uri tourServerUrl(String language) => _sitePage(language, 'download/server');
+/// Short, to be typed on another computer; the site answers in its language.
+final tourServerUrl = Uri.parse('${KinoluneEndpoints.plannedSite}/server');
 Uri tourOsUrl(String language) => _sitePage(language, 'download/os');
 
 /// Page [page] of the user guide (docs/user/), until the site has it.
