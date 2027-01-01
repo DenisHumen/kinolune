@@ -67,8 +67,8 @@ def main():
     with Watch(v, "at rest"):
         time.sleep(30)
 
-    v.sh(f"""mkdir -p '{ROOT}'; cd '{ROOT}'; for i in $(seq {FILES}); do d=$((i / 200)); mkdir -p "$d"; f="$d/clip $i.mkv"
-cp --reflink=auto /var/tmp/clip.mkv "$f"; echo "$i" >> "$f"; done; chown -R --reference=/var/srv/media/tank .""")
+    v.sh(f"""mkdir -p '{ROOT}'; cd '{ROOT}'; cp /var/tmp/clip.mkv ../.one; for i in $(seq {FILES}); do d=$((i / 200)); mkdir -p "$d"; f="$d/clip $i.mkv"
+cp --reflink=always ../.one "$f"; echo "$i" >> "$f"; done; rm ../.one; chown -R --reference=/var/srv/media/tank .""")
     with Watch(v, f"{FILES} files are looked through"):
         v.call("POST", "/api/v1/media/libraries", {"name": "Домашні", "path": ROOT, "content": "personal"})
         lib = next(x["id"] for x in v.call("GET", "/api/v1/media/libraries/status")["libraries"] if x["name"] == "Домашні")

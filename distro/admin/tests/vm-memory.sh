@@ -11,6 +11,7 @@
 # Requirements as distro/tests/vm-switch-rollback.sh, and the internet (Immich is about 3 GB).
 # VM_MEM_MB=N another memory, FILES=N another library, KEEP=1 leaves the VM running.
 set -euo pipefail
+VM_MEM_MB="${VM_MEM_MB:-4096}" VM_DISK_SIZE="${VM_DISK_SIZE:-20G}" # before lib.sh has its own
 source "$(dirname "$0")/../../scripts/lib.sh"
 
 mkdir -p "${WORK_DIR}"
@@ -18,7 +19,7 @@ KEY="${WORK_DIR}/vm_key"
 [[ -f "${KEY}" ]] || ssh-keygen -q -t ed25519 -N '' -C alpha-os-vm-test -f "${KEY}"
 read -r -a qemu_exec <<< "${QEMU_EXEC:-}"
 export VM_ADMIN_PORT="${VM_ADMIN_PORT:-$((VM_SSH_PORT + 2))}" VM_MONITOR="${WORK_DIR}/monitor.sock"
-export VM_MEM_MB="${VM_MEM_MB:-4096}" VM_DISK_SIZE="${VM_DISK_SIZE:-20G}"
+export VM_MEM_MB VM_DISK_SIZE
 LOCAL_REPO="localhost:${REGISTRY_PORT}/alpha-os"
 
 SSH=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
