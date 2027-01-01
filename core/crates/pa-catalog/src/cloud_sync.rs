@@ -37,6 +37,9 @@ const WRITE_BATCH: u32 = 2_000;
 /// A device's letters to the others, next to its journal
 /// ([`Catalog::exchange_family_mail`]).
 pub(crate) const MAIL_EXT: &str = ".family";
+/// Ends the name in `sync_cloud.family` while nothing of a journal that was
+/// started is in the cloud yet.
+const UNSENT: &str = ":unsent";
 /// Largest letter file read.
 pub(crate) const MAX_MAIL: u64 = 1 << 20;
 
@@ -136,13 +139,21 @@ impl Catalog {
         )
     }
 
-    fn cloud_failed(&self, code: &str) -> Result<CloudSyncRun, Error> {
+    pub(crate) fn cloud_failed(&self, code: &str) -> Result<CloudSyncRun, Error> {
         self.lock()
             .execute("UPDATE sync_cloud SET last_error = ?1 WHERE id = 1", [code])?;
         Ok(CloudSyncRun {
             status: self.cloud_sync_status()?,
             ..CloudSyncRun::default()
         })
+    }
+
+    /// The next round is in the cloud of another account (BUG-724): what the
+    /// own journal and letter there hold is not known, they are written anew.
+    pub(crate) fn cloud_moved(&self) -> Result<(), Error> {
+        self.lock()
+            .execute("UPDATE sync_cloud SET family = NULL, roster = NULL", [])?;
+        Ok(())
     }
 
     /// The family's letters of the round on `vfs` (SYNC-022): hands every
@@ -294,8 +305,13 @@ impl Catalog {
             Folder::journal(device_id)
                 .is_ok_and(|p| matches!(vfs.stat(&p), Err(e) if e.kind() == ErrorKind::NotFound))
         };
+        // BUG-724: the whole state waits already, a read-only cloud did not
+        // take it. Queued again it would only grow, and every journal would be
+        // read from its start in every round.
+        let unsent = format!("{ours}{UNSENT}");
+        let mut waits = family.as_deref() == Some(unsent.as_str());
         let mut changed = 0;
-        if family.as_deref() != Some(ours.as_str()) || gone() {
+        if !waits && (family.as_deref() != Some(ours.as_str()) || gone()) {
             // LIB-030 (5): a library back on a copy that still names an
             // older family key would write its journal anew from the copy
             // and lose what the journal holds since the copy. When the key
@@ -314,8 +330,8 @@ impl Catalog {
                     Err(e) => return self.cloud_failed(BackendError::from(e).code()),
                 }
             }
-            match self.start_cloud_journal(device_id, seal, &ours, vfs) {
-                Ok(true) => (cursors, snapshot) = ("{}".to_owned(), 0),
+            match self.start_cloud_journal(device_id, seal, &unsent, vfs) {
+                Ok(true) => (cursors, snapshot, waits) = ("{}".to_owned(), 0, true),
                 Ok(false) => {}
                 Err(JournalError::Cloud(e)) => {
                     return self.cloud_failed(BackendError::from(e).code());
@@ -341,6 +357,11 @@ impl Catalog {
                 Err(e) => return self.cloud_failed(e.code()),
             };
             written += sent.ops;
+            if waits && !sent.held {
+                self.lock()
+                    .execute("UPDATE sync_cloud SET family = ?1 WHERE id = 1", [&ours])?;
+                waits = false;
+            }
             if sent.resend_own {
                 self.lock().execute(
                     "INSERT OR IGNORE INTO sync_cloud_outbox (op_id, payload)

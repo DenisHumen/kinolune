@@ -138,6 +138,16 @@ pub trait CloudPeer: FolderPeer {
     fn family_mail(&self) -> Result<Option<(String, String)>, String>;
     /// Takes over what another device wrote; `true` when the family changed.
     fn take_family_mail(&self, text: &str) -> Result<bool, String>;
+    /// The account whose cloud the family of this device is in (BUG-724);
+    /// `None`: not noted.
+    fn account_tie(&self) -> Option<crate::account::AccountTie> {
+        None
+    }
+    /// Notes `tie` for the family this device is in now; another family does
+    /// not have it.
+    fn tie_account(&self, _tie: &crate::account::AccountTie) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 impl std::fmt::Debug for dyn FolderTrust + '_ {

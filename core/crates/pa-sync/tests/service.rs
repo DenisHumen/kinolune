@@ -18,6 +18,7 @@ use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
+use pa_sync::account::AccountPeer as _;
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
     ALONE_FILE, InputRequest, PlatformBonjour, RemoteControl, RemoteInput, RemoteMusic,
@@ -424,6 +425,44 @@ fn keys_left_over_from_a_family_are_replaced_once() {
     let phone = open();
     assert!(phone.is_paired());
     assert_eq!(phone.fingerprint(), new);
+}
+
+/// BUG-724: the secrets outlive the files of an app that was in a family.
+/// Under the old id it would take its journal in the cloud for its own and
+/// begin it anew.
+#[test]
+fn a_reinstall_in_a_family_is_another_device() {
+    let store = Arc::new(MemoryStore::new());
+    let open = |dir: &std::path::Path| {
+        let config = ServiceConfig {
+            bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            ..ServiceConfig::new(dir, "Phone", DeviceClass::Mobile)
+        };
+        SyncService::open(config, store.clone(), TestLibrary::new()).unwrap()
+    };
+    let (first, second, third) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let phone = open(first.path());
+    let old = phone.device_id().to_owned();
+    let pc = app("PC", DeviceClass::Desktop, None);
+    phone.join(&pc.service.invite().unwrap().qr).unwrap();
+    drop(phone);
+
+    let phone = open(second.path());
+    let id = phone.device_id().to_owned();
+    assert_ne!(id, old);
+    assert!(!phone.is_paired());
+    // The journal under the old id is still its own.
+    assert!(phone.account_state().devices.contains(&old));
+    drop(phone);
+    // Once, and only after a family.
+    let phone = open(second.path());
+    assert_eq!(phone.device_id(), id);
+    drop(phone);
+    assert_eq!(open(third.path()).device_id(), id);
 }
 
 #[test]
