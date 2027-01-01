@@ -368,7 +368,7 @@ class HistoryLineView extends StatelessWidget {
         const SizedBox(width: 12),
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Text(chatTime(line.tsMs) ?? '', style: small),
+          child: Text(chatTime(context, line.tsMs) ?? '', style: small),
         ),
       ],
     );
@@ -395,7 +395,7 @@ class HistoryLineRow extends StatelessWidget {
       historyName(line),
       ?historyReply(context.l10n, line),
       historyText(context.l10n, line),
-      ?chatTime(line.tsMs),
+      ?chatTime(context, line.tsMs),
     ].join(', '),
     autofocus: autofocus,
     onActivate: onActivate,

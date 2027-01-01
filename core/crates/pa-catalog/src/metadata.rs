@@ -3604,7 +3604,10 @@ fn film_again(tx: &Transaction<'_>, work: i64) -> Result<(), Error> {
             [work],
         )?;
         tx.execute("DELETE FROM episodes WHERE work_id = ?1", [work])?;
-        tx.execute("UPDATE works SET kind = 'movie' WHERE id = ?1", [work])?;
+        tx.execute(
+            "UPDATE works SET kind = 'movie', anime_type = NULL WHERE id = ?1",
+            [work],
+        )?;
     }
     Ok(())
 }
@@ -4295,7 +4298,8 @@ fn apply(
             .as_ref()
             .is_some_and(|t| t.kind == MediaKind::Movie)
         && tx.execute(
-            "UPDATE works SET kind = 'movie' WHERE id = ?1 AND kind IN ('show', 'anime')",
+            "UPDATE works SET kind = 'movie', anime_type = NULL
+             WHERE id = ?1 AND kind IN ('show', 'anime')",
             [target],
         )? > 0
     {

@@ -43,6 +43,18 @@ protocol LibrarySetup: Sendable {
     func awayFrame(_ json: String)
     /// What the core wants posted for devices away from home.
     func listenAway(_ post: @escaping @Sendable (String) -> Void)
+    /// SUB-053: whether Kinolune+ covers our relay to the own servers, and
+    /// until when (nil: until the next call).
+    func allowRelay(_ allowed: Bool, until: Date?)
+    /// Grants this Apple TV and the own servers our relay for some days;
+    /// throws ``RelayGrantError``.
+    func relayGrant(base: URL, account: String, token: String) throws -> RelayGrant
+    /// The own servers that use our relay, by their nodes; asks nothing over
+    /// the network.
+    func relayServers() -> [String]
+    /// The Apple TV is in another network: the ways to the own servers are
+    /// looked for again.
+    func networkChanged()
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -133,6 +145,17 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func awayFrame(_ json: String) { _ = family.awayFrame(json: json) }
     func listenAway(_ post: @escaping @Sendable (String) -> Void) { family.listenAway(listener: Away(post)) }
 
+    func allowRelay(_ allowed: Bool, until: Date?) {
+        browser.setRelayAllowed(allowed: allowed, untilMs: until.map { Int64($0.timeIntervalSince1970 * 1000) })
+    }
+
+    func relayGrant(base: URL, account: String, token: String) throws -> RelayGrant {
+        try browser.relayGrant(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
+    }
+
+    func relayServers() -> [String] { browser.relayServers() }
+    func networkChanged() { browser.networkChanged() }
+
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
     func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
     func cancelOffer() { family.setupCancel() }
@@ -192,7 +215,10 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
 
     func start() {}
     func stop() {}
-    func listen(_: FamilyListener) {}
+    private var listener: FamilyListener?
+    func listen(_ listener: FamilyListener) { lock.withLock { self.listener = listener } }
+    /// The family changed (tests).
+    func change(_ change: FamilyChange) { lock.withLock { listener }?.onChange(change: change) }
     /// What the family was sent, in order (tests).
     private var sent: [String] = []
     var told: [String] { lock.withLock { sent } }
@@ -225,11 +251,14 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         }
     }
 
+    /// What the account step answers, and how often a removal was forgiven (tests).
+    var accountAnswer: FamilyAccount = .unsupported
+    private(set) var forgiven = 0
     func accountStep(base _: URL, account _: String, token _: String, agreed _: Bool, moves _: Bool) -> FamilyAccount {
-        .unsupported
+        accountAnswer
     }
 
-    func accountForgive() {}
+    func accountForgive() { lock.withLock { forgiven += 1 } }
     func cloudSyncNow(base _: URL, account _: String, token _: String) -> FamilyCloud {
         lock.withLock {
             rounds += 1
@@ -254,6 +283,36 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func listenAway(_ post: @escaping @Sendable (String) -> Void) { lock.withLock { postAway = post } }
     /// The core has a frame for a device away from home (tests).
     func sendAway(_ body: String) { lock.withLock { postAway }?(body) }
+
+    /// SUB-053: what was asked about our relay, in order (tests).
+    private var relayCalls: [String] = []
+    var relayLog: [String] { lock.withLock { relayCalls } }
+    private var relaySays: Result<RelayGrant, Error> = .success(RelayGrant(
+        servers: 1, url: "https://relay.invalid", expiresMs: nil, told: 1, waiting: 0, refused: nil
+    ))
+    /// What the next grants answer (tests).
+    var relayAnswer: Result<RelayGrant, Error> {
+        get { lock.withLock { relaySays } }
+        set { lock.withLock { relaySays = newValue } }
+    }
+
+    private var relayNodes = ["n1"]
+    /// The own servers at our relay (tests).
+    var relayHomes: [String] {
+        get { lock.withLock { relayNodes } }
+        set { lock.withLock { relayNodes = newValue } }
+    }
+
+    func relayServers() -> [String] { relayHomes }
+    func allowRelay(_ allowed: Bool, until _: Date?) { lock.withLock { relayCalls.append("allowed \(allowed)") } }
+    func relayGrant(base _: URL, account _: String, token _: String) throws -> RelayGrant {
+        try lock.withLock { () -> Result<RelayGrant, Error> in
+            relayCalls.append("grant")
+            return relaySays
+        }.get()
+    }
+
+    func networkChanged() { lock.withLock { relayCalls.append("network") } }
 
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")

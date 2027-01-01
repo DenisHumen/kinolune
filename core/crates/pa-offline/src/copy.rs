@@ -162,6 +162,17 @@ impl Session<'_> {
         }
     }
 
+    /// Waits while a film is watched from outside the home over the same
+    /// link (BUG-750); false if stopped.
+    fn make_way(&self) -> bool {
+        while pa_sources::film_first::link_is_taken(self.source_id) {
+            if !self.sleep(Duration::from_secs(1)) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Sleeps, waking up for a stop request; false if stopped.
     fn sleep(&self, d: Duration) -> bool {
         let until = Instant::now() + d;
@@ -254,6 +265,9 @@ impl CopyHandler {
             source_id: plan.source_id,
             vfs: None,
         };
+        if !session.make_way() {
+            return Err(Stop::Interrupted);
+        }
 
         // What each file is read from: the file itself, or the optimized
         // copy the source makes first (SRV-012).
@@ -371,7 +385,7 @@ impl CopyHandler {
             .map_err(|e| Stop::Retry(e.to_string()))
         };
         while offset < size {
-            if ctx.stop_requested() {
+            if ctx.stop_requested() || !session.make_way() {
                 let _ = checkpoint(&out, offset);
                 return Err(Stop::Interrupted);
             }

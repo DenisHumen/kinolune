@@ -13,9 +13,11 @@ use pa_secrets::SecretStore;
 use pa_sources::device_key::{CloudAuth, allowed_backend};
 use pa_sources::pa_cloud::kinolune::{AccountKey, KinoluneSyncFs, SyncCache};
 pub use pa_sources::pa_cloud::kinolune::{Changed, ChangedFile};
-use pa_sync::account::{AccountPeer, AccountState};
+use pa_sync::account::{AccountLetter, AccountPeer, AccountState, AccountTie};
+use pa_sync::backend::codes;
 use pa_sync::folder::{CloudPeer, DIR};
 use pa_vfs::{ErrorKind, Vfs, VfsError, VfsPath, VfsWrite as _};
+use sha2::{Digest as _, Sha256};
 
 use crate::cloud_sync::{MAIL_EXT, MAX_MAIL};
 use crate::{Catalog, CloudSyncStatus, Error};
@@ -62,6 +64,68 @@ fn refused(e: VfsError) -> Error {
 fn family_of(text: &str) -> Option<String> {
     let all: serde_json::Value = serde_json::from_str(text).ok()?;
     Some(all.get("roster")?.get("family")?.as_str()?.to_owned())
+}
+
+/// The name of an account in [`AccountTie::account`].
+fn name_of(account_id: &str) -> String {
+    let digest = Sha256::digest(format!("kinolune.account-tie.v1\n{account_id}"));
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The letter of this device that the cloud has not taken yet.
+enum Letter {
+    /// Whatever waits goes on waiting.
+    Kept,
+    /// Only what the joining just now left: an older letter tells of keys
+    /// this device does not have any more.
+    Of(Option<AccountLetter>),
+}
+
+/// Notes that the family is in the cloud of `account` (BUG-724).
+fn tie(
+    catalog: &Catalog,
+    peer: &impl AccountPeer,
+    account: &str,
+    settled: bool,
+    letter: Letter,
+) -> Result<(), Error> {
+    let old = peer.account_tie();
+    let moved = old.as_ref().is_some_and(|t| t.account != account);
+    if moved {
+        catalog.cloud_moved()?;
+    }
+    let kept = || old.as_ref().filter(|_| !moved)?.letter.clone();
+    let new = AccountTie {
+        account: account.to_owned(),
+        settled,
+        letter: match letter {
+            Letter::Kept => kept(),
+            Letter::Of(letter) => letter,
+        },
+    };
+    if old.as_ref() == Some(&new) {
+        return Ok(());
+    }
+    peer.tie_account(&new).map_err(Error::Sync)
+}
+
+/// This device made the account's keys: whoever signs in next finds its
+/// profiles and sources.
+fn made(catalog: &Catalog, state: &AccountState) -> Result<(), Error> {
+    if state.others == 0 {
+        // Nobody else has a profile to give.
+        catalog.send_first_profile()?;
+    }
+    catalog.share_sources()?;
+    Ok(())
+}
+
+fn write_letter(fs: &KinoluneSyncFs, letter: &AccountLetter) -> Result<(), VfsError> {
+    let path = VfsPath::parse(DIR)?.join(&letter.file)?;
+    let mut text = letter.text.as_bytes();
+    let len = text.len() as u64;
+    fs.write_file(&path, 0, &mut text, len)?;
+    Ok(())
 }
 
 /// What the devices left for the account, the texts of their letters.
@@ -241,40 +305,65 @@ impl CloudRounds {
         }
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let cache = self.cache_of(&access);
+        let account = name_of(&access.account_id);
         let fs = storage(access, cache);
+        let mut taken = false;
         // Another device may be at it, too: whoever is second looks again.
         for _ in 0..4 {
             let state = peer.account_state();
             if state.removed {
                 return Ok(AccountStep::Removed);
             }
-            if state.account.is_some() && !state.stale {
+            // The member may be of another account, the one the user was
+            // signed in to before (BUG-724).
+            let known = peer.account_tie();
+            let settled = known.is_some_and(|t| t.settled && t.account == account);
+            if settled && state.account.is_some() && !state.stale {
                 return Ok(AccountStep::Ready);
             }
             let Some(kept) = fs.account_key().map_err(refused)? else {
+                tie(catalog, peer, &account, false, Letter::Kept)?;
                 return Ok(AccountStep::Unsupported);
             };
             match &kept {
-                AccountKey::Off => return Ok(AccountStep::Off),
+                AccountKey::Off => {
+                    tie(catalog, peer, &account, false, Letter::Kept)?;
+                    return Ok(AccountStep::Off);
+                }
                 AccountKey::Kept { id, text } => {
                     let replaced = state.gone.contains(id)
                         || state.stale && state.account.as_ref() == Some(id);
                     if !replaced {
-                        if family_of(text) == state.family {
-                            // Its letter comes with a round.
+                        let same = state.family.is_some() && family_of(text) == state.family;
+                        if same && (taken || state.account.as_ref() == Some(id)) {
+                            tie(catalog, peer, &account, true, Letter::Kept)?;
+                            if taken && state.made {
+                                made(catalog, &state)?;
+                            }
                             return Ok(AccountStep::Ready);
                         }
                         let letters = letters(&fs)?;
+                        // Whoever made the key may not know that the backend
+                        // has it: its answer got lost, and no letter ever
+                        // comes (BUG-724).
+                        if same && peer.account_take(text, &letters).map_err(Error::Sync)? {
+                            taken = true;
+                            continue;
+                        }
                         // Everybody left the account's family for this one,
                         // one by one: this one is it now.
-                        let deserted = state.others > 0
-                            && peer.account_empty(text, &letters).map_err(Error::Sync)?;
+                        let deserted = same
+                            || state.others > 0
+                                && peer.account_empty(text, &letters).map_err(Error::Sync)?;
                         if !deserted {
                             let moves = state.others == 0 || state.fresh || wish.moves;
                             if !moves {
                                 return Ok(AccountStep::Separate);
                             }
-                            return self.join(catalog, peer, &fs, (id, text), &letters);
+                            let letter = self.join(catalog, peer, &fs, (id, text), &letters)?;
+                            tie(catalog, peer, &account, true, Letter::Of(letter))?;
+                            catalog.share_sources()?;
+                            return Ok(AccountStep::Joined);
                         }
                     }
                 }
@@ -285,7 +374,9 @@ impl CloudRounds {
                     }
                     // Only they were told that we cannot read the cloud. A
                     // family that never used it is as one that begins now.
-                    if used.own > 0 && !wish.agreed {
+                    // And the key of another account goes only when they say so.
+                    let other = state.account.is_some() && !settled;
+                    if (used.own > 0 || other) && !wish.agreed {
                         return Ok(AccountStep::Ask);
                     }
                 }
@@ -297,17 +388,15 @@ impl CloudRounds {
             };
             if fs.set_account_key(&kept, &new).map_err(refused)? {
                 peer.account_done().map_err(Error::Sync)?;
-                if state.others == 0 {
-                    // Nobody else has a profile to give.
-                    catalog.send_first_profile()?;
-                }
-                catalog.share_sources()?;
+                tie(catalog, peer, &account, true, Letter::Kept)?;
+                made(catalog, &state)?;
                 return Ok(AccountStep::Created);
             }
         }
         Err(Error::Sync("the account's keys keep changing".into()))
     }
 
+    /// Returns the letter to the others when the cloud did not take it.
     fn join(
         &self,
         catalog: &Catalog,
@@ -315,21 +404,25 @@ impl CloudRounds {
         fs: &KinoluneSyncFs,
         (id, text): (&str, &str),
         letters: &[String],
-    ) -> Result<AccountStep, Error> {
+    ) -> Result<Option<AccountLetter>, Error> {
         let told = peer.account_join(text, letters).map_err(Error::Sync)?;
         // The others hear of this device first: what it writes afterwards
         // counts for them.
-        let dir = VfsPath::parse(DIR).map_err(refused)?;
-        let path = dir
-            .join(&format!("{id}.{}{MAIL_EXT}", peer.device_id()))
-            .map_err(refused)?;
-        fs.write_file(&path, 0, &mut told.as_bytes(), told.len() as u64)
-            .map_err(refused)?;
+        let letter = AccountLetter {
+            file: format!("{id}.{}{MAIL_EXT}", peer.device_id()),
+            text: told,
+        };
+        let waits = match write_letter(fs, &letter) {
+            Ok(()) => None,
+            // The subscription ended: everything can still be read, and the
+            // others hear of this device once it goes on (BUG-724).
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => Some(letter),
+            Err(e) => return Err(refused(e)),
+        };
         // The fresh default profile takes the family's, not the other way.
         catalog.adopt_family_profiles()?;
         peer.account_done().map_err(Error::Sync)?;
-        catalog.share_sources()?;
-        Ok(AccountStep::Joined)
+        Ok(waits)
     }
 
     /// The user does not want the account's keys at the backend (`off`), or
@@ -346,6 +439,7 @@ impl CloudRounds {
             return Err(Error::Sync("the backend must be https".into()));
         }
         let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let account = name_of(&access.account_id);
         let fs = storage(access.clone(), self.cache_of(&access));
         for _ in 0..4 {
             let Some(kept) = fs.account_key().map_err(refused)? else {
@@ -363,6 +457,7 @@ impl CloudRounds {
                         continue;
                     }
                     peer.account_done().map_err(Error::Sync)?;
+                    tie(catalog, peer, &account, true, Letter::Kept)?;
                     return Ok(AccountStep::Created);
                 }
                 (_, true) => {
@@ -385,6 +480,7 @@ impl CloudRounds {
             if peer.account_drop().map_err(Error::Sync)? {
                 peer.account_done().map_err(Error::Sync)?;
             }
+            tie(catalog, peer, &account, false, Letter::Kept)?;
             return Ok(AccountStep::Off);
         }
         Err(Error::Sync("the account's keys keep changing".into()))
@@ -403,10 +499,28 @@ impl CloudRounds {
         }
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let (heard, changed) = (access.heard, access.changed.clone());
+        let account = name_of(&access.account_id);
         let cache = self.cache_of(&access);
         let fs = storage(access, cache.clone()).heard(heard).changed(changed);
         // A change from here on is for the next round: announced again.
         self.pending.store(false, Ordering::Release);
+        let known = peer.account_tie();
+        if known.as_ref().is_some_and(|t| t.account != account) {
+            // BUG-724: the family is in the cloud of another account. Before
+            // the account step has settled this one, the library must not go
+            // there.
+            return Ok(catalog.cloud_failed(codes::UNPAIRED)?.status);
+        }
+        if let Some(mut known) = known
+            && let Some(letter) = known.letter.take()
+        {
+            match write_letter(&fs, &letter) {
+                Ok(()) => peer.tie_account(&known).map_err(Error::Sync)?,
+                Err(e) => {
+                    tracing::debug!(target: "pa_catalog::cloud_sync", error = %e, "letter waits");
+                }
+            }
+        }
         // SYNC-022: devices that never share a network hear of each other
         // here.
         catalog.exchange_family_mail(
@@ -429,7 +543,9 @@ impl CloudRounds {
         run.status.retry_after_ms = cache
             .busy_for()
             .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX).max(1));
-        if run.changed > 0 {
+        // BUG-725: films of a ready library are no ops.
+        let shown = catalog.take_ready_shown();
+        if run.changed > 0 || shown {
             peer.library_changed();
         }
         Ok(run.status)

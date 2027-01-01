@@ -130,13 +130,17 @@ fn folders(account: &s::pa_nextcloud::Account) -> Vec<CoreNextcloudFolder> {
     out
 }
 
-fn account_of(p: &SignInState, a: &s::pa_nextcloud::Account) -> CoreNextcloudAccount {
+/// Asks the server for the folders: do not call it under the `pending` lock.
+fn account_of(
+    server: &s::pa_nextcloud::ServerInfo,
+    a: &s::pa_nextcloud::Account,
+) -> CoreNextcloudAccount {
     CoreNextcloudAccount {
         user_id: a.user_id.clone(),
         display_name: a.display_name.clone(),
         server: a.base_url.clone(),
-        product: p.server.product.clone(),
-        version: p.server.version.clone(),
+        product: server.product.clone(),
+        version: server.version.clone(),
         folders: folders(a),
     }
 }
@@ -200,23 +204,28 @@ impl CoreNextcloud {
     /// `None` until the user granted access in the browser; then who
     /// signed in and the shared folders and external storages they see.
     pub fn poll(&self, handle: u64) -> NcResult<Option<CoreNextcloudAccount>> {
-        // The network calls run outside the lock.
-        let sign_in = {
+        // The network calls, the folders of the account too, run outside the
+        // lock: `cancel` waits for it on the UI thread (BUG-735).
+        let (sign_in, server) = {
             let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
             let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
             if let Some(a) = &p.account {
-                return Ok(Some(account_of(p, a)));
+                let (server, account) = (p.server.clone(), a.clone());
+                drop(pending);
+                return Ok(Some(account_of(&server, &account)));
             }
-            p.sign_in.take().ok_or_else(no_sign_in)?
+            let sign_in = p.sign_in.take().ok_or_else(no_sign_in)?;
+            (sign_in, p.server.clone())
         };
-        let result = sign_in.poll();
+        let result = sign_in
+            .poll()
+            .map(|granted| granted.map(|a| (account_of(&server, &a), a)));
         let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(p) = pending.get_mut(&handle) else {
             return Err(no_sign_in()); // cancelled meanwhile
         };
         match result {
-            Ok(Some(account)) => {
-                let out = account_of(p, &account);
+            Ok(Some((out, account))) => {
                 p.account = Some(account);
                 Ok(Some(out))
             }
@@ -251,7 +260,7 @@ impl CoreNextcloud {
             tls_pin: pin,
             account: None,
         };
-        let out = account_of(&p, &account);
+        let out = account_of(&p.server, &account);
         let handle = self.insert(SignInState {
             account: Some(account),
             ..p
@@ -271,25 +280,21 @@ impl CoreNextcloud {
         name: Option<String>,
         source_id: Option<i64>,
     ) -> NcResult<CoreManagedSource> {
-        let p = self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&handle)
-            .ok_or_else(no_sign_in)?;
-        let Some(account) = &p.account else {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(handle, p);
-            return Err(not_granted());
+        // In one step: a `cancel` or `poll` in between would be lost.
+        let (server, pin, account) = {
+            let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+            let p = pending.get_mut(&handle).ok_or_else(no_sign_in)?;
+            let account = p.account.take().ok_or_else(not_granted)?;
+            let taken = (p.server.clone(), p.tls_pin.clone(), account);
+            pending.remove(&handle);
+            taken
         };
-        let pin = p.tls_pin.as_deref();
+        let pin = pin.as_deref();
         let source = match source_id {
-            Some(id) => self.sources.relink_nextcloud(id, &p.server, account, pin)?,
+            Some(id) => self.sources.relink_nextcloud(id, &server, &account, pin)?,
             None => self
                 .sources
-                .create_nextcloud(&p.server, account, pin, name.as_deref())?,
+                .create_nextcloud(&server, &account, pin, name.as_deref())?,
         };
         Ok(source.into())
     }

@@ -12,7 +12,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../widgets/form_window.dart' show FormSwitch;
+import '../widgets/form_window.dart' show FormMore, FormSwitch;
 import '../widgets/k_panel.dart';
 import '../widgets/thing_row.dart';
 import 'cloud_sync_controller.dart';
@@ -215,12 +215,29 @@ class CloudNewsCard extends StatelessWidget {
       icon: Icons.cloud_done_outlined,
       title: l.cloudNewsTitle,
       body: cloud.keys ? l.cloudNewsBodyKeys : l.cloudNewsBody,
-      row: FormSwitch(
-        key: const ValueKey('cloud-news-switch'),
-        title: l.accountCloudSync,
-        // Asked about, it is as good as on: «Понятно» starts it.
-        value: true,
-        onChanged: (_) => unawaited(cloud.setEnabled(false)),
+      row: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FormSwitch(
+            key: const ValueKey('cloud-news-switch'),
+            title: l.accountCloudSync,
+            // Asked about, it is as good as on: «Понятно» starts it.
+            value: true,
+            onChanged: (_) => unawaited(cloud.setEnabled(false)),
+          ),
+          if (cloud.keys)
+            FormMore(
+              title: l.sourcesErrorDetails,
+              children: [
+                Text(
+                  l.cloudNewsKeysMore,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: KColors.textSecondary),
+                ),
+              ],
+            ),
+        ],
       ),
       actions: [
         KButton(

@@ -50,7 +50,7 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use pa_scanner::CancelToken;
 use pa_vfs::VfsPath;
 
-use crate::news::Pauses;
+use crate::news::{Heard, Pauses};
 use crate::scan::{RescanReport, ScanPhase};
 use crate::{Catalog, Connector, Error, Source};
 
@@ -115,9 +115,16 @@ pub enum WatchReason {
     Check,
     /// The server of the source said that it has something new (SRV-028).
     News,
+    /// Nothing was scanned: a disc was put into a drive of the server of the
+    /// source or taken out, or the line to the server has just opened
+    /// (PLAY-020).
+    Discs,
     /// The last scan of the source never finished, or videos wait for
     /// recognition.
     Unfinished,
+    /// Nothing was rescanned: films came from another device (BUG-725),
+    /// without posters and descriptions yet.
+    Ready,
 }
 
 /// A rescan done by the watcher.
@@ -167,6 +174,10 @@ enum Msg {
     CheckSource(i64),
     /// The server of this source has something new.
     News(i64),
+    /// A disc was put into a drive of this source's server or taken out.
+    Discs(i64),
+    /// Films came from another device.
+    Ready,
     Stop,
 }
 
@@ -250,6 +261,10 @@ impl LibraryWatcher {
         } else {
             catalog.sources_to_finish().unwrap_or_default()
         };
+        let ready_tx = tx.clone();
+        catalog.on_ready_undescribed(pa_sync::OnRecord::new(move || {
+            let _ = ready_tx.send(Msg::Ready);
+        }));
         let cancel = CancelToken::new();
         let connector = catalog.connector();
         let run = Run {
@@ -278,6 +293,8 @@ impl LibraryWatcher {
             .name("pa-library-watch".into())
             .spawn(move || run.run(&rx))
             .map_err(|e| Error::Io(e.to_string()))?;
+        // Also what came before this watcher.
+        let _ = tx.send(Msg::Ready);
         let deaf = Arc::new(AtomicBool::new(false));
         for s in remote {
             listen(connector.clone(), s, Arc::clone(&deaf), tx.clone());
@@ -339,8 +356,13 @@ fn listen(connector: Arc<dyn Connector>, source: Source, deaf: Arc<AtomicBool>, 
     let spawned = std::thread::Builder::new()
         .name("pa-library-news".into())
         .spawn(move || {
-            crate::news::follow(&*connector, &source, &deaf, Pauses::default(), &|| {
-                let _ = tx.send(Msg::News(source.id));
+            crate::news::follow(&*connector, &source, &deaf, Pauses::default(), &|heard| {
+                if heard != Heard::Discs {
+                    let _ = tx.send(Msg::News(source.id));
+                }
+                if heard != Heard::Library {
+                    let _ = tx.send(Msg::Discs(source.id));
+                }
             });
         });
     if let Err(e) = spawned {
@@ -447,6 +469,10 @@ impl Run {
                 Ok(Msg::Check(min_age)) => self.on_check(min_age),
                 Ok(Msg::CheckSource(id)) => self.on_check_source(id),
                 Ok(Msg::News(id)) => self.on_news(id),
+                Ok(Msg::Discs(id)) => {
+                    (self.on_event)(WatchEvent::new(id, false, WatchReason::Discs));
+                }
+                Ok(Msg::Ready) => self.on_ready(),
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.rescan_due();
@@ -488,6 +514,16 @@ impl Run {
         let now = Instant::now();
         for s in self.sources.iter_mut().filter(|s| s.source.source_id == id) {
             mark(&mut s.pending, None, now, WatchReason::News);
+        }
+    }
+
+    /// The app fetches posters and descriptions after an event of the
+    /// watcher: films no scan has found need one of their own.
+    fn on_ready(&mut self) {
+        for (id, files) in self.catalog.take_ready_undescribed() {
+            let mut event = WatchEvent::new(id, false, WatchReason::Ready);
+            event.report.added = u64::try_from(files).unwrap_or(u64::MAX);
+            (self.on_event)(event);
         }
     }
 

@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 import 'package:pa_player/pa_player.dart' show CoverColour, PlayingLevel;
 
 import '../../integration/library.dart';
@@ -27,6 +28,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/waiting.dart';
 import '../detail_actions.dart' show DetailActionRow;
 import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
 import '../../widgets/local_pictures.dart';
@@ -1207,15 +1209,11 @@ class CoverShelfShape extends StatelessWidget {
     final d = KDensity.of(context);
     final compact = d.isCompact(context);
     final hero = compact ? 140.0 : (d.isTv ? 190.0 : 232.0);
-    Widget plate(double w, double h, [double r = 8]) => DecoratedBox(
-      decoration: BoxDecoration(
-        color: KColors.overlay(.07),
-        borderRadius: BorderRadius.circular(r),
-      ),
-      child: SizedBox(width: w, height: h),
-    );
-    return ExcludeSemantics(
+    Widget plate(double w, double h, [double? r]) =>
+        WaitingShape(width: w, height: h, radius: r);
+    return PaWaiting(
       key: const ValueKey('cover-shelf-shape'),
+      label: context.l10n.libraryWaiting,
       child: ClipRect(
         child: Padding(
           padding: musicPagePadding(d),
@@ -1253,7 +1251,7 @@ class CoverShelfShape extends StatelessWidget {
                 child: Row(
                   children: [
                     for (var i = 0; i < 9; i++) ...[
-                      plate(d.albumWidth, d.albumWidth, d.cardRadius),
+                      plate(d.albumWidth, d.albumWidth),
                       SizedBox(width: d.gap),
                     ],
                   ],

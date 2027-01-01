@@ -40,7 +40,13 @@ import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
-    show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
+    show
+        AppLink,
+        AppLinkQueue,
+        DownloadsLink,
+        ItemLink,
+        SetupLinks,
+        TwitchLiveLink;
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
@@ -95,6 +101,7 @@ import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
+import 'tv_mode/tv_quality.dart' show TvQuality;
 import 'tv_mode/tv_root.dart';
 import 'widgets/secret_storage_text.dart';
 
@@ -898,7 +905,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                         if (demoBanner)
                           _TopBanner(
                             key: const ValueKey('demo-banner'),
-                            icon: Icons.auto_awesome_outlined,
+                            icon: Icons.play_circle_outline_rounded,
                             iconColor: KColors.accent,
                             text: l.demoBanner,
                             action: l.demoLeave,
@@ -964,6 +971,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           child: tv || _services.tvMode.supported
               ? TvCurtain(
                   mode: _services.tvMode,
+                  trial: TvQuality.timesFrames,
                   child: TvModeScale(
                     enabled: tv,
                     interfaceSize: _services.tvMode.interfaceSize,
@@ -1002,9 +1010,11 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           );
         }
         if (_services.onboardingPending) {
-          return OnboardingScreen(
-            onTryDemo: _useDemo,
-            onFinish: () => unawaited(_services.completeOnboarding()),
+          return SetupLinks(
+            child: OnboardingScreen(
+              onTryDemo: _useDemo,
+              onFinish: () => unawaited(_services.completeOnboarding()),
+            ),
           );
         }
         final profiles = _services.profileControl;

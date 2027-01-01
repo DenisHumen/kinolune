@@ -1,0 +1,11 @@
+[
+  ["y-containers", "#containers", 1440, 900, []],
+  ["y-containers-t", "#containers", 1024, 768, []],
+  ["y-containers-new", "?set=new#containers", 1440, 900, []],
+  ["y-containers-error", "?state=error#containers", 1440, 900, []],
+  ["y-install", "#containers", 1440, 900, [".hero .main"]],
+  ["yp-containers", "#containers", 390, 844, ["full"]],
+  ["yp-containers-new", "?set=new#containers", 390, 844, ["full"]],
+  ["yp-install", "#containers", 390, 844, [".hero .main"]],
+  ["y-containers-three", "?set=three#containers", 1440, 900, []]
+]

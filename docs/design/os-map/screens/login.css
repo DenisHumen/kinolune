@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+.gate { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 32px 24px; } .srv { text-align: center; } .srv .art { width: 176px; margin-bottom: 20px; } .srv h1 { font-size: 24px; line-height: 32px; } .srv p { color: var(--ink-2); } .gate .in { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 16px; } .gate .in > .btn { width: 100%; } .gate .inp, .gate .in > .btn { height: 44px; } .gate form .main { margin-top: 8px; } .gate .in > .quiet { margin-top: -8px; } .note { display: flex; gap: 10px; color: var(--ink-on); } .note .i { margin-top: 1px; color: var(--ink-2); } .gate > .in > .mut { text-align: center; }
+@media (max-width: 899px) { .gate { gap: 28px; } .gate .inp, .gate .in > .btn { height: 48px; } .srv .art { width: 144px; } }
+.er { text-wrap: balance; }

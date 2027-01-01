@@ -86,9 +86,19 @@ A track counts once half of it or 4 minutes have played. Tracks shorter than 30 
 
 ### Bit-perfect and DSD
 
-Bit-perfect output (the sound reaches the DAC unchanged) and a dedicated DSD mode are still in progress. For now the sound goes through the system mixer.
+**Bit-perfect** means that the sound reaches the DAC exactly as it is in the file. Turn it on in Settings → Playback → "Exclusive output (bit-perfect)": on Windows, macOS and Linux, and on Android 14 or newer with a USB DAC. While music plays, other apps are silent, and the system volume may not work: turn the amplifier down first. On a pause the device is free again. Now Playing says "bit-perfect" when it is so. The equalizer and volume leveling (ReplayGain) change the sound, so the mark goes away with them.
 
-The equalizer and ReplayGain always change the sound, so with them on the output is not bit-perfect.
+**DSD** files (`.dsf` and `.dff`) play on any device, nothing has to be turned on: Kinolune turns them into ordinary sound at 176.4 kHz. Now Playing says "DSD64 → PCM 176.4 kHz". DSD is often recorded quieter than other music; Kinolune does not make it louder.
+
+If your DAC plays DSD itself (on Windows, macOS and Linux):
+
+1. Connect the DAC over USB and choose it as the sound output of the computer.
+2. Settings → Playback: turn on "Exclusive output (bit-perfect)", then "Send DSD straight to the DAC (DoP)" below it.
+3. Play a DSD track. The DAC shows DSD, and Now Playing says "DSD64 · DoP · bit-perfect".
+
+- You hear a quiet hiss instead of music: the DAC does not know DoP. Turn the second switch off.
+- DSD goes out as ordinary sound when the DAC does not take it, when the volume in Kinolune is not 100%, with the equalizer, and when a file has more than two channels. Now Playing shows which one it is.
+- Packed `.dff` files (DST) always play as ordinary sound.
 
 ## Audiobooks
 

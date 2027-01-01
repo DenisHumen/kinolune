@@ -18,8 +18,8 @@ import '../widgets/focusable.dart';
 import 'live_uploads.dart';
 import '../widgets/form_window.dart';
 import '../widgets/thing_row.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/long_press_menu.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// «Копируется с …» and the line below it of a card in [p].
 (String, String?) liveUploadStatus(
@@ -597,9 +597,10 @@ class _PickerDialogState extends State<_PickerDialog> {
           ],
         ),
         if (found == null)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: KWaiting(size: 40)),
+          WorkWaiting(
+            rows: 4,
+            label: l.searchWaiting,
+            picture: const Size(44, 66),
           )
         else if (found.isEmpty)
           FormNote(l.liveUploadNoResults, icon: Icons.search_off_rounded)

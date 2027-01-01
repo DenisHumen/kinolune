@@ -11,6 +11,7 @@ export 'src/engine/apple_engine.dart';
 export 'src/engine/audio_processing.dart';
 export 'src/engine/audio_profile.dart';
 export 'src/engine/android_exclusive_device.dart' show AndroidExclusiveDevice;
+export 'src/engine/dsd_output.dart';
 export 'src/engine/exclusive_device.dart' show LinuxExclusiveDevice;
 export 'src/engine/media_kit_engine.dart'
     show

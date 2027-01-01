@@ -18,10 +18,10 @@ import '../widgets/k_overlays.dart';
 import '../widgets/form_window.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/focusable.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/calm_error.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// The text of a failed file operation.
 String filesErrorText(AppLocalizations l, Object e) {
@@ -319,10 +319,7 @@ class _FolderPickerState extends State<_FolderPicker> {
     final source = _source;
     final folders = _folders;
     final sources = _sources;
-    const waiting = Padding(
-      padding: EdgeInsets.symmetric(vertical: 28),
-      child: Center(child: KWaiting(size: 40)),
-    );
+    const waiting = WorkWaiting(rows: 4);
     Widget quiet(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Text(text, style: rowDetailStyle(context)),

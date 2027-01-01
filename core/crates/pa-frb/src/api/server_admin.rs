@@ -695,6 +695,32 @@ pub struct CoreServerDisk {
     pub libraries: Vec<i64>,
 }
 
+/// The nightly update of the server itself (SRV-035).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreNightUpdate {
+    /// Its timer is set up on that computer.
+    pub installed: bool,
+    pub enabled: bool,
+    /// `on`, `current`, `updated`, `failed`, `busy`, `unverified`,
+    /// `unreachable` or something newer.
+    pub result: String,
+    /// The version it was about; empty when there was none.
+    pub to: String,
+    pub at_ms: i64,
+}
+
+impl From<pa_remote::admin::NightUpdate> for CoreNightUpdate {
+    fn from(n: pa_remote::admin::NightUpdate) -> Self {
+        Self {
+            installed: n.installed,
+            enabled: n.enabled,
+            result: n.result,
+            to: n.to,
+            at_ms: n.at_ms,
+        }
+    }
+}
+
 /// The computer under the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreServerMachine {
@@ -1039,6 +1065,16 @@ impl CoreServerAdmin {
     /// The computer under the server (UI-086); `None` for an older server.
     pub fn machine(&self) -> AdminResult<Option<CoreServerMachine>> {
         Ok(self.client.machine()?.map(Into::into))
+    }
+
+    /// What the last night brought (SRV-035); `None` for an older server.
+    pub fn night_update(&self) -> AdminResult<Option<CoreNightUpdate>> {
+        Ok(self.client.night_update()?.map(Into::into))
+    }
+
+    /// Turns the nightly update on or off; the state after.
+    pub fn set_night_update(&self, enabled: bool) -> AdminResult<CoreNightUpdate> {
+        Ok(self.client.set_night_update(enabled)?.into())
     }
 
     /// Renames the server (UI-086); an empty name goes back to the one given

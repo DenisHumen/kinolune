@@ -53,6 +53,9 @@ class LibraryFilter {
   /// Star ratings 1–5; 0 = not rated.
   final Set<int> ratings;
 
+  /// People by their name in the metadata, actors and crew (UI-087).
+  final List<String> people;
+
   /// Only the favorites of the active profile (LIB-010).
   final bool favorites;
 
@@ -69,6 +72,7 @@ class LibraryFilter {
     this.categories = const [],
     this.tags = const [],
     this.ratings = const {},
+    this.people = const [],
     this.favorites = false,
   });
 
@@ -85,6 +89,7 @@ class LibraryFilter {
       categories.isEmpty &&
       tags.isEmpty &&
       ratings.isEmpty &&
+      people.isEmpty &&
       !favorites;
 
   @override
@@ -102,6 +107,7 @@ class LibraryFilter {
       _listEq(other.sources, sources) &&
       _listEq(other.categories, categories) &&
       _listEq(other.tags, tags) &&
+      _listEq(other.people, people) &&
       _setEq(other.ratings, ratings);
 
   @override
@@ -118,6 +124,7 @@ class LibraryFilter {
     Object.hashAll(categories),
     Object.hashAll(tags),
     Object.hashAllUnordered(ratings),
+    Object.hashAll(people),
     favorites,
   );
 
@@ -127,7 +134,7 @@ class LibraryFilter {
       'watched: $watched, resolutions: $resolutions, hdr: $hdr, '
       'audio: $audioFormats, languages: $audioLanguages, sources: $sources, '
       'categories: $categories, tags: $tags, ratings: $ratings, '
-      'favorites: $favorites)';
+      'people: $people, favorites: $favorites)';
 }
 
 bool _listEq<T>(List<T> a, List<T> b) {

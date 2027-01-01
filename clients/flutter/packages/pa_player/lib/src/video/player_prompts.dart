@@ -230,10 +230,12 @@ class SkipPrompt extends StatefulWidget {
     this.focusNode,
     this.lit = false,
     this.gamepad = false,
+    this.okRight = false,
   });
 
   /// With [lit]: a gamepad is in the hands, so the sign is of its button.
   final bool gamepad;
+  final bool okRight;
 
   /// A TV (DSN-068): «OK» presses it wherever the focus is, so it looks like
   /// the focus and wears the sign of the button.
@@ -338,7 +340,7 @@ class _SkipPromptState extends State<SkipPrompt> {
                             children: [
                               if (widget.lit) ...[
                                 widget.gamepad
-                                    ? const PadSign()
+                                    ? PadSign(right: widget.okRight)
                                     : const _OkSign(),
                                 const SizedBox(width: 12),
                               ],
@@ -408,20 +410,25 @@ class _OkSign extends StatelessWidget {
 }
 
 /// The lower one of the four buttons under the right thumb. No letter: it is
-/// «A» on one gamepad and a cross on another, but always in this place.
+/// «A» on one gamepad and a cross on another, but always in this place; with
+/// [right] the right one.
 class PadSign extends StatelessWidget {
-  const PadSign({super.key});
+  const PadSign({super.key, this.right = false});
+
+  final bool right;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.square(
-    key: ValueKey('osd-pad-sign'),
+  Widget build(BuildContext context) => SizedBox.square(
+    key: const ValueKey('osd-pad-sign'),
     dimension: 30,
-    child: CustomPaint(painter: _PadSignPainter()),
+    child: CustomPaint(painter: _PadSignPainter(right: right)),
   );
 }
 
 class _PadSignPainter extends CustomPainter {
-  const _PadSignPainter();
+  const _PadSignPainter({required this.right});
+
+  final bool right;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -431,18 +438,20 @@ class _PadSignPainter extends CustomPainter {
       ..color = PaTokens.focusLabel
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
-    for (final at in [Offset(0, -way), Offset(-way, 0), Offset(way, 0)]) {
+    final ok = right ? Offset(way, 0) : Offset(0, way);
+    final other = right ? Offset(0, way) : Offset(way, 0);
+    for (final at in [Offset(0, -way), Offset(-way, 0), other]) {
       canvas.drawCircle(c + at, size.shortestSide * .13, quiet);
     }
     canvas.drawCircle(
-      c + Offset(0, way),
+      c + ok,
       size.shortestSide * .19,
       Paint()..color = PaTokens.focusLabel,
     );
   }
 
   @override
-  bool shouldRepaint(_PadSignPainter old) => false;
+  bool shouldRepaint(_PadSignPainter old) => old.right != right;
 }
 
 /// The next episode: its picture, its name, the white capsule whose ring

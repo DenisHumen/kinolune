@@ -42,6 +42,9 @@ class _Dac implements ExclusiveDevice {
   Future<void> give() async => held = false;
 
   @override
+  List<int> takesRates(List<int> wanted) => const [];
+
+  @override
   Duration get linger => Duration.zero;
 }
 

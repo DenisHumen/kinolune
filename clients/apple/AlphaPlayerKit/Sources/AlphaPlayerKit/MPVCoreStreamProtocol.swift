@@ -25,9 +25,13 @@ final class MPVCoreStreamProtocol: @unchecked Sendable {
     }
 
     /// The URI to give mpv: `pa-core://<uri>` when the resolver serves it,
-    /// otherwise `nil` (mpv opens the URI itself).
+    /// otherwise `nil` (mpv opens the URI itself). A playlist stays with the
+    /// HTTP proxy (SUB-053): its parts are relative addresses, which
+    /// `pa-core://` cannot resolve.
     func mpvURI(for uri: String) -> String? {
-        resolver.isLocal(uri) ? Self.prefix + uri : nil
+        let path = uri.prefix(while: { $0 != "?" })
+        if path.lowercased().hasSuffix(".m3u8") { return nil }
+        return resolver.isLocal(uri) ? Self.prefix + uri : nil
     }
 
     /// The original URI of a `pa-core://` URI.

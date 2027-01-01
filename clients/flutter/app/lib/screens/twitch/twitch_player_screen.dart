@@ -463,8 +463,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   /// the player.
   @override
   void miniChanged(bool mini) {
-    final osd = _playerKey.currentState?.osd;
-    if (osd == null) return;
+    final player = _playerKey.currentState;
+    if (player == null) return;
+    // The app around the window is not held on its side (BUG-729).
+    if (mini) player.letTurn();
+    final osd = player.osd;
     osd.closePanel();
     mini ? osd.hide() : osd.show();
   }

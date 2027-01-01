@@ -68,6 +68,14 @@ class ExclusiveOutput {
     return _holds(v('audio-out-params/format'), v('audio-params/format'));
   }
 
+  /// The output is open and something in it alters the samples. Between two
+  /// tracks nothing is known, which is neither this nor [unchanged].
+  static bool changed(Map<String, String> p) =>
+      !unchanged(p) &&
+      properties
+          .where((name) => name != 'af')
+          .every((name) => (p[name] ?? '').isNotEmpty);
+
   /// How many bits of a sample the output format [out] keeps. [packed]:
   /// Android's 24 bits in three bytes, which mpv calls `s32`.
   static int exactBits(String out, {bool packed = false}) =>

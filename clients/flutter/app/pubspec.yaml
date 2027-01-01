@@ -89,6 +89,9 @@ dependencies:
   # BUG-022: native local paths on Windows (BSD-3-Clause).
   path: ^1.9.1
   path_provider: ^2.1.6
+  # PKG-007: the folders of the Microsoft Store package (BSD-3-Clause, already in the
+  # tree through path_provider).
+  path_provider_platform_interface: ^2.1.3
   permission_handler: ^13.0.2
   qr: ^4.0.1
   # TWI-005: "Open on Twitch" on phones and desktops, links (BSD-3-Clause).

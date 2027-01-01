@@ -66,6 +66,15 @@ pub(crate) fn jobs(db: &Path) -> Result<Jobs, String> {
     let storage = pa_storage::StorageManager::open(db, pa_storage::StorageConfig::app())
         .map_err(|e| format!("storage: {e}"))?;
     storage.attach(&queue);
+    // BUG-750: a phone that starts on mobile data began its «only on Wi-Fi»
+    // downloads before anybody had said what network it is on. Until the app
+    // has, it is mobile data.
+    if cfg!(any(target_os = "ios", target_os = "android")) {
+        queue.set_conditions(pa_jobs::Conditions {
+            network: pa_jobs::Network::Metered,
+            ..queue.conditions()
+        });
+    }
     // CORE-009: job events go to `core_events` too.
     crate::bus::forward_jobs(&queue, db.to_path_buf());
     let driver = queue.start();

@@ -793,10 +793,13 @@ void main() {
         deviceId: 'b',
         name: 'Tablet',
         kind: SyncDeviceKind.tablet,
+        // The account itself (BUG-723): not a device of that name.
+        letInBy: 'Kinolune+',
       ),
     );
     await settle(t);
     expect(find.text(en.familyJoinedNews('Tablet')), findsOneWidget);
+    expect(find.text(en.familyJoinedNewsAccount), findsOneWidget);
     await t.tap(_key('family-new-device-not-me'));
     await settle(t);
     await t.tap(_key('family-new-device-remove'));
