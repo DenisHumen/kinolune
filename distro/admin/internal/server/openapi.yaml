@@ -108,14 +108,17 @@ components:
         created: {type: string, format: date-time}
         web: {type: object, properties: {port: {type: integer}, path: {type: string}, https: {type: boolean}}}
         phase: {type: string, enum: [installing, updating, undoing, moving, removing]}
+        step: {type: string, description: "fetch: nothing has changed yet, the job can be stopped"}
         done: {type: integer, description: "images fetched"}
         of: {type: integer}
         move_to: {type: string}
-        error: {type: string, enum: [image, no_room, start, undone, pool_away, failed]}
+        error: {type: string, enum: [image, no_room, start, undone, pool_away, stayed, cancelled, failed]}
         detail: {type: string, description: "what the container has written, or the error of the system"}
         before: {type: object, description: "the version before the last update is kept", additionalProperties: {type: string}}
         before_at: {type: string, format: date-time}
         newer: {type: boolean, description: "there is a newer version"}
+        left_out: {type: array, items: {type: string}, description: "folders that an app from a disk had and a person has to give again"}
+        secrets: {type: array, items: {type: object}, description: "passwords that stand in commands as ${secret:NAME}"}
         services:
           type: array
           items:
@@ -129,7 +132,9 @@ components:
               user: {type: string}
               env: {type: array, items: {type: object, properties: {name: {type: string}, value: {type: string}, secret: {type: boolean}}}}
               ports: {type: array, items: {type: object, properties: {host: {type: integer}, container: {type: integer}, proto: {type: string, enum: [tcp, udp]}}}}
-              mounts: {type: array, items: {type: object, properties: {data: {type: string, description: "own data of the app"}, folder: {type: string, description: "a folder of the server"}, target: {type: string}, write: {type: boolean}}}}
+              mounts: {type: array, items: {type: object, properties: {data: {type: string, description: "own data of the app"}, folder: {type: string, description: "a folder of the server"}, target: {type: string}, write: {type: boolean}, read_only: {type: boolean, description: "own data that this service only reads"}}}}
+              hostname: {type: string}
+              aliases: {type: array, items: {type: string}}
               after: {type: array, items: {type: object, properties: {name: {type: string}, healthy: {type: boolean}}}}
               memory: {type: integer, format: int64}
               cpus: {type: number}
@@ -1851,7 +1856,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {type: object, properties: {apps: {type: array, items: {$ref: "#/components/schemas/App"}}, left: {type: array, items: {type: object, properties: {pool: {type: string}, id: {type: string}, title: {type: string}, catalog: {type: string}, created: {type: string, format: date-time}}}}}}
+              schema: {type: object, properties: {apps: {type: array, items: {$ref: "#/components/schemas/App"}}, left: {type: array, items: {type: object, properties: {pool: {type: string}, id: {type: string}, title: {type: string}, catalog: {type: string}, created: {type: string, format: date-time}, images: {type: array, items: {type: string}}, here: {type: boolean, description: "it was installed on this computer"}}}}}}
         "403": {$ref: "#/components/responses/Forbidden"}
         "503": {$ref: "#/components/responses/Error"}
     post:
@@ -1861,7 +1866,8 @@ paths:
         One of three: `catalog` with `folders` (name of a folder of the entry to its path); `app`, a whole
         record, for example from POST /api/v1/apps/compose; `left`, the id of data on `pool`.
         The work goes on in the background, see `phase` in GET /api/v1/apps. 409 says why in `message`:
-        `pool_away`, `too_many`, `name_taken`.
+        `pool_away`, `too_many`, `name_taken`. An app from `left` of another computer gets no folders and no
+        video card: they are in `left_out`, and it waits stopped until a person gives them.
       requestBody:
         required: true
         content:
@@ -1903,7 +1909,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [text], properties: {text: {type: string, maxLength: 65536}, values: {type: object, additionalProperties: {type: string}}}}
+            schema: {type: object, required: [text], properties: {text: {type: string, maxLength: 131072}, values: {type: object, additionalProperties: {type: string}}}}
       responses:
         "200":
           description: What the file says
@@ -1919,12 +1925,14 @@ paths:
       security: [{session: [], csrf: []}]
       summary: Change an app; the whole record is replaced and the app starts again
       description: |
-        An empty value of a secret variable keeps the one that is there. 409: `busy`, `pool_away`.
+        An empty value of a secret variable keeps the one that is there. 409: `busy`, `pool_away`,
+        `password_needed`: another command, image or folder could show the passwords of the app, so send
+        `admin_password` too.
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/App"}
+            schema: {allOf: [{$ref: "#/components/schemas/App"}, {type: object, properties: {admin_password: {type: string, format: password}}}]}
       responses:
         "202":
           description: Taken
@@ -1935,6 +1943,7 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
         "422":
           description: The app was not taken; what to change
           content:
@@ -1958,14 +1967,14 @@ paths:
   /api/v1/apps/{id}/{action}:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}
-      - {name: action, in: path, required: true, schema: {type: string, enum: [start, stop, autostart, update, undo, move, secrets]}}
+      - {name: action, in: path, required: true, schema: {type: string, enum: [start, stop, autostart, update, undo, cancel, move, secrets]}}
     post:
       security: [{session: [], csrf: []}]
-      summary: Start, stop, start with the computer, update, undo the update, move to another pool, show passwords
+      summary: Start, stop, start with the computer, update, undo the update, stop the fetching, move to another pool, show passwords
       description: |
         `update` keeps the data as it was; a version that does not start goes back by itself (`error`
-        is `undone`). `secrets` needs `admin_password`. 409 says why in `message`: `busy`, `pool_away`,
-        `no_before`, `same_pool`, `files_there`.
+        is `undone`). `cancel` works while images are fetched (`step` is `fetch`). `secrets` needs `admin_password`. 409 says why in `message`: `busy`, `pool_away`,
+        `no_before`, `no_job`, `not_installed`, `same_pool`, `files_there`.
       requestBody:
         required: true
         content:

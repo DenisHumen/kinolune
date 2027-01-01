@@ -9,6 +9,8 @@ services:
       PAPERLESS_DBENGINE: sqlite
       PAPERLESS_SECRET_KEY: ${password:key}
       PAPERLESS_OCR_LANGUAGE: eng
+      # At every start it gives the inbox to its own group.
+      USERMAP_GID: ${people}
     volumes:
       - data:/usr/src/paperless/data
       - media:/usr/src/paperless/media

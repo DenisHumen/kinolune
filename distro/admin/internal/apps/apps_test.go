@@ -338,7 +338,7 @@ func TestUnits(t *testing.T) {
 	files := map[string]string{}
 	for _, f := range testRender.Render(a) {
 		files[f.Path] = f.Text
-		if strings.Contains(f.Text, "it's") != f.Secret {
+		if strings.Contains(f.Text, "it's") != f.Secret { // the variables
 			t.Errorf("the secret and %s", f.Path)
 		}
 	}
@@ -349,7 +349,7 @@ func TestUnits(t *testing.T) {
 		"\nUserNS=auto:size=131072\n", "\nNoNewPrivileges=true\n", "\nUser=1000\nGroup=1000\n",
 		"\n" + `Exec="sh" "-c" "echo \"$$A\" 100%% \\n"` + "\n",
 		"\nPublishPort=8080:80/tcp\n", "\nGroupAdd=990\n", "\nMemory=1073741824\n", "\nPodmanArgs=--cpus=1.5\n",
-		"\nVolume=/var/srv/pools/tank/apps/web/db:/db:rw,nosuid,nodev,idmap=uids=@1879048192-0-65536#@0-65536-65536;gids=@1879048192-0-990#@990-990-1#@1879049183-991-64545#@0-65536-990#@991-66527-64545\n",
+		"\nVolume=/run/kinolune-apps/web/data-db:/db:rw,nosuid,nodev,idmap=uids=@1879048192-0-65536#@0-65536-65536;gids=@1879048192-0-990#@990-990-1#@1879049183-991-64545#@0-65536-990#@991-66527-64545\n",
 		"\nVolume=/run/kinolune-apps/web/0:/films:ro,",
 		"\n" + `HealthCmd=["CMD-SHELL","curl -f http://localhost/$$X"]` + "\n",
 		"\nRequires=kinolune-app-web-folders.service alpha-apps-firewall.service\n",

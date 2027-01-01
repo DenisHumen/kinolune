@@ -3,10 +3,10 @@ name: Forgejo
 services:
   main:
     image: codeberg.org/forgejo/forgejo:15
-    ports: ["3002:3000", "2222:22"]
+    ports: ["3002:3000", "${port:2222}:22"]
     environment:
       FORGEJO__database__DB_TYPE: sqlite3
-      FORGEJO__server__SSH_PORT: "2222"
+      FORGEJO__server__SSH_PORT: ${port:2222}
     volumes: ["data:/data"]
 x-kinolune:
   category: tools

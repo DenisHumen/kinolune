@@ -35,12 +35,14 @@ func (s *Server) appCatalog(w http.ResponseWriter, _ *http.Request, _ *auth.Sess
 
 // readCompose tells what a file says and what will not do, before anything is
 // installed.
+const maxCompose = 400 << 10 // a file of 128 KB with its quotes escaped, and the values
+
 func (s *Server) readCompose(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 	var req struct {
 		Text   string            `json:"text"`
 		Values map[string]string `json:"values"`
 	}
-	if !readJSON(w, r, &req) {
+	if !readLongJSON(w, r, &req, maxCompose) {
 		return
 	}
 	c, err := apps.ParseCompose([]byte(req.Text), req.Values)
@@ -79,7 +81,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request, sess *auth.S
 		App     *apps.App         `json:"app"`
 		Left    string            `json:"left"`
 	}
-	if !readJSON(w, r, &req) {
+	if !readLongJSON(w, r, &req, maxCompose) {
 		return
 	}
 	q := privhelper.AppRequest{Pool: req.Pool}
@@ -123,7 +125,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request, sess *auth.S
 }
 
 func (s *Server) appDo(w http.ResponseWriter, r *http.Request, sess *auth.Session, req privhelper.Request, status int) {
-	resp, ok := s.ask(w, r, sess, s.Apps, req, false)
+	resp, ok := s.ask(w, r, sess, s.Apps, req, req.ActorPassword != "")
 	switch {
 	case !ok:
 	case len(resp.Problems) > 0:
@@ -144,11 +146,16 @@ func appID(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 func (s *Server) setApp(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	id, ok := appID(w, r)
-	var a apps.App
-	if !ok || !readJSON(w, r, &a) {
+	var req struct {
+		apps.App
+		// For a change that could show the passwords of the app.
+		AdminPassword string `json:"admin_password"`
+	}
+	if !ok || !readLongJSON(w, r, &req, maxCompose) {
 		return
 	}
-	s.appDo(w, r, sess, privhelper.Request{Op: privhelper.OpAppSet, App: &privhelper.AppRequest{ID: id, App: &a}}, http.StatusAccepted)
+	q := privhelper.Request{Op: privhelper.OpAppSet, App: &privhelper.AppRequest{ID: id, App: &req.App}, ActorPassword: req.AdminPassword}
+	s.appDo(w, r, sess, q, http.StatusAccepted)
 }
 
 func (s *Server) appAction(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
@@ -173,6 +180,8 @@ func (s *Server) appAction(w http.ResponseWriter, r *http.Request, sess *auth.Se
 		q.Op = privhelper.OpAppUpdate
 	case "undo":
 		q.Op = privhelper.OpAppUndo
+	case "cancel":
+		q.Op = privhelper.OpAppCancel
 	case "move":
 		q.Op, q.App.Pool = privhelper.OpAppMove, req.Pool
 	case "secrets":

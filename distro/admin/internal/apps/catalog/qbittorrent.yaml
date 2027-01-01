@@ -3,13 +3,15 @@ name: qBittorrent
 services:
   main:
     image: lscr.io/linuxserver/qbittorrent:latest
-    ports: ["8090:8090", "6881:6881/tcp", "6881:6881/udp"]
+    # It refuses a page that is opened on another port than it knows, and
+    # tells its port to others: both go along when the port is taken.
+    ports: ["${port:8090}:${port:8090}", "${port:6881}:${port:6881}/tcp", "${port:6881}:${port:6881}/udp"]
     environment:
       PUID: "1000"
       PGID: ${people}
       UMASK: "002"
-      WEBUI_PORT: "8090"
-      TORRENTING_PORT: "6881"
+      WEBUI_PORT: ${port:8090}
+      TORRENTING_PORT: ${port:6881}
     volumes:
       - config:/config
       - ${folder:downloads}:/downloads

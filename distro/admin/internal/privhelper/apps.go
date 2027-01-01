@@ -21,7 +21,9 @@ const (
 	OpAppAutostart = "app_autostart"
 	OpAppUpdate    = "app_update"
 	OpAppUndo      = "app_undo"
-	OpAppMove      = "app_move"
+	// OpAppCancel stops the fetching of images.
+	OpAppCancel = "app_cancel"
+	OpAppMove   = "app_move"
 	// OpAppRemove: with Erase the data goes too, which needs an
 	// administrator's password.
 	OpAppRemove = "app_remove"
@@ -32,7 +34,7 @@ const (
 
 // AppOps are done by the apps helper: it writes units and asks systemd; the
 // containers themselves are started by systemd, and the long work is a job.
-var AppOps = []string{OpApps, OpAppInstall, OpAppAdopt, OpAppSet, OpAppPower, OpAppAutostart, OpAppUpdate, OpAppUndo,
+var AppOps = []string{OpApps, OpAppInstall, OpAppAdopt, OpAppSet, OpAppPower, OpAppAutostart, OpAppUpdate, OpAppUndo, OpAppCancel,
 	OpAppMove, OpAppRemove, OpAppLogs, OpAppSecrets}
 
 // AppRequest are the arguments of AppOps.
@@ -79,6 +81,8 @@ func (h *Helper) Apps() (*apps.Manager, error) {
 		},
 		Usage:      h.usage,
 		Background: h.background,
+		Machine:    h.machineMark(),
+		Patience:   5 * time.Minute,
 		Settle:     8 * time.Second,
 		Policy:     "/usr/share/alpha/containers/apps-policy.json",
 		Ranges:     []string{"/etc/subuid", "/etc/subgid"},
@@ -108,7 +112,12 @@ func (h *Helper) appOp(ctx context.Context, req Request) (Response, error) {
 		a, err = m.Adopt(ctx, q.Pool, q.ID)
 	case OpAppSet:
 		q.App.ID = q.ID
-		a, err = m.Set(ctx, *q.App)
+		if req.ActorPassword != "" {
+			if err := h.verifyAdmin(req); err != nil {
+				return Response{}, err
+			}
+		}
+		a, err = m.Set(ctx, *q.App, req.ActorPassword != "")
 	case OpAppPower:
 		a, err = m.Power(ctx, q.ID, q.On)
 	case OpAppAutostart:
@@ -117,6 +126,8 @@ func (h *Helper) appOp(ctx context.Context, req Request) (Response, error) {
 		a, err = m.Update(ctx, q.ID)
 	case OpAppUndo:
 		a, err = m.Undo(ctx, q.ID)
+	case OpAppCancel:
+		a, err = m.Cancel(ctx, q.ID)
 	case OpAppMove:
 		a, err = m.Move(ctx, q.ID, q.Pool)
 	case OpAppRemove:

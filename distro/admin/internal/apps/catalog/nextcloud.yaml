@@ -12,6 +12,7 @@ services:
       REDIS_HOST: cache
       PHP_MEMORY_LIMIT: 1G
       PHP_UPLOAD_LIMIT: 16G
+      APACHE_BODY_LIMIT: "0"
     volumes: &files
       - html:/var/www/html
     depends_on:

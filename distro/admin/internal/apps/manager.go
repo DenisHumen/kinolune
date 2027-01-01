@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -18,7 +19,6 @@ import (
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
-	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 )
 
 // Runner runs a system command without a shell (privhelper.Runner).
@@ -48,6 +48,10 @@ type Manager struct {
 	// for the real ones (tests).
 	Owner func(uid, gid int) (int, int)
 	Busy  func() map[string]bool
+	// Machine is this computer, for the records beside the data.
+	Machine string
+	// Patience with a registry that does not answer.
+	Patience time.Duration
 	// Settle: how long an app must run to count as started.
 	Settle time.Duration
 	// Policy of signatures for the images of apps: the one of the system lets
@@ -197,6 +201,17 @@ func (m *Manager) there(pool string) bool {
 
 // --- what people see ----------------------------------------------------------------------
 
+// goOn with jobs that ended without a word: killed, or never begun.
+func (m *Manager) goOn(ctx context.Context, all []App) {
+	for _, a := range all {
+		if a.Phase != "" && time.Since(a.Since) > time.Minute && !m.working(ctx, a.ID) {
+			if err := m.launch(ctx, a); err != nil {
+				m.log().Error("a job does not go on", "app", a.ID, "err", err)
+			}
+		}
+	}
+}
+
 // Status of an app now.
 type Status struct {
 	// State: running, starting, restarting (it falls and is started again),
@@ -226,6 +241,7 @@ type View struct {
 // List of the apps with their states, without secrets.
 func (m *Manager) List(ctx context.Context) []View {
 	all := m.All()
+	m.goOn(ctx, all)
 	units := m.units(ctx, all)
 	out := make([]View, 0, len(all))
 	for _, a := range all {
@@ -275,6 +291,10 @@ func (m *Manager) status(a App, units map[string]map[string]string) Status {
 	for _, s := range a.Services {
 		p := units[a.ServiceUnit(s.Name)]
 		x := ServiceStatus{State: "stopped", Memory: number(p["MemoryCurrent"]), CPU: number(p["CPUUsageNSec"]), Restarts: int(number(p["NRestarts"]))}
+		// A program that was asked to stop may end with any number.
+		if a.Stopped && p["ActiveState"] == "failed" {
+			p["ActiveState"] = "inactive"
+		}
 		switch p["ActiveState"] {
 		case "active", "reloading":
 			x.State = "running"
@@ -315,6 +335,10 @@ type Left struct {
 	Title   string    `json:"title"`
 	Catalog string    `json:"catalog,omitempty"`
 	Created time.Time `json:"created"`
+	// Images it runs; Here: it was installed on this computer, and not on
+	// another that the disk comes from.
+	Images []string `json:"images"`
+	Here   bool     `json:"here"`
 }
 
 // Leftovers on the pools: removed with the data kept, or from another
@@ -325,27 +349,70 @@ func (m *Manager) Leftovers() []Left {
 	for _, a := range m.All() {
 		known[a.Pool+"/"+a.ID] = true
 		known[a.MoveTo+"/"+a.ID] = true
+		known[a.MoveFrom+"/"+a.ID] = true
 	}
 	for _, p := range m.Pools() {
 		if !m.there(p) {
 			continue
 		}
-		entries, _ := os.ReadDir(filepath.Join(m.Render.Pools, p, "apps"))
+		apps, err := m.appsDir(context.Background(), p, false)
+		if err != nil {
+			continue
+		}
+		entries, _ := os.ReadDir(apps)
 		for _, e := range entries {
+			if len(out) >= 4*maxApps {
+				break
+			}
 			if !e.IsDir() || !ValidID(e.Name()) || known[p+"/"+e.Name()] {
 				continue
 			}
 			if a, err := m.leftover(p, e.Name()); err == nil {
-				out = append(out, Left{Pool: p, ID: a.ID, Title: a.Title, Catalog: a.Catalog, Created: a.Created})
+				l := Left{Pool: p, ID: a.ID, Title: a.Title, Catalog: a.Catalog, Created: a.Created, Images: []string{}, Here: a.Machine != "" && a.Machine == m.Machine}
+				for _, s := range a.Services {
+					l.Images = append(l.Images, s.Image)
+				}
+				out = append(out, l)
 			}
 		}
 	}
 	return out
 }
 
+// maxRecord bytes of the record beside the data.
+const maxRecord = 1 << 20
+
+// leftover trusts nothing: the disk may come from anywhere.
 func (m *Manager) leftover(pool, id string) (App, error) {
 	var a App
-	b, err := os.ReadFile(filepath.Join(m.Render.Dir(pool, id), recordName))
+	dir, err := openFolder(m.Render.Dir(pool, id))
+	if err != nil {
+		return a, err
+	}
+	defer dir.Close()
+	root, err := os.OpenRoot(fmt.Sprintf("/proc/self/fd/%d", dir.Fd()))
+	if err != nil {
+		return a, err
+	}
+	defer root.Close()
+	usable := func(fi fs.FileInfo, err error) error {
+		if err == nil && (!fi.Mode().IsRegular() || fi.Size() > maxRecord) {
+			err = errors.New("not a record")
+		}
+		return err
+	}
+	if err := usable(root.Lstat(recordName)); err != nil {
+		return a, err
+	}
+	f, err := root.OpenFile(recordName, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return a, err
+	}
+	defer f.Close()
+	if err := usable(f.Stat()); err != nil {
+		return a, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxRecord))
 	if err != nil {
 		return a, err
 	}
@@ -440,6 +507,7 @@ func (m *Manager) ports(a *App) {
 			}
 		}
 	}
+	a.follow()
 	if a.Web != nil {
 		if to, ok := moved[a.Web.Port]; ok {
 			a.Web.Port = to
@@ -464,6 +532,7 @@ func (m *Manager) place(folder string) string {
 
 // check everything about a record that will run; under the lock.
 func (m *Manager) check(a *App) error {
+	a.follow()
 	for i := range a.Services {
 		for j := range a.Services[i].Mounts {
 			if f := &a.Services[i].Mounts[j].Folder; *f != "" {
@@ -525,7 +594,7 @@ func (m *Manager) Install(ctx context.Context, a App) (App, error) {
 			return err == nil
 		})
 		a.Created, a.Autostart, a.Stopped = time.Now().UTC().Truncate(time.Second), true, false
-		a.State = State{Phase: PhaseInstalling}
+		a.Machine, a.HasData, a.State = m.Machine, false, State{Phase: PhaseInstalling, Since: time.Now().UTC()}
 		if a.Catalog != "" {
 			m.ports(&a)
 		}
@@ -556,9 +625,26 @@ func (m *Manager) Adopt(ctx context.Context, pool, id string) (App, error) {
 		if a, err = m.leftover(pool, id); err != nil {
 			return refuse("not_found", "")
 		}
-		a.State = State{Phase: PhaseInstalling}
-		// Its folders may be of another computer, its port may be taken: what
-		// does not fit is left out, and the page tells to choose again.
+		a.State = State{Phase: PhaseInstalling, Since: time.Now().UTC()}
+		// What a disk says is not what a person here has allowed: folders and
+		// the video card are given anew. On the computer where they were given
+		// only those are left out that are gone. Without a folder the app does
+		// not start by itself: a person looks first.
+		here := a.Machine != "" && a.Machine == m.Machine
+		for i := range a.Services {
+			s := &a.Services[i]
+			s.GPU = s.GPU && here
+			s.Mounts = slices.DeleteFunc(s.Mounts, func(x Mount) bool {
+				if x.Folder == "" || here && m.Roots.Allowed(x.Folder) && folderThere(m.place(x.Folder)) {
+					return false
+				}
+				if !slices.Contains(a.LeftOut, x.Folder) {
+					a.LeftOut = append(a.LeftOut, x.Folder)
+				}
+				return true
+			})
+		}
+		a.Machine, a.Stopped = m.Machine, len(a.LeftOut) > 0
 		m.ports(&a)
 		if err := m.check(&a); err != nil {
 			return err
@@ -571,27 +657,53 @@ func (m *Manager) Adopt(ctx context.Context, pool, id string) (App, error) {
 	return a.Hide(), m.startJob(ctx, a)
 }
 
-func (m *Manager) startJob(ctx context.Context, a App) error {
+func folderThere(p string) bool {
+	f, err := openFolder(p)
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
+}
+
+// working: the unit of the job is there.
+func (m *Manager) working(ctx context.Context, id string) bool {
+	out, _ := m.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", jobUnit(id))
+	state := strings.TrimSpace(out)
+	return state != "" && state != "inactive" && state != "failed"
+}
+
+// launch the job.
+func (m *Manager) launch(ctx context.Context, a App) error {
 	// The job before writes that it is done and then ends: a quick next
 	// request may come between.
-	for range 50 {
-		if out, _ := m.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", jobUnit(a.ID)); strings.TrimSpace(out) != "active" {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(200 * time.Millisecond):
+	for end := time.Now().Add(20 * time.Second); m.working(ctx, a.ID) && time.Now().Before(end); {
+		if err := pause(ctx, 200*time.Millisecond); err != nil {
+			return err
 		}
 	}
 	return m.Background(ctx, jobUnit(a.ID), "Kinolune OS app: "+strings.ReplaceAll(a.Title, "%", "%%"), Jobs, a.ID)
 }
 
+// startJob of a phase that was just written. When it cannot begin, the app
+// does not stay busy for ever.
+func (m *Manager) startJob(ctx context.Context, a App) error {
+	err := m.launch(ctx, a)
+	if err != nil && ctx.Err() == nil {
+		err = errors.Join(err, m.step(&a, func(x *App) { over(x, ErrFailed, err.Error()) }))
+	}
+	return err
+}
+
 // begin a job of an app that has none.
 func (m *Manager) begin(ctx context.Context, id, phase string, f func(a *App) error) (App, error) {
+	stop := false
 	a, err := m.change(id, func(a *App) error {
 		if a.Phase != "" {
-			return refuse("busy", a.Phase)
+			// What is only being fetched may go at once.
+			if stop = phase == PhaseRemoving && a.Step == stepFetch; !stop {
+				return refuse("busy", a.Phase)
+			}
 		}
 		if phase != PhaseRemoving {
 			if err := m.pool(a.Pool); err != nil {
@@ -601,28 +713,66 @@ func (m *Manager) begin(ctx context.Context, id, phase string, f func(a *App) er
 		if err := f(a); err != nil {
 			return err
 		}
-		a.Phase, a.Step, a.Error, a.Detail, a.Done, a.Of = phase, "", "", "", 0, 0
+		a.Phase, a.Step, a.Error, a.Detail, a.Done, a.Of, a.Tries, a.Since = phase, "", "", "", 0, 0, 0, time.Now().UTC()
 		return nil
 	})
 	if err != nil {
 		return App{}, err
 	}
+	if stop {
+		m.stopJob(ctx, id)
+	}
 	return a.Hide(), m.startJob(ctx, a)
 }
 
-// Set changes an app: limits, ports, folders, variables, images.
-func (m *Manager) Set(ctx context.Context, a App) (App, error) {
-	return m.begin(ctx, a.ID, PhaseInstalling, func(was *App) error {
-		a.Keep(*was)
-		a.Catalog, a.Pool, a.Created, a.Autostart, a.Stopped, a.State = was.Catalog, was.Pool, was.Created, was.Autostart, was.Stopped, was.State
-		// Other images: the way back is to this record no longer.
-		for _, s := range a.Services {
-			if s.Digest == "" {
-				a.Before, a.BeforeAt = nil, time.Time{}
-			}
+func (m *Manager) stopJob(ctx context.Context, id string) {
+	if _, err := m.Run.Run(ctx, "", "systemctl", "stop", jobUnit(id)); err != nil {
+		m.log().Warn("the job does not stop", "app", id, "err", err)
+	}
+}
+
+// Cancel a job that still fetches: the app stays as it was.
+func (m *Manager) Cancel(ctx context.Context, id string) (App, error) {
+	var fetched []string
+	a, err := m.change(id, func(a *App) error {
+		if a.Phase == "" {
+			return refuse("no_job", "")
 		}
+		if a.Step != stepFetch {
+			return refuse("busy", a.Phase)
+		}
+		fetched = a.Fetching
+		code := ""
+		if !a.HasData {
+			code = ErrStopped
+		}
+		over(a, code, "")
+		return nil
+	})
+	if err != nil {
+		return App{}, err
+	}
+	m.stopJob(ctx, id)
+	m.dropImages(ctx, fetched)
+	return a.Hide(), nil
+}
+
+// Set changes an app: limits, ports, folders, variables, images. Trusted: the
+// administrator gave the password, see App.Keep.
+func (m *Manager) Set(ctx context.Context, a App, trusted bool) (App, error) {
+	return m.begin(ctx, a.ID, PhaseInstalling, func(was *App) error {
+		if a.Keep(*was) && !trusted {
+			return refuse("password_needed", "")
+		}
+		a.Catalog, a.Pool, a.Created, a.Autostart, a.Stopped, a.State = was.Catalog, was.Pool, was.Created, was.Autostart, was.Stopped, was.State
+		a.Machine, a.HasData, a.LeftOut = was.Machine, was.HasData, nil
 		if err := m.check(&a); err != nil {
 			return err
+		}
+		if was.HasData { // until the images are here it can go back to this
+			old := *was
+			old.State = State{}
+			a.Was = &old
 		}
 		*was = a
 		return nil
@@ -667,7 +817,7 @@ func (m *Manager) Remove(ctx context.Context, id string, erase bool) error {
 		if erase && !m.there(a.Pool) {
 			return refuse("pool_away", a.Pool)
 		}
-		a.Erase = erase
+		a.Erase, a.Stopped, a.Was = erase, true, nil
 		return nil
 	})
 	return err
@@ -678,6 +828,9 @@ func (m *Manager) Power(ctx context.Context, id string, on bool) (App, error) {
 	a, err := m.change(id, func(a *App) error {
 		if a.Phase != "" {
 			return refuse("busy", a.Phase)
+		}
+		if !a.HasData {
+			return refuse("not_installed", "")
 		}
 		if on {
 			if err := m.pool(a.Pool); err != nil {
@@ -823,9 +976,9 @@ func (m *Manager) write(ctx context.Context, a App) error {
 	}
 	keep := map[string]bool{}
 	for _, f := range m.Render.Render(a) {
-		mode := os.FileMode(0o644)
-		if f.Secret {
-			mode = 0o600
+		mode := os.FileMode(0o600) // a command may have a password in it
+		if filepath.Dir(f.Path) == filepath.Clean(m.Render.Units) {
+			mode = 0o644
 		}
 		if err := samba.WriteAtomic(f.Path, []byte(f.Text), mode); err != nil {
 			return err
@@ -870,15 +1023,47 @@ func (m *Manager) up(ctx context.Context, a App) error {
 	return err
 }
 
-func (m *Manager) down(ctx context.Context, a App, wait bool) error {
-	if err := m.enable(ctx, a); err != nil && !wait {
+// down stops an app. A job waits for it, and until the job starts the app
+// again nothing else does, also not a restart of the computer.
+func (m *Manager) down(ctx context.Context, a App, job bool) error {
+	if job {
+		_, _ = m.Run.Run(ctx, "", "systemctl", "disable", a.Target())
+	} else if err := m.enable(ctx, a); err != nil {
+		return err
+	}
+	return m.stop(ctx, a, job)
+}
+
+// stop the units that are there: an app that was never installed has none,
+// and systemd takes that for a failure.
+func (m *Manager) stop(ctx context.Context, a App, wait bool) error {
+	names := append([]string{a.Target(), a.foldersUnit()}, m.serviceUnits(a)...)
+	text, err := m.Run.Run(ctx, "", "systemctl", append([]string{"show", "--property=Id,LoadState"}, names...)...)
+	if err != nil {
 		return err
 	}
 	args := []string{"stop"}
 	if !wait {
 		args = append(args, "--no-block")
 	}
-	_, err := m.Run.Run(ctx, "", "systemctl", append(append(args, a.Target(), a.foldersUnit()), m.serviceUnits(a)...)...)
+	n := len(args)
+	for _, block := range strings.Split(text, "\n\n") {
+		id, state := "", ""
+		for _, l := range strings.Split(block, "\n") {
+			if v, ok := strings.CutPrefix(l, "Id="); ok {
+				id = v
+			} else if v, ok := strings.CutPrefix(l, "LoadState="); ok {
+				state = v
+			}
+		}
+		if id != "" && state != "not-found" {
+			args = append(args, id)
+		}
+	}
+	if len(args) == n {
+		return nil
+	}
+	_, err = m.Run.Run(ctx, "", "systemctl", args...)
 	return err
 }
 
@@ -938,6 +1123,12 @@ func (m *Manager) lastWords(ctx context.Context, a App, st Status) string {
 		for _, l := range lines {
 			b.WriteString("\n" + l.Text)
 		}
+		if s.Health != nil { // "curl: not found"
+			said, _ := m.Run.Run(ctx, "", "podman", "inspect", "--format={{range .State.Health.Log}}{{.Output}}{{end}}", a.container(s.Name))
+			if said = strings.TrimSpace(plain(said)); said != "" {
+				b.WriteString("\nhealthcheck: " + said)
+			}
+		}
 		out := b.String()
 		if len(out) > detailSize {
 			out = s.Name + ": …" + strings.ToValidUTF8(out[len(out)-detailSize:], "")
@@ -947,619 +1138,20 @@ func (m *Manager) lastWords(ctx context.Context, a App, st Status) string {
 	return ""
 }
 
-// --- jobs ---------------------------------------------------------------------------------
-
-// failure of a job with its reason for the page.
-type failure struct {
-	why string
-	err error
-}
-
-func (f *failure) Error() string { return f.why + ": " + f.err.Error() }
-func (f *failure) Unwrap() error { return f.err }
-
-func why(code string, err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, syscall.ENOSPC) || strings.Contains(err.Error(), "no space left on device") {
-		code = ErrNoRoom
-	}
-	return &failure{code, err}
-}
-
-// Job does what the record of the app asks for. It is cut off by a power
-// cut or a stop at any line, and begins again.
-func (m *Manager) Job(ctx context.Context, id string) error {
-	a, err := m.Load(id)
-	if err != nil {
-		return err
-	}
-	if a.Phase == "" {
-		return nil
-	}
-	if a.Phase != PhaseRemoving {
-		if err := m.waitPool(ctx, a.Pool); err != nil {
-			return m.finish(ctx, a, why(ErrPoolAway, err))
-		}
-	}
-	switch a.Phase {
-	case PhaseInstalling:
-		err = m.install(ctx, &a)
-	case PhaseUpdating:
-		err = m.update(ctx, &a)
-	case PhaseUndoing:
-		if err = m.undo(ctx, &a); err == nil {
-			err = why(ErrStart, m.startAgain(ctx, a))
-		}
-	case PhaseMoving:
-		err = m.move(ctx, &a)
-	case PhaseRemoving:
-		return m.remove(ctx, a)
-	default:
-		err = fmt.Errorf("unknown phase %q", a.Phase)
-	}
-	return m.finish(ctx, a, err)
-}
-
-func (m *Manager) finish(ctx context.Context, a App, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err() // it goes on after the start
-	}
-	code, detail := "", ""
-	if err != nil {
-		code, detail = ErrFailed, err.Error()
-		var f *failure
-		if errors.As(err, &f) {
-			code, detail = f.why, f.err.Error()
-		}
-		m.log().Error("app", "id", a.ID, "phase", a.Phase, "why", code, "err", err)
-	}
-	if len(detail) > 2*detailSize {
-		detail = strings.ToValidUTF8(detail[:2*detailSize], "")
-	}
-	_, e := m.change(a.ID, func(x *App) error {
-		x.Phase, x.Step, x.MoveTo, x.Done, x.Of, x.Error, x.Detail = "", "", "", 0, 0, code, detail
-		return nil
-	})
-	m.tidyPool(ctx, a.Pool)
-	return errors.Join(err, e)
-}
-
-func (m *Manager) waitPool(ctx context.Context, pool string) error {
-	for end := time.Now().Add(5 * time.Minute); !m.there(pool); {
-		if m.Settle < time.Second || time.Now().After(end) {
-			return fmt.Errorf("the pool %s is not mounted", pool)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
-		}
-	}
-	return nil
-}
-
-func (m *Manager) imageRoom() uint64 {
-	if m.ImageRoom != nil {
-		return m.ImageRoom()
-	}
-	var st syscall.Statfs_t
-	if syscall.Statfs("/var/lib/containers", &st) != nil && syscall.Statfs("/var/lib", &st) != nil {
-		return 0
-	}
-	return st.Bavail * uint64(st.Bsize)
-}
-
-// fetch the images without a digest (or all, with fresh) and write the
-// digests into services. It changes nothing that runs.
-func (m *Manager) fetch(ctx context.Context, a App, services []Service, fresh bool) (changed bool, err error) {
-	if free := m.imageRoom(); free < imageSpare {
-		return false, why(ErrNoRoom, fmt.Errorf("%d bytes free on the system disk", free))
-	}
-	for i := range services {
-		s := &services[i]
-		if _, err := m.change(a.ID, func(x *App) error { x.Done, x.Of = i, len(services); return nil }); err != nil {
-			return false, err
-		}
-		digest := s.Digest
-		if digest == "" || fresh {
-			if digest, err = m.Registry.Digest(ctx, s.Image); err != nil {
-				return false, why(ErrImage, err)
-			}
-		}
-		at := repository(s.Image) + "@" + digest
-		if _, err := m.Run.Run(ctx, "", "podman", "image", "exists", at); err != nil {
-			if _, err := m.Run.Run(ctx, "", "podman", "pull", "--quiet", "--retry=5", "--signature-policy="+m.Policy, at); err != nil {
-				return false, why(ErrImage, err)
-			}
-		}
-		if digest != s.Digest {
-			s.Digest, changed = digest, true
-		}
-	}
-	return changed, nil
-}
-
-// repository of an image: its name without a tag.
-func repository(image string) string {
-	full, _, _ := strings.Cut(FullImage(image), "@")
-	if i := strings.LastIndex(full, ":"); i > strings.LastIndex(full, "/") {
-		full = full[:i]
-	}
-	return full
-}
-
-// ranges of user numbers for containers. The files are of the computer, not of
-// the image: a system that was installed before has them without our line.
-// The range is after FileOwner, before the numbers systemd keeps (0x7FFE0000)
-// and under 2^31: some programs take more for negative. Room for 2046
-// containers.
-func (m *Manager) ranges() error {
-	for _, p := range m.Ranges {
-		b, err := os.ReadFile(p)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if slices.ContainsFunc(strings.Split(string(b), "\n"), func(l string) bool { return strings.HasPrefix(l, "containers:") }) {
-			continue
-		}
-		if len(b) > 0 && b[len(b)-1] != '\n' {
-			b = append(b, '\n')
-		}
-		if err := samba.WriteAtomic(p, append(b, "containers:1879179264:268173312\n"...), 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (m *Manager) install(ctx context.Context, a *App) error {
-	if err := m.ranges(); err != nil {
-		return err
-	}
-	services := slices.Clone(a.Services)
-	if _, err := m.fetch(ctx, *a, services, false); err != nil {
-		return err
-	}
-	x, err := m.change(a.ID, func(x *App) error { x.Services = services; return nil })
-	if err != nil {
-		return err
-	}
-	*a = x
-	if err := m.data(ctx, *a); err != nil {
-		return why(ErrFailed, err)
-	}
-	// Once more, now there is a place beside the data.
-	if _, err := m.change(a.ID, func(*App) error { return nil }); err != nil {
-		return err
-	}
-	_ = m.down(ctx, *a, true)
-	return why(ErrStart, m.startAgain(ctx, *a))
-}
-
-// startAgain writes the units; unless a person has stopped the app it starts
-// and has to keep running.
-func (m *Manager) startAgain(ctx context.Context, a App) error {
-	if err := m.write(ctx, a); err != nil {
-		return err
-	}
-	if a.Stopped {
-		return m.enable(ctx, a)
-	}
-	if err := m.up(ctx, a); err != nil {
-		return err
-	}
-	return m.ready(ctx, a)
-}
-
-// data makes the folders of the app. A new one begins with what the image
-// has there, as a volume of Docker does.
-func (m *Manager) data(ctx context.Context, a App) error {
-	apps := filepath.Join(m.Render.Pools, a.Pool, "apps")
-	if _, err := os.Lstat(apps); errors.Is(err, fs.ErrNotExist) { // a pool of an earlier version
-		if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "create", apps); err != nil {
-			return err
-		}
-	}
-	if err := os.Chmod(apps, 0o700); err != nil {
-		return err
-	}
-	dir := m.Render.Dir(a.Pool, a.ID)
-	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-		if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "create", dir); err != nil {
-			return err
-		}
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	for _, name := range a.DataDirs() {
-		if _, err := root.Lstat(name); err == nil {
-			continue
-		}
-		tmp := movingPrefix + name
-		if err := root.RemoveAll(tmp); err != nil {
-			return err
-		}
-		if err := m.seed(ctx, a, name, root, tmp); err != nil {
-			return err
-		}
-		if _, err := os.Lstat("/sys/fs/selinux/enforce"); err == nil {
-			if _, err := m.Run.Run(ctx, "", "chcon", "-R", "system_u:object_r:container_file_t:s0", filepath.Join(dir, tmp)); err != nil {
-				return err
-			}
-		}
-		if err := root.Rename(tmp, name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (m *Manager) owner(uid, gid int) (int, int) {
-	if m.Owner != nil {
-		return m.Owner(uid, gid)
-	}
-	if gid != m.Render.PeopleID {
-		gid = FileOwner + gid%ids
-	}
-	return FileOwner + uid%ids, gid
-}
-
-func (m *Manager) seed(ctx context.Context, a App, name string, root *os.Root, tmp string) error {
-	for _, s := range a.Services {
-		for _, x := range s.Mounts {
-			if x.Data != name {
-				continue
-			}
-			image := repository(s.Image) + "@" + s.Digest
-			at, err := m.Run.Run(ctx, "", "podman", "image", "mount", image)
-			if err != nil {
-				return err
-			}
-			done, err := m.copyImage(ctx, strings.TrimSpace(at), strings.TrimPrefix(x.Target, "/"), root, tmp)
-			_, _ = m.Run.Run(ctx, "", "podman", "image", "unmount", image)
-			if err != nil || done {
-				return err
-			}
-		}
-	}
-	if err := root.Mkdir(tmp, 0o755); err != nil {
-		return err
-	}
-	uid, gid := m.owner(0, 0)
-	return root.Lchown(tmp, uid, gid)
-}
-
-// copyImage copies a folder of an image, if it has one there.
-func (m *Manager) copyImage(ctx context.Context, image, src string, root *os.Root, dst string) (bool, error) {
-	from, err := os.OpenRoot(image)
-	if err != nil {
-		return false, err
-	}
-	defer from.Close()
-	fi, err := from.Lstat(src)
-	if err != nil || !fi.IsDir() {
-		return false, nil // not there, or a link: an empty folder will do
-	}
-	c := &snapshots.Copier{From: from, To: root, Owner: m.owner}
-	if err := c.Copy(ctx, src, dst); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-const stepSwitch = "switch" // the new version has the data
-
-func (m *Manager) update(ctx context.Context, a *App) error {
-	before := filepath.Join(m.Render.Pools, a.Pool, "apps", beforePrefix+a.ID)
-	if a.Step == stepSwitch {
-		// The power went while the new version was starting. Nobody knows what
-		// it has done to the data: back.
-		return m.back(ctx, a, errors.New("the computer was switched off during the update"))
-	}
-	services := slices.Clone(a.Services)
-	old := digests(*a)
-	changed, err := m.fetch(ctx, *a, services, true)
-	if err != nil {
-		return err
-	}
-	if !changed {
-		_, err := m.change(a.ID, func(x *App) error { x.Newer = false; return nil })
-		return err
-	}
-	if err := m.down(ctx, *a, true); err != nil {
-		return err
-	}
-	if err := m.dropSubvolume(ctx, before); err != nil {
-		return err
-	}
-	if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "snapshot", "-r", m.Render.Dir(a.Pool, a.ID), before); err != nil {
-		return errors.Join(why(ErrFailed, err), m.startAgain(ctx, *a))
-	}
-	gone := a.Before
-	x, err := m.change(a.ID, func(x *App) error {
-		x.Before, x.BeforeAt, x.Step, x.Services = old, time.Now().UTC().Truncate(time.Second), stepSwitch, services
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	*a = x
-	if err := m.startAgain(ctx, *a); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return m.back(ctx, a, err)
-	}
-	if _, err := m.change(a.ID, func(x *App) error { x.Newer, x.Step = false, ""; return nil }); err != nil {
-		return err
-	}
-	m.dropImages(ctx, *a, gone)
-	return nil
-}
-
-func digests(a App) map[string]string {
-	out := map[string]string{}
-	for _, s := range a.Services {
-		out[s.Name] = s.Digest
-	}
-	return out
-}
-
-// back to the version before, after an update that did not work out.
-func (m *Manager) back(ctx context.Context, a *App, because error) error {
-	if err := m.undo(ctx, a); err != nil {
-		return err
-	}
-	if err := m.startAgain(ctx, *a); err != nil {
-		return why(ErrStart, errors.Join(because, err))
-	}
-	return why(ErrUndone, because)
-}
-
-// undo puts the images and the data of Before in place. Every step may have
-// been done already.
-func (m *Manager) undo(ctx context.Context, a *App) error {
-	if len(a.Before) == 0 {
-		return errors.New("nothing to go back to")
-	}
-	apps := filepath.Join(m.Render.Pools, a.Pool, "apps")
-	before, bad, dir := filepath.Join(apps, beforePrefix+a.ID), filepath.Join(apps, badPrefix+a.ID), m.Render.Dir(a.Pool, a.ID)
-	if _, err := os.Lstat(before); err != nil {
-		return why(ErrFailed, fmt.Errorf("the data of the version before: %w", err))
-	}
-	if err := m.down(ctx, *a, true); err != nil {
-		return err
-	}
-	if _, err := os.Lstat(bad); errors.Is(err, fs.ErrNotExist) {
-		if err := os.Rename(dir, bad); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	if err := m.dropSubvolume(ctx, dir); err != nil {
-		return err
-	}
-	if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "snapshot", before, dir); err != nil {
-		return err
-	}
-	bads := digests(*a)
-	x, err := m.change(a.ID, func(x *App) error {
-		x.Services = slices.Clone(x.Services)
-		for i := range x.Services {
-			if d := x.Before[x.Services[i].Name]; d != "" {
-				x.Services[i].Digest = d
-			}
-		}
-		x.Before, x.BeforeAt, x.Step = nil, time.Time{}, ""
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	*a = x
-	if err := m.dropSubvolume(ctx, bad); err != nil {
-		m.log().Warn("the data of the undone version stays", "app", a.ID, "err", err)
-	}
-	if err := m.dropSubvolume(ctx, before); err != nil {
-		m.log().Warn("the snapshot stays", "app", a.ID, "err", err)
-	}
-	m.dropImages(ctx, *a, bads)
-	return nil
-}
-
-func (m *Manager) dropSubvolume(ctx context.Context, at string) error {
-	if _, err := os.Lstat(at); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	_, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "delete", at)
-	return err
-}
-
-// dropImages that no app runs or may go back to. Only images we fetched: a
-// person may keep others with Podman by hand.
-func (m *Manager) dropImages(ctx context.Context, a App, old map[string]string) {
-	used := map[string]bool{}
-	for _, x := range m.All() {
-		for _, s := range x.Services {
-			used[s.Digest] = true
-			used[x.Before[s.Name]] = true
-		}
-	}
-	for _, s := range a.Services {
-		if d := old[s.Name]; d != "" && !used[d] {
-			if _, err := m.Run.Run(ctx, "", "podman", "image", "rm", "--ignore", repository(s.Image)+"@"+d); err != nil {
-				m.log().Warn("an old image stays", "image", s.Image, "err", err)
-			}
-		}
-	}
-}
-
-func (m *Manager) move(ctx context.Context, a *App) error {
-	to := a.MoveTo
-	if err := m.waitPool(ctx, to); err != nil {
-		return why(ErrPoolAway, err)
-	}
-	old, dir := m.Render.Dir(a.Pool, a.ID), m.Render.Dir(to, a.ID)
-	apps := filepath.Dir(dir)
-	tmp := filepath.Join(apps, movingPrefix+a.ID)
-	if err := m.down(ctx, *a, true); err != nil {
-		return err
-	}
-	if err := m.copyTo(ctx, old, apps, tmp, dir); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		_ = m.dropSubvolume(ctx, tmp)
-		return errors.Join(why(ErrFailed, err), m.startAgain(ctx, *a))
-	}
-	from := a.Pool
-	// The snapshot of the last update stays behind: no way back after a move.
-	x, err := m.change(a.ID, func(x *App) error {
-		x.Pool, x.MoveTo, x.Before, x.BeforeAt = to, "", nil, time.Time{}
-		x.Phase = PhaseInstalling // what is left to do is the same
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	gone := a.Before
-	*a = x
-	err = why(ErrStart, m.startAgain(ctx, *a))
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	for _, at := range []string{old, filepath.Join(m.Render.Pools, from, "apps", beforePrefix+a.ID)} {
-		if e := m.dropSubvolume(ctx, at); e != nil {
-			m.log().Warn("the old place stays", "app", a.ID, "err", e)
-		}
-	}
-	m.dropImages(ctx, *a, gone)
-	return err
-}
-
-func (m *Manager) copyTo(ctx context.Context, old, apps, tmp, dir string) error {
-	if _, err := os.Lstat(apps); errors.Is(err, fs.ErrNotExist) {
-		if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "create", apps); err != nil {
-			return err
-		}
-	}
-	if err := os.Chmod(apps, 0o700); err != nil {
-		return err
-	}
-	// Both are of this move, cut off earlier: Move looked that no app was there.
-	for _, x := range []string{tmp, dir} {
-		if err := m.dropSubvolume(ctx, x); err != nil {
-			return err
-		}
-	}
-	if _, err := m.Run.Run(ctx, "", "btrfs", "subvolume", "create", tmp); err != nil {
-		return err
-	}
-	from, err := os.OpenRoot(old)
-	if err != nil {
-		return err
-	}
-	defer from.Close()
-	to, err := os.OpenRoot(tmp)
-	if err != nil {
-		return err
-	}
-	defer to.Close()
-	var total int64
-	if err := fs.WalkDir(from.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.Type().IsRegular() {
-			fi, err := d.Info()
-			if err != nil {
-				return err
-			}
-			total += fi.Size()
-		}
-		return ctx.Err()
-	}); err != nil {
-		return err
-	}
-	if _, free, _ := m.Usage(filepath.Dir(apps)); free < uint64(total)+poolSpare {
-		return syscall.ENOSPC
-	}
-	names, err := fs.ReadDir(from.FS(), ".")
-	if err != nil {
-		return err
-	}
-	c := &snapshots.Copier{From: from, To: to}
-	for _, n := range names {
-		if err := c.Copy(ctx, n.Name(), n.Name()); err != nil {
-			return err
-		}
-	}
-	if c.Skipped > 0 {
-		m.log().Info("special files were left out", "app", filepath.Base(dir), "count", c.Skipped)
-	}
-	if _, err := m.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Dir(apps)); err != nil {
-		return err
-	}
-	return os.Rename(tmp, dir)
-}
-
-// remove the app; it goes on until everything is gone.
-func (m *Manager) remove(ctx context.Context, a App) error {
-	a.Stopped = true
-	_ = m.down(ctx, a, true)
-	for _, d := range []string{filepath.Join(m.Render.Quadlets, a.ID), filepath.Join(m.Render.State, a.ID)} {
-		if err := os.RemoveAll(d); err != nil {
-			return err
-		}
-	}
-	for _, u := range []string{a.Target(), a.foldersUnit()} {
-		if err := os.Remove(filepath.Join(m.Render.Units, u)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	if _, err := m.Run.Run(ctx, "", "systemctl", "daemon-reload"); err != nil {
-		return err
-	}
-	_, _ = m.Run.Run(ctx, "", "podman", "network", "rm", "--force", a.unit())
-	if m.there(a.Pool) {
-		apps := filepath.Join(m.Render.Pools, a.Pool, "apps")
-		gone := []string{beforePrefix + a.ID, badPrefix + a.ID}
-		if a.Erase {
-			gone = append(gone, a.ID)
-		}
-		for _, n := range gone {
-			if err := m.dropSubvolume(ctx, filepath.Join(apps, n)); err != nil {
-				return err
-			}
-		}
-	}
-	if err := m.locked(func() error { return os.Remove(m.record(a.ID)) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	m.dropImages(ctx, a, digests(a))
-	m.dropImages(ctx, a, a.Before)
-	m.log().Info("app removed", "id", a.ID, "data erased", a.Erase)
-	return nil
-}
-
 // Tidy goes on with jobs that a restart has cut off, and writes units that an
 // update of the system renders differently.
 func (m *Manager) Tidy(ctx context.Context) {
 	for _, a := range m.All() {
 		if a.Phase == "" {
-			if m.stale(a) {
+			if a.HasData && m.stale(a) {
 				if err := m.write(ctx, a); err != nil {
 					m.log().Error("units of an app", "app", a.ID, "err", err)
 				}
 			}
 			continue
 		}
-		if out, _ := m.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", jobUnit(a.ID)); strings.TrimSpace(out) == "inactive" {
-			if err := m.startJob(ctx, a); err != nil {
+		if !m.working(ctx, a.ID) {
+			if err := m.launch(ctx, a); err != nil {
 				m.log().Error("a job does not go on", "app", a.ID, "err", err)
 			}
 		}
@@ -1581,7 +1173,10 @@ func (m *Manager) tidyPool(ctx context.Context, pool string) {
 	if !m.there(pool) {
 		return
 	}
-	apps := filepath.Join(m.Render.Pools, pool, "apps")
+	apps, err := m.appsDir(ctx, pool, false)
+	if err != nil {
+		return
+	}
 	entries, _ := os.ReadDir(apps)
 	// The records after the names: a job that has just begun is known then.
 	known := map[string]App{}
@@ -1608,16 +1203,17 @@ func (m *Manager) tidyPool(ctx context.Context, pool string) {
 // LookForNewer asks the registries about every app.
 func (m *Manager) LookForNewer(ctx context.Context) {
 	for _, a := range m.All() {
-		newer := false
+		newer, sure := false, true
 		for _, s := range a.Services {
 			d, err := m.Registry.Digest(ctx, s.Image)
 			if err != nil {
 				m.log().Warn("looking for a newer version", "app", a.ID, "err", err)
+				sure = false
 				continue
 			}
 			newer = newer || s.Digest != "" && d != s.Digest
 		}
-		if newer != a.Newer {
+		if newer != a.Newer && (newer || sure) {
 			if _, err := m.change(a.ID, func(x *App) error { x.Newer = newer; return nil }); err != nil {
 				m.log().Error("apps", "err", err)
 			}
@@ -1666,7 +1262,7 @@ func (m *Manager) OffPool(ctx context.Context, pool string) (back func(), err er
 			return func() {}, refuse("app_busy", a.Title)
 		}
 		// Not through the record: it is on, and starts when the pool is back.
-		if _, err := m.Run.Run(ctx, "", "systemctl", append([]string{"stop", a.Target(), a.foldersUnit()}, m.serviceUnits(a)...)...); err != nil {
+		if err := m.stop(ctx, a, true); err != nil {
 			back()
 			return func() {}, err
 		}
@@ -1677,11 +1273,14 @@ func (m *Manager) OffPool(ctx context.Context, pool string) (back func(), err er
 	return back, nil
 }
 
-// PoolBack starts the apps of a pool that was connected, maybe under another
-// name.
-func (m *Manager) PoolBack(ctx context.Context, pool string) {
+// PoolBack starts the apps of a pool that was connected. Was is its name
+// before, when it comes from this computer.
+func (m *Manager) PoolBack(ctx context.Context, pool, was string) {
+	if was != "" && was != pool && !m.there(was) {
+		m.renamed(ctx, was, pool)
+	}
 	for _, l := range m.Leftovers() {
-		if l.Pool != pool {
+		if l.Pool != pool || !l.Here {
 			continue
 		}
 		if a, err := m.Load(l.ID); err != nil || a.Phase != "" || !a.Created.Equal(l.Created) || m.there(a.Pool) {
@@ -1694,10 +1293,36 @@ func (m *Manager) PoolBack(ctx context.Context, pool string) {
 		}
 	}
 	for _, a := range m.All() {
-		if m.uses(a, pool) && !a.Stopped && a.Phase == "" {
+		if m.uses(a, pool) && !a.Stopped && a.Phase == "" && a.HasData {
 			if err := m.up(ctx, a); err != nil {
 				m.log().Error("an app does not start", "app", a.ID, "err", err)
 			}
+		}
+	}
+}
+
+// renamed pool: the folders that apps were given have another path now.
+func (m *Manager) renamed(ctx context.Context, was, pool string) {
+	old, now := filepath.Join(m.Render.Pools, was)+"/", filepath.Join(m.Render.Pools, pool)+"/"
+	for _, a := range m.All() {
+		if a.Phase != "" || !slices.ContainsFunc(a.Folders(), func(f string) bool { return strings.HasPrefix(f, old) }) {
+			continue
+		}
+		a, err := m.change(a.ID, func(a *App) error {
+			for i := range a.Services {
+				for j := range a.Services[i].Mounts {
+					if rest, ok := strings.CutPrefix(a.Services[i].Mounts[j].Folder, old); ok {
+						a.Services[i].Mounts[j].Folder = now + rest
+					}
+				}
+			}
+			return nil
+		})
+		if err == nil && a.HasData {
+			err = m.write(ctx, a)
+		}
+		if err != nil {
+			m.log().Error("folders of an app on a renamed pool", "app", a.ID, "err", err)
 		}
 	}
 }

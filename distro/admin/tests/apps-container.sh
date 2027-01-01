@@ -29,6 +29,18 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 set -euo pipefail
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs podman crun netavark aardvark-dns nftables iproute curl >/dev/null
+# The machine of the test shares its few inotify instances with all others.
+# aardvark-dns (names inside the networks) ends when it gets none; it only
+# watches resolv.conf with it. Kinolune OS has a higher limit (sysctl.d).
+cat > /tmp/inotify.c <<'C'
+#include <sys/eventfd.h>
+int inotify_init1(int flags) { return eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC); }
+int inotify_add_watch(int fd, const char *path, unsigned mask) { return 1; }
+C
+gcc -shared -fPIC -o /usr/lib64/inotify-stub.so /tmp/inotify.c
+mv /usr/libexec/podman/aardvark-dns /usr/libexec/podman/aardvark-dns.real
+printf '#!/bin/sh\nLD_PRELOAD=/usr/lib64/inotify-stub.so exec /usr/libexec/podman/aardvark-dns.real "$@"\n' > /usr/libexec/podman/aardvark-dns
+chmod 755 /usr/libexec/podman/aardvark-dns
 export GOTOOLCHAIN=local GOFLAGS="-trimpath -mod=readonly" GOCACHE=/var/lab/gocache GOPATH=/var/lab/gopath
 cp -a /src/distro/admin /var/lab/admin
 cp -a /src/distro/i18n /var/lab/i18n

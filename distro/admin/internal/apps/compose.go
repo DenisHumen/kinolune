@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"path"
 	"regexp"
 	"slices"
@@ -39,6 +40,13 @@ type composer struct {
 	pick   func(string) string // a folder of people for ${folder:…}, "" when none
 	secret func() string
 	made   map[string]string // generated passwords by name
+	// data: the name of every volume that was met, by where it comes from.
+	data map[string]string
+	// inline: a command is read; passwords in it become placeholders.
+	inline bool
+	// leaked: the text just filled in has a password in it.
+	leaked  bool
+	skipped map[string]bool // services behind a profile
 }
 
 func (c *composer) problem(where, code, value string, fatal bool) {
@@ -50,13 +58,21 @@ func (c *composer) problem(where, code, value string, fatal bool) {
 
 // ParseCompose: values are the variables (.env of Compose).
 func ParseCompose(text []byte, values map[string]string) (Composed, error) {
-	doc, err := composeDoc(text)
+	c, err := parseCompose(text, values)
 	if err != nil {
 		return Composed{}, err
 	}
+	return c.out, nil
+}
+
+func parseCompose(text []byte, values map[string]string) (*composer, error) {
+	doc, err := composeDoc(text)
+	if err != nil {
+		return nil, err
+	}
 	c := &composer{values: values}
 	c.file(doc)
-	return c.out, nil
+	return c, nil
 }
 
 // ErrCompose: not a Compose file at all.
@@ -153,6 +169,9 @@ func (c *composer) file(doc *yaml.Node) {
 				if d := get(x, "driver_opts"); d != nil {
 					c.problem("volumes."+name, "unsupported", "driver_opts", true)
 				}
+				if e := get(x, "external"); e != nil && (e.Kind != yaml.ScalarNode || c.boolean("volumes."+name, e)) {
+					c.problem("volumes."+name, "external", name, false)
+				}
 			})
 		case k == "networks":
 			c.problem("networks", "one_network", "", false)
@@ -166,7 +185,30 @@ func (c *composer) file(doc *yaml.Node) {
 		return
 	}
 	each(services, func(name string, v *yaml.Node) { c.service(name, v) })
+	if len(c.out.App.Services) == 0 {
+		c.problem("services", "services", "", true)
+	}
 	c.start(services)
+	c.spread()
+}
+
+// spread: a variable with a password of another variable in it is secret too.
+func (c *composer) spread() {
+	var known []string
+	all := c.out.App.Services
+	for _, s := range all {
+		for _, e := range s.Env {
+			if e.Secret && len(e.Value) >= 6 {
+				known = append(known, e.Value)
+			}
+		}
+	}
+	for i := range all {
+		for j := range all[i].Env {
+			e := &all[i].Env[j]
+			e.Secret = e.Secret || slices.ContainsFunc(known, func(k string) bool { return strings.Contains(e.Value, k) })
+		}
+	}
 }
 
 // start order needs all services.
@@ -187,21 +229,27 @@ func (c *composer) start(services *yaml.Node) {
 				default:
 					c.problem("services."+s.Name+".depends_on", "unsupported", cond.Value, true)
 				}
-				if r := get(v, "required"); r != nil && r.Value == "false" && get(services, n) == nil {
-					return
+				if get(services, n) == nil || c.skipped[n] {
+					if r := get(v, "required"); r != nil && !c.boolean("services."+s.Name+".depends_on", r) {
+						return
+					}
+					c.problem("services."+s.Name+".depends_on", "no_service", n, true)
 				}
 				s.After = append(s.After, need)
 			})
 			continue
 		}
 		for _, n := range c.list("services."+s.Name+".depends_on", dep) {
+			if get(services, n) == nil || c.skipped[n] {
+				c.problem("services."+s.Name+".depends_on", "no_service", n, true)
+			}
 			s.After = append(s.After, Needs{Name: n})
 		}
 	}
 }
 
 // Keys that change nothing here.
-var ignored = []string{"restart", "container_name", "hostname", "labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "init", "annotations", "attach", "profiles", "platform", "stop_signal", "domainname", "mac_address"}
+var ignored = []string{"labels", "logging", "pull_policy", "stdin_open", "tty", "expose", "init", "annotations", "attach", "platform", "stop_signal", "domainname", "mac_address"}
 
 // Keys that reach for the computer itself: the text says why not.
 var refused = []string{"privileged", "network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup", "cgroup_parent", "cap_add", "security_opt", "device_cgroup_rules", "volumes_from", "sysctls", "runtime", "gpus"}
@@ -213,9 +261,24 @@ func (c *composer) service(name string, n *yaml.Node) {
 		c.problem(at, "unsupported", name, true)
 		return
 	}
+	// A tool for special cases: Compose does not start it by itself either.
+	if p := get(n, "profiles"); p != nil && len(c.list(at+".profiles", p)) > 0 {
+		c.problem(at, "profile", name, false)
+		if c.skipped == nil {
+			c.skipped = map[string]bool{}
+		}
+		c.skipped[name] = true
+		return
+	}
 	each(n, func(k string, v *yaml.Node) {
 		where := at + "." + k
 		switch k {
+		case "restart":
+			c.restart(where, c.text(where, v))
+		case "hostname":
+			s.Hostname = c.text(where, v)
+		case "container_name":
+			s.alias(c.text(where, v))
 		case "image":
 			s.Image = c.text(where, v)
 		case "command":
@@ -236,8 +299,7 @@ func (c *composer) service(name string, n *yaml.Node) {
 			c.volumes(where, v, &s)
 		case "tmpfs":
 			for _, t := range c.list(where, v) {
-				t, _, _ = strings.Cut(t, ":")
-				s.Tmpfs = append(s.Tmpfs, t)
+				s.Tmpfs = append(s.Tmpfs, c.tmpfs(where, t))
 			}
 		case "healthcheck":
 			s.Health = c.health(where, v)
@@ -263,10 +325,17 @@ func (c *composer) service(name string, n *yaml.Node) {
 			s.StopSeconds = c.seconds(where, v)
 		case "networks":
 			c.problem("networks", "one_network", "", false)
+			each(v, func(_ string, net *yaml.Node) {
+				if l := get(net, "aliases"); l != nil {
+					for _, n := range c.list(where, l) {
+						s.alias(n)
+					}
+				}
+			})
 		case "group_add", "cap_drop", "read_only", "ulimits", "extra_hosts", "dns", "oom_score_adj", "mem_reservation", "memswap_limit", "pids_limit":
 			c.problem(where, "left_out", k, false)
-		case "privileged", "init":
-			if k == "privileged" && v.Value != "false" {
+		case "privileged":
+			if c.boolean(where, v) {
 				c.problem(where, "refused", k, true)
 			}
 		case "security_opt":
@@ -287,6 +356,15 @@ func (c *composer) service(name string, n *yaml.Node) {
 			}
 		}
 	})
+	// An empty entrypoint takes away the one of the image: the command runs
+	// by itself.
+	if e := get(n, "entrypoint"); e != nil && e.Tag != "!!null" && len(s.Entrypoint) == 0 {
+		if len(s.Command) > 0 {
+			s.Entrypoint, s.Command = s.Command[:1:1], s.Command[1:]
+		} else {
+			c.problem(at+".entrypoint", "command", "", true)
+		}
+	}
 	if s.Image == "" && get(n, "build") == nil {
 		c.problem(at+".image", "image", "", true)
 	}
@@ -333,57 +411,123 @@ func (c *composer) list(where string, n *yaml.Node) []string {
 	return out
 }
 
-// variable: $NAME, ${NAME}, ${NAME:-default}, ${NAME-default}, ${NAME:?text}.
-var variable = regexp.MustCompile(`\$(?:\$|([A-Za-z_][A-Za-z0-9_]*)|\{([^{}]*)\})`)
+var variable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*`)
 
-func (c *composer) fill(where, s string) string {
-	return variable.ReplaceAllStringFunc(s, func(m string) string {
-		if m == "$$" {
-			return "$"
+// fill in $NAME, ${NAME}, ${NAME:-default}, ${NAME-default}, ${NAME:?text},
+// ${NAME:+other}; a default may have variables of its own.
+func (c *composer) fill(where, s string) string { return c.expand(where, s, 0) }
+
+func (c *composer) expand(where, s string, depth int) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(s, '$')
+		if i < 0 || i+1 == len(s) {
+			b.WriteString(s)
+			return b.String()
 		}
-		name := strings.Trim(m[1:], "{}")
-		if kind, arg, ok := strings.Cut(name, ":"); ok && c.secret != nil {
-			switch kind { // of the catalog only
-			case "password":
-				if c.made[arg] == "" {
-					c.made[arg] = c.secret()
-				}
-				return c.made[arg]
-			case "folder":
-				return c.pick(arg)
+		b.WriteString(s[:i])
+		s = s[i+1:]
+		switch {
+		case s[0] == '$':
+			b.WriteByte('$')
+			s = s[1:]
+		case s[0] == '{':
+			end := closing(s)
+			if end < 0 || depth > 8 {
+				c.problem(where, "variable", "$"+s, true)
+				return b.String()
+			}
+			b.WriteString(c.value(where, s[1:end], depth))
+			s = s[end+1:]
+		default:
+			name := variable.FindString(s)
+			if name == "" {
+				b.WriteByte('$')
+				continue
+			}
+			b.WriteString(c.value(where, name, depth))
+			s = s[len(name):]
+		}
+	}
+}
+
+// closing brace of the one that s begins with, -1: none.
+func closing(s string) int {
+	open := 0
+	for i := range len(s) {
+		switch s[i] {
+		case '{':
+			open++
+		case '}':
+			if open--; open == 0 {
+				return i
 			}
 		}
-		def, has, empty := "", false, false
-		if i := strings.IndexAny(name, ":-?+"); i >= 0 {
-			op := name[i:]
-			name = name[:i]
-			if strings.HasPrefix(op, ":") {
-				empty, op = true, op[1:]
+	}
+	return -1
+}
+
+// value of what stands in the braces.
+func (c *composer) value(where, in string, depth int) string {
+	if kind, arg, ok := strings.Cut(in, ":"); ok && c.secret != nil {
+		switch kind { // of the catalog only
+		case "password":
+			if c.made[arg] == "" {
+				c.made[arg] = c.secret()
 			}
-			switch {
-			case strings.HasPrefix(op, "-"):
-				def, has = op[1:], true
-			case strings.HasPrefix(op, "?"):
-			default:
-				c.problem(where, "variable", m, true)
-				return ""
-			}
+			return c.seen("password_"+arg, c.made[arg])
+		case "folder":
+			return c.pick(arg)
+		case "port":
+			return arg
 		}
-		if v, ok := c.values[name]; ok && (v != "" || !empty) {
-			return v
-		}
-		if has {
-			return def
-		}
-		if !slices.Contains(c.out.Asks, name) {
-			c.out.Asks = append(c.out.Asks, name)
-		}
-		c.problem(where, "variable", name, true)
+	}
+	name := variable.FindString(in)
+	op, empty := strings.CutPrefix(in[len(name):], ":")
+	if name == "" || (op != "" || empty) && !strings.ContainsAny(op[:min(len(op), 1)], "-?+") || empty && op == "" {
+		c.problem(where, "variable", "${"+in+"}", true)
 		return ""
-	})
+	}
+	v, set := c.values[name]
+	set = set && (v != "" || !empty)
+	switch {
+	case strings.HasPrefix(op, "+"):
+		if set {
+			return c.expand(where, op[1:], depth+1)
+		}
+		return ""
+	case set:
+		return c.seen(name, v)
+	case strings.HasPrefix(op, "-"):
+		return c.seen(name, c.expand(where, op[1:], depth+1))
+	}
+	if !slices.Contains(c.out.Asks, name) {
+		c.out.Asks = append(c.out.Asks, name)
+	}
+	c.problem(where, "variable", name, true)
+	return ""
+}
+
+// seen: the value of a variable goes into the app. A password in a command
+// is kept apart from it.
+func (c *composer) seen(name, v string) string {
+	if !looksSecret(name, v) {
+		return v
+	}
+	c.leaked = true
+	if !c.inline {
+		return v
+	}
+	a := &c.out.App
+	if !slices.ContainsFunc(a.Secrets, func(e Env) bool { return e.Name == name }) {
+		a.Secrets = append(a.Secrets, Env{Name: name, Value: a.open(v), Secret: true})
+	}
+	return placeholder(name)
 }
 
 func (c *composer) command(where string, n *yaml.Node) []string {
+	c.inline = true
+	defer func() { c.inline = false }()
 	if n.Kind == yaml.SequenceNode {
 		return c.list(where, n)
 	}
@@ -437,19 +581,44 @@ func split(s string) ([]string, bool) {
 
 // secretName: what looks like a password is not shown to everybody who looks
 // over the shoulder.
-var secretName = regexp.MustCompile(`(?i)(pass|secret|token|key|credential|salt)`)
+var secretName = regexp.MustCompile(`(?i)(pass|pwd|secret|token|key|credential|salt|dsn|auth)`)
+
+// secretURL: an address with a password in it.
+var secretURL = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
+
+func looksSecret(name, value string) bool {
+	switch strings.ToLower(value) {
+	case "", "true", "false", "yes", "no", "on", "off":
+		return false // AUTH_ENABLED
+	}
+	return secretName.MatchString(name) || secretURL.MatchString(value)
+}
 
 func (c *composer) environment(where string, n *yaml.Node, s *Service) {
-	add := func(name string, v string) {
-		s.Env = append(s.Env, Env{Name: name, Value: v, Secret: secretName.MatchString(name) && v != ""})
+	add := func(name, where, text string) {
+		c.leaked = false
+		e := Env{Name: name, Value: c.fill(where, text)}
+		e.Secret = looksSecret(name, e.Value) || c.leaked && e.Value != ""
+		if m := onlyPort.FindStringSubmatch(text); m != nil && c.secret != nil {
+			e.PortOf, e.Secret = m[1], false
+		}
+		s.Env = append(s.Env, e)
 	}
 	if n.Kind == yaml.MappingNode {
 		each(n, func(k string, v *yaml.Node) {
-			if v.Tag == "!!null" { // the value of the shell it was started in
-				add(k, c.fill(where, "${"+k+"}"))
+			if v.Value == keptSecret {
+				s.Env = append(s.Env, Env{Name: k, Secret: true})
 				return
 			}
-			add(k, c.text(where+"."+k, v))
+			if v.Tag == "!!null" { // the value of the shell it was started in
+				add(k, where, "${"+k+"}")
+				return
+			}
+			if v.Kind != yaml.ScalarNode {
+				c.problem(where+"."+k, "value", "", true)
+				return
+			}
+			add(k, where+"."+k, v.Value)
 		})
 		return
 	}
@@ -460,14 +629,25 @@ func (c *composer) environment(where string, n *yaml.Node, s *Service) {
 	for _, x := range n.Content {
 		k, v, ok := strings.Cut(x.Value, "=")
 		if !ok {
-			add(k, c.fill(where, "${"+k+"}"))
+			add(k, where, "${"+k+"}")
 			continue
 		}
-		add(k, c.fill(where+"."+k, v))
+		if v == keptSecret {
+			s.Env = append(s.Env, Env{Name: k, Secret: true})
+			continue
+		}
+		add(k, where+"."+k, v)
 	}
 }
 
 const maxRange = 20 // ports of one line
+
+// ${port:8090} of the catalog: the port of the computer, 8090 unless it was
+// taken. "${port:8090}:${port:8090}" listens on the same number inside.
+var (
+	onlyPort  = regexp.MustCompile(`^\$\{port:([0-9]+)\}$`)
+	namedPort = regexp.MustCompile(`^\$\{port:([0-9]+)\}:(?:(\$\{port:[0-9]+\})|[0-9]+)(?:/(?:tcp|udp))?$`)
+)
 
 func (c *composer) ports(where string, n *yaml.Node, s *Service) {
 	if n.Kind != yaml.SequenceNode {
@@ -475,28 +655,39 @@ func (c *composer) ports(where string, n *yaml.Node, s *Service) {
 		return
 	}
 	for _, x := range n.Content {
-		var host, container, proto string
+		var host, container, proto, address string
 		if x.Kind == yaml.MappingNode {
 			container = c.text(where, orEmpty(get(x, "target")))
 			host = c.text(where, orEmpty(get(x, "published")))
 			proto = c.text(where, orEmpty(get(x, "protocol")))
+			address = c.text(where, orEmpty(get(x, "host_ip")))
 		} else {
 			line := c.text(where, x)
 			line, proto, _ = strings.Cut(line, "/")
+			if strings.HasPrefix(line, "[") {
+				address, line, _ = strings.Cut(line[1:], "]:")
+			}
 			parts := strings.Split(line, ":")
 			container = parts[len(parts)-1]
 			if len(parts) > 1 {
 				host = parts[len(parts)-2]
 			}
-			if len(parts) > 2 && (parts[0] == "127.0.0.1" || parts[0] == "localhost") {
-				// Only for the computer itself: nobody would reach it.
-				c.problem(where, "port_local", line, false)
-				continue
-			}
-			if len(parts) > 3 {
+			if len(parts) > 3 || len(parts) == 3 && address != "" {
 				c.problem(where, "port", line, true)
 				continue
 			}
+			if len(parts) == 3 {
+				address = parts[0]
+			}
+		}
+		switch ip := net.ParseIP(address); {
+		case address == "" || address == "0.0.0.0" || address == "::":
+		case address == "localhost" || ip != nil && ip.IsLoopback():
+			// Only for the computer itself: nobody would reach it.
+			c.problem(where, "port_local", strings.Trim(host+":"+container, ":"), false)
+			continue
+		default: // here a port is open to the home network, not to one address
+			c.problem(where, "port_address", address, false)
 		}
 		if proto == "tcp" {
 			proto = ""
@@ -511,7 +702,11 @@ func (c *composer) ports(where string, n *yaml.Node, s *Service) {
 			continue
 		}
 		for i := range c2 - c1 + 1 {
-			s.Ports = append(s.Ports, Port{Host: h1 + i, Container: c1 + i, Proto: proto})
+			p := Port{Host: h1 + i, Container: c1 + i, Proto: proto}
+			if m := namedPort.FindStringSubmatch(x.Value); m != nil && c.secret != nil {
+				p.Name, p.Inside = m[1], m[2] != ""
+			}
+			s.Ports = append(s.Ports, p)
 		}
 	}
 }
@@ -547,11 +742,26 @@ func (c *composer) volumes(where string, n *yaml.Node, s *Service) {
 		var from, to, opts string
 		if x.Kind == yaml.MappingNode {
 			from, to = c.text(where, orEmpty(get(x, "source"))), c.text(where, orEmpty(get(x, "target")))
-			if get(x, "type") != nil && get(x, "type").Value == "tmpfs" {
-				s.Tmpfs = append(s.Tmpfs, to)
+			kind := c.text(where, orEmpty(get(x, "type")))
+			switch kind {
+			case "tmpfs":
+				if n := get(get(x, "tmpfs"), "size"); n != nil {
+					to += ":size=" + strconv.FormatInt(c.size(where, n), 10)
+				}
+				s.Tmpfs = append(s.Tmpfs, c.tmpfs(where, to))
+				continue
+			case "", "volume", "bind":
+			default:
+				c.problem(where, "unsupported", "type: "+kind, true)
 				continue
 			}
-			if r := get(x, "read_only"); r != nil && r.Value == "true" {
+			if get(get(x, "volume"), "subpath") != nil {
+				c.problem(where, "unsupported", "subpath", true)
+			}
+			if kind == "bind" && from != "" && !strings.ContainsAny(from[:1], "/.~") && (c.pick == nil || from != noFolder) {
+				from = "./" + from
+			}
+			if r := get(x, "read_only"); r != nil && c.boolean(where, r) {
 				opts = "ro"
 			}
 		} else {
@@ -587,14 +797,112 @@ func (c *composer) volumes(where string, n *yaml.Node, s *Service) {
 			// points at theirs.
 			c.problem(fmt.Sprintf("%s.%d", where, len(s.Mounts)), "folder_pick", from, true)
 		default:
-			name := from
-			if name == "" {
-				name = to
+			ro := !m.Write
+			m.Write, m.ReadOnly = true, ro
+			switch {
+			case from == "":
+				m.Data = c.dataFor("image "+s.Name+" "+to, to)
+			case strings.ContainsAny(from, "/") || from[0] == '.':
+				from = path.Clean(from)
+				if looksFile(from) {
+					c.problem(where, "file_mount", from, true)
+				} else if ro {
+					// Its author keeps something there that the app only reads.
+					c.problem(where, "empty_folder", from, false)
+				}
+				m.Data = c.dataFor("path "+from, from)
+			default:
+				m.Data = c.dataFor("volume "+from, from)
 			}
-			m.Data, m.Write = dataName(name), true
 		}
 		s.Mounts = append(s.Mounts, m)
 	}
+}
+
+// dataFor: two volumes of a file are two folders, also when their names
+// become the same.
+func (c *composer) dataFor(key, from string) string {
+	if n := c.data[key]; n != "" {
+		return n
+	}
+	if c.data == nil {
+		c.data = map[string]string{}
+	}
+	base := dataName(from)
+	name := base
+	for i := 2; ; i++ {
+		taken := false
+		for _, n := range c.data {
+			taken = taken || n == name
+		}
+		if !taken {
+			break
+		}
+		end := "-" + strconv.Itoa(i)
+		name = strings.TrimRight(base[:min(len(base), 32-len(end))], "-_") + end
+	}
+	c.data[key] = name
+	return name
+}
+
+var fileEnd = regexp.MustCompile(`^\.[A-Za-z][A-Za-z0-9]*$`)
+
+// looksFile: a folder would be made in its place.
+func looksFile(p string) bool {
+	base := path.Base(p)
+	if base == ".env" || base == "Caddyfile" {
+		return true
+	}
+	end := path.Ext(strings.TrimLeft(base, "."))
+	return end != ".d" && fileEnd.MatchString(end)
+}
+
+// tmpfs with the options we keep.
+func (c *composer) tmpfs(where, t string) string {
+	dir, opts, has := strings.Cut(t, ":")
+	if !has {
+		return dir
+	}
+	var keep []string
+	for _, o := range strings.Split(opts, ",") {
+		if tmpfsRE.MatchString(o) {
+			keep = append(keep, o)
+		} else if o != "" {
+			c.problem(where, "left_out", o, false)
+		}
+	}
+	if len(keep) == 0 {
+		return dir
+	}
+	return dir + ":" + strings.Join(keep, ",")
+}
+
+// restart: everything here runs all the time. What ends by itself would be
+// started again and again.
+func (c *composer) restart(where, how string) {
+	switch name, _, _ := strings.Cut(how, ":"); name {
+	case "no", "none", "false":
+		c.problem(where, "one_shot", how, true)
+	case "on-failure":
+		c.problem(where, "always_runs", how, false)
+	}
+}
+
+func (s *Service) alias(n string) {
+	if n != "" && n != s.Name && !slices.Contains(s.Aliases, n) {
+		s.Aliases = append(s.Aliases, n)
+	}
+}
+
+func (c *composer) boolean(where string, n *yaml.Node) bool {
+	switch t := c.text(where, n); t {
+	case "true", "True", "TRUE":
+		return true
+	case "false", "False", "FALSE", "":
+	default:
+		c.problem(where, "value", t, true)
+	}
+	return false
 }
 
 // dataName of "./data/db", "../x", "pg_data" or "/var/lib/x".
@@ -620,6 +928,8 @@ func dataName(s string) string {
 func (c *composer) health(where string, n *yaml.Node) *Health {
 	h := &Health{}
 	off := false
+	c.inline = true
+	defer func() { c.inline = false }()
 	each(n, func(k string, v *yaml.Node) {
 		switch k {
 		case "test":
@@ -647,7 +957,7 @@ func (c *composer) health(where string, n *yaml.Node) *Health {
 		case "retries":
 			h.Retries = int(c.number(where, v))
 		case "disable":
-			off = off || v.Value == "true"
+			off = c.boolean(where, v) || off
 		case "start_interval":
 		default:
 			c.problem(where+"."+k, "unsupported", k, true)
@@ -670,6 +980,9 @@ func (c *composer) deploy(where string, n *yaml.Node, s *Service) {
 	}
 	if d := get(get(get(n, "resources"), "reservations"), "devices"); d != nil {
 		c.problem(where, "refused", "devices", true)
+	}
+	if r := get(get(n, "restart_policy"), "condition"); r != nil {
+		c.restart(where, c.text(where, r))
 	}
 	if r := get(n, "replicas"); r != nil && r.Value != "1" {
 		c.problem(where, "unsupported", "replicas", true)

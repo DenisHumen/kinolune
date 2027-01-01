@@ -67,6 +67,11 @@ func (c RenderConfig) FolderAt(id string, n int) string {
 	return filepath.Join(c.Folders, id, strconv.Itoa(n))
 }
 
+// DataAt is where the helper opens a folder of the app's own data.
+func (c RenderConfig) DataAt(id, name string) string {
+	return filepath.Join(c.Folders, id, "data-"+name)
+}
+
 // idmap of every mount, see FileOwner. "@": the second number is one in the
 // container.
 func (c RenderConfig) idmap() string {
@@ -93,6 +98,17 @@ func words(list []string) string {
 		out[i] = word(s)
 	}
 	return strings.Join(out, " ")
+}
+
+// startSeconds: the longest first start.
+const startSeconds = 900
+
+func opened(a App, list []string) []string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = a.open(s)
+	}
+	return out
 }
 
 const header = "# SPDX-License-Identifier: MPL-2.0\n# Made by Kinolune OS from the record of the app; changes here are lost.\n"
@@ -172,15 +188,27 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 	}
 	p("Image=%s\nPull=never", image)
 	p("UserNS=auto:size=%d\nPodmanArgs=--umask=0002", 2*ids)
-	p("Network=%s.network\nNetworkAlias=%s", a.unit(), s.Name)
+	// The name stays from start to start: some databases keep their data
+	// under it.
+	host := s.Hostname
+	if host == "" {
+		host = strings.Trim(strings.ReplaceAll(s.Name, "_", "-"), "-")
+	}
+	p("HostName=%s\nNetwork=%s.network\nNetworkAlias=%s", host, a.unit(), s.Name)
+	for _, n := range s.Aliases {
+		p("NetworkAlias=%s", n)
+	}
+	if !slices.ContainsFunc(s.Env, func(e Env) bool { return e.Name == "TZ" }) {
+		p("Timezone=local")
+	}
 	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nRunInit=true\nLogDriver=journald")
 	p("EnvironmentFile=%s", c.envFile(a.ID, s.Name))
 	if len(s.Entrypoint) > 0 {
-		e, _ := json.Marshal(s.Entrypoint)
+		e, _ := json.Marshal(opened(a, s.Entrypoint))
 		p("Entrypoint=%s", literal(string(e)))
 	}
 	if len(s.Command) > 0 {
-		p("Exec=%s", words(s.Command))
+		p("Exec=%s", words(opened(a, s.Command)))
 	}
 	if s.User != "" {
 		u, g, _ := strings.Cut(s.User, ":")
@@ -197,13 +225,13 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 	}
 	shared := false
 	for _, m := range s.Mounts {
-		from, mode := filepath.Join(c.Dir(a.Pool, a.ID), m.Data), "rw"
+		from, mode := c.DataAt(a.ID, m.Data), "rw"
 		if m.Folder != "" {
 			shared = true
 			from = c.FolderAt(a.ID, slices.Index(folders, m.Folder))
-			if !m.Write {
-				mode = "ro"
-			}
+		}
+		if m.Folder != "" && !m.Write || m.ReadOnly {
+			mode = "ro"
 		}
 		p("Volume=%s:%s:%s,nosuid,nodev,%s", from, literal(m.Target), mode, c.idmap())
 	}
@@ -221,12 +249,19 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 		if h.Shell {
 			kind = "CMD-SHELL"
 		}
-		t, _ := json.Marshal(append([]string{kind}, h.Test...))
+		t, _ := json.Marshal(append([]string{kind}, opened(a, h.Test)...))
 		p("HealthCmd=%s\nHealthOnFailure=kill", literal(string(t)))
+		// Docker only writes down that a container is unhealthy; here it is
+		// started again. So the first start, which may fill a database, has all
+		// its time; a check that succeeds ends it.
+		start := h.Start
+		if start == 0 {
+			start = startSeconds
+		}
 		for _, x := range []struct {
 			key string
 			n   int
-		}{{"HealthInterval", h.Interval}, {"HealthTimeout", h.Timeout}, {"HealthStartPeriod", h.Start}} {
+		}{{"HealthInterval", h.Interval}, {"HealthTimeout", h.Timeout}, {"HealthStartPeriod", start}} {
 			if x.n > 0 {
 				p("%s=%ds", x.key, x.n)
 			}
@@ -252,7 +287,9 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 	p("StopTimeout=%d", stop)
 
 	p("\n[Service]\nRestart=always\nRestartSec=5\nRestartSteps=6\nRestartMaxDelaySec=300")
+	// Most programs end with these when they are asked to stop.
+	p("SuccessExitStatus=130 137 143")
 	// A first start fills a database; the image is there already.
-	p("TimeoutStartSec=900\nTimeoutStopSec=%d", stop+30)
+	p("TimeoutStartSec=%d\nTimeoutStopSec=%d", startSeconds, stop+30)
 	return b.String()
 }

@@ -428,13 +428,23 @@ func (s *Server) audit(r *http.Request, sess *auth.Session, action string, err e
 
 // readJSON decodes a small JSON body into v, refusing unknown fields.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return readLongJSON(w, r, v, maxJSON)
+}
+
+// readLongJSON for requests with a text in them.
+func readLongJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send application/json")
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
+		var long *http.MaxBytesError
+		if errors.As(err, &long) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_long", "the request is too long")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON: "+err.Error())
 		return false
 	}

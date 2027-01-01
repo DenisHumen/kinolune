@@ -13,6 +13,7 @@ import (
 	"net"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,6 +30,14 @@ type App struct {
 	Pool     string    `json:"pool"`
 	Services []Service `json:"services"`
 	Web      *Web      `json:"web,omitempty"`
+	// Secrets that stand in commands and health checks, as ${secret:NAME}.
+	Secrets []Env `json:"secrets,omitempty"`
+	// Machine it was installed on (a hash). A record on a disk of another
+	// computer may ask for things that nobody here has given.
+	Machine string `json:"machine,omitempty"`
+	// HasData: its folders were made. When they are gone later, it does not
+	// begin with empty ones.
+	HasData bool `json:"has_data,omitempty"`
 	// Autostart: starts with the computer. Stopped: a person stopped it.
 	Autostart bool      `json:"autostart"`
 	Stopped   bool      `json:"stopped,omitempty"`
@@ -47,6 +56,20 @@ type State struct {
 	Of   int `json:"of,omitempty"`
 	// MoveTo: the pool it goes to (moving).
 	MoveTo string `json:"move_to,omitempty"`
+	// MoveFrom: the pool where the old copy still is.
+	MoveFrom string `json:"move_from,omitempty"`
+	// Since when the job goes on, and how many times it was begun.
+	Since time.Time `json:"since,omitzero"`
+	Tries int       `json:"tries,omitempty"`
+	// Fetching: images of this job that no service names yet.
+	Fetching []string `json:"fetching,omitempty"`
+	// Was: the app before a change, until the images of the change are here.
+	Was *App `json:"was,omitempty"`
+	// Because: why an update is being undone.
+	Because string `json:"because,omitempty"`
+	// LeftOut: folders that an app from a disk had asked for and did not
+	// get; a person gives them anew.
+	LeftOut []string `json:"left_out,omitempty"`
 	// Erase: the data goes too (removing).
 	Erase bool `json:"erase,omitempty"`
 	// Error: why the last job did not work out (Err* constants); Detail is
@@ -77,6 +100,8 @@ const (
 	ErrStart    = "start"     // it does not start
 	ErrUndone   = "undone"    // the new version does not start, the old one is back
 	ErrPoolAway = "pool_away" // the pool is not there
+	ErrStayed   = "stayed"    // it does not start on the other pool and is back on the old one
+	ErrStopped  = "cancelled" // a person stopped the first installation
 	ErrFailed   = "failed"
 )
 
@@ -91,9 +116,14 @@ type Service struct {
 	User       string   `json:"user,omitempty"`
 	WorkDir    string   `json:"work_dir,omitempty"`
 	Env        []Env    `json:"env,omitempty"`
-	Ports      []Port   `json:"ports,omitempty"`
-	Mounts     []Mount  `json:"mounts,omitempty"`
-	Tmpfs      []string `json:"tmpfs,omitempty"`
+	// Hostname, "": the name of the service. Aliases are more names for the
+	// other services.
+	Hostname string   `json:"hostname,omitempty"`
+	Aliases  []string `json:"aliases,omitempty"`
+	Ports    []Port   `json:"ports,omitempty"`
+	Mounts   []Mount  `json:"mounts,omitempty"`
+	// Tmpfs: folders in memory, "/run" or "/run:exec,size=1g".
+	Tmpfs []string `json:"tmpfs,omitempty"`
 	// After: services that start first; Healthy: and answer their check.
 	After  []Needs `json:"after,omitempty"`
 	Health *Health `json:"health,omitempty"`
@@ -112,6 +142,8 @@ type Env struct {
 	Name   string `json:"name"`
 	Value  string `json:"value"`
 	Secret bool   `json:"secret,omitempty"`
+	// PortOf: the value is the port of the computer with this name.
+	PortOf string `json:"port_of,omitempty"`
 }
 
 // Port of the computer that leads into the container.
@@ -119,6 +151,9 @@ type Port struct {
 	Host      int    `json:"host"`
 	Container int    `json:"container"`
 	Proto     string `json:"proto,omitempty"` // "" is tcp
+	Name      string `json:"name,omitempty"`  // for PortOf
+	// Inside: the app listens on the same number, whatever it becomes.
+	Inside bool `json:"inside,omitempty"`
 }
 
 // Protocol of the port.
@@ -136,8 +171,10 @@ type Mount struct {
 	Data   string `json:"data,omitempty"`
 	Folder string `json:"folder,omitempty"`
 	Target string `json:"target"`
-	// Write: may change the files. Data is always writable.
+	// Write: may change the files of the Folder.
 	Write bool `json:"write,omitempty"`
+	// ReadOnly: this service only reads the Data.
+	ReadOnly bool `json:"read_only,omitempty"`
 }
 
 // Needs is a service that starts earlier.
@@ -183,6 +220,9 @@ var (
 	nameRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	envRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]{0,127}$`)
 	userRE   = regexp.MustCompile(`^[a-z0-9_][a-z0-9_-]{0,31}(:[a-z0-9_][a-z0-9_-]{0,31})?$`)
+	hostRE   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$`)
+	aliasRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
+	tmpfsRE  = regexp.MustCompile(`^(exec|noexec|ro|rw|nosuid|nodev|noatime|size=[0-9]+[kmgKMG%]?|mode=[0-7]{3,4}|uid=[0-9]{1,5}|gid=[0-9]{1,5})$`)
 	digestRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// registry/path:tag; a registry has a dot or a port, as Docker sees it.
 	imageRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?/)?[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$`)
@@ -260,9 +300,10 @@ func clean(s string) bool {
 }
 
 // containerPath: an absolute path in the container without ":" (it separates
-// the parts of a volume) or "," (the options).
+// the parts of a volume), "," (the options) or a backslash (at the end of a
+// line it would take in the next one).
 func containerPath(p string) bool {
-	return strings.HasPrefix(p, "/") && path.Clean(p) == p && p != "/" && clean(p) && !strings.ContainsAny(p, ":,") && len(p) <= 255
+	return strings.HasPrefix(p, "/") && path.Clean(p) == p && p != "/" && clean(p) && !strings.ContainsAny(p, `:,\`) && len(p) <= 255
 }
 
 // FolderRoots are where the folders of people are. "*" is a pool.
@@ -311,11 +352,23 @@ func (a App) Check(roots FolderRoots) []Problem {
 	if !ValidID(a.ID) {
 		bad("id", "id", a.ID)
 	}
-	if t := strings.TrimSpace(a.Title); t == "" || t != a.Title || len([]rune(t)) > maxTitle || !clean(t) {
+	if t := strings.TrimSpace(a.Title); t == "" || t != a.Title || len([]rune(t)) > maxTitle || !clean(t) || strings.HasSuffix(t, `\`) {
 		bad("title", "title", "")
 	}
 	if len(a.Services) == 0 || len(a.Services) > maxServices {
 		bad("services", "services", strconv.Itoa(len(a.Services)))
+	}
+	secret := func(where string, e Env) {
+		if e.Secret && e.Value == "" { // a renamed one, or a text that says "the old one"
+			bad(where, "password_missing", e.Name)
+		}
+	}
+	for i, e := range a.Secrets {
+		where := fmt.Sprintf("secrets.%d", i)
+		if !envRE.MatchString(e.Name) || !clean(e.Value) || len(e.Value) > maxValue || i >= maxPerKind {
+			bad(where, "env_value", e.Name)
+		}
+		secret(where, e)
 	}
 	names := map[string]Service{}
 	hosts := map[string]bool{}
@@ -358,6 +411,7 @@ func (a App) Check(roots FolderRoots) []Problem {
 			case !clean(e.Value) || len(e.Value) > maxValue:
 				bad(where, "env_value", e.Name)
 			}
+			secret(where, e)
 			seen[e.Name] = true
 		}
 		for j, p := range s.Ports {
@@ -394,8 +448,17 @@ func (a App) Check(roots FolderRoots) []Problem {
 			targets[m.Target] = true
 		}
 		for _, t := range s.Tmpfs {
-			if !containerPath(t) {
+			dir, opts, has := strings.Cut(t, ":")
+			if !containerPath(dir) || has && slices.ContainsFunc(strings.Split(opts, ","), func(o string) bool { return !tmpfsRE.MatchString(o) }) {
 				bad(at+".tmpfs", "path", t)
+			}
+		}
+		if s.Hostname != "" && !hostRE.MatchString(s.Hostname) {
+			bad(at+".hostname", "name", s.Hostname)
+		}
+		for _, n := range s.Aliases {
+			if !aliasRE.MatchString(n) {
+				bad(at+".aliases", "name", n)
 			}
 		}
 		if h := s.Health; h != nil {
@@ -416,7 +479,7 @@ func (a App) Check(roots FolderRoots) []Problem {
 		if s.StopSeconds < 0 || s.StopSeconds > 600 {
 			bad(at+".stop_seconds", "time", "")
 		}
-		if max(len(s.Env), len(s.Ports), len(s.Mounts), len(s.Tmpfs), len(s.After), len(s.Command), len(s.Entrypoint)) > maxPerKind {
+		if max(len(s.Env), len(s.Ports), len(s.Mounts), len(s.Tmpfs), len(s.After), len(s.Command), len(s.Entrypoint), len(s.Aliases)) > maxPerKind {
 			bad(at, "too_many", "")
 		}
 	}
@@ -499,35 +562,122 @@ func (a App) DataDirs() []string {
 	return out
 }
 
-// Hide takes the secret values out, for answers to the browser.
-func (a App) Hide() App {
-	a.Services = slices.Clone(a.Services)
+// follow: what repeats a port of the computer inside the app goes along when
+// the port moves.
+func (a *App) follow() {
+	ports := map[string]int{}
 	for i := range a.Services {
-		s := &a.Services[i]
-		s.Env = slices.Clone(s.Env)
-		for j := range s.Env {
-			if s.Env[j].Secret {
-				s.Env[j].Value = ""
+		for j := range a.Services[i].Ports {
+			p := &a.Services[i].Ports[j]
+			if p.Inside {
+				p.Container = p.Host
+			}
+			if p.Name != "" {
+				ports[p.Name] = p.Host
 			}
 		}
+	}
+	for i := range a.Services {
+		for j := range a.Services[i].Env {
+			e := &a.Services[i].Env[j]
+			if n := ports[e.PortOf]; e.PortOf != "" && n > 0 {
+				e.Value = strconv.Itoa(n)
+			} else {
+				e.PortOf = ""
+			}
+		}
+	}
+}
+
+func placeholder(name string) string { return "${secret:" + name + "}" }
+
+// open puts the Secrets into an argument.
+func (a App) open(s string) string {
+	if len(a.Secrets) == 0 || !strings.Contains(s, "${secret:") {
+		return s
+	}
+	var pairs []string
+	for _, e := range a.Secrets {
+		pairs = append(pairs, placeholder(e.Name), e.Value)
+	}
+	return strings.NewReplacer(pairs...).Replace(s)
+}
+
+// Hide takes out what is not for the browser: the secret values, and what
+// only jobs need.
+func (a App) Hide() App {
+	a.Was, a.Fetching, a.Machine, a.Tries = nil, nil, "", 0
+	a.Secrets = hidden(a.Secrets)
+	a.Services = slices.Clone(a.Services)
+	for i := range a.Services {
+		a.Services[i].Env = hidden(a.Services[i].Env)
 	}
 	return a
 }
 
-// Keep puts secrets back that came hidden in a change.
-func (a *App) Keep(old App) {
+func hidden(list []Env) []Env {
+	list = slices.Clone(list)
+	for i := range list {
+		if list[i].Secret {
+			list[i].Value = ""
+		}
+	}
+	return list
+}
+
+// normal is a service with one way to say "none".
+func normal(s Service) Service {
+	v := reflect.ValueOf(&s).Elem()
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Slice && f.Len() == 0 {
+			f.SetZero()
+		}
+	}
+	return s
+}
+
+// runs is what decides what a service does with its passwords: all but
+// limits, ports and the order of the start.
+func runs(s Service) Service {
+	s.Digest, s.Ports, s.After, s.Memory, s.CPUs, s.Shm, s.StopSeconds, s.GPU = "", nil, nil, 0, 0, 0, 0, false
+	s.Env = slices.Clone(s.Env)
+	for i := range s.Env {
+		if s.Env[i].PortOf != "" {
+			s.Env[i].Value = ""
+		}
+	}
+	return normal(s)
+}
+
+// Keep puts secrets back that came hidden in a change. Ask: a service that
+// was changed would get them, so whoever changes it could read them there;
+// that needs the password of an administrator, like showing them.
+func (a *App) Keep(old App) (ask bool) {
+	a.follow()
+	kept := map[string]bool{}
+	for _, was := range old.Secrets {
+		used := slices.ContainsFunc(a.Services, func(s Service) bool { return s.names(was.Name) })
+		i := slices.IndexFunc(a.Secrets, func(e Env) bool { return e.Name == was.Name })
+		switch {
+		case i < 0 && used:
+			a.Secrets = append(a.Secrets, was)
+			kept[was.Name] = true
+		case i >= 0 && a.Secrets[i].Secret && a.Secrets[i].Value == "":
+			a.Secrets[i].Value = was.Value
+			kept[was.Name] = true
+		}
+	}
 	for i := range a.Services {
 		s := &a.Services[i]
 		k := slices.IndexFunc(old.Services, func(x Service) bool { return x.Name == s.Name })
-		if k < 0 {
-			continue
+		var was Service
+		if k >= 0 {
+			was = old.Services[k]
 		}
-		was := old.Services[k]
-		if s.Image == was.Image {
+		if s.Digest = ""; s.Image == was.Image {
 			s.Digest = was.Digest
-		} else {
-			s.Digest = ""
 		}
+		got := slices.ContainsFunc(a.Secrets, func(e Env) bool { return kept[e.Name] && s.names(e.Name) })
 		for j := range s.Env {
 			e := &s.Env[j]
 			if !e.Secret || e.Value != "" {
@@ -535,9 +685,20 @@ func (a *App) Keep(old App) {
 			}
 			if n := slices.IndexFunc(was.Env, func(x Env) bool { return x.Name == e.Name && x.Secret }); n >= 0 {
 				e.Value = was.Env[n].Value
+				got = true
 			}
 		}
+		if got && !reflect.DeepEqual(runs(*s), runs(was)) {
+			ask = true
+		}
 	}
+	return ask
+}
+
+// names tells whether a command or the health check has the secret in it.
+func (s Service) names(secret string) bool {
+	has := func(x string) bool { return strings.Contains(x, placeholder(secret)) }
+	return slices.ContainsFunc(s.Entrypoint, has) || slices.ContainsFunc(s.Command, has) || s.Health != nil && slices.ContainsFunc(s.Health.Test, has)
 }
 
 // Address of the page for a person who opened the system at host.

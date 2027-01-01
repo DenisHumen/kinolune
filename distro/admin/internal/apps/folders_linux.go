@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -56,7 +57,21 @@ func (m *Manager) OpenFolders(_ context.Context, id string) error {
 			return err
 		}
 	}
+	// Its own data too: a disk of another computer may have a link there.
+	for _, name := range a.DataDirs() {
+		if err := bind(filepath.Join(m.Render.Dir(a.Pool, id), name), m.Render.DataAt(id, name), true); err != nil {
+			m.CloseFolders(id)
+			return err
+		}
+	}
 	return nil
+}
+
+// labelled for containers.
+func labelled(at string) bool {
+	b := make([]byte, 256)
+	n, err := unix.Lgetxattr(at, "security.selinux", b)
+	return err == nil && strings.Contains(string(b[:n]), ":container_file_t:")
 }
 
 func bind(folder, at string, write bool) error {

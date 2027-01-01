@@ -4,6 +4,8 @@ services:
   main:
     image: docker.io/syncthing/syncthing:2
     ports: ["8384:8384", "22000:22000/tcp", "22000:22000/udp"]
+    # It changes to this user by itself and keeps no other groups.
+    environment: { PUID: "1000", PGID: "${people}", UMASK: "002" }
     volumes:
       - data:/var/syncthing
       - ${folder:files}:/files

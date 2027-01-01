@@ -431,7 +431,11 @@ func (h *Helper) bringIn(ctx context.Context, c *storage.Creator, uuid, name str
 		h.log().Error("shared folders of the pool", "pool", name, "err", err)
 	}
 	if m, err := h.Apps(); err == nil {
-		m.PoolBack(ctx, name)
+		was := ""
+		if home {
+			was = card.Name
+		}
+		m.PoolBack(ctx, name, was)
 	}
 	h.log().Info("pool connected", "pool", name, "folders", len(folders), "same_computer", home)
 	return nil
