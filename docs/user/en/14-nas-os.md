@@ -11,6 +11,8 @@ Kinolune OS is a system for a separate computer that stays on at home: a mini PC
 
 This is an alpha. Install it on a computer with nothing valuable on it: the installer **erases the chosen disk completely**.
 
+Doing this for the first time? There is [a step-by-step guide with pictures](20-step-kinolune-os.md).
+
 If you already have a NAS or a Linux computer, you don't need this system: [your own server in one command](13-server.md) is enough.
 
 ## What you need
