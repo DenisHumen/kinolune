@@ -327,6 +327,26 @@ class _CoreSession implements ServerSession {
     );
   });
 
+  static ServerNightUpdate? _night(CoreNightUpdate? n) =>
+      n == null || !n.installed
+      ? null
+      : ServerNightUpdate(
+          enabled: n.enabled,
+          result:
+              ServerNightResult.values.asNameMap()[n.result] ??
+              ServerNightResult.waiting,
+          version: n.to,
+          at: n.atMs == 0 ? null : DateTime.fromMillisecondsSinceEpoch(n.atMs),
+        );
+
+  @override
+  Future<ServerNightUpdate?> nightUpdate() =>
+      _guard(() async => _night(await _core.nightUpdate()));
+
+  @override
+  Future<ServerNightUpdate?> setNightUpdate({required bool enabled}) =>
+      _guard(() async => _night(await _core.setNightUpdate(enabled: enabled)));
+
   @override
   Future<String> renameServer(String name) =>
       _guard(() => _core.renameServer(name: name));

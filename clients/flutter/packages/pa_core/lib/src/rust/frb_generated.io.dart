@@ -1041,6 +1041,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNightUpdate dco_decode_box_autoadd_core_night_update(dynamic raw);
+
+  @protected
   CoreOfflineDownload dco_decode_box_autoadd_core_offline_download(dynamic raw);
 
   @protected
@@ -1724,6 +1727,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNfoTarget dco_decode_core_nfo_target(dynamic raw);
+
+  @protected
+  CoreNightUpdate dco_decode_core_night_update(dynamic raw);
 
   @protected
   CoreOfflineDownload dco_decode_core_offline_download(dynamic raw);
@@ -3026,6 +3032,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNightUpdate? dco_decode_opt_box_autoadd_core_night_update(dynamic raw);
+
+  @protected
   CoreOfflineDownload? dco_decode_opt_box_autoadd_core_offline_download(
     dynamic raw,
   );
@@ -4197,6 +4206,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNightUpdate sse_decode_box_autoadd_core_night_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreOfflineDownload sse_decode_box_autoadd_core_offline_download(
     SseDeserializer deserializer,
   );
@@ -5060,6 +5074,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNfoTarget sse_decode_core_nfo_target(SseDeserializer deserializer);
+
+  @protected
+  CoreNightUpdate sse_decode_core_night_update(SseDeserializer deserializer);
 
   @protected
   CoreOfflineDownload sse_decode_core_offline_download(
@@ -6856,6 +6873,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNightUpdate? sse_decode_opt_box_autoadd_core_night_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreOfflineDownload? sse_decode_opt_box_autoadd_core_offline_download(
     SseDeserializer deserializer,
   );
@@ -8277,6 +8299,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_night_update(
+    CoreNightUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_offline_download(
     CoreOfflineDownload self,
     SseSerializer serializer,
@@ -9454,6 +9482,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_nfo_target(CoreNfoTarget self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_night_update(
+    CoreNightUpdate self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_offline_download(
@@ -11787,6 +11821,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_nextcloud_account(
     CoreNextcloudAccount? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_night_update(
+    CoreNightUpdate? self,
     SseSerializer serializer,
   );
 

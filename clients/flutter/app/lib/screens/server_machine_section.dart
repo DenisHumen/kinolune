@@ -3,12 +3,14 @@
 // UI-086: «О сервере» in «Настройки → Сервер → <сервер>»: the version, how
 // it was installed and on what system, the address, the memory and the
 // disks the libraries are on, with what is free, and how many devices watch
-// now: a number, not who and what. The owner alone sees it.
+// now: a number, not who and what. SRV-035: whether the server updates
+// itself at night, and what the last night brought. The owner alone sees it.
 // What the server does not know, or an older one does not say, is not
 // there.
 
 import 'dart:async';
 
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../files/files_dialogs.dart' show askFileName;
@@ -17,6 +19,7 @@ import '../offline/offline_ui.dart' show formatOfflineSize;
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart' show KProgressBar;
+import '../widgets/settings_tiles.dart';
 import '../widgets/thing_row.dart';
 
 /// A disk with less than this share free is told in words and colour.
@@ -44,6 +47,7 @@ class ServerMachineSection extends StatefulWidget {
 
 class _ServerMachineSectionState extends State<ServerMachineSection> {
   ServerMachine? _machine;
+  ServerNightUpdate? _night;
 
   /// Someone begins and stops to watch while the page is open.
   late final Timer _again = Timer.periodic(
@@ -80,6 +84,56 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
       // The page itself says when the server is away.
       debugPrint('Computer of the server not read: $e');
     }
+    try {
+      final n = await widget.session.nightUpdate();
+      if (mounted) setState(() => _night = n);
+    } catch (e) {
+      debugPrint('Nightly update of the server not read: $e');
+    }
+  }
+
+  Future<void> _switchNight(ServerNightUpdate before, bool on) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    // The switch moves under the finger; it goes back if the server says no.
+    setState(
+      () => _night = ServerNightUpdate(
+        enabled: on,
+        result: before.result,
+        version: before.version,
+        at: before.at,
+      ),
+    );
+    try {
+      final now = await widget.session.setNightUpdate(enabled: on);
+      if (mounted) setState(() => _night = now);
+    } catch (e) {
+      debugPrint('Nightly update not switched: $e');
+      if (mounted) setState(() => _night = before);
+      messenger
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l.serverNightSwitchFailed)));
+    }
+  }
+
+  String _nightDetail(AppLocalizations l, ServerNightUpdate n) {
+    if (!n.enabled) return l.serverNightOff;
+    final at = n.at;
+    final version = n.version;
+    return switch (n.result) {
+      ServerNightResult.waiting => l.serverNightWaiting,
+      ServerNightResult.current => l.serverNightCurrent,
+      ServerNightResult.updated when at != null => l.serverNightUpdated(
+        DateFormat.MMMMd(Localizations.localeOf(context).toLanguageTag())
+            .format(at),
+        version,
+      ),
+      ServerNightResult.updated => l.serverNightCurrent,
+      ServerNightResult.failed => l.serverNightFailed(version),
+      ServerNightResult.busy => l.serverNightBusy(version),
+      ServerNightResult.unverified => l.serverNightUnverified(version),
+      ServerNightResult.unreachable => l.serverNightUnreachable,
+    };
   }
 
   Future<void> _rename(ServerMachine m) async {
@@ -142,6 +196,16 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
                 widget.session.address,
           ].join(' · '),
         ),
+        if (_night case final n?)
+          SettingsSwitchTile(
+            key: const ValueKey('server-night-update'),
+            icon: Icons.nightlight_outlined,
+            title: l.serverNightTitle,
+            subtitle: _nightDetail(l, n),
+            subtitleLines: 3,
+            value: n.enabled,
+            onChanged: (on) => unawaited(_switchNight(n, on)),
+          ),
         if (m.watching > 0)
           ThingRow(
             key: const ValueKey('server-machine-watching'),
