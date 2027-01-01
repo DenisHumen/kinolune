@@ -5,6 +5,7 @@
 // line; the choice of a tile stays inside the panel; the App Lock closes it;
 // every line is on the screen at every size of the interface.
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
