@@ -480,8 +480,9 @@ abstract interface class SignInWindowSource {
   /// (`toApp` is false).
   Future<BrowserSignIn> startWindowSignIn(
     AccountProvider provider,
-    String challenge,
-  );
+    String challenge, {
+    int? port,
+  });
 
   /// The session for the ticket the window brought.
   Future<AccountSession?> finishWindowSignIn(
@@ -898,8 +899,13 @@ class HttpAccountBackend
   @override
   Future<BrowserSignIn> startWindowSignIn(
     AccountProvider provider,
-    String challenge,
-  ) => _startPage(provider, {'return': 'app', 'challenge': challenge});
+    String challenge, {
+    int? port,
+  }) => _startPage(provider, {
+    'return': 'app',
+    'challenge': challenge,
+    'port': ?port,
+  });
 
   Future<BrowserSignIn> _startPage(
     AccountProvider provider,

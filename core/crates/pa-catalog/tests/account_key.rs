@@ -432,3 +432,60 @@ fn pair(a: &Device, b: &Device) {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
+
+/// The owner's case: the third computer had cloud sync on for itself with the
+/// version before, and nobody to share it with.
+#[test]
+fn a_device_whose_cloud_sync_was_on_alone_goes_on_after_it_joined() {
+    let api = FakeApi::start();
+    let (pc, mac) = (Device::new("PC"), Device::new("Mac"));
+    pair(&pc, &mac);
+    pc.scan();
+    pc.catalog
+        .save_progress(pc.film(), 1_800_000, 5_400_000, 1_000, false)
+        .unwrap();
+    pc.cloud(&api);
+    mac.cloud(&api);
+    let phone = Device::new("Phone");
+    phone
+        .catalog
+        .set_cloud_sync(true, phone.service.device_id())
+        .unwrap();
+    let alone = |d: &Device| {
+        d.rounds
+            .round(&d.catalog, &*d.service, d.access(&api))
+            .unwrap()
+            .last_error
+    };
+    assert_eq!(alone(&phone).as_deref(), Some("unpaired"));
+
+    api.knows_keys();
+    let step = phone.account(&api, AccountWish::default());
+    assert_eq!(step, AccountStep::Waiting);
+    assert_eq!(alone(&phone).as_deref(), Some("unpaired"));
+    assert_eq!(pc.account(&api, SAID), AccountStep::Created);
+    pc.round(&api);
+    let step = phone.account(&api, AccountWish::default());
+    assert_eq!(step, AccountStep::Joined);
+    assert_eq!(alone(&phone), None);
+    phone.scan();
+    phone.round(&api);
+    assert_eq!(phone.watched_to(), 1_800_000);
+}
+
+/// BUG-705: the home network did not come up after the joining and the
+/// library was left without the key of the family. The next round gives it.
+#[test]
+fn a_round_gives_the_library_the_key_of_its_family() {
+    let api = FakeApi::start();
+    api.knows_keys();
+    let pc = computer(&api);
+    let phone = Device::new("Phone");
+    let step = phone.account(&api, AccountWish::default());
+    assert_eq!(step, AccountStep::Joined);
+    phone.catalog.set_seal_key(None).unwrap();
+    phone.cloud(&api);
+    phone.scan();
+    phone.round(&api);
+    assert_eq!(phone.watched_to(), pc.watched_to());
+}
