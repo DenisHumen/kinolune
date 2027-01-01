@@ -329,7 +329,10 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
                     painter: TvLightPainter(light: light, base: KColors.bgBase),
                   ),
                 ),
+          // BUG-736: the key keeps them when the light or a slot comes or goes.
+          // Built anew, they left a Mac without its menus in the TV mode.
           NotificationListener<NavigationNotification>(
+            key: const ValueKey('tv-pages'),
             onNotification: _onNavigation,
             child: ExcludeFocus(
               excluding: _topModal != null,

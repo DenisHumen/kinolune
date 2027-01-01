@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
@@ -66,6 +67,23 @@ void main() {
     await settle(t, 20);
     return s;
   }
+
+  testWidgets('BUG-736: the app is not built anew for the TV mode', (t) async {
+    final s = await demoServices();
+    await s.tvMode.load();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.desktop));
+    await settle(t);
+    final before = t.element(find.byType(AppMenuBar));
+    s.tvMode.set(true);
+    await settle(t, 20);
+    expect(t.takeException(), isNull);
+    expect(t.element(find.byType(AppMenuBar)), same(before));
+    s.tvMode.set(false);
+    await settle(t, 20);
+    expect(t.element(find.byType(AppMenuBar)), same(before));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   for (final size in [1.0, 1.15, 1.3]) {
     final percent = (size * 100).round();
