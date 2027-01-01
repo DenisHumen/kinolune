@@ -2060,6 +2060,37 @@ jobs:
           include-hidden-files: true # .SRCINFO
           if-no-files-found: error
 
+  winget:
+    # PKG-006: the winget manifests of the published release, checked and kept
+    # as an artifact. Nothing waits for it and nothing is sent from here:
+    # packaging/winget/submit.sh does that from the owner's account
+    # (packaging/winget/README.md).
+    name: winget manifests
+    needs: [meta, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signature-${{ needs.meta.outputs.version }}
+          path: signature
+      - name: Manifests from the signed releases.json, winget validate
+        run: python -B tools/release/winget.py --releases signature/releases.json --out winget
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-${{ needs.meta.outputs.version }}
+          path: winget/
+          if-no-files-found: error
+
   linux-repo:
     name: Rebuild the APT/DNF repositories
     needs: [meta, publish]
