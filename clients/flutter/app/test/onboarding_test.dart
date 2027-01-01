@@ -25,6 +25,7 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -176,6 +177,35 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(prefs.values[Preferences.onboardingDone], 'true');
     expect((await _services(prefs: prefs)).onboardingPending, isFalse);
+  });
+
+  testWidgets('let in by the account after a restart: the setup goes away '
+      '(BUG-721)', (tester) async {
+    final sync = FakeDeviceSync(id: 'knew', name: 'New one')
+      ..accountSteps = [AccountStep.waiting, AccountStep.joined];
+    final services = await _services(sync: sync);
+    final cloud = CloudSyncController(
+      sync: sync,
+      accountId: () => 'acc-1',
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      preferences: MemoryPreferences(),
+    );
+    cloudSyncOfApp.value = cloud;
+    addTearDown(() {
+      cloudSyncOfApp.value = null;
+      cloud.dispose();
+    });
+    await _start(tester, services);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.waiting);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await cloud.byItself();
+    await settle(tester);
+    expect(cloud.step, AccountStep.joined);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(services.onboardingPending, isFalse);
   });
 
   group('an iPhone that was signed in before the app was taken off', () {

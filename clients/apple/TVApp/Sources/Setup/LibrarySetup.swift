@@ -65,6 +65,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     init(library: CoreLibrary, layout: StorageLayout, name: String) throws {
         browser = library.browser
         cache = layout.cacheDirectory.appendingPathComponent("metadata", isDirectory: true)
+        // SYNC-027: what the other devices know comes instead of a scan.
+        do { try library.browser.shareReady(cacheDir: cache.path) } catch {
+            print("Ready library not shared: \(error)")
+        }
         let data = layout.dataDirectory.appendingPathComponent("family", isDirectory: true)
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         family = try FamilySync.open(

@@ -722,14 +722,22 @@ List<PlaybackChapter> discChapters(DiscTitle title) => [
     PlaybackChapter(start: Duration(milliseconds: ms)),
 ];
 
+/// `RELAY_MAX_BITRATE_KBPS` of the core.
+const relayCapKbps = 4000;
+
 /// The URI of the own server's copy of [item] at the relay cap when the
 /// server is reached through a relay now and the copy is ready (SRV-013);
 /// null otherwise (the file plays as is, and the server makes the copy for
 /// the next time).
 Future<String?> relayCopyOf(Library library, LibraryItem item) async {
   if (library is! LibraryRemoteAccess) return null;
+  final remote = library as LibraryRemoteAccess;
   try {
-    final play = await (library as LibraryRemoteAccess).relayPlay(item);
+    // BUG-722: a file below the cap gains nothing from a copy at the cap,
+    // and making one keeps the home server busy while the film plays.
+    final file = (await remote.liveQuality(item))?.fileKbps;
+    if (file != null && file <= relayCapKbps) return null;
+    final play = await remote.relayPlay(item);
     if (play == null) return null;
     debugPrint(
       'Via relay (cap ${play.maxBitrateKbps} kbit/s): '

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Secrets of the app (the TMDB key) in the platform keystore: Android
-/// Keystore-backed storage, libsecret on Linux. If the keystore is not
-/// available (e.g. no Secret Service on a headless desktop) or does not
-/// answer within [PlatformSecureStore.callTimeout] (a locked keyring waiting
-/// for an unlock prompt nobody sees), values are kept in memory for the
-/// session only. On iPhone and iPad ([KeychainSecureStore]) a call that
+/// Secrets of the app (the account, the TMDB key) in the platform keystore:
+/// Android Keystore-backed storage, libsecret on Linux. If the keyring of
+/// Linux is missing, locked or silent, they go to the secret store of the
+/// core, which has an encrypted file for that (BUG-677). Without the core
+/// they are kept in memory for the session only. On iPhone and iPad ([KeychainSecureStore]) a call that
 /// fails throws [SecureStoreException] instead: the keychain is there, it
 /// only cannot answer now (BUG-259).
 abstract class SecureStore {
@@ -174,9 +175,100 @@ class SecretLoads {
   }
 }
 
+/// BUG-677: the secret store of the core (CORE-007), for the secrets of the
+/// app that the keyring of Linux does not take.
+abstract class CoreSecrets {
+  Future<String?> get(String key);
+  Future<void> set(String key, String value);
+  Future<void> delete(String key);
+}
+
+/// A secret of any length in [CoreSecrets], which takes 1280 bytes at most
+/// (the Credential Manager of Windows): the session of the account is longer.
+@visibleForTesting
+class CoreSecretParts {
+  const CoreSecretParts(this._core);
+
+  final CoreSecrets _core;
+
+  static const _size = 1200;
+
+  static String _name(String key, int part) =>
+      part == 0 ? 'app:$key' : 'app:$key:$part';
+
+  /// How many parts, and the first of them; null: nothing is kept.
+  Future<(int, String)?> _first(String key) async {
+    final raw = await _core.get(_name(key, 0));
+    if (raw == null) return null;
+    final at = raw.indexOf(';');
+    final count = at < 0 ? null : int.tryParse(raw.substring(0, at));
+    return count == null ? null : (count, raw.substring(at + 1));
+  }
+
+  /// Null: nothing is kept. `removed`: the app removed the secret while the
+  /// keyring was away, which may still have it.
+  Future<({String? value, bool removed})?> read(String key) async {
+    final first = await _first(key);
+    if (first == null) return null;
+    final (count, head) = first;
+    if (count == 0) return (value: null, removed: true);
+    final all = StringBuffer(head);
+    for (var i = 1; i < count; i++) {
+      final part = await _core.get(_name(key, i));
+      if (part == null) return null;
+      all.write(part);
+    }
+    try {
+      return (value: utf8.decode(base64.decode('$all')), removed: false);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// [value] null: remembers that the secret was removed.
+  Future<void> write(String key, String? value) async {
+    final before = (await _first(key))?.$1 ?? 0;
+    final text = value == null ? '' : base64.encode(utf8.encode(value));
+    final parts = [
+      if (value != null)
+        for (var i = 0; i == 0 || i < text.length; i += _size)
+          text.substring(i, math.min(i + _size, text.length)),
+    ];
+    // The first one counts the others, so it is the last to be written.
+    for (var i = 1; i < parts.length; i++) {
+      await _core.set(_name(key, i), parts[i]);
+    }
+    await _core.set(
+      _name(key, 0),
+      '${parts.length};${parts.firstOrNull ?? ''}',
+    );
+    for (var i = math.max(1, parts.length); i < before; i++) {
+      await _core.delete(_name(key, i));
+    }
+  }
+
+  Future<void> forget(String key) async {
+    final count = (await _first(key))?.$1;
+    if (count == null) return;
+    await _core.delete(_name(key, 0));
+    for (var i = 1; i < count; i++) {
+      await _core.delete(_name(key, i));
+    }
+  }
+}
+
 /// Every platform except iPhone and iPad.
 class PlatformSecureStore implements SecureStore {
-  PlatformSecureStore();
+  /// [storage], [keyringWorks]: for tests.
+  PlatformSecureStore({
+    FlutterSecureStorage? storage,
+    Future<bool> Function()? keyringWorks,
+  }) : _storage =
+           storage ??
+           const FlutterSecureStorage(
+             mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+           ),
+       _keyringWorks = keyringWorks ?? _probeSecretService;
 
   /// Longest wait for the keystore; libsecret can wait forever for an
   /// unlock prompt (CORE-007).
@@ -185,16 +277,33 @@ class PlatformSecureStore implements SecureStore {
   /// macOS (PKG-019): the login keychain. The data protection keychain needs
   /// a keychain-access-groups entitlement tied to a Team ID, which the
   /// ad-hoc signed GitHub build does not have.
-  final _storage = const FlutterSecureStorage(
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-  );
+  final FlutterSecureStorage _storage;
+  final Future<bool> Function() _keyringWorks;
   final _memory = <String, String>{};
   bool _broken = false;
   Future<bool>? _probe;
 
   /// libsecret aborts the process (uncatchable C++ exception) when no Secret
   /// Service is running, so on Linux check D-Bus for one first.
-  Future<bool> _available() => _probe ??= _probeSecretService();
+  Future<bool> _available() => _probe ??= _keyringWorks();
+
+  /// BUG-677: the store of the core, once it is open. Only Linux needs it:
+  /// the other systems always have a keychain.
+  final _core = Completer<CoreSecretParts?>();
+
+  /// Longer than the start waits for the store of the core.
+  static const coreWaitsAtMost = Duration(seconds: 25);
+
+  /// The store of the core is open; null: it will not be.
+  void coreOpened(CoreSecrets? core) {
+    if (_core.isCompleted) return;
+    _core.complete(core == null ? null : CoreSecretParts(core));
+  }
+
+  Future<CoreSecretParts?> _kept() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) return null;
+    return _core.future.timeout(coreWaitsAtMost, onTimeout: () => null);
+  }
 
   static Future<bool> _probeSecretService() async {
     if (kIsWeb || !Platform.isLinux) return true;
@@ -209,10 +318,10 @@ class PlatformSecureStore implements SecureStore {
         ]).timeout(const Duration(seconds: 2));
         if (r.exitCode == 0 &&
             '${r.stdout}'.contains('org.freedesktop.secrets')) {
-          if (await _defaultKeyringLocked()) {
+          if (!await _defaultKeyringOpen()) {
             debugPrint(
-              'The default keyring is locked: secrets are kept for this '
-              'session only.',
+              'The default keyring is not open: secrets go to '
+              'the store of the core.',
             );
             return false;
           }
@@ -223,75 +332,122 @@ class PlatformSecureStore implements SecureStore {
       }
     }
     debugPrint(
-      'No Secret Service on D-Bus: secrets are kept for this session only.',
+      'No Secret Service on D-Bus: secrets go to the store of the core.',
     );
     return false;
   }
 
-  /// libsecret runs on the UI thread and waits for an unlock prompt when
-  /// the keyring is locked; on a headless or HTPC session that prompt never
-  /// comes and the app freezes (CORE-007). Reading `Locked` never prompts.
-  /// A keyring that does not answer counts as locked.
-  static Future<bool> _defaultKeyringLocked() async {
+  /// Whether libsecret can take a secret now. It runs on the UI thread and
+  /// waits for an unlock prompt when the keyring is locked; on a headless or
+  /// HTPC session that prompt never comes and the app freezes (CORE-007).
+  /// An error of the Secret Service even ends the app: the plugin throws
+  /// where nobody catches (BUG-677). So the keyring counts as open only when
+  /// it says so. Asking for the alias and `Locked` never prompts.
+  static Future<bool> _defaultKeyringOpen() async {
+    final alias = await _askSecretService('/org/freedesktop/secrets', [
+      'org.freedesktop.Secret.Service.ReadAlias',
+      'string:default',
+    ]);
+    final path = alias == null ? null : defaultKeyringPath(alias);
+    if (path == null) return false;
+    final locked = await _askSecretService(path, [
+      'org.freedesktop.DBus.Properties.Get',
+      'string:org.freedesktop.Secret.Collection',
+      'string:Locked',
+    ]);
+    return locked != null && locked.contains('boolean false');
+  }
+
+  /// The default keyring in the answer to `ReadAlias`; null: there is none
+  /// yet, and making one asks for a password.
+  @visibleForTesting
+  static String? defaultKeyringPath(String reply) {
+    final path = RegExp('object path "([^"]+)"').firstMatch(reply)?.group(1);
+    return path == '/' ? null : path;
+  }
+
+  /// The answer; null: an error, or none in time.
+  static Future<String?> _askSecretService(
+    String path,
+    List<String> call,
+  ) async {
     try {
       final r = await Process.run('dbus-send', [
         '--session',
         '--print-reply',
         '--reply-timeout=2000',
         '--dest=org.freedesktop.secrets',
-        '/org/freedesktop/secrets/aliases/default',
-        'org.freedesktop.DBus.Properties.Get',
-        'string:org.freedesktop.Secret.Collection',
-        'string:Locked',
+        path,
+        ...call,
       ]).timeout(const Duration(seconds: 3));
-      if (r.exitCode != 0) {
-        // A daemon that does not answer; else no default keyring yet
-        // (libsecret creates it on the first write).
-        const noReply = 'Did not receive a reply'; // l10n-ignore
-        return '${r.stderr}'.contains('NoReply') ||
-            '${r.stderr}'.contains(noReply);
-      }
-      return '${r.stdout}'.contains('boolean true');
-    } on TimeoutException {
-      return true;
+      return r.exitCode == 0 ? '${r.stdout}' : null;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
   @override
   Future<String?> read(String key) async {
+    final core = await _kept();
+    // What the core has is newer: it came while the keyring was away.
+    ({String? value, bool removed})? kept;
+    try {
+      kept = await core?.read(key);
+    } catch (e) {
+      debugPrint('The store of the core did not answer: $e');
+    }
     if (!_broken && await _available()) {
       try {
-        return await _storage.read(key: key).timeout(callTimeout);
+        if (kept == null) {
+          return await _storage.read(key: key).timeout(callTimeout);
+        }
+        await _toKeyring(key, kept.value);
+        await core!.forget(key);
       } catch (e) {
-        _broken = true;
-        debugPrint('SecureStore unavailable, using memory: $e');
+        _away(e);
       }
     }
-    return _memory[key];
+    return kept == null ? _memory[key] : kept.value;
   }
 
   @override
   Future<void> write(String key, String? value) async {
+    final core = await _kept();
     if (!_broken && await _available()) {
       try {
-        if (value == null) {
-          await _storage.delete(key: key).timeout(callTimeout);
-        } else {
-          await _storage.write(key: key, value: value).timeout(callTimeout);
+        await _toKeyring(key, value);
+        _memory.remove(key);
+        try {
+          await core?.forget(key);
+        } catch (e) {
+          debugPrint('The store of the core did not answer: $e');
         }
         return;
       } catch (e) {
-        _broken = true;
-        debugPrint('SecureStore unavailable, using memory: $e');
+        _away(e);
       }
+    }
+    try {
+      if (core != null) return await core.write(key, value);
+    } catch (e) {
+      debugPrint('The store of the core did not take a secret: $e');
     }
     if (value == null) {
       _memory.remove(key);
     } else {
       _memory[key] = value;
     }
+  }
+
+  Future<void> _toKeyring(String key, String? value) =>
+      (value == null
+              ? _storage.delete(key: key)
+              : _storage.write(key: key, value: value))
+          .timeout(callTimeout);
+
+  void _away(Object e) {
+    _broken = true;
+    debugPrint('The keyring is not used any more in this session: $e');
   }
 }
 

@@ -308,11 +308,6 @@ class ProgressTest(unittest.TestCase):
         self.assertTrue(
             roadmap.SUBSCRIPTION_MILESTONES.isdisjoint(roadmap.EXPERIMENTAL_MILESTONES)
         )
-        self.assertIn(15, roadmap.SOCIAL_MILESTONES)
-        self.assertTrue(roadmap.SOCIAL_MILESTONES <= roadmap.SIDE_MILESTONES)
-        self.assertTrue(roadmap.SOCIAL_MILESTONES.isdisjoint(roadmap.SUBSCRIPTION_MILESTONES))
-        self.assertIn(16, roadmap.ECOSYSTEM_MILESTONES)
-        self.assertTrue(roadmap.ECOSYSTEM_MILESTONES <= roadmap.SIDE_MILESTONES)
 
     def test_detail_by_size_theme_and_side_milestones(self) -> None:
         text = section(
@@ -335,9 +330,7 @@ class ProgressTest(unittest.TestCase):
         self.assertFalse(any("Twitch" in l and "▓" in l for l in lines[1:-2]))
         self.assertIn("0% (0/1)", next(l for l in lines if "Эксперименты" in l))
         self.assertIn("0% (0/1)", next(l for l in lines if "Подписка" in l))
-        self.assertIn("0% (0/0)", next(l for l in lines if "Социальное" in l))
-        self.assertIn("0% (0/0)", next(l for l in lines if "Экосистема" in l))
-        self.assertEqual(len(roadmap.progress_lines(tasks, detail=False)), 9)
+        self.assertEqual(len(roadmap.progress_lines(tasks, detail=False)), 7)
         deep = roadmap.tree_lines(tasks, deep=True, catalog=(0, 0, 0, {}))
         self.assertTrue(any(l.strip(" │├└─").startswith("CORE") for l in deep))
         self.assertTrue(deep[-1].startswith("└─ Проверки"))
@@ -362,20 +355,19 @@ class ProgressTest(unittest.TestCase):
             task("SUB-004", mark="x", title="[cloud] Early cloud piece", milestone=10),
             "- [ ] ~~**SUB-005** [cloud] Dropped~~ — отменено.\n",
         ) + section(
-            "ECO", task("ECO-001", title="[cloud] Outside home", milestone=16)
+            "SYNC", task("SYNC-001", title="[cloud] Outside home", milestone=14)
         ) + section("BUG", task("BUG-001", title="[P1] [cloud] Relay crash"))
         tasks = roadmap.parse(text)
-        self.assertEqual([t.id for t in roadmap.cloud_tasks(tasks)], ["SUB-001", "SUB-002", "SUB-004", "ECO-001"])
+        self.assertEqual([t.id for t in roadmap.cloud_tasks(tasks)], ["SUB-001", "SUB-002", "SUB-004", "SYNC-001"])
         lines = roadmap.tree_lines(tasks, detail=False)
         cloud = next(l for l in lines if roadmap.CLOUD_LABEL in l)
         self.assertTrue(cloud.startswith("├─ "))
         self.assertIn("50% (2/4)", cloud)
-        self.assertIn("M10 1, M13 2, M16 1", cloud)
+        self.assertIn("M10 1, M13 2, M14 1", cloud)
         self.assertIn("S2/4", cloud)
         # Cross-cutting: the tasks still count in their own bars.
         self.assertIn("50% (1/2)", next(l for l in lines if "Подписка" in l))
         self.assertIn("50% (1/2)", next(l for l in lines if "Система" in l))
-        self.assertIn("0% (0/1)", next(l for l in lines if "Экосистема" in l))
         empty = roadmap.tree_lines(roadmap.parse(section("CORE", task("CORE-001"))), detail=False)
         self.assertIn("0% (0/0)", next(l for l in empty if roadmap.CLOUD_LABEL in l))
 

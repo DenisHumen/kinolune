@@ -116,7 +116,14 @@ void main() {
       expect(find.byType(MusicPlaylistScreen), findsNothing);
       expect((await lib.musicPlaylists().first).single.fromServer, isTrue);
       expect(find.text(ru.musicPlaylistDeleted('Ночь')), findsOneWidget);
-      await t.tap(find.text(ru.commonUndo));
+      if (ff == FormFactor.tv) {
+        // BUG-687: a remote finds it in the quick menu.
+        final page = t.element(find.byType(AppShell));
+        final notices = Services.read(page).notices;
+        await notices.open(notices.kept.single, page);
+      } else {
+        await t.tap(find.text(ru.commonUndo));
+      }
       await settle(t, 10);
       expect((await own(lib)).name, 'Ночь');
       expect(await ids(lib), ['t1', 't2', 't3']);

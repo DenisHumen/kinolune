@@ -1217,6 +1217,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// and the next metadata fetch looks the work up anew.
   Future<void> setWorkKind({required String itemId, required String kind});
 
+  /// SYNC-027: passes what is known about the files and titles on to the
+  /// other devices of the person, and takes what they know. `dir`: the
+  /// `cache_dir` of the metadata calls. Call it right after
+  /// [`CoreLibrary::open`].
+  Future<void> shareReady({required String dir});
+
   /// One page of a shelf's query.
   Future<CoreItemPage> shelfItems({
     required PlatformInt64 id,

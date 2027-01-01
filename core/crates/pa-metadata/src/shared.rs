@@ -19,7 +19,7 @@ use crate::cache::{CacheEntry, CacheError, ProviderCache, SqliteCache};
 /// (docs/legal/providers.md). Not TheTVDB and Fanart.tv (the person's own
 /// key), AniDB (its terms), OpenSubtitles and subDL (downloads), AcoustID
 /// and trace.moe (questions about a file).
-const SHARED: &[&str] = &[
+pub const SHARED: &[&str] = &[
     "tmdb",
     "anilist",
     "shikimori",

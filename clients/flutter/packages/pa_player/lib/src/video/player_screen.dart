@@ -3957,7 +3957,7 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
   }
 }
 
-class _BufferingIndicator extends StatelessWidget {
+class _BufferingIndicator extends StatefulWidget {
   const _BufferingIndicator({required this.engine, this.tv = false, this.uri});
   final PlayerEngine engine;
   final bool tv;
@@ -3965,27 +3965,97 @@ class _BufferingIndicator extends StatelessWidget {
   /// What plays, to say what it waits for.
   final String? uri;
 
+  /// A wait this long is told in words.
+  static const long = Duration(seconds: 5);
+
+  @override
+  State<_BufferingIndicator> createState() => _BufferingIndicatorState();
+}
+
+class _BufferingIndicatorState extends State<_BufferingIndicator> {
+  Timer? _timer;
+  bool _long = false;
+
+  bool get _waits {
+    final s = widget.engine.state.value;
+    return s.buffering && s.error == null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.engine.state.addListener(_look);
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(_BufferingIndicator old) {
+    super.didUpdateWidget(old);
+    if (identical(old.engine, widget.engine)) return;
+    old.engine.state.removeListener(_look);
+    widget.engine.state.addListener(_look);
+    _look();
+  }
+
+  @override
+  void dispose() {
+    widget.engine.state.removeListener(_look);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _look() {
+    if (!_waits) {
+      _timer?.cancel();
+      _timer = null;
+      _long = false;
+    } else {
+      _timer ??= Timer(_BufferingIndicator.long, () {
+        if (mounted) setState(() => _long = true);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final uri = widget.uri;
+    final word = uri != null && localFolderOf(uri) == null
+        ? PlayerBarStrings.of(context).waitingForNetwork
+        : null;
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
-        valueListenable: engine.state,
+        valueListenable: widget.engine.state,
         // Nothing loads any more behind the error screen (BUG-316).
         builder: (context, s, _) => !s.buffering || s.error != null
             ? const SizedBox.shrink()
-            : tv
-            ? TvWaiting(
-                word: uri != null && localFolderOf(uri!) == null
-                    ? PlayerBarStrings.of(context).waitingForNetwork
-                    : null,
-              )
-            : Center(
-                child: SizedBox(
-                  width: 56,
-                  height: 56,
-                  // DSN-053: the ring of the play button, turning.
-                  child: const PaMoonRing(busy: true, scale: 1.3),
-                ),
+            : widget.tv
+            ? TvWaiting(word: word)
+            : Stack(
+                alignment: Alignment.center,
+                children: [
+                  const SizedBox(
+                    width: 56,
+                    height: 56,
+                    // DSN-053: the ring of the play button, turning.
+                    child: PaMoonRing(busy: true, scale: 1.3),
+                  ),
+                  // BUG-722: a slow network, not a broken film. Under the
+                  // ring, which stays where it was.
+                  if (_long && word != null)
+                    Transform.translate(
+                      offset: const Offset(0, 60),
+                      child: Text(
+                        word,
+                        key: const ValueKey('player-waiting-network'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: PaTokens.text,
+                          fontSize: 15,
+                          shadows: const [Shadow(blurRadius: 8)],
+                        ),
+                      ),
+                    ),
+                ],
               ),
       ),
     );

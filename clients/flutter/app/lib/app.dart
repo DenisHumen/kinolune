@@ -998,7 +998,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         ),
       );
       // DSN-054: every short message of the app is the same capsule.
-      final app = KMessenger(child: page);
+      final app = KMessenger(tv: tv ? _services.notices : null, child: page);
       // BUG-276: under the bars on every Android, not only from 15 on.
       // BUG-669: the glass is set above the frame of the TV mode, whose menus
       // lie over the pages: without it they took the spare scheme, a white

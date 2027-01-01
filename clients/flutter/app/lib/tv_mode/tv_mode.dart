@@ -38,12 +38,18 @@ class TvMode extends ChangeNotifier {
   String? get display => _display;
   String? _display;
 
+  /// UI-088: the system shows the next start at once, where it will be.
+  void _tellStart() => unawaited(
+    displays?.startsIn(on: onStart.value, display: _display) ?? Future.value(),
+  );
+
   /// Where the window is now because of the mode.
   String? _shownOn;
 
   Future<void> setDisplay(String id) {
     if (id != _display) {
       _display = id;
+      _tellStart();
       notifyListeners();
     }
     return preferences.write(Preferences.tvDisplay, id);
@@ -198,6 +204,7 @@ class TvMode extends ChangeNotifier {
     if (!supported) return;
     _display = await preferences.read(Preferences.tvDisplay);
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
+    _tellStart();
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
 
@@ -278,6 +285,7 @@ class TvMode extends ChangeNotifier {
 
   Future<void> setOnStart(bool value) {
     onStart.value = value;
+    _tellStart();
     return preferences.write(Preferences.tvModeOnStart, value ? 'true' : null);
   }
 
