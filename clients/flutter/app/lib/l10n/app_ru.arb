@@ -2563,6 +2563,8 @@
   "settingsMetadataTitle": "Метаданные",
   "settingsMonitorFrameRate": "Частота монитора как у видео",
   "settingsMonitorFrameRateSubtitle": "На весь экран движение ровнее. При переключении экран гаснет на секунду",
+  "settingsMusicDsd": "Отдавать DSD прямо в ЦАП (DoP)",
+  "settingsMusicDsdSubtitle": "Для файлов DSF и DFF и ЦАП, который играет DSD. Слышно тихое шипение — выключите",
   "settingsMusicExclusive": "Монопольный вывод (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Другие программы замолчат. Убавьте усилитель заранее",
   "settingsMusicExclusiveUsbSubtitle": "Для USB-ЦАП. Убавьте усилитель заранее",

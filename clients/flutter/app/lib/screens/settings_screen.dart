@@ -1524,6 +1524,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMusicGapless,
         l.settingsMusicReplayGain,
         if (AppServices.musicExclusiveAvailable) l.settingsMusicExclusive,
+        if (AppServices.musicDsdToDacAvailable) l.settingsMusicDsd,
         l.eqTitle,
         l.settingsMusicLyricsOnline,
       ],
@@ -2403,6 +2404,15 @@ class _MusicSection extends StatelessWidget {
                 : l.settingsMusicExclusiveSubtitle,
             value: profile.exclusive,
             onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
+        if (AppServices.musicDsdToDacAvailable && profile.exclusive)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-dsd'),
+            icon: Icons.graphic_eq,
+            title: l.settingsMusicDsd,
+            subtitle: l.settingsMusicDsdSubtitle,
+            value: profile.dsdToDac,
+            onChanged: (v) => services.setMusicAudio(dsdToDac: v),
           ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),

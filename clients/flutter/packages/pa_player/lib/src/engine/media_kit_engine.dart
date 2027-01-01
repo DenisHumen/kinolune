@@ -26,6 +26,7 @@ import 'audio_processing.dart';
 import 'audio_profile.dart';
 import 'embed_probe.dart';
 import '../system/linux_passthrough.dart';
+import 'dsd_output.dart';
 import 'exclusive_device.dart';
 import 'exclusive_output.dart';
 import 'level_tap.dart';
@@ -121,6 +122,7 @@ class MediaKitEngine
         AudioPassthroughEngine,
         AmbientVideoEngine,
         BitPerfectEngine,
+        DsdEngine,
         VideoTrackEngine,
         SoundLevelsEngine,
         NativeVideoEngine {
@@ -131,9 +133,11 @@ class MediaKitEngine
   MediaKitEngine({
     bool video = true,
     this.mpvOptions = const {},
+    DsdStreams? dsd,
     @visibleForTesting bool videoTexture = true,
     @visibleForTesting ExclusiveDevice? device,
   }) : _isVideo = video,
+       _dsd = dsd,
        _device = device ?? ExclusiveDevice.forThisSystem(),
        _player = _newPlayer() {
     if (video && videoTexture) {
@@ -183,6 +187,10 @@ class MediaKitEngine
   /// Factory matching [PlayerEngineFactory].
   static PlayerEngine create({bool video = true}) =>
       MediaKitEngine(video: video, mpvOptions: defaultMpvOptions);
+
+  /// The same for music whose DSD files [dsd] reads (MUS-010).
+  static PlayerEngine createMusic({DsdStreams? dsd}) =>
+      MediaKitEngine(video: false, mpvOptions: defaultMpvOptions, dsd: dsd);
 
   /// Versions of libmpv and its FFmpeg (`mpv`, `ffmpeg`) for the
   /// «Состояние» screen (UI-017), read from a short-lived player that
@@ -1061,6 +1069,9 @@ class MediaKitEngine
     bool play = true,
     bool autoLoadSubtitles = true,
   }) async {
+    _dopRates = play && _dsd != null && uris.any(isDsdUri)
+        ? await _takeForDop()
+        : const [];
     _external.clear();
     final oldCopies = _copies;
     _copies = SubtitleCopies();
@@ -1111,7 +1122,7 @@ class MediaKitEngine
       final medias = <mk.Media>[
         for (var i = 0; i < uris.length; i++)
           mk.Media(
-            _normalise(uris[i]),
+            _address(uris[i]),
             start: i == index && start > Duration.zero ? start : null,
           ),
       ];
@@ -1127,6 +1138,146 @@ class MediaKitEngine
     _probe?.start();
   }
 
+  // -- DSD (MUS-010) -----------------------------------------------------------
+
+  final DsdStreams? _dsd;
+
+  /// The rates at which DSD goes to the DAC as it is (DoP), for the queue that
+  /// is open now. Empty: every DSD file is PCM.
+  List<int> _dopRates = const [];
+
+  /// What the device that is taken said, until it is given back.
+  List<int>? _deviceRates;
+
+  /// The DSD files behind the addresses [_dsd] gave.
+  final Map<String, String> _dsdFiles = {};
+  bool _dopSettings = false;
+  double _wantedVolume = 100;
+  double _wantedRate = 1;
+
+  /// DoP goes out only if nothing touches it: one changed bit is noise.
+  bool get _dopWanted =>
+      _dsd != null && _dopSettings && _wantedVolume == 100 && _wantedRate == 1;
+
+  String _address(String uri) {
+    if (!isDsdUri(uri)) return _normalise(uri);
+    final url = _dsd?.url(uri, dopRates: _dopRates);
+    if (url == null) return _normalise(uri);
+    _dsdFiles[url] = uri;
+    return url;
+  }
+
+  @override
+  DsdStream? get dsdStream {
+    final medias = _player.state.playlist.medias;
+    final at = _state.value.playlistIndex;
+    if (at < 0 || at >= medias.length) return null;
+    final url = medias[at].uri;
+    return _dsdFiles.containsKey(url) ? _dsd?.stream(url) : null;
+  }
+
+  /// Takes the device before any DoP sounds, and asks it which DSD it can
+  /// carry: in the system's mix DoP would be a hiss.
+  Future<List<int>> _takeForDop() async {
+    if (!_dopWanted) return const [];
+    await _ready;
+    _release?.cancel();
+    _exclusive
+      ..playing = true
+      ..retry();
+    await _applyExclusive();
+    if (_disposed || !_exclusiveSet) return const [];
+    return _deviceRates ??=
+        _device.takesRates(dopCarrierRates) ??
+        await _dsd!.systemRates(dopCarrierRates);
+  }
+
+  /// Opens the queue anew at the same place with DSD as PCM: the device does
+  /// not carry it, or something is about to change the sound. Returns when
+  /// it is safe to do so.
+  Future<void> _leaveDop() {
+    if (_leaving case final leaving?) return leaving;
+    if (_dopRates.isEmpty || _disposed) return Future.value();
+    return _leaving = _openAgain(
+      const [],
+    ).whenComplete(() => _leaving = null);
+  }
+
+  Future<void>? _leaving;
+
+  /// [_dopWanted] no longer holds for what sounds now.
+  bool get _dopSpoilt =>
+      (_dopRates.isNotEmpty || _leaving != null) && !_dopWanted;
+
+  /// The device is gone or refused: on to the system's mix without a sound
+  /// of DoP there.
+  Future<void> _shareWithoutDop() async {
+    final p = _player.platform;
+    if (p is! mk.NativePlayer) return;
+    await p.setProperty('mute', 'yes');
+    try {
+      await _applyExclusive();
+      await _openAgain(const [], play: true);
+    } finally {
+      if (!_disposed) await p.setProperty('mute', 'no');
+    }
+  }
+
+  Future<void> _openAgain(List<int> dopRates, {int? index, bool? play}) async {
+    final s = _state.value;
+    final medias = _player.state.playlist.medias;
+    _dopRates = dopRates;
+    if (medias.isEmpty) return;
+    // What else the queue holds stays as it is.
+    final again = [
+      for (final m in medias)
+        switch (_dsdFiles[m.uri]) {
+          final file? => _address(file),
+          null => m.uri,
+        },
+    ];
+    final at = index ?? s.playlistIndex.clamp(0, medias.length - 1);
+    final start = index == null && !s.completed ? s.position : Duration.zero;
+    _guard.opening(start);
+    _openIndex = at;
+    _startsInside = false;
+    _errors.reset();
+    try {
+      await _player.open(
+        mk.Playlist([
+          for (var i = 0; i < again.length; i++)
+            mk.Media(
+              again[i],
+              start: i == at && start > Duration.zero ? start : null,
+            ),
+        ], index: at),
+        play: play ?? s.playing,
+      );
+      _startsInside = start > Duration.zero;
+    } finally {
+      _guard.opened();
+    }
+  }
+
+  /// The music is about to sound (again), at [index] if given. True when the
+  /// queue had to be opened anew for it, which also starts it.
+  Future<bool> _startsAnew({int? index}) async {
+    final dsd = _player.state.playlist.medias.any(
+      (m) => _dsdFiles.containsKey(m.uri),
+    );
+    if (!dsd || _dopRates.isEmpty && !_dopWanted) return false;
+    final rates = await _takeForDop();
+    if (_disposed || listEquals(rates, _dopRates)) return false;
+    await _openAgain(rates, index: index, play: true);
+    return true;
+  }
+
+  /// Our libmpv keeps a DAC in DSD between two sounds: it fills them with the
+  /// silence of DSD (tools/mpv, patch 0010). Another libmpv does not know the
+  /// option, and the DAC then mutes by itself.
+  Future<void> _setDopSilence(mk.NativePlayer p, {required bool on}) =>
+      p.setProperty('audio-dop', on ? 'yes' : 'no');
+
   /// Accepts plain paths as well as URIs.
   static String _normalise(String uri) {
     if (uri.startsWith('/')) return Uri.file(uri).toString();
@@ -1135,6 +1286,7 @@ class MediaKitEngine
 
   @override
   Future<void> play() async {
+    if (_dsd != null && await _startsAnew()) return;
     _retryExclusive();
     if (await _overWhilePaused()) {
       _set(_state.value.copyWith(playing: false, completed: true));
@@ -1178,6 +1330,8 @@ class MediaKitEngine
     // At once: the next step counts from here (BUG-354).
     _guard.asked(position);
     _set(s.copyWith(position: position, completed: false));
+    // It plays on from there, and the device was given back.
+    if (_dsd != null && atEnd) await _startsAnew();
     await _player.seek(position);
     if (atEnd) await _playingAfterEnd();
   }
@@ -1206,6 +1360,8 @@ class MediaKitEngine
 
   @override
   Future<void> setRate(double rate) async {
+    _wantedRate = rate;
+    if (_dopSpoilt) await _leaveDop();
     if (_isVideo && rate != 1.0 && !_speedFilter) await _keepSpeedFilter();
     await _player.setRate(rate);
   }
@@ -1273,6 +1429,8 @@ class MediaKitEngine
 
   @override
   Future<void> setVolume(double volume) async {
+    _wantedVolume = volume;
+    if (_dopSpoilt) await _leaveDop();
     await _player.setVolume(volume);
     await _holdSilentAudio(silent: volume <= 0);
   }
@@ -1298,17 +1456,18 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> jump(int index) {
+  Future<void> jump(int index) async {
+    if (_dsd != null && await _startsAnew(index: index)) return;
     _retryExclusive();
     _guard.moved();
     _levels?.jumped();
-    return _player.jump(index);
+    await _player.jump(index);
   }
 
   @override
   Future<void> insertAt(int index, String uri) async {
     final last = _player.state.playlist.medias.length;
-    await _player.add(mk.Media(_normalise(uri)));
+    await _player.add(mk.Media(_address(uri)));
     if (index < last) await _player.move(last, index);
   }
 
@@ -1336,6 +1495,8 @@ class MediaKitEngine
     await _ready;
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
+    _dopSettings = profile.dopCapable;
+    if (_dopSpoilt) await _leaveDop();
     for (final e in profile.mpvProperties.entries) {
       // Diagnostics overrides (mpvOptions) win over the profile.
       if (mpvOptions.containsKey(e.key)) continue;
@@ -1349,6 +1510,7 @@ class MediaKitEngine
       ..wanted = profile.exclusive
       ..retry();
     await _applyExclusive();
+    if (_dopWanted && _state.value.playing) await _startsAnew();
   }
 
   /// MUS-009: whether the audio device is this player's alone.
@@ -1372,6 +1534,8 @@ class MediaKitEngine
   @override
   bool get bitPerfect {
     final s = _state.value;
+    final dsd = dsdStream;
+    if (dsd != null && !dsd.dop) return false;
     return _exclusiveSet && _unchanged && s.volume == 100 && s.rate == 1;
   }
 
@@ -1418,6 +1582,8 @@ class MediaKitEngine
           _passthrough.codecs = '';
           await p.setProperty('audio-spdif', '');
         }
+        _deviceRates = null;
+        if (_dsd != null) await _setDopSilence(p, on: false);
         await _setOutput(p, _device.shared);
         await _device.give();
         // libmpv drops the audio track when the device takes PCM neither.
@@ -1445,6 +1611,8 @@ class MediaKitEngine
         _passthrough.codecs = _receiver;
         await p.setProperty('audio-spdif', _receiver);
       }
+      // Before the output is opened: it reads the option only then.
+      if (_dsd != null) await _setDopSilence(p, on: _dopWanted);
       await _setOutput(p, own);
     } catch (e) {
       debugPrint('pa_player: exclusive audio output failed: $e');
@@ -1516,12 +1684,13 @@ class MediaKitEngine
   /// Another program needs the device more.
   void _onDeviceLost() {
     _exclusive.refuse();
-    unawaited(_applyExclusive());
+    unawaited(_dopRates.isEmpty ? _applyExclusive() : _shareWithoutDop());
   }
 
   /// After a refused device libmpv has closed the track (nothing is left to
   /// play in it): open it again, from the same place, on the shared output.
   Future<void> _shareOutput() async {
+    if (_dopRates.isNotEmpty) return _shareWithoutDop();
     final at = _state.value.position;
     final index = _state.value.playlistIndex;
     await _applyExclusive();
@@ -1558,9 +1727,31 @@ class MediaKitEngine
         packed: _packed,
       );
       _unchanged = ExclusiveOutput.unchanged(output);
+      if (ExclusiveOutput.changed(output) && (dsdStream?.dop ?? false)) {
+        _dopCheck ??= Timer(const Duration(milliseconds: 200), () {
+          _dopCheck = null;
+          unawaited(_recheckDop(p));
+        });
+      }
     } catch (e) {
       debugPrint('pa_player: audio output not read: $e');
     }
+  }
+
+  /// While the output changes over to the next track, the two formats differ
+  /// for a moment. Later than that, the device took DoP and alters it.
+  Timer? _dopCheck;
+
+  Future<void> _recheckDop(mk.NativePlayer p) async {
+    if (_disposed || !_exclusiveSet || !(dsdStream?.dop ?? false)) return;
+    final output = {
+      for (final name in ExclusiveOutput.properties)
+        name: await p.getProperty(name),
+    };
+    if (_disposed || !ExclusiveOutput.changed(output)) return;
+    debugPrint('pa_player: the device does not take DoP as it is');
+    _deviceRates = const [];
+    await _leaveDop();
   }
 
   /// Sound processing (PLAY-004) last applied, to skip repeats.

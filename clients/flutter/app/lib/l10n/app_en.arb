@@ -10018,6 +10018,14 @@
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
+  "settingsMusicDsd": "Send DSD straight to the DAC (DoP)",
+  "@settingsMusicDsd": {
+    "description": "Music settings on the desktops, under the exclusive output and only while that is on (MUS-010): DSD files reach the DAC as they are. Keep the term DoP."
+  },
+  "settingsMusicDsdSubtitle": "For DSF and DFF files and a DAC that plays DSD. If you hear a quiet hiss, turn this off",
+  "@settingsMusicDsdSubtitle": {
+    "description": "Under the switch of DSD for the DAC (MUS-010)."
+  },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
     "description": "Music settings on the desktops and Android 14: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."

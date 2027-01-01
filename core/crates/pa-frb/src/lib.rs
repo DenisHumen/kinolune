@@ -13,6 +13,7 @@
 pub mod api;
 mod app_lock;
 mod bus;
+mod dsd_streams;
 mod exclusive_rates;
 pub mod music_engine;
 mod shared;
