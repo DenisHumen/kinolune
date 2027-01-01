@@ -63,7 +63,8 @@ extra=()
 for d in ${VM_EXTRA_DISKS:-}; do
     if [[ "${VM_DISK_NAMES:-0}" == 1 ]]; then
         n="$(basename "${d}" .raw)"
-        extra+=(-drive "file=${d},format=raw,if=none,id=f-${n},cache=unsafe" -device "virtio-blk-pci,drive=f-${n},id=${n},serial=${n}")
+        extra+=(-drive "file=${d},format=raw,if=none,id=f-${n},cache=unsafe" -device "pcie-root-port,id=p-${n},chassis=$((${#extra[@]} + 1))"
+                -device "virtio-blk-pci,drive=f-${n},id=${n},serial=${n},bus=p-${n}") # only a port lets go of a disk
     else
         extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
     fi
