@@ -61,8 +61,8 @@ const keyOf = (n) => hrefOf(n.ref).slice(2);
 export function chosenFor(path) {
   const ref = refAt(path);
   const kind = ref?.split('/')[0];
-  const list = { storage: 'group/pools', shares: 'group/shares', apps: 'group/containers', backups: 'group/backups', services: 'system/all', network: 'network/all', people: 'group/people', catalog: 'group/containers', build: 'group/containers' }[path.split('/')[0]];
-  if (['service', 'device', 'backup', 'versions', 'person'].includes(kind)) return list;
+  const list = { storage: 'group/pools', shares: 'group/shares', apps: 'group/containers', backups: 'group/backups', services: 'system/all', network: 'network/all', people: 'group/people', catalog: 'group/containers', build: 'group/containers', library: 'library/all' }[path.split('/')[0]];
+  if (['service', 'device', 'backup', 'versions', 'person', 'film'].includes(kind)) return list;
   if (!ref) return list || '';
   return ref.startsWith('share/') || find(ref) ? ref : list || '';
 }

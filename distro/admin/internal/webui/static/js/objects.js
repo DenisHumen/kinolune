@@ -74,6 +74,8 @@ export function refAt(path) {
     'backups/to': `backup/${s[2]}`, 'backups/versions': `versions/${s[2]}/${s[3]}`,
   }[`${s[0]}/${s[1]}`];
   if (by) return by;
+  // A film or a show by its number; the tabs of the library are words.
+  if (s[0] === 'library' && /^[mse]\d+$/.test(s[1] || '')) return `film/${s[1]}`;
   // Tabs of the system and of the network are not their children (units have a dot, ports are never called so).
   if ((s[0] === 'services' && ['updates', 'services', 'access', 'notices', 'settings'].includes(s[1])) || (s[0] === 'network' && ['doors', 'details'].includes(s[1]))) s.length = 1;
   if (s[1]) return { shares: `share/${s[1]}`, apps: `container/${s[1]}`, services: `service/${s[1]}`, network: `device/${s[1]}`, people: `person/${s[1]}`, node: 'server/all', library: 'library/all' }[s[0]] || null;

@@ -79,9 +79,9 @@ main:focus { outline: 0; }
 .whereline { flex: 1; min-width: 0; }
 .back { display: none; }
 .crumbs { display: flex; align-items: center; color: var(--ink-2); white-space: nowrap; }
-.crumbs li { display: flex; align-items: center; min-width: 0; }
+.crumbs li { display: flex; align-items: center; flex: none; min-width: 0; }
 .crumbs li:last-child { flex: 0 1 auto; overflow: hidden; }
-.crumbs a { border-radius: 6px; padding: 4px 0; }
+.crumbs a { border-radius: 6px; padding: 4px 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .crumbs a:hover { color: var(--ink); }
 .crumbs .i { width: 14px; height: 14px; margin: 0 6px; }
 .crumbs [aria-current] { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }

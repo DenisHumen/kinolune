@@ -84,6 +84,8 @@ class _PromptButtonState extends State<PromptButton> {
       child: Semantics(
         button: true,
         enabled: widget.onPressed != null,
+        focusable: widget.onPressed != null,
+        focused: focused,
         label: widget.label,
         excludeSemantics: true,
         onTap: widget.onPressed,
@@ -274,6 +276,8 @@ class _SkipPromptState extends State<SkipPrompt> {
       child: MinTapTarget(
         child: Semantics(
           button: true,
+          focusable: true,
+          focused: _focused,
           label: said,
           excludeSemantics: true,
           onTap: widget.onSkip,
