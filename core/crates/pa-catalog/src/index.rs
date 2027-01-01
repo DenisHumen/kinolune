@@ -523,6 +523,11 @@ impl Index {
             .collect()
     }
 
+    /// Every work of the list: what the active profile may see.
+    pub(crate) fn work_ids(&self) -> std::collections::HashSet<i64> {
+        self.works.iter().map(|w| w.id).collect()
+    }
+
     /// Filter values present among the works of `kind`.
     pub(crate) fn facets(&self, kind: ItemKind) -> Facets {
         let mut out = Facets::default();
