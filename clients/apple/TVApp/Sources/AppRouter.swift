@@ -15,6 +15,10 @@ enum AppRoute: Hashable {
     case season(showID: String, number: Int)
     /// TV-011: Settings → Status («Состояние»).
     case status
+    /// BUG-734: Settings → About: the privacy policy, the licences, one text.
+    case privacy
+    case licences
+    case licence(id: String)
     /// TV-008, TV-009: Settings → Sources (state and passwords).
     case sources
     /// SYNC-023: the Kinolune+ account.

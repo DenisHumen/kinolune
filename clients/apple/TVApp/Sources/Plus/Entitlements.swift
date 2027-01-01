@@ -71,6 +71,11 @@ enum PlusSettings {
         Row(feature: .cloudSync, title: String(localized: "Cloud Sync")),
     ]
 
+    /// The rows this account has; the rest would only say what it lacks.
+    static func shown(in entitlements: any Entitlements) -> [Row] {
+        rows.filter { entitlements.allows($0.feature) }
+    }
+
     /// The value shown next to a row. `blocked`: why our relay does not work
     /// now (``HomeAway/blocked``).
     static func state(

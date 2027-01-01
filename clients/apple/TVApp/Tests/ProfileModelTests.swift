@@ -380,6 +380,15 @@ final class EntitlementsTests: XCTestCase {
         XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: GrantedEntitlements(features: [.cloudSync])), "Included")
     }
 
+    /// BUG-734: no row that only says what the account lacks.
+    func testSettingsShowOnlyWhatTheAccountHas() {
+        XCTAssertTrue(PlusSettings.shown(in: LocalFree()).isEmpty)
+        XCTAssertEqual(
+            PlusSettings.shown(in: GrantedEntitlements(features: [.cloudSync, .push])).map(\.feature), [.cloudSync]
+        )
+        XCTAssertEqual(PlusSettings.shown(in: GrantedEntitlements(features: Set(PlusFeature.allCases))), PlusSettings.rows)
+    }
+
     /// SUB-053: the row says why our relay does not work, to a subscriber only.
     func testTheRowSaysWhyOurRelayDoesNotWork() {
         let plus = GrantedEntitlements(features: [.remoteRelay, .cloudSync])

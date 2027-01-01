@@ -25,6 +25,7 @@
 import AlphaPlayerKit
 import CoreGraphics
 import Foundation
+import OSLog
 import PACore
 import SwiftUI
 
@@ -57,6 +58,8 @@ final class PlayerModel: ObservableObject {
         var username: String?
         /// The last password was refused.
         var refused = false
+        /// A typed password is being tried.
+        var checking = false
     }
 
     enum Panel: String, CaseIterable, Identifiable {
@@ -129,8 +132,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var scrubPreview: CGImage?
 
     private(set) var itemID: String
-    /// EXT-002: where another device of the family is in the first title; its
-    /// saved place may still be on the way.
+    /// EXT-002: where another device of the family is in the first title (its
+    /// saved place may still be on the way), or 0: from the beginning. Kept
+    /// for ``retry()`` until a place of this player is saved.
     private var startAt: UInt64?
     let library: PlaybackLibrary
     private let makeBackend: (PlayTarget) throws -> PlayerBackend
@@ -254,6 +258,10 @@ final class PlayerModel: ObservableObject {
     /// [playNext] works.
     var hasNext: Bool { target?.next != nil }
 
+    /// A film runs: the system screen saver would cover and pause it. libmpv
+    /// draws by itself, so tvOS does not know of it (BUG-734).
+    var keepsAwake: Bool { phase == .playing && playing }
+
     /// The skippable segment under the playhead (not credits when Next Up
     /// takes over), unless it was skipped already.
     var activeSkip: PlaySkipSegment? {
@@ -302,7 +310,7 @@ final class PlayerModel: ObservableObject {
         guard !cancelled, !Task.isCancelled else { return }
         switch loaded {
         case let .failure(error):
-            fail(Self.describe(error))
+            fail(Self.notOpened, details: Self.describe(error))
         case let .success((stored, first)):
             var check = first
             // SUB-053: away from home our relay may have to let us in first.
@@ -315,12 +323,25 @@ final class PlayerModel: ObservableObject {
             if let startAt, target.durationMs == 0 || startAt < target.durationMs {
                 target.startPositionMs = startAt
             }
-            startAt = nil
             self.target = target
             durationMs = target.durationMs
             positionMs = target.startPositionMs
             handle(check, target: target)
         }
+    }
+
+    /// «Try again» on the error page: the same item once more, with a new
+    /// engine.
+    func retry() async {
+        guard case .failed = phase, !cancelled else { return }
+        // The library gives no place for the first 2 % and the last 5 % of a
+        // film: the one of this player counts.
+        if lastTickMs > 0 { startAt = lastTickMs }
+        if let backend { drop(backend) }
+        panel = nil
+        playing = false
+        buffering = false
+        await start()
     }
 
     private func resetItemState() {
@@ -360,8 +381,13 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Nothing plays: the card says `message`, the device that asked for the
-    /// title hears `why` (EXT-005).
-    private func fail(_ message: String, why: String = "failed") {
+    /// title hears `why` (EXT-005). `details` are English words of the core or
+    /// the engine, maybe with a path: only for the log (BUG-734).
+    private func fail(_ message: String, why: String = "failed", details: String? = nil) {
+        if let details {
+            lastError = details
+            Self.logger.error("not played: \(details, privacy: .private)")
+        }
         phase = .failed(message)
         remote.failed(itemID: itemID, why: why)
     }
@@ -415,22 +441,25 @@ final class PlayerModel: ObservableObject {
             ))
             remote.failed(itemID: itemID, why: why)
         case let .unreachable(details):
-            fail(String(localized: "The source «\(target.sourceName)» does not answer. Check that it is on. (\(details))"), why: why)
+            fail(String(localized: "«\(target.sourceName)» does not answer. Check that it is on."), why: why, details: details)
         case let .notFound(details):
-            fail(String(localized: "The file is no longer on «\(target.sourceName)». (\(details))"), why: why)
+            fail(String(localized: "The file is no longer on «\(target.sourceName)»."), why: why, details: details)
         case let .failed(details):
-            fail(details, why: why)
+            fail(Self.notOpened, why: why, details: details)
         }
     }
 
     /// Stores the password typed on the remote and tries again.
     func submitPassword(_ password: String) async {
-        guard case let .needsPassword(request) = phase, let target else { return }
+        guard case var .needsPassword(request) = phase, !request.checking, let target else { return }
         guard !password.isEmpty else { return }
+        request.checking = true
+        phase = .needsPassword(request)
         let library = library
+        let sourceID = request.sourceID
         let result: Result<PlayCheck, Error> = await Task.detached {
             Result {
-                try library.setSourcePassword(sourceID: request.sourceID, password: password)
+                try library.setSourcePassword(sourceID: sourceID, password: password)
                 return library.checkPlay(target)
             }
         }.value
@@ -439,7 +468,7 @@ final class PlayerModel: ObservableObject {
         case let .success(check):
             handle(check, target: target, refused: true)
         case let .failure(error):
-            fail(Self.describe(error))
+            fail(String(localized: "The password could not be saved."), details: Self.describe(error))
         }
     }
 
@@ -453,7 +482,9 @@ final class PlayerModel: ObservableObject {
             fileOpened = false
             let reused = backend != nil
             let backend = try backend ?? makeBackend(target)
-            if self.backend == nil { listen(to: backend) }
+            if self.backend == nil {
+                listen(to: backend)
+            }
             // A new item starts clean even if reports of the old one came
             // in while it was being prepared.
             countdownTask?.cancel()
@@ -482,11 +513,12 @@ final class PlayerModel: ObservableObject {
                 }
             }
         } catch {
-            fail(Self.describe(error))
+            fail(Self.notOpened, details: Self.describe(error))
         }
     }
 
-    /// The engine whose reports count from now on.
+    /// The engine whose reports count from now on; it goes on with the speed
+    /// and the volume of the one before.
     private func listen(to next: PlayerBackend) {
         backend = next
         engineNumber += 1
@@ -497,6 +529,8 @@ final class PlayerModel: ObservableObject {
                 self.apply(event, state)
             }
         }
+        if rate != 1 { try? next.setRate(rate) }
+        if volume != 100 { try? next.setVolume(volume) }
     }
 
     /// Gives `backend` the film, or its lower quality, and its subtitles.
@@ -523,7 +557,7 @@ final class PlayerModel: ObservableObject {
             listen(to: try make())
             open(target)
         } catch {
-            fail(reason)
+            fail(Self.notOpened, details: reason)
         }
     }
 
@@ -689,9 +723,9 @@ final class PlayerModel: ObservableObject {
             if !fileOpened, let target, let next = backend?.fallback {
                 fallBack(to: next, for: target, reason: message)
             } else if lastTickMs == 0, !playing {
-                fail(message)
+                fail(Self.notOpened, details: message)
             } else {
-                playbackStopped(message)
+                playbackStopped(error)
             }
         default:
             break
@@ -710,18 +744,20 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Playback cannot go on: the place is saved and the player says why.
-    private func playbackStopped(_ reason: String?) {
+    /// nil: the file ended too early.
+    private func playbackStopped(_ error: Error?) {
         positionMs = lastTickMs
         if lastTickMs > 0 { saveProgress(force: true) }
         countdownTask?.cancel()
         upNextVisible = false
         let source = target?.sourceName ?? ""
-        let at = TimeText.clock(lastTickMs)
-        let place = durationMs > 0
-            ? String(localized: "Playback stopped at \(at) of \(TimeText.clock(durationMs)).")
-            : String(localized: "Playback stopped at \(at).")
-        let why = reason ?? String(localized: "«\(source)» stopped sending the file: check that it is on and on this network.")
-        fail("\(place) \(why) " + String(localized: "Your place is saved."))
+        var bySource = error == nil
+        if case .Source? = error as? EngineError { bySource = true }
+        let what = bySource && !source.isEmpty
+            ? String(localized: "«\(source)» stopped sending the file.")
+            : String(localized: "Playback stopped.")
+        let saved = lastTickMs > 0 ? " " + String(localized: "Your place is saved.") : ""
+        fail(what + saved, details: error.map { Self.describe($0) })
     }
 
     // MARK: Progress
@@ -739,6 +775,7 @@ final class PlayerModel: ObservableObject {
         if !force, positionMs == 0 || lastSavedPosition == positionMs { return }
         lastSave = t
         lastSavedPosition = positionMs
+        startAt = nil
         let library = library
         let id = target.itemId
         let position = positionMs
@@ -1218,7 +1255,7 @@ final class PlayerModel: ObservableObject {
             try load(target, from: place, play: play, on: backend)
             watchOpening(target)
         } catch {
-            if liveURI != nil { backToFile() } else { playbackStopped(Self.describe(error)) }
+            if liveURI != nil { backToFile() } else { playbackStopped(error) }
         }
     }
 
@@ -1230,8 +1267,6 @@ final class PlayerModel: ObservableObject {
         let made = try liveURI != nil ? makeMPV() : makeBackend(target)
         if let backend { drop(backend) }
         listen(to: made)
-        if rate != 1 { try? made.setRate(rate) }
-        if volume != 100 { try? made.setVolume(volume) }
         return made
     }
 
@@ -1353,11 +1388,16 @@ final class PlayerModel: ObservableObject {
         try? backend?.pause()
         phase = .preparing
         itemID = next.itemId
+        startAt = nil
         Task { await start() }
     }
 
     // MARK: Errors
 
+    private static let logger = Logger(subsystem: "app.kinolune.tv", category: "player")
+    private static var notOpened: String { String(localized: "This file could not be opened.") }
+
+    /// The raw words of an error: for the log, never for the screen.
     static func describe(_ error: Error) -> String {
         switch error {
         case let e as LibraryBrowseError:

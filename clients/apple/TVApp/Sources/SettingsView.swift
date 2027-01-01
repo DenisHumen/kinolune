@@ -87,7 +87,7 @@ struct SettingsView: View {
             AppearanceSection(browse: browse, settings: browse.settings, sounds: soundsBinding, focus: $focus)
             Section("Playback") {
                 // PLAY-APL-005: off until it was checked on real devices.
-                Toggle("Kinolune engine (beta)", isOn: $ownEngine)
+                Toggle("Kinolune engine", isOn: $ownEngine)
                     .accessibilityIdentifier("settings-own-engine")
                     .explained(.ownEngine, $focus)
                 // UI-050: the phones of this profile as a remote.
@@ -99,27 +99,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-lyrics-online")
                     .explained(.lyrics, $focus)
             }
-            // TV-011, ADR-0136: what needs our backend reads Entitlements.
-            Section("Kinolune+") {
-                // SYNC-023: builds with an account backend only.
-                if account.phase != .unavailable {
-                    Button {
-                        router.open(.account, in: .settings)
-                    } label: {
-                        LabeledContent("Account", value: accountText)
-                    }
-                    .accessibilityIdentifier("settings-account")
-                    .explained(.plus, $focus)
-                }
-                ForEach(PlusSettings.rows) { plus in
-                    row(
-                        plus.title,
-                        PlusSettings.state(of: plus.feature, in: entitlements, blocked: away.blocked),
-                        id: "settings-plus-\(plus.id)"
-                    )
-                    .explained(.plus, $focus)
-                }
-            }
+            plusSection
             Section("About") {
                 Button {
                     Task { await library.clearImageCache() }
@@ -128,7 +108,13 @@ struct SettingsView: View {
                 }
                 .disabled(library.status == .restoring || library.status == .opening)
                 .accessibilityIdentifier("settings-clear-cache")
-                // The versions of the core and the build are there.
+                // BUG-734: App Store 5.1.1(i); the notices of LGPL and TMDB.
+                Button("Privacy Policy") { router.open(.privacy, in: .settings) }
+                    .accessibilityIdentifier("settings-privacy")
+                Button("Licences") { router.open(.licences, in: .settings) }
+                    .accessibilityIdentifier("settings-licences")
+                // The versions of the core and the build are there. The last
+                // row: UI tests go down to it.
                 Button {
                     router.open(.status, in: .settings)
                 } label: {
@@ -140,6 +126,36 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier(AppTab.settings.screenID)
+    }
+
+    /// TV-011, ADR-0136: what needs our backend reads Entitlements. BUG-734:
+    /// only what this account has: nothing is sold on the TV, so a row
+    /// «Needs Kinolune+» led nowhere.
+    @ViewBuilder
+    private var plusSection: some View {
+        let rows = PlusSettings.shown(in: entitlements)
+        if account.phase != .unavailable || !rows.isEmpty {
+            Section("Kinolune+") {
+                // SYNC-023: builds with an account backend only.
+                if account.phase != .unavailable {
+                    Button {
+                        router.open(.account, in: .settings)
+                    } label: {
+                        LabeledContent("Account", value: accountText)
+                    }
+                    .accessibilityIdentifier("settings-account")
+                    .explained(.plus, $focus)
+                }
+                ForEach(rows) { plus in
+                    row(
+                        plus.title,
+                        PlusSettings.state(of: plus.feature, in: entitlements, blocked: away.blocked),
+                        id: "settings-plus-\(plus.id)"
+                    )
+                    .explained(.plus, $focus)
+                }
+            }
+        }
     }
 
     /// Who is watching and what this Apple TV holds, at a glance.

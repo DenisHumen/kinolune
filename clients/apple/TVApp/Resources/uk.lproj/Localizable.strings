@@ -18,6 +18,7 @@
 "Up Next" = "Далі";
 "Starts in %lld s" = "Почнеться через %lld с";
 "This title can't be played" = "Не вдається відтворити";
+"Try again" = "Спробувати ще раз";
 "Back" = "Назад";
 "Info" = "Інфо";
 "Subtitles" = "Субтитри";
@@ -28,6 +29,7 @@
 "No audio tracks" = "Немає звукових доріжок";
 "%@ without %@" = "%1$@ без %2$@";
 "Normal speed" = "Звичайна швидкість";
+"Position" = "Місце на шкалі";
 "Source: %@" = "Джерело: %@";
 "Appearance" = "Оформлення";
 "Watched" = "Переглянуто";
@@ -37,6 +39,7 @@
 "Watched titles come after the rest in Movies and TV Shows." = "Переглянуте стоїть після решти у «Фільмах» і «Серіалах».";
 "Enter the password for «%@»" = "Введіть пароль для джерела «%@»";
 "The source did not accept this password. Try again." = "Джерело не прийняло цей пароль. Спробуйте ще раз.";
+"The password could not be saved." = "Не вдалося зберегти пароль.";
 "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медіатека прийшла з іншого пристрою, а паролі залишилися там. Apple TV запитає пароль один раз і збереже його у В’язці ключів.";
 "User: %@" = "Користувач: %@";
 "Password" = "Пароль";
@@ -74,6 +77,7 @@
 "Its file may have been removed or renamed." = "Можливо, файл видалили або перейменували.";
 "Movie" = "Фільм";
 "Show" = "Серіал";
+"From the beginning" = "Спочатку";
 "Go to Show" = "До серіалу";
 "%lld%% watched" = "Переглянуто %lld %%";
 "%lld min" = "%lld хв";
@@ -81,11 +85,11 @@
 "S%lld · E%lld" = "С%1$lld · Е%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвипуски";
-"The source «%@» does not answer. Check that it is on. (%@)" = "Джерело «%1$@» не відповідає. Перевірте, що воно ввімкнене. (%2$@)";
-"The file is no longer on «%@». (%@)" = "Файлу більше немає на «%1$@». (%2$@)";
-"Playback stopped at %@ of %@." = "Відтворення зупинилося на %1$@ з %2$@.";
-"Playback stopped at %@." = "Відтворення зупинилося на %@.";
-"«%@» stopped sending the file: check that it is on and on this network." = "«%@» припинив передавати файл: перевірте, що він увімкнений і в цій мережі.";
+"«%@» does not answer. Check that it is on." = "«%@» не відповідає. Перевірте, що джерело ввімкнене.";
+"The file is no longer on «%@»." = "Файлу більше немає на «%@».";
+"This file could not be opened." = "Не вдалося відкрити цей файл.";
+"Playback stopped." = "Відтворення зупинилося.";
+"«%@» stopped sending the file." = "«%@» більше не передає файл.";
 "Your place is saved." = "Місце перегляду збережено.";
 "The player was closed." = "Плеєр закрито.";
 "Mono" = "Моно";
@@ -151,6 +155,18 @@
 "Set a parent PIN in Kinolune on a phone or a computer first." = "Спершу задайте батьківський PIN у Kinolune на телефоні або комп’ютері.";
 "About" = "Про застосунок";
 "Library, sources, versions" = "Медіатека, джерела, версії";
+"Privacy Policy" = "Політика конфіденційності";
+"Scan the code with your phone to read it." = "Відскануйте код телефоном, щоб прочитати її.";
+"Licences" = "Ліцензії";
+"Data and pictures" = "Дані та зображення";
+"This product uses the TMDB API but is not endorsed or certified by TMDB." = "Цей продукт використовує TMDB API, але не схвалений і не сертифікований TMDB.";
+"Episodes of daily shows, CC BY-SA 4.0" = "Епізоди щоденних шоу, CC BY-SA 4.0";
+"Rare films and series, CC0 and CC BY-SA 4.0" = "Рідкісні фільми та серіали, CC0 і CC BY-SA 4.0";
+"Logos and clear art; the rights stay with their artists" = "Логотипи й арти; права належать їхнім авторам";
+"Albums and artists, CC0; genres, CC BY-NC-SA 3.0; covers from the Cover Art Archive" = "Альбоми й виконавці, CC0; жанри, CC BY-NC-SA 3.0; обкладинки з Cover Art Archive";
+"A trademark of Twitch Interactive, Inc. Kinolune is not affiliated with Twitch." = "Торговельна марка Twitch Interactive, Inc. Kinolune не пов’язаний із Twitch.";
+"Libraries under the LGPL" = "Бібліотеки за ліцензією LGPL";
+"Open-source code" = "Відкритий код";
 "Interface Sounds" = "Звуки інтерфейсу";
 "Soft sounds when you move around and press the remote. Never during a video." = "Тихі звуки під час переміщення й натискань на пульті. Під час відео їх немає.";
 "Clear Image Cache" = "Очистити кеш зображень";
@@ -165,8 +181,8 @@
 "Needs a password on this Apple TV" = "Потрібен пароль на цьому Apple TV";
 "Turned off" = "Вимкнено";
 "Not answering" = "Не відповідає";
-"Not answering: %@" = "Не відповідає: %@";
-"Not found: %@" = "Не знайдено: %@";
+"Could not connect" = "Не вдалося під’єднатися";
+"Not found" = "Не знайдено";
 "Not checked yet" = "Ще не перевірялося";
 "playing" = "відтворення";
 "paused" = "пауза";
@@ -305,7 +321,7 @@
 "The server does not answer. Check the address and that it is on." = "Сервер не відповідає. Перевірте адресу й чи він увімкнений.";
 "There is no such folder on the server." = "Такої папки на сервері немає.";
 "Scan again" = "Сканувати знову";
-"Kinolune engine (beta)" = "Рушій Kinolune (бета)";
+"Kinolune engine" = "Рушій Kinolune";
 "Playback" = "Відтворення";
 "Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before." = "Відтворює фільми декодерами Apple TV: HDR, «Відповідність вмісту» і Dolby Atmos. Файли, які він не відкриє, грають як раніше.";
 

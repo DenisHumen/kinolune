@@ -215,7 +215,10 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
 
     func start() {}
     func stop() {}
-    func listen(_: FamilyListener) {}
+    private var listener: FamilyListener?
+    func listen(_ listener: FamilyListener) { lock.withLock { self.listener = listener } }
+    /// The family changed (tests).
+    func change(_ change: FamilyChange) { lock.withLock { listener }?.onChange(change: change) }
     /// What the family was sent, in order (tests).
     private var sent: [String] = []
     var told: [String] { lock.withLock { sent } }

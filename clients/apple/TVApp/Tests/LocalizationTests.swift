@@ -33,6 +33,20 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// BUG-734: the system asks for the local network in the same language.
+    func testThePermissionTextIsTranslated() throws {
+        var texts: Set<String> = []
+        for language in ["ru", "uk"] {
+            let path = try XCTUnwrap(Bundle.main.path(
+                forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: language
+            ))
+            let strings = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String])
+            texts.insert(try XCTUnwrap(strings["NSLocalNetworkUsageDescription"]))
+        }
+        XCTAssertEqual(texts.count, 2)
+        XCTAssertFalse(texts.contains(Bundle.main.infoDictionary?["NSLocalNetworkUsageDescription"] as? String ?? ""))
+    }
+
     func testTabsAreTranslated() throws {
         for language in ["ru", "uk"] {
             let strings = try table(language)

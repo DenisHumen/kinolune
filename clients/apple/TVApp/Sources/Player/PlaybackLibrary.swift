@@ -146,9 +146,14 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var passwordStored: Bool
     private(set) var saved: [(itemID: String, positionMs: UInt64, watched: Bool)] = []
+    private let items: FixtureLibrary
 
-    init(askPassword: Bool = ProcessInfo.processInfo.arguments.contains(FixturePlayback.passwordArgument)) {
+    init(
+        askPassword: Bool = ProcessInfo.processInfo.arguments.contains(FixturePlayback.passwordArgument),
+        items: FixtureLibrary = FixtureLibrary()
+    ) {
         passwordStored = !askPassword
+        self.items = items
     }
 
     static let shared = FixturePlayback()
@@ -168,7 +173,7 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
     }
 
     func playTarget(itemID: String) throws -> PlayTarget {
-        guard let item = try FixtureLibrary().item(id: itemID), item.kind != .show else {
+        guard let item = try items.item(id: itemID), item.kind != .show else {
             throw LibraryBrowseError.Invalid(details: "no item \(itemID)")
         }
         var next: PlayNext?
@@ -189,7 +194,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
         // The demo films (DOC-014) have their own length: the clip is that long.
         let demoMs = DemoFilms.current == nil ? nil : item.durationMs
         if demoMs != nil { segments = [] }
-        let startMs = Double(demoMs ?? 0) * (item.progress ?? 0)
+        let lengthMs = demoMs ?? (item.kind == .episode || hasClip ? 20000 : 600_000)
+        let startMs = Double(lengthMs) * (item.progress ?? 0)
         return PlayTarget(
             itemId: item.id,
             kind: item.kind == .episode ? .episode : .movie,
@@ -203,8 +209,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             media: clipURI(episode: item.kind == .episode).hasSuffix(".mp4")
                 ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
                 : AppleMediaFacts(),
-            startPositionMs: demoMs != nil ? UInt64(startMs) : item.progress != nil ? 4000 : 0,
-            durationMs: demoMs.map(UInt64.init) ?? (item.kind == .episode || hasClip ? 20000 : 600_000),
+            startPositionMs: UInt64(startMs),
+            durationMs: UInt64(lengthMs),
             sourceId: 1,
             relPath: "Fixture/\(item.id).mkv",
             sourceName: "Fixture NAS",

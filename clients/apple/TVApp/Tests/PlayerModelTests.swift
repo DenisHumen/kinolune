@@ -63,7 +63,11 @@ final class FakePlayerBackend: PlayerBackend {
         emit(.position(positionMs: positionMs, bufferedMs: positionMs))
     }
 
-    func setRate(_ rate: Double) throws { self.rate = rate }
+    func setRate(_ rate: Double) throws {
+        self.rate = rate
+        emit(.rateChanged(rate: rate))
+    }
+
     func setVolume(_ volume: Double) throws { emit(.volumeChanged(volume: volume)) }
     func setAudioTrack(_ id: String?) throws {
         audio = id
@@ -92,6 +96,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var _saves: [Save] = []
     private var _passwords: [Int64: String] = [:]
+    /// Only this password opens the source; nil: any.
+    var rightPassword: String?
     var resumeMs: UInt64 = 0
     /// Items in HDR and MP4, which the core gives to the system player.
     var systemPlayer: Set<String> = []
@@ -159,7 +165,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
 
     func checkPlay(_ target: PlayTarget) -> PlayCheck {
         duringCheck?(target.itemId)
-        if askPassword, lock.withLock({ _passwords[target.sourceId] }) == nil {
+        let typed = lock.withLock { _passwords[target.sourceId] }
+        if askPassword, typed == nil || rightPassword != nil && typed != rightPassword {
             return .passwordNeeded(sourceId: target.sourceId, sourceName: "NAS", username: "viewer")
         }
         return check
@@ -512,6 +519,181 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(backend.opened.count, 1)
     }
 
+    /// BUG-734: every wrong password is answered, not only the first one.
+    func testEachWrongPasswordIsRefusedAnew() async {
+        library.askPassword = true
+        library.rightPassword = "right"
+        let m = model()
+        await m.start()
+        var seen: [PlayerModel.Phase] = []
+        let phases = m.$phase.dropFirst().sink { seen.append($0) }
+        defer { phases.cancel() }
+        let asked = PlayerModel.PasswordRequest(sourceID: 7, sourceName: "NAS", username: "viewer")
+        var checking = asked, refused = asked, again = asked
+        checking.checking = true
+        refused.refused = true
+        again.refused = true
+        again.checking = true
+        await m.submitPassword("wrong")
+        await m.submitPassword("wrong too")
+        XCTAssertEqual(seen, [checking, refused, again, refused].map(PlayerModel.Phase.needsPassword))
+        await m.submitPassword("right")
+        XCTAssertEqual(m.phase, .playing)
+    }
+
+    /// BUG-734: another password waits for the answer about this one.
+    func testOnePasswordIsTriedAtATime() async {
+        library.askPassword = true
+        library.rightPassword = "right"
+        let m = model()
+        await m.start()
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 0.1) }
+        let first = Task { await m.submitPassword("wrong") }
+        while m.phase == .needsPassword(.init(sourceID: 7, sourceName: "NAS", username: "viewer")) { await Task.yield() }
+        await m.submitPassword("right")
+        await first.value
+        XCTAssertEqual(library.passwords[7], "wrong")
+    }
+
+    // MARK: Try again, from the beginning (BUG-734)
+
+    func testASourceThatWakesUpIsTriedAgain() async {
+        library.check = .unreachable(details: "timed out")
+        library.resumeMs = 600_000
+        let m = await started()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        XCTAssertEqual(m.lastError, "timed out")
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [600_000])
+        // Nothing to try again while it plays.
+        await m.retry()
+        XCTAssertEqual(backend.opened.count, 1)
+        XCTAssertFalse(backend.closed)
+    }
+
+    func testAFilmThatStoppedGoesOnInANewEngine() async {
+        let second = FakePlayerBackend()
+        var made = [backend!, second]
+        let m = PlayerModel(itemID: "m1", startAt: 0, library: library, makeBackend: { _ in made.removeFirst() })
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        m.openPanel(.audio)
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        // The place it stopped at, not the beginning it was started from.
+        await m.retry()
+        await settle()
+        XCTAssertTrue(backend.closed)
+        XCTAssertTrue(m.backend === second)
+        XCTAssertEqual(second.opened.map(\.startPositionMs), [900_000])
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertNil(m.panel)
+    }
+
+    /// The library gives no place for the first 2 % and the last 5 %.
+    func testTryAgainKeepsAPlaceTheLibraryDoesNotGive() async {
+        for place: UInt64 in [30000, 2_900_000] {
+            let first = FakePlayerBackend(), second = FakePlayerBackend()
+            var made = [first, second]
+            let m = PlayerModel(itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() })
+            await m.start()
+            await settle()
+            first.emit(.position(positionMs: place, bufferedMs: place))
+            await settle()
+            first.emit(.error(error: .Source(details: "read error")))
+            await settle()
+            XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+            await m.retry()
+            await settle()
+            XCTAssertEqual(second.opened.map(\.startPositionMs), [place])
+            XCTAssertEqual(m.phase, .playing)
+            m.stop()
+        }
+    }
+
+    /// Also when the first engine refuses the file and the next one plays it.
+    func testTryAgainKeepsTheSpeedAndTheVolume() async {
+        let first = FakePlayerBackend(), refusing = FakePlayerBackend(), next = FakePlayerBackend()
+        refusing.refuses = "no decoder"
+        refusing.fallback = { next }
+        var made = [first, refusing]
+        let m = PlayerModel(itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() })
+        await m.start()
+        await settle()
+        m.setRate(1.5)
+        m.setVolume(40)
+        first.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        first.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        await m.retry()
+        await settle()
+        XCTAssertTrue(m.backend === next)
+        XCTAssertEqual(next.opened.map(\.startPositionMs), [900_000])
+        XCTAssertEqual(next.rate, 1.5)
+        XCTAssertEqual(next.hub.state.volume, 40)
+        XCTAssertEqual(m.rate, 1.5)
+        XCTAssertEqual(m.volume, 40)
+        m.stop()
+    }
+
+    func testFromTheBeginningLeavesTheStoredPlace() async {
+        library.resumeMs = 600_000
+        library.check = .unreachable(details: "x")
+        let m = PlayerModel(itemID: "m1", startAt: 0, library: library, makeBackend: { [backend] _ in backend! })
+        await m.start()
+        XCTAssertTrue(backend.opened.isEmpty)
+        // Also when the source had to be woken up first.
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [0])
+        XCTAssertEqual(m.positionMs, 0)
+    }
+
+    func testAClosedPlayerDoesNotTryAgain() async {
+        library.check = .unreachable(details: "x")
+        let m = await started()
+        m.stop()
+        library.check = .ready
+        await m.retry()
+        XCTAssertTrue(backend.opened.isEmpty)
+    }
+
+    /// BUG-734: English words of the core are not for the screen.
+    func testTheWordsOfTheCoreStayOffTheScreen() async {
+        for check in [PlayCheck.unreachable(details: "raw words"), .notFound(details: "raw words"), .failed(details: "raw words")] {
+            library.check = check
+            let m = await started()
+            guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
+            XCTAssertFalse(message.contains("raw words"), message)
+            XCTAssertEqual(m.lastError, "raw words")
+        }
+    }
+
+    /// BUG-734: a film keeps the system screen saver away, a pause does not.
+    func testOnlyARunningFilmKeepsTheScreenAwake() async {
+        let m = model()
+        XCTAssertFalse(m.keepsAwake)
+        await m.start()
+        await settle()
+        XCTAssertTrue(m.keepsAwake)
+        m.playPause()
+        await settle()
+        XCTAssertFalse(m.keepsAwake)
+        m.playPause()
+        await settle()
+        backend.emit(.error(error: .Decoder(details: "x")))
+        await settle()
+        XCTAssertFalse(m.keepsAwake)
+    }
+
     /// EXT-005: asked before anything is closed; a source that says nothing
     /// does not hold the answer.
     func testWhyATitleCannotOpen() async {
@@ -705,8 +887,7 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 1_200_000, watched: false))
         XCTAssertFalse(closed)
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
-        XCTAssertTrue(message.contains("20:00"), message)
-        XCTAssertTrue(message.contains("NAS"), message)
+        XCTAssertEqual(message, "«NAS» stopped sending the file. Your place is saved.")
     }
 
     func testAnErrorMidFileStopsAndSaves() async {
@@ -717,7 +898,7 @@ final class PlayerModelTests: XCTestCase {
         await settle()
         XCTAssertEqual(m.lastError, "read error")
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
-        XCTAssertTrue(message.contains("read error"), message)
+        XCTAssertEqual(message, "Playback stopped. Your place is saved.")
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 900_000, watched: false))
     }
 
