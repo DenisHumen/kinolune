@@ -435,6 +435,38 @@ fn the_first_to_look_takes_its_question_back() {
 }
 
 /// Somebody else's device in the same network finds nobody by itself.
+/// BUG-675: the user leaves the page while the question is being asked.
+#[test]
+fn who_leaves_while_asking_leaves_no_question() {
+    let net = home();
+    let old = device("Desktop", DeviceClass::Desktop, net.clone(), false);
+    let new = device("Phone", DeviceClass::Mobile, net, false);
+    for d in [&old, &new] {
+        d.sign_in(ACCOUNT);
+    }
+    new.service.find_own().unwrap();
+    wait("the question", 20, || {
+        new.service
+            .find_own_step(Duration::from_millis(200), None)
+            .is_ok_and(|s| matches!(s, OwnSearch::Asking { .. }))
+    });
+    new.service.find_own_stop();
+    assert!(new.service.join_ask_txt().is_none());
+
+    for us in (0..60).map(|n| n * 50) {
+        new.service.find_own().unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| new.service.find_own_step(Duration::ZERO, None));
+            std::thread::sleep(Duration::from_micros(us));
+            new.service.find_own_stop();
+        });
+        assert!(
+            new.service.join_ask_txt().is_none(),
+            "left after {us} us, the question stayed"
+        );
+    }
+}
+
 #[test]
 fn another_account_at_home_finds_nobody() {
     let net = home();
