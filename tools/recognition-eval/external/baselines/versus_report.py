@@ -65,23 +65,22 @@ def read_real(path):
     return out
 
 
-def same_tmdb(real, jellyfin_items, split_of, codes):
+def same_tmdb(real, runs, split_of, codes):
     """Films and series only, the right work only: what was measured for
-    Kinolune on the real TMDB."""
-    items = [i for i in jellyfin_items if i.get("kind") in ("movie", "show")]
+    Kinolune on the real TMDB. `runs`: {name: items} of Jellyfin."""
     out = {}
     for split, groups in real.items():
-        own = [i for i in items if (split_of[i["case_id"]] == "test") == (split == "test")]
         rows = {}
         for group in ["всё", "movie", "show", *codes]:
             if group not in groups:
                 continue
             files, right, silent = groups[group]
-            j = counts([i for i in own if group == "всё" or i.get("kind") == group
-                        or group in i["categories"]])
-            rows[group] = {
-                "kinolune": {"files": files, "right": right, "silent": silent},
-                "jellyfin": {k: j[k] for k in ("files", "right", "silent")}}
+            rows[group] = {"kinolune": {"files": files, "right": right, "silent": silent}}
+            for name, items in runs.items():
+                j = counts([i for i in items if i.get("kind") in ("movie", "show")
+                            and (split_of[i["case_id"]] == "test") == (split == "test")
+                            and (group in ("всё", i.get("kind")) or group in i["categories"])])
+                rows[group][name] = {k: j[k] for k in ("files", "right", "silent")}
         out[split] = rows
     return out
 
@@ -96,16 +95,24 @@ def outcome(item):
     return "episode"
 
 
-def lost_cases(kinolune, jellyfin):
-    """Cases with files Jellyfin got fully right and Kinolune did not."""
-    theirs = {(i["case_id"], i["path"]): fully_right(i) for i in jellyfin}
+def lost_cases(kinolune, runs):
+    """Cases with files some run of Jellyfin got fully right and Kinolune did not."""
+    theirs = {}
+    for name, items in runs.items():
+        for i in items:
+            if fully_right(i):
+                theirs.setdefault((i["case_id"], i["path"]), []).append(name)
     lost = {}
     for i in kinolune:
-        if not fully_right(i) and theirs.get((i["case_id"], i["path"])):
+        by = theirs.get((i["case_id"], i["path"]))
+        if by and not fully_right(i):
             row = lost.setdefault((i["case_id"], outcome(i)), {
                 "case": i["case_id"], "categories": i["categories"], "outcome": outcome(i),
-                "files": 0, "example": i["path"]})
+                "files": 0, "example": i["path"], "right_in": set()})
             row["files"] += 1
+            row["right_in"] |= set(by)
+    for row in lost.values():
+        row["right_in"] = [name for name in runs if name in row["right_in"]]
     order = {"wrong": 0, "episode": 1, "none": 2, "review": 3}
     return sorted(lost.values(), key=lambda r: (order[r["outcome"]], -r["files"], r["case"]))
 
@@ -114,28 +121,38 @@ def share(part, whole):
     return part / whole if whole else 0.0
 
 
-def lost_categories(ours, theirs):
+def beaten(ours, runs, good):
+    """Where a run of Jellyfin is better: the best one for each measure.
+    `good` is the measure that should be high; silent errors should be low."""
     out = []
-    for code, k in ours["categories"].items():
-        j = theirs["categories"][code]
-        what = [name for name, worse in (
-            ("full", share(k["full"], k["files"]) < share(j["full"], j["files"])),
-            ("silent", share(k["silent"], k["files"]) > share(j["silent"], j["files"]))) if worse]
-        if what:
-            out.append({"category": code, "worse_in": what})
+    for key, sign in ((good, 1), ("silent", -1)):
+        mine = sign * share(ours[key], ours["files"])
+        best, name = max(((sign * share(c[key], c["files"]), n) for n, c in runs.items()),
+                         key=lambda x: x[0])
+        if best > mine + 1e-9:
+            out.append({"measure": key, "run": name, "kinolune": share(ours[key], ours["files"]),
+                        "jellyfin": sign * best})
+    return out
+
+
+def lost_categories(ours, runs):
+    """`runs`: the measured systems of Jellyfin."""
+    out = []
+    for code, mine in ours["categories"].items():
+        where = beaten(mine, {s["name"]: s["categories"][code] for s in runs}, "full")
+        if where:
+            out.append({"category": code, "beaten": where})
     return out
 
 
 def lost_same_tmdb(tables):
     out = []
     for split, rows in tables.items():
-        for group, r in rows.items():
-            k, j = r["kinolune"], r["jellyfin"]
-            what = [name for name in ("right", "silent")
-                    if (share(k[name], k["files"]) - share(j[name], j["files"]))
-                    * (1 if name == "silent" else -1) > 1e-9]
-            if what:
-                out.append({"split": split, "group": group, "worse_in": what})
+        for group, row in rows.items():
+            runs = {name: c for name, c in row.items() if name != "kinolune"}
+            where = beaten(row["kinolune"], runs, "right")
+            if where:
+                out.append({"split": split, "group": group, "beaten": where})
     return out
 
 
@@ -166,7 +183,8 @@ def build(cases, split_of, taxonomy, kinolune, jellyfin, extra, real, corpus):
     for name, reason in NOT_MEASURED.items():
         if name not in extra:
             systems.append({"name": name, "measured": False, "reason": reason})
-    tables = same_tmdb(real["groups"], runs[0][1], split_of, codes) if real else {}
+    measured = {f"Jellyfin, {info['run']}": items for info, items in runs if info["valid"]}
+    tables = same_tmdb(real["groups"], measured, split_of, codes) if real else {}
     return {
         "schema": 1, "date": datetime.date.today().isoformat(),
         "corpus": {**corpus, "cases": len(cases), "scored": scored, "compared": len(ours),
@@ -174,9 +192,10 @@ def build(cases, split_of, taxonomy, kinolune, jellyfin, extra, real, corpus):
         "categories": {c: names[c] for c in codes},
         "systems": systems,
         "same_tmdb": tables, "same_tmdb_date": real["date"] if real else None,
-        "losses": {"categories": lost_categories(systems[0], systems[1]),
+        "losses": {"categories": lost_categories(
+            systems[0], [s for s in systems if s["name"] in measured]),
                    "same_tmdb": lost_same_tmdb(tables),
-                   "cases": lost_cases(ours, runs[0][1])},
+                   "cases": lost_cases(ours, measured)},
     }
 
 
@@ -210,26 +229,27 @@ def group_name(code, names):
 
 def same_tmdb_part(r):
     out = ["## На одном и том же TMDB: фильмы и сериалы", "",
-           "Самое честное сравнение из двух: обе программы искали в настоящем TMDB на русском языке. "
+           "Самое честное сравнение из двух: обе программы искали в настоящем TMDB. "
            f"Kinolune измерен {day(r['same_tmdb_date'])} (`baselines/v0/tmdb-real-t092.md`, "
            "`tmdb-real-test-t092.md`), "
-           "Jellyfin — в этом прогоне. Аниме в том замере Kinolune не было, и он считал только верную "
+           "Jellyfin — сейчас. Kinolune и Jellyfin `ru` "
+           "искали на русском. Аниме в том замере Kinolune не было, и он считал только верную "
            "работу, без номера серии. «Отложенная часть» — кейсы, по которым правила Kinolune не "
            "подбирались; она важнее.", ""]
     for split, title in (("test", "Отложенная часть"), ("train+dev", "Остальной корпус")):
         rows = []
         for group, c in r["same_tmdb"][split].items():
-            k, j = c["kinolune"], c["jellyfin"]
-            files = num(k["files"]) if k["files"] == j["files"] else f"{k['files']} и {j['files']}"
-            rows.append([group_name(group, r["categories"]), files,
-                         both(k, "right"), both(j, "right")])
+            sizes = sorted({x["files"] for x in c.values()})
+            rows.append([group_name(group, r["categories"]), " и ".join(map(num, sizes)),
+                         *(both(x, "right") for x in c.values())])
         out += [f"### {title}", "", "Верная работа / молча неверная.", ""]
-        out += table(["Группа", "Файлов", "Kinolune", "Jellyfin"], rows)
+        names = ["Kinolune" if n == "kinolune" else n for n in c]
+        out += table(["Группа", "Файлов", *names], rows)
     return out
 
 
 def all_part(r):
-    systems = r["systems"][:2] + [s for s in r["systems"][2:] if not s["name"].startswith("Jellyfin")]
+    systems = r["systems"]
     synthetic = systems[0]["about"]["tmdb"] == "synthetic"
 
     def cells(get):
@@ -254,21 +274,22 @@ def all_part(r):
     return out + table(head, rows)
 
 
+RUNS = {
+    "en": "метаданные на английском — так Jellyfin настроен до выбора другого языка",
+    "ru": "метаданные на русском, как у Kinolune",
+    "mixed": "папки, где вместе лежат фильмы и сериалы, добавлены как «Смешанные», а не как «Сериалы»",
+    "anidb": "официальный плагин AniDB, первый источник в библиотеках аниме",
+}
+
+
 def runs_part(r):
     runs = [s for s in r["systems"] if s["name"].startswith("Jellyfin")]
-    if len(runs) < 2:
-        return []
-    out = ["## Другие прогоны Jellyfin", "",
-           "`ru`, `en` — язык метаданных, `+anidb` — с официальным плагином AniDB, который стоит "
-           "первым источником в библиотеках аниме, `+mixed` — папки, где вместе лежат фильмы и сериалы, "
-           "добавлены как «Смешанные», а не как «Сериалы». Полностью верно / молча неверно.", ""]
-    rows = []
-    for name, get in [("всё", lambda s: s["all"]), ("отложенная часть", lambda s: s["test"]),
-                      *((n, lambda s, k=k: s["kinds"][k]) for k, n in KINDS.items())]:
-        rows.append([name, *(both(get(s)) if s["measured"] else "не измерено" for s in runs)])
-    out += table(["Группа", *(s["name"] for s in runs)], rows)
-    return out + [f"- {s['name']}: не измерено — {s['reason']}." for s in runs
-                  if not s["measured"]] + [""]
+    out = ["Прогоны Jellyfin:", ""]
+    for s in runs:
+        parts = [RUNS.get(x, x) for x in s["about"]["run"].split("+")]
+        out.append(f"- `{s['about']['run']}` — {'; '.join(parts)}."
+                   + ("" if s["measured"] else f" Не измерено — {s['reason']}."))
+    return out + [""]
 
 
 def losses_part(r):
@@ -276,21 +297,22 @@ def losses_part(r):
     out = ["## Где Kinolune проигрывает", ""]
     say = {"full": "реже полностью верно", "right": "реже находит верную работу",
            "silent": "чаще ошибается молча"}
+    def facts(beaten):
+        return "; ".join(f"{say[b['measure']]} ({pct(b['kinolune'], 1)} против {pct(b['jellyfin'], 1)} "
+                         f"у `{b['run'].partition(', ')[2]}`)" for b in beaten)
+
+    out += ["Сравнение — с лучшим из прогонов Jellyfin в каждой строке.", ""]
     if lost["same_tmdb"]:
         out += ["На одном и том же TMDB:", ""]
         for x in lost["same_tmdb"]:
             part = "отложенная часть" if x["split"] == "test" else "остальной корпус"
-            c = r["same_tmdb"][x["split"]][x["group"]]
-            facts = "; ".join(
-                f"{say[w]} ({pct(c['kinolune'][w], c['kinolune']['files'])} против "
-                f"{pct(c['jellyfin'][w], c['jellyfin']['files'])})" for w in x["worse_in"])
-            out.append(f"- {group_name(x['group'], names).strip('*')}, {part}: {facts}.")
+            out.append(f"- {group_name(x['group'], names).strip('*')}, {part}: {facts(x['beaten'])}.")
         out += ["", "Имён здесь нет: ответы TMDB из того замера не публикуются, а в отчёте о нём "
                 "остались только числа. Чтобы их увидеть, нужен повтор с ключом TMDB.", ""]
     if lost["categories"]:
         out += ["На всём корпусе:", ""]
-        out += [f"- {x['category']} {names[x['category']]}: "
-                f"{', '.join(say[w] for w in x['worse_in'])}." for x in lost["categories"]]
+        out += [f"- {x['category']} {names[x['category']]}: {facts(x['beaten'])}."
+                for x in lost["categories"]]
         out.append("")
     else:
         out += ["На всём корпусе категорий, где Kinolune хуже, нет (условия не равны, см. выше).", ""]
@@ -301,34 +323,39 @@ def losses_part(r):
                 f"Кандидаты на исправление. Групп: {len(lost['cases'])}, файлов: "
                 f"{sum(c['files'] for c in lost['cases'])}. Сначала худшее. «Спросил человека» — "
                 "не ошибка, но человеку пришлось бы отвечать.", ""]
-        out += ["| Кейс | Категории | Что сделал Kinolune | Файлов | Пример |", "|---|---|---|---:|---|"]
+        out += ["| Кейс | Категории | Что сделал Kinolune | Файлов | Верно у Jellyfin | Пример |",
+                "|---|---|---|---:|---|---|"]
         for c in lost["cases"]:
             path = c["example"].replace("|", "\\|")
             out.append(f"| `{c['case']}` | {', '.join(c['categories'])} | {what[c['outcome']]} "
-                       f"| {c['files']} | `{path}` |")
+                       f"| {c['files']} | {', '.join(n.partition(', ')[2] for n in c['right_in'])} "
+                       f"| `{path}` |")
         out.append("")
     return out
 
 
 def short_part(r):
     out = ["## Коротко", ""]
+    k = r["systems"][0]
+    runs = [s for s in r["systems"] if s["name"].startswith("Jellyfin") and s["measured"]]
+
+    def line(ours, theirs, key):
+        return (f"Kinolune — {pct(ours[key], ours['files'])} и {num(ours['silent'])}; " + "; ".join(
+            f"{name} — {pct(c[key], c['files'])} и {num(c['silent'])}" for name, c in theirs) + ".")
+
     if r["same_tmdb"]:
-        c = r["same_tmdb"]["test"]["всё"]
-        k, j = c["kinolune"], c["jellyfin"]
-        out += [f"- **Фильмы и сериалы, настоящий TMDB, отложенная часть (файлов: {k['files']}).** Сам "
-                f"выбрал верно: Kinolune — {pct(k['right'], k['files'])}, Jellyfin — "
-                f"{pct(j['right'], j['files'])}. Молча ошибся: Kinolune — {k['silent']}, "
-                f"Jellyfin — {j['silent']}."]
-    k, j = r["systems"][0], r["systems"][1]
-    out += [f"- **{'Часть корпуса' if r['corpus']['limit'] else 'Весь корпус'} с аниме (файлов: {num(k['all']['files'])}).** Полностью верно: Kinolune — "
-            f"{pct(k['all']['full'], k['all']['files'])}, Jellyfin — "
-            f"{pct(j['all']['full'], j['all']['files'])}. Молча ошибся: Kinolune — "
-            f"{num(k['all']['silent'])}, Jellyfin — {num(j['all']['silent'])}."
+        row = r["same_tmdb"]["test"]["всё"]
+        out += [f"- **Фильмы и сериалы, настоящий TMDB, отложенная часть (файлов: "
+                f"{row['kinolune']['files']}).** Верная работа и число молчаливых ошибок: "
+                + line(row["kinolune"], [x for x in row.items() if x[0] != "kinolune"], "right")]
+    whole = "Часть корпуса" if r["corpus"]["limit"] else "Весь корпус"
+    out += [f"- **{whole} с аниме (файлов: {num(k['all']['files'])}).** Полностью верно и число "
+            "молчаливых ошибок: " + line(k["all"], [(s["name"], s["all"]) for s in runs], "full")
             + (" Здесь условия не равны, в пользу Kinolune: он искал в замене TMDB."
                if k["about"]["tmdb"] == "synthetic" else ""),
             f"- Kinolune не решает сам {pct(k['all']['undecided'], k['all']['files'])} файлов: их видно в "
-            f"приложении как вопрос. Jellyfin оставил без ответа "
-            f"{pct(j['all']['undecided'], j['all']['files'])}, остальное решил молча."]
+            "приложении как вопрос. Jellyfin не спрашивает: что не нашёл, оставляет без ответа, "
+            "остальное решает молча."]
     blank = [s["name"] for s in r["systems"] if s["name"] in NOT_MEASURED and not s["measured"]]
     if blank:
         out.append(f"- Не измерены: {', '.join(blank)}. Как их измерить — ниже.")
@@ -353,7 +380,7 @@ def method_part(r):
         f"2. **Jellyfin {j['version']}** из официального образа (`{j['digest'][:19]}…`), {j['date']}. "
         f"Настроен через API как со страницы «Добавить библиотеку»: источники — какие отмечены по "
         f"умолчанию ({'; '.join(f'{t} — ' + (', '.join(f) or 'нет') for t, f in sorted(j['fetchers'].items()))}), "
-        f"язык {j['language']}. Картинки выключены: на распознавание они не влияют. "
+        f"язык {j['language']} (остальные прогоны — так же, с отличиями из списка вверху). Картинки выключены: на распознавание они не влияют. "
         f"Библиотек: {j['libraries']}; фильмы и аниме-фильмы — в «Фильмы», остальное — в «Сериалы». "
         f"Скан шёл {str(j['scan_minutes']).replace('.', ',')} мин, неудачных запросов в журнале: "
         f"{j['provider_errors']}.",
@@ -398,7 +425,8 @@ def markdown(r):
            f"Отчёт DOC-010, {day(r['date'])}. Файл целиком пишет скрипт (`versus.py`), руками его не правят; те же "
            "числа — в [`recognition-versus.json`](recognition-versus.json).", ""]
     out += short_part(r)
+    out += runs_part(r)
     if r["same_tmdb"]:
         out += same_tmdb_part(r)
-    out += all_part(r) + losses_part(r) + runs_part(r) + method_part(r)
+    out += all_part(r) + losses_part(r) + method_part(r)
     return "\n".join(out) + "\n" + LIMITS

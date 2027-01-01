@@ -104,7 +104,7 @@ class ReportTest(unittest.TestCase):
                          {"files": 2, "right": 1, "silent": 1, "full": 1, "undecided": 0})
         self.assertEqual(r["losses"]["cases"], [{
             "case": "c1", "categories": ["A7"], "outcome": "wrong", "files": 1,
-            "example": "b|c.mkv"}])
+            "example": "b|c.mkv", "right_in": ["Jellyfin, ru"]}])
         plex = next(s for s in r["systems"] if s["name"] == "Plex")
         self.assertEqual(set(plex), {"name", "measured", "reason"})
         text = report.markdown(r)
@@ -115,15 +115,33 @@ class ReportTest(unittest.TestCase):
         ours = [item("c1", "a.mkv", "correct"), item("c1", "b|c.mkv", "correct", "review")]
         theirs = [item("c1", "a.mkv", "correct"), item("c1", "b|c.mkv", "correct")]
         r = self.build(ours, theirs)
-        self.assertEqual(r["losses"]["categories"], [{"category": "A7", "worse_in": ["full"]}])
+        self.assertEqual(r["losses"]["categories"], [{"category": "A7", "beaten": [
+            {"measure": "full", "run": "Jellyfin, ru", "kinolune": 0.5, "jellyfin": 1.0}]}])
         self.assertEqual(r["losses"]["cases"][0]["outcome"], "review")
-        self.assertIn("- A7 Кириллица: реже полностью верно", report.markdown(r))
+        self.assertIn("- A7 Кириллица: реже полностью верно (50,0 % против 100,0 % у `ru`)", report.markdown(r))
+
+    def test_the_measurement_on_the_real_tmdb_is_put_beside_jellyfin(self):
+        items = [item("c1", "a.mkv", "correct"), item("c1", "b|c.mkv", "correct")]
+        real = {"date": "2026-12-24", "groups": {
+            "test": {"всё": (2, 1, 0), "A7": (2, 1, 0)}, "train+dev": {"всё": (5, 5, 0)}}}
+        r = self.build(items, items, real=real)
+        self.assertEqual(r["same_tmdb"]["test"]["A7"], {
+            "kinolune": {"files": 2, "right": 1, "silent": 0},
+            "Jellyfin, ru": {"files": 2, "right": 2, "silent": 0}})
+        self.assertEqual([(x["split"], x["group"]) for x in r["losses"]["same_tmdb"]],
+                         [("test", "всё"), ("test", "A7")])
+        self.assertIn("| A7 Кириллица | 2 | 50,0 % / 0,0 % | 100,0 % / 0,0 % |", report.markdown(r))
+
+    def test_the_committed_reports_of_the_real_tmdb_are_read(self):
+        got = report.read_real(os.path.join(versus.V0, versus.REAL["reports"]["test"]))
+        self.assertEqual(got["всё"][0], got["movie"][0] + got["show"][0])
+        self.assertGreater(got["A7"][1], 0)
 
     def test_a_blocked_plugin_run_has_no_number(self):
         r = self.build([item("c1", "a.mkv", "correct")], [item("c1", "a.mkv", "correct")],
                        more=[{"run": "ru+anidb", "valid": False, "anidb_series": [3, 100]}])
         self.assertNotIn("all", r["systems"][2])
-        self.assertIn("не измерено — AniDB ответил только по 3 сериалам из 100", report.markdown(r))
+        self.assertIn("Не измерено — AniDB ответил только по 3 сериалам из 100", report.markdown(r))
 
 
 if __name__ == "__main__":
