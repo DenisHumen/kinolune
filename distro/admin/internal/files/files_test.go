@@ -71,6 +71,7 @@ func TestPlacesFollowTheSettings(t *testing.T) {
 		{ID: "read", Name: "Read", Pool: "tank", Dir: "read", Everyone: samba.Read, People: map[string]string{"anna": samba.None, "ben": samba.Write}},
 		{ID: "hers", Name: "Hers", Pool: "tank", Dir: "hers", Everyone: samba.None, People: map[string]string{"anna": samba.Write}},
 		{ID: "moves", Name: "Moves", Pool: "tank", Dir: "moves", Everyone: samba.Write, MoveTo: "two"},
+		{ID: "last", Name: "Last", Pool: "tank", Dir: "last", Everyone: samba.Write, MoveTo: "two", MoveClosed: true},
 	}}
 	see := func(user string) string {
 		var out []string
@@ -83,13 +84,13 @@ func TestPlacesFollowTheSettings(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if got := see("anna"); got != "home+ media+ all+ hers+ moves" {
+	if got := see("anna"); got != "home+ media+ all+ hers+ moves+ last" {
 		t.Error(got)
 	}
-	if got := see("ben"); got != "home+ media+ all+ read+ moves" {
+	if got := see("ben"); got != "home+ media+ all+ read+ moves+ last" {
 		t.Error(got)
 	}
-	if got := see("eve"); got != "home+ media+ all+ read moves" {
+	if got := see("eve"); got != "home+ media+ all+ read moves+ last" {
 		t.Error(got)
 	}
 }

@@ -554,7 +554,9 @@ components:
             id: {type: string}
             pool: {type: string}
             dir: {type: string, description: "folder in `<pool>/shares`; stays when the name changes"}
-            move_to: {type: string, description: "the pool the files are being copied to; read-only meanwhile"}
+            move_to: {type: string, description: "the pool the files are being copied to; people go on working in it"}
+            move_closed: {type: boolean, description: "the last look of the move: read-only for a moment"}
+            carry: {type: object, description: "the folder is in its new place, its previous versions are still on their way from `pool`", properties: {pool: {type: string}}}
             move_error: {type: string, enum: [no_room, failed], description: "why the last move did not happen"}
     SSH:
       type: object
@@ -1547,7 +1549,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: string}}
     post:
       security: [{session: [], csrf: []}]
-      summary: Move the files to another pool, in the background; the folder is read-only meanwhile
+      summary: Move the folder to another pool with its rights, trash and previous versions (DIST-072), in the background; people go on working in it
       requestBody:
         required: true
         content:

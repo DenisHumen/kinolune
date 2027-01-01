@@ -1176,7 +1176,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 		}
 	}
 	for _, f := range s.Folders {
-		if f.MoveTo != "" { // a restart has cut it off
+		if f.Busy() { // a restart has cut it off
 			if err := h.startMove(ctx, f.ID); err != nil {
 				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
 			}
