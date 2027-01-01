@@ -30,9 +30,6 @@ KEY="${WORK_DIR}/vm_key"
 read -r -a qemu_exec <<< "${QEMU_EXEC:-}"
 
 export VM_ADMIN_PORT="${VM_ADMIN_PORT:-$((VM_SSH_PORT + 2))}"
-# The image carries the browsers; the Python package (same version) is installed per run.
-PLAYWRIGHT_VERSION="${PLAYWRIGHT_VERSION:-1.49.1}"
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright/python:v${PLAYWRIGHT_VERSION}-noble}"
 OUT="${WORK_DIR}/ui-e2e"
 MEDIA_PORT="${MEDIA_PORT:-$((VM_SSH_PORT + 3))}"
 
@@ -61,8 +58,8 @@ cleanup() {
 trap cleanup EXIT
 
 wait_ssh() {
-    local i
-    for i in $(seq 1 90); do
+    local _
+    for _ in $(seq 1 90); do
         if vm true 2>/dev/null; then return 0; fi
         sleep 5
     done
@@ -123,26 +120,7 @@ mkdir -p "${OUT}"
 chmod 0777 "${OUT}"
 export UI_URL="https://127.0.0.1:${VM_ADMIN_PORT}/" UI_USER UI_PASS UI_V1="${V1}" UI_V2="${V2}"
 export UI_MEDIA="https://127.0.0.1:${MEDIA_PORT}"
-FILM="Nosferatu (1922).mkv"
-"${ENGINE}" run --rm -v "${OUT}:/out" registry.fedoraproject.org/fedora:45 sh -c "
-    dnf -yq install ffmpeg-free >/dev/null 2>&1 &&
-    ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 \
-        -t 60 -c:v mpeg4 -b:v 3M -c:a ac3 '/out/${FILM}' && chmod 0644 '/out/${FILM}'" ||
-    die "the test film was not made"
-
-browser() {
-    if [[ -n "${PLAYWRIGHT_RUN:-}" ]]; then
-        UI_OUT="${OUT}" UI_FILM="${OUT}/${FILM}" ${PLAYWRIGHT_RUN} "${ADMIN_TESTS}/$1"
-    else
-        "${ENGINE}" run --rm --network host --init --ipc host --user "$(id -u):$(id -g)" \
-            --name "${CONTAINER_PREFIX:-pa-test}-ui-e2e-browser" \
-            -e UI_URL -e UI_USER -e UI_PASS -e UI_V1 -e UI_V2 -e UI_MEDIA \
-            -e UI_OUT=/out -e UI_FILM="/out/${FILM}" -e HOME=/tmp \
-            -v "${ADMIN_TESTS}:/t:ro" -v "${OUT}:/out" \
-            "${PLAYWRIGHT_IMAGE}" sh -c "pip install -q --disable-pip-version-check --target /tmp/pw \
-                'playwright==${PLAYWRIGHT_VERSION}' && PYTHONPATH=/tmp/pw python3 /t/$1"
-    fi
-}
+source "${ADMIN_TESTS}/browser.sh"
 
 # Below a storage: beside them is the system disk.
 film_sum() { vm "find /var/srv/media -mindepth 3 -name '${FILM}' -not -path '*/.*' -exec sha256sum {} + | cut -d' ' -f1"; }

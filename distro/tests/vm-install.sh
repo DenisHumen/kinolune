@@ -40,6 +40,8 @@
 #                            runs on it, and the TPM is exchanged for an empty one; the pool of
 #                            step 5b is encrypted too (DIST-063);
 #      ONLY_ENCRYPT=1        after the installation only that, without steps 6-11;
+#      ONLY_ONE_DISK=1       after the installation only tests/one-disk.sh (DIST-077): what a person
+#                            does with a computer of one disk, in the browser too;
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
@@ -188,7 +190,7 @@ vm_start() {
         -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
         -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
         "$@" "${extra[@]}" \
-        -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}" \
+        -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}${VM_EXTRA_FWD:+,${VM_EXTRA_FWD}}" \
         -device virtio-net-pci,netdev=n0 \
         -display none \
         -chardev "socket,id=ser0,path=${W}/serial.sock,server=on,wait=off,logfile=${W}/serial-${name}.log" \
@@ -314,7 +316,12 @@ vm systemctl poweroff || true
 vm_stop
 
 # --- 5. boot the installed NVMe alone ------------------------------------------------------
-VM_MEM_MB=3072
+VM_MEM_MB="${VM_MEM_MB_INSTALLED:-3072}"
+if [[ "${ONLY_ONE_DISK:-0}" == 1 ]]; then
+    VM_ADMIN_PORT="${VM_ADMIN_PORT:-$((VM_SSH_PORT + 2))}"
+    MEDIA_PORT="${MEDIA_PORT:-$((VM_SSH_PORT + 3))}"
+    VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:${VM_ADMIN_PORT}-:443,hostfwd=tcp:127.0.0.1:${MEDIA_PORT}-:8487"
+fi
 vm_start installed \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
     -device "nvme,serial=${NVME_SERIAL},drive=nvm"
@@ -506,6 +513,11 @@ except ValueError:
     listed = []
 print(max((n["last"] for n in listed if n["code"] == sys.argv[2]), default=""))' "$1" "$2"
 }
+
+if [[ "${ONLY_ONE_DISK:-0}" == 1 ]]; then
+    source "${DISTRO_DIR}/tests/one-disk.sh"
+    exit 0
+fi
 
 FOLDER_ON=/var/srv/pools
 # folder_smb COMMANDS [USER%PASSWORD]: smbclient in the shared folder of step 5b. It ends
