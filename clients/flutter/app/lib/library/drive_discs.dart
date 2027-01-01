@@ -109,8 +109,19 @@ class DriveDiscs extends ChangeNotifier {
 
   bool isIn(String id) => _discs.values.any((l) => l.any((d) => d.id == id));
 
-  /// Where the viewer stopped on the disc [id]; 0: from the start.
-  int resumeMs(String id) => resumePositionMs(_places[id]);
+  /// Where the viewer stopped on [disc]; 0: from the start, or there are
+  /// several videos on it and each has its own place ([resumeAt]).
+  int resumeMs(DriveDisc disc) => disc.files.length > 1
+      ? 0
+      : resumePositionMs(_places[_placeOf(disc)]);
+
+  /// Where the viewer stopped at the place [id] ([DriveDisc.placeOf]).
+  int resumeAt(String id) => resumePositionMs(_places[id]);
+
+  static String _placeOf(DriveDisc disc) => switch (disc.film) {
+    final film? => disc.placeOf(film),
+    null => disc.id,
+  };
 
   /// Call it before the library starts to watch its sources: a server says
   /// what is in its drive as soon as the line to it opens.
@@ -161,7 +172,7 @@ class DriveDiscs extends ChangeNotifier {
     final take = _takes[from] = (_takes[from] ?? 0) + 1;
     final before = _discs[from] ?? const <DriveDisc>[];
     for (final d in now) {
-      if (!before.any((b) => b.id == d.id)) await _readPlace(d.id);
+      if (!before.any((b) => b.id == d.id)) await _readPlace(_placeOf(d));
     }
     if (_disposed || _takes[from] != take) return;
     _discs[from] = now;
@@ -219,10 +230,10 @@ class DriveDiscs extends ChangeNotifier {
     }
   }
 
-  /// The place on the disc [id] as it is now, maybe from another device.
+  /// The place [id] as it is now, maybe from another device.
   Future<int> freshResumeMs(String id) async {
     await _readPlace(id);
-    return resumeMs(id);
+    return resumeAt(id);
   }
 
   Future<void> savePlace(Progress p) async {
@@ -233,7 +244,7 @@ class DriveDiscs extends ChangeNotifier {
   /// The player closed, or another profile is here.
   Future<void> placesChanged() async {
     for (final d in discs) {
-      await _readPlace(d.id);
+      await _readPlace(_placeOf(d));
     }
     if (!_disposed) notifyListeners();
   }

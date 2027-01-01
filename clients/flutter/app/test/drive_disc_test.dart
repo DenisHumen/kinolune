@@ -374,6 +374,69 @@ void main() {
     await end(t);
   });
 
+  testWidgets('a disc with ordinary videos: a list, and each goes on from '
+      'its own place', (t) async {
+    DiscTitle file(String id) => DiscTitle(
+      id: id,
+      durationMs: 0,
+      angles: [
+        ['http://127.0.0.1:1/t/-1/abc/$id'],
+      ],
+    );
+    final disc = DriveDisc(
+      id: 'abc',
+      name: 'SHOWS',
+      kind: DriveDiscKind.files,
+      playback: DiscPlayback(
+        bluRay: false,
+        main: file('One.mkv'),
+        extras: [file('Two.mkv')],
+      ),
+    );
+    final (_, lib, engines) = await app(t);
+    lib.put([disc]);
+    await settle(t);
+    await t.tap(_watch);
+    await settle(t);
+    expect(find.text('One'), findsOneWidget);
+    expect(find.text('Two'), findsOneWidget);
+    await capture(t, 'play-020-files');
+    await t.tap(find.text('Two'));
+    await settle(t);
+    final request = t.state<PlayerScreenState>(_player).request;
+    expect(request.title, 'Two');
+    expect(engines.last.uris, ['http://127.0.0.1:1/t/-1/abc/Two.mkv']);
+    await engines.last.seek(const Duration(minutes: 20));
+    await settle(t);
+    expect(lib.places.keys, ['abc/Two.mkv']);
+
+    Navigator.of(t.element(_player)).pop();
+    await settle(t);
+    await t.tap(_row);
+    await settle(t);
+    expect(find.textContaining('Two · '), findsOneWidget);
+    expect(find.text('One'), findsOneWidget);
+    await end(t);
+  });
+
+  test('videos in several folders are told apart', () {
+    DiscTitle file(String id) =>
+        DiscTitle(id: id, durationMs: 0, angles: const []);
+    DriveDisc disc(List<String> ids) => DriveDisc(
+      id: 'abc',
+      kind: DriveDiscKind.files,
+      playback: DiscPlayback(
+        bluRay: false,
+        main: file(ids.first),
+        extras: [for (final id in ids.skip(1)) file(id)],
+      ),
+    );
+    final one = disc(['S1/01.mkv', 'S1/02.mkv']);
+    expect(discFileName(one, one.files.last), '02');
+    final two = disc(['S1/01.mkv', 'S2/01.mkv']);
+    expect(discFileName(two, two.files.last), 'S2 / 01');
+  });
+
   testWidgets('a child profile hears nothing of a disc', (t) async {
     final (s, lib, _) = await app(t, kid: true);
     lib.put([_bluRay()]);

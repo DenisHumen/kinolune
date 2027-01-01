@@ -98,6 +98,7 @@ async fn a_disc_in_the_server_plays_on_a_device() {
     }));
 
     let db = tmp.path().join("app/library.db");
+    let tmp_files = tmp.path().join("files");
     tokio::task::spawn_blocking(move || {
         let address = format!("https://{addr}");
         let trust = Trust::Pinned(pin);
@@ -203,6 +204,29 @@ async fn a_disc_in_the_server_plays_on_a_device() {
         assert!(disc.protection.is_some() && disc.playback.is_none());
         let e = client.read_disc_clip(&disc.id, "00010.m2ts", 0, 10);
         assert!(matches!(e, Err(Error::NotFound(_))));
+        // Ordinary files: one name in two folders, both play.
+        let files = tmp_files.clone();
+        for (dir, text) in [("a", "first"), ("b", "second")] {
+            std::fs::create_dir_all(files.join(dir)).unwrap();
+            std::fs::write(files.join(dir).join("Film.mkv"), text).unwrap();
+        }
+        drive.insert("FILMS", &files);
+        let disc = discs(&|d| d.iter().any(|d| d.kind == DriveDiscKind::Files)).remove(0);
+        let play = disc.playback.clone().unwrap();
+        let titles: Vec<_> = play.main.iter().chain(&play.extras).collect();
+        assert_eq!(titles.len(), 2);
+        opener.reset();
+        for (t, (id, text)) in titles
+            .iter()
+            .zip([("a/Film.mkv", "first"), ("b/Film.mkv", "second")])
+        {
+            assert_eq!(t.id, id);
+            let path = VfsPath::parse(&t.angles[0][0].rel_path).unwrap();
+            let file = opener.open_file(source, &path).unwrap();
+            let mut got = vec![0; text.len()];
+            file.read_exact_at(0, &mut got).unwrap();
+            assert_eq!(got, text.as_bytes());
+        }
         drive.insert_audio();
         let disc = discs(&|d| d.iter().any(|d| d.kind == DriveDiscKind::AudioCd)).remove(0);
         assert!(!disc.playable());

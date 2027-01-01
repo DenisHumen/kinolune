@@ -38,11 +38,23 @@ String driveDiscTitle(AppLocalizations l, DriveDisc d, DriveDiscs discs) {
   return name.isEmpty ? l.driveDiscUntitled : name;
 }
 
+/// What the video [file] of a disc with ordinary files is called: its name,
+/// with its folders when the videos lie in several.
+String discFileName(DriveDisc d, DiscTitle file) {
+  String folder(DiscTitle t) =>
+      t.id.contains('/') ? t.id.substring(0, t.id.lastIndexOf('/')) : '';
+  final one = {for (final f in d.files) folder(f)}.length < 2;
+  final name = one ? file.id.split('/').last : file.id.replaceAll('/', ' / ');
+  final dot = name.lastIndexOf('.');
+  return dot > 0 ? name.substring(0, dot) : name;
+}
+
 String _kind(AppLocalizations l, DriveDisc d) => switch (d.kind) {
   DriveDiscKind.bluRay when d.film?.uhd ?? false => 'Ultra HD Blu-ray',
   DriveDiscKind.bluRay => 'Blu-ray',
   DriveDiscKind.dvd => 'DVD',
   DriveDiscKind.audioCd => l.driveDiscAudioCd,
+  DriveDiscKind.files => l.driveDiscFiles,
 };
 
 String _place(AppServices services, AppLocalizations l, DriveDisc d) {
@@ -82,7 +94,7 @@ class DriveDiscNotices {
   void _found(DriveDisc d) {
     if (services.profileControl.restricted) return;
     final plays = d.film != null;
-    final resume = services.driveDiscs.resumeMs(d.id);
+    final resume = services.driveDiscs.resumeMs(d);
     post(
       InAppNotice(
         id: _id(d),
@@ -98,7 +110,11 @@ class DriveDiscNotices {
             : resume > 0
             ? (l) => l.detailResumeAt(formatTimecode(resume))
             : (l) => l.noticeWatch,
-        onAction: plays ? (context) => playDriveDisc(context, d) : null,
+        onAction: !plays
+            ? null
+            : d.files.length > 1
+            ? (context) => showDriveDisc(context, d)
+            : (context) => playDriveDisc(context, d),
         dismissLabel: (l) => plays ? l.driveDiscNotNow : l.libraryUnplayableOk,
         duration: discNoticeStays,
       ),
@@ -113,8 +129,8 @@ class DriveDiscNotices {
 }
 
 /// Plays the film of [disc] with all its tracks, chapters and angles, from
-/// where it was left; or its [extra], which remembers nothing. Ends when the
-/// disc is taken out.
+/// where it was left; or its [extra], which remembers nothing unless it is an
+/// ordinary file. Ends when the disc is taken out.
 Future<void> playDriveDisc(
   BuildContext context,
   DriveDisc disc, {
@@ -129,9 +145,12 @@ Future<void> playDriveDisc(
     return showDriveDisc(context, disc);
   }
   if (!discs.isIn(disc.id)) return _tellGone(services, null);
-  final start = extra != null || fromStart
+  final isFile = disc.kind == DriveDiscKind.files;
+  final remembers = extra == null || isFile;
+  final placeId = disc.placeOf(title);
+  final start = !remembers || fromStart
       ? 0
-      : await discs.freshResumeMs(disc.id);
+      : await discs.freshResumeMs(placeId);
   final relayed = disc.sourceId != null && await discs.throughRelay(disc);
   if (!context.mounted) return;
   // Taken out while the server was asked.
@@ -151,7 +170,7 @@ Future<void> playDriveDisc(
   final gone = discs.gone.listen((d) {
     if (d.id != disc.id) return;
     takenOut = true;
-    _tellGone(services, guest || extra != null || place <= 0 ? null : place);
+    _tellGone(services, guest || !remembers || place <= 0 ? null : place);
     final r = route;
     if (r == null || !r.isActive) return;
     // Its panels over it go first.
@@ -166,7 +185,9 @@ Future<void> playDriveDisc(
       context,
       PlayRequest(
         uri: angles.first,
-        title: driveDiscTitle(l, disc, discs),
+        title: isFile
+            ? discFileName(disc, title)
+            : driveDiscTitle(l, disc, discs),
         startPositionMs: start,
         durationMs: title.durationMs,
         chapters: title.chaptersMs.length < 2 ? null : discChapters(title),
@@ -178,10 +199,10 @@ Future<void> playDriveDisc(
       ),
       onProgress: (position, duration) {
         place = position;
-        if (guest || extra != null || takenOut) return;
+        if (guest || !remembers || takenOut) return;
         writer.add(
           Progress(
-            itemId: disc.id,
+            itemId: placeId,
             positionMs: position,
             durationMs: duration > 0 ? duration : title.durationMs,
             updatedAt: DateTime.now(),
@@ -237,11 +258,12 @@ Future<void> showDriveDisc(BuildContext context, DriveDisc disc) async {
   if (driveDiscTrouble(l, disc) case final trouble?) {
     return _say(context, name, trouble);
   }
+  if (disc.files.length > 1) return _showFiles(context, disc, name);
   final extras = [
     for (final e in disc.playback!.extras)
       if (e.angleUris.isNotEmpty) e,
   ];
-  final resume = services.driveDiscs.resumeMs(disc.id);
+  final resume = services.driveDiscs.resumeMs(disc);
   if (extras.isEmpty && resume == 0) return playDriveDisc(context, disc);
   final chosen = await showKDialog<({bool fromStart, DiscTitle? extra})>(
     context: context,
@@ -306,6 +328,63 @@ Future<void> showDriveDisc(BuildContext context, DriveDisc disc) async {
   );
 }
 
+/// The videos of a disc with ordinary files: a press plays one, from where it
+/// was left.
+Future<void> _showFiles(
+  BuildContext context,
+  DriveDisc disc,
+  String name,
+) async {
+  final services = Services.read(context);
+  final discs = services.driveDiscs;
+  final files = disc.files;
+  await Future.wait([
+    for (final f in files) discs.freshResumeMs(disc.placeOf(f)),
+  ]);
+  if (!context.mounted) return;
+  // The one left half-way is the one to go on with.
+  final left = files.indexWhere((f) => discs.resumeAt(disc.placeOf(f)) > 0);
+  final chosen = await showKDialog<DiscTitle>(
+    context: context,
+    builder: (context) {
+      final l = context.l10n;
+      return KWindow(
+        key: const ValueKey('drive-disc-window'),
+        title: name,
+        message: '${_kind(l, disc)} · ${_place(services, l, disc)}',
+        actions: [
+          KButton(
+            label: l.commonCancel,
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+        child: Column(
+          children: [
+            for (final (i, f) in files.indexed)
+              KChoiceTile(
+                key: ValueKey('drive-disc-file-$i'),
+                plate: true,
+                autofocus: i == (left < 0 ? 0 : left),
+                selected: false,
+                title: Text(
+                  [
+                    discFileName(disc, f),
+                    if (discs.resumeAt(disc.placeOf(f)) case final at
+                        when at > 0)
+                      l.detailResumeAt(formatTimecode(at)),
+                  ].join(' · '),
+                ),
+                onTap: () => Navigator.pop(context, f),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+  if (chosen == null || !context.mounted) return;
+  await playDriveDisc(context, disc, extra: chosen);
+}
+
 /// The discs in the drives as rows; nothing without one.
 class DriveDiscRows extends StatelessWidget {
   const DriveDiscRows({super.key, this.margin = EdgeInsets.zero});
@@ -342,7 +421,7 @@ class DriveDiscRows extends StatelessWidget {
                       _kind(l, d),
                       _place(services, l, d),
                       ?driveDiscTrouble(l, d),
-                      if (services.driveDiscs.resumeMs(d.id) case final at
+                      if (services.driveDiscs.resumeMs(d) case final at
                           when at > 0)
                         l.detailResumeAt(formatTimecode(at)),
                     ].join(' · '),
