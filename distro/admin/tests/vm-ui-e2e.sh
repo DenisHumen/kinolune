@@ -144,11 +144,15 @@ browser() {
     fi
 }
 
-film_sum() { vm "find /var/srv/media -name '${FILM}' -not -path '*/.*' -exec sha256sum {} + | cut -d' ' -f1"; }
+# Below a storage: beside them is the system disk.
+film_sum() { vm "find /var/srv/media -mindepth 3 -name '${FILM}' -not -path '*/.*' -exec sha256sum {} + | cut -d' ' -f1"; }
 browser ui_first_film.py || die "the way to the first film failed (screenshots in ${OUT})"
 SUM="$(sha256sum "${OUT}/${FILM}" | cut -d' ' -f1)"
-[[ "$(film_sum)" == "${SUM}" ]] || die "the film on the server differs from the one that was sent"
-DENIED="$(vm "journalctl -b -o cat --no-pager | grep 'avc: *denied' | grep -v 'permissive=1' | sort -u | head -20" || true)"
+[[ "$(film_sum)" == "${SUM}" ]] || die "the film is not in the storage as it was sent"
+[[ "$(vm "stat -c %a /var/srv/media")" == 2755 ]] || die "a film can still be put beside the storages"
+[[ "$(vm "stat -c %C /var/srv/media/*/*/'${FILM}'")" == *:samba_share_t:* ]] || die "the film has another SELinux label"
+# chcon of a service asks for mac_admin besides, is told no and sets the label all the same.
+DENIED="$(vm "journalctl -b -o cat --no-pager | grep 'avc: *denied' | grep -v 'permissive=1' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head -20" || true)"
 [[ -z "${DENIED}" ]] || die "SELinux denials on the way to the first film: ${DENIED}"
 log "OK from two empty disks to the first film and a signed-in device, by the page alone"
 

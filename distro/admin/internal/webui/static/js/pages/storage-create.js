@@ -6,6 +6,7 @@ import { ApiError, post } from '../api.js';
 import { registerCreate } from '../actions.js';
 import { find } from '../objects.js';
 import { store } from '../store.js';
+import { filmPlace } from './film-place.js';
 import {
   art, button, bytes, dialog, diskKind, driveWord, errText, field, h, icon, keepFocus, labelOf, obj, spinner, t, toast,
 } from '../ui.js';
@@ -162,6 +163,8 @@ async function run(ctx, { only } = {}) {
       }, { label: t('pool.task_create', { name: s.name }), timeout: SLOW }));
       made = { name: s.name, goal: s.goal, plan: (r && r.plan) || plan()?.plan || {}, key: r && r.recovery_key, crypt, folder: '' };
       if (folder) made.folder = await firstFolder(s.name);
+      // Without a place of their own the films would not be seen. The first steps make it if this fails.
+      if (ctx.features.media) await filmPlace().catch(() => {});
       return true;
     } catch (e) {
       if (!body.isConnected) throw e; // the window is closed: a message

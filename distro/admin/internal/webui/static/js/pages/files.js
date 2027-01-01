@@ -81,7 +81,7 @@ export function browser(host, ctx, { id, path = '', bin = false, href, top, go }
 
   const all = () => (data?.entries || []).filter((e) => hidden || !e.hidden);
   const shown = () => all().filter((e) => !text || e.name.toLowerCase().includes(text)).sort(compare(order.key, order.dir));
-  const write = () => Boolean(place?.write) && !place.moving;
+  const write = () => Boolean(place?.write) && !place.moving && (bin || path || !place.top_closed);
   const look = () => (bin ? 'list' : lookOf(all()));
   const picked = () => all().filter((e) => chosen.has(e.name));
   /** A pool inside Media has a trash of its own: it is opened, not brought back. */

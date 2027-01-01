@@ -39,7 +39,7 @@ const (
 )
 
 // LibraryOps are done by the storage helper.
-var LibraryOps = []string{OpLibraryMove, OpLibraryMoveStart, OpLibraryMoveSwitched, OpLibraryMoveStop}
+var LibraryOps = []string{OpLibraryMove, OpLibraryMoveStart, OpLibraryMoveSwitched, OpLibraryMoveStop, OpFilmsFolder}
 
 // Phases of a move.
 const (
