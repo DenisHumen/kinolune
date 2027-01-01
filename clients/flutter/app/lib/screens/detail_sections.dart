@@ -1524,6 +1524,14 @@ class TechInfoSection extends StatefulWidget {
 class _TechInfoSectionState extends State<TechInfoSection> {
   late bool _open = !widget.folded;
 
+  void _toggle() {
+    setState(() => _open = !_open);
+    // Nothing below the line takes the focus of a remote: the page brings the
+    // facts into the picture by itself (BUG-690).
+    final focus = FocusManager.instance.primaryFocus;
+    if (_open && focus != null && KDensity.of(context).isTv) wholeOnTv(focus);
+  }
+
   /// «MKV · 9,8 ГБ · 1080p · HEVC»: what tells one file from another.
   String _summary(AppLocalizations l, Locale locale) {
     final t = widget.tech;
@@ -1608,31 +1616,35 @@ class _TechInfoSectionState extends State<TechInfoSection> {
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
-          child: KPanel(
-            borderRadius: BorderRadius.circular(d.panelRadius),
-            child: !widget.folded
-                ? table
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _TechFold(
-                        open: _open,
-                        summary: summary.isEmpty ? l.detailTechFile : summary,
-                        inset: inset,
-                        onTap: () => setState(() => _open = !_open),
-                      ),
-                      PaAnimatedSize(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _open
-                            ? table
-                            : const SizedBox(width: double.infinity),
-                      ),
-                    ],
-                  ),
+          child: SeenTogether(
+            child: KPanel(
+              borderRadius: BorderRadius.circular(d.panelRadius),
+              child: !widget.folded
+                  ? table
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TechFold(
+                          open: _open,
+                          summary: summary.isEmpty ? l.detailTechFile : summary,
+                          inset: inset,
+                          onTap: _toggle,
+                        ),
+                        PaAnimatedSize(
+                          // On a TV the page moves instead: it needs the height.
+                          duration:
+                              d.isTv || MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _open
+                              ? table
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

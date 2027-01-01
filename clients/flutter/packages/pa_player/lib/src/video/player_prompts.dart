@@ -297,71 +297,79 @@ class _SkipPromptState extends State<SkipPrompt> {
                 child: PaGlass(
                   level: PaGlassLevel.regular,
                   borderRadius: BorderRadius.circular(99),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: AnimatedContainer(
-                          duration: motion.fast,
-                          color: focused
-                              ? PaTokens.focusRing
-                              : PaTokens.text.withValues(
-                                  alpha: _hovered ? .1 : 0,
-                                ),
-                        ),
-                      ),
-                      if (left != null)
+                  // Glass without blur, as over a video, does not cut its content.
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: Stack(
+                      children: [
                         Positioned.fill(
-                          child: AnimatedFractionallySizedBox(
-                            key: const ValueKey('osd-skip-fill'),
-                            duration: motion.reduceMotion
-                                ? Duration.zero
-                                : const Duration(seconds: 1),
-                            alignment: AlignmentDirectional.centerStart,
-                            widthFactor: filled,
-                            child: ColoredBox(
-                              color: ink.withValues(alpha: .16),
-                            ),
+                          child: AnimatedContainer(
+                            duration: motion.fast,
+                            color: focused
+                                ? PaTokens.focusRing
+                                : PaTokens.text.withValues(
+                                    alpha: _hovered ? .1 : 0,
+                                  ),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          22,
-                          13,
-                          18,
-                          13,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.lit) ...[
-                              widget.gamepad
-                                  ? const PadSign()
-                                  : const _OkSign(),
-                              const SizedBox(width: 12),
-                            ],
-                            Flexible(
-                              child: Text(
-                                said,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: ink,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0,
-                                      height: 1.2,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                        if (left != null)
+                          Positioned.fill(
+                            child: AnimatedFractionallySizedBox(
+                              key: const ValueKey('osd-skip-fill'),
+                              duration: motion.reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(seconds: 1),
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: filled,
+                              child: ColoredBox(
+                                color: ink.withValues(alpha: .16),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.skip_next_rounded, color: ink, size: 24),
-                          ],
+                          ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            22,
+                            13,
+                            18,
+                            13,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.lit) ...[
+                                widget.gamepad
+                                    ? const PadSign()
+                                    : const _OkSign(),
+                                const SizedBox(width: 12),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  said,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: ink,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0,
+                                        height: 1.2,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.skip_next_rounded,
+                                color: ink,
+                                size: 24,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

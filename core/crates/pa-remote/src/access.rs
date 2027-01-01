@@ -32,8 +32,9 @@
 
 use std::any::Any;
 use std::fmt;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use pa_runtime::{Entitlements, Feature};
 
@@ -41,6 +42,13 @@ use crate::{Client, Config, Fingerprint, Trust, normalize_address};
 
 /// How long a transport waits for the server to answer.
 pub const REACH_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// How long a way is tried alone before the next one is tried too
+/// (BUG-716): outside the home the address of the house just keeps silent,
+/// and a film does not wait for the end of [`REACH_TIMEOUT`].
+pub const HEAD_START: Duration = Duration::from_millis(700);
+/// How long an earlier way is still preferred to a later one that answered.
+pub const PREFERENCE: Duration = Duration::from_millis(1500);
 
 /// Bitrate cap while the traffic goes through a relay (SRV-013): a relay
 /// (a home uplink or a shared hosted one) is the narrow part of the path,
@@ -448,20 +456,63 @@ impl Access {
             .collect()
     }
 
-    /// The first route that works, trying the usable transports in order.
+    /// The first route that works, trying the usable transports in order. The
+    /// next one starts when the one before failed, or kept silent for
+    /// [`HEAD_START`]; an earlier one still wins within [`PREFERENCE`].
     ///
     /// # Errors
     ///
     /// [`AccessError::NoTransport`] if none is usable,
     /// [`AccessError::Unreachable`] with every failure otherwise.
     pub fn connect(&self, target: &Target) -> Result<Route, AccessError> {
-        let mut tries = Vec::new();
-        for transport in self.transports.iter().filter(|t| t.usable(target)) {
-            match transport.connect(target) {
-                Ok(route) => return Ok(route),
-                Err(why) => tries.push((transport.transport(), why)),
+        let usable: Vec<_> = self
+            .transports
+            .iter()
+            .filter(|t| t.usable(target))
+            .collect();
+        let began = Instant::now();
+        let (tx, rx) = mpsc::channel();
+        let mut results: Vec<Option<Result<Route, String>>> = Vec::new();
+        let mut started = Instant::now();
+        loop {
+            let silent = results.iter().any(Option::is_none);
+            // Found: unless an earlier way may still answer.
+            if let Some(i) = results.iter().position(|r| matches!(r, Some(Ok(_)))) {
+                let earlier = results[..i].iter().any(Option::is_none);
+                if (!earlier || began.elapsed() >= PREFERENCE)
+                    && let Some(Ok(route)) = results.swap_remove(i)
+                {
+                    return Ok(route);
+                }
+            } else if results.len() < usable.len() && (!silent || started.elapsed() >= HEAD_START) {
+                let i = results.len();
+                let (tx, way, target) = (tx.clone(), Arc::clone(usable[i]), target.clone());
+                // Nobody may listen any more: another way was faster.
+                thread::spawn(move || drop(tx.send((i, way.connect(&target)))));
+                results.push(None);
+                started = Instant::now();
+                continue;
+            } else if !silent {
+                break;
+            }
+            let found = results.iter().any(|r| matches!(r, Some(Ok(_))));
+            let wait = if found {
+                PREFERENCE.saturating_sub(began.elapsed())
+            } else if results.len() < usable.len() {
+                HEAD_START.saturating_sub(started.elapsed())
+            } else {
+                // The last ones: each ends by itself.
+                Duration::from_secs(1)
+            };
+            if let Ok((i, result)) = rx.recv_timeout(wait) {
+                results[i] = Some(result);
             }
         }
+        let tries: Vec<_> = usable
+            .iter()
+            .zip(results)
+            .filter_map(|(t, r)| Some((t.transport(), r?.err()?)))
+            .collect();
         if tries.is_empty() {
             Err(AccessError::NoTransport)
         } else {
