@@ -29,6 +29,11 @@ object VoiceBridge {
     /** Request code of the listening screen. */
     const val REQUEST = 0x4b56
 
+    /** Why there is no text (DSN-070); voice_input.dart knows them by these names. */
+    private const val NOT_HEARD = "not_heard"
+    private const val MICROPHONE = "microphone"
+    private const val FAILED = "failed"
+
     private var activity: WeakReference<Activity>? = null
     private var pending: MethodChannel.Result? = null
 
@@ -76,7 +81,7 @@ object VoiceBridge {
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no speech recognizer")
             pending = null
-            result.success(null)
+            result.error(FAILED, null, null)
         }
     }
 
@@ -85,12 +90,20 @@ object VoiceBridge {
         if (requestCode != REQUEST) return false
         val r = pending ?: return true
         pending = null
-        val text = if (resultCode == Activity.RESULT_OK) {
-            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        } else {
-            null
+        when (resultCode) {
+            Activity.RESULT_OK -> {
+                val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (text.isNullOrBlank()) r.error(NOT_HEARD, null, null) else r.success(text)
+            }
+            // «Back» on the listening screen.
+            Activity.RESULT_CANCELED -> r.success(null)
+            RecognizerIntent.RESULT_NO_MATCH -> r.error(NOT_HEARD, null, null)
+            RecognizerIntent.RESULT_AUDIO_ERROR -> r.error(MICROPHONE, null, null)
+            else -> {
+                Log.w(TAG, "speech recognizer: result $resultCode")
+                r.error(FAILED, null, null)
+            }
         }
-        r.success(text)
         return true
     }
 }
