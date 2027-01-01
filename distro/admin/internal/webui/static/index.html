@@ -11,7 +11,14 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/inter.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/static/tokens.css">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/css/kit.css">
+<link rel="stylesheet" href="/static/css/shell.css">
+<link rel="stylesheet" href="/static/css/find.css">
+<link rel="stylesheet" href="/static/css/home.css">
+<link rel="stylesheet" href="/static/css/storage.css">
+<link rel="stylesheet" href="/static/css/files.css">
+<link rel="stylesheet" href="/static/css/apps.css">
+<link rel="stylesheet" href="/static/css/server.css">
 <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
@@ -19,9 +26,7 @@
   <noscript><p class="noscript">Kinolune OS: JavaScript is required. API: <a href="/api/v1/openapi.yaml">/api/v1/openapi.yaml</a>.</p></noscript>
 </div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
-<div id="alerts" class="sr-only" role="alert"></div>
-<div id="announce" class="sr-only" aria-live="polite"></div>
-<!-- Liquid-glass lens filters (spec §3.9) are built here by js/glass.js. -->
-<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="lg-defs"></defs></svg>
+<div id="alerts" class="vh" role="alert"></div>
+<div id="announce" class="vh" aria-live="polite"></div>
 </body>
 </html>

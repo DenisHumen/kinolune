@@ -16,8 +16,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
 import 'keyboard/tv_keyboard.dart';
+import 'keyboard/tv_system_keys.dart';
 import 'tv_input_signal.dart';
 import 'tv_light_controller.dart';
+import 'tv_quality.dart';
 
 /// A place over all pages, from the lowest to the highest.
 enum TvSlot {
@@ -60,6 +62,7 @@ class TvRoot extends StatefulWidget {
     required this.enabled,
     this.locked = false,
     this.keys = false,
+    this.quality,
     required this.child,
   });
 
@@ -73,6 +76,9 @@ class TvRoot extends StatefulWidget {
   /// Text is typed with our keyboard: a computer (DSN-070). A TV box has the
   /// system's.
   final bool keys;
+
+  /// Times the frames while the mode is on (DSN-062).
+  final TvQuality? quality;
   final Widget child;
 
   /// The frame around [context]; null outside the TV mode.
@@ -94,6 +100,7 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   /// The keyboard on the screen, over the pages and under what opens over
   /// them.
   TvKeyboard? _keyboard;
+  TvSystemKeys? _systemKeys;
 
   final _shown = <TvSlot, _Shown>{};
 
@@ -125,6 +132,23 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
     if (widget.keys != oldWidget.keys && widget.enabled) _setKeyboard();
     if (widget.enabled == oldWidget.enabled) return;
     widget.enabled ? _enter() : _leave();
+    _time();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Told again when the window gets another size.
+    MediaQuery.maybeSizeOf(context);
+    _time();
+  }
+
+  void _time() {
+    final quality = widget.quality;
+    if (quality == null) return;
+    if (!widget.enabled) return quality.stop();
+    final size = View.of(context).physicalSize;
+    quality.start(size.width, size.height);
   }
 
   void _enter() {
@@ -136,6 +160,8 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
 
   void _setKeyboard({bool leaving = false}) {
     final wanted = widget.keys && !leaving;
+    _systemKeys?.dispose();
+    _systemKeys = wanted || leaving ? null : TvSystemKeys();
     if (wanted == (_keyboard != null)) return;
     final old = _keyboard;
     _keyboard = wanted ? TvKeyboard() : null;
@@ -274,7 +300,9 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.quality?.stop();
     if (widget.enabled) TvInputSignal.instance.detach();
+    _systemKeys?.dispose();
     if (_keyboard case final k?) {
       if (identical(TvKeyboard.current.value, k)) {
         TvKeyboard.current.value = null;
@@ -306,7 +334,10 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
                     painter: TvLightPainter(light: light, base: KColors.bgBase),
                   ),
                 ),
+          // BUG-736: the key keeps them when the light or a slot comes or goes.
+          // Built anew, they left a Mac without its menus in the TV mode.
           NotificationListener<NavigationNotification>(
+            key: const ValueKey('tv-pages'),
             onNotification: _onNavigation,
             child: ExcludeFocus(
               excluding: _topModal != null,

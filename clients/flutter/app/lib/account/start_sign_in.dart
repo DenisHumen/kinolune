@@ -48,10 +48,16 @@ class SignInFirst extends StatelessWidget {
 /// The two buttons. Our backend is not asked which of them it takes before
 /// one is pressed: nothing leaves the device for looking at a page.
 class StartSignIn extends StatelessWidget {
-  const StartSignIn({super.key, this.onWatch, this.maxWidth = 360});
+  const StartSignIn({
+    super.key,
+    this.onWatch,
+    this.onAlone,
+    this.maxWidth = 360,
+  });
 
   /// See [openAccount].
   final VoidCallback? onWatch;
+  final VoidCallback? onAlone;
   final double maxWidth;
 
   @override
@@ -62,7 +68,8 @@ class StartSignIn extends StatelessWidget {
         AccountProvider.apple,
         AccountProvider.google,
       }),
-      onSignIn: (way) => openAccount(context, onWatch: onWatch, start: way),
+      onSignIn: (way) =>
+          openAccount(context, onWatch: onWatch, onAlone: onAlone, start: way),
     ),
   );
 }

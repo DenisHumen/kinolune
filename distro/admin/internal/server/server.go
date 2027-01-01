@@ -23,10 +23,14 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/webui"
 )
@@ -73,6 +77,13 @@ type Network interface {
 	KeepAddress(ctx context.Context) (*system.AddressChange, error)
 	RevertAddress(ctx context.Context) (*system.AddressChange, error)
 	AddressChange(ctx context.Context) *system.AddressChange
+	// Wi-Fi and the way out (DIST-071).
+	Wifi(ctx context.Context, scan bool) (system.WifiState, error)
+	ConnectWifi(ctx context.Context, want system.WifiRequest) (*system.WifiTrial, error)
+	KeepWifi(ctx context.Context) (*system.WifiTrial, error)
+	RevertWifi(ctx context.Context) (*system.WifiTrial, error)
+	ForgetWifi(ctx context.Context, uuid string) error
+	CheckNetwork(ctx context.Context, probe system.Probe) (system.NetworkCheck, error)
 }
 
 // Firewall is the firewalld part (system.Firewalld).
@@ -101,9 +112,11 @@ type Info struct {
 	TLSFingerprint string
 	// Install is /var/lib/alpha/install.json (nil if absent).
 	Install *InstallInfo
+	// InstallPath: read it again each time.
+	InstallPath string
 	// ProcRoot is /proc (tests).
 	ProcRoot string
-	// Hostname returns the host name (os.Hostname).
+	// Hostname returns the host name (Hostname if nil).
 	Hostname func() (string, error)
 }
 
@@ -119,16 +132,37 @@ type Server struct {
 	Disks       Disks
 	Power       Power
 	Updates     *updproxy.Client
+	// Media: the media server under this address and sign-in (DIST-048).
+	Media *mediaproxy.Client
 	// Accounts: users, Samba and SSH through the root helper (DIST-018).
 	Accounts Accounts
+	// UPSDir, UPSSettings: ups.RunDir and ups.SettingsPath if empty.
+	UPSDir, UPSSettings string
 	// Storage: pools through the storage helper (DIST-015).
 	Storage Accounts
 	// Backups: copies through the backup helper (DIST-027).
 	Backups Accounts
+	// Apps: containers through the apps helper (DIST-050).
+	Apps Accounts
+	// Files of people, by a helper that becomes each of them (DIST-049).
+	Files files.Asker
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
+	// Tasks: the history of what was done (DIST-066); nil: none is kept.
+	Tasks *tasks.Store
+	// DiskSettings: the numbers of the bays and the spare disks ("": disks.File).
+	DiskSettings string
+	// FirstSteps: the file of the first steps (DIST-052).
+	FirstSteps string
+	stepsMu    sync.Mutex
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
+	// Load: the last day of it, by who takes it (DIST-074).
+	Load *metrics.Load
+	// Logins: who logged in, and wrong passwords (DIST-067).
+	Logins auth.Logins
+	// Known tells whether a name is an account here (nil: of the system).
+	Known func(name string) bool
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -141,11 +175,20 @@ type Server struct {
 
 	// archives: the connected media archives (nil: of this system, DIST-023).
 	archives func() []archive.Archive
+	// pools: of a test (nil: of this system).
+	pools func() []storage.Pool
+
+	// wake tells KeepLibraryMove that a library was sent on its way.
+	wakeOnce sync.Once
+	wake     chan struct{}
 
 	once    sync.Once
 	mux     *http.ServeMux
 	mu      sync.Mutex
 	confirm map[string]pendingAction
+	names   map[string]string // of folders and copies by id, for the history
+
+	fileWork fileTasks
 }
 
 func (s *Server) now() time.Time {
@@ -197,11 +240,12 @@ func (s *Server) routes() {
 		_, _ = w.Write(openAPI)
 	})
 	m.HandleFunc("POST /api/v1/session", s.login)
-	m.HandleFunc("GET /api/v1/session", s.admin(s.session))
-	m.HandleFunc("DELETE /api/v1/session", s.admin(s.logout))
+	m.HandleFunc("GET /api/v1/session", s.person(s.session))
+	m.HandleFunc("DELETE /api/v1/session", s.person(s.logout))
 
 	m.HandleFunc("GET /api/v1/system", s.admin(s.systemInfo))
 	m.HandleFunc("GET /api/v1/system/history", s.admin(s.systemHistory))
+	m.HandleFunc("GET /api/v1/system/load", s.admin(s.systemLoad))
 
 	m.HandleFunc("GET /api/v1/services", s.admin(s.listServices))
 	m.HandleFunc("GET /api/v1/services/{unit}", s.admin(s.getService))
@@ -216,6 +260,13 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/network/connections/{uuid}/address", s.admin(s.changeAddress))
 	m.HandleFunc("POST /api/v1/network/address-change/confirm", s.admin(s.keepAddress))
 	m.HandleFunc("DELETE /api/v1/network/address-change", s.admin(s.revertAddress))
+	m.HandleFunc("GET /api/v1/network/wifi", s.admin(s.wifi))
+	m.HandleFunc("POST /api/v1/network/wifi/scan", s.admin(s.scanWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/connect", s.admin(s.connectWifi))
+	m.HandleFunc("POST /api/v1/network/wifi/trial/confirm", s.admin(s.keepWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/trial", s.admin(s.revertWifi))
+	m.HandleFunc("DELETE /api/v1/network/wifi/saved/{uuid}", s.admin(s.forgetWifi))
+	m.HandleFunc("POST /api/v1/network/check", s.admin(s.checkNetwork))
 
 	m.HandleFunc("GET /api/v1/firewall", s.admin(s.firewallStatus))
 	m.HandleFunc("PUT /api/v1/firewall/openings/{name}", s.admin(s.setOpening))
@@ -225,9 +276,15 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/v1/users/{name}/password", s.admin(s.setUserPassword))
 	m.HandleFunc("PUT /api/v1/users/{name}/admin", s.admin(s.setUserAdmin))
 	m.HandleFunc("DELETE /api/v1/users/{name}", s.admin(s.deleteUser))
+	m.HandleFunc("PUT /api/v1/users/{name}/folders", s.admin(s.setUserFolders))
+	m.HandleFunc("GET /api/v1/users/{name}/computers", s.admin(s.userComputers))
+	m.HandleFunc("POST /api/v1/users/{name}/sign-out", s.admin(s.signOutUser))
 
 	m.HandleFunc("GET /api/v1/sharing", s.admin(s.sharing))
 	m.HandleFunc("PUT /api/v1/sharing", s.admin(s.setSharing))
+	m.HandleFunc("GET /api/v1/library-move", s.admin(s.libraryMove))
+	m.HandleFunc("POST /api/v1/library-move", s.admin(s.startLibraryMove))
+	m.HandleFunc("DELETE /api/v1/library-move", s.admin(s.stopLibraryMove))
 	m.HandleFunc("POST /api/v1/sharing/folders", s.admin(s.createFolder))
 	m.HandleFunc("PUT /api/v1/sharing/folders/{id}", s.admin(s.setFolder))
 	m.HandleFunc("POST /api/v1/sharing/folders/{id}/move", s.admin(s.moveFolder))
@@ -235,14 +292,40 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/v1/ssh", s.admin(s.sshStatus))
 	m.HandleFunc("PUT /api/v1/ssh", s.admin(s.setSSH))
+	m.HandleFunc("GET /api/v1/machine", s.admin(s.machine))
+	m.HandleFunc("PUT /api/v1/machine", s.admin(s.setMachine))
+	m.HandleFunc("GET /api/v1/settings-file", s.admin(s.settingsFile))
+	m.HandleFunc("POST /api/v1/settings-file/restore", s.admin(s.restoreSettings))
+	m.HandleFunc("GET /api/v1/support-file", s.admin(s.supportFile))
+	m.HandleFunc("POST /api/v1/reset", s.admin(s.reset))
+	m.HandleFunc("POST /api/v1/ssh/keys", s.admin(s.addSSHKey))
+	m.HandleFunc("DELETE /api/v1/ssh/keys", s.admin(s.removeSSHKey))
+	m.HandleFunc("GET /api/v1/sessions", s.person(s.listSessions))
+	m.HandleFunc("DELETE /api/v1/sessions", s.person(s.endSessions))
+	m.HandleFunc("DELETE /api/v1/sessions/{id}", s.person(s.endSession))
+	m.HandleFunc("GET /api/v1/notify", s.admin(s.notifyState))
+	m.HandleFunc("PUT /api/v1/notify", s.admin(s.setNotify))
+	m.HandleFunc("POST /api/v1/notify/test", s.admin(s.testNotify))
+	m.HandleFunc("GET /api/v1/ups", s.admin(s.upsStatus))
+	m.HandleFunc("PUT /api/v1/ups", s.admin(s.setUPS))
 
 	m.HandleFunc("GET /api/v1/disks", s.admin(s.disks))
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
+	m.HandleFunc("PUT /api/v1/disks/bays", s.admin(s.diskBays))
+	m.HandleFunc("POST /api/v1/disks/{device}/check", s.admin(s.diskDo(privhelper.OpDiskCheck, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/lamp", s.admin(s.diskDo(privhelper.OpDiskBlink, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/spare", s.admin(s.diskDo(privhelper.OpDiskSpare, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/erase", s.admin(s.diskDo(privhelper.OpDiskErase, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/overwrite", s.admin(s.diskDo(privhelper.OpDiskErase, true)))
 
+	m.HandleFunc("GET /api/v1/tasks", s.admin(s.listTasks))
+	m.HandleFunc("POST /api/v1/tasks/{id}/stop", s.admin(s.stopTask))
 	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
 	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
+	m.HandleFunc("GET /api/v1/first-steps", s.admin(s.firstStepsInfo))
+	m.HandleFunc("PUT /api/v1/first-steps", s.admin(s.setFirstSteps))
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))
@@ -253,6 +336,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change", s.admin(s.changePool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/cancel", s.admin(s.simplePoolOp(privhelper.OpPoolChangeCancel)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/change/retry", s.admin(s.simplePoolOp(privhelper.OpPoolChangeRetry)))
+	m.HandleFunc("POST /api/v1/storage/pools/{name}/recovery-key", s.admin(s.simplePoolOp(privhelper.OpPoolKey)))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/detach", s.admin(s.simplePoolOp(privhelper.OpPoolDetach)))
 	m.HandleFunc("GET /api/v1/storage/archives/found", s.admin(s.foundArchives))
 	m.HandleFunc("POST /api/v1/storage/archives/attach", s.admin(s.attachArchive))
@@ -275,6 +359,29 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/restore/subvolume", s.admin(s.rollbackSubvolume))
 	m.HandleFunc("POST /api/v1/restore/backup", s.admin(s.restoreBackup))
 
+	m.HandleFunc("GET /api/v1/apps", s.admin(s.apps))
+	m.HandleFunc("POST /api/v1/apps", s.admin(s.installApp))
+	m.HandleFunc("GET /api/v1/apps/catalog", s.admin(s.appCatalog))
+	m.HandleFunc("POST /api/v1/apps/compose", s.admin(s.readCompose))
+	m.HandleFunc("POST /api/v1/apps/compose/text", s.admin(s.writeCompose))
+	m.HandleFunc("GET /api/v1/apps/{id}/compose", s.admin(s.appCompose))
+	m.HandleFunc("PUT /api/v1/apps/{id}", s.admin(s.setApp))
+	m.HandleFunc("DELETE /api/v1/apps/{id}", s.admin(s.removeApp))
+	m.HandleFunc("POST /api/v1/apps/{id}/{action}", s.admin(s.appAction))
+	m.HandleFunc("GET /api/v1/apps/{id}/log", s.admin(s.appLog))
+	m.HandleFunc("GET /api/v1/files", s.person(s.filePlaces))
+	m.HandleFunc("GET /api/v1/files/{place}/list", s.person(s.fileList))
+	m.HandleFunc("GET /api/v1/files/{place}/file", s.person(s.fileGet))
+	m.HandleFunc("GET /api/v1/files/{place}/zip", s.person(s.fileZip))
+	m.HandleFunc("GET /api/v1/files/{place}/versions", s.person(s.fileVersions))
+	m.HandleFunc("GET /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("PUT /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("DELETE /api/v1/files/{place}/upload", s.person(s.fileUpload))
+	m.HandleFunc("POST /api/v1/files/{place}/folder", s.person(s.fileFolder))
+	m.HandleFunc("POST /api/v1/files/{place}/do/{action}", s.person(s.fileAction))
+	m.HandleFunc("GET /api/v1/file-tasks", s.person(s.fileTaskList))
+	m.HandleFunc("DELETE /api/v1/file-tasks/{id}", s.person(s.fileTaskStop))
+
 	m.HandleFunc("GET /api/v1/backups", s.admin(s.backups))
 	m.HandleFunc("POST /api/v1/backups", s.admin(s.createBackup))
 	m.HandleFunc("GET /api/v1/backups/disks", s.admin(s.backupDisks))
@@ -288,6 +395,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/backups/{id}/stop", s.admin(s.stopBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/recovery-key", s.admin(s.renewBackupKey))
 	m.HandleFunc("GET /api/v1/backups/{id}/copies/{copy}", s.admin(s.inspectCopy))
+
+	m.HandleFunc(mediaPrefix, s.media)
 
 	m.HandleFunc("GET /api/v1/power", s.admin(s.powerStatus))
 	m.HandleFunc("POST /api/v1/power/{action}", s.admin(s.power))
@@ -307,11 +416,14 @@ func (s *Server) routes() {
 // case the session store ever holds other roles.
 func (s *Server) admin(h handler) http.HandlerFunc { return s.authed(h, true) }
 
+// person: anybody who logged in, for their own files.
+func (s *Server) person(h handler) http.HandlerFunc { return s.authed(h, false) }
+
 func (s *Server) authed(h handler, needAdmin bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := s.check(w, r, needAdmin)
 		if ok {
-			h(w, r, sess)
+			s.asTask(w, r, sess, func(w http.ResponseWriter) { h(w, r, sess) })
 		}
 	}
 }
@@ -417,13 +529,23 @@ func (s *Server) audit(r *http.Request, sess *auth.Session, action string, err e
 
 // readJSON decodes a small JSON body into v, refusing unknown fields.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return readLongJSON(w, r, v, maxJSON)
+}
+
+// readLongJSON for requests with a text in them.
+func readLongJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send application/json")
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
+		var long *http.MaxBytesError
+		if errors.As(err, &long) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_long", "the request is too long")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON: "+err.Error())
 		return false
 	}

@@ -3,6 +3,7 @@
 // until a phone takes it, the scan that follows, the family's sync while
 // the app is open. One for the app: a scan goes on while one looks around.
 import Foundation
+import OSLog
 import PACore
 import UIKit
 
@@ -43,6 +44,12 @@ final class SetupModel: ObservableObject {
     private var answered: Set<Int64> = []
     /// LIB-030: a repair at launch came before the service was open.
     private var fillWhenOpen = false
+    /// BUG-734: the library is being read again after a change of the family;
+    /// what comes meanwhile asks for one more round, not for one each.
+    private var reloading = false
+    private var reloadAgain = false
+    /// Between two rounds.
+    private let reloadPause: Duration
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
     /// SYNC-023: own changes wait for the cloud.
@@ -53,6 +60,8 @@ final class SetupModel: ObservableObject {
     var onPlayingElsewhere: ((String, String) -> Void)?
 
     var isPaired: Bool { devices.contains { !$0.thisDevice } }
+
+    init(reloadPause: Duration = .seconds(1)) { self.reloadPause = reloadPause }
 
     private final class Changes: FamilyListener, @unchecked Sendable {
         let tell: @Sendable (FamilyChange) -> Void
@@ -80,10 +89,21 @@ final class SetupModel: ObservableObject {
 
     // MARK: The app
 
+    /// The name the other devices show. Without one of its own the system
+    /// says "Apple TV 4K (3rd generation) (at 1080p)": only "Apple TV 4K" stays.
+    nonisolated static func shortName(_ system: String) -> String {
+        let name = system
+            .replacingOccurrences(
+                of: #"\s*\((at \d+p|[^()]*generation)\)"#, with: "", options: .regularExpression
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Apple TV" : name
+    }
+
     /// The library is open: the family's sync runs if there is a family.
     func open(_ library: LibraryBrowsing?) async {
         guard service == nil, let library else { return }
-        let name = UIDevice.current.name
+        let name = Self.shortName(UIDevice.current.name)
         let made = await Task.detached { () -> LibrarySetup? in
             if library is FixtureLibrary { return FixtureSetup.shared }
             guard let core = library as? CoreLibrary else { return nil }
@@ -155,12 +175,32 @@ final class SetupModel: ObservableObject {
             onCloudPending?()
             return
         }
+        if change == .library {
+            await libraryArrived(service)
+            return
+        }
         devices = await Task.detached { service.devices }.value
         if change == .devices { onFamilyChanged?() }
-        guard change == .library else { return }
-        await onLibraryChanged?()
-        LivePlayback.shared.libraryReloaded()
-        await fillArrived()
+    }
+
+    /// The core tells of every operation of the sync, a long history is a
+    /// thousand of them. The first is shown at once, the rest in rounds.
+    private func libraryArrived(_ service: LibrarySetup) async {
+        guard !reloading else {
+            reloadAgain = true
+            return
+        }
+        reloading = true
+        defer { reloading = false }
+        while true {
+            reloadAgain = false
+            devices = await Task.detached { service.devices }.value
+            await onLibraryChanged?()
+            LivePlayback.shared.libraryReloaded()
+            await fillArrived()
+            guard reloadAgain else { return }
+            try? await Task.sleep(for: reloadPause)
+        }
     }
 
     /// A source answers: it is read if it never was (BUG-261). `newly`: it
@@ -286,7 +326,11 @@ final class SetupModel: ObservableObject {
             progress = nil
             switch result {
             case let .success(done): report = done
-            case let .failure(error): report = FillReport(files: 0, errors: [Self.describe(error)], cancelled: false)
+            case let .failure(error):
+                report = FillReport(files: 0, errors: [String(describing: error)], cancelled: false)
+            }
+            for error in report?.errors ?? [] {
+                Self.logger.error("not read: \(error, privacy: .private)")
             }
             await onLibraryChanged?()
             if !again.isEmpty {
@@ -326,24 +370,29 @@ final class SetupModel: ObservableObject {
 
     // MARK: Texts
 
+    /// What a person reads. The words of the core are English: they go to
+    /// the log only (BUG-734).
     nonisolated static func describe(_ error: Error) -> String {
+        logger.error("setup: \(String(describing: error), privacy: .private)")
         switch error {
-        case let FamilyError.Failed(details): details
-        case FamilyError.AlreadyPaired: String(localized: "This Apple TV is already set up with your devices.")
-        case is FamilyError: String(localized: "The code is no longer valid.")
-        case let LibraryBrowseError.Unavailable(details), let LibraryBrowseError.Invalid(details),
-             let LibraryBrowseError.Failed(details): details
-        default: String(describing: error)
+        case FamilyError.Failed: return String(localized: "Could not connect")
+        case FamilyError.AlreadyPaired: return String(localized: "This Apple TV is already set up with your devices.")
+        case is FamilyError: return String(localized: "The code is no longer valid.")
+        default: return String(localized: "Could not connect. Check the address, the username and the password.")
         }
     }
 
+    nonisolated private static let logger = Logger(subsystem: "app.kinolune.tv", category: "setup")
+
     static func describe(_ check: PlayCheck) -> String {
         switch check {
-        case .ready: ""
-        case .passwordNeeded: String(localized: "The server did not accept the username or the password.")
-        case .unreachable: String(localized: "The server does not answer. Check the address and that it is on.")
-        case .notFound: String(localized: "There is no such folder on the server.")
-        case let .failed(details): details
+        case .ready: return ""
+        case .passwordNeeded: return String(localized: "The server did not accept the username or the password.")
+        case .unreachable: return String(localized: "The server does not answer. Check the address and that it is on.")
+        case .notFound: return String(localized: "There is no such folder on the server.")
+        case let .failed(details):
+            logger.error("setup: \(details, privacy: .private)")
+            return String(localized: "Could not connect")
         }
     }
 }

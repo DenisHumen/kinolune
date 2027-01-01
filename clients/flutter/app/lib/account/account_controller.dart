@@ -29,6 +29,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../config.dart';
+import '../platform/come_forward.dart';
 import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_avatar.dart';
@@ -36,6 +37,7 @@ import 'account_backend.dart';
 import 'apple_sheet.dart';
 import 'device_keys.dart';
 import 'sign_in_ways.dart';
+import 'sign_in_port.dart';
 import 'sign_in_window.dart';
 
 /// The core's `Entitlements` as the account controller sees it.
@@ -148,8 +150,12 @@ class AccountController extends ChangeNotifier {
     this.claimFollowUp = const Duration(seconds: 20),
     this.avatarFollowUp = kAvatarFollowUp,
     this.readAgain = const Duration(seconds: 3),
+    this.keyAgain = const Duration(seconds: 1),
+    this.askAgain = const Duration(seconds: 2),
     this._askApple,
     this._askWindow,
+    this._openPort,
+    this._comeForward,
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -172,6 +178,8 @@ class AccountController extends ChangeNotifier {
       platform: kIsWeb ? null : defaultTargetPlatform.name.toLowerCase(),
       askApple: appleSheetHere(),
       askWindow: signInWindowHere(),
+      openPort: signInPortHere(),
+      comeForward: comeForwardHere(),
     );
   }
 
@@ -199,6 +207,12 @@ class AccountController extends ChangeNotifier {
 
   /// The sign-in window of the system, where there is one (SUB-050).
   final AskSignInWindow? _askWindow;
+
+  /// Where the browser of a computer brings the answer (SUB-052).
+  final OpenSignInPort? _openPort;
+
+  /// Brings the app over that browser once its answer is here.
+  final VoidCallback? _comeForward;
 
   /// After a claim that waits for the store's notification, the status is
   /// asked for again this much later (the webhook binds the purchase).
@@ -259,6 +273,7 @@ class AccountController extends ChangeNotifier {
   String? _error;
   bool _offline = false;
   bool _storeSubscriptionMayContinue = false;
+  bool _claimRefused = false;
 
   AccountPhase get phase => _phase;
   CloudAccount? get account => _account;
@@ -274,6 +289,10 @@ class AccountController extends ChangeNotifier {
   /// The sign-in page while [phase] is [AccountPhase.waitingForBrowser]
   /// (shown as a link and a QR code for a TV).
   Uri? get pendingUrl => _pending?.url;
+
+  /// Whether that page may be opened on another device too. The one that
+  /// brings the answer to a port of this computer may not.
+  bool get pendingAnywhere => !(_pending?.toApp ?? false);
 
   /// The confirmation code the user enters on the sign-in page while
   /// [phase] is [AccountPhase.waitingForBrowser]; null when the backend
@@ -321,6 +340,14 @@ class AccountController extends ChangeNotifier {
   /// last known one.
   bool get offline => _offline;
 
+  /// The store has a subscription that the backend did not bind to this
+  /// account, such as one bound to another account (ADR-0217), and nothing
+  /// else gives Kinolune+ here.
+  bool get purchaseNotLinked =>
+      _claimRefused &&
+      _phase == AccountPhase.signedIn &&
+      !_subscription.status.entitles;
+
   /// After [deleteAccount]: a store subscription may still be running and
   /// must be cancelled in the store.
   bool get storeSubscriptionMayContinue => _storeSubscriptionMayContinue;
@@ -353,6 +380,16 @@ class AccountController extends ChangeNotifier {
   /// code…); null when it has one or no account is signed in.
   String? get deviceError => _deviceError;
 
+  /// [deviceError]: too many new devices joined the account lately.
+  static const deviceRotationLimit = 'device_rotation_limit';
+
+  /// BUG-679: the account takes no more devices, so nothing comes to this one
+  /// through our backend: `device_limit` or [deviceRotationLimit].
+  String? get deviceRefused => switch (_deviceError) {
+    final e? when e == 'device_limit' || e == deviceRotationLimit => e,
+    _ => null,
+  };
+
   /// Who the next store purchase is for: the signed-in account and its
   /// purchase reference; null without an account (the purchase still
   /// works, it is bound later through "Restore purchases" and `claim`).
@@ -372,6 +409,38 @@ class AccountController extends ChangeNotifier {
   /// the front.
   bool _unread = false;
 
+  /// BUG-494: the person pressed Deny on a Mac. Nothing asks again by itself;
+  /// the next press on "Sign in" does.
+  bool _readDenied = false;
+  bool _writeDenied = false;
+
+  /// BUG-494: the keychain did not answer in time: on a Mac its question may
+  /// still be open.
+  bool _readLate = false;
+
+  /// How long "Sign in" waits for the answer to that question.
+  static const _questionOpen = Duration(minutes: 1);
+  Future<void>? _readingKept;
+
+  /// Reads the saved session for "Sign in". A second press waits for the same
+  /// reading.
+  Future<void> _readKept() => _readingKept ??= () async {
+    try {
+      final until = DateTime.now().add(_questionOpen);
+      await restore();
+      while (_readLate &&
+          _busy &&
+          !_disposed &&
+          DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(_askKept);
+        if (_busy && !_disposed) await restore();
+      }
+    } finally {
+      _readingKept = null;
+    }
+  }();
+  static const _askKept = Duration(milliseconds: 500);
+
   /// BUG-494: the pause before a keychain that did not answer in time is asked
   /// again; each next one is twice as long. A slow start of the device is no
   /// reason to look signed out until the app is opened anew.
@@ -379,6 +448,30 @@ class AccountController extends ChangeNotifier {
   static const _readTries = 5;
   int _readTry = 0;
   Timer? _readTimer;
+
+  /// BUG-704: the pause before the store of the device key is asked again;
+  /// each next one is twice as long. At a start the session may be read
+  /// before that store is open. Without the key there is no cloud sync, and
+  /// nothing else would ask before the app comes to the front much later.
+  final Duration keyAgain;
+  static const _keyTries = 6;
+  int _keyTry = 0;
+  Timer? _keyTimer;
+
+  /// BUG-727: the pause before a [refresh] that got lost on the way, or left
+  /// this device unregistered, is made again; each next one is twice as long,
+  /// up to [_askMax]. One lost request after a sign-in must not leave the
+  /// device without Kinolune+.
+  final Duration askAgain;
+  static const _askMax = Duration(minutes: 5);
+  int _askTry = 0;
+  Timer? _askTimer;
+
+  /// Why the registration of this device is worth another try soon.
+  AccountException? _deviceLost;
+
+  /// This device has no key at the backend yet, and it was not refused.
+  bool _deviceLater = false;
 
   /// The session was read, asked for once more in front, or replaced by a
   /// new sign-in.
@@ -406,12 +499,13 @@ class AccountController extends ChangeNotifier {
   Future<void> cameToFront() async {
     await _restoring;
     if (_unread) {
+      if (_readDenied) return;
       if (_phase != AccountPhase.signedOut || _busy) return;
       _unread = false; // Coming twice at once reads once.
       await restore();
       if (!_known.isCompleted) _known.complete();
     } else if (_unsaved) {
-      await _persist();
+      await _persist(byItself: true);
       if (!_unsaved && _error == 'not_saved') _error = null;
       notifyListeners();
     }
@@ -422,13 +516,15 @@ class AccountController extends ChangeNotifier {
     final String? raw;
     try {
       raw = await _store.read(sessionKey);
-      _unread = false;
+      _unread = _readDenied = _readLate = false;
     } on SecureStoreException catch (e) {
       debugPrint('Account session not read: $e');
       _unread = true;
+      _readDenied = e.code == 'denied';
+      _readLate = e.code == 'timeout';
       if (e.code != 'locked') {
         if (!_known.isCompleted) _known.complete();
-        if (_readTry < _readTries) {
+        if (!_readDenied && _readTry < _readTries) {
           _readTimer?.cancel();
           _readTimer = Timer(
             readAgain * (1 << _readTry++),
@@ -464,29 +560,54 @@ class AccountController extends ChangeNotifier {
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
   /// the user finishes there. Apple on its own devices has a system window,
   /// which comes first (SUB-046). The page is in [language]. Returns whether
-  /// the user is now signed in.
+  /// the user is now signed in. [browserHere]: the page opens on this device.
+  /// A television shows it to a phone, which cannot answer to a port here.
   Future<bool> signIn(
     AccountProvider provider,
     AccountUrlOpener openUrl, {
     String? language,
+    bool browserHere = true,
   }) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
-    final attempt = ++_attempt;
+    var attempt = ++_attempt;
     _error = null;
     _busy = true;
     notifyListeners();
+    if (_readDenied || _readLate) {
+      // The account may still be there, behind the question of the Mac: no
+      // browser over it.
+      await _readKept();
+      if (_phase == AccountPhase.signedIn) return true;
+      if (attempt != _attempt) {
+        // It was there, but ended at the backend: a new one, then.
+        if (_error != 'unauthorized') return false;
+        attempt = ++_attempt;
+        _error = null;
+        _busy = true;
+        notifyListeners();
+      }
+    }
     try {
       if (provider == AccountProvider.apple) {
         final done = await _signInWithSheet(backend, attempt);
         if (done != null) return done;
       }
-      final (page, done) = await _signInWithWindow(
+      var (page, done) = await _signInWithWindow(
         backend,
         provider,
         language,
         attempt,
       );
+      if (page == null && done == null && browserHere) {
+        (page, done) = await _signInAtPort(
+          backend,
+          provider,
+          openUrl,
+          language,
+          attempt,
+        );
+      }
       if (done != null) return done;
       final request = (page ?? await backend.startBrowserSignIn(provider))
           .speaking(language);
@@ -552,9 +673,7 @@ class AccountController extends ChangeNotifier {
     final verifier = newSignInNonce();
     final request = await source.startWindowSignIn(
       provider,
-      base64Url
-          .encode(sha256.convert(ascii.encode(verifier)).bytes)
-          .replaceAll('=', ''),
+      _challenge(verifier),
     );
     if (attempt != _attempt) return (null, false);
     if (!request.toApp) return (request, null);
@@ -568,28 +687,117 @@ class AccountController extends ChangeNotifier {
         cancelSignIn();
         return (null, false);
       case SignInWindowDone(:final link):
-        final ticket = link.queryParameters['ticket'];
-        if (ticket == null || ticket.isEmpty) {
-          // Said no on the page is a closed window.
-          final error = link.queryParameters['error'];
-          if (error == 'denied') {
-            cancelSignIn();
-            return (null, false);
-          }
-          throw AccountException(error == 'expired' ? 'expired' : 'server');
-        }
-        final done = await _finish(
-          () => source.finishWindowSignIn(
-            request,
-            ticket: ticket,
-            verifier: verifier,
-          ),
-          request.interval,
+        final done = await _takeTicket(
+          source,
+          request,
+          link,
+          verifier,
           attempt,
           deadline,
         );
         return (null, done);
     }
+  }
+
+  /// The browser of a computer, which brings the answer to a port of it.
+  /// Returns what [_signInWithWindow] does.
+  Future<(BrowserSignIn?, bool?)> _signInAtPort(
+    AccountBackend backend,
+    AccountProvider provider,
+    AccountUrlOpener openUrl,
+    String? language,
+    int attempt,
+  ) async {
+    final open = _openPort;
+    // Apple answers with a form, and a browser may not follow that one to an
+    // address of this computer: its page asks for the code.
+    if (open == null ||
+        provider != AccountProvider.google ||
+        backend is! SignInWindowSource) {
+      return (null, null);
+    }
+    final source = backend as SignInWindowSource;
+    final here = await open(language: language);
+    if (attempt != _attempt) {
+      unawaited(here?.close());
+      return (null, false);
+    }
+    if (here == null) return (null, null);
+    try {
+      final verifier = newSignInNonce();
+      final request = (await source.startWindowSignIn(
+        provider,
+        _challenge(verifier),
+        port: here.port,
+      )).speaking(language);
+      if (attempt != _attempt) return (null, false);
+      if (!request.toApp) return (request, null);
+      final deadline = DateTime.now().add(request.expiresIn);
+      _wait(request);
+      // No browser opened: the page with the code can go to a phone.
+      if (!await openUrl(request.url)) {
+        return attempt == _attempt ? (null, null) : (null, false);
+      }
+      while (attempt == _attempt) {
+        final link = await here.link
+            .then<Uri?>((l) => l)
+            .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+        if (attempt != _attempt) break;
+        if (link != null) {
+          _comeForward?.call();
+          final done = await _takeTicket(
+            source,
+            request,
+            link,
+            verifier,
+            attempt,
+            deadline,
+          );
+          return (null, done);
+        }
+        if (DateTime.now().isAfter(deadline)) {
+          throw const AccountException('expired');
+        }
+      }
+      return (null, false);
+    } finally {
+      unawaited(here.close());
+    }
+  }
+
+  static String _challenge(String verifier) => base64Url
+      .encode(sha256.convert(ascii.encode(verifier)).bytes)
+      .replaceAll('=', '');
+
+  /// The session for the ticket in the address the page ended at.
+  Future<bool> _takeTicket(
+    SignInWindowSource source,
+    BrowserSignIn request,
+    Uri link,
+    String verifier,
+    int attempt,
+    DateTime deadline,
+  ) async {
+    final ticket = link.queryParameters['ticket'];
+    if (ticket == null || ticket.isEmpty) {
+      // Said no on the page is a closed window.
+      final error = link.queryParameters['error'];
+      if (error == 'denied') {
+        cancelSignIn();
+        return false;
+      }
+      throw AccountException(error == 'expired' ? 'expired' : 'server');
+    }
+    return _finish(
+      () => source.finishWindowSignIn(
+        request,
+        ticket: ticket,
+        verifier: verifier,
+      ),
+      request.interval,
+      attempt,
+      deadline,
+    );
   }
 
   void _wait(BrowserSignIn request) {
@@ -797,7 +1005,12 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// The sign-in of this run made the account: it has no other devices.
+  bool get isNew => _isNew;
+  bool _isNew = false;
+
   Future<void> _signedIn(AccountSession session) async {
+    _isNew = session.created;
     if (session.token != _token) {
       // A new session belongs to no device key yet: it registers this
       // device's key again (same key, same device at the backend) before
@@ -805,6 +1018,7 @@ class AccountController extends ChangeNotifier {
       _deviceId = null;
       _deviceThumbprint = null;
       _serviceTokens.clear();
+      _askTry = 0;
     }
     _token = session.token;
     _account = session.account;
@@ -813,7 +1027,7 @@ class AccountController extends ChangeNotifier {
     _phase = AccountPhase.signedIn;
     _busy = false;
     _reconnecting = false;
-    _unread = false;
+    _unread = _readDenied = _readLate = false;
     if (!_known.isCompleted) _known.complete();
     await _persist();
     await _keepPending(null);
@@ -825,7 +1039,8 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  /// When the backend last answered a [refresh], Unix ms.
+  /// When the backend last answered a [refresh], Unix ms; null while this
+  /// device still has to be registered.
   int? _refreshedAtMs;
 
   /// [refresh] unless the backend answered one within [age]: Kinolune+
@@ -835,6 +1050,41 @@ class AccountController extends ChangeNotifier {
     if (_busy || (at != null && _nowMs() - at < age.inMilliseconds)) return;
     await refresh();
   }
+
+  /// The device got a network, or another one: what was lost is asked now.
+  void onNetwork() {
+    _askTry = 0;
+    if (_token == null) return;
+    if (_refreshedAtMs == null || (_askTimer?.isActive ?? false)) _askNow();
+  }
+
+  void _askNow() {
+    _askTimer?.cancel();
+    if (_busy) {
+      // Not into the middle of a sign-out or another refresh.
+      _askTimer = Timer(askAgain, _askNow);
+    } else {
+      unawaited(refresh());
+    }
+  }
+
+  /// Makes [refresh] again after [lost]; null: nothing was.
+  void _askLater(AccountException? lost) {
+    _askTimer?.cancel();
+    if (lost == null || _disposed) {
+      _askTry = 0;
+      return;
+    }
+    var pause = askAgain * (1 << min(_askTry++, 10));
+    if (pause > _askMax) pause = _askMax;
+    if (lost.retryAfter case final told? when told > pause) pause = told;
+    _askTimer = Timer(pause, _askNow);
+  }
+
+  /// Whether the same request may go through later. A Wi-Fi with a sign-in
+  /// page of its own answers, too, only not as our backend does.
+  static bool _lost(AccountException e) =>
+      e.message != deviceRotationLimit && (_passes(e) || e.code == 'server');
 
   /// Asks the backend for the account and the subscription again.
   Future<void> refresh() async {
@@ -846,6 +1096,7 @@ class AccountController extends ChangeNotifier {
     bool stale() => _token != token;
     final work = _begin(keepError: true);
     final asked = avatar.mark;
+    AccountException? lost;
     try {
       final account = await backend.account(token);
       if (stale()) return;
@@ -857,6 +1108,8 @@ class AccountController extends ChangeNotifier {
         // is paid stops here too.
         _subscription = AccountSubscription.none;
         _serviceTokens.clear();
+        _deviceLost = null;
+        _deviceLater = false;
       } else {
         await _ensureDevice(backend, token);
         if (stale()) return;
@@ -864,11 +1117,12 @@ class AccountController extends ChangeNotifier {
         if (stale()) return;
         _subscription = subscription;
       }
-      _refreshedAtMs = _nowMs();
+      lost = _deviceLost;
+      _refreshedAtMs = _deviceLater ? null : _nowMs();
       _offline = false;
       _error = null;
       _applyGrant();
-      await _persist();
+      await _persist(byItself: true);
     } on AccountException catch (e) {
       if (stale()) return;
       if (e.code == 'unauthorized') {
@@ -877,8 +1131,10 @@ class AccountController extends ChangeNotifier {
       } else {
         _offline = e.code == 'network';
         _error = e.code;
+        if (_lost(e)) lost = e;
       }
     } finally {
+      if (!stale()) _askLater(lost);
       _end(work);
     }
   }
@@ -1103,10 +1359,14 @@ class AccountController extends ChangeNotifier {
   Future<void> _ensureDevice(AccountBackend backend, String token) async {
     final keys = _deviceKeys;
     final id = _account?.id;
+    _deviceLost = null;
+    _deviceLater = false;
     if (keys == null || id == null) return;
     try {
       var key = await keys.ensure(id);
       if (_token != token) return;
+      _keyTimer?.cancel();
+      _keyTry = 0;
       if (!key.created &&
           _deviceId != null &&
           _deviceThumbprint == key.thumbprint) {
@@ -1137,12 +1397,28 @@ class AccountController extends ChangeNotifier {
         }
       }
     } on DeviceKeyException catch (e) {
-      if (_token == token) _unregistered(e.code);
+      if (_token != token) return;
+      _unregistered(e.code);
+      _deviceLater = true;
+      if (_keyTry < _keyTries && !_disposed) {
+        _keyTimer?.cancel();
+        _keyTimer = Timer(
+          keyAgain * (1 << _keyTry++),
+          () => unawaited(refresh()),
+        );
+      }
     } on AccountException catch (e) {
       if (_token != token) return;
       // The session itself is gone: the refresh handles it.
       if (e.code == 'unauthorized') rethrow;
-      _unregistered(e.code);
+      // BUG-679: too many new devices lately is not just a busy backend.
+      _unregistered(
+        e.message == deviceRotationLimit ? deviceRotationLimit : e.code,
+      );
+      if (_lost(e)) {
+        _deviceLost = e;
+        _deviceLater = true;
+      }
     }
   }
 
@@ -1219,11 +1495,15 @@ class AccountController extends ChangeNotifier {
       );
       if (_token != token) return claim;
       if (claim.applied) {
+        _claimRefused = false;
         await refresh();
       } else if (claim.awaitsStoreNotification) {
         // RevenueCat's webhook binds the purchase in a moment.
         _claimFollowUpTimer?.cancel();
         _claimFollowUpTimer = Timer(claimFollowUp, () => unawaited(refresh()));
+      } else {
+        _claimRefused = true;
+        notifyListeners();
       }
       return claim;
     } on AccountException catch (e) {
@@ -1344,6 +1624,8 @@ class AccountController extends ChangeNotifier {
     _attempt++;
     _claimFollowUpTimer?.cancel();
     _readTimer?.cancel();
+    _keyTimer?.cancel();
+    _askTimer?.cancel();
     avatar.dispose();
     super.dispose();
   }
@@ -1369,8 +1651,13 @@ class AccountController extends ChangeNotifier {
   /// Writes the session as it is now; without a token, removes it. When the
   /// keychain refuses, the session goes on, [error] is `not_saved` if the
   /// next start would not find the same sign-in, and [cameToFront] tries
-  /// again.
-  Future<void> _persist() async {
+  /// again. [byItself]: no step of the person, so nothing is asked after a
+  /// Deny.
+  Future<void> _persist({bool byItself = false}) async {
+    if (byItself && _writeDenied) {
+      if (notSaved) _error = 'not_saved';
+      return;
+    }
     final token = _token;
     final session = token == null
         ? null
@@ -1385,9 +1672,11 @@ class AccountController extends ChangeNotifier {
       await _store.write(sessionKey, session);
       _storedToken = token;
       _unsaved = false;
+      _writeDenied = false;
     } on SecureStoreException catch (e) {
       debugPrint('Account session not saved: $e');
       _unsaved = true;
+      _writeDenied = e.code == 'denied';
       if (notSaved) _error = 'not_saved';
     }
   }
@@ -1397,8 +1686,16 @@ class AccountController extends ChangeNotifier {
     _work++; // Whatever was asked for this account is over.
     _busy = false;
     _claimFollowUpTimer?.cancel();
+    _claimRefused = false;
+    _keyTimer?.cancel();
+    _keyTry = 0;
+    _askTimer?.cancel();
+    _askTry = 0;
+    _deviceLost = null;
+    _deviceLater = false;
     _token = null;
     _account = null;
+    _isNew = false;
     avatar.end();
     _pending = null;
     _subscription = AccountSubscription.none;

@@ -337,7 +337,7 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(source.unreachable)
         source.lastErrorAt = scanned.addingTimeInterval(60)
         XCTAssertTrue(source.unreachable)
-        XCTAssertEqual(StatusView.state(of: source), "Unreachable: timed out")
+        XCTAssertEqual(StatusView.state(of: source), "Not answering")
         XCTAssertEqual(StatusView.state(of: TVSourceStatus(id: 2, name: "N", kind: "local", uri: "file:///")),
                        "Not scanned")
     }
@@ -373,8 +373,35 @@ final class EntitlementsTests: XCTestCase {
         for feature in PlusFeature.allCases {
             XCTAssertFalse(LocalFree().allows(feature), feature.rawValue)
         }
+        // BUG-727: nothing is promised that this app cannot do (the own
+        // server away from home: SUB-053).
+        XCTAssertEqual(PlusSettings.rows.map(\.feature), [.remoteRelay, .cloudSync])
         XCTAssertEqual(PlusSettings.state(of: .remoteRelay, in: LocalFree()), "Needs Kinolune+")
         XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: GrantedEntitlements(features: [.cloudSync])), "Included")
+    }
+
+    /// BUG-734: no row that only says what the account lacks.
+    func testSettingsShowOnlyWhatTheAccountHas() {
+        XCTAssertTrue(PlusSettings.shown(in: LocalFree()).isEmpty)
+        XCTAssertEqual(
+            PlusSettings.shown(in: GrantedEntitlements(features: [.cloudSync, .push])).map(\.feature), [.cloudSync]
+        )
+        XCTAssertEqual(PlusSettings.shown(in: GrantedEntitlements(features: Set(PlusFeature.allCases))), PlusSettings.rows)
+    }
+
+    /// SUB-053: the row says why our relay does not work, to a subscriber only.
+    func testTheRowSaysWhyOurRelayDoesNotWork() {
+        let plus = GrantedEntitlements(features: [.remoteRelay, .cloudSync])
+        func text(_ blocked: String?) -> String { PlusSettings.state(of: .remoteRelay, in: plus, blocked: blocked) }
+        XCTAssertEqual(text(nil), "Included")
+        XCTAssertEqual(text("unreachable"), "Included")
+        XCTAssertEqual(text("relay_not_ready"), "Coming soon")
+        XCTAssertEqual(text("relay_limit_reached"), "Limit reached")
+        XCTAssertEqual(text("relay_full"), "Limit reached")
+        XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: plus, blocked: "relay_not_ready"), "Included")
+        XCTAssertEqual(
+            PlusSettings.state(of: .remoteRelay, in: LocalFree(), blocked: "relay_not_ready"), "Needs Kinolune+"
+        )
     }
 
     /// The stable names of pa-runtime `Feature::ALL` (ADR-0136 §2).

@@ -17,6 +17,7 @@ import 'package:pa_player/pa_player.dart' as player show PaTokens;
 import '../platform/form_factor.dart';
 import '../tv_mode/tv_light_controller.dart' show TvLightPage;
 import 'backdrop.dart';
+import 'page_change.dart';
 
 /// UI-021: the alpha of [KColors.textTertiary] (47 %) instead of the design
 /// token's 38 %, which had 3.5:1 on the dark backgrounds; 47 % has at least
@@ -868,24 +869,18 @@ class KPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     final m = PaMotion.of(context);
-    child = withBackdrop(route, child);
     if (m.reduceMotion) {
       return FadeTransition(
         key: const ValueKey('reduced-motion-transition'),
         opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
-        child: child,
+        child: withBackdrop(route, child),
       );
     }
-    final curved = animation.drive(CurveTween(curve: m.tokens.page.curve));
-    return FadeTransition(
-      key: const ValueKey('page-transition'),
-      opacity: curved,
-      child: SlideTransition(
-        position: curved.drive(
-          Tween(begin: const Offset(0, rise), end: Offset.zero),
-        ),
-        child: child,
-      ),
+    return KPageChange(
+      animation: animation,
+      curve: m.tokens.page.curve,
+      page: (content) => withBackdrop(route, content),
+      child: child,
     );
   }
 }

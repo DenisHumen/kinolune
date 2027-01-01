@@ -62,6 +62,21 @@ const (
 	CodeBackupDiskDone    = "backup_disk_done"
 	CodeRestoreDone       = "restore_done"
 	CodeRestoreFailed     = "restore_failed"
+
+	// One disk (DIST-070).
+	CodeDiskCheck   = "disk_check_failed"
+	CodeSpareUsed   = "spare_used"
+	CodeSpareFailed = "spare_failed"
+
+	// CodeTest is never stored: a person looks whether notices arrive.
+	CodeTest = "test"
+
+	// The uninterruptible power supply (DIST-076).
+	CodeUPSBattery  = "ups_on_battery"
+	CodeUPSBack     = "ups_power_back"
+	CodeUPSShutdown = "ups_shutdown"
+	CodeUPSOld      = "ups_battery_old"
+	CodeUPSLost     = "ups_lost"
 )
 
 // Notice is one problem.
@@ -76,6 +91,8 @@ type Notice struct {
 	Last  time.Time `json:"last"`
 	Count int       `json:"count"`
 	Read  bool      `json:"read"`
+	// Alarm: when it was new or got worse; that is told outside (DIST-073).
+	Alarm time.Time `json:"alarm,omitzero"`
 }
 
 // Store is the file of notices in Dir.
@@ -170,6 +187,9 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 		if i >= 0 {
 			o := &list[i]
 			fresh = o.Read || rank(n.Level) > rank(o.Level)
+			if fresh {
+				o.Alarm = now
+			}
 			if rank(n.Level) > rank(o.Level) {
 				o.Level = n.Level
 			}
@@ -179,7 +199,7 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 			return list, nil
 		}
 		n.ID = newID()
-		n.First, n.Last, n.Count, n.Read = now, now, 1, false
+		n.First, n.Last, n.Alarm, n.Count, n.Read = now, now, now, 1, false
 		list = append(list, n)
 		out, fresh = n, true
 		return s.trim(list), nil

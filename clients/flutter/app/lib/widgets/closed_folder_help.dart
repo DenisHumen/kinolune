@@ -4,13 +4,11 @@
 // (SRV-028): one sentence why nothing is found in it, and the ready command
 // that opens it. The picker, the scan and "Settings → Server" show the same.
 
-import 'dart:async';
-
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'copied.dart';
 import 'thing_row.dart';
 
 class ClosedFolderHelp extends StatelessWidget {
@@ -85,15 +83,6 @@ class TerminalCommand extends StatelessWidget {
   final String words;
   final String command;
 
-  Future<void> _copy(BuildContext context, String text) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final said = context.l10n.serverFolderCommandCopied;
-    await Clipboard.setData(ClipboardData(text: text));
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -117,11 +106,17 @@ class TerminalCommand extends StatelessWidget {
             ),
             // A TV has no terminal to paste into: the command is read off.
             if (!KDensity.of(context).isTv)
-              RowButton(
-                key: ValueKey('$name-copy'),
-                icon: Icons.copy_rounded,
-                label: l.serverFolderCommandCopy,
-                onPressed: () => unawaited(_copy(context, command)),
+              Copied(
+                text: command,
+                said: l.serverFolderCommandCopied,
+                builder: (context, copy, copied) => RowButton(
+                  key: ValueKey('$name-copy'),
+                  icon: copied ? Icons.check_rounded : Icons.copy_rounded,
+                  label: copied
+                      ? l.serverFolderCommandCopied
+                      : l.serverFolderCommandCopy,
+                  onPressed: copy,
+                ),
               ),
           ],
         ),

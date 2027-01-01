@@ -1,0 +1,13 @@
+[
+  ["x-net", "#network", 1440, 900, []],
+  ["x-net-t", "#network", 1024, 768, []],
+  ["x-net-doors", "#network/doors", 1440, 900, []],
+  ["x-net-details", "#network/details", 1440, 900, []],
+  ["x-net-error", "?state=error#network", 1440, 900, []],
+  ["x-net-address", "#network", 1440, 900, ["[data-do=\"dialog:network/address\"]", ".win [value=\"2\"]"]],
+  ["x-net-keep", "#network", 1440, 900, ["[data-do=\"dialog:network/address\"]", ".win .main"]],
+  ["x-net-away", "#network", 1440, 900, ["[data-do=\"dialog:network/away\"]"]],
+  ["xp-net", "#network", 390, 844, ["full"]],
+  ["xp-net-doors", "#network/doors", 390, 844, ["full"]],
+  ["xp-net-wifi", "#network", 390, 844, ["[data-do=\"dialog:network/wifi\"]"]]
+]

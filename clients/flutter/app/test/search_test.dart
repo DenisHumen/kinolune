@@ -406,5 +406,49 @@ void main() {
       expect(find.text('Browse by genre'), findsOneWidget);
       expect(prefs.values.containsKey(Preferences.searchHistory), isFalse);
     });
+
+    testWidgets('BUG-673: a TV takes the remote to what is found', (t) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(
+          await _services(MemoryPreferences()),
+          formFactor: FormFactor.tv,
+          section: Section.search,
+        ),
+      );
+      await settle(t);
+      FocusNode now() => FocusManager.instance.primaryFocus!;
+      Future<void> search(String q) async {
+        await t.enterText(find.byType(TextField), q);
+        await t.testTextInput.receiveAction(TextInputAction.search);
+        await settle(t, 6);
+      }
+
+      await search('moonlit');
+      expect(now().debugLabel, 'search-best-play');
+      // No best match: the first card under the field.
+      await search('lunar');
+      expect(now().debugLabel, isNot('search-best-play'));
+      expect(now(), isNot(isA<FocusScopeNode>()));
+      expect(
+        now().rect.top,
+        greaterThan(t.getRect(find.byType(TextField)).bottom),
+      );
+      // A recent query is gone from the page with the focus on it.
+      await t.enterText(find.byType(TextField), '');
+      await settle(t, 6);
+      Focus.of(t.element(find.text('moonlit'))).requestFocus();
+      await settle(t, 2);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t, 6);
+      expect(now().debugLabel, 'search-best-play');
+      // Nothing found: what the page offers instead.
+      await search('qqqqq');
+      expect(now(), isNot(isA<FocusScopeNode>()));
+      expect(
+        now().rect.top,
+        greaterThan(t.getRect(find.byType(TextField)).bottom),
+      );
+    });
   });
 }

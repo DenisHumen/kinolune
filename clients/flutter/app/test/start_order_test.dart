@@ -133,7 +133,8 @@ void main() {
       'Future<void> first(',
       indent: '  ',
     );
-    expect(_steps(steps), ['services.first', 'tv_mode']);
+    // The window of the TV mode first: it is over the screen before the rest.
+    expect(_steps(steps), ['tv_mode', 'services.first']);
     expect(_awaited(steps), hasLength(2), reason: 'only the steps above');
     final init = _function(
       'lib/services/app_services.dart',

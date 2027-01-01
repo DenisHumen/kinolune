@@ -198,7 +198,8 @@ void main() {
         await files.resolve(card(other.path)),
         '${tmp.path}/tv_art/placeholder-v3.png',
       );
-    });
+      // Only Android asks, and its paths start with a slash.
+    }, skip: Platform.isWindows);
 
     testWidgets('demo art is drawn into a PNG', (t) async {
       final png = await t.runAsync(() => TvArtFiles.renderArt('seed'));
@@ -249,6 +250,20 @@ void main() {
     expect(published, isNotEmpty);
     final keys = [for (final m in published.last) (m! as Map)['key']];
     expect(keys, contains('movie-the-quiet-orbit'));
+
+    // Taken off the row of the app (UI-063): off the launcher too.
+    final orbit = (await t.runAsync(
+      () async => (await HomeFeed(library).continueRow().first).firstWhere(
+        (e) => e.item?.id == 'movie-the-quiet-orbit',
+      ),
+    ))!;
+    await t.runAsync(() async {
+      await services.continueHidden.hide(orbit.item!, orbit.progress.updatedAt);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    expect([
+      for (final m in published.last) (m! as Map)['key'],
+    ], isNot(contains('movie-the-quiet-orbit')));
 
     // A new position: the row follows.
     await t.runAsync(() async {

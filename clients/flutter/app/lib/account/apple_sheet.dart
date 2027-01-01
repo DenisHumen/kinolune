@@ -60,6 +60,29 @@ Future<bool> appleDrawsButton() async {
   return false;
 }
 
+/// A picture (PNG) of that button, [size] at [scale]; null when there is none.
+/// A window over the page blurs what Flutter draws, not a view of the system
+/// (BUG-499).
+Future<Uint8List?> pictureOfAppleButton({
+  required Size size,
+  required double radius,
+  required double scale,
+}) async {
+  try {
+    return await appleSheetChannel.invokeMethod<Uint8List>('draw', {
+      'width': size.width,
+      'height': size.height,
+      'radius': radius,
+      'scale': scale,
+    });
+  } on PlatformException catch (e) {
+    debugPrint('Sign in with Apple picture: ${e.code}');
+  } on MissingPluginException {
+    // An older native part.
+  }
+  return null;
+}
+
 Future<AppleSheetAnswer> askAppleSheet(String nonce) async {
   try {
     return switch (await appleSheetChannel.invokeMapMethod<String, Object?>(

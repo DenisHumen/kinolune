@@ -9,34 +9,20 @@ import (
 	"os"
 )
 
-// Raise records n in the store and sends it to ntfy when it is new or worse
-// and /etc/alpha/notify.json has {"ntfy_url": "https://ntfy.sh/<topic>"}.
-func Raise(ctx context.Context, store *Store, n Notice, log *slog.Logger) error {
-	got, fresh, err := store.Add(n)
+// Raise records n in the store. kinolune-notify.path sees that and sends it out
+// (DIST-073): whoever raises a notice may have no network, or no time to wait.
+func Raise(_ context.Context, store *Store, n Notice, log *slog.Logger) error {
+	got, _, err := store.Add(n)
 	if err != nil {
 		return err
 	}
 	title, _ := Text(got, "en")
 	log.Info("notice", "code", got.Code, "level", got.Level, "key", got.Key, "count", got.Count, "title", title)
-	if !fresh {
-		return nil
-	}
-	var cfg struct {
-		NtfyURL string `json:"ntfy_url"`
-	}
-	if data, err := os.ReadFile("/etc/alpha/notify.json"); err == nil {
-		_ = json.Unmarshal(data, &cfg)
-	}
-	if cfg.NtfyURL != "" {
-		if err := SendNtfy(ctx, cfg.NtfyURL, got, language()); err != nil {
-			log.Warn("ntfy", "err", err)
-		}
-	}
 	return nil
 }
 
-// language of the installation (install.json), for ntfy.
-func language() string {
+// Language of the installation (install.json), for what goes out.
+func Language() string {
 	var inst struct {
 		Language string `json:"language"`
 	}

@@ -12,12 +12,14 @@ import '../widgets/local_pictures.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
-import '../library/library_queries.dart' show ItemBadge;
+import '../library/library_queries.dart' show ItemBadge, LibraryQueries;
+import '../library/while_seen.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -27,6 +29,7 @@ import '../widgets/format.dart';
 import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart' show textOnHero;
 import '../widgets/waiting.dart';
+import 'detail_sections.dart' show PersonPhoto;
 import 'home_feed.dart' show homeCatalogFor;
 import 'library_item_menu.dart'
     show playLibraryItem, resumePoint, showLibraryItemMenu;
@@ -88,6 +91,28 @@ Future<List<SearchGenre>> loadGenres(Library library, int count) async {
   return genres;
 }
 
+/// Calls back after changes of the library, at most once a second: a scan
+/// makes many of them.
+class LibraryTicks {
+  LibraryTicks(Stream<void> changes, this._onTick) {
+    _sub = changes.listen((_) => again(), onError: (Object _) {});
+  }
+
+  final VoidCallback _onTick;
+  late final StreamSubscription<void> _sub;
+  Timer? _timer;
+
+  void again() => _timer ??= Timer(const Duration(seconds: 1), () {
+    _timer = null;
+    _onTick();
+  });
+
+  void dispose() {
+    _timer?.cancel();
+    unawaited(_sub.cancel());
+  }
+}
+
 /// The start of Search under the field: [history] when there is one, then
 /// the library. [empty] stands alone when there is nothing to offer.
 class SearchStart extends StatefulWidget {
@@ -118,27 +143,71 @@ class _SearchStartState extends State<SearchStart> {
   /// that there is nothing.
   bool _read = false;
 
+  Library? _library;
+  LibraryTicks? _ticks;
+  bool _shown = true;
+
+  /// The library changed while this page was not on screen.
+  bool _stale = false;
+
+  /// Reads started, those still running, and the newest one that is shown.
+  int _reads = 0, _running = 0, _newest = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_offer != null) return;
-    final library = Services.of(context).library;
-    _offer = _known[library] ?? _nothing;
-    _read = _known[library] != null;
-    unawaited(_load(library));
+    // Tickers are off in a hidden section and under a page or a player that
+    // covers this one: a film saves its place every couple of seconds.
+    _shown = TickerMode.valuesOf(context).enabled;
+    final services = Services.of(context);
+    final library = services.library;
+    if (!identical(library, _library)) {
+      _library = library;
+      _offer = _known[library] ?? _nothing;
+      _read = _known[library] != null;
+      _stale = false;
+      _ticks?.dispose();
+      _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
+      unawaited(_load(library));
+    } else if (_shown && _stale) {
+      _libraryChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticks?.dispose();
+    super.dispose();
+  }
+
+  /// BUG-731: the shell keeps this page while the library fills.
+  void _libraryChanged() {
+    final library = _library;
+    if (!mounted || library == null) return;
+    _stale = !_shown;
+    if (_stale) return;
+    // What is being read now may have missed the change.
+    _running > 0 ? _ticks?.again() : unawaited(_load(library));
   }
 
   Future<void> _load(Library library) async {
+    final read = ++_reads;
+    bool current() => mounted && identical(library, _library);
     SearchOffer offer;
+    _running++;
     try {
       offer = await loadSearchOffer(library);
     } catch (e) {
       debugPrint('Search offer not read: $e');
-      if (mounted) setState(() => _read = true);
+      if (current()) setState(() => _read = true);
       return;
+    } finally {
+      _running--;
     }
+    if (read < _newest) return;
+    _newest = read;
     _known[library] = offer;
-    if (!mounted) return;
+    if (!current()) return;
     setState(() {
       _offer = offer;
       _read = true;
@@ -476,10 +545,69 @@ class SearchGenreScreen extends StatelessWidget {
     body: _FromLibrary<LibraryItem>(
       read: (library) => homeCatalogFor(library).genreItems(genre, _genreLimit),
       waiting: const PosterWall(items: null),
-      builder: (items) => PosterWall(items: items),
+      builder: (items, again) => PosterWall(items: items, onChanged: again),
     ),
   );
 }
+
+/// What the library has with a person (UI-087), movies and shows, the newest
+/// first. [name] is the one the metadata writes.
+class PersonScreen extends StatelessWidget {
+  const PersonScreen({super.key, required this.name, this.photoUrl});
+
+  final String name;
+  final String? photoUrl;
+
+  static const _limit = 500;
+
+  Future<List<LibraryItem>> _titles(Library library) async {
+    final queries = LibraryQueries.forLibrary(library);
+    final pages = await Future.wait([
+      for (final kind in [ItemKind.movie, ItemKind.show])
+        queries.query(
+          LibraryQuery(kind, filter: LibraryFilter(people: [name])),
+          limit: _limit,
+        ),
+    ]);
+    final all = [for (final p in pages) ...p.items];
+    // By title already; the year decides, unknown ones last.
+    final order = {for (final (n, i) in all.indexed) i: n};
+    return all..sort((a, b) {
+      final years = (b.year ?? 0).compareTo(a.year ?? 0);
+      return years != 0 ? years : order[a]!.compareTo(order[b]!);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => TitledPage(
+    key: const ValueKey('person-page'),
+    title: name,
+    lead: SizedBox.square(
+      dimension: 44,
+      child: ExcludeSemantics(
+        child: ClipOval(
+          child: PersonPhoto(name: name, url: photoUrl),
+        ),
+      ),
+    ),
+    body: _FromLibrary<LibraryItem>(
+      read: _titles,
+      waiting: const PosterWall(items: null),
+      builder: (items, again) => PosterWall(items: items, onChanged: again),
+      empty: context.l10n.personNothing,
+    ),
+  );
+}
+
+/// Opens the page of a person; null where the library knows nobody.
+ValueChanged<CreditPerson>? personOpener(BuildContext context) =>
+    Services.of(context).library is! LibraryPeople
+    ? null
+    : (p) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PersonScreen(name: p.name, photoUrl: p.photoUrl),
+        ),
+      );
 
 /// Every genre of the library, the most common first.
 class SearchGenresScreen extends StatelessWidget {
@@ -504,7 +632,7 @@ class SearchGenresScreen extends StatelessWidget {
             children: [for (var i = 0; i < 12; i++) const WaitingShape()],
           ),
         ),
-        builder: (genres) =>
+        builder: (genres, _) =>
             SliverToBoxAdapter(child: _GenreTiles(genres: genres, every: true)),
       ),
     );
@@ -519,13 +647,19 @@ class _FromLibrary<T> extends StatefulWidget {
     required this.waiting,
     required this.builder,
     this.inset = true,
+    this.empty,
   });
 
   final Future<List<T>> Function(Library library) read;
 
+  /// What an empty page says; null: that of a genre.
+  final String? empty;
+
   /// Slivers.
   final Widget waiting;
-  final Widget Function(List<T> items) builder;
+
+  /// The list and what reads it once more.
+  final Widget Function(List<T> items, VoidCallback again) builder;
 
   /// The margins of the page round the list; without them it has its own.
   final bool inset;
@@ -543,6 +677,20 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _items ??= _read();
+  }
+
+  /// The same list once more; the old one stays on screen meanwhile.
+  Future<void> _again() async {
+    try {
+      final items = await _read();
+      if (!mounted) return;
+      // Braces: a callback that returns a future is an error of setState.
+      setState(() {
+        _items = SynchronousFuture(items);
+      });
+    } catch (e) {
+      debugPrint('The page was not read again: $e');
+    }
   }
 
   @override
@@ -602,8 +750,8 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
               key: const ValueKey('search-page-empty'),
               icon: Icons.search_off,
               art: EmptyArt.search,
-              title: l.searchGenreEmpty,
-              message: l.searchGenreEmptyHint,
+              title: widget.empty ?? l.searchGenreEmpty,
+              message: widget.empty == null ? l.searchGenreEmptyHint : null,
               action: d.isTv
                   ? KButton(
                       autofocus: true,
@@ -615,7 +763,11 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
             ),
           );
         }
-        return page(widget.builder(items));
+        return page(
+          widget.builder(items, () {
+            if (mounted) unawaited(_again());
+          }),
+        );
       },
     );
   }
@@ -624,9 +776,12 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
 /// Posters in as many columns as fit, built as they scroll in; null: they
 /// are being read.
 class PosterWall extends StatelessWidget {
-  const PosterWall({super.key, required this.items});
+  const PosterWall({super.key, required this.items, this.onChanged});
 
   final List<LibraryItem>? items;
+
+  /// The menu of a title was closed: it may have changed or taken it away.
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -663,6 +818,11 @@ class PosterWall extends StatelessWidget {
             width: width,
             autofocus: d.isTv && i == 0,
             onTap: () => openItem(context, items[i]),
+            onContextMenu: (at) async {
+              final changed = onChanged;
+              await searchCardMenu(context, items[i], at);
+              changed?.call();
+            },
           ),
         );
       },
@@ -743,9 +903,10 @@ class _BestMatchBannerState extends State<BestMatchBanner> {
     super.didChangeDependencies();
     // Told again when a progress is saved: the button is right on the way
     // back from the player.
-    _watching ??= Services.read(context).library
-        .continueWatching()
-        .listen((_) => unawaited(_look()), onError: (Object _) {});
+    _watching ??= whileSeen(
+      context,
+      Services.read(context).library.continueWatching,
+    ).listen((_) => unawaited(_look()), onError: (Object _) {});
   }
 
   @override

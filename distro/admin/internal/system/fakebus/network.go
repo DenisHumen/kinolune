@@ -72,6 +72,9 @@ func (f *Fake) networkManager() error {
 			"Interface": "wlp2s0", "DeviceType": uint32(2), "State": uint32(30), "HwAddress": "52:54:00:ab:cd:ef",
 			"ActiveConnection": dbus.ObjectPath("/"), "Ip4Config": dbus.ObjectPath("/"), "Ip6Config": dbus.ObjectPath("/"),
 		}},
+		{devWifi, nmIface + ".Device.Wireless", map[string]any{
+			"AccessPoints": []dbus.ObjectPath{}, "ActiveAccessPoint": dbus.ObjectPath("/"), "LastScan": int64(1000),
+		}},
 		{ip4Eth, nmIface + ".IP4Config", map[string]any{
 			"AddressData":    []map[string]dbus.Variant{{"address": dbus.MakeVariant("192.168.1.20"), "prefix": dbus.MakeVariant(uint32(24))}},
 			"Gateway":        "192.168.1.1",
@@ -113,7 +116,15 @@ func (f *Fake) networkManager() error {
 	}
 	if err := f.conn.ExportMethodTable(map[string]any{
 		"ListConnections": func() ([]dbus.ObjectPath, *dbus.Error) {
-			return []dbus.ObjectPath{connWire, connWifi, connLo}, nil
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			list := []dbus.ObjectPath{}
+			for _, c := range []dbus.ObjectPath{connWire, connWifi, connLo, connNew} {
+				if f.nm.mem[c] != nil {
+					list = append(list, c)
+				}
+			}
+			return list, nil
 		},
 		"GetConnectionByUuid": func(uuid string) (dbus.ObjectPath, *dbus.Error) {
 			for _, c := range nmConns {
@@ -127,7 +138,16 @@ func (f *Fake) networkManager() error {
 		return err
 	}
 	next := 2
+	if err := f.wifi(); err != nil {
+		return err
+	}
 	return f.conn.ExportMethodTable(map[string]any{
+		"AddAndActivateConnection2":       f.joinWifi,
+		"CheckpointAdjustRollbackTimeout": f.checkpointAdjust,
+		"CheckConnectivity": func() (uint32, *dbus.Error) {
+			v, _ := f.Prop(nmPath, nmIface, "Connectivity").(uint32)
+			return v, nil
+		},
 		"CheckpointCreate":   f.checkpointCreate,
 		"CheckpointDestroy":  f.checkpointDestroy,
 		"CheckpointRollback": f.checkpointRollback,

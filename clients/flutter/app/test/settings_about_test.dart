@@ -27,6 +27,8 @@ import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/sources/source_text.dart';
 import 'package:kinolune/widgets/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show ReplayGainMode;
@@ -210,7 +212,9 @@ void main() {
       await settle(t, 3);
       expect(
         t.widget<Text>(check).data,
-        _en.settingsAutoCheckFailed('NAS: connection refused'),
+        _en.settingsAutoCheckFailed(
+          sourceErrorText(_en, classifySourceMessage('connection refused')),
+        ),
       );
       // The manual button stays.
       expect(find.text(_en.settingsScanNow), findsOneWidget);
@@ -302,6 +306,39 @@ void main() {
         expect(again.music.audioProfile.exclusive, isTrue);
         await s.setMusicAudio(exclusive: false);
         expect(prefs.values[Preferences.musicExclusive], isNull);
+        await _close(t);
+      },
+    );
+
+    testWidgets(
+      'MUS-010: DSD for the DAC, under the exclusive output',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+      (t) async {
+        final prefs = MemoryPreferences();
+        final s = await _services(prefs: prefs);
+        const key = ValueKey('settings-music-dsd');
+        await _openSettings(t, s);
+        await _reveal(
+          t,
+          find.byKey(const ValueKey('settings-music-exclusive')),
+        );
+        expect(find.byKey(key), findsNothing);
+        await _tapKey(t, 'settings-music-exclusive');
+        expect(s.music.audioProfile.dsdToDac, isFalse);
+        await _tapKey(t, 'settings-music-dsd');
+        expect(s.music.audioProfile.dopCapable, isTrue);
+        expect(prefs.values[Preferences.musicDsdToDac], 'true');
+        final again = await _services(prefs: prefs);
+        expect(again.music.audioProfile.dopCapable, isTrue);
+        // Kept for the day the exclusive output is on again.
+        await s.setMusicAudio(exclusive: false);
+        await settle(t, 6);
+        expect(find.byKey(key), findsNothing);
+        expect(s.music.audioProfile.dopCapable, isFalse);
+        expect(s.music.audioProfile.dsdToDac, isTrue);
         await _close(t);
       },
     );

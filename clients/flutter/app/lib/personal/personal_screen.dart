@@ -58,9 +58,9 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart';
 import '../widgets/whole_words.dart';
 import '../widgets/work_page.dart';
 import '../widgets/glass_pill.dart';
@@ -1157,13 +1157,28 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final f = _filter;
     final files = Services.of(context).filesControl;
     final compact = d.isCompact(context);
+    // Frames edge to edge with a thin gap, as on a contact sheet.
+    final edge = compact ? 0.0 : d.pageInsets.left;
+    final sheet = SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: compact ? 220 : (d.isTv ? 300 : 320),
+      mainAxisSpacing: d.isTv ? 14 : 3,
+      crossAxisSpacing: d.isTv ? 14 : 3,
+      childAspectRatio: compact ? 4 / 3 : 16 / 10,
+    );
     final List<Widget> content;
     if (videos == null) {
-      content = const [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 96),
-            child: Center(child: KWaiting(size: 48)),
+      content = [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: edge),
+          sliver: WaitingSliver(
+            label: l.commonLoading,
+            child: GridView.builder(
+              primary: false,
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: sheet,
+              itemBuilder: (_, _) => WaitingShape(radius: d.isTv ? null : 0),
+            ),
           ),
         ),
       ];
@@ -1211,8 +1226,6 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       } else {
         months.add((null, videos));
       }
-      // Frames edge to edge with a thin gap, as on a contact sheet.
-      final edge = compact ? 0.0 : d.pageInsets.left;
       // The light of the focus does not touch the words over it.
       final air = d.isTv ? 18.0 : 10.0;
       content = [
@@ -1291,12 +1304,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             padding: EdgeInsets.symmetric(horizontal: edge),
             sliver: SliverGrid.builder(
               key: i == 0 ? const ValueKey('personal-videos') : null,
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: compact ? 220 : (d.isTv ? 300 : 320),
-                mainAxisSpacing: d.isTv ? 14 : 3,
-                crossAxisSpacing: d.isTv ? 14 : 3,
-                childAspectRatio: compact ? 4 / 3 : 16 / 10,
-              ),
+              gridDelegate: sheet,
               itemCount: part.length,
               itemBuilder: (_, j) => _tile(
                 part[j],

@@ -55,14 +55,16 @@ before="$(stat -c %s "${image}")"
 made=0
 [[ -e /var/roothome ]] || { mkdir -m 0700 /var/roothome; made=1; }
 FONTCONFIG_FILE="${fonts}/fonts.conf" DRACUT_NO_XATTR=1 \
-    dracut --force --no-hostonly --reproducible --add plymouth --kver "${kver}" "${image}"
+    dracut --force --no-hostonly --reproducible --add "plymouth kinolune-recovery" --kver "${kver}" "${image}"
 chmod 0600 "${image}"
 [[ "${made}" == 0 ]] || rmdir /var/roothome
 
 # A theme that did not get in would be noticed only as a black screen on somebody's computer.
 files="$(lsinitrd "${image}" 2>/dev/null)"
 for f in "${theme#/}/kinolune.script" "${theme#/}/1x/moon-00.png" "${theme#/}/2x/moon-00.png" \
-    usr/lib64/plymouth/script.so usr/lib64/plymouth/label-freetype.so usr/share/fonts/Plymouth.ttf; do
+    usr/lib64/plymouth/script.so usr/lib64/plymouth/label-freetype.so usr/share/fonts/Plymouth.ttf \
+    usr/libexec/alpha/kinolune-recovery usr/bin/grub2-editenv usr/lib/kbd/consolefonts/ter-v16n.psf.gz \
+    hooks/emergency/50-kinolune-recovery.sh; do
     grep -qF "${f}" <<< "${files}" || { echo "not in the initramfs: ${f}" >&2; exit 1; }
 done
 echo "initramfs ${kver}: ${before} -> $(stat -c %s "${image}") bytes"

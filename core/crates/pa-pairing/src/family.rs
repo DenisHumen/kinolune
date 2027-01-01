@@ -345,6 +345,12 @@ impl Family {
         Ok(revs)
     }
 
+    /// Vouches for every active device whose sponsor is out of the family
+    /// ([`Roster::vouch_again`]).
+    pub(crate) fn vouch_again(&mut self) -> Result<()> {
+        self.roster.vouch_again(&self.identity)
+    }
+
     /// The update for `device_id`: the roster and the key sealed to its
     /// newest active record.
     pub fn update_for(&self, device_id: &str) -> Result<FamilyUpdate> {
@@ -522,6 +528,13 @@ impl Family {
         Self::new(identity, roster, key)?.save(store, roster_path)?;
         Self::drop_aside(store, roster_path)?;
         Ok(true)
+    }
+
+    /// Whether `store` still has the key of a family. Leaving one deletes it
+    /// ([`forget`](Self::forget)), so without a roster it says that the files
+    /// are gone and this device never left (BUG-724).
+    pub fn key_is_kept(store: &dyn SecretStore) -> Result<bool> {
+        Ok(store.get(&family_key_secret())?.is_some())
     }
 
     /// Forgets the family (after this device was revoked or left): deletes

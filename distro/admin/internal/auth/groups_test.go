@@ -40,9 +40,9 @@ func TestGroupFiles(t *testing.T) {
 
 func TestRevokeUser(t *testing.T) {
 	s := storeWith(newClock())
-	a1, _ := s.Create("anna", 1000, RoleAdmin, "a")
-	a2, _ := s.Create("anna", 1000, RoleAdmin, "b")
-	b1, _ := s.Create("boris", 1001, RoleAdmin, "c")
+	a1, _ := s.Create("anna", 1000, RoleAdmin, "a", "", "")
+	a2, _ := s.Create("anna", 1000, RoleAdmin, "b", "", "")
+	b1, _ := s.Create("boris", 1001, RoleAdmin, "c", "", "")
 	if n := s.RevokeUser("anna", a1); n != 1 {
 		t.Fatalf("revoked %d", n)
 	}

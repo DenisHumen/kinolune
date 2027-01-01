@@ -373,7 +373,9 @@ impl ImageCache {
             downloads: Mutex::new(HashMap::new()),
             decoding: Mutex::new(()),
         };
-        cache.evict(&mut lock(&cache.state), None);
+        let gone = Self::evict(&mut lock(&cache.state), None);
+        // What cannot be deleted now is indexed again at the next start.
+        let _ = cache.delete(&gone);
         Ok(cache)
     }
 
@@ -504,23 +506,52 @@ impl ImageCache {
 
     /// Changes the size limit and evicts down to it.
     pub fn set_max_bytes(&self, max_bytes: u64) {
-        let mut s = lock(&self.state);
-        s.options.max_bytes = max_bytes;
-        self.evict(&mut s, None);
+        let gone = {
+            let mut s = lock(&self.state);
+            s.options.max_bytes = max_bytes;
+            Self::evict(&mut s, None)
+        };
+        let _ = self.delete(&gone);
     }
 
-    /// Deletes every cached file.
+    /// Deletes every cached file. A file that cannot be deleted does not
+    /// stop the others; the first error is returned at the end.
     pub fn clear(&self) -> Result<()> {
-        let mut s = lock(&self.state);
-        for (_, e) in s.entries.drain() {
-            match fs::remove_file(self.dir.join(&e.file)) {
-                Ok(()) => {}
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err.into()),
+        let gone: Vec<String> = {
+            let mut s = lock(&self.state);
+            s.total = 0;
+            s.entries.drain().map(|(_, e)| e.file).collect()
+        };
+        Ok(self.delete(&gone)?)
+    }
+
+    /// Deletes `files`, which are no longer in the index, and returns the
+    /// first error once all were tried.
+    ///
+    /// Call it without the `state` lock: the UI thread waits for that lock
+    /// in [`cached`](Self::cached) and [`usage`](Self::usage), and thousands
+    /// of files take a while (BUG-735).
+    fn delete(&self, files: &[String]) -> io::Result<()> {
+        let mut result = Ok(());
+        for file in files {
+            // Downloaded again within the same second: the name is in use.
+            let in_use = parse_name(file).is_some_and(|(key, ..)| {
+                lock(&self.state)
+                    .entries
+                    .get(&key)
+                    .is_some_and(|e| e.file == *file)
+            });
+            if in_use {
+                continue;
+            }
+            match fs::remove_file(self.dir.join(file)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound && result.is_ok() => {
+                    result = Err(e);
+                }
+                _ => {}
             }
         }
-        s.total = 0;
-        Ok(())
+        result
     }
 
     /// Path of a fresh cached file of `key`, refreshing its LRU position.
@@ -636,9 +667,8 @@ impl ImageCache {
             .inspect_err(|_| {
                 let _ = fs::remove_file(&tmp);
             })?;
-        let mut s = lock(&self.state);
         let entry = Entry {
-            file: name,
+            file: name.clone(),
             size: body.len() as u64,
             fetched_s,
             access_ms: now,
@@ -646,35 +676,46 @@ impl ImageCache {
             wide,
             checked: true,
         };
-        s.total += entry.size;
-        if let Some(old) = s.entries.insert(key.to_owned(), entry) {
-            s.total -= old.size;
-            if self.dir.join(&old.file) != path {
-                let _ = fs::remove_file(self.dir.join(&old.file));
+        let gone = {
+            let mut s = lock(&self.state);
+            s.total += entry.size;
+            let old = s.entries.insert(key.to_owned(), entry);
+            if let Some(old) = &old {
+                s.total -= old.size;
             }
-        }
-        self.evict(&mut s, Some(key));
+            let mut gone = Self::evict(&mut s, Some(key));
+            gone.extend(old.map(|o| o.file).filter(|f| *f != name));
+            gone
+        };
+        let _ = self.delete(&gone);
         Ok(path)
     }
 
     /// Drops least recently used files until the total is at most 90 % of
     /// the limit, and the wide ones among them at most 90 % of their share.
-    /// `keep` (the file just stored) is never dropped.
-    fn evict(&self, s: &mut State, keep: Option<&str>) {
+    /// `keep` (the file just stored) is never dropped. Returns the files to
+    /// [`delete`](Self::delete) once the lock is released.
+    #[must_use]
+    fn evict(s: &mut State, keep: Option<&str>) -> Vec<String> {
+        let mut gone = Vec::new();
         let max = s.options.max_bytes;
         let share = max / WIDE_SHARE;
         let wide: u64 = s.entries.values().filter(|e| e.wide).map(|e| e.size).sum();
         if wide > share {
-            self.drop_oldest(s, keep, true, wide - share / 10 * 9);
+            gone.extend(Self::drop_oldest(s, keep, true, wide - share / 10 * 9));
         }
         if s.total > max {
-            self.drop_oldest(s, keep, false, s.total - max / 10 * 9);
+            let excess = s.total - max / 10 * 9;
+            gone.extend(Self::drop_oldest(s, keep, false, excess));
         }
+        gone
     }
 
     /// Drops least recently used files (only the wide ones with
-    /// `wide_only`) until `excess` bytes are gone.
-    fn drop_oldest(&self, s: &mut State, keep: Option<&str>, wide_only: bool, excess: u64) {
+    /// `wide_only`) from the index until `excess` bytes are gone; the names
+    /// of their files.
+    #[must_use]
+    fn drop_oldest(s: &mut State, keep: Option<&str>, wide_only: bool, excess: u64) -> Vec<String> {
         let mut order: Vec<(u64, String)> = s
             .entries
             .iter()
@@ -682,23 +723,33 @@ impl ImageCache {
             .map(|(k, e)| (e.access_ms, k.clone()))
             .collect();
         order.sort_unstable();
-        let mut gone = 0;
+        let mut freed = 0;
+        let mut files = Vec::new();
         for (_, key) in order {
-            if gone >= excess {
+            if freed >= excess {
                 break;
             }
-            gone += self.remove(s, &key);
+            if let Some(e) = Self::forget(s, &key) {
+                freed += e.size;
+                files.push(e.file);
+            }
         }
+        files
     }
 
-    /// Deletes the file of `key`; its size, 0 without one.
-    fn remove(&self, s: &mut State, key: &str) -> u64 {
-        let Some(e) = s.entries.remove(key) else {
-            return 0;
-        };
+    /// Takes `key` out of the index; its file stays.
+    fn forget(s: &mut State, key: &str) -> Option<Entry> {
+        let e = s.entries.remove(key)?;
         s.total -= e.size;
-        let _ = fs::remove_file(self.dir.join(&e.file));
-        e.size
+        Some(e)
+    }
+
+    /// Takes `key` out of the index and deletes its file, under the lock:
+    /// for a single file only.
+    fn remove(&self, s: &mut State, key: &str) {
+        if let Some(e) = Self::forget(s, key) {
+            let _ = fs::remove_file(self.dir.join(&e.file));
+        }
     }
 }
 
@@ -755,5 +806,30 @@ mod tests {
         );
         assert_eq!(parse_name(&format!("{key}.tmp1-2")), None);
         assert_eq!(parse_name("README"), None);
+    }
+
+    /// BUG-735: files are deleted after the lock is released, so one may
+    /// have been stored again under the same name by then.
+    #[test]
+    fn a_file_stored_again_is_not_deleted() {
+        struct NoNetwork;
+        impl ImageFetcher for NoNetwork {
+            fn fetch(&self, _url: &str) -> std::result::Result<Fetched, FetchError> {
+                Err(FetchError("offline".into()))
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let cache =
+            ImageCache::open(dir.path(), CacheOptions::default(), Arc::new(NoNetwork)).unwrap();
+        let key = key_of("https://example.org/a.jpg");
+        let body = [0xFF, 0xD8, 0xFF, 0xE0];
+        let path = cache.store(&key, "jpg", &body, false).unwrap();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        cache.delete(std::slice::from_ref(&name)).unwrap();
+        assert!(path.is_file());
+        // Out of the index it goes.
+        lock(&cache.state).entries.clear();
+        cache.delete(&[name]).unwrap();
+        assert!(!path.exists());
     }
 }

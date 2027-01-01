@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaAnimatedSize, PaCardRow, PaGlass, PaGlassLevel;
+    show PaAnimatedSize, PaCardRow, PaGlass, PaGlassLevel, PaWaiting;
 
 import '../cast/cast_plan.dart' show containerOf;
 import '../integration/library.dart';
@@ -29,6 +29,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_light.dart' show TvTamed;
 import '../tv_mode/title/tv_raise.dart';
 import '../widgets/artwork.dart';
 import '../widgets/poster_art.dart';
@@ -43,6 +44,7 @@ import '../widgets/local_pictures.dart';
 import 'video_opening.dart';
 import 'ways_row.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/waiting.dart';
 import 'season_art.dart';
 
 // ------------------------------------------------------------------ badges
@@ -188,7 +190,13 @@ class DetailFacts extends StatelessWidget {
     this.facts = const [],
     this.badges = const [],
     this.ratings = const [],
+    this.waits = false,
   });
+
+  /// Quality and ratings are being read: on a phone, where they are a line of
+  /// their own, its place is kept.
+  final bool waits;
+
   final Key factsKey;
   final List<String> facts;
   final List<String> badges;
@@ -196,12 +204,16 @@ class DetailFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (facts.isEmpty && badges.isEmpty && ratings.isEmpty) {
+    final compact = KDensity.of(context).isCompact(context);
+    if (facts.isEmpty &&
+        badges.isEmpty &&
+        ratings.isEmpty &&
+        !(waits && compact)) {
       return const SizedBox.shrink();
     }
     // UI-072: on a phone the facts are one line of text (two at most)
     // instead of up to four rows of chips; quality and ratings stay chips.
-    if (KDensity.of(context).isCompact(context)) {
+    if (compact) {
       return Column(
         key: factsKey,
         mainAxisSize: MainAxisSize.min,
@@ -223,6 +235,25 @@ class DetailFacts extends StatelessWidget {
                 for (final b in badges) TechBadge(b),
                 ...ratingChips(context, ratings),
               ],
+            ),
+          ] else if (waits) ...[
+            if (facts.isNotEmpty) const SizedBox(height: 8),
+            PaWaiting(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    const Stack(
+                      children: [
+                        WaitingRoom(
+                          child: TechBadge('1080p'), // l10n-ignore
+                        ),
+                        Positioned.fill(child: WaitingShape(radius: 6)),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ],
         ],
@@ -612,7 +643,9 @@ class _DetailHeroState extends State<DetailHero> {
           top: 0,
           start: -ShellBleed.startOf(context),
           end: 0,
-          height: heroHeight,
+          // DSN-061: on a TV it stands exactly where Home had it, and does
+          // not move between the two; its end goes under the next shelf.
+          height: d.isTv ? screen.height : heroHeight,
           // DSN-053: the picture is the lamp of the page.
           child: ArtRoomSource(
             backdropUrl:
@@ -789,12 +822,17 @@ class DetailBackdrop extends StatelessWidget {
     final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
-      child: TvRaised(
-        id: item.id,
-        child: HeroArt(
-          backdropUrl: a.backdropUrl,
-          posterUrl: a.posterUrl,
-          seed: item.id,
+      child: TvTamed(
+        url: _has(a.backdropUrl) ? a.backdropUrl : a.posterUrl,
+        seed: item.id,
+        child: TvRaised(
+          id: item.id,
+          url: a.backdropUrl,
+          child: HeroArt(
+            backdropUrl: a.backdropUrl,
+            posterUrl: a.posterUrl,
+            seed: item.id,
+          ),
         ),
       ),
     );
@@ -1158,8 +1196,8 @@ String jobLabel(AppLocalizations l, String job) => switch (job) {
   _ => job,
 };
 
-/// Cast and crew as round photos with name and role. People pages are P1:
-/// [onPerson] is the hook for them (null: the cards only take focus).
+/// Cast and crew as round photos with name and role. [onPerson] opens the
+/// page of one (null: the cards only take focus).
 class CreditsRow extends StatelessWidget {
   const CreditsRow({super.key, required this.credits, this.onPerson});
   final List<CreditPerson> credits;
@@ -1168,19 +1206,13 @@ class CreditsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final size = d.isTv ? 96.0 : (d.isPhone ? 76.0 : 92.0);
+    final size = _photoOf(d);
     // The words stand under the face from its start edge, the first name over
     // the last one: nothing hangs over the margin of the page, and a long
     // name is whole. Large text gets a wider place.
-    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final width = size + 28 + (scale - 1).clamp(0.0, 1.0) * size;
+    final width = _widthOf(context);
     return SizedBox(
-      // Three lines grow with the system text size (QA-009).
-      height:
-          size +
-          (d.isTv ? 20 : 14) +
-          MediaQuery.textScalerOf(context).scale(d.type.caption) * 4.7 +
-          8,
+      height: _heightOf(context),
       // DSN-030: a card row (the focused photo is drawn over its
       // neighbours).
       child: PaCardRow(
@@ -1194,6 +1226,23 @@ class CreditsRow extends StatelessWidget {
         children: [for (final p in credits) _person(context, p, size, width)],
       ),
     );
+  }
+
+  static double _photoOf(KDensity d) => d.isTv ? 96 : (d.isPhone ? 76 : 92);
+
+  static double _widthOf(BuildContext context) {
+    final size = _photoOf(KDensity.of(context));
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    return size + 28 + (scale - 1).clamp(0.0, 1.0) * size;
+  }
+
+  /// Three lines grow with the system text size (QA-009).
+  static double _heightOf(BuildContext context) {
+    final d = KDensity.of(context);
+    return _photoOf(d) +
+        (d.isTv ? 20 : 14) +
+        MediaQuery.textScalerOf(context).scale(d.type.caption) * 4.7 +
+        8;
   }
 
   Widget _person(
@@ -1221,7 +1270,9 @@ class CreditsRow extends StatelessWidget {
               // BUG-486: a screen reader says the name and the role once,
               // not the initials and the words below as well.
               child: ExcludeSemantics(
-                child: ClipOval(child: _Avatar(person: p)),
+                child: ClipOval(
+                  child: PersonPhoto(name: p.name, url: p.photoUrl),
+                ),
               ),
             ),
           ),
@@ -1249,17 +1300,73 @@ class CreditsRow extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.person});
-  final CreditPerson person;
+/// The section of [CreditsRow] while the details of a title are read. The
+/// page can be read already, so nothing is said.
+class CreditsWaiting extends StatelessWidget {
+  const CreditsWaiting({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final url = person.photoUrl;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final size = CreditsRow._photoOf(d);
+    return PaWaiting(
+      key: const ValueKey('detail-credits-waiting'),
+      child: Padding(
+        padding: EdgeInsets.only(top: d.isTv ? 28 : 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: d.pageSides.copyWith(bottom: d.isTv ? 6 : 10),
+              child: WaitingLine(width: 170, style: theme.titleLarge),
+            ),
+            SizedBox(
+              height: CreditsRow._heightOf(context),
+              child: ListView.separated(
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.only(
+                  left: d.pageInsets.left,
+                  top: d.isTv ? 10 : 4,
+                ),
+                itemCount: 16,
+                separatorBuilder: (_, _) => SizedBox(width: d.gap * .5),
+                itemBuilder: (context, _) => SizedBox(
+                  width: CreditsRow._widthOf(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WaitingShape(width: size, height: size, radius: size),
+                      SizedBox(height: d.isTv ? 10 : 8),
+                      WaitingLine(width: size * .9, style: theme.titleSmall),
+                      WaitingLine(width: size * .6, style: theme.labelSmall),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A person's photo, or the initials on a matte round.
+class PersonPhoto extends StatelessWidget {
+  const PersonPhoto({super.key, required this.name, this.url});
+
+  final String name;
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
     if (url != null) {
-      return Artwork(url: url, seed: person.name, style: ArtStyle.album);
+      return Artwork(url: url, seed: name, style: ArtStyle.album);
     }
-    final initials = person.name
+    final initials = name
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(2)
@@ -1416,10 +1523,15 @@ class CollectionRow extends StatelessWidget {
     required this.items,
     required this.current,
     required this.onOpen,
+    this.onMenu,
   });
   final List<LibraryItem> items;
   final String current;
   final ValueChanged<LibraryItem> onOpen;
+
+  /// The menu of another movie at a global position; the [current] one has
+  /// the menu of its page.
+  final void Function(LibraryItem item, Offset position)? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1444,6 +1556,9 @@ class CollectionRow extends StatelessWidget {
               item: it,
               width: width,
               onTap: it.id == current ? null : () => onOpen(it),
+              onContextMenu: it.id == current || onMenu == null
+                  ? null
+                  : (at) => onMenu!(it, at),
             ),
         ],
       ),
@@ -1511,6 +1626,14 @@ class TechInfoSection extends StatefulWidget {
 
 class _TechInfoSectionState extends State<TechInfoSection> {
   late bool _open = !widget.folded;
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    // Nothing below the line takes the focus of a remote: the page brings the
+    // facts into the picture by itself (BUG-690).
+    final focus = FocusManager.instance.primaryFocus;
+    if (_open && focus != null && KDensity.of(context).isTv) wholeOnTv(focus);
+  }
 
   /// «MKV · 9,8 ГБ · 1080p · HEVC»: what tells one file from another.
   String _summary(AppLocalizations l, Locale locale) {
@@ -1596,31 +1719,35 @@ class _TechInfoSectionState extends State<TechInfoSection> {
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
-          child: KPanel(
-            borderRadius: BorderRadius.circular(d.panelRadius),
-            child: !widget.folded
-                ? table
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _TechFold(
-                        open: _open,
-                        summary: summary.isEmpty ? l.detailTechFile : summary,
-                        inset: inset,
-                        onTap: () => setState(() => _open = !_open),
-                      ),
-                      PaAnimatedSize(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _open
-                            ? table
-                            : const SizedBox(width: double.infinity),
-                      ),
-                    ],
-                  ),
+          child: SeenTogether(
+            child: KPanel(
+              borderRadius: BorderRadius.circular(d.panelRadius),
+              child: !widget.folded
+                  ? table
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TechFold(
+                          open: _open,
+                          summary: summary.isEmpty ? l.detailTechFile : summary,
+                          inset: inset,
+                          onTap: _toggle,
+                        ),
+                        PaAnimatedSize(
+                          // On a TV the page moves instead: it needs the height.
+                          duration:
+                              d.isTv || MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _open
+                              ? table
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

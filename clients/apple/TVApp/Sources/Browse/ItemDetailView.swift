@@ -15,7 +15,14 @@ import SwiftUI
 /// An item the player is open for (`fullScreenCover(item:)`).
 struct PlayRequest: Identifiable, Equatable {
     var itemID: String
+    /// nil: where it was left; 0: from the beginning.
+    var startAt: UInt64?
     var id: String { itemID }
+}
+
+extension TVItem {
+    /// Left in the middle: it can go on, or start over (BUG-734).
+    var isStarted: Bool { (progress ?? 0) > 0 && !watched }
 }
 
 struct ItemDetailView: View {
@@ -89,7 +96,7 @@ struct ItemDetailView: View {
             }
         }) { request in
             if let library = browse.playback {
-                PlayerView(itemID: request.itemID, library: library)
+                PlayerView(itemID: request.itemID, startAt: request.startAt, library: library)
             }
         }
         .alert("This library can't play here", isPresented: $noPlayer) {
@@ -103,16 +110,16 @@ struct ItemDetailView: View {
     /// A show: everything above its episodes is compact.
     private var compact: Bool { item?.kind == .show }
 
-    private func play(_ item: TVItem) {
+    private func play(_ item: TVItem, startAt: UInt64? = nil) {
         guard browse.playback != nil else {
             noPlayer = true
             return
         }
         if item.kind == .show {
             guard let episode = next else { return }
-            playing = PlayRequest(itemID: episode.id)
+            playing = PlayRequest(itemID: episode.id, startAt: startAt)
         } else {
-            playing = PlayRequest(itemID: item.id)
+            playing = PlayRequest(itemID: item.id, startAt: startAt)
         }
     }
 
@@ -240,6 +247,11 @@ struct ItemDetailView: View {
             .accessibilityValue(TVItem.left(progress: progress, durationMs: nil) ?? "")
             .focused($playFocused)
             .onAppear(perform: openOnPlay)
+            if played?.isStarted == true {
+                Button("From the beginning") { play(item, startAt: 0) }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .accessibilityIdentifier("detail-from-beginning")
+            }
             if item.kind == .episode, let showID = item.showID {
                 Button("Go to Show") {
                     router.open(.season(showID: showID, number: item.season ?? 1))
@@ -256,6 +268,8 @@ struct ItemDetailView: View {
                     .accessibilityIdentifier("detail-progress")
             }
         }
+        // Three buttons of an episode are a little wider than the text above.
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.top, compact ? 24 : 16)
     }
 

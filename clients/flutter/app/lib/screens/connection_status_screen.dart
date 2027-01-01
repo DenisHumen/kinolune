@@ -194,7 +194,7 @@ class _TargetTile extends StatelessWidget {
       key: ValueKey('connection-status-target-${t.id}'),
       icon: Icons.dns_outlined,
       leading: _dot(t.status),
-      title: l.placeName(t.name),
+      title: targetName(l, t),
       value: availabilityWord(l, t.status),
       subtitle: [
         if (reason != null) availabilityReasonText(l, reason),
@@ -248,7 +248,7 @@ class _ChannelTile extends StatelessWidget {
       key: ValueKey('connection-status-channel-${c.target.id}'),
       icon: Icons.sync,
       leading: _dot(c.target.status),
-      title: l.placeName(c.target.name),
+      title: targetName(l, c.target),
       value: availabilityWhen(
         context,
         c.lastSync,
@@ -270,11 +270,15 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final h = transition;
+    final services = Services.of(context);
+    final target = services.availability.targets
+        .where((t) => t.id == h.targetId)
+        .firstOrNull;
     return SettingsTile(
       icon: Icons.history,
       leading: _dot(h.to),
-      title: l.placeName(h.name),
-      value: availabilityTime(context, h.at, Services.of(context).clock()),
+      title: target == null ? l.placeName(h.name) : targetName(l, target),
+      value: availabilityTime(context, h.at, services.clock()),
       subtitle: [
         l.availabilityHistoryLine(
           availabilityWord(l, h.from),
@@ -311,7 +315,7 @@ class ConnectionSettingsSection extends StatelessWidget {
           children: [
             for (final t in servers)
               SettingsExtra(
-                words: [l.placeName(t.name)],
+                words: [targetName(l, t)],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: AvailabilityStatusRow(target: t),

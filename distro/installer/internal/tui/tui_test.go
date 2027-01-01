@@ -160,7 +160,7 @@ func (h *harness) want(s screen) {
 func (h *harness) golden(name string) {
 	h.t.Helper()
 	kittest.Golden(h.t, filepath.Join("testdata", "golden", name+".txt"), h.m.View(),
-		kittest.Screen{W: 80, H: 24, Forbidden: "…←↑→↓─│—"})
+		kittest.Screen{W: h.m.w, H: h.m.h, Forbidden: "│—"})
 }
 
 // quickToSummary goes from the language screen to the summary with the
@@ -688,13 +688,22 @@ func TestSerialConsoleSize(t *testing.T) {
 	}
 }
 
+// The computer's own screen: other signs, the same column in the middle.
+func TestConsoleScreens(t *testing.T) {
+	h := newHarness(t, "01-live-usb-nas", Options{Lang: "ru", Console: true})
+	h.send(tea.WindowSizeMsg{Width: 200, Height: 60})
+	h.golden("console-ru-01-language")
+	h.keys("enter")
+	h.golden("console-ru-02-disk")
+}
+
 func TestTextsComplete(t *testing.T) {
 	for k, v := range texts {
 		for i, s := range v {
 			if s == "" {
 				t.Errorf("%s: no %s text", k, Languages[i].Code)
 			}
-			if strings.ContainsAny(s, "…←↑→↓—") {
+			if strings.ContainsAny(s, "—") {
 				t.Errorf("%s/%s: glyph the console font may lack: %q", k, Languages[i].Code, s)
 			}
 		}

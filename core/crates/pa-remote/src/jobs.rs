@@ -181,6 +181,13 @@ pub enum Event {
         #[serde(default)]
         reason: String,
     },
+    /// A disc was put into a drive of the server or taken out (PLAY-020):
+    /// [`Client::discs`](crate::Client::discs) says what is there.
+    #[serde(rename = "discs.changed")]
+    DiscsChanged {
+        #[serde(default)]
+        ids: Vec<String>,
+    },
     /// What a device plays.
     #[serde(rename = "playback.now")]
     NowPlaying {

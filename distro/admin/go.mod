@@ -9,4 +9,6 @@ require (
 	golang.org/x/sys v0.27.0
 )
 
+require go.yaml.in/yaml/v3 v3.0.6 // indirect
+
 replace github.com/DenisHumen/kinolune/distro/i18n => ../i18n

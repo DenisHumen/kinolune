@@ -317,6 +317,37 @@ impl Api {
     }
 }
 
+/// The keys of the account as a member of the family (SUB-051), as the
+/// backend keeps them.
+#[derive(Clone, PartialEq, Eq)]
+pub enum AccountKey {
+    /// Nobody left any yet.
+    None,
+    /// The user does not want them there.
+    Off,
+    /// `id` of the member and the text with its keys.
+    Kept { id: String, text: String },
+}
+
+impl AccountKey {
+    /// What a change says it takes the place of.
+    fn tag(&self) -> Option<&str> {
+        match self {
+            Self::None => None,
+            Self::Off => Some("off"),
+            Self::Kept { id, .. } => Some(id),
+        }
+    }
+}
+
+impl fmt::Debug for AccountKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "AccountKey({:?})", self.tag())
+    }
+}
+
+const ACCOUNT_KEY: &str = "/v1/sync/key";
+
 /// Folder and name of a server path.
 fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
@@ -375,6 +406,48 @@ impl KinoluneSyncFs {
     pub fn changed(mut self, changed: Option<Changed>) -> Self {
         self.changed = changed;
         self
+    }
+
+    /// The keys of the account. `None`: a server that does not know them.
+    pub fn account_key(&self) -> pa_vfs::Result<Option<AccountKey>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            state: String,
+            id: Option<String>,
+            key: Option<String>,
+        }
+        let r = match self.api.send("GET", ACCOUNT_KEY, Vec::new()) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            r => r?,
+        };
+        let bad = || VfsError::new(ErrorKind::Other, "Kinolune+ cloud: unknown answer");
+        let a: Answer = serde_json::from_slice(&r.body).map_err(|_| bad())?;
+        match (a.state.as_str(), a.id, a.key) {
+            ("none", ..) => Ok(Some(AccountKey::None)),
+            ("off", ..) => Ok(Some(AccountKey::Off)),
+            ("kept", Some(id), Some(text)) => Ok(Some(AccountKey::Kept { id, text })),
+            _ => Err(bad()),
+        }
+    }
+
+    /// Leaves `new` there in place of `old`. `false`: another device was
+    /// faster, look again.
+    pub fn set_account_key(&self, old: &AccountKey, new: &AccountKey) -> pa_vfs::Result<bool> {
+        #[derive(Deserialize)]
+        struct Answer {
+            taken: bool,
+        }
+        let mut body = match new {
+            AccountKey::Kept { id, text } => serde_json::json!({"id": id, "key": text}),
+            AccountKey::None | AccountKey::Off => serde_json::json!({"off": true}),
+        };
+        body["instead"] = old.tag().into();
+        let r = self
+            .api
+            .send("PUT", ACCOUNT_KEY, body.to_string().into_bytes())?;
+        serde_json::from_slice::<Answer>(&r.body)
+            .map(|a| a.taken)
+            .map_err(|_| VfsError::new(ErrorKind::Other, "Kinolune+ cloud: unknown answer"))
     }
 
     /// The round is over: the next one goes on from what it saw, unless a

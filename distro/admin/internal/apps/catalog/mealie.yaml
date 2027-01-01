@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Mealie
+services:
+  main:
+    image: ghcr.io/mealie-recipes/mealie:latest
+    ports: ["9925:9000"]
+    environment:
+      ALLOW_SIGNUP: "false"
+    volumes: ["data:/app/data"]
+x-kinolune:
+  category: home
+  license: AGPL-3.0
+  site: https://mealie.io
+  web: { port: 9925 }
+  what:
+    en: Recipes
+    ru: Рецепты
+    uk: Рецепти
+  about:
+    en: Family recipes, a menu for the week and a shopping list.
+    ru: Семейные рецепты, меню на неделю и список покупок.
+    uk: Родинні рецепти, меню на тиждень і список покупок.
+  first:
+    en: "First sign-in: changeme@example.com, password MyPassword. Change them at once."
+    ru: "Первый вход: changeme@example.com, пароль MyPassword. Сразу смените их."
+    uk: "Перший вхід: changeme@example.com, пароль MyPassword. Одразу змініть їх."

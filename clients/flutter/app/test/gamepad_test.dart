@@ -12,6 +12,7 @@ import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart';
 import 'package:kinolune/tv_mode/gamepad_input.dart';
+import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/tv_focus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,16 +38,26 @@ class _Actions implements PadActions {
   @override
   void back() => calls.add('back');
   @override
+  bool okRight = false;
+  @override
+  void padFound() => calls.add('found');
+  @override
+  void padLost({required bool drove}) => calls.add('lost $drove');
+  @override
+  void padLow() => calls.add('low');
+  @override
   void scroll(double by) => scrolled += by;
 }
 
 void main() {
   late StreamController<PadInput> pad;
   late StreamController<String> lost;
+  late StreamController<void> found;
+  var now = DateTime(2027);
   late GamepadInput input;
   late List<String> keys;
   late _Actions actions;
-  var front = true, take = true;
+  var front = true, take = true, low = false;
 
   void down(GamepadButton b, [String id = '']) =>
       pad.add(PadInput.button(b, 1, gamepad: id));
@@ -58,13 +69,18 @@ void main() {
 
   void listen({bool playing = false}) {
     front = true;
+    low = false;
     actions = _Actions(playing: playing);
     pad = StreamController<PadInput>.broadcast(sync: true);
     lost = StreamController<String>.broadcast(sync: true);
+    found = StreamController<void>.broadcast(sync: true);
     input = GamepadInput(
       actions: actions,
       input: pad.stream,
       lost: lost.stream,
+      runsOut: () async => low,
+      found: found.stream,
+      now: () => now,
       focused: () => front,
     )..start();
     addTearDown(input.stop);
@@ -92,6 +108,67 @@ void main() {
     );
     await t.pump();
   }
+
+  // DSN-068: the signs of the buttons follow what the person holds.
+  testWidgets('the screen knows whether a gamepad is in the hands', (t) async {
+    TvInputSignal.instance.attach();
+    addTearDown(TvInputSignal.instance.detach);
+    await start(t);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // The remote or the keyboard takes over.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(gamepadDrives.value, isFalse);
+    down(GamepadButton.dpadDown, 'one');
+    up(GamepadButton.dpadDown, 'one');
+    await t.pump();
+    down(GamepadButton.a, 'one');
+    up(GamepadButton.a, 'one');
+    await t.pump();
+    expect(gamepadDrives.value, isTrue);
+    // It ran out of power.
+    lost.add('one');
+    await t.pump();
+    expect(gamepadDrives.value, isFalse);
+  });
+
+  testWidgets('DSN-073: «OK» is the right button for who wants it', (t) async {
+    await start(t);
+    actions.okRight = true;
+    down(GamepadButton.b);
+    // The setting changes under the thumb: what went down comes up.
+    actions.okRight = false;
+    up(GamepadButton.b);
+    await t.pump();
+    final ok = LogicalKeyboardKey.gameButtonA.keyLabel;
+    final back = LogicalKeyboardKey.gameButtonB.keyLabel;
+    expect(keys, ['+$ok', '-$ok']);
+    keys.clear();
+    actions.okRight = true;
+    down(GamepadButton.a);
+    up(GamepadButton.a);
+    await t.pump();
+    expect(keys, ['+$back', '-$back']);
+  });
+
+  testWidgets('DSN-073: a gamepad that was there all along is not new', (
+    t,
+  ) async {
+    await start(t);
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    now = now.add(GamepadInput.alreadyThere);
+    // Behind a game.
+    front = false;
+    found.add(null);
+    expect(actions.calls, isEmpty);
+    front = true;
+    found.add(null);
+    expect(actions.calls, ['found']);
+  });
 
   // BUG-407: the app listens while its widgets are made; the first of them
   // get a place only with the first frame.
@@ -204,6 +281,46 @@ void main() {
     expect(actions.calls, ['back']);
   });
 
+  testWidgets('a battery that runs out is said once', (t) async {
+    await start(t);
+    Future<void> ask([int times = 1]) async {
+      for (var i = 0; i < times; i++) {
+        await t.pump(GamepadInput.batteryEvery);
+      }
+    }
+
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty, reason: 'nobody holds a gamepad');
+
+    low = false;
+    down(GamepadButton.x);
+    up(GamepadButton.x);
+    await ask();
+    actions.calls.clear();
+    low = true;
+    await ask();
+    expect(actions.calls, isEmpty, reason: 'one answer may be a mistake');
+    await ask(5);
+    expect(actions.calls, ['low']);
+
+    // Another battery, and it runs out too.
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, ['low', 'low']);
+
+    // Gone: nobody is asked.
+    lost.add('');
+    actions.calls.clear();
+    low = false;
+    await ask();
+    low = true;
+    await ask(3);
+    expect(actions.calls, isEmpty);
+  });
+
   testWidgets('a lost gamepad lets go of all it held', (t) async {
     await start(t);
     down(GamepadButton.dpadDown);
@@ -215,7 +332,7 @@ void main() {
     final n = keys.length;
     await t.pump(const Duration(seconds: 5));
     expect(keys.length, n, reason: 'the arrow does not go on by itself');
-    expect(actions.calls, isEmpty, reason: 'nor does View');
+    expect(actions.calls, ['lost true'], reason: 'nor does View');
     // Back again: the first press counts.
     down(GamepadButton.a);
     expect(keys.last, '+Game Button A');
@@ -400,8 +517,10 @@ void main() {
     axis(GamepadAxis.rightTrigger, 1);
     down(GamepadButton.x);
     down(GamepadButton.y);
-    down(GamepadButton.start);
     expect(actions.calls, isEmpty);
+    // The quick menu is there over a film, too (DSN-064).
+    down(GamepadButton.start);
+    expect(actions.calls, ['settings']);
     expect(keys.where((k) => k.startsWith('+')), [
       '+Media Track Previous',
       '+Media Fast Forward',

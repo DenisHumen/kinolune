@@ -25,10 +25,18 @@ import '../theme/kinolune_theme.dart';
 import 'remote_protocol.dart';
 
 class RemoteWheel extends StatefulWidget {
-  const RemoteWheel({super.key, required this.size, required this.onPress});
+  const RemoteWheel({
+    super.key,
+    required this.size,
+    required this.onPress,
+    this.onHeld,
+  });
 
   final double size;
   final ValueChanged<RemoteButton> onPress;
+
+  /// The side is still down from the press before; null: [onPress] again.
+  final ValueChanged<RemoteButton>? onHeld;
 
   /// How far the thumb goes for one arrow.
   static const swipeStep = 38.0;
@@ -82,7 +90,7 @@ class _RemoteWheelState extends State<RemoteWheel>
         : (off.dy > 0 ? RemoteButton.down : RemoteButton.up);
     unawaited(HapticFeedback.lightImpact());
     _press(side);
-    _held.start(() => _press(side));
+    _held.start(() => _press(side, held: true));
   }
 
   void _move(Offset at, Offset by) {
@@ -121,8 +129,8 @@ class _RemoteWheelState extends State<RemoteWheel>
     widget.onPress(RemoteButton.ok);
   }
 
-  void _press(RemoteButton button) {
-    widget.onPress(button);
+  void _press(RemoteButton button, {bool held = false}) {
+    (held ? widget.onHeld ?? widget.onPress : widget.onPress)(button);
     final side = switch (button) {
       RemoteButton.up => const Offset(0, -1),
       RemoteButton.down => const Offset(0, 1),

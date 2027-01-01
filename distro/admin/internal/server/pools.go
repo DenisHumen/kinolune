@@ -82,6 +82,9 @@ func (s *Server) poolDo(w http.ResponseWriter, r *http.Request, sess *auth.Sessi
 		if resp.ChangePlan != nil {
 			out["plan"] = resp.ChangePlan
 		}
+		if resp.RecoveryKey != "" {
+			out["recovery_key"] = resp.RecoveryKey
+		}
 		writeJSON(w, status, out)
 	}
 }
@@ -167,6 +170,10 @@ func (s *Server) attachPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 		passwordRequest
 		UUID string `json:"uuid"`
 		Name string `json:"name"`
+		// RecoveryKey of an encrypted pool; Exposed: it may lie on a system
+		// disk that is not encrypted (DIST-063).
+		RecoveryKey string `json:"recovery_key"`
+		Exposed     bool   `json:"exposed"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -175,5 +182,5 @@ func (s *Server) attachPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	s.poolDo(w, r, sess, privhelper.Request{Op: privhelper.OpPoolAttach, Pool: q.Name, UUID: q.UUID, ActorPassword: q.AdminPassword}, http.StatusCreated)
+	s.poolDo(w, r, sess, privhelper.Request{Op: privhelper.OpPoolAttach, Pool: q.Name, UUID: q.UUID, Key: q.RecoveryKey, Exposed: q.Exposed, ActorPassword: q.AdminPassword}, http.StatusCreated)
 }

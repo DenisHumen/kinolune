@@ -85,6 +85,9 @@ class FakeAccountServer {
   /// The challenge of the last window; its ticket is `ticket-1`.
   String? challenge;
 
+  /// The port of this computer the page ends at (SUB-052).
+  int? returnPort;
+
   /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
   /// the question.
   List<String>? offered = ['apple', 'google'];
@@ -96,6 +99,9 @@ class FakeAccountServer {
   /// same sign-in gets that session again, as at the real backend.
   int lostAnswers = 0;
   String? _picked;
+
+  /// Requests ("METHOD path") that are lost on the way, and how often.
+  final lost = <String, int>{};
 
   /// How long a sign-in waits for the person.
   int expiresInS = 60;
@@ -259,6 +265,11 @@ class FakeAccountServer {
     final sent = raw.takeBytes();
     final body = utf8.decode(sent, allowMalformed: true);
     final res = req.response;
+    if ((lost['${req.method} $path'] ?? 0) > 0) {
+      lost.update('${req.method} $path', (n) => n - 1);
+      (await res.detachSocket(writeHeaders: false)).destroy();
+      return;
+    }
     void json(int status, Object? value) {
       res.statusCode = status;
       res.headers.contentType = ContentType.json;
@@ -368,6 +379,7 @@ class FakeAccountServer {
         final asked = (jsonDecode(body) as Map).cast<String, Object?>();
         final window = appReturn && asked['return'] == 'app';
         challenge = window ? asked['challenge'] as String? : null;
+        returnPort = window ? asked['port'] as int? : null;
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',

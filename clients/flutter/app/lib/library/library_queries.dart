@@ -248,6 +248,7 @@ class MemoryLibraryQueries implements LibraryQueries {
     this.library, {
     this.supportsFilters = false,
     this.genresOf,
+    this.peopleOf,
     this.isFavorite,
     this.badgeSource,
     this.defaultSort = const LibrarySort(),
@@ -260,6 +261,9 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   /// Genres of an item (filters and facets).
   final List<String> Function(LibraryItem item)? genresOf;
+
+  /// Names of the people of an item, for [LibraryFilter.people].
+  final Iterable<String> Function(LibraryItem item)? peopleOf;
 
   /// For [LibraryFilter.favorites].
   final bool Function(LibraryItem item)? isFavorite;
@@ -293,11 +297,17 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   _HotState _hotFor(ItemKind kind) => _hot.putIfAbsent(kind, () {
     final h = _HotState();
-    h.sub = combineLatest2(
-      _items(kind),
-      badges(kind),
-      (i, b) => (i, b),
-    ).listen(h.set);
+    h.sub = combineLatest2(_items(kind), badges(kind), (i, b) => (i, b)).listen(
+      h.set,
+      onError: (Object e, StackTrace s) {
+        // Nothing was read yet: the next question reads anew.
+        if (h.value == null) {
+          if (identical(_hot[kind], h)) _hot.remove(kind);
+          unawaited(h.sub?.cancel());
+        }
+        h.fail(e, s);
+      },
+    );
     return h;
   });
 
@@ -315,7 +325,7 @@ class MemoryLibraryQueries implements LibraryQueries {
         final h = _hotFor(kind);
         final v = h.value;
         if (v != null) c.add(v);
-        final s = h.changes.stream.listen(c.add);
+        final s = h.changes.stream.listen(c.add, onError: c.addError);
         c.onCancel = s.cancel;
       });
 
@@ -336,6 +346,7 @@ class MemoryLibraryQueries implements LibraryQueries {
       all,
       badges,
       genresOf: genresOf,
+      peopleOf: peopleOf,
       isFavorite: isFavorite,
     );
     _cache = (q, all, badges, out);
@@ -458,6 +469,14 @@ class _HotState {
     waiters.clear();
     changes.add(v);
   }
+
+  void fail(Object error, StackTrace stack) {
+    for (final w in waiters) {
+      w.completeError(error, stack);
+    }
+    waiters.clear();
+    if (changes.hasListener) changes.addError(error, stack);
+  }
 }
 
 /// [query] over [all] in memory: genre, year and watch filters (file
@@ -468,6 +487,7 @@ List<LibraryItem> applyQuery(
   List<LibraryItem> all,
   Map<String, ItemBadge> badges, {
   List<String> Function(LibraryItem item)? genresOf,
+  Iterable<String> Function(LibraryItem item)? peopleOf,
   bool Function(LibraryItem item)? isFavorite,
 }) {
   final f = query.filter;
@@ -482,6 +502,8 @@ List<LibraryItem> applyQuery(
     for (final i in all)
       if (!fileFilter &&
           (!f.favorites || (isFavorite?.call(i) ?? false)) &&
+          (f.people.isEmpty ||
+              (peopleOf?.call(i) ?? const <String>[]).any(f.people.contains)) &&
           (genres.isEmpty ||
               (genresOf?.call(i) ?? const <String>[]).any(
                 (g) => genres.contains(g.toLowerCase()),
@@ -622,6 +644,33 @@ List<AlphabetEntry> alphabetOf(List<LibraryItem> byTitle) {
     start = i;
   }
   return out;
+}
+
+/// A grid of fewer titles is a few swipes long and has no letter index.
+const kAlphabetFrom = 20;
+
+/// Scripts with a sign for every word or syllable: each title has its own.
+final _signs = RegExp(
+  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]',
+  unicode: true,
+);
+
+/// [index] as the strip beside the grid shows it: the letters that lead
+/// somewhere, each once, in the order of the grid; empty when it is of no
+/// use. Titles in signs share the first of them.
+List<AlphabetEntry> usefulAlphabet(List<AlphabetEntry> index) {
+  final total = index.fold(0, (n, e) => n + e.count);
+  if (total < kAlphabetFrom) return const [];
+  final entries = [
+    for (final e in index)
+      if (e.count > 0 && e.offset < total) e,
+  ]..sort((a, b) => a.offset.compareTo(b.offset));
+  final seen = <String>{};
+  final out = [
+    for (final e in entries)
+      if (seen.add(_signs.hasMatch(e.letter) ? '' : e.letter)) e,
+  ];
+  return out.length > 1 ? out : const [];
 }
 
 /// The episodes of [show] in its order, with progress.

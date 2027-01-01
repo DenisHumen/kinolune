@@ -1,345 +1,391 @@
 // SPDX-License-Identifier: MPL-2.0
-// What can be done with a storage that has files (DIST-046): other disks,
-// another protection, its name, disconnecting, connecting and erasing. Before
-// each step the person sees what is on it and what it will be like; what is
-// not possible is said in words.
+// What can be done with a storage that has files (DIST-046): a new disk instead of an old one,
+// one more, one less, another protection, its name, disconnecting, connecting, deleting. Each
+// window says what will be, and what is not possible is said in words.
 
-import { ApiError, del, get, post, put } from '../api.js';
-import { poolTitle, store } from '../store.js';
+import { del, get, post, put } from '../api.js';
+import { register } from '../actions.js';
+import { levels, store } from '../store.js';
 import {
-  alert, bytes, button, caption, confirmDialog, dialog, driveName, duration, errText, formDialog, h, kv, meter, num, panel, percent, t, table, tn, toast, uid,
+  art, button, bytes, driveName, driveWord, errText, field, formDialog, h, obj, percent, points, say, t, tn, toast, withMark,
 } from '../ui.js';
-import { askCopies, choice, exclusive, inflight, shortDev, goalText, goalWord, layoutLabel, driveOf, candHint, withAdminPassword, NAME_RE } from './storage.js';
+import { createFolder } from './folders.js';
+import { contentsOf, fate, forgetContents, keptContents } from './storage-contents.js';
+import { keyWaits, renewKey } from './storage-key.js';
+import {
+  ask, call, diskArt, diskRows, diskTitle, driveOf, drives, enc, everyStorage, exclusive, free, freeKey, goalOf, guardText, guardWord, isArray, keeps, KEEPS, NAME_RE, nowThen, onDisk, planner, poolHref, pools, refresh,
+  refusal, roughly, shortDev, SLOW, titleOf, waitDisk, warnLine, wayName, wipeLine,
+} from './storage-parts.js';
 
-const enc = encodeURIComponent;
 const API = '/api/v1/storage/pools';
-const SLOW = 7 * 60 * 1000;
-const titleOf = (p) => p.title || p.name;
-const isArray = (p) => /mdadm/i.test(p.layout || '');
-const goalOf = (p) => {
-  const s = String(p.layout || '');
-  return /raid5/i.test(s) ? 'balanced' : /raid6|raid1c3/i.test(s) ? 'safe' : /raid1\b/i.test(s) ? 'mirror' : 'max_space';
-};
+const urlOf = (p, tail = '') => `${API}/${enc(p.name)}${tail}`;
+const members = (p) => p.health?.members || [];
+const gone = (m) => m.state === 'failed' || m.state === 'missing';
+/** A disk of the storage is gone or failed: it takes another one in its place. */
+export const needsDisk = (p) => Boolean(p.health && (p.health.state === 'degraded' || members(p).some(gone)));
+export const memberName = (m) => { const d = driveOf(m.device); return d ? diskTitle(d) : shortDev(m.device) || t('pools.disk_gone'); };
+/** Disks that still work, but not for long: the page offers to change them. */
+export const wornMembers = (p) => members(p).filter((m) => { const d = driveOf(m.device); return d && ['warning', 'failing'].includes(d.health?.status); });
 
-/** Why the helper refuses, in words. */
-export function refusal(code) {
-  return ({
-    busy: t('poolact.no_busy'), degraded: t('poolact.no_degraded'), away: t('poolact.no_away'), too_few: t('poolact.no_too_few'), no_room: t('poolact.no_room'),
-    nothing: t('poolact.no_nothing'), parity_remove: t('poolact.no_parity_remove'), parity_goal: t('poolact.no_parity_goal'), parity_disk: t('poolact.no_parity_disk'),
-    needs_new_pool: t('poolact.no_needs_new_pool'), too_late: t('poolact.no_too_late'), in_use: t('poolact.no_in_use'), moving: t('poolact.no_moving'),
-    copying: t('poolact.no_copying'), restoring: t('poolact.no_copying'), name_taken: t('poolact.no_name_taken'), title: t('poolact.no_title'),
-    disk_missing: t('poolact.no_disk_missing'), two_same: t('poolact.no_two_same'), disk_older: t('poolact.no_disk_older'), refused: t('poolact.no_refused'),
-    archive_few_disks: t('archive.no_few'), archive_many_disks: t('archive.no_many'), archive_disk_larger: t('archive.no_larger'), archive_disk_smaller: t('archive.no_smaller'),
-    archive_busy: t('archive.no_busy'), archive_disk_missing: t('archive.no_disk_missing'), archive_not_protected: t('archive.no_not_protected'),
-  })[code] || '';
-}
+/** Leaves the page of an object that is no more. */
+export const leavePage = (ctx, href) => { if (location.hash === href || location.hash.startsWith(`${href}/`)) ctx.navigate('#/storage'); };
 
-/** Runs a request with the helper's reasons in words. */
-export async function call(fn) {
-  try {
-    return await fn();
-  } catch (e) {
-    const why = e instanceof ApiError && e.code !== 'wrong_admin_password' && refusal(e.message);
-    if (why) throw new Error(why);
-    throw e;
-  }
-}
+// --- what a change would give ----------------------------------------------------------------
 
-// --- what is on it --------------------------------------------------------------------------
-
-function part(x) {
-  const n = `${tn('poolact.files_n', x.files)}, ${bytes(x.bytes, { zero: true })}`;
-  const names = x.names && x.names.length ? ` (${x.names.slice(0, 6).join(', ')}${x.names.length > 6 ? '…' : ''})` : '';
-  return (x.more ? t('poolact.more_than', { n }) : n) + names;
-}
-
-/** The list for the question before a storage is disconnected or erased. */
-function contentsView(c) {
-  if (!c) return alert('warn', t('poolact.contents_unknown'));
-  if (c.away) return alert('warn', t('poolact.contents_away'));
-  const rows = [
-    c.folders.length ? [t('poolact.c_folders'), c.folders.join(', ')] : null,
-    c.media.files ? [t('poolact.c_media'), part(c.media)] : null,
-    c.photos.files ? [t('poolact.c_photos'), part(c.photos)] : null,
-    c.shares.files ? [t('poolact.c_shares'), part(c.shares)] : null,
-    c.backups.files ? [t('poolact.c_backups'), part(c.backups)] : null,
-    c.versions ? [t('poolact.c_versions'), num(c.versions)] : null,
-    c.copies.length ? [t('poolact.c_copies'), c.copies.join(', ')] : null,
-  ].filter(Boolean);
-  return rows.length ? kv(rows, { testid: 'pool-contents' }) : h('p', { 'data-testid': 'pool-contents' }, t('poolact.contents_empty'));
-}
-
-/** Loads the list; the storage may be broken, so no answer is an answer, too. */
-async function contents(p) {
-  try {
-    const r = await get(`${API}/${enc(p.name)}/contents`, { timeout: 30000 });
-    return r && r.contents;
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) throw e;
-    return null;
-  }
-}
-
-// --- other disks, another protection --------------------------------------------------------
-
-/** A guess is not told to the minute. */
-const roughly = (s) => (s < 3600 ? duration(Math.max(1, Math.ceil(s / 300)) * 300) : tn('poolact.hours', Math.round(s / 3600)));
-
-const tolerates = (s) => (s.tolerates ? tn('pool.tolerates_count', s.tolerates) : t('pool.tolerates_none'));
-
-function planView(plan, checked) {
-  const why = plan.refuse && plan.refuse !== 'nothing' ? refusal(plan.refuse) || t('pool.plan_failed') : '';
-  if (plan.refuse === 'nothing') return caption(t('poolact.plan_nothing'));
+const planTable = (plan) => {
   const now = plan.now || {}, then = plan.then || {};
-  const cols = [
-    { key: 'what', label: '', render: (r) => r[0] },
-    { key: 'now', label: t('poolact.now'), render: (r) => r[1] },
-    { key: 'then', label: t('poolact.then'), render: (r) => r[2] },
-  ];
-  const rows = [
-    [t('pool.capacity'), bytes(now.capacity), bytes(then.capacity)],
-    [t('pool.tolerates'), tolerates(now), tolerates(then)],
-    [t('pool.disks'), num(now.disks), num(then.disks)],
-    [t('pool.layout'), layoutLabel(now.layout), layoutLabel(then.layout)],
-  ];
-  return h('div.stack',
-    then.disks ? table({ testid: 'pool-change-table', label: t('poolact.plan'), columns: cols, rows, key: (r) => r[0] }) : null,
-    why ? h('div', { 'data-testid': 'pool-change-refuse' }, alert('warn', why, plan.refuse === 'no_room' ? ` ${t('poolact.no_room_n', { need: bytes(plan.need), have: bytes(then.capacity) })}` : null)) : null,
-    why ? null : kv([
-      [t('poolact.used'), bytes(plan.used, { zero: true })],
-      [t('poolact.takes'), t('poolact.about', { time: roughly(plan.seconds) })],
-      then.unused ? [t('pool.unused'), bytes(then.unused)] : null,
-    ], { testid: 'pool-change-kv' }),
-    why || !checked ? null : caption(t('poolact.background')));
+  const left = (x) => bytes(Math.max(0, (x.capacity || 0) - (plan.used || 0)), { zero: true });
+  return nowThen([
+    [t('pools.space'), bytes(now.capacity), bytes(then.capacity)],
+    [t('pool.free'), left(now), left(then)],
+    [t('pools.survives'), guardWord(now.tolerates || 0), guardWord(then.tolerates || 0)],
+  ], 'pool-change-table');
+};
+/** Why not, in words with numbers, or an empty line. */
+function planWhy(plan) {
+  if (!plan.refuse || plan.refuse === 'nothing') return '';
+  if (plan.refuse === 'no_room') return `${t('poolact.no_room')} ${t('poolact.no_room_n', { need: bytes(plan.need), have: bytes(plan.then?.capacity) })}`;
+  return refusal(plan.refuse) || t('pool.plan_failed');
+}
+const planPoints = (plan) => points([['check', t('pools.files_open')], ['clock', t('pools.takes', { time: roughly(plan.seconds || 0) })]]);
+
+/** The result under the choice of a window; `x` is { plan } | { error } | null while it is counted. */
+function result(x) {
+  if (!x) return h('p.mut', { role: 'status' }, t('pool.plan_counting'));
+  if (x.error) return warnLine(errText(x.error));
+  const why = planWhy(x.plan);
+  return h('div.stack', { 'data-testid': 'pool-change-plan', 'aria-live': 'polite' },
+    why ? h('div', { 'data-testid': 'pool-change-refuse' }, warnLine(why)) : null,
+    x.plan.then?.disks && x.plan.refuse !== 'too_few' ? planTable(x.plan) : null,
+    why ? null : planPoints(x.plan));
+}
+const fits = (x) => Boolean(x?.plan && !x.plan.refuse);
+const copiesOf = (list) => (list.some((c) => c.copies) ? { erase_copies: true } : {});
+
+/** Sends a change that the server has just counted. */
+async function change(p, body, list, pw) {
+  try {
+    await call(() => post(urlOf(p, '/change'), { goal: goalOf(p), disks: [], remove: [], ...body, ...copiesOf(list), admin_password: pw }, { label: t('poolact.task_change', { name: titleOf(p) }), timeout: SLOW }));
+    toast(t('poolact.change_started'), 'ok');
+  } finally {
+    await store.refresh(['storage', 'disks']);
+  }
 }
 
-async function changeWizard(p, started) {
-  const cands = (store.data('storage') || {}).disks || [];
-  const drives = (store.data('disks') || {}).drives || [];
-  const members = ((p.health && p.health.members) || []).filter((m) => m.devid || isArray(p));
-  const goals = isArray(p) ? [goalOf(p)] : ['max_space', 'mirror', 'safe'];
-  const onIt = contents(p); // counts while the person chooses
-  let goal = goalOf(p);
-  const add = new Set();
-  const out = new Set();
-  let plan = null;
-  let seq = 0;
-  let timer = 0;
-  let dlgOk = null;
-  const planBox = h('div', { 'data-testid': 'pool-change-plan', 'aria-live': 'polite' }, caption(t('poolact.plan_nothing')));
-  const body = () => ({ goal, disks: [...add], remove: [...out] });
-  const setOk = (on) => {
-    dlgOk = dlgOk || document.querySelector('[data-testid="pool-change"] [data-testid="confirm"]');
-    if (dlgOk) dlgOk.disabled = !on;
-  };
-  const run = async () => {
-    const mine = ++seq;
-    try {
-      const r = await post(`${API}/${enc(p.name)}/plan`, body(), { task: false });
-      if (mine !== seq) return;
-      plan = (r && r.plan) || {};
-      planBox.replaceChildren(planView(plan, true));
-      setOk(!plan.refuse);
-    } catch (e) {
-      if (mine !== seq) return;
-      planBox.replaceChildren(alert('warn', errText(e)));
-    }
-  };
-  const recount = () => {
-    seq++;
-    plan = null;
-    setOk(false);
-    clearTimeout(timer);
-    if (!add.size && !out.size && goal === goalOf(p)) { planBox.replaceChildren(caption(t('poolact.plan_nothing'))); return; }
-    planBox.replaceChildren(caption(t('pool.plan_counting')));
-    timer = setTimeout(run, 300);
-  };
-  const nowHead = uid('pn'), freeHead = uid('pf'), goalHead = uid('pg'), goalName = uid('goal');
-  const memberName = (m) => { const d = driveOf(m.device, drives); return d ? driveName(d) : shortDev(m.device) || t('pool.unknown_disk'); };
-  const have = h('div.stack.tight', { role: 'group', 'aria-labelledby': nowHead },
-    isArray(p) ? members.map((m) => h('p', `${memberName(m)} · ${shortDev(m.device)}`))
-      : members.map((m) => choice({
-        type: 'checkbox', value: String(m.devid), checked: true, label: memberName(m), testid: `change-keep-${m.devid}`,
-        hint: [driveOf(m.device, drives) ? shortDev(m.device) : null, (driveOf(m.device, drives) || {}).size ? bytes(driveOf(m.device, drives).size) : null].filter(Boolean).join(' · '),
-        onChange: (on) => { if (on) out.delete(m.devid); else out.add(m.devid); recount(); },
-      })));
-  const free = cands.length ? h('div.stack.tight', { role: 'group', 'aria-labelledby': freeHead },
-    cands.map((d) => choice({
-      type: 'checkbox', value: d.id, checked: false, label: d.model || d.id, hint: candHint(d), testid: `change-add-${d.id}`,
-      onChange: (on) => { if (on) add.add(d.id); else add.delete(d.id); recount(); },
-    }))) : caption(t('poolact.no_free_disks'));
-  const goalList = h('div.stack.tight', { role: 'radiogroup', 'aria-labelledby': goalHead },
-    goals.map((g) => choice({
-      type: 'radio', name: goalName, value: g, checked: g === goal, label: goalWord(g), hint: goalText(g), testid: `change-goal-${g}`,
-      onChange: (on) => { if (on) { goal = g; recount(); } },
-    })));
+// --- disks -----------------------------------------------------------------------------------
 
-  const ask = dialog({
-    title: t('poolact.change_title', { name: titleOf(p) }), testid: 'pool-change', wide: true,
-    body: h('div.stack',
-      h('h3', { id: nowHead }, t('poolact.disks_now')), caption(isArray(p) ? t('poolact.no_parity_remove') : t('poolact.disks_now_hint')), have,
-      h('h3', { id: freeHead }, t('poolact.disks_free')), free,
-      h('h3', { id: goalHead }, t('pool.goal')), goalList, caption(isArray(p) ? t('poolact.no_parity_goal') : t('poolact.no_needs_new_pool')),
-      h('h3', t('poolact.plan')), planBox),
-    buttons: [
-      { label: t('common.cancel'), value: null },
-      { label: t('common.continue'), kind: 'primary', testid: 'confirm', disabled: true, onClick: () => Boolean(plan && !plan.refuse) },
-    ],
-  });
-  const ok = await ask;
-  clearTimeout(timer);
-  seq++;
-  if (!ok || !plan) return;
-  const picked = cands.filter((d) => add.has(d.id));
-  const sure = await confirmDialog({
-    title: t('poolact.change_title', { name: titleOf(p) }), testid: 'pool-change-sure', ok: t('common.continue'),
-    extra: h('div.stack', planView(plan, false),
-      picked.length ? alert('warn', t('poolact.erase_new', { disks: picked.map((d) => d.model || shortDev(d.device)).join(', ') })) : null,
-      plan.then.tolerates < plan.now.tolerates ? alert('warn', t('poolact.less_safe')) : null,
-      h('h3', t('poolact.contents')), contentsView(await onIt), h('p', t('poolact.files_stay'))),
-  });
-  if (!sure) return;
-  const copies = await askCopies(picked);
-  if (!copies) return;
-  await withAdminPassword({
-    intro: t('poolact.change_confirm', { name: titleOf(p) }), submit: t('poolact.change'),
+const figure = (pic, name, note, bad) => h('figure', pic, h('figcaption', h('b', name), h('small', { class: bad ? 'mut' : null }, note)));
+
+/**
+ * A new disk instead of an old one. One that failed or is gone is filled from the others; one that
+ * still works hands its files over first, which the server counts as a change.
+ */
+async function swapDisk(p, devid) {
+  const lost = needsDisk(p);
+  const m = members(p).find((x) => (devid ? x.devid === devid : lost ? gone(x) : false)) || (lost ? null : wornMembers(p)[0]) || members(p)[0] || {};
+  const old = driveOf(m.device);
+  const sick = lost ? 'bad' : old ? levels.drive(old) : 'ok';
+  const picked = new Set();
+  let x = null;
+  let w = null;
+  const plans = planner(urlOf(p, '/plan'), (plan, error) => { x = error ? { error } : { plan }; w.redraw(); });
+  const list = () => free().filter((c) => picked.has(c.id));
+  const count = () => { x = null; if (!lost && picked.size) plans.ask({ goal: goalOf(p), disks: [...picked], remove: [m.devid] }); };
+  const first = () => {
+    for (const id of [...picked]) if (!free().some((c) => c.id === id)) picked.delete(id);
+    const only = free().length === 1 && !free()[0].copies && !free()[0].has_data ? free()[0] : null;
+    if (!picked.size && only) { picked.add(only.id); count(); }
+  };
+  first();
+  const pic = () => {
+    const c = list()[0];
+    const fresh = c && (drives().find((d) => d.id === c.id) || c);
+    return h('div.swap', { 'aria-hidden': 'true' },
+      figure(old ? withMark(diskArt(old, { level: sick, used: p.size ? 1 - p.free / p.size : 0 }), sick) : withMark(art.slot(), 'bad'), old ? driveName(old) : t('pools.old_disk_gone'), old ? driveWord(old) : '', true),
+      h(`span.way${c ? '.run' : ''}`),
+      figure(fresh ? diskArt(fresh) : art.slot(), fresh ? driveName(fresh) : t('pool.new_disk'), fresh ? `${bytes(c.size)}, ${onDisk(c)}` : old ? t('pools.from_size', { size: bytes(old.size) }) : ''));
+  };
+  await ask({
+    title: t('pools.swap_title'), testid: 'replace-wizard', ok: t('pools.swap'), close: t('common.cancel'), watch: freeKey,
+    idle: () => !free().length, chosen: () => picked.size > 0,
+    ready: () => picked.size && (lost || fits(x)), erase: list,
+    draw: (win) => {
+      w = win;
+      first();
+      if (!free().length) return [pic(), waitDisk(t('pools.insert_new'))];
+      return [pic(), free().length > 1 || !picked.size ? h('div.st-group', { role: 'radiogroup', 'aria-label': t('pool.new_disk') }, diskRows({ list: free(), picked, testid: 'replace-disk', onChange: () => { count(); win.redraw(); } })) : null,
+        wipeLine(list()),
+        lost ? points([['check', t('pools.files_open')], ['info', t('pools.old_out_when')]]) : picked.size ? result(x) : null];
+    },
     run: async (pw) => {
-      started();
+      if (!lost) return change(p, { disks: [...picked], remove: [m.devid] }, list(), pw);
       try {
-        await call(() => post(`${API}/${enc(p.name)}/change`, { ...body(), ...copies, admin_password: pw }, { label: t('poolact.task_change', { name: titleOf(p) }), timeout: SLOW }));
-        toast(t('poolact.change_started'), 'ok');
+        await call(() => post(urlOf(p, '/replace'), { disk: [...picked][0], ...copiesOf(list()), admin_password: pw }, { label: t('pool.task_replace', { name: titleOf(p) }), timeout: SLOW }));
+        toast(t('pool.replace_started'), 'ok');
       } finally {
         await store.refresh(['storage', 'disks']);
       }
-    },
-  });
-}
-
-/** A change that runs, or has stopped: what happens and the way back. */
-export function changeView(p) {
-  const c = p.health && p.health.change;
-  if (!c) return null;
-  const phase = c.back ? t('poolact.phase_back') : ({ convert: t('poolact.phase_convert'), remove: t('poolact.phase_remove'), spread: t('poolact.phase_spread'), grow: t('poolact.phase_grow') })[c.phase] || '';
-  const act = (kind, label, text) => button({
-    label, small: true, testid: `pool-change-${kind}`,
-    onClick: () => exclusive(`act:${p.name}`, () => withAdminPassword({
-      intro: text, submit: label,
-      run: async (pw) => {
-        try {
-          await call(() => post(`${API}/${enc(p.name)}/change/${kind}`, { admin_password: pw }, { label: t('poolact.task_change', { name: titleOf(p) }), timeout: SLOW }));
-        } finally {
-          await store.refresh(['storage', 'disks']);
-        }
-      },
-    })),
-  });
-  return h('div.stack', { 'data-testid': 'pool-changing' },
-    alert('warn', h('div.stack.tight',
-      h('p', c.error ? (c.error === 'no_room' ? t('poolact.stopped_no_room') : t('poolact.stopped')) : t('poolact.running')),
-      c.error ? null : h('p', phase),
-      !c.error && c.progress >= 0 ? meter({ value: c.progress, warnAt: 2, badAt: 2, label: phase, valuetext: percent(c.progress), testid: 'pool-change-progress' }) : null,
-      h('div.row', c.error ? act('retry', t('poolact.retry'), t('poolact.retry_text')) : null, c.can_cancel ? act('cancel', t('poolact.cancel'), t('poolact.cancel_text')) : null))));
-}
-
-// --- name, disconnecting, erasing -----------------------------------------------------------
-
-function rename(p) {
-  return formDialog({
-    title: t('poolact.rename'), testid: 'pool-rename', submit: { label: t('common.save') },
-    fields: [{ name: 'title', label: t('poolact.title'), value: titleOf(p), hint: t('poolact.title_hint', { path: `/var/srv/pools/${p.name}` }), attrs: { maxlength: 40 }, testid: 'pool-title' }],
-    onSubmit: async (v) => {
-      const title = v.title.trim();
-      await call(() => put(`${API}/${enc(p.name)}`, { title: title === p.name ? '' : title }, { label: t('poolact.rename') }));
-      await store.refresh(['storage']);
       return true;
     },
   });
+  plans.stop();
 }
 
-async function leave(ctx, p, erase, started) {
-  const list = await contents(p);
-  const ok = await confirmDialog({
-    title: erase ? t('poolact.erase_title', { name: titleOf(p) }) : t('poolact.detach_title', { name: titleOf(p) }),
-    testid: erase ? 'pool-erase' : 'pool-detach', danger: erase, ok: t('common.continue'),
-    text: erase ? t('poolact.erase_text') : t('poolact.detach_text'),
-    extra: h('div.stack', h('h3', erase ? t('poolact.lost') : t('poolact.contents')), contentsView(list), caption(t('poolact.stops_media'))),
-    typeToConfirm: erase ? titleOf(p) : undefined,
+/** More disks. `ids` are chosen already on the page of a disk. */
+export async function addDisk(p, ids = []) {
+  const picked = new Set(ids);
+  let x = null;
+  let w = null;
+  const plans = planner(urlOf(p, '/plan'), (plan, error) => { x = error ? { error } : { plan }; w.redraw(); });
+  const list = () => free().filter((c) => picked.has(c.id));
+  const count = () => { x = null; if (picked.size) plans.ask({ goal: goalOf(p), disks: [...picked], remove: [] }); else plans.stop(); };
+  if (!picked.size && free()[0] && free().length === 1 && !free()[0].has_data && !free()[0].copies) picked.add(free()[0].id);
+  count();
+  await ask({
+    title: t('pools.add_title', { name: titleOf(p) }), testid: 'pool-change', ok: t('pools.add'), watch: freeKey,
+    idle: () => !free().length, chosen: () => picked.size > 0, ready: () => picked.size && fits(x), erase: list,
+    draw: (win) => {
+      w = win;
+      if (!free().length) return waitDisk();
+      return [h('div.st-group', { role: 'group', 'aria-label': t('poolact.disks_free') }, diskRows({ list: free(), type: 'checkbox', picked, testid: 'change-add', onChange: () => { count(); win.redraw(); } })),
+        wipeLine(list()), picked.size ? result(x) : h('p.mut', t('pools.pick_disk'))];
+    },
+    run: (pw) => change(p, { disks: [...picked] }, list(), pw),
   });
-  if (!ok) return;
-  const label = erase ? t('poolact.erase') : t('poolact.detach');
-  await withAdminPassword({
-    intro: erase ? t('poolact.erase_confirm', { name: titleOf(p) }) : t('poolact.detach_confirm', { name: titleOf(p) }), submit: label,
+  plans.stop();
+}
+
+/** One disk less: its files go to the others first. */
+export async function takeDisk(p, devid = 0) {
+  const all = members(p).filter((m) => m.devid);
+  let pick = devid;
+  let x = null;
+  let w = null;
+  const plans = planner(urlOf(p, '/plan'), (plan, error) => { x = error ? { error } : { plan }; w.redraw(); });
+  const count = () => { x = null; if (pick) plans.ask({ goal: goalOf(p), disks: [], remove: [pick] }, 50); };
+  count();
+  await ask({
+    title: t('pools.take_title'), testid: 'pool-take', ok: t('pools.take'),
+    idle: () => Boolean(x?.plan?.refuse), chosen: () => pick, ready: () => pick && fits(x),
+    draw: (win) => {
+      w = win;
+      return [devid ? h('p', t('pools.take_text', { disk: memberName(all.find((m) => m.devid === devid) || {}) })) : h('p', t('pools.take_which')),
+        devid ? null : h('ul.picks', { role: 'radiogroup', 'aria-label': t('pools.take_which') }, all.map((m) => h('li', h('label',
+          h('input', { type: 'radio', name: 'out', checked: pick === m.devid, 'data-testid': `change-keep-${m.devid}`, onchange: () => { pick = m.devid; count(); win.redraw(); } }),
+          obj('disk', 'ok', 'x24'), h('span', h('b', memberName(m)), h('small', bytes(driveOf(m.device)?.size))))))),
+        pick ? result(x) : null,
+        fits(x) && x.plan.then.tolerates < x.plan.now.tolerates ? warnLine(t('poolact.less_safe'), true) : null];
+    },
+    run: (pw) => change(p, { remove: [pick] }, [], pw),
+  });
+  plans.stop();
+}
+
+/** How the files are kept; when that takes more disks, they are chosen here. */
+async function guard(p) {
+  const was = goalOf(p);
+  const picked = new Set();
+  let goal = was;
+  let x = null;
+  let w = null;
+  const plans = planner(urlOf(p, '/plan'), (plan, error) => { x = error ? { error } : { plan }; w.redraw(); });
+  const list = () => free().filter((c) => picked.has(c.id));
+  const count = () => { x = null; if (goal !== was) plans.ask({ goal, disks: [...picked], remove: [] }); else plans.stop(); };
+  const less = () => fits(x) && x.plan.then.tolerates < x.plan.now.tolerates;
+  const more = () => picked.size || ['too_few', 'no_room'].includes(x?.plan?.refuse);
+  await ask({
+    title: t('pools.how_keep'), testid: 'pool-change', ok: () => (less() ? t('pools.guard_drop') : t('poolact.change')), danger: less, watch: freeKey,
+    idle: () => goal === was, ready: () => goal !== was && fits(x), erase: list,
+    draw: (win) => {
+      w = win;
+      return [h('ul.picks', { role: 'radiogroup', 'aria-label': t('pools.how_keep') }, ['mirror', 'safe', 'max_space'].map((g) => h('li', h('label',
+        h('input', { type: 'radio', name: 'goal', value: g, checked: g === goal, 'data-testid': `change-goal-${g}`, onchange: () => { goal = g; count(); win.redraw(); } }),
+        h('span', h('b', wayName(g)), h('small', g === 'max_space' ? t('pools.none_note') : guardText(KEEPS[g]))), g === was ? h('small.st-end', t('poolact.now')) : null)))),
+      goal === was ? null : result(x),
+      goal !== was && more() ? [h('h3', t('poolact.disks_free')), free().length
+        ? h('div.st-group', { role: 'group', 'aria-label': t('poolact.disks_free') }, diskRows({ list: free(), type: 'checkbox', picked, testid: 'change-add', onChange: () => { count(); win.redraw(); } })) : h('p.mut', t('poolact.no_free_disks')), wipeLine(list())] : null,
+      less() ? warnLine(x.plan.then.tolerates ? t('poolact.less_safe') : t('pools.lost_if_breaks'), true) : null];
+    },
+    run: (pw) => change(p, { goal, disks: [...picked] }, list(), pw),
+  });
+  plans.stop();
+}
+
+// --- a change that runs, or has stopped --------------------------------------------------------
+
+const phaseWord = (c) => (c.back ? t('poolact.phase_back') : { convert: t('poolact.phase_convert'), remove: t('poolact.phase_remove'), spread: t('poolact.phase_spread'), grow: t('poolact.phase_grow') }[c.phase] || '');
+const step = (p, kind) => ask({
+  title: kind === 'retry' ? t('pools.go_on_title') : t('pools.back_title'), testid: `pool-change-${kind}-sure`, ok: kind === 'retry' ? t('poolact.retry') : t('poolact.cancel'),
+  draw: () => h('p', kind === 'retry' ? t('pools.go_on_text') : t('pools.back_text')),
+  run: async (pw) => {
+    try {
+      await call(() => post(urlOf(p, `/change/${kind}`), { admin_password: pw }, { label: t('poolact.task_change', { name: titleOf(p) }), timeout: SLOW }));
+    } finally {
+      await store.refresh(['storage', 'disks']);
+    }
+  },
+});
+const guarded = (p, fn) => exclusive(`act:${p.name}`, fn);
+
+/** What the server does with the disks now, and the way back. */
+export function changeView(p) {
+  const c = p.health?.change;
+  if (!c) return null;
+  const words = c.error ? (c.error === 'no_room' ? t('poolact.stopped_no_room') : t('poolact.stopped')) : t('poolact.running');
+  return h('section.panel', { 'data-testid': 'pool-changing' },
+    h('div.hd', h('h2', c.error ? t('pool.health_change_stopped') : t('pool.health_changing')), h('span.spacer'),
+      c.error ? button({ label: t('poolact.retry'), small: true, testid: 'pool-change-retry', onClick: () => guarded(p, () => step(p, 'retry')) }) : null,
+      c.can_cancel ? button({ label: t('poolact.cancel'), small: true, testid: 'pool-change-cancel', onClick: () => guarded(p, () => step(p, 'cancel')) }) : null),
+    c.error ? warnLine(words) : h('p.mut', words),
+    c.error ? null : progress(phaseWord(c), c.progress, 'pool-change-progress'));
+}
+export const progress = (word, v, testid) => h('div.st-go', h('span', word), v >= 0
+  ? [h('progress', { max: 1, value: v, 'aria-label': word, 'data-testid': testid }), h('b', percent(v))] : h('span.mut', t('mark.busy')));
+
+// --- name, disconnecting, deleting -------------------------------------------------------------
+
+export const renameWindow = (x, url, path, testid) => formDialog({
+  title: t('poolact.rename'), testid: `${testid}-rename`, submit: { label: t('common.save') },
+  fields: [{ name: 'title', label: t('poolact.title'), value: titleOf(x), hint: t('poolact.title_hint', { path }), attrs: { maxlength: 40 }, testid: `${testid}-title` }],
+  onSubmit: async (v) => {
+    const title = v.title.trim();
+    await call(() => put(url, { title: title === x.name ? '' : title }, { label: t('poolact.rename') }));
+    await store.refresh(['storage']);
+    return true;
+  },
+});
+
+async function leave(ctx, p, erase) {
+  let c = keptContents(p.name) || undefined;
+  const count = Math.max(1, members(p).filter((m) => !gone(m)).length);
+  const used = p.mounted && p.size ? bytes(p.size - p.free, { zero: true }) : '';
+  const name = titleOf(p);
+  const label = erase ? t('pools.delete') : t('poolact.detach');
+  const ok = await ask({
+    title: erase ? t('poolact.erase_title', { name }) : t('poolact.detach_title', { name }), testid: erase ? 'pool-erase' : 'pool-detach', wide: true, danger: erase, ok: label,
+    typed: erase ? name : undefined, waiting: t('pools.working'),
+    draw: (w) => {
+      if (!w.asked) { w.asked = true; contentsOf(p.name, { fresh: true }).then((r) => { c = r; w.redraw(); }, () => {}); }
+      return [h('p', erase ? (used ? t('pools.delete_text', { size: used }) : t('poolact.erase_text')) : t('poolact.detach_text')),
+        fate(c, { lost: erase, used: p.mounted && p.size ? p.size - p.free : 0 }),
+        points([erase ? ['hard-drive', tn('pools.disks_freed', count)] : null, ['info', t('poolact.stops_media')], !erase && p.encrypted ? ['lock', t('pools.detach_key')] : null])];
+    },
     run: async (pw) => {
-      started();
+      const o = { label: `${label}: ${name}`, timeout: SLOW };
       try {
-        const o = { label: `${label}: ${titleOf(p)}`, timeout: SLOW };
-        await call(() => (erase ? del(`${API}/${enc(p.name)}`, { confirm: titleOf(p), admin_password: pw }, o) : post(`${API}/${enc(p.name)}/detach`, { admin_password: pw }, o)));
-        toast(erase ? t('poolact.erased', { name: titleOf(p) }) : t('poolact.detached', { name: titleOf(p) }), 'ok', { ms: 15000 });
+        await call(() => (erase ? del(urlOf(p), { confirm: name, admin_password: pw }, o) : post(urlOf(p, '/detach'), { admin_password: pw }, o)));
+        forgetContents(p.name);
       } finally {
-        await store.refresh(['storage', 'disks', 'sharing']);
+        await refresh();
       }
-      if (ctx.alive() && ctx.params.name === p.name) ctx.navigate('#/storage');
     },
   });
+  if (!ok) return;
+  toast(erase ? t('poolact.erased', { name }) : t('poolact.detached', { name }), 'ok', { ms: 15000 });
+  leavePage(ctx, poolHref(p.name));
 }
 
-/** The actions of a storage for its header; `cur()` is its newest state. */
-export function poolActions(ctx, p) {
-  const key = `act:${p.name}`;
-  const busy = inflight.has(key);
-  const changing = Boolean(p.health && p.health.change);
-  const cur = () => ((store.data('storage') || {}).pools || []).find((x) => x.name === p.name) || p;
-  const off = !p.mounted ? t('poolact.no_away') : changing ? t('poolact.no_busy') : undefined;
-  const mk = (id, label, fn, more = {}) => ({ label, testid: `pool-${id}`, busy, onClick: () => exclusive(key, (started) => fn(cur(), started)), ...more });
-  return {
-    change: mk('act-change', t('poolact.change'), changeWizard, { icon: 'drive', disabled: Boolean(off), title: off }),
-    rest: [
-      mk('act-rename', t('poolact.rename'), rename),
-      mk('act-detach', t('poolact.detach'), (x, st) => leave(ctx, x, false, st), { disabled: Boolean(off), title: off }),
-      mk('act-erase', t('poolact.erase'), (x, st) => leave(ctx, x, true, st), { kind: 'danger' }),
-    ],
-  };
+// --- the list of actions -----------------------------------------------------------------------
+
+const cur = (p) => pools().find((x) => x.name === p.name) || p;
+
+/** Why disks and protection cannot be touched now. */
+export function notNow(p) {
+  if (!p.mounted) return t('poolact.no_away');
+  if (p.health?.change || ['rebuilding', 'checking', 'changing'].includes(p.health?.state)) return t('poolact.no_busy');
+  return needsDisk(p) ? t('poolact.no_degraded') : undefined;
 }
+export const swapItem = (p, devid) => {
+  const lost = needsDisk(p);
+  const why = lost ? (p.health?.change || p.health?.state === 'rebuilding' ? t('poolact.no_busy') : undefined) : notNow(p);
+  return { id: 'replace', label: t('pool.replace'), hint: why ? undefined : t('pools.hint_swap'), icon: 'swap', why, testid: `pool-replace-${p.name}`, run: () => guarded(p, () => swapDisk(cur(p), devid)) };
+};
+export const addItem = (p, ids) => ({
+  id: 'add-disk', label: t('archive.add'), hint: free().length ? t('pools.hint_add') : t('pools.no_free_short'), icon: 'add', why: notNow(p), testid: 'pool-act-change', run: () => guarded(p, () => addDisk(cur(p), ids)),
+});
+const folderItem = (ctx, p) => (store.get('sharing').enabled ? {
+  id: 'folder', label: t('folder.create'), hint: t('create.share_hint'), icon: 'folder', why: p.mounted ? undefined : t('poolact.no_away'), testid: `pool-share-${p.name}`, run: () => createFolder(ctx, p.name),
+} : null);
+
+register('pool', (ctx, p) => {
+  const needs = needsDisk(p);
+  const worn = wornMembers(p).filter((m) => m.devid);
+  const off = notNow(p);
+  const act = (id, label, icon_, fn, more) => ({ id, label, icon: icon_, testid: `pool-act-${id}`, run: () => guarded(p, () => fn(cur(p))), ...more });
+  const sound = members(p).filter((m) => m.devid).length;
+  return [
+    [needs || (worn.length && !isArray(p)) ? swapItem(p, needs ? 0 : worn[0]?.devid) : null, addItem(p),
+      act('out', t('pools.take_out'), 'remove', (x) => takeDisk(x), { hint: t('pools.hint_out'), why: off || (isArray(p) ? t('poolact.no_parity_remove') : sound < 2 ? t('pools.only_disk') : undefined) }),
+      act('guard', t('pools.guard_change'), 'shield', guard, { hint: guardText(keeps(p)), why: off || (isArray(p) ? t('poolact.no_parity_goal') : undefined) })],
+    [folderItem(ctx, p), ctx.features.backups ? { id: 'versions', label: t('folder.versions'), hint: t('pools.hint_versions'), icon: 'history', href: poolHref(p.name, 'versions') } : null],
+    [act('rename', t('poolact.rename'), 'edit', (x) => renameWindow(x, urlOf(x), `/var/srv/pools/${x.name}`, 'pool')),
+      p.encrypted ? act('key', t('pools.key_renew'), 'key', renewKey, { hint: t('pools.hint_key'), why: keyWaits(p) }) : null],
+    [act('detach', t('poolact.detach'), 'eject', (x) => leave(ctx, x, false), { hint: t('pools.hint_detach'), why: !p.mounted ? t('poolact.no_away') : p.health?.change ? t('poolact.no_busy') : undefined })],
+    [act('erase', t('pools.delete'), 'delete', (x) => leave(ctx, x, true), { danger: true, hint: p.mounted && p.size ? t('pools.hint_delete', { size: bytes(p.size - p.free, { zero: true }) }) : undefined })],
+  ];
+});
 
 // --- connecting ------------------------------------------------------------------------------
 
-async function attach(ctx, f, started) {
-  const pools = (store.data('storage') || {}).pools || [];
-  const v = await formDialog({
-    title: t('poolact.attach_title', { name: f.name }), testid: 'pool-attach', intro: t('poolact.attach_text'), submit: { label: t('common.continue') },
-    fields: [{
-      name: 'name', label: t('pool.name'), value: pools.some((p) => p.name === f.name) ? '' : f.name, hint: t('pool.name_hint'), attrs: { maxlength: 16 }, testid: 'attach-name',
-      validate: (x) => (!NAME_RE.test(x.trim()) ? t('pool.bad_name') : pools.some((p) => p.name === x.trim()) ? t('pool.name_taken', { name: x.trim() }) : ''),
-    }],
-  });
-  if (!v) return;
-  const name = v.name.trim();
-  await withAdminPassword({
-    intro: t('poolact.attach_confirm', { name }), submit: t('poolact.attach'),
-    run: async (pw) => {
-      started();
-      try {
-        await call(() => post('/api/v1/storage/attach', { uuid: f.uuid, name, admin_password: pw }, { label: t('poolact.task_attach', { name }), timeout: SLOW }));
-        toast(t('poolact.attached', { name: poolTitle(name) }), 'ok');
-      } finally {
-        await store.refresh(['storage', 'disks', 'sharing']);
-      }
-      if (ctx.alive() && !ctx.params.name) ctx.navigate(`#/storage/pool/${enc(name)}`);
+const nameInput = (value, testid) => h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 16, value, 'data-testid': testid });
+/** The name of a storage that comes back; another one may have it already. */
+export function nameOfBack(name) {
+  const taken = everyStorage().map((p) => p.name);
+  const input = nameInput(taken.includes(name) ? '' : name, 'attach-name');
+  const control = field({ label: t('pools.name_label'), control: input });
+  return {
+    control, get: () => input.value.trim(),
+    check() {
+      const v = input.value.trim();
+      const err = !NAME_RE.test(v) ? t('pool.bad_name') : taken.includes(v) ? t('pool.name_taken', { name: v }) : '';
+      control.setError(err);
+      return !err;
     },
-  });
+  };
 }
 
-/** Storages on the disks that are not connected: a panel, or nothing. */
-export async function foundPanel(ctx) {
-  let list = [];
-  try {
-    list = ((await get('/api/v1/storage/found', { timeout: 30000 })) || {}).pools || [];
-  } catch { return null; } // an older or silent helper: nothing to offer
-  if (!list.length) return null;
-  return panel({ title: t('poolact.found'), testid: 'found-panel' },
-    h('div.stack', list.map((f) => h('div.stack.tight', { 'data-testid': `found-${f.name}` },
-      h('div.row', h('strong', f.name), h('span.faint', f.disks.map((d) => [d.model || shortDev(d.device), bytes(d.size)].join(' · ')).join(', ')), h('span.spacer'),
-        f.problem ? null : button({ label: t('poolact.attach'), small: true, testid: `attach-${f.name}`, onClick: () => exclusive(`attach:${f.uuid}`, (st) => attach(ctx, f, st)) })),
-      f.problem ? alert('warn', refusal(f.problem) || t('poolact.no_refused')) : null))),
-    caption(t('poolact.found_text')));
+async function attach(ctx, f) {
+  const name = nameOfBack(f.name);
+  const key = h('textarea.mono', { rows: 2, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'data-testid': 'attach-key' });
+  const keyField = field({ label: t('pools.key_field'), hint: t('pools.key_field_hint'), control: key });
+  let needs = Boolean(f.needs_key);
+  let bare = false; // the key would lie on a system disk that is not encrypted
+  let agreed = false;
+  const ok = await ask({
+    title: t('poolact.attach_title', { name: f.name }), testid: 'pool-attach', ok: t('poolact.attach'), waiting: t('pools.working'),
+    ready: () => name.get() && (!needs || key.value.trim()) && (!bare || agreed),
+    draw: () => [h('p', t('poolact.attach_text')), name.control, needs ? keyField : null,
+      bare ? h('div.st-erase', { 'data-testid': 'attach-exposed' }, warnLine(t('pools.exposed_text')), h('label', h('input', { type: 'checkbox', checked: agreed, 'data-testid': 'attach-exposed-ok', onchange: (ev) => { agreed = ev.target.checked; } }), t('pools.exposed_ok'))) : null],
+    run: async (pw) => {
+      keyField.setError('');
+      if (!name.check()) throw Object.assign(new Error(), { quiet: true }); // said at the field
+      try {
+        await call(() => post('/api/v1/storage/attach', { uuid: f.uuid, name: name.get(), ...(needs ? { recovery_key: key.value.trim() } : {}), ...(bare && agreed ? { exposed: true } : {}), admin_password: pw }, { label: t('poolact.task_attach', { name: name.get() }), timeout: SLOW }));
+      } finally {
+        await refresh();
+      }
+      return true;
+    },
+    onError: (e, w) => {
+      if (e.why === 'key_needed' || e.why === 'key_wrong') { needs = true; w.redraw(); keyField.setError(e.message); key.focus(); return true; }
+      if (e.why === 'key_exposed') { bare = true; w.redraw(); w.show('[data-testid="attach-exposed-ok"]'); return true; }
+      return false;
+    },
+  });
+  if (!ok) return;
+  toast(t('poolact.attached', { name: name.get() }), 'ok');
+  ctx.navigate(poolHref(name.get()));
 }
+
+/** Storages that lie on the disks and are not connected. */
+export async function foundPools() {
+  try { return (await get('/api/v1/storage/found', { timeout: 30000 }))?.pools || []; } catch { return []; } // an older or silent helper: nothing to offer
+}
+/** One that was found: its name, its disks and the button. */
+export const foundRow = ({ name, disks, problem, lock, testid, button: b }) => h('li', { 'data-testid': testid }, obj('pool', problem ? 'warn' : 'off', 'x24'),
+  h('span', h('b', name), h('small', disks), problem ? say('warn', problem) : lock ? h('small', t('pools.locked')) : null), b);
+export const poolFoundRow = (ctx, f) => foundRow({
+  name: f.name, disks: f.disks.map((d) => [d.model || shortDev(d.device), bytes(d.size)].join(', ')).join('; '), lock: f.needs_key, testid: `found-${f.name}`,
+  problem: f.problem ? refusal(f.problem) || t('poolact.no_refused') : '',
+  button: f.problem ? null : button({ label: t('poolact.attach'), small: true, testid: `attach-${f.name}`, ariaLabel: t('poolact.attach_title', { name: f.name }), onClick: () => exclusive(`attach:${f.uuid}`, () => attach(ctx, f)) }),
+});

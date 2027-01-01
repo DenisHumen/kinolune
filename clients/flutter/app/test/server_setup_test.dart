@@ -107,6 +107,14 @@ class FakeSession implements ServerSession {
   @override
   Future<String> renameServer(String name) async => name;
 
+  // No timer for the night (SRV-035: server_machine_test.dart).
+  @override
+  Future<ServerNightUpdate?> nightUpdate() async => null;
+
+  @override
+  Future<ServerNightUpdate?> setNightUpdate({required bool enabled}) async =>
+      null;
+
   // Not Kinolune OS (DIST-035: server_os_test.dart).
   @override
   Future<ServerOsUpdate?> osUpdate() async => null;
@@ -1707,7 +1715,7 @@ void main() {
       ('No such file or directory (os error 2)', en.serverManageFolderMissing),
       ('Access is denied. (os error 5)', en.serverManageFolderDenied),
       ('connection timed out', en.serverManageFolderSlow),
-      ('disk quota', en.serverManageFolderUnread('disk quota')),
+      ('disk quota', en.serverManageFolderUnread),
     ]) {
       expect(serverFolderProblem(en, raw), words, reason: raw);
     }

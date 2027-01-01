@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
+import '../errors/friendly_errors.dart';
 import '../l10n/l10n.dart';
 import '../screens/detail_sections.dart' show formatSize;
 import '../services/app_services.dart';
@@ -277,10 +278,10 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
         'forbidden' => l.osUpdateForbidden,
         'busy' => l.serverOsBusy,
         'halted' => l.osUpdateHalted,
-        _ => l.osUpdateFailed(f.message),
+        _ => l.osUpdateFailed(errorText(l, f.code)),
       };
     }
-    return l.osUpdateFailed('$f');
+    return l.osUpdateFailed(errorTextOf(l, f));
   }
 
   String _notes(Map<String, String> notes) {

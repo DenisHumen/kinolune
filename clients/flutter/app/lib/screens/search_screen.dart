@@ -16,7 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCrescent;
+import 'package:pa_design/pa_design.dart' show PaCrescent, PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -40,9 +40,12 @@ import '../widgets/glass_pill.dart';
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
 import '../widgets/waiting.dart';
-import 'music/music_pages.dart' show openAlbum, openArtist;
+import '../widgets/work_page.dart' show WorkWaiting;
+import 'music/album_menu.dart' show showAlbumMenu;
+import 'music/music_pages.dart' show openAlbum, openArtist, showTrackMenu;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
+import 'detail_sections.dart' show PersonPhoto;
 import 'playback.dart';
 import 'routes.dart';
 import 'search_model.dart';
@@ -56,6 +59,7 @@ import 'twitch_screen.dart' show ChannelTile;
 String searchSectionTitle(AppLocalizations l, SearchSection s) => switch (s) {
   SearchSection.movies => l.navMovies,
   SearchSection.shows => l.navShows,
+  SearchSection.people => l.searchGroupPeople,
   SearchSection.episodes => l.searchEpisodes,
   SearchSection.artists => l.musicSectionArtists,
   SearchSection.albums => l.musicSectionAlbums,
@@ -69,6 +73,7 @@ String searchSectionTitle(AppLocalizations l, SearchSection s) => switch (s) {
 enum SearchKind {
   movies({SearchSection.movies}),
   shows({SearchSection.shows, SearchSection.episodes}),
+  people({SearchSection.people}),
   music({SearchSection.artists, SearchSection.albums, SearchSection.tracks});
 
   const SearchKind(this.sections);
@@ -78,6 +83,7 @@ enum SearchKind {
   String title(AppLocalizations l) => switch (this) {
     movies => l.navMovies,
     shows => l.navShows,
+    people => l.searchGroupPeople,
     music => l.navMusic,
   };
 }
@@ -98,9 +104,18 @@ class _SearchScreenState extends State<SearchScreen> {
   SearchHistory? _history;
   MusicSearchIndex? _music;
   ValueNotifier<int>? _focusRequests;
+  LibraryTicks? _ticks;
+
+  /// The library changed while the results were not on screen.
+  bool _stale = false;
+
+  /// Tickers are off in a hidden section and under a page or a player that
+  /// covers this one: a film saves its place every couple of seconds.
+  bool _seen = true;
 
   /// The TV can listen (a system speech recognizer).
   bool _voice = false;
+  final _speak = FocusNode(debugLabel: 'search voice');
 
   bool _shown = false;
 
@@ -143,6 +158,8 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     }
     _shown = shown;
+    _seen = shown && TickerMode.valuesOf(context).enabled;
+    if (_seen && _stale) _libraryChanged();
     // Ctrl/Cmd+K, «/» and the menu ask for the field (UI-045).
     final requests = context
         .findAncestorStateOfType<AppShellState>()
@@ -159,8 +176,10 @@ class _SearchScreenState extends State<SearchScreen> {
       services.preferences,
       key: services.profileControl.searchHistoryKey,
     )..load();
+    _ticks = LibraryTicks(services.libraryChanges(), _libraryChanged);
     if (widget.initialQuery.trim().isNotEmpty) {
       _search!.submit(widget.initialQuery);
+      _whenFound();
     }
     if (KDensity.of(context).isTv) {
       VoiceInput.instance.available().then((v) {
@@ -173,11 +192,13 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_typeToSearch);
     _focusRequests?.removeListener(_onFocusRequest);
+    _ticks?.dispose();
     _search?.dispose();
     _history?.dispose();
     _music?.dispose();
     _text.dispose();
     _field.dispose();
+    _speak.dispose();
     _bestPlay.dispose();
     super.dispose();
   }
@@ -224,6 +245,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _submit(String q) {
+    if (q.trim().isNotEmpty) _whenFound();
     _search!.submit(q);
     _history!.add(q);
   }
@@ -231,6 +253,16 @@ class _SearchScreenState extends State<SearchScreen> {
   void _fromHistory(String q) {
     _setText(q);
     _submit(q);
+  }
+
+  /// Found titles come and go with the library.
+  void _libraryChanged() {
+    final search = _search;
+    if (!mounted || search == null) return;
+    _stale = !_seen;
+    if (_stale) return;
+    // What is being searched now may have missed the change.
+    search.busy ? _ticks?.again() : unawaited(search.refresh());
   }
 
   /// What is shown may have changed: the same query once more.
@@ -265,10 +297,29 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _listen() async {
     final l = context.l10n;
     final language = Localizations.localeOf(context).toLanguageTag();
-    final text = await VoiceInput.instance.listen(
-      language: language,
-      prompt: l.searchVoicePrompt,
-    );
+    final String? text;
+    try {
+      text = await VoiceInput.instance.listen(
+        language: language,
+        prompt: l.searchVoicePrompt,
+      );
+    } on VoiceFailure catch (e) {
+      if (!mounted) return;
+      // Once more is one press away.
+      _speak.requestFocus();
+      ScaffoldMessenger.maybeOf(context)
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(switch (e) {
+              VoiceFailure.notHeard => l.tvNotHeard,
+              VoiceFailure.microphone => l.tvMicDenied,
+              VoiceFailure.failed => l.searchVoiceFailed,
+            }),
+          ),
+        );
+      return;
+    }
     if (!mounted || text == null) return;
     _setText(text);
     _submit(text);
@@ -302,9 +353,50 @@ class _SearchScreenState extends State<SearchScreen> {
   void _toResults() {
     if (_bestPlay.context?.mounted ?? false) {
       _bestPlay.requestFocus();
-    } else {
+    } else if (_field.hasFocus) {
       _field.focusInDirection(TraversalDirection.down);
+    } else {
+      (_firstUnderField() ?? _field).requestFocus();
     }
+  }
+
+  FocusNode? _firstUnderField() {
+    final under = [
+      ...?_field.enclosingScope?.traversalDescendants.where(
+        (n) =>
+            n is! FocusScopeNode &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty &&
+            n.rect.top >= _field.rect.bottom,
+      ),
+    ];
+    if (under.isEmpty) return null;
+    return under.reduce((a, b) {
+      final dy = a.rect.top - b.rect.top;
+      if (dy.abs() > 1) return dy < 0 ? a : b;
+      return a.rect.left <= b.rect.left ? a : b;
+    });
+  }
+
+  /// BUG-670, BUG-673: a TV takes the remote to what is found: a query from
+  /// the system, the search key of the keyboard, a recent query and a voice
+  /// left it on nothing, and the first press led to «Clear».
+  void _whenFound() {
+    if (!KDensity.of(context).isTv) return;
+    _search!
+      ..removeListener(_toFirstResults)
+      ..addListener(_toFirstResults);
+  }
+
+  void _toFirstResults() {
+    final search = _search!;
+    if (search.groups.isEmpty && search.busy) return;
+    search.removeListener(_toFirstResults);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (SectionActive.of(context)) _toResults();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   KeyEventResult _fieldKey(FocusNode _, KeyEvent event) {
@@ -506,6 +598,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       const SizedBox(width: 12),
                                       KButton(
                                         key: const ValueKey('search-voice'),
+                                        focusNode: _speak,
                                         label: l.searchVoice,
                                         icon: Icons.mic,
                                         onPressed: _listen,
@@ -736,6 +829,7 @@ class _FoundWhileTyping extends StatelessWidget {
               title: i.title,
               subtitle: i.year?.toString() ?? '',
               onTap: () => remember(() => openItem(context, i)),
+              onContextMenu: (p) => _menu(context, i, p),
             ),
           ],
         ],
@@ -804,6 +898,18 @@ Widget _card(
         onTap: () => remember(() => openItem(context, it)),
         onContextMenu: (p) => _menu(context, it, p),
       );
+    case SearchSection.people:
+      final p = item as LibraryPerson;
+      return PersonCard(
+        key: key,
+        person: p,
+        width: width ?? d.albumWidth,
+        onTap: () => remember(
+          () =>
+              personOpener(context)
+                  ?.call(CreditPerson(name: p.name, photoUrl: p.photoUrl)),
+        ),
+      );
     case SearchSection.episodes:
       final e = item as LibraryItem;
       return WatchedEpisodeBuilder(
@@ -844,6 +950,8 @@ Widget _card(
         title: albumTitle(l, a),
         subtitle: albumArtist(l, a),
         onTap: () => remember(() => openAlbum(context, h.music!, a)),
+        onContextMenu: (at) =>
+            showAlbumMenu(context, h.music!, a, position: at),
       );
     case SearchSection.audiobooks:
       final b = item as Audiobook;
@@ -876,6 +984,13 @@ Widget _tile(
         track: tracks[i],
         showArt: true,
         onTap: () => remember(() => playTracks(context, tracks, i)),
+        // BUG-739: the menu of the lists of the music.
+        onContextMenu: (at) => showTrackMenu(
+          context,
+          libraryMusic(Services.read(context).library),
+          MusicTrack.fromItem(tracks[i]),
+          position: at,
+        ),
       );
     case SearchSection.personal:
       final hit = item as PersonalHit;
@@ -1020,6 +1135,74 @@ class SearchGroupView extends StatelessWidget {
   }
 }
 
+/// A person of the library: the photo, the name, in how many titles.
+class PersonCard extends StatelessWidget {
+  const PersonCard({
+    super.key,
+    required this.person,
+    required this.width,
+    required this.onTap,
+  });
+
+  final LibraryPerson person;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final titles = context.l10n.personTitles(person.titles);
+    return SizedBox(
+      width: width,
+      child: Column(
+        children: [
+          KFocusable(
+            onActivate: onTap,
+            focusScale: d.focusScalePoster,
+            radius: 999,
+            lift: true,
+            semanticLabel: '${person.name}, $titles',
+            builder: (context, _) => AspectRatio(
+              aspectRatio: 1,
+              child: ExcludeSemantics(
+                child: ClipOval(
+                  child: PersonPhoto(name: person.name, url: person.photoUrl),
+                ),
+              ),
+            ),
+          ),
+          // The name opens the page too, as under every other card.
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Column(
+                children: [
+                  SizedBox(height: d.isTv ? 10 : 8),
+                  Text(
+                    person.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.titleSmall,
+                  ),
+                  Text(
+                    titles,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// A video of a personal library in the results.
 class _PersonalTile extends StatelessWidget {
   const _PersonalTile({super.key, required this.hit, required this.onTap});
@@ -1103,11 +1286,45 @@ class SearchAllScreen extends StatefulWidget {
 
 class _SearchAllScreenState extends State<SearchAllScreen> {
   late Future<SearchHits?> _hits = widget.load();
+  LibraryTicks? _ticks;
+
+  /// As on the search screen: a covered page waits with reading.
+  bool _seen = true;
+  bool _stale = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Channels are of the network, not of the library.
+    if (widget.section == SearchSection.channels) return;
+    _seen = TickerMode.valuesOf(context).enabled;
+    if (_seen && _stale) _libraryChanged();
+    _ticks ??= LibraryTicks(
+      Services.of(context).libraryChanges(),
+      _libraryChanged,
+    );
+  }
+
+  void _libraryChanged() {
+    _stale = !_seen;
+    // Not read: the old results stay.
+    if (_seen) unawaited(_again().onError<Object>((_, _) {}));
+  }
+
+  @override
+  void dispose() {
+    _ticks?.dispose();
+    super.dispose();
+  }
 
   /// The same results once more; the old ones stay on screen meanwhile.
   Future<void> _again() async {
     final hits = await widget.load();
-    if (mounted) setState(() => _hits = SynchronousFuture(hits));
+    if (!mounted) return;
+    // Braces: a callback that returns a future is an error of setState.
+    setState(() {
+      _hits = SynchronousFuture(hits);
+    });
   }
 
   @override
@@ -1128,7 +1345,49 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
           final hits = snap.data;
           final Widget body;
           if (snap.connectionState != ConnectionState.done) {
-            body = const WaitingRows();
+            body = _isList(widget.section)
+                ? WorkWaiting(rows: 8, label: l.searchWaiting)
+                : PaWaiting(
+                    label: l.searchWaiting,
+                    child: Padding(
+                      padding: d.pageSides,
+                      child: Wrap(
+                        spacing: d.gap,
+                        runSpacing: 18,
+                        children: [
+                          for (var i = 0; i < 24; i++)
+                            SizedBox(
+                              width: _cardWidth(d, widget.section),
+                              child: WaitingCard(
+                                aspect: switch (widget.section) {
+                                  SearchSection.movies ||
+                                  SearchSection.shows => 2 / 3,
+                                  SearchSection.episodes => 16 / 9,
+                                  _ => 1,
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+          } else if (snap.hasError) {
+            body = SizedBox(
+              height: 300,
+              child: EmptyState(
+                icon: Icons.error_outline,
+                title: l.searchFailed,
+                action: KButton(
+                  key: const ValueKey('search-all-retry'),
+                  autofocus: d.isTv,
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: () => setState(() {
+                    _hits = widget.load();
+                  }),
+                ),
+              ),
+            );
           } else if (hits == null || hits.items.isEmpty) {
             body = SizedBox(
               height: 260,
@@ -1157,6 +1416,10 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
             );
           }
           return ListView(
+            // BUG-756: an index makes a node around all the rows; cut at the edge as
+            // they scroll, it holds them still for a screen reader on Windows.
+            addSemanticIndexes: false,
+
             clipBehavior: Clip.none,
             padding: EdgeInsets.only(top: 8, bottom: d.bottomOf(context) + 90),
             children: [body],
@@ -1255,6 +1518,11 @@ class _HistoryListState extends State<_HistoryList> {
                     removeNode: _nodeOf(q),
                   ),
                 TextButton(
+                  // As tall as a chip: the lines stand at one distance.
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: widget.onClear,
                   child: Text(l.searchHistoryClear),
                 ),

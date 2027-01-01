@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -23,11 +24,11 @@ import 'package:kinolune/plus/plus_paywall.dart';
 import 'package:kinolune/plus/plus_purchase_controller.dart';
 import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/external_links.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
-import 'package:kinolune/services/secure_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
@@ -72,6 +73,9 @@ class _Signed extends AccountController {
 
   AccountSubscription now;
   int refreshed = 0;
+
+  @override
+  bool purchaseNotLinked = false;
 
   @override
   AccountPhase get phase => AccountPhase.signedIn;
@@ -480,11 +484,15 @@ void main() {
   group('the account has it from another store', () {
     final later = DateTime.now().add(const Duration(days: 40));
 
-    Future<_Signed> show(WidgetTester t, AccountSubscription s) async {
+    Future<_Signed> show(
+      WidgetTester t,
+      AccountSubscription s, {
+      bool notLinked = false,
+    }) async {
       t.view.physicalSize = const Size(430, 932);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final account = _Signed(s);
+      final account = _Signed(s)..purchaseNotLinked = notLinked;
       addTearDown(account.dispose);
       await t.pumpWidget(
         _app(
@@ -525,12 +533,29 @@ void main() {
       expect(_key('plus-paywall-elsewhere'), findsOneWidget);
     });
 
+    testWidgets('the store has it, but not for this account (BUG-732)', (
+      t,
+    ) async {
+      store.emit(PlusStatus(active: true, expiresAt: later, willRenew: true));
+      await show(t, AccountSubscription.none, notLinked: true);
+      expect(_key('plus-paywall-not-linked'), findsOneWidget);
+      await t.ensureVisible(_key('plus-paywall-restore'));
+      await t.tap(_key('plus-paywall-restore'));
+      await t.pumpAndSettle();
+      // Not «Покупки восстановлены»: the account got nothing.
+      expect(_key('plus-paywall-notice'), findsNothing);
+      expect(_key('plus-paywall-not-linked'), findsOneWidget);
+    });
+
     testWidgets('a gift and one that is over can be bought', (t) async {
       await show(t, bought(freeUntilMs: later.millisecondsSinceEpoch));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      // BUG-720: and it is said that there is one, and until when.
+      expect(_key('plus-paywall-status'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await show(t, bought(until: DateTime(2026)));
       expect(_key('plus-paywall-buy'), findsOneWidget);
+      expect(_key('plus-paywall-status'), findsNothing);
     });
 
     testWidgets('refunded here: the prices, whatever the account still says', (
@@ -755,6 +780,39 @@ void main() {
         expect(_key('plus-paywall-plan-annual'), findsOneWidget);
       },
     );
+
+    testWidgets('one card: the account, under it the subscription (DSN-076)', (
+      t,
+    ) async {
+      if (AppFlavor.isFull) return;
+      debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = () => store;
+      addTearDown(plusEntitlements.clear);
+      await pumpSlot(t);
+      final row = _key('kinolune-plus-open');
+      Finder within(String s) =>
+          find.descendant(of: row, matching: find.text(s));
+      expect(
+        find.ancestor(of: row, matching: find.byType(AccountCard)),
+        findsOneWidget,
+      );
+      expect(find.byType(KButton), findsNothing);
+      // What it gives; for who has it, until when.
+      expect(within(ru.plusPaywallFeatureRemote), findsOneWidget);
+      plusEntitlements.applyStore(
+        PlusStatus(active: true, expiresAt: DateTime(2099, 2, 3)),
+      );
+      await t.pumpAndSettle();
+      expect(within(kPlusName), findsOneWidget);
+      final until = ru.plusPaywallActive('|').split('|').first;
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(RegExp('^$until.*2099')),
+        ),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('the prices stay when the page is built again (SUB-016)', (
       t,

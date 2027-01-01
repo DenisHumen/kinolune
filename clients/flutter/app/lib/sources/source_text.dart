@@ -4,7 +4,7 @@
 // errors, speeds and relative times.
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, debugPrint, defaultTargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -36,6 +36,32 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.onedrive => 'OneDrive', // l10n-ignore
   SourceType.dropbox => 'Dropbox', // l10n-ignore
 };
+
+/// An address in the place of a name: an IP, `nas.local`, `https://…`.
+final _addressName = RegExp(
+  r'^\w+://|' // l10n-ignore
+  r'^\d{1,3}(\.\d{1,3}){3}(:\d+)?$|'
+  r'^\[?[0-9a-f]*(:[0-9a-f]*){2,}\]?(:\d+)?$|'
+  r'^\S+\.(local|lan|internal)(:\d+)?$', // l10n-ignore
+  caseSensitive: false,
+);
+
+/// How a source that does not answer is called: its name in the list of
+/// sources, or what it is when the name is only an address.
+String sourceSpokenName(AppLocalizations l, String name, SourceType? type) {
+  final shown = l.placeName(name).trim();
+  if (type == null || (shown.isNotEmpty && !_addressName.hasMatch(shown))) {
+    return shown;
+  }
+  return switch (type) {
+    SourceType.smb ||
+    SourceType.nfs ||
+    SourceType.webdav ||
+    SourceType.sftp ||
+    SourceType.ftp => l.sourcesNetworkFolder,
+    _ => sourceTypeLabel(l, type),
+  };
+}
 
 /// The server of a source in a few letters (`sftp://nas:2222`), to tell two
 /// of one name apart (BUG-616). Null: it has none, as a folder here.
@@ -151,6 +177,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.certificateUnknown => l.sourcesErrorCertificateUnknown,
       SourceErrorCode.notEncrypted => l.sourcesErrorNotEncrypted,
       SourceErrorCode.signedOut => l.sourcesErrorSignedOut,
+      SourceErrorCode.serverOld => l.sourcesErrorServerOld,
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
       SourceErrorCode.unreachable => l.sourcesErrorUnreachable,
@@ -171,6 +198,20 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.notIndexable => l.sourcesErrorNotIndexable,
       SourceErrorCode.other => l.sourcesErrorOther,
     };
+
+final _toldToLog = <String>{};
+
+/// What stands under «Details» of a source error. A library of the app that
+/// did not load answers with the paths of the system loader: they are for the
+/// log only, once.
+String? sourceErrorDetail(String? raw) {
+  final loader = RegExp(
+    r'libsmb2 not found|cannot load \S*smb2|not a usable libsmb2|dlopen', // l10n-ignore
+  );
+  if (raw == null || !raw.contains(loader)) return raw;
+  if (_toldToLog.add(raw)) debugPrint('Source library not loaded: $raw');
+  return null;
+}
 
 /// BUG-212: a full path the way this system writes it.
 String folderExample() => switch (defaultTargetPlatform) {

@@ -52,6 +52,13 @@ const Set<String> kSubtitleExtensions = {
   '.txt',
 };
 
+/// Whether the name of a file ends as a subtitle file's.
+bool isSubtitleFileName(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0 &&
+      kSubtitleExtensions.contains(name.substring(dot).toLowerCase());
+}
+
 /// The OSD panel: the Audio · Subtitles · Video tabs (UI-014), a subtitle
 /// file or search, speed, zoom, chapters, info. Beside the picture, as a
 /// bottom sheet or low in the corner of a TV ([placement]).
@@ -63,9 +70,12 @@ class OsdSidePanel extends StatelessWidget {
     required this.request,
     required this.osd,
     required this.onClose,
+    this.onQuickMenu,
+    this.tracks = true,
     this.onSelectSubtitle,
     this.drawnSubtitle,
     this.onSubtitleFile,
+    this.onPickSubtitleFile,
     this.onSubtitleDelay,
     this.onSubtitleDownloaded,
     this.subtitleLanguages = const [],
@@ -121,6 +131,13 @@ class OsdSidePanel extends StatelessWidget {
   final OsdController osd;
   final VoidCallback onClose;
 
+  /// Opens what the app has over any page of a TV (DSN-064).
+  final VoidCallback? onQuickMenu;
+
+  /// On the sheet of a TV: there are subtitles and sound to choose from. A
+  /// stream has neither (DSN-072).
+  final bool tracks;
+
   /// Picks a subtitle track (PlayerScreen remembers it for the series);
   /// default: straight to the engine.
   final Future<void> Function(MediaTrack track)? onSelectSubtitle;
@@ -131,6 +148,9 @@ class OsdSidePanel extends StatelessWidget {
 
   /// Loads a subtitle file picked in the browser.
   final Future<void> Function(String path)? onSubtitleFile;
+
+  /// Opens the file window of the system instead of the browser.
+  final VoidCallback? onPickSubtitleFile;
 
   /// Sets the subtitle delay (PlayerScreen remembers it for the series).
   final Future<void> Function(Duration delay)? onSubtitleDelay;
@@ -216,8 +236,10 @@ class OsdSidePanel extends StatelessWidget {
     final sheet = placement == OsdPanelPlacement.sheet;
     final tabs = sheet
         ? {
-            OsdPanel.subtitles: tl.tabSubtitles,
-            OsdPanel.audio: tl.tabAudio,
+            if (tracks) ...{
+              OsdPanel.subtitles: tl.tabSubtitles,
+              OsdPanel.audio: tl.tabAudio,
+            },
             if (chapters.length > 1) OsdPanel.chapters: l.chapters,
             OsdPanel.settings: PlayerBarStrings.of(context).more,
           }
@@ -620,7 +642,8 @@ class OsdSidePanel extends StatelessWidget {
       row(
         const ValueKey('osd-speed'),
         Icons.speed_rounded,
-        l.playbackSpeed,
+        // The cards of a TV are narrow, and the icon says the rest.
+        sheet ? l.speed : l.playbackSpeed,
         l.times(s.rate),
         OsdPanel.speed,
         autofocus: sheet,
@@ -655,6 +678,16 @@ class OsdSidePanel extends StatelessWidget {
         null,
         OsdPanel.info,
       ),
+      if (sheet && onQuickMenu != null)
+        FocusListRow(
+          key: const ValueKey('osd-quick-menu'),
+          title: TrackPanelStrings.of(context).quickMenu,
+          leading: const Icon(Icons.tune_rounded),
+          onPressed: () {
+            onClose();
+            onQuickMenu!();
+          },
+        ),
     ];
   }
 
@@ -885,7 +918,8 @@ class OsdSidePanel extends StatelessWidget {
       key: const ValueKey('sub-file'),
       title: l.loadFromFile,
       leading: const Icon(Icons.folder_open_rounded),
-      onPressed: () => osd.openPanel(OsdPanel.subtitleFile),
+      onPressed:
+          onPickSubtitleFile ?? () => osd.openPanel(OsdPanel.subtitleFile),
     ),
   ];
 
@@ -1474,11 +1508,7 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
         ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
       _entries = [
         ...all.whereType<Directory>().where((d) => !_name(d).startsWith('.')),
-        ...all.whereType<File>().where((f) {
-          final n = _name(f).toLowerCase();
-          final dot = n.lastIndexOf('.');
-          return dot > 0 && kSubtitleExtensions.contains(n.substring(dot));
-        }),
+        ...all.whereType<File>().where((f) => isSubtitleFileName(_name(f))),
       ];
       _failed = false;
     } catch (e) {

@@ -7,21 +7,29 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "display_mode.h"
+#include "displays.h"
 #include "display_wake.h"
+#include "graphics_watch.h"
 #include "mini_window.h"
+#include "start_again.h"
 #include "system_media.h"
 #include "video_window.h"
+#include "waiting_cover.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // |place|: where the copy that starts this one again was (BUG-427), or
+  // nullptr. |tv|: it opens over the whole screen (`--tv`).
+  FlutterWindow(const flutter::DartProject& project,
+                const start_again::Place* place, bool tv);
   virtual ~FlutterWindow();
 
  protected:
@@ -32,6 +40,17 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // UI-088: the window is on the screen before there is anything to draw in
+  // it, with the icon in the middle. |Ready|: the first picture is there.
+  void ShowEarly();
+  void Ready();
+  std::unique_ptr<WaitingCover> cover_;
+  std::optional<start_again::Place> place_;
+  bool tv_ = false;
+  bool waiting_ = true;
+  // The mouse holds the window: its place is kept when it lets go.
+  bool held_ = false;
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -67,6 +86,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       display_channel_;
   std::unique_ptr<DisplayMode> display_mode_;
+  // DSN-063: which monitor the TV mode is on (`app.kinolune/displays`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      displays_channel_;
+  std::unique_ptr<Displays> displays_;
 
   // PLAY-DSK-003: HDR video under the window.
   std::unique_ptr<VideoWindow> video_window_;
@@ -76,6 +99,21 @@ class FlutterWindow : public Win32Window {
 
   // BUG-403: the picture again when the monitors are back.
   std::unique_ptr<DisplayWake> display_wake_;
+
+  // BUG-427: the graphics device is gone and Flutter cannot draw any more:
+  // the app starts again where it was. Dart says with what
+  // (`app.kinolune/graphics`, `lost`), then a card that draws is waited for.
+  void OnGraphicsLost();
+  void AwaitCard();
+  std::unique_ptr<GraphicsWatch> graphics_watch_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      graphics_channel_;
+  bool graphics_lost_ = false;
+  // The arguments of the next start, once Dart has answered or is late.
+  bool again_ready_ = false;
+  std::vector<std::string> again_args_;
+  int card_looks_ = 0;
+  int card_works_ = 0;
 
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;

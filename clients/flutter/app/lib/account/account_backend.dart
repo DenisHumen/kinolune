@@ -363,10 +363,17 @@ class BrowserSignIn {
 
 /// A signed-in session: the bearer token and the account.
 class AccountSession {
-  const AccountSession({required this.token, required this.account});
+  const AccountSession({
+    required this.token,
+    required this.account,
+    this.created = false,
+  });
 
   final String token;
   final CloudAccount account;
+
+  /// Nobody had this account before this very sign-in.
+  final bool created;
 }
 
 /// Why an account call failed. [code]: `not_configured`, `network`,
@@ -473,8 +480,9 @@ abstract interface class SignInWindowSource {
   /// (`toApp` is false).
   Future<BrowserSignIn> startWindowSignIn(
     AccountProvider provider,
-    String challenge,
-  );
+    String challenge, {
+    int? port,
+  });
 
   /// The session for the ticket the window brought.
   Future<AccountSession?> finishWindowSignIn(
@@ -862,6 +870,7 @@ class HttpAccountBackend
     return AccountSession(
       token: token,
       account: CloudAccount(id: id, provider: provider),
+      created: j['created'] == true,
     );
   }
 
@@ -890,8 +899,13 @@ class HttpAccountBackend
   @override
   Future<BrowserSignIn> startWindowSignIn(
     AccountProvider provider,
-    String challenge,
-  ) => _startPage(provider, {'return': 'app', 'challenge': challenge});
+    String challenge, {
+    int? port,
+  }) => _startPage(provider, {
+    'return': 'app',
+    'challenge': challenge,
+    'port': ?port,
+  });
 
   Future<BrowserSignIn> _startPage(
     AccountProvider provider,

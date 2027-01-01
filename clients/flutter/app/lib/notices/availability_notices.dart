@@ -143,7 +143,7 @@ class AvailabilityNotices {
   static InAppNotice notice(TargetAvailability t) => InAppNotice(
     id: 'availability-${t.id}',
     kind: InAppNoticeKind.availability,
-    title: (l) => l.availabilityBannerTitle(t.name),
+    title: (l) => l.availabilityBannerTitle(targetName(l, t)),
     body: (l) {
       final reason = availabilityReason(t);
       return [

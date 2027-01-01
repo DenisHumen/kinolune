@@ -25,6 +25,7 @@ use pa_discovery::{
     ServiceKind, host_for_id,
 };
 use pa_model::MediaKey;
+use pa_pairing::account::is_account;
 use pa_pairing::pair::{Invitation, Joined, PairingCode, QR_PREFIX, QrInvite};
 use pa_pairing::{DeviceIdentity, DeviceKind, Family};
 use pa_secrets::SecretStore;
@@ -52,6 +53,7 @@ use crate::upload::{self, Board, Pace, Pacer, RemoteUpload, UploadFrame, UploadS
 use crate::{Op, OpId};
 use zeroize::Zeroizing;
 
+mod account;
 mod away;
 mod join_away;
 mod own;
@@ -108,6 +110,11 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
         let _ = body;
         Ok(Vec::new())
+    }
+    /// Whether the library shows something new since the last call that came
+    /// by [`chat_receive`](Self::chat_receive) and not as an op (BUG-725).
+    fn chat_brought(&self) -> bool {
+        false
     }
     /// When the library last lost user data (Unix ms), 0 if never (LIB-030):
     /// the other devices then [`restate`](Self::restate).
@@ -844,6 +851,8 @@ struct Inner {
     store: Arc<dyn SecretStore>,
     library: Arc<dyn SyncLibrary>,
     identity: OwnKeys,
+    /// The ids this device had before a reinstall ([`account::replaced`]).
+    replaced: Vec<String>,
     /// Never held during a call to `store` (BUG-155): on iOS and Android the
     /// store answers through the app's main thread, and that thread asks
     /// for [`SyncService::devices`] and the like, which wait for this lock.
@@ -878,6 +887,8 @@ struct Inner {
     upload_notify: Notify,
     /// The remote away from home (SUB-039).
     away: Mutex<away::Away>,
+    /// The family made ready for the account (SUB-051).
+    account_next: Mutex<Option<account::Next>>,
 }
 
 /// Live upload progress of one service (LIB-028).
@@ -957,6 +968,14 @@ impl crate::folder::CloudPeer for SyncService {
     fn take_family_mail(&self, text: &str) -> std::result::Result<bool, String> {
         self.take_family_mail(text).map_err(|e| e.to_string())
     }
+
+    fn account_tie(&self) -> Option<crate::account::AccountTie> {
+        self.read_tie()
+    }
+
+    fn tie_account(&self, tie: &crate::account::AccountTie) -> std::result::Result<(), String> {
+        self.write_tie(tie).map_err(|e| e.to_string())
+    }
 }
 
 impl SyncService {
@@ -973,7 +992,27 @@ impl SyncService {
         let family = Family::load(store.as_ref(), &config.roster_path());
         let no_family = matches!(family, Ok(None)) && !config.roster_path().exists();
         let checked = config.own_keys_path().exists();
+        let new_device = || -> Result<DeviceIdentity> {
+            let id = format!("k{}", uuid::Uuid::now_v7().simple());
+            let identity = DeviceIdentity::generate(id)?;
+            identity.save(store.as_ref())?;
+            Ok(identity)
+        };
         let identity = match DeviceIdentity::load(store.as_ref())? {
+            // BUG-724: a reinstall, or tvOS cleared the caches: the files are
+            // gone, the secrets are not. What this device wrote to the cloud
+            // is all that is left of its history. Under the same id it would
+            // take that for its own journal and begin it anew, and new keys
+            // would make the old lines a stranger's. As another device it
+            // reads them like anybody's.
+            Some(old) if no_family && !checked && Family::key_is_kept(store.as_ref())? => {
+                account::note_replaced(store.as_ref(), old.device_id())?;
+                let identity = new_device()?;
+                if let Err(e) = Family::forget(store.as_ref(), &config.roster_path()) {
+                    tracing::warn!(error = %e, "sync: old family key not deleted");
+                }
+                identity
+            }
             // Apps before BUG-641 kept the keys after leaving a family, and
             // it never takes them again. Whether that happened is not
             // known, so a device alone gets new ones, once.
@@ -983,12 +1022,7 @@ impl SyncService {
                 identity
             }
             Some(identity) => identity,
-            None => {
-                let id = format!("k{}", uuid::Uuid::now_v7().simple());
-                let identity = DeviceIdentity::generate(id)?;
-                identity.save(store.as_ref())?;
-                identity
-            }
+            None => new_device()?,
         };
         // Another family's key or a broken roster: start without one.
         let family = family.unwrap_or_default();
@@ -998,6 +1032,7 @@ impl SyncService {
         {
             tracing::warn!(error = %e, "sync: own-keys not written");
         }
+        let replaced = account::replaced(store.as_ref())?;
         let clock = HlcClock::new(identity.device_id())
             .map_err(|e| ServiceError::new("pairing", e.to_string()))?;
         let mut join_secret = Zeroizing::new([0u8; 32]);
@@ -1014,6 +1049,7 @@ impl SyncService {
                 store,
                 library,
                 identity: OwnKeys::new(identity),
+                replaced,
                 alone_file: Mutex::new(()),
                 known_file: Mutex::new(()),
                 state: Mutex::new(State {
@@ -1033,6 +1069,7 @@ impl SyncService {
                 uploads: Mutex::new(Uploads::default()),
                 upload_notify: Notify::new(),
                 away: Mutex::new(away::Away::default()),
+                account_next: Mutex::new(None),
             }),
             runtime: Some(runtime),
         })
@@ -1134,7 +1171,13 @@ impl SyncService {
         })
     }
 
-    /// Whether this device has other active devices in its family.
+    /// Whether this device has other devices; the account is none (SUB-051).
+    pub fn has_devices(&self) -> bool {
+        self.inner.has_others(&lock(&self.inner.state))
+    }
+
+    /// Whether this device has other active members in its family, the
+    /// account among them.
     pub fn is_paired(&self) -> bool {
         lock(&self.inner.state)
             .family
@@ -1209,18 +1252,13 @@ impl SyncService {
     /// receiver ([`pa_pairing::mail`]). The mark changes when the others
     /// have to hear of something. `None` without a family.
     pub fn family_mail(&self) -> Result<Option<(String, String)>> {
-        let state = lock(&self.inner.state);
-        let Some(family) = state.family.as_ref() else {
+        let Some(family) = self.inner.family_copy() else {
             return Ok(None);
         };
-        let mut text = String::new();
-        for mail in family.seal_updates()? {
-            text.push_str(
-                &serde_json::to_string(&mail)
-                    .map_err(|e| ServiceError::new("pairing", e.to_string()))?,
-            );
-            text.push('\n');
-        }
+        // A round of the cloud begins: whatever became of the home network,
+        // the library seals with the key of the family it is in (BUG-705).
+        self.inner.library.set_seal_key(Some(seal_key(&family)));
+        let text = account::letter(&family)?;
         Ok(Some((family.mark(), text)))
     }
 
@@ -1280,7 +1318,7 @@ impl SyncService {
     /// Fails with `already_paired` while this device has other devices.
     pub fn setup_offer(&self) -> Result<SetupOffer> {
         let mut state = lock(&self.inner.state);
-        if Inner::paired(&state) {
+        if self.inner.has_others(&state) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices",
@@ -2255,19 +2293,29 @@ impl Inner {
             return;
         };
         let (inner, from) = (Arc::clone(self), frame.hlc.device.clone());
-        tokio::task::spawn_blocking(move || match inner.library.chat_receive(&body) {
-            Ok(answers) => {
-                let state = lock(&inner.state);
-                let node = state.running.as_ref().map(|r| Arc::clone(&r.node));
-                drop(state);
-                if let Some(node) = node {
-                    for body in answers {
-                        inner.send_chat(&node, Some(&from), &body);
+        tokio::task::spawn_blocking(move || {
+            match inner.library.chat_receive(&body) {
+                Ok(answers) => {
+                    let state = lock(&inner.state);
+                    let node = state.running.as_ref().map(|r| Arc::clone(&r.node));
+                    drop(state);
+                    if let Some(node) = node {
+                        for body in answers {
+                            inner.send_chat(&node, Some(&from), &body);
+                        }
                     }
                 }
+                Err(e) => tracing::warn!(error = %e, "sync: history of chat not taken"),
             }
-            Err(e) => tracing::warn!(error = %e, "sync: history of chat not taken"),
+            inner.tell_brought();
         });
+    }
+
+    /// Tells the app when the library shows something new that was no op.
+    fn tell_brought(&self) {
+        if self.library.chat_brought() {
+            self.emit(&ServiceEvent::LibraryChanged);
+        }
     }
 
     /// A `remote` frame for this device, its body opened; `None` for frames
@@ -2473,7 +2521,8 @@ impl Inner {
             .roster()
             .devices()
             .into_iter()
-            .filter(|d| d.revoked_ms.is_none())
+            // The account is no device (SUB-051).
+            .filter(|d| d.revoked_ms.is_none() && !is_account(&d.device_id))
             .map(|d| {
                 let this_device = d.device_id == me;
                 let online = this_device
@@ -2749,6 +2798,12 @@ impl Inner {
             .family
             .as_ref()
             .is_some_and(|f| f.roster().active().count() > 1)
+    }
+
+    /// Has other devices; the account alone is none (SUB-051).
+    fn has_others(&self, state: &State) -> bool {
+        let family = state.family.as_ref();
+        family.is_some_and(|f| self.other_devices(f).next().is_some())
     }
 
     async fn start(self: &Arc<Self>) -> Result<bool> {
@@ -3076,7 +3131,7 @@ impl Inner {
                 .map_err(|_| ServiceError::new("invalid_code", "the code has 6 digits"))?;
             (code, None, None)
         };
-        if Self::paired(&lock(&self.state)) {
+        if self.has_others(&lock(&self.state)) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices: unpair them first",
@@ -3137,6 +3192,7 @@ impl Inner {
             let alone = lock(&self.state).family.is_some();
             if alone {
                 // A family of this device alone (it showed a code before).
+                self.drop_tie();
                 Family::forget(self.store.as_ref(), &self.config.roster_path())?;
             }
             self.save_family(&family)?;
@@ -3167,7 +3223,7 @@ impl Inner {
         loop {
             let code = {
                 let state = lock(&self.state);
-                if Self::paired(&state) {
+                if self.has_others(&state) {
                     return Err(ServiceError::new(
                         "already_paired",
                         "this device already has paired devices",
@@ -3468,7 +3524,7 @@ impl Inner {
     fn families_nearby(&self) -> Vec<NearbyFamily> {
         let (own, own_marks) = {
             let state = lock(&self.state);
-            if Self::paired(&state) {
+            if self.has_others(&state) {
                 return Vec::new();
             }
             (Some(self.own_family_id(&state)), state.source_marks.clone())
@@ -3546,7 +3602,7 @@ impl Inner {
             self.watch_joins(mdns);
         }
         let mut state = lock(&self.state);
-        if Self::paired(&state) {
+        if self.has_others(&state) {
             return Err(ServiceError::new(
                 "already_paired",
                 "this device already has paired devices",
@@ -3634,7 +3690,7 @@ impl Inner {
         loop {
             let ask = {
                 let mut state = lock(&self.state);
-                if Self::paired(&state) {
+                if self.has_others(&state) {
                     return Err(ServiceError::new(
                         "already_paired",
                         "this device already has paired devices",
@@ -4071,18 +4127,20 @@ impl Inner {
     /// This device is out of its family: forgets it and takes new keys.
     fn forget_family(&self) -> Result<()> {
         let _io = lock(&self.family_io);
+        self.drop_tie();
         Family::forget(self.store.as_ref(), &self.config.roster_path())?;
         Ok(self.identity.renew(self.store.as_ref())?)
     }
 
     async fn unpair(self: &Arc<Self>, device_id: &str) -> Result<()> {
         if device_id == self.identity.device_id() {
-            {
+            let left = {
                 let mut state = lock(&self.state);
                 state.running = None;
                 state.host = None;
-                state.family = None;
-            }
+                state.family.take()
+            };
+            self.note_removed(left.as_ref());
             self.forget_family()?;
             self.library.set_seal_key(None);
             self.library
@@ -4267,6 +4325,8 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         inner.restate_to_new(&node);
         inner.publish_pending(&node);
         inner.publish_chat(&node, &mut near);
+        // What waited for a scan is shown after it.
+        inner.tell_brought();
         drop(node);
         let interval = inner.config.flush_interval;
         let _ = tokio::time::timeout(interval, inner.flush.notified()).await;

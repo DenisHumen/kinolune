@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../library/watch_recorder.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../platform/form_factor.dart';
+import '../platform/subtitle_file_picker.dart';
 import '../services/app_services.dart';
 import '../services/server_quality.dart';
 import '../sources/jellyfin_link.dart';
@@ -41,6 +42,8 @@ import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 import 'routes.dart' show openItem;
 import 'video_opening.dart';
+import '../tv_mode/gamepad_input.dart' show gamepadDrives;
+import '../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../tv_mode/tv_input_signal.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart' show KButton;
@@ -257,20 +260,22 @@ Future<void> _playVideo(
     final server = copy == OfflineState.done
         ? null
         : ownServerOf(services, item);
+    var off = false;
     if (server != null &&
         !await reachOwnServer(
           context,
           server,
           busy: () => opening.waiting(context),
           answered: opening.ready,
+          off: () => off = true,
         )) {
       return;
     }
     if (server != null) opening.ready();
     if (!context.mounted || !opening.wanted) return;
-    // UI-085: another server or a disk that is off: said at once, and it is
-    // asked again in case it has just been turned on.
-    if (server == null && services.outOfReach.contains(item.id)) {
+    // UI-085: a server or a disk that is off: said at once, and it is asked
+    // again in case it has just been turned on.
+    if ((server == null || off) && services.outOfReach.contains(item.id)) {
       for (final id in services.outOfReach.down) {
         services.availability.retry('source:$id'); // l10n-ignore
       }
@@ -425,11 +430,18 @@ Future<void> _playVideo(
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => HandoffScope(
+      builder: (context) => HandoffScope(
         controller: handoff,
         player: engineRef.player,
         child: PlayerScreen(
+          loudness: Services.read(context).loudness,
+          captionsAfterSkip: Services.read(context)
+              .tvMode
+              .captionsAfterSkip
+              .value,
           filmHaptics: true,
+          gamepad: gamepadDrives,
+          gamepadOkRight: Services.read(context).tvMode.padOkRight.value,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
@@ -477,6 +489,7 @@ Future<void> _playVideo(
           onSubtitleSettings: services.setSubtitleSettings,
           subtitleLanguages: services.subtitleLanguages,
           onSubtitleMemory: services.saveSubtitleMemory,
+          pickSubtitleFile: subtitleFilePicker,
           trackPolicy: services.trackPolicy.value,
           audioProcessing: services.audioProcessing,
           onAudioProcessing: services.setAudioProcessing,
@@ -484,6 +497,7 @@ Future<void> _playVideo(
           skipMode: services.skipMode.value,
           sleepTimer: services.sleepTimer,
           tvLayout: tv,
+          onQuickMenu: quickMenuOverFilm(context),
         ),
       ),
     ),
@@ -629,11 +643,10 @@ Future<PlayRequest> _request(
   final picked = chosen?.uri;
   final base = picked ?? await playbackUriOf(services.library, item);
   final server = await _serverStream(services, item, startMs, transcode);
-  // SRV-013: through a relay the own server's copy at the relay cap plays.
-  final relay = server == null && base == item.playbackUri
-      ? await relayCopyOf(services.library, item)
-      : null;
-  final uri = server ?? relay ?? base;
+  // BUG-726: never the own server's ready copy at the relay cap. It has one
+  // audio track and no subtitles, and its quality cannot go down; [quality]
+  // below does all that with the file.
+  final uri = server ?? base;
   // PLAY-017: chapters, angles and stream languages of a disc title.
   final title = server == null ? chosen?.title ?? disc?.main : null;
   final angles = title?.angleUris ?? const <String>[];
@@ -712,26 +725,6 @@ List<PlaybackChapter> discChapters(DiscTitle title) => [
   for (final ms in title.chaptersMs)
     PlaybackChapter(start: Duration(milliseconds: ms)),
 ];
-
-/// The URI of the own server's copy of [item] at the relay cap when the
-/// server is reached through a relay now and the copy is ready (SRV-013);
-/// null otherwise (the file plays as is, and the server makes the copy for
-/// the next time).
-Future<String?> relayCopyOf(Library library, LibraryItem item) async {
-  if (library is! LibraryRemoteAccess) return null;
-  try {
-    final play = await (library as LibraryRemoteAccess).relayPlay(item);
-    if (play == null) return null;
-    debugPrint(
-      'Via relay (cap ${play.maxBitrateKbps} kbit/s): '
-      '${play.uri == null ? 'original, copy being made' : 'copy'}',
-    );
-    return play.uri;
-  } catch (e) {
-    debugPrint('Relay copy of ${item.id} not asked: $e');
-    return null;
-  }
-}
 
 /// The HLS URL of [item] when its Jellyfin server streams it for this
 /// device (DirectStream or Transcode), or its Plex server transcodes it
@@ -1082,6 +1075,7 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
         then: rest?.sublist(1),
       ),
       franchiseTitle: other?.title.title,
+      episode: next.kind == ItemKind.episode,
       picture: _nextPicture(services, next),
     );
   };
@@ -1269,6 +1263,11 @@ Future<void> playLooseFile(
 /// Marks of the pages that grow out of the mini player.
 const _nowPlayingOrigin = 'now-playing';
 
+/// «Now Playing» is open: the idle screen of a TV stands over it, with the
+/// cover (DSN-074).
+bool get nowPlayingOpen => _nowPlayingOpen > 0;
+int _nowPlayingOpen = 0;
+
 /// Opens «Now Playing». From the mini player ([cover] and [body] of it) the
 /// page grows out of the capsule and the cover flies to its place; pulled
 /// down it goes back (DSN-054).
@@ -1292,32 +1291,37 @@ void openNowPlaying(
           player.Artwork(request: services.music.current, radius: 0),
     ),
   );
-  Navigator.of(context, rootNavigator: true).push(
-    filmRoute(
-      context,
-      _nowPlayingOrigin,
-      (context) => NowPlayingScreen(
-        controller: services.music,
-        tv: d.isTv,
-        activity: TvInputSignal.instance,
-        onSaveQueue: saveQueueAsPlaylist,
-        // MUS-006: tags, .lrc next to the track, then LRCLIB.
-        lyrics: services.lyrics.load,
-        lamp: (track, child) => PlayingRoom(
-          url: track.artworkUri,
-          seed: coverSeedOf(track),
-          child: child,
+  _nowPlayingOpen++;
+  Navigator.of(context, rootNavigator: true)
+      .push(
+        filmRoute(
+          context,
+          _nowPlayingOrigin,
+          (context) => NowPlayingScreen(
+            controller: services.music,
+            tv: d.isTv,
+            activity: TvInputSignal.instance,
+            onSaveQueue: saveQueueAsPlaylist,
+            // MUS-006: tags, .lrc next to the track, then LRCLIB.
+            lyrics: services.lyrics.load,
+            lamp: (track, child) => PlayingRoom(
+              url: track.artworkUri,
+              seed: coverSeedOf(track),
+              child: child,
+            ),
+            route: (page) => MaterialPageRoute<void>(builder: page),
+            landing: (cover, radius) =>
+                FilmLanding(radius: radius, child: cover),
+            // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
+            // device is paired).
+            tools: (layout) => [
+              if (MusicHandoffButton.shownIn(context))
+                MusicHandoffButton(layout: layout),
+            ],
+          ),
+          pull: true,
         ),
-        route: (page) => MaterialPageRoute<void>(builder: page),
-        landing: (cover, radius) => FilmLanding(radius: radius, child: cover),
-        // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
-        // device is paired).
-        tools: (layout) => [
-          if (MusicHandoffButton.shownIn(context))
-            MusicHandoffButton(layout: layout),
-        ],
-      ),
-      pull: true,
-    ),
-  );
+      )
+      .whenComplete(() => _nowPlayingOpen--)
+      .ignore();
 }

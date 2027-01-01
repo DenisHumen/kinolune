@@ -193,4 +193,100 @@ void main() {
     );
     expect(name.controller!.text, 'Living Room');
   });
+
+  group('signing in again (BUG-732)', () {
+    Future<void> again(WidgetTester tester, FakePlexLink link) async {
+      setSurface(tester, const Size(1280, 900));
+      final services = await demoServices(plex: link);
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      showEditSourceDialog(
+        tester.element(find.byType(Scaffold).first),
+        const ManagedSource(
+          id: '77',
+          type: SourceType.plex,
+          name: 'Living Room',
+          address: 'https://192-168-1-41.abc.plex.direct:32400',
+          username: 'Anna',
+          hasPassword: true,
+        ),
+      );
+      await settle(tester, 4);
+      await tester.tap(find.byKey(const ValueKey('plex-relink')));
+      await settle(tester, 4);
+      expect(find.byKey(const ValueKey('plex-code')), findsOneWidget);
+      // Its own server is the one offered.
+      expect(link.calls, ['start https://192-168-1-41.abc.plex.direct:32400']);
+    }
+
+    testWidgets('the source keeps its place', (tester) async {
+      final link = FakePlexLink(home: false, twoServers: false);
+      await again(tester, link);
+      await _poll(tester);
+      await settle(tester, 8);
+      expect(link.calls.last, 'relink 77 living');
+      expect(find.byType(PlexSourceForm), findsNothing);
+    });
+
+    testWidgets('another server is refused with a reason', (tester) async {
+      final link = FakePlexLink(home: false, twoServers: false)
+        ..otherServer = true;
+      await again(tester, link);
+      await _poll(tester);
+      await settle(tester, 8);
+      expect(find.text(en.sourcesRelinkOtherServer), findsOneWidget);
+
+      // Out of there: a new sign-in, with the right account this time.
+      link.otherServer = false;
+      await tester.tap(find.byKey(const ValueKey('plex-new-code')));
+      await settle(tester, 4);
+      expect(link.calls.where((c) => c.startsWith('start')), hasLength(2));
+      expect(link.calls, contains('cancel 1'));
+      expect(find.text(en.sourcesRelinkOtherServer), findsNothing);
+      await _poll(tester);
+      await settle(tester, 8);
+      expect(link.calls.last, 'relink 77 living');
+      expect(find.byType(PlexSourceForm), findsNothing);
+    });
+
+    testWidgets('another server of the account can be picked', (tester) async {
+      final link = FakePlexLink(home: false)..otherServer = true;
+      await again(tester, link);
+      await _poll(tester);
+      await tester.tap(find.byKey(const ValueKey('plex-add')));
+      await settle(tester, 8);
+      expect(find.text(en.sourcesRelinkOtherServer), findsOneWidget);
+      link.otherServer = false;
+      await tester.tap(find.byKey(const ValueKey('plex-server-friend')));
+      await settle(tester, 4);
+      await tester.tap(find.byKey(const ValueKey('plex-add')));
+      await settle(tester, 8);
+      expect(link.calls.last, 'relink 77 friend');
+    });
+  });
+
+  testWidgets('a lost poll does not end the sign-in (BUG-732)', (tester) async {
+    final link = FakePlexLink(home: false, twoServers: false)..lostPolls = 1;
+    await _openPlexForm(tester, link);
+    await _poll(tester);
+    expect(find.text(en.sourcesErrorUnreachable), findsNothing);
+    expect(find.text(en.sourcesPlexWaiting), findsOneWidget);
+    await _poll(tester);
+    await settle(tester, 8);
+    expect(link.calls, ['start', 'poll 1', 'poll 1', 'finish living']);
+    expect(find.byType(PlexSourceForm), findsNothing);
+  });
+
+  testWidgets('a sign-in that failed offers a new code (BUG-732)', (
+    tester,
+  ) async {
+    final link = FakePlexLink()
+      ..pollError = const SourceException(SourceErrorCode.other, 'broken');
+    await _openPlexForm(tester, link);
+    await _poll(tester);
+    expect(find.byKey(const ValueKey('plex-code')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('plex-new-code')));
+    await settle(tester, 4);
+    expect(find.bySemanticsLabel('M 3 X P'), findsOneWidget);
+  });
 }

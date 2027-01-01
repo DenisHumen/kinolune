@@ -45,6 +45,7 @@ path = [
   ".github/ISSUE_TEMPLATE/**",
   ".github/DISCUSSION_TEMPLATE/**",
   "**/testdata/**",
+  "distro/tests/golden/**",
   "**/fixtures/**",
   "**/go.mod",
   "**/go.sum",

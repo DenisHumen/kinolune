@@ -10,6 +10,7 @@
 | [`sync-protocol.md`](sync-protocol.md) | протокол синхронизации устройств: версии, кадры, совместимость | SYNC-002 |
 | [`remote-away.md`](remote-away.md) | пульт вне дома: почтовый ящик аккаунта Kinolune+ (SUB-039) | `core/crates/pa-sync/src/lan/service/away.rs`; сервер — наш бэкенд |
 | [`join-away.md`](join-away.md) | вход нового устройства в семью вне дома (SUB-043) | `core/crates/pa-sync/src/lan/join_away.rs`; сервер — наш бэкенд |
+| [`account-key.md`](account-key.md) | ключи аккаунта у бэкенда: вход нового устройства, пока остальные выключены (SUB-051) | `core/crates/pa-cloud/src/kinolune.rs`; сервер — наш бэкенд |
 | [`remote-config.schema.json`](remote-config.schema.json) | подписанный удалённый конфиг `config/remote-config.json` (флаги Twitch, kill-switch'и, ключ релизов) | `core/crates/pa-remote-config/src/model.rs` |
 | [`releases.schema.json`](releases.schema.json) | поля ответа GitHub Releases API, которые читает встроенное обновление приложения | `clients/flutter/app/lib/features/updates/releases.dart` |
 | [`channels.schema.json`](channels.schema.json) | **черновик** манифеста канала обновлений Kinolune OS | ещё не реализован (SITE-004) |
@@ -24,11 +25,13 @@
 - **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`.
 - **Медиа** (SRV-006): `/api/v1/items[/{id}]`, картинки `/api/v1/items/{id}/images/{kind}`, `/api/v1/search`, `/api/v1/libraries`, файлы и субтитры `/api/v1/files/{id}`, `/api/v1/sidecars/{id}`, прогресс `/api/v1/progress[/{key}]`, профиль `/api/v1/profile`.
 - **Воспроизведение и поток** (SRV-007, SRV-008, SRV-012): `POST /api/v1/files/{id}/stream` — короткоживущая ссылка прямого воспроизведения (`/api/v1/stream/{token}/{name}`), `POST /api/v1/files/{id}/playback` — как играть файл (прямо или HLS в fMP4 `/api/v1/hls/{token}/{name}`, конец транскода — `DELETE /api/v1/hls/{token}`), оптимизированные копии для загрузки — `/api/v1/files/{id}/optimize`, `/optimized[/{bitrate_kbps}]`.
+- **Диск в приводе сервера** (PLAY-020, API 1.30): `GET /api/v1/discs` — незащищённый Blu-ray или DVD с тем, что он играет; защищённый диск и аудио-CD только названы. Клипы — `/api/v1/discs/{id}/clips/{name}` с `Range`; место просмотра — обычный прогресс с ключом `file:<id диска>`.
 - **Медиатеки для администратора** (SRV-005): `/api/v1/libraries` (добавить, изменить, удалить, `scan`, `status`), обзор папок `/api/v1/folders[/roots]`.
 - **Задачи** (SRV-011): `POST /api/v1/jobs` (скан библиотеки), `GET /api/v1/jobs[/{id}]`, `POST /api/v1/jobs/{id}/{pause|resume|cancel|retry}`, `DELETE /api/v1/jobs/{id}`; создавать и управлять — администратор.
 - **Семья серверов** (SRV-025): `GET|PUT|DELETE /api/v1/family`, ключ — `GET /api/v1/family/key`.
-- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `playback.now`, `server.discovered`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
+- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `discs.changed`, `playback.now`, `server.discovered`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
 - **Активность сервера** (SRV-019): `GET /api/v1/system/activity` — занят ли сервер (просмотр, запись, сканирование), чтобы агент обновлений ОС отложил перезагрузку. Только с самой машины сервера (loopback), без токена.
+- **Ночное обновление сервера** (SRV-035): `GET|PUT /api/v1/system/night-update` — что принесла последняя ночь и выключатель; администратор. Обновляет таймер самой машины, не сервер.
 - **Журнал сервера** (SRV-034): `GET /api/v1/system/log?after=<id>` — последние строки без паролей, ключей, имён и путей; администратор.
 - **Нераспознанное** (SRV-034): `GET /api/v1/review`, `POST /api/v1/review/{work}/search`, `PUT /api/v1/review/{work}` — что сервер не узнал, поиск и решение; администратор.
 - **Проверка живости:** `/health`, `/healthz` — без токена.

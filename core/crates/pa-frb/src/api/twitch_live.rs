@@ -11,6 +11,7 @@
 //! - [`CoreTwitchLive::demo`]: a made-up Twitch in process (demo mode,
 //!   emulator checks); never touches the network.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -238,15 +239,19 @@ pub(crate) enum Backend {
 
 struct Running {
     monitor: Arc<live::LiveMonitor>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    /// Set before the monitor is stopped: events still in its buffer go
+    /// nowhere.
+    stopped: Arc<AtomicBool>,
 }
 
 impl Drop for Running {
+    /// Never waits for the monitor thread (BUG-735): Dart stops the monitor
+    /// on the UI thread, and the monitor may be saving a refreshed token in
+    /// the keychain, which answers through that same UI thread, or waiting
+    /// for the database. The thread ends by itself after that call.
     fn drop(&mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
         self.monitor.stop();
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
     }
 }
 
@@ -257,6 +262,10 @@ impl Drop for Running {
 pub struct CoreTwitchLive {
     backend: Backend,
     running: Mutex<Option<Running>>,
+    /// A stop that came before the monitor it meant: Dart starts it on
+    /// another thread and stops it on its own. That monitor ends at once.
+    /// Touched only under the lock of `running`.
+    stopped_early: AtomicBool,
     /// Rust-side listeners of every event (TWI-019: AutoRecord), called on
     /// the monitor thread before the event goes to Dart. They get every
     /// event, whatever profile is active (ADR-0071).
@@ -296,6 +305,7 @@ impl CoreTwitchLive {
         Self {
             backend,
             running: Mutex::new(None),
+            stopped_early: AtomicBool::new(false),
             observers: Arc::new(Mutex::new(Vec::new())),
             alert_gate: None,
         }
@@ -384,14 +394,27 @@ impl CoreTwitchLive {
                 )
             }
         };
-        let monitor = Arc::new(live::LiveMonitor::spawn(
-            config,
-            channels,
-            power.into(),
-            deps,
-        ));
+        let monitor = live::LiveMonitor::spawn(config, channels, power.into(), deps);
         drop(guard);
-        let pump = monitor.clone();
+        // The thread is left on its own, see [`Running`].
+        self.run(rt, monitor, script, move |event| sink.add(event).is_ok())?;
+        Ok(())
+    }
+
+    /// Hands the events of `monitor`, spawned on `rt`, to the observers and
+    /// to `emit` (`false` ends it) on a thread of its own. Replaces the
+    /// monitor that ran before.
+    fn run(
+        &self,
+        rt: tokio::runtime::Runtime,
+        monitor: live::LiveMonitor,
+        script: Option<tokio::task::JoinHandle<()>>,
+        emit: impl Fn(CoreLiveEvent) -> bool + Send + 'static,
+    ) -> Result<std::thread::JoinHandle<()>, CoreLiveError> {
+        let monitor = Arc::new(monitor);
+        let pump = Arc::clone(&monitor);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&stopped);
         let observers = Arc::clone(&self.observers);
         let alert_gate = self.alert_gate.clone();
         let thread = std::thread::Builder::new()
@@ -399,10 +422,13 @@ impl CoreTwitchLive {
             .spawn(move || {
                 rt.block_on(async move {
                     while let Some(event) = pump.next_event().await {
+                        if ended.load(Ordering::SeqCst) {
+                            break;
+                        }
                         let Some(out) = dispatch(event, &observers, alert_gate.as_ref()) else {
                             continue;
                         };
-                        if sink.add(out).is_err() {
+                        if !emit(out) {
                             break;
                         }
                     }
@@ -412,12 +438,13 @@ impl CoreTwitchLive {
                 });
             })
             .map_err(|e| CoreLiveError::new("io", e))?;
+        let started = Running { monitor, stopped };
         let mut slot = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        *slot = Some(Running {
-            monitor,
-            thread: Some(thread),
-        });
-        Ok(())
+        // Stopped already: `started` is not kept, and its drop stops it.
+        if !self.stopped_early.swap(false, Ordering::SeqCst) {
+            *slot = Some(started);
+        }
+        Ok(thread)
     }
 
     fn with_monitor(&self, f: impl FnOnce(&live::LiveMonitor)) {
@@ -449,14 +476,17 @@ impl CoreTwitchLive {
         self.with_monitor(live::LiveMonitor::poll_now);
     }
 
-    /// Stops the monitor; the stream ends.
+    /// Stops the monitor; the stream ends. Returns at once: a call the
+    /// monitor is in the middle of ends on its own thread (BUG-735).
     #[frb(sync)]
     pub fn stop(&self) {
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let running = {
+            let mut slot = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                self.stopped_early.store(true, Ordering::SeqCst);
+            }
+            slot.take()
+        };
         drop(running);
     }
 }
@@ -506,12 +536,162 @@ mod tests {
         m.stop();
     }
 
+    /// Helix whose answer waits for a blocking call, as a refreshed token
+    /// waits for the keychain.
+    struct KeychainApi {
+        asked: std::sync::mpsc::Sender<()>,
+        answer: Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+    }
+
+    impl live::LiveApi for KeychainApi {
+        fn subscribe(
+            &self,
+            _: pa_twitch::EventSubSubscriptionRequest,
+        ) -> pa_twitch::BoxFuture<'_, Result<pa_twitch::EventSubSubscription, live::LiveError>>
+        {
+            Box::pin(async { Err(live::LiveError::BudgetExceeded) })
+        }
+
+        fn live_streams(
+            &self,
+            _: Vec<String>,
+        ) -> pa_twitch::BoxFuture<'_, Result<Vec<pa_twitch::Stream>, live::LiveError>> {
+            let (asked, answer) = (self.asked.clone(), Arc::clone(&self.answer));
+            Box::pin(async move {
+                let _ = tokio::task::spawn_blocking(move || {
+                    let _ = asked.send(());
+                    let _ = answer.lock().unwrap().recv();
+                })
+                .await;
+                Ok(Vec::new())
+            })
+        }
+    }
+
+    /// A monitor that only polls: no EventSub, no store, no network.
+    fn polling(
+        api: Arc<dyn live::LiveApi>,
+        channels: Vec<live::WatchedChannel>,
+    ) -> (tokio::runtime::Runtime, live::LiveMonitor) {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let guard = rt.enter();
+        let monitor = live::LiveMonitor::spawn(
+            live::MonitorConfig::default(),
+            channels,
+            live::PowerState::Plugged,
+            live::MonitorDeps {
+                api,
+                connector: None,
+                clock: Arc::new(SystemClock),
+                store: Box::new(live::NoStore),
+            },
+        );
+        drop(guard);
+        (rt, monitor)
+    }
+
+    /// Stops `m` on another thread; whether it came back in time.
+    fn stops_at_once(m: &Arc<CoreTwitchLive>) -> bool {
+        let (done, back) = std::sync::mpsc::channel();
+        let m = Arc::clone(m);
+        std::thread::spawn(move || {
+            m.stop();
+            let _ = done.send(());
+        });
+        back.recv_timeout(Duration::from_secs(5)).is_ok()
+    }
+
+    /// BUG-735: the keychain answers through the UI thread, so stopping on
+    /// that thread must not wait for it.
+    #[test]
+    fn stop_does_not_wait_for_the_keychain() {
+        let (asked, was_asked) = std::sync::mpsc::channel();
+        let (answer, answered) = std::sync::mpsc::channel();
+        let api = Arc::new(KeychainApi {
+            asked,
+            answer: Arc::new(Mutex::new(answered)),
+        });
+        let channel = live::WatchedChannel::new("81000001", "made_up", "Made Up");
+        let (rt, monitor) = polling(api, vec![channel]);
+        let m = Arc::new(CoreTwitchLive::demo(1));
+        let thread = m.run(rt, monitor, None, |_| true).unwrap();
+        was_asked
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the first poll");
+
+        assert!(stops_at_once(&m), "stop waits for the keychain");
+
+        // The call ends, and the thread with it.
+        drop(answer);
+        thread.join().unwrap();
+    }
+
+    /// Dart starts the monitor on another thread: a stop may overtake it.
+    #[test]
+    fn a_stop_before_the_start_still_stops() {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let (rt, monitor) = polling(Arc::new(live::demo::FakeTwitch::new(clock)), Vec::new());
+        let m = CoreTwitchLive::demo(1);
+        m.stop();
+        let thread = m.run(rt, monitor, None, |_| true).unwrap();
+        assert!(m.running.lock().unwrap().is_none());
+
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            thread.join().unwrap();
+            let _ = done.send(());
+        });
+        ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the monitor goes on after the stop");
+    }
+
+    /// BUG-735: nothing waits for the thread any more, so events left in
+    /// the buffer must not reach the record consumer after the stop.
+    #[test]
+    fn buffered_events_go_nowhere_after_stop() {
+        use std::sync::atomic::AtomicUsize;
+
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let (rt, monitor) = polling(Arc::new(live::demo::FakeTwitch::new(clock)), Vec::new());
+        // Each command makes a status; all are there before the first is
+        // handed out.
+        for _ in 0..4 {
+            monitor.poll_now();
+        }
+        let m = Arc::new(CoreTwitchLive::demo(1));
+        let seen = Arc::new(AtomicUsize::new(0));
+        let (entered, first) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        {
+            let seen = Arc::clone(&seen);
+            let released = Mutex::new(released);
+            m.add_observer(Box::new(move |_| {
+                seen.fetch_add(1, Ordering::SeqCst);
+                let _ = entered.send(());
+                let _ = released.lock().unwrap().recv();
+            }));
+        }
+        let thread = m.run(rt, monitor, None, |_| true).unwrap();
+        first
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the first status");
+
+        assert!(stops_at_once(&m), "stop waits for the observer");
+        drop(release);
+        thread.join().unwrap();
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
+    }
+
     /// ADR-0071: a kid profile drops the alert for Dart, never the event
     /// for the record consumer.
     #[test]
     fn gated_alerts_still_reach_the_record_consumer() {
         use pa_twitch::chapters::{ChapterSource, LiveTimeline, TimelineChange};
-        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::sync::atomic::AtomicUsize;
 
         let seen = Arc::new(AtomicUsize::new(0));
         let observers: Mutex<Vec<Observer>> = Mutex::new(Vec::new());

@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/nextcloud_link.dart';
+import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
@@ -72,6 +73,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   final _name = TextEditingController();
   final _login = TextEditingController();
   final _appPassword = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   NextcloudLink? _link;
   NextcloudTicket? _ticket;
   BigInt? _handle;
@@ -81,6 +83,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   bool _checking = false;
   bool _busy = false;
   bool _relinking = false;
+  bool _submitted = false;
   bool _browserOff = false;
   String? _pin;
   String? _fingerprint;
@@ -112,6 +115,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     _name.dispose();
     _login.dispose();
     _appPassword.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -133,6 +137,9 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_error?.code == SourceErrorCode.authFailed) {
+      selectRefusedPassword(context, _appPassword, _passwordFocus);
+    }
   }
 
   static bool _untrusted(SourceException e) => e.detail.toLowerCase().contains(
@@ -150,6 +157,10 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       _fail(const SourceException(SourceErrorCode.unsupported));
       return;
     }
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
     if (address.isEmpty) return;
     _stop();
     setState(() {
@@ -242,6 +253,8 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     } catch (e) {
       // Left in the meantime.
       if (_handle != h) return;
+      // Access can still be granted in the browser.
+      if (e is SourceException && e.passes) return;
       _stop();
       _fail(e, step: _Step.address);
     } finally {
@@ -263,6 +276,11 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   Future<void> _signInWithAppPassword() async {
     final link = _link;
     if (link == null) return;
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
+    if (_address.text.trim().isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -312,7 +330,9 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       final saved = await Services.read(context).addedMediaServer(added);
       if (mounted) Navigator.of(context).pop(saved);
     } catch (e) {
-      _fail(e, step: _Step.signedIn);
+      // Added and then refused: that sign-in is over, a new one begins with
+      // the address. Otherwise the same one can be pressed again.
+      _fail(e, step: _handle == null ? _Step.address : _Step.signedIn);
     }
   }
 
@@ -364,6 +384,12 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
         enabled: !_busy,
         keyboardType: TextInputType.url,
         hint: l.nextcloudAddressHint,
+        error: _submitted && _address.text.trim().isEmpty
+            ? sourceFormErrorText(l, SourceFormError.urlEmpty)
+            : null,
+        onChanged: (_) {
+          if (_submitted) setState(() {});
+        },
         onSubmitted: first ? (_) => _busy ? null : _start() : null,
       );
 
@@ -425,6 +451,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       fieldKey: const ValueKey('nextcloud-app-password'),
       label: l.nextcloudAppPassword,
       controller: _appPassword,
+      focusNode: _passwordFocus,
       enabled: !_busy,
       secret: true,
       onSubmitted: (_) => _busy ? null : _signInWithAppPassword(),

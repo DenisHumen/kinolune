@@ -144,6 +144,9 @@ func run(f flags, how mode) (int, error) {
 	if o.User == "root" {
 		o.User = "" // root does not manage the server
 	}
+	if how.screen && how.linux && !how.plain {
+		o.TextSize = textSize(os.Stdin)
+	}
 	m := ui.New(o)
 	if how.plain {
 		return 0, talk(ctx, m, o.User)

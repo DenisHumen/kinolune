@@ -106,7 +106,12 @@ class _FollowedItemState extends State<FollowedItem> {
         now.storedPosterUrl != known.storedPosterUrl ||
         now.backdropUrl != known.backdropUrl ||
         now.overview != known.overview;
-    if (!other && !looks) return;
+    // BUG-758: a second version came, or the file it plays is another one.
+    final plays =
+        now.versionCount != known.versionCount ||
+        now.filePath != known.filePath ||
+        now.durationMs != known.durationMs;
+    if (!other && !looks && !plays) return;
     setState(() {
       _item = now;
       if (other) _title++;

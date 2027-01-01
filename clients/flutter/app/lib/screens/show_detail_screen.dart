@@ -40,6 +40,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../achievements/achievements_ui.dart';
 import '../integration/library.dart';
@@ -52,6 +53,7 @@ import '../offline/offline_ui.dart';
 import '../platform/title_handoff.dart' show TitlePage;
 import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
+import '../library/while_seen.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
 import '../sync/live_progress.dart';
@@ -73,12 +75,14 @@ import '../widgets/liquid_tabs.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/tv_focus.dart' show TvFocus;
+import '../widgets/waiting.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
+import 'search_start.dart' show personOpener;
 import 'season_art.dart';
 import 'fix_match_dialog.dart';
 import 'followed_item.dart';
@@ -141,9 +145,13 @@ class _ShowDetailState extends State<_ShowDetail> {
   int? _season;
   bool _seasonFromRoute = false;
   ItemDetails _details = ItemDetails.empty;
+  bool _detailsRead = false;
 
   /// Probe data and resume source of the target episode, by its id.
   String? _targetId;
+
+  /// The episode [_targetTech] was read for.
+  String? _techRead;
   TechInfo? _targetTech;
   String? _resumeDevice;
 
@@ -269,7 +277,7 @@ class _ShowDetailState extends State<_ShowDetail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_episodes != null) return;
-    _episodes = _watch();
+    _episodes = whileSeen(context, _watch);
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
@@ -421,6 +429,7 @@ class _ShowDetailState extends State<_ShowDetail> {
         debugPrint('Details of ${_show.id} not read: $e');
       }
     }
+    if (mounted) setState(() => _detailsRead = true);
   }
 
   /// Probe data and the device of the saved position (SYNC-003) of the
@@ -454,6 +463,7 @@ class _ShowDetailState extends State<_ShowDetail> {
       if (!mounted || _targetId != id) return;
       setState(() {
         _targetTech = tech;
+        _techRead = id;
         _resumeDevice = device;
       });
     }());
@@ -497,7 +507,7 @@ class _ShowDetailState extends State<_ShowDetail> {
       _order = order;
       _season = null;
       _seasonFromRoute = false;
-      _episodes = _watch();
+      _episodes = whileSeen(context, _watch);
     });
   }
 
@@ -540,7 +550,16 @@ class _ShowDetailState extends State<_ShowDetail> {
           if (snap.hasData) _episodesChanged(eps);
           return ValueListenableBuilder<bool>(
             valueListenable: Services.of(context).hideSpoilers,
-            builder: (context, hide, _) => _page(context, eps, target, hide),
+            builder: (context, hide, _) => _page(
+              context,
+              eps,
+              target,
+              hide,
+              waits:
+                  !snap.hasData &&
+                  !snap.hasError &&
+                  snap.connectionState != ConnectionState.done,
+            ),
           );
         },
       ),
@@ -551,8 +570,9 @@ class _ShowDetailState extends State<_ShowDetail> {
     BuildContext context,
     ShowEpisodes eps,
     _Target? target,
-    bool hideSpoilers,
-  ) {
+    bool hideSpoilers, {
+    required bool waits,
+  }) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
@@ -580,8 +600,23 @@ class _ShowDetailState extends State<_ShowDetail> {
     }
     // UI-066: the selected season's poster and backdrop (one season: the
     // show's own, there is nothing to switch between).
+    // On a TV the first screen is about the show, whatever the season: what
+    // Home showed stays, and the stills come with the episodes.
+    final tvBackdrop = d.isTv && target != null
+        ? tvShowBackdrop(
+            show,
+            hideSpoilers && target.episode.unseen
+                ? null
+                : target.episode.item.backdropUrl,
+          )
+        : null;
     final heroArt = _heroArt(
-      seasons.length > 1
+      tvBackdrop != null
+          ? DetailArt(
+              posterUrl: posterOf(context, show),
+              backdropUrl: tvBackdrop,
+            )
+          : seasons.length > 1
           ? seasonArt(
               show: show,
               showPoster: posterOf(context, show),
@@ -749,7 +784,7 @@ class _ShowDetailState extends State<_ShowDetail> {
           ...tvRaiseEntries(
             context,
             show.id,
-            backdropUrl: DetailArt.of(context, show).backdropUrl,
+            backdropUrl: (heroArt ?? DetailArt.of(context, show)).backdropUrl,
           ),
           if (seasons.length > 1 && inSeason.isNotEmpty)
             ?deleteMenuEntry(
@@ -776,7 +811,13 @@ class _ShowDetailState extends State<_ShowDetail> {
     }
 
     final play = t == null
-        ? null
+        ? (waits
+              ? PaWaiting(
+                  child: WaitingButton(
+                    width: d.isCompact(context) ? double.infinity : 230,
+                  ),
+                )
+              : null)
         : KButton(
             key: showPlayKey,
             autofocus: !d.isPhone,
@@ -877,6 +918,10 @@ class _ShowDetailState extends State<_ShowDetail> {
             facts: meta,
             badges: badges,
             ratings: details.ratings,
+            waits:
+                waits ||
+                !_detailsRead ||
+                (target != null && _techRead != target.episode.item.id),
           ),
           // META-042: how a title nothing else knew was recognised.
           if (details.recognizedByFrames) ...[
@@ -987,7 +1032,7 @@ class _ShowDetailState extends State<_ShowDetail> {
                     item: show,
                     trailer: _trailer,
                     art: heroArt,
-                    strip: inSeason.isNotEmpty,
+                    strip: inSeason.isNotEmpty || waits,
                     child: info,
                   ),
                 ),
@@ -1129,6 +1174,10 @@ class _ShowDetailState extends State<_ShowDetail> {
                     ),
                   ),
                 ),
+              if (waits)
+                const SliverToBoxAdapter(
+                  child: _EpisodesWaiting(key: ValueKey('show-waiting')),
+                ),
               // UI-055: one lazy row of the season's episodes (BUG-019: a
               // thousand of them as fast as ten).
               if (inSeason.isNotEmpty)
@@ -1169,13 +1218,18 @@ class _ShowDetailState extends State<_ShowDetail> {
                   ),
                 ),
               ),
-              if (cast.isNotEmpty)
+              if (!_detailsRead && show.overview != null)
+                const SliverToBoxAdapter(child: CreditsWaiting())
+              else if (cast.isNotEmpty)
                 SliverToBoxAdapter(
                   child: _shelf(
                     d.isTv,
                     DetailSection(
                       title: l.detailCastCrew,
-                      child: CreditsRow(credits: cast),
+                      child: CreditsRow(
+                        credits: cast,
+                        onPerson: personOpener(context),
+                      ),
                     ),
                   ),
                 ),
@@ -1463,33 +1517,24 @@ class _SeasonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final width = d.isPhone
-        ? math.min(300.0, MediaQuery.sizeOf(context).width * .72)
-        : (d.isTv ? tvEpisodeWidth : 300.0);
-    // Still + three text lines (code, title, two of overview).
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final up = upcoming;
+    // UI-072: no empty band under episodes without an overview.
+    final (width, height) = _episodeCardSize(
+      context,
+      overview:
+          up != null ||
+          episodes.any((e) => e.item.overview?.isNotEmpty ?? false),
+    );
     final next = nextId == null
         ? -1
         : episodes.indexWhere((e) => e.item.id == nextId);
-    final up = upcoming;
     int number(int i) => i < episodes.length
         ? episodes[i].item.episode ?? i + 1
         : up?.$2.episode ?? i + 1;
     return EpisodeRow(
       count: episodes.length + (up == null ? 0 : 1),
       cardWidth: width,
-      // UI-072: no empty band under episodes without an overview.
-      cardHeight: d.isTv
-          ? tvEpisodeHeight(textScale)
-          : width * 9 / 16 +
-                (!d.isCompact(context) ||
-                            episodes.any(
-                              (e) => e.item.overview?.isNotEmpty ?? false,
-                            ) ||
-                            up != null
-                        ? 112
-                        : 68) *
-                    textScale,
+      cardHeight: height,
       startIndex: next < 0 ? null : next,
       onUp: onUp,
       rangeLabel: (first, last) => (
@@ -1533,6 +1578,72 @@ class _SeasonRow extends StatelessWidget {
   }
 }
 
+/// A card of [_SeasonRow]: the still and three lines of text (code, title,
+/// two of [overview]).
+(double, double) _episodeCardSize(
+  BuildContext context, {
+  bool overview = true,
+}) {
+  final d = KDensity.of(context);
+  final text = MediaQuery.textScalerOf(context).scale(1);
+  if (d.isTv) return (tvEpisodeWidth, tvEpisodeHeight(text));
+  final width = d.isPhone
+      ? math.min(300.0, MediaQuery.sizeOf(context).width * .72)
+      : 300.0;
+  final words = !d.isCompact(context) || overview ? 112 : 68;
+  return (width, width * 9 / 16 + words * text);
+}
+
+/// The line of the season and its episodes while they are read.
+class _EpisodesWaiting extends StatelessWidget {
+  const _EpisodesWaiting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final (width, height) = _episodeCardSize(context);
+    final all = context.l10n.showEpisodesAll;
+    return PaWaiting(
+      label: context.l10n.libraryWaiting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // One season: on a TV there is no line over its episodes.
+          if (!d.isTv)
+            Padding(
+              padding: d.pageSides.copyWith(top: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: WaitingLine(
+                      width: 190,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                  WaitingRoom(
+                    child: d.isCompact(context)
+                        ? TextButton(onPressed: null, child: Text(all))
+                        : KButton(icon: Icons.grid_view_rounded, label: all),
+                  ),
+                ],
+              ),
+            ),
+          SizedBox(height: d.isTv ? 10 : 6),
+          WaitingRow(
+            titled: false,
+            width: width,
+            aspect: 16 / 9,
+            gap: d.isTv ? 20 : 16,
+            top: episodeRowTop,
+            height: episodeRowHeight(height),
+            bottom: 0,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// «Все серии» (UI-055): every episode of a season as the grid (a list on
 /// phones) of BUG-019, on a screen of its own; it follows the library like
 /// the show page (progress, watched marks).
@@ -1557,12 +1668,42 @@ class SeasonEpisodesScreen extends StatefulWidget {
 }
 
 class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
-  late final Stream<ShowEpisodes> _episodes = widget.watch();
+  late final Stream<ShowEpisodes> _episodes = whileSeen(context, widget.watch);
+
+  /// On a TV the remote starts on the episode to watch next, or on the first
+  /// one: without a focus OK does nothing (BUG-692).
+  late final int _start = () {
+    final next = _nextId(widget.initial);
+    final at = widget.initial
+        .inSeason(widget.season)
+        .indexWhere((e) => e.item.id == next);
+    return at < 0 ? 0 : at;
+  }();
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  /// The grid builds its cards on demand: the page opens where the one that
+  /// takes the focus is.
+  ScrollController _scrollFor(BuildContext context, double width) {
+    final d = KDensity.of(context);
+    final grid = _gridFor(context, width - d.pageInsets.horizontal);
+    return ScrollController(
+      initialScrollOffset: _start ~/ grid.columns * (grid.height + grid.gap),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final canMark = canMarkEpisodes(context);
+    final first = d.isTv
+        ? widget.initial.inSeason(widget.season).elementAtOrNull(_start)
+        : null;
     return TitledPage(
       title: widget.title,
       body: StreamBuilder<ShowEpisodes>(
@@ -1573,32 +1714,54 @@ class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
           final inSeason = eps.inSeason(widget.season);
           return ValueListenableBuilder<bool>(
             valueListenable: Services.of(context).hideSpoilers,
-            builder: (context, hide, _) => CustomScrollView(
-              scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    d.pageInsets.left,
-                    d.isTv ? 14 : 18,
-                    d.pageInsets.right,
-                    d.bottomOf(context) + 24,
+            builder: (context, hide, _) => LayoutBuilder(
+              builder: (context, c) => CustomScrollView(
+                controller: d.isTv
+                    ? _scroll ??= _scrollFor(context, c.maxWidth)
+                    : null,
+                scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      d.pageInsets.left,
+                      d.isTv ? 14 : 18,
+                      d.pageInsets.right,
+                      d.bottomOf(context) + 24,
+                    ),
+                    sliver: _EpisodeList(
+                      episodes: inSeason,
+                      order: eps.order,
+                      hideSpoilers: hide,
+                      nextId: _nextId(eps),
+                      all: eps.episodes,
+                      canMark: canMark,
+                      focusedId: first?.item.id,
+                    ),
                   ),
-                  sliver: _EpisodeList(
-                    episodes: inSeason,
-                    order: eps.order,
-                    hideSpoilers: hide,
-                    nextId: _nextId(eps),
-                    all: eps.episodes,
-                    canMark: canMark,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+/// The grid of «Все серии» in [width]: as many columns as keep a card at most
+/// as wide as planned, and the height of a card with its text.
+({int columns, double gap, double height}) _gridFor(
+  BuildContext context,
+  double width,
+) {
+  final d = KDensity.of(context);
+  final gap = d.isTv ? 20.0 : 16.0;
+  final cardWidth = d.isTv ? 300.0 : 320.0;
+  final columns = ((width + gap) / (cardWidth + gap)).ceil().clamp(1, 1 << 20);
+  final card = (width - gap * (columns - 1)) / columns;
+  // Still + three text lines (code, title, two of overview).
+  final textScale = MediaQuery.textScalerOf(context).scale(1);
+  return (columns: columns, gap: gap, height: card * 9 / 16 + 112 * textScale);
 }
 
 /// Episodes of a season (BUG-019), on the «Все серии» screen since UI-055:
@@ -1613,12 +1776,16 @@ class _EpisodeList extends StatelessWidget {
     this.nextId,
     this.all = const [],
     this.canMark = false,
+    this.focusedId,
   });
 
   final List<ShowEpisode> episodes;
   final EpisodeOrder order;
   final bool hideSpoilers;
   final String? nextId;
+
+  /// Takes the focus when the page opens.
+  final String? focusedId;
 
   /// Every episode of the show in the page's order (UI-049: «все
   /// предыдущие»).
@@ -1644,6 +1811,7 @@ class _EpisodeList extends StatelessWidget {
       order: order,
       hideSpoilers: hideSpoilers,
       next: e.item.id == nextId,
+      autofocus: e.item.id == focusedId,
       width: double.infinity,
       horizontal: horizontal,
       onTap: () => play(e),
@@ -1657,24 +1825,16 @@ class _EpisodeList extends StatelessWidget {
         ),
       );
     }
-    final gap = d.isTv ? 20.0 : 16.0;
-    final cardWidth = d.isTv ? 300.0 : 320.0;
-    // Still + three text lines (code, title, two of overview).
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return FocusTraversalGroup(
       child: SliverLayoutBuilder(
         builder: (context, c) {
-          // As many columns as keep a card at most [cardWidth] wide.
-          final columns = ((c.crossAxisExtent + gap) / (cardWidth + gap))
-              .ceil()
-              .clamp(1, 1 << 20);
-          final width = (c.crossAxisExtent - gap * (columns - 1)) / columns;
+          final grid = _gridFor(context, c.crossAxisExtent);
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: gap,
-              mainAxisSpacing: gap,
-              mainAxisExtent: width * 9 / 16 + 112 * textScale,
+              crossAxisCount: grid.columns,
+              crossAxisSpacing: grid.gap,
+              mainAxisSpacing: grid.gap,
+              mainAxisExtent: grid.height,
             ),
             itemCount: episodes.length,
             itemBuilder: (context, i) => card(episodes[i]),
@@ -1692,6 +1852,7 @@ class _EpisodeCard extends StatelessWidget {
   const _EpisodeCard({
     super.key,
     this.focusNode,
+    this.autofocus = false,
     required this.episode,
     required this.order,
     required this.hideSpoilers,
@@ -1712,6 +1873,8 @@ class _EpisodeCard extends StatelessWidget {
 
   /// The node of the card in the episode row (UI-055: the remote walks it).
   final FocusNode? focusNode;
+
+  final bool autofocus;
 
   /// The episode to watch next.
   final bool next;
@@ -1819,7 +1982,7 @@ class _EpisodeCard extends StatelessWidget {
       return TvEpisodeCard(
         focusNode: focusNode,
         episode: episode,
-        still: (told) => still(false, told: told),
+        still: (told, focused) => still(focused, told: told),
         hidden: hidden,
         semanticLabel: '$code ${e.title}',
         onFocus: (f) {
@@ -1929,6 +2092,7 @@ class _EpisodeCard extends StatelessWidget {
         width: width,
         child: KFocusable(
           focusNode: focusNode,
+          autofocus: autofocus,
           onActivate: onTap,
           lift: true,
           radius: radius,

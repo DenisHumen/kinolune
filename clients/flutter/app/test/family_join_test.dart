@@ -298,6 +298,30 @@ void main() {
     expect(find.byKey(const ValueKey('find-devices-watch')), findsOneWidget);
   });
 
+  testWidgets('BUG-499: a press on the way when the card comes up asks '
+      'nobody', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(tv, firstRun: true);
+    setSurface(t, const Size(390, 1400));
+    await t.pumpWidget(testApp(services));
+    final join = find.byKey(ValueKey('family-join-${phone.offeredFamilyId}'));
+    for (var i = 0; i < 100 && join.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await t.pump();
+    await t.tap(join);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(phone.requests, isEmpty);
+
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(join);
+    await settle(t);
+    expect(phone.requests, hasLength(1));
+    // What was asked waits for an answer a little longer.
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('BUG-043: the code shows once a trusted device answered', (
     t,
   ) async {
@@ -378,7 +402,7 @@ void main() {
   });
 
   testWidgets('BUG-650: a new person sees «Add movies»: the card of the '
-      'install count waits for the answer to this one', (t) async {
+      'install count waits for the films (BUG-719)', (t) async {
     final (:tv, phone: _) = _lan();
     final prefs = MemoryPreferences();
     final count = InstallCount(
@@ -410,8 +434,7 @@ void main() {
     await capture(t, 'bug-650-new-person');
     await t.tap(find.byKey(const ValueKey('family-join-later')));
     await settle(t);
-    expect(notice, findsOneWidget);
-    await capture(t, 'bug-650-notice');
+    expect(notice, findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

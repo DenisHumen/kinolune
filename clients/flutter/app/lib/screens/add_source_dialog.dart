@@ -40,11 +40,13 @@ import '../widgets/k_overlays.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/k_window.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart' show WaitingFields;
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
+import 'server_tour_screen.dart';
 import 'smb_setup.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
@@ -485,14 +487,13 @@ class _WhenJoined extends StatelessWidget {
       onBack: onBack,
       onCancel: () => Navigator.of(context).pop(),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Center(
-            child: badge == null
-                ? const KWaiting(key: ValueKey('source-form-waits'), size: 28)
-                : Text(badge),
+        if (badge == null)
+          const WaitingFields(key: ValueKey('source-form-waits'))
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: Text(badge)),
           ),
-        ),
       ],
     );
   }
@@ -689,6 +690,18 @@ class _PlaceChooserState extends State<_PlaceChooser> {
               onTap: () => widget.onType(SourceType.playlist),
               trailing: const RowChevron(),
             ),
+          // UI-058: who has nothing to choose here is shown how to get it.
+          ThingRow(
+            key: const ValueKey('source-tour'),
+            picture: const ThingPicture(icon: Icons.live_help_outlined),
+            title: l.tourEntry,
+            detail: l.tourEntryHint,
+            onTap: () {
+              final nav = Navigator.of(context)..pop();
+              unawaited(openServerTour(nav.context));
+            },
+            trailing: const RowChevron(),
+          ),
           const SizedBox(height: 4),
         ],
       ),
@@ -848,7 +861,7 @@ class SourceErrorView extends StatelessWidget {
     fixKey: fixKey,
     fixLabel: fixLabel,
     fixIcon: fixIcon,
-    details: detail,
+    details: sourceErrorDetail(detail),
     compact: true,
   );
 }
@@ -887,6 +900,7 @@ class _SourceFormState extends State<SourceForm> {
   String? _pickedPlaylist;
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _domain = TextEditingController();
   final _pin = TextEditingController();
   final _sshKey = TextEditingController();
@@ -1044,6 +1058,7 @@ class _SourceFormState extends State<SourceForm> {
     ]) {
       c.dispose();
     }
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -1108,10 +1123,11 @@ class _SourceFormState extends State<SourceForm> {
         _showFolder();
       });
     } catch (e) {
+      debugPrint('Folder picker: $e');
       if (!mounted) return;
       setState(() {
         _pickerBroken = true;
-        _pickerError = l.addSourcePickerUnavailable('$e');
+        _pickerError = l.addSourcePickerBroken;
       });
     }
   }
@@ -1134,8 +1150,9 @@ class _SourceFormState extends State<SourceForm> {
         _url.text = PickedPlaylists.instance.shown(kept);
       });
     } catch (e) {
+      debugPrint('Playlist picker: $e');
       if (mounted) {
-        setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));
+        setState(() => _pickerError = l.addSourcePickerBroken);
       }
     }
   }
@@ -1314,6 +1331,9 @@ class _SourceFormState extends State<SourceForm> {
               ? draft.address
               : null;
         });
+        if (e.code == SourceErrorCode.authFailed) {
+          selectRefusedPassword(context, _password, _passwordFocus);
+        }
       }
     } catch (e) {
       // Never leave the form spinning (CORE-007): any other failure is
@@ -1570,6 +1590,7 @@ class _SourceFormState extends State<SourceForm> {
                 ? l.sourcesSmbSetupPassword
                 : l.addSourcePassword,
             controller: _password,
+            focusNode: _passwordFocus,
             secret: true,
             enabled: !_forgetPassword && !_busy,
             help: _editing && widget.initial!.hasPassword

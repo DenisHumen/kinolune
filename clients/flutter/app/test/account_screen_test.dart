@@ -27,8 +27,10 @@ import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_purchases/pa_purchases.dart' show FakePurchaseBackend;
+import 'package:pa_purchases/pa_purchases.dart'
+    show FakePurchaseBackend, StoreReceipt;
 
+import 'support/reader_scroll.dart';
 import 'support/test_app.dart'
     show demoServices, loadAppFonts, setSurface, settle, testApp;
 
@@ -138,7 +140,9 @@ class _Backend implements AccountBackend, SignInProvidersSource {
     String token, {
     required String source,
     required String id,
-  }) async => const PurchaseClaim(status: 'applied');
+  }) async => PurchaseClaim(status: claimStatus);
+
+  String claimStatus = 'applied';
 
   @override
   Future<ServiceToken> serviceToken(
@@ -203,6 +207,7 @@ void main() {
 
   Widget screen({
     VoidCallback? subscribe,
+    VoidCallback? manage,
     String locale = 'en',
     bool giftCodes = true,
   }) => _app(
@@ -211,6 +216,7 @@ void main() {
       controller: controller,
       openUrl: open,
       subscribe: subscribe,
+      manage: manage,
       giftCodes: giftCodes,
       saveExport: (_, bytes) async {
         exported.add(bytes);
@@ -244,6 +250,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('works without it'), findsWidgets);
+  });
+
+  testWidgets('the rows scroll for a screen reader too (BUG-756)', (t) async {
+    final handle = t.ensureSemantics();
+    t.view.physicalSize = const Size(964, 420);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await controller.signIn(AccountProvider.google, open);
+    await t.pumpWidget(screen());
+    await t.pumpAndSettle();
+    await expectReaderScrolls(
+      t,
+      page: find.byType(AccountScreen),
+      row: find.byKey(const ValueKey('account-sign-out')),
+    );
+    handle.dispose();
   });
 
   group('the switch of cloud sync that does not turn (BUG-416)', () {
@@ -378,6 +400,43 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('signed in on the page: the app comes back by itself (BUG-676)', (
+    t,
+  ) async {
+    backend
+      ..pending = true
+      ..userCode = 'BCDF-GHJK';
+    final calls = <String>[];
+    const device = MethodChannel('app.kinolune/device');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(device, (
+      call,
+    ) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        device,
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      FormFactorScope(formFactor: FormFactor.phone, child: screen()),
+    );
+    await _press(t, 'account-sign-in-google');
+    await t.pump();
+    await t.pump();
+    await _press(t, 'account-open-browser');
+    await t.pump(const Duration(seconds: 1));
+    expect(calls, isNot(contains('returnToApp')));
+    backend.pending = false;
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(controller.phase, AccountPhase.signedIn);
+    expect(calls.where((m) => m == 'returnToApp'), hasLength(1));
+  });
+
   testWidgets('a backend without a code: no code block, sign-in still works', (
     t,
   ) async {
@@ -443,6 +502,21 @@ void main() {
     expect(find.text('No Kinolune+ subscription'), findsOneWidget);
     await _press(t, 'account-subscribe');
     expect(asked, 1);
+  });
+
+  testWidgets('a screen reader reads the name and the last line apart', (
+    t,
+  ) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    // BUG-496: they were one node as tall as the page.
+    final name = t.getSemantics(
+      find.text('Signed in as hidden@privaterelay.example'),
+    );
+    expect(name.label, 'Signed in as hidden@privaterelay.example');
+    semantics.dispose();
   });
 
   testWidgets('a cancelled sign-in says so', (t) async {
@@ -520,17 +594,41 @@ void main() {
     t,
   ) async {
     backend.storeContinues = true;
-    await t.pumpWidget(screen());
+    var managed = 0;
+    await t.pumpWidget(screen(manage: () => managed++));
     await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     await _press(t, 'account-delete');
     await t.pumpAndSettle();
     await _press(t, 'account-delete-confirm');
     await t.pumpAndSettle();
-    expect(
-      find.textContaining('Cancel the Kinolune+ subscription in the store'),
-      findsOneWidget,
+    final note = find.textContaining('until you cancel it in the store');
+    expect(note, findsOneWidget);
+    // BUG-732: money goes on, so it stays until it is closed.
+    await t.pump(const Duration(seconds: 30));
+    expect(note, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('account-deleted-manage')));
+    expect(managed, 1);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-deleted-close')));
+    await t.pumpAndSettle();
+    expect(note, findsNothing);
+  });
+
+  testWidgets('a purchase of another account is explained (BUG-732)', (
+    t,
+  ) async {
+    backend.claimStatus = 'refused';
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    final line = find.text(
+      'This subscription could not be linked to your account.',
     );
+    expect(line, findsNothing);
+    await controller.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    await t.pumpAndSettle();
+    expect(line, findsOneWidget);
   });
 
   testWidgets('the slot is empty before the launch', (t) async {
@@ -617,6 +715,23 @@ void main() {
     expect(find.text('Reason: chargeback fraud'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-gift')), findsNothing);
     expect(find.text('Cancel the App Store subscription'), findsOneWidget);
+  });
+
+  // BUG-498: «Subscribe» stood under «Account blocked», and the cloud switch
+  // said everything was up to date.
+  testWidgets('a banned account is sold nothing', (t) async {
+    backend._account = const CloudAccount(
+      id: 'acc-1',
+      provider: AccountProvider.apple,
+      ban: AccountBan(reason: 'spam', untilMs: 1799015891560),
+    );
+    await t.pumpWidget(screen(subscribe: () {}));
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
+    expect(find.byKey(const ValueKey('account-cloud-sync')), findsNothing);
+    expect(find.textContaining('..'), findsNothing);
+    expect(find.byKey(const ValueKey('account-refresh')), findsOneWidget);
   });
 
   // BUG-406: how to stop paying was the part behind «…».

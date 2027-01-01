@@ -158,16 +158,33 @@ impl LoginFlow {
                 }))
             }
             s => Err(VfsError::new(
-                ErrorKind::Other,
+                status_kind(s),
                 format!("Login Flow v2 poll: HTTP {s}"),
             )),
         }
     }
 }
 
+/// The kind of an unexpected status during the sign-in: a busy server (429,
+/// 5xx, maintenance) may be asked again (BUG-732).
+pub(crate) fn status_kind(status: u16) -> ErrorKind {
+    match status {
+        429 | 500..=599 => ErrorKind::Unavailable,
+        _ => ErrorKind::Other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_server_is_asked_again() {
+        for status in [429, 500, 502, 503, 504] {
+            assert!(status_kind(status).is_transient(), "{status}");
+        }
+        assert!(!status_kind(400).is_transient());
+    }
 
     #[test]
     fn debug_hides_secrets() {

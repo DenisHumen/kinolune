@@ -8,8 +8,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64;
 
 import 'rust/api/availability.dart';
+import 'rust/api/disc_drive.dart';
 import 'rust/api/discovery.dart';
 import 'rust/api/events.dart';
+import 'rust/api/library.dart';
 import 'rust/api/offline.dart';
 import 'rust/api/server_admin.dart';
 import 'rust/api/sync.dart';
@@ -82,6 +84,14 @@ extension CoreDiscoveryStreams on CoreDiscovery {
   /// gives an error (`closed`).
   Stream<List<CoreDiscoveredService>> watch() =>
       closableStream((id) => watchListen(id: id));
+}
+
+/// The drives of this computer (PLAY-020).
+extension CoreLibraryDrives on CoreLibrary {
+  /// The discs in them, at once, then after every change,
+  /// until the subscription is cancelled ([closableStream]).
+  Stream<List<CoreDriveDisc>> driveDiscs() =>
+      closableStream((id) => driveDiscsListen(id: id));
 }
 
 /// Long streams of [CoreOffline] (BUG-008).

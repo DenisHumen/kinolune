@@ -2,10 +2,13 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../integration/player.dart' show PlayerScreen, SystemMediaSession;
+import '../notices/tv_message.dart' show showTvWords;
 import '../platform/app_menu.dart' show AppMenuModel;
+import '../platform/key_press.dart' show pressKey;
 import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
@@ -51,6 +54,14 @@ class ShellPadActions implements PadActions {
   bool get playing => PlayerScreen.anyOpen.value;
 
   @override
+  bool get okRight => _tvMode().padOkRight.value;
+
+  @override
+  void padFound() {
+    if (!_locked) _tvMode().padFound();
+  }
+
+  @override
   void section(int by) {
     _signal();
     if (_type(by < 0 ? TvPadKey.shift : TvPadKey.language)) return;
@@ -63,7 +74,7 @@ class ShellPadActions implements PadActions {
     if (_type(TvPadKey.done)) return;
     // DSN-064: the menu button is the quick menu; Settings are in it.
     if (_tvMode().on && toggleTvQuickMenu(tv?.call())) return;
-    _shell?.select(Section.settings);
+    if (!playing) _shell?.select(Section.settings);
   }
 
   @override
@@ -75,6 +86,27 @@ class ShellPadActions implements PadActions {
 
   @override
   void playPause() => SystemMediaSession.instance.togglePlay();
+
+  /// docs/design/tv-mode.md 10.13: a film nobody can stop now waits, and the
+  /// screen says why.
+  @override
+  void padLost({required bool drove}) {
+    if (drove && playing) {
+      pressKey(LogicalKeyboardKey.mediaPause, PhysicalKeyboardKey.mediaPause);
+    }
+    final root = tv?.call();
+    if (_tvMode().on && root != null) {
+      showTvWords(root, 'pad-lost', (l) => l.tvPadLost);
+    }
+  }
+
+  @override
+  void padLow() {
+    final root = tv?.call();
+    if (_tvMode().on && root != null) {
+      showTvWords(root, 'pad-low', (l) => l.tvPadLow);
+    }
+  }
 
   @override
   void toggleTvMode() => _tvMode().toggle();

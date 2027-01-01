@@ -20,6 +20,7 @@ import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../shell/film_route.dart' show FilmLanding, FilmWords;
 import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../tv_mode/parts/tv_shade.dart';
 import '../../twitch/live_stats.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
@@ -250,6 +251,15 @@ double twitchRowHeight(KDensity d, TextScaler scaler, {double extra = 0}) =>
     (d.isTv ? 12 : 6) +
     extra;
 
+/// The first shelf of the Streams page on a TV with its title and the edge
+/// of the screen under it.
+double twitchTvShelfHeight(BuildContext context) {
+  final d = KDensity.of(context);
+  return twitchRowHeight(d, MediaQuery.textScalerOf(context)) +
+      // The title over it and the edge a TV may cut.
+      72;
+}
+
 /// A 16:9 card: artwork with overlays and two caption lines.
 class _MediaCard extends StatelessWidget {
   const _MediaCard({
@@ -307,7 +317,14 @@ class _MediaCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
+                  TvShade(
+                    focused: focused,
+                    child: Artwork(
+                      url: imageUrl,
+                      seed: seed,
+                      style: ArtStyle.backdrop,
+                    ),
+                  ),
                   if (live case final login?)
                     TwitchLivePreview(login: login, focused: focused),
                   ...overlays,
@@ -321,6 +338,13 @@ class _MediaCard extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onCaptionTap ?? onTap,
+              // As on the picture: a long press opens the menu, not the card.
+              onLongPressStart: onContextMenu == null
+                  ? null
+                  : (e) => onContextMenu!(e.globalPosition),
+              onSecondaryTapUp: onContextMenu == null
+                  ? null
+                  : (e) => onContextMenu!(e.globalPosition),
               // The card above is the button for screen readers (UI-021).
               excludeFromSemantics: true,
               child: Row(
@@ -1199,9 +1223,12 @@ class StreamWords extends StatelessWidget {
           maxScaleFactor: 1.3,
           child: Text(
             stream.title.isEmpty ? channel.displayName : stream.title,
-            maxLines: 2,
+            maxLines: d.isTv ? 1 : 2,
             overflow: TextOverflow.ellipsis,
-            style: heroTitleStyle(context, scale: d.isPhone ? .7 : .8),
+            style: heroTitleStyle(
+              context,
+              scale: d.isTv ? .6 : (d.isPhone ? .7 : .8),
+            ),
           ),
         ),
         SizedBox(height: d.isTv ? 8 : 10),

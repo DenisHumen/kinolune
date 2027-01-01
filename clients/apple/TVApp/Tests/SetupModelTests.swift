@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-008: setting up the Apple TV without the network: the code a phone
 // takes, a source typed by hand, one scan at a time.
+import Combine
 import PACore
 import XCTest
 @testable import TVApp
@@ -10,6 +11,8 @@ private final class LockedSource: PlaybackLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var password: String?
     private var isOn = true
+    /// Runs while the source is checked (off the main actor).
+    var duringCheck: (() -> Void)?
 
     func turn(on: Bool) { lock.withLock { isOn = on } }
 
@@ -23,7 +26,8 @@ private final class LockedSource: PlaybackLibrary, @unchecked Sendable {
     func setSourcePassword(sourceID _: Int64, password: String) throws { lock.withLock { self.password = password } }
 
     func checkSource(id: Int64) -> PlayCheck {
-        lock.withLock {
+        duringCheck?()
+        return lock.withLock {
             guard isOn else { return .unreachable(details: "timed out") }
             return password == "right" ? .ready : .passwordNeeded(sourceId: id, sourceName: "Sample NAS", username: "viewer")
         }
@@ -51,8 +55,8 @@ final class SetupModelTests: XCTestCase {
         setup.waitForPhone()
         try await until("a code is shown") { if case .waiting = setup.phone { true } else { false } }
         try await until("the phone answers") { if case .received = setup.phone { true } else { false } }
-        XCTAssertTrue(setup.isPaired)
-        XCTAssertNotNil(setup.progress)
+        try await until("it is a device of the family") { setup.isPaired }
+        try await until("its files are read") { setup.progress != nil || setup.report != nil }
         try await until("the scan ends") { setup.report != nil }
         XCTAssertEqual(setup.report?.files, 40)
         XCTAssertNil(setup.progress)
@@ -103,9 +107,18 @@ final class SetupModelTests: XCTestCase {
 
         // The core names a source to read once it has any password.
         service.arrive(9)
-        await sources.setPassword("wrong", for: 9, setup: setup)
+        sources.passwordFor = .init(row: try XCTUnwrap(sources.rows.first))
+        // BUG-734: the sheet stays and says so, each time.
+        for _ in 0 ..< 2 {
+            var checked = false
+            let forms = sources.$passwordFor.sink { if $0?.checking == true { checked = true } }
+            await sources.setPassword("wrong", for: 9, setup: setup)
+            forms.cancel()
+            XCTAssertTrue(checked)
+            XCTAssertEqual(sources.passwordFor?.refused, true)
+            XCTAssertEqual(sources.passwordFor?.checking, false)
+        }
         XCTAssertNil(setup.progress)
-        XCTAssertNil(sources.passwordFor)
         // A change of the family tries it with the wrong one.
         await setup.fillArrived()
         XCTAssertNotNil(setup.progress)
@@ -114,9 +127,61 @@ final class SetupModelTests: XCTestCase {
 
         await sources.setPassword("right", for: 9, setup: setup)
         XCTAssertEqual(sources.rows.first?.check, .ready)
+        XCTAssertNil(sources.passwordFor)
         XCTAssertNotNil(setup.progress)
         setup.stopFilling()
         try await until("the scan stops again") { setup.report != nil }
+    }
+
+    /// BUG-734: Cancel works while the source is asked; its answer does not
+    /// bring the sheet back.
+    func testThePasswordSheetStaysClosedAfterCancel() async throws {
+        let setup = SetupModel()
+        await setup.open(service: FixtureSetup(hasPhone: false))
+        let library = LockedSource()
+        let sources = SourcesModel(library: library)
+        await sources.load()
+        sources.passwordFor = .init(row: try XCTUnwrap(sources.rows.first))
+        // The check lasts until the sheet is closed.
+        let closed = DispatchSemaphore(value: 0)
+        library.duringCheck = { _ = closed.wait(timeout: .now() + 30) }
+        let check = Task { await sources.setPassword("wrong", for: 9, setup: setup) }
+        try await until("it is checked") { sources.passwordFor?.checking == true }
+        sources.passwordFor = nil
+        closed.signal()
+        await check.value
+        XCTAssertNil(sources.passwordFor)
+    }
+
+    /// BUG-734: English words of the core are not for the screen.
+    func testTheStateOfASourceIsPlain() async throws {
+        let sources = SourcesModel(library: LockedSource())
+        await sources.load()
+        var row = try XCTUnwrap(sources.rows.first)
+        let states: [(PlayCheck, String)] = [
+            (.unreachable(details: "raw words"), "Not answering"), (.notFound(details: "raw words"), "Not found"),
+            (.failed(details: "raw words"), "Could not connect"),
+        ]
+        for (check, text) in states {
+            row.check = check
+            XCTAssertEqual(SourcesModel.status(of: row), text)
+        }
+        row.check = nil
+        row.source.passwordMissing = false
+        row.source.online = false
+        row.source.lastError = "raw words"
+        XCTAssertEqual(SourcesModel.status(of: row), "Not answering")
+    }
+
+    func testErrorsOfTheSetupArePlain() {
+        let errors: [Error] = [
+            FamilyError.Failed(details: "raw words"), LibraryBrowseError.Unavailable(details: "raw words"),
+            LibraryBrowseError.Invalid(details: "raw words"), LibraryBrowseError.Failed(details: "raw words"),
+        ]
+        for error in errors {
+            XCTAssertTrue(SetupModel.describe(error).hasPrefix("Could not connect"))
+        }
+        XCTAssertEqual(SetupModel.describe(PlayCheck.failed(details: "raw words")), "Could not connect")
     }
 
     // BUG-261: the server was off when the password was typed.
@@ -175,6 +240,60 @@ final class SetupModelTests: XCTestCase {
         answer(ask, .no(why: "failed"))
         try await until("all frames left") { service.told.count >= 5 }
         XCTAssertEqual(service.told, ["a:opening", "ended", "state", "a:playing", "a:no/failed"])
+    }
+
+    func testAGenericDeviceNameIsShort() {
+        XCTAssertEqual(SetupModel.shortName("Apple TV 4K (3rd generation) (at 1080p)"), "Apple TV 4K")
+        XCTAssertEqual(SetupModel.shortName("Apple TV"), "Apple TV")
+        XCTAssertEqual(SetupModel.shortName("Bedroom (upstairs)"), "Bedroom (upstairs)")
+        XCTAssertEqual(SetupModel.shortName(" "), "Apple TV")
+    }
+
+    /// BUG-734: the core tells of every operation of the sync; the library is
+    /// read a few times, not a hundred.
+    func testAStormOfChangesIsReadInAFewRounds() async throws {
+        let setup = SetupModel(reloadPause: .milliseconds(200))
+        let service = FixtureSetup(hasPhone: false)
+        var reloads = 0
+        setup.onLibraryChanged = {
+            reloads += 1
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        await setup.open(service: service)
+        XCTAssertEqual(reloads, 0)
+        for _ in 0 ..< 100 { service.change(.library) }
+        try await until("the first is read at once") { reloads >= 1 }
+        try await until("the rest is read after it") { reloads >= 2 }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertLessThanOrEqual(reloads, 4)
+        // A single change later is shown again.
+        let before = reloads
+        service.change(.library)
+        try await until("one more") { reloads == before + 1 }
+    }
+
+    func testAChangeDuringAReloadIsNotLost() async throws {
+        let setup = SetupModel(reloadPause: .milliseconds(10))
+        let service = FixtureSetup(hasPhone: false)
+        var reloads = 0
+        var inside = false
+        var hold = true
+        setup.onLibraryChanged = {
+            reloads += 1
+            inside = true
+            while hold { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        await setup.open(service: service)
+        service.change(.library)
+        try await until("the reload runs") { inside }
+        service.change(.library)
+        // The event gets to the model while the reload still runs.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(reloads, 1)
+        hold = false
+        try await until("one more round") { reloads == 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(reloads, 2)
     }
 
     func testTheProgressSaysWhatHappens() {

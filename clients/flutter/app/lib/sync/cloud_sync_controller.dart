@@ -30,6 +30,10 @@
 // let it in ([CloudSyncController.searching]), which has no family yet. And
 // cloud sync goes on by itself for a subscriber with a second device; what
 // happened is said once ([CloudSyncController.news]).
+//
+// SUB-051: before all that the account and the devices of the person come
+// together ([CloudSyncController.step]): whoever signs in with Kinolune+ has
+// everything at once, while the other devices are off.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -66,6 +70,7 @@ class CloudSyncController extends ChangeNotifier {
     this.awakeFor = const Duration(seconds: 30),
     this.retryMax = const Duration(minutes: 1),
     this.retryMaxReachable = const Duration(seconds: 15),
+    this.lookAgain = const Duration(seconds: 12),
     Duration Function()? elapsed,
   }) : _elapsed = elapsed ?? _uptime {
     _changes = sync.events.listen((e) {
@@ -185,6 +190,10 @@ class CloudSyncController extends ChangeNotifier {
   final Duration retry;
   final Duration retryMax;
   final Duration retryMaxReachable;
+
+  /// While another device has to be opened first ([AccountStep.waiting]):
+  /// how often this one looks whether it was.
+  final Duration lookAgain;
 
   /// How long the stream stays open for a phone that the watch woke.
   final Duration awakeFor;
@@ -328,8 +337,11 @@ class CloudSyncController extends ChangeNotifier {
   CloudNews _news = CloudNews.none;
 
   /// Cloud sync went on by itself and the person has not read it yet
-  /// (SUB-043). [CloudNews.ask]: nothing is sent before they do.
-  CloudNews get news => _news;
+  /// (SUB-043). [CloudNews.ask]: nothing is sent before they do. Nothing to
+  /// say when the person signed out or has no Kinolune+ any more (BUG-757).
+  CloudNews get news => baseUrl() != null && accountId() != null && allowed()
+      ? _news
+      : CloudNews.none;
 
   void _setNews(CloudNews news) {
     if (news == _news) return;
@@ -350,30 +362,191 @@ class CloudSyncController extends ChangeNotifier {
     if (ask) await setEnabled(true);
   }
 
-  bool _deciding = false;
+  /// How the account and the devices of the person stand; null: not known
+  /// yet, or without Kinolune+.
+  AccountStep? get step => _step;
+  AccountStep? _step;
 
-  /// Turns cloud sync on when the person has Kinolune+ and a second device
-  /// and never switched it off (the core knows the last two).
-  Future<void> byItself() async {
+  /// Our backend keeps the key that lets the next device in by itself.
+  bool get keys => switch (_step) {
+    AccountStep.ready || AccountStep.joined || AccountStep.created => true,
+    _ => false,
+  };
+
+  /// Nobody but the devices of the person has that key, and this is known for
+  /// certain: only then may a text promise it.
+  bool get noKeys => switch (_step) {
+    AccountStep.waiting ||
+    AccountStep.ask ||
+    AccountStep.off ||
+    AccountStep.separate ||
+    AccountStep.unsupported => true,
+    _ => false,
+  };
+
+  /// The person has to say something to Home's card about [step].
+  bool get asks =>
+      !_later && (_step == AccountStep.ask || _step == AccountStep.separate);
+  bool _later = false;
+
+  /// Nothing comes before another device is opened once: Home says so.
+  bool get waits => !_later && _step == AccountStep.waiting;
+
+  Timer? _looking;
+
+  Future<void> _takeStep({
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) async {
+    _looking?.cancel();
+    _looking = null;
+    var again = false;
+    try {
+      final before = _step;
+      final step = await sync.accountStep(
+        baseUrl: baseUrl()!,
+        accountId: accountId()!,
+        serviceToken: await syncToken(),
+        agreed: agreed,
+        alone: alone,
+        moves: moves,
+      );
+      if (_disposed) return;
+      _step = step;
+      again = step == AccountStep.waiting;
+      if (before != step) _later = false;
+      if (step == AccountStep.ask && before != step) {
+        _later =
+            await preferences?.read(Preferences.accountKeysLater) == 'true';
+      }
+      if (step == AccountStep.joined || step == AccountStep.created) {
+        // Another family key: everything goes and comes anew.
+        _state = await sync.cloudSync();
+        unawaited(runNow());
+      }
+    } on AccountException catch (e) {
+      again = _passes.contains(e.code);
+    } on SyncException catch (e) {
+      debugPrint('Account step: $e');
+      again = true;
+    }
+    if (_disposed) return;
+    if (again && _foreground) {
+      _looking = Timer(lookAgain, () => unawaited(byItself()));
+    }
+    _notify();
+  }
+
+  /// «Включить»: the key goes to our backend.
+  Future<void> agree() => byItself(agreed: true);
+
+  /// «Объединить»: this device goes to the others of the account.
+  Future<void> move() => byItself(moves: true);
+
+  /// «Других устройств нет»: this device is the first one.
+  Future<void> alone() => byItself(alone: true);
+
+  /// «Не сейчас».
+  void later() {
+    _later = true;
+    if (_step == AccountStep.ask) {
+      unawaited(preferences?.write(Preferences.accountKeysLater, 'true'));
+    }
+    _notify();
+    unawaited(byItself());
+  }
+
+  /// The person signed in or looks for the other devices.
+  Future<void> look() async {
+    try {
+      await sync.accountForgive();
+    } on SyncException catch (e) {
+      debugPrint('Account step: $e');
+    }
+    await byItself();
+  }
+
+  /// The switch of the account page: whether our backend keeps the key.
+  Future<void> setKeys(bool on) async {
     if (_deciding || baseUrl() == null || accountId() == null || !allowed()) {
       return;
     }
     _deciding = true;
+    _keysFailed = false;
     try {
-      final news = await sync.cloudByItself(signedIn: true);
+      _step = await sync.setAccountKeys(
+        baseUrl: baseUrl()!,
+        accountId: accountId()!,
+        serviceToken: await syncToken(),
+        on: on,
+      );
+      _state = await sync.cloudSync();
+      unawaited(runNow());
+    } on Object catch (e) {
+      debugPrint('Account keys not switched: $e');
+      _keysFailed = true;
+    } finally {
+      _deciding = false;
+      _notify();
+    }
+  }
+
+  /// The last press of that switch did nothing.
+  bool get keysFailed => _keysFailed;
+  bool _keysFailed = false;
+
+  bool _deciding = false;
+  Future<void> Function()? _then;
+
+  /// Turns cloud sync on when the person has Kinolune+ and a second device
+  /// and never switched it off (the core knows the last two); before that
+  /// the account's step ([step]).
+  Future<void> byItself({
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) async {
+    if (baseUrl() == null || accountId() == null || !allowed()) {
+      _looking?.cancel();
+      _step = null;
+      return;
+    }
+    if (_deciding) {
+      // What the person said is not lost.
+      if (agreed || alone || moves) {
+        _then = () => byItself(agreed: agreed, alone: alone, moves: moves);
+      }
+      return;
+    }
+    _deciding = true;
+    try {
+      await _takeStep(agreed: agreed, alone: alone, moves: moves);
+      // One question at a time.
+      if (_disposed || asks) return;
+      var news = await sync.cloudByItself(signedIn: true);
       if (_disposed || news == CloudNews.none) return;
+      if (news == CloudNews.ask && agreed) {
+        await setEnabled(true);
+        return;
+      }
       if (news == CloudNews.turnedOn) {
         _state = await sync.cloudSync();
         _could = _can;
         _schedule();
         unawaited(runNow());
         _listen();
+        // Said on the device that began it, and to whoever just agreed.
+        if (_step == AccountStep.joined || agreed) news = CloudNews.none;
       }
       _setNews(news);
     } on SyncException catch (e) {
       debugPrint('Cloud sync by itself: $e');
     } finally {
       _deciding = false;
+      final then = _then;
+      _then = null;
+      if (then != null && !_disposed) unawaited(then());
     }
   }
 
@@ -487,8 +660,13 @@ class CloudSyncController extends ChangeNotifier {
         changed: heard == null ? null : changed,
       );
       _blocked = null;
-      failed = _state.error != null && _state.error != FolderSyncError.unpaired;
-      _passing = _state.error == FolderSyncError.unavailable;
+      // Without a family that is how it stands; with one (the account let
+      // this device in) the key is a moment late (BUG-705).
+      final late = _state.error == FolderSyncError.unpaired && keys;
+      failed =
+          late ||
+          _state.error != null && _state.error != FolderSyncError.unpaired;
+      _passing = late || _state.error == FolderSyncError.unavailable;
       wait = _state.retryAfter;
       // The token was refused: the account has to say why.
       if (_state.error == FolderSyncError.denied) refused?.call();
@@ -598,6 +776,7 @@ class CloudSyncController extends ChangeNotifier {
     final can = _can;
     if (can == _could) return _listen();
     _could = can;
+    _notify();
     if (can) {
       _blocked = null;
       _failures = 0;
@@ -789,6 +968,7 @@ class CloudSyncController extends ChangeNotifier {
     _could = _can;
     _reopen();
     unawaited(runNow());
+    if (!keys) unawaited(byItself());
   }
 
   /// The device got a network, or another one: what failed is tried now, and
@@ -799,6 +979,7 @@ class CloudSyncController extends ChangeNotifier {
     _could = _can;
     _reopen();
     unawaited(runNow());
+    if (!keys) unawaited(byItself());
   }
 
   void _reopen() {
@@ -811,6 +992,7 @@ class CloudSyncController extends ChangeNotifier {
   /// The app left the front: no open request in the background.
   void onHide() {
     _foreground = false;
+    _looking?.cancel();
     _left = _elapsed();
     // What was changed just now still goes out.
     if (_due?.isActive ?? false) unawaited(_round());
@@ -834,7 +1016,7 @@ class CloudSyncController extends ChangeNotifier {
     account?.removeListener(_accountChanged);
     unawaited(_changes.cancel());
     unawaited(_remote?.cancel());
-    for (final t in [_timer, _due, _retrying, _reconnect, _sleep]) {
+    for (final t in [_timer, _due, _retrying, _reconnect, _sleep, _looking]) {
       t?.cancel();
     }
     super.dispose();
@@ -872,7 +1054,11 @@ void watchCloudSync(
         : ([for (final kind in r) kind.name]..sort()).join(' ');
     final before = network;
     network = now;
-    if (before != null && before != now && now.isNotEmpty) c.onNetwork();
+    if (before != null && before != now && now.isNotEmpty) {
+      // BUG-727: without an answer about the account no round would start.
+      account.onNetwork();
+      c.onNetwork();
+    }
   }, what: 'cloud sync');
   unawaited(account.restored().then((_) => c.runNow()));
 }

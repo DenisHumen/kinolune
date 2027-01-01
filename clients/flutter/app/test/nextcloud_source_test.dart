@@ -220,6 +220,28 @@ void main() {
     expect(find.byKey(const ValueKey('nextcloud-address')), findsOneWidget);
   });
 
+  testWidgets('adding that failed can be pressed again', (tester) async {
+    final link = FakeNextcloudLink()..finishFails = true;
+    final services = await demoServices(nextcloud: link);
+    await _openForm(tester, services, []);
+    await tester.enterText(
+      find.byKey(const ValueKey('nextcloud-address')),
+      'cloud.example',
+    );
+    await tester.tap(find.byKey(const ValueKey('nextcloud-continue')));
+    await settle(tester, 4);
+    await _poll(tester);
+    for (var i = 0; i < 2; i++) {
+      final add = find.byKey(const ValueKey('nextcloud-add'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await settle(tester, 6);
+    }
+    expect(link.calls.where((c) => c == 'finish -'), hasLength(2));
+    expect(link.calls, isNot(contains('cancel')));
+    expect(find.byType(NextcloudSourceForm), findsNothing);
+  });
+
   testWidgets('editing signs the source in again', (tester) async {
     final link = FakeNextcloudLink();
     final services = await demoServices(nextcloud: link);
@@ -256,5 +278,41 @@ void main() {
     );
     await settle(tester, 4);
     expect(find.byType(NextcloudSourceForm), findsOneWidget);
+  });
+
+  testWidgets('a lost poll does not end the sign-in (BUG-732)', (tester) async {
+    final link = FakeNextcloudLink()..lostPolls = 1;
+    final services = await demoServices(nextcloud: link);
+    await _openForm(tester, services, []);
+    await tester.enterText(
+      find.byKey(const ValueKey('nextcloud-address')),
+      'cloud.example',
+    );
+    await tester.tap(find.byKey(const ValueKey('nextcloud-continue')));
+    await settle(tester, 4);
+    await _poll(tester);
+    expect(find.text(en.nextcloudWaiting), findsOneWidget);
+    await _poll(tester);
+    expect(
+      find.text(en.nextcloudSignedIn('Anna', 'cloud.example')),
+      findsOneWidget,
+    );
+    expect(link.calls, isNot(contains('cancel')));
+  });
+
+  testWidgets('no address: the field says so (BUG-732)', (tester) async {
+    final link = FakeNextcloudLink();
+    final services = await demoServices(nextcloud: link);
+    await _openForm(tester, services, []);
+    await tester.tap(find.byKey(const ValueKey('nextcloud-continue')));
+    await settle(tester, 4);
+    expect(find.text(en.sourcesFormErrorUrlEmpty), findsOneWidget);
+    expect(link.calls, isEmpty);
+    await tester.enterText(
+      find.byKey(const ValueKey('nextcloud-address')),
+      'cloud.example',
+    );
+    await settle(tester, 4);
+    expect(find.text(en.sourcesFormErrorUrlEmpty), findsNothing);
   });
 }

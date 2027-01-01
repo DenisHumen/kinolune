@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../engine/audio_profile.dart';
+import '../engine/dsd_output.dart';
 import '../engine/media_kit_engine.dart';
 import '../engine/player_engine.dart';
 import '../play_request.dart';
+import '../system/loudness.dart';
 import '../system/media_session.dart';
 import '../system/music_session.dart';
 import 'audio_format.dart';
@@ -29,6 +33,7 @@ class MusicPlayerController extends ChangeNotifier {
     MusicQueue? queue,
     AudioProfile audioProfile = const AudioProfile(),
     SystemMediaSession? mediaSession,
+    this.loudness,
   }) : _factory = engineFactory ?? MediaKitEngine.create,
        queue = queue ?? MusicQueue(),
        _profile = audioProfile {
@@ -36,7 +41,13 @@ class MusicPlayerController extends ChangeNotifier {
       this,
       mediaSession ?? SystemMediaSession.instance,
     );
+    loudness?.addListener(_onLoudness);
   }
+
+  /// How loud the person set the app; null: as loud as the track.
+  final PlayerLoudness? loudness;
+
+  void _onLoudness() => unawaited(_engine?.setVolume(_volume));
 
   late final MusicSessionBinding _session;
 
@@ -106,6 +117,8 @@ class MusicPlayerController extends ChangeNotifier {
     if (e != null) return e;
     final created = _factory(video: false);
     created.state.addListener(_onEngine);
+    // Untouched at 100: what goes to the output stays bit for bit.
+    if (_volume != 100) unawaited(created.setVolume(_volume));
     return _engine = created;
   }
 
@@ -136,10 +149,20 @@ class MusicPlayerController extends ChangeNotifier {
   /// read from the file, with the codec the engine decodes where the
   /// library has none. Null when nothing is known.
   AudioFormat? get audioFormat {
+    // libmpv decodes the WAV file that was made of it.
+    if (dsdStream case final dsd?) {
+      return AudioFormat(codec: 'dsd', sampleRateHz: dsd.dsdRateHz);
+    }
     final codec = _loaded ? engineCodec(_s.audioTrack?.codec) : null;
     final live = codec == null ? null : AudioFormat(codec: codec);
     return current?.audioFormat?.orElse(live) ?? live;
   }
+
+  /// How the playing DSD file goes out (MUS-010); null for other music.
+  DsdStream? get dsdStream => switch (_engine) {
+    final DsdEngine e when _loaded => e.dsdStream,
+    _ => null,
+  };
 
   /// The samples reach the output device unchanged: the engine says so
   /// ([BitPerfectEngine]) and nothing here alters them (ReplayGain, ducking
@@ -147,6 +170,10 @@ class MusicPlayerController extends ChangeNotifier {
   bool get bitPerfect {
     final e = _engine;
     if (!_loaded || e is! BitPerfectEngine || _ducked) return false;
+    // ReplayGain leaves DoP alone; PCM made of DSD is no longer the file.
+    if (dsdStream case final dsd?) {
+      return dsd.dop && (e as BitPerfectEngine).bitPerfect;
+    }
     if (effectiveAudioProfile.replayGain != ReplayGainMode.off) return false;
     final f = audioFormat;
     if (f != null && !f.isLossless) return false; // MP3: nothing to keep
@@ -156,7 +183,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// «FLAC · 24/96 · bit-perfect» for the playing track; null if unknown.
   String? get formatLine =>
-      audioFormatLine(audioFormat, bitPerfect: bitPerfect);
+      audioFormatLine(audioFormat, bitPerfect: bitPerfect, dsd: dsdStream);
 
   /// Music was playing when a video started ([pauseForVideo]): the app
   /// offers to resume it when the video closes.
@@ -266,7 +293,8 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   double _fade = 1;
-  double get _volume => (_ducked ? duckedVolume : 100) * _fade;
+  double get _volume =>
+      (_ducked ? duckedVolume : 100) * _fade * ((loudness?.value ?? 100) / 100);
 
   /// The sleep timer fades the music out before the pause; 1 is its volume.
   Future<void> setFade(double factor) async {
@@ -552,6 +580,7 @@ class MusicPlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    loudness?.removeListener(_onLoudness);
     _session.dispose();
     _engine?.state.removeListener(_onEngine);
     _engine?.dispose();

@@ -51,6 +51,7 @@ func KeepMounted(ctx context.Context, run Runner, p Paths, up bool) error {
 	var errs []error
 	var targets []string
 	for _, x := range List(p) {
+		tidyVolumes(ctx, run, p, x)
 		if up {
 			mounted, err := bringUp(ctx, run, p, x)
 			if mounted {

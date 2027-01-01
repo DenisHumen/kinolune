@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
+import '../account/account_devices_screen.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../profiles/profile_picker.dart';
@@ -41,17 +42,21 @@ bool canFindDevices(AppServices services, AccountController account) =>
     account.phase == AccountPhase.signedIn;
 
 /// Opens the search; [onWatch] runs on «Смотреть» (the first run ends then).
+/// [onAlone]: nobody was found or looked for, the first run goes on with its
+/// next step instead of showing the page before it again (SUB-051).
 Future<void> openFindDevices(
   BuildContext context, {
   required AccountController account,
   CloudSyncController? cloudSync,
   VoidCallback? onWatch,
+  VoidCallback? onAlone,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     builder: (_) => FindDevicesPage(
       account: account,
       cloudSync: cloudSync,
       onWatch: onWatch,
+      onAlone: onAlone,
     ),
   ),
 );
@@ -75,12 +80,14 @@ class FindDevicesPage extends StatefulWidget {
     required AccountController this.account,
     this.cloudSync,
     this.onWatch,
+    this.onAlone,
     this.patience = const Duration(seconds: 15),
   });
 
   /// This device is among the others already.
   const FindDevicesPage.joined({super.key, this.onWatch})
-    : account = null,
+    : onAlone = null,
+      account = null,
       cloudSync = null,
       patience = Duration.zero;
 
@@ -88,6 +95,7 @@ class FindDevicesPage extends StatefulWidget {
   final AccountController? account;
   final CloudSyncController? cloudSync;
   final VoidCallback? onWatch;
+  final VoidCallback? onAlone;
 
   /// How long nobody may answer before the page says what to do.
   final Duration patience;
@@ -138,7 +146,12 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       return;
     }
     widget.cloudSync?.searching = true;
+    widget.cloudSync?.addListener(_stepped);
+    widget.account?.addListener(_registered);
+    // SUB-051: the account itself may let this device in.
+    unawaited(widget.cloudSync?.look());
     _servers;
+    _refusedBy = _whyRefused();
     unawaited(_look());
   }
 
@@ -146,9 +159,75 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   void dispose() {
     _turn++;
     _patience?.cancel();
+    widget.cloudSync?.removeListener(_stepped);
+    widget.account?.removeListener(_registered);
     widget.cloudSync?.searching = false;
     if (_view == _View.search) _quietly(_sync.findOwnStop());
     super.dispose();
+  }
+
+  /// BUG-679: why the account takes no more devices, while that is what this
+  /// one waits for; without Kinolune+ it looks at home only.
+  String? _refusedBy;
+
+  String? _whyRefused() => switch (widget.account) {
+    final a? when a.allows('cloud_sync') => a.deviceRefused,
+    _ => null,
+  };
+
+  void _registered() {
+    final why = _whyRefused();
+    if (!mounted || why == _refusedBy) return;
+    setState(() => _refusedBy = why);
+    // There is a place now: the account may let this device in.
+    if (why == null && _view == _View.search) {
+      unawaited(widget.cloudSync?.look());
+      _again();
+    }
+  }
+
+  Future<void> _devices() async {
+    final account = widget.account!;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AccountDevicesScreen(controller: account),
+      ),
+    );
+    if (mounted) await account.refresh();
+  }
+
+  /// The others are here, or there are none: nothing is searched any more.
+  void _stepped() {
+    final step = widget.cloudSync?.step;
+    if (!mounted || _view != _View.search) return;
+    if (step == AccountStep.joined || _sync.paired) {
+      _home = false;
+      _quietly(_sync.findOwnStop());
+      return _joined();
+    }
+    if (step == AccountStep.created) return _first();
+    // BUG-721: the others are there, and one of them has to be opened.
+    setState(() {});
+  }
+
+  /// The account has others, which have not handed it their key yet.
+  bool get _waits => widget.cloudSync?.step == AccountStep.waiting;
+
+  /// The account has no other devices yet: nothing to wait for here.
+  void _first() {
+    _turn++;
+    // Told again while the page goes away, it would take the next one too.
+    widget.cloudSync?.removeListener(_stepped);
+    _leave();
+  }
+
+  /// Without the others.
+  void _leave() {
+    final nav = Navigator.of(context);
+    final on = widget.onAlone;
+    if (on == null) return nav.pop();
+    nav.popUntil((r) => r.isFirst);
+    on();
   }
 
   static void _quietly(Future<void> f) =>
@@ -188,7 +267,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     } on SyncException catch (e) {
       if (over()) return;
       // Let in by a code, or it let the other one in itself.
-      if (e.code == SyncErrorCode.alreadyPaired) return _joined();
+      // SUB-051: or only the account is with it.
+      if (e.code == SyncErrorCode.alreadyPaired) {
+        return _sync.paired ? _joined() : _first();
+      }
       _patience?.cancel();
       setState(() => _view = _View.failed);
     }
@@ -210,6 +292,8 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
   }
 
   void _joined() {
+    // SUB-051: the account let it in, whoever heard of it first.
+    if (widget.cloudSync?.keys ?? false) _home = false;
     _turn++;
     _patience?.cancel();
     widget.cloudSync?.searching = false;
@@ -254,7 +338,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     if (several) {
       unawaited(
         nav.push(
-          MaterialPageRoute<void>(builder: (_) => const ProfilePickerScreen()),
+          MaterialPageRoute<void>(
+            builder: (_) => const ProfilePickerScreen(canLeave: false),
+          ),
         ),
       );
     }
@@ -325,7 +411,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       OwnSearchState.choose => _choose(context),
       OwnSearchState.asking => _asking(context),
       OwnSearchState.refused => _refused(context),
+      _ when _waits => _nobodyThere(context),
       _ when _near => _nearby(context),
+      _ when _refusedBy != null => _full(context, _refusedBy!),
       _ => _nobody ? _nobodyThere(context) : _looking(context),
     },
     _View.alone => _aloneHere(context),
@@ -344,7 +432,7 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     key: const ValueKey('find-devices-skip'),
     label: l.findDevicesSkip,
     autofocus: _tv,
-    onPressed: () => Navigator.of(context).pop(),
+    onPressed: _leave,
   );
 
   bool get _tv => KDensity.of(context).isTv;
@@ -385,6 +473,35 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
     );
   }
 
+  Widget _full(BuildContext context, String why) {
+    final l = context.l10n;
+    final often = why == AccountController.deviceRotationLimit;
+    return _State(
+      name: 'full',
+      path: PathState.idle,
+      title: often ? l.findDevicesTooOften : l.findDevicesFull,
+      text: [often ? l.findDevicesTooOftenHint : l.findDevicesFullHint],
+      below: const FoundKinoluneServers(),
+      actions: [
+        if (!often && (widget.account?.knowsDevices ?? false))
+          KButton(
+            key: const ValueKey('find-devices-list'),
+            lens: true,
+            icon: Icons.devices_rounded,
+            autofocus: _tv,
+            label: l.accountDevicesTitle,
+            onPressed: () => unawaited(_devices()),
+          ),
+        KButton(
+          key: const ValueKey('find-devices-skip'),
+          label: l.findDevicesSkip,
+          autofocus: _tv && often,
+          onPressed: _leave,
+        ),
+      ],
+    );
+  }
+
   Widget _nobodyThere(BuildContext context) {
     final l = context.l10n;
     final plus = widget.account?.allows('cloud_sync') ?? false;
@@ -398,10 +515,9 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
       title: l.findDevicesNobody,
       text: [
         plus ? l.findDevicesNobodyPlus : l.findDevicesNobodyHome,
-        // With Kinolune+, too: at home the others are found in the network.
-        if (apple) l.findDevicesNetworkApple,
+        if (apple && !plus) l.findDevicesNetworkApple,
       ],
-      below: const FoundKinoluneServers(main: true),
+      below: FoundKinoluneServers(main: !_waits),
       actions: [
         _skip(l),
         KButton(
@@ -540,7 +656,10 @@ class _FindDevicesPageState extends State<FindDevicesPage> {
           key: const ValueKey('find-devices-fresh'),
           tall: true,
           label: l.findDevicesFresh,
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            unawaited(widget.cloudSync?.alone());
+            _leave();
+          },
         ),
       ],
     );

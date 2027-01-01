@@ -2,5 +2,13 @@
   "active": false,
   "authorized_keys": 1,
   "enabled": false,
+  "keys": [
+    {
+      "comment": "anna@laptop",
+      "id": "SHA256:uNiVztksCsDhcc0u9e8BrrJXVGDLW3VJU1q9DpZ3Ubs",
+      "type": "ssh-ed25519",
+      "user": "anna"
+    }
+  ],
   "port_open": false
 }

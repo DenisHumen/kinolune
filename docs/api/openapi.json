@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.29"
+    "version": "1.30"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -1395,6 +1395,147 @@
         },
         "security": [
           {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discs": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The discs in the drives of the server.",
+        "description": "An unprotected Blu-ray or DVD comes with what it plays; a protected one\nand an audio CD are only named. `discs.changed` on the event stream says\nwhen to ask again.",
+        "operationId": "listDiscs",
+        "responses": {
+          "200": {
+            "description": "The discs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discs/{id}/clips/{name}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Streams a clip of a disc.",
+        "description": "Only the clips named by a title of `GET /api/v1/discs`, with one HTTP\n`Range` (`bytes=a-b`, `bytes=a-`, `bytes=-n`). 404 once the disc is out.",
+        "operationId": "getDiscClip",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Disc id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Clip name (`00010.m2ts`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such clip, or the disc was taken out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range outside the clip"
+          }
+        },
+        "security": [
           {
             "bearer": []
           }
@@ -6495,6 +6636,120 @@
         ]
       }
     },
+    "/api/v1/system/night-update": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Whether the server updates itself at night, and what the last night\nbrought.",
+        "description": "For administrators.",
+        "operationId": "nightUpdate",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Turns the nightly update on or off.",
+        "description": "Only where its timer is set up (`installed`). For administrators.",
+        "operationId": "setNightUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NightUpdateSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The timer is not set up here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/update": {
       "get": {
         "tags": [
@@ -8432,6 +8687,205 @@
           "family": {
             "type": "string",
             "description": "Family id."
+          }
+        }
+      },
+      "DiscClip": {
+        "type": "object",
+        "description": "A file a title plays.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "length_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Length of the part that plays; absent: the whole clip.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Ask for it at `/api/v1/discs/{id}/clips/{name}` (`00010.m2ts`)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscInfo": {
+        "type": "object",
+        "description": "A disc in a drive of this server.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "extras"
+        ],
+        "properties": {
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTitleInfo"
+            },
+            "description": "Other titles longer than about two minutes."
+          },
+          "id": {
+            "type": "string",
+            "description": "The same every time the disc is put in; `file:<id>` is the key of the\nposition on it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bluray`, `dvd`, `audio_cd` or `files` (ordinary video files: each is a\ntitle with a position of its own); more may come."
+          },
+          "main": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscTitleInfo",
+                "description": "The film; absent when there is nothing to play."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the volume (`MY_MOVIE`); may be empty."
+          },
+          "protection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`aacs`, `bdplus` or `css`: the disc is protected and does not play."
+          }
+        }
+      },
+      "DiscList": {
+        "type": "object",
+        "description": "The discs in the drives.",
+        "required": [
+          "discs"
+        ],
+        "properties": {
+          "discs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscInfo"
+            },
+            "description": "Empty: no disc."
+          }
+        }
+      },
+      "DiscTitleInfo": {
+        "type": "object",
+        "description": "A title of a disc: the film or an extra.",
+        "required": [
+          "id",
+          "duration_ms",
+          "angles",
+          "chapters_ms",
+          "streams",
+          "uhd",
+          "is_3d"
+        ],
+        "properties": {
+          "angles": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscClip"
+              }
+            },
+            "description": "The clips to play back to back for each angle; at least one angle."
+          },
+          "chapters_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Chapter starts, ms."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Length, ms; 0: unknown until it plays.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Playlist (`00800`), title set (`VTS_01`) or the path of the file on a\ndisc of the kind `files`."
+          },
+          "is_3d": {
+            "type": "boolean",
+            "description": "Stereoscopic 3D; plays as 2D."
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTrack"
+            },
+            "description": "Audio and subtitle streams in the order of the disc."
+          },
+          "uhd": {
+            "type": "boolean",
+            "description": "Ultra HD Blu-ray."
+          }
+        }
+      },
+      "DiscTrack": {
+        "type": "object",
+        "description": "An audio or subtitle stream of a title.",
+        "required": [
+          "kind",
+          "id",
+          "codec",
+          "language"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "`TrueHD`, `PGS`, `AC-3`, `VobSub`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Id of the stream as demuxers report it (`0x1100`).",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`audio` or `subtitle`."
+          },
+          "language": {
+            "type": "string",
+            "description": "ISO 639-2 (`eng`, Blu-ray) or 639-1 (`en`, DVD); empty if unknown."
+          }
+        }
+      },
+      "DiscsChanged": {
+        "type": "object",
+        "description": "`discs.changed`: a disc was put into a drive of the server or taken out\n(PLAY-020). `GET /api/v1/discs` says what is on it.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of the discs in the drives now."
           }
         }
       },
@@ -10694,6 +11148,59 @@
         },
         "additionalProperties": false
       },
+      "NightUpdate": {
+        "type": "object",
+        "description": "What the last night brought.",
+        "required": [
+          "installed",
+          "enabled",
+          "result",
+          "from",
+          "to",
+          "at_ms"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, ms since 1970; 0 without the timer.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The server updates itself at night."
+          },
+          "from": {
+            "type": "string",
+            "description": "The version before."
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "The timer is set up on this computer."
+          },
+          "result": {
+            "type": "string",
+            "description": "`on` (no night yet), `current` (nothing newer), `updated`, `failed`\n(the new version did not start, the old one is back), `busy`\n(somebody used the server all night), `unverified` (no signature of\nours) or `unreachable` (no internet); empty without the timer. New\nresults may be added."
+          },
+          "to": {
+            "type": "string",
+            "description": "The version it was about; empty when there was none."
+          }
+        }
+      },
+      "NightUpdateSwitch": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/night-update`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Update at night."
+          }
+        }
+      },
       "NowPlaying": {
         "type": "object",
         "description": "`playback.now`: a device reported what it plays (sync hub `pb.update`).",
@@ -12128,6 +12635,29 @@
               }
             ],
             "description": "Libraries changed."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiscsChanged",
+                "description": "A disc was put in or taken out."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "discs.changed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A disc was put in or taken out."
           },
           {
             "allOf": [

@@ -7,6 +7,10 @@
 #include <memory>
 #include <string>
 
+// The app's background (#0B0B0F, as the Linux runner's): the title bar, and
+// the window until the first picture.
+constexpr COLORREF kWindowBackground = RGB(0x0B, 0x0B, 0x0F);
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling
@@ -38,6 +42,9 @@ class Win32Window {
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // How |Show| shows it the first time (BUG-427); SW_SHOWNORMAL by default.
+  void SetShowCommand(int command) { show_command_ = command; }
 
   // Release OS resources associated with window.
   void Destroy();
@@ -91,6 +98,7 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  int show_command_ = SW_SHOWNORMAL;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

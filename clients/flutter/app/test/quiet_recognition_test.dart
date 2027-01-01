@@ -82,6 +82,16 @@ Future<void> _pushCard(WidgetTester t, LibraryItem movie) async {
   await settle(t, 8);
 }
 
+/// A library whose scan tells only what the test says.
+class _Scanned extends FakeLibrary {
+  _Scanned() : super.demo(scanStepDelay: Duration.zero);
+
+  final events = StreamController<ScanProgress>();
+
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) => events.stream;
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -151,6 +161,7 @@ void main() {
 
     await _open(t, s, Section.home);
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(_key('home-review-banner'), findsNothing);
     expect(find.byType(ReviewMark, skipOffstage: false), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
@@ -185,6 +196,7 @@ void main() {
 
     await _open(t, s, Section.home);
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(_key('home-review-banner'), findsOneWidget);
     expect(find.text(en.reviewHomeLineMovies(1)), findsOneWidget);
     // The line opens the list; the list is not in the navigation.
@@ -211,7 +223,29 @@ void main() {
 
     await _open(t, s, Section.home);
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(_key('home-review-banner'), findsNothing);
+  });
+
+  testWidgets('the line waits for the end of the scan, then stays', (t) async {
+    setSurface(t, const Size(1280, 900));
+    final lib = _Scanned();
+    final movie = (await lib.movies().first).first;
+    final s = await demoServices(
+      library: lib,
+      reviewInbox: FakeReviewInbox(entries: [_unsure(movie)]),
+    );
+    unawaited(s.scan());
+    await _open(t, s, Section.home);
+    await lookOnHomeFor(t, _key('home-review-banner'));
+    expect(_key('home-review-banner'), findsNothing);
+
+    lib.events.add(const ScanProgress(phase: ScanPhase.done));
+    unawaited(lib.events.close());
+    await settle(t, 4);
+    expect(s.librarySettled, isTrue);
+    await lookOnHomeFor(t, _key('home-review-banner'));
+    expect(_key('home-review-banner'), findsOneWidget);
   });
 
   testWidgets('the line counts every unsure title and names them', (t) async {
@@ -230,6 +264,7 @@ void main() {
     s.locale.value = const Locale('ru');
     await _open(t, s, Section.home);
     await settle(t);
+    await lookOnHomeFor(t, _key('home-review-banner'));
     expect(find.text('3 названия стоит проверить'), findsOneWidget);
     // One line, not one per title.
     expect(_key('home-review-banner'), findsOneWidget);
@@ -260,9 +295,8 @@ void main() {
 
       await t.pumpWidget(testApp(s, formFactor: ff));
       await settle(t);
+      await lookOnHomeFor(t, _key('home-review-banner'));
       expect(find.text('3 фильма стоит проверить'), findsOneWidget);
-      await t.ensureVisible(_key('home-review-banner'));
-      await settle(t, 4);
       await capture(t, '01-home-line-$name');
 
       await t.pumpWidget(const SizedBox());

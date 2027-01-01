@@ -89,6 +89,22 @@ class _PlusPaywallState extends State<PlusPaywall> {
     return s;
   }
 
+  /// BUG-720: a free one runs out, so it can be bought, but who has it is
+  /// told first that it is there and until when.
+  DateTime? get _freeUntil {
+    final account = widget.account;
+    if (account == null || account.phase != AccountPhase.signedIn) return null;
+    final s = account.subscription;
+    final until = s.freeUntilMs;
+    if (!s.status.entitles || until == null) return null;
+    final at = DateTime.fromMillisecondsSinceEpoch(until);
+    return at.isAfter(DateTime.now()) ? at : null;
+  }
+
+  /// The store's subscription did not reach this account (BUG-732).
+  bool get _notLinked =>
+      c.status.active && (widget.account?.purchaseNotLinked ?? false);
+
   @override
   void initState() {
     super.initState();
@@ -296,7 +312,20 @@ class _PlusPaywallState extends State<PlusPaywall> {
       return _hasIt(context, s, tight: tight);
     }
     return [
-      if (active) _status(context),
+      if (active)
+        _status(context)
+      else if (_freeUntil case final until?) ...[
+        _panel(context, l.plusPaywallActive(_day(context, until))),
+        const SizedBox(height: 18),
+      ],
+      if (_notLinked) ...[
+        const SizedBox(height: 18),
+        Text(
+          l.accountPurchaseNotLinked,
+          key: const ValueKey('plus-paywall-not-linked'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ],
       if (active && _unsigned) ...[
         const SizedBox(height: 18),
         Text(
@@ -339,7 +368,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
           onPressed: c.busy ? null : () => unawaited(c.buy()),
         ),
       ],
-      if (c.notice case final n?) ...[
+      if (c.notice case final n?
+          when !_notLinked ||
+              (n != PlusNotice.restored && n != PlusNotice.purchased)) ...[
         const SizedBox(height: 8),
         Text(
           _noticeText(l, n, c.error),
@@ -430,10 +461,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
   /// Over the app where the store can (SUB-049), else its page.
   Future<void> _manage() async {
     if (await c.manage()) return;
-    await openExternalLink(switch (c.backend.store) {
-      BillingStore.playStore => _playSubscriptions,
-      BillingStore.appStore || BillingStore.test => _appStoreSubscriptions,
-    });
+    await _openSubscriptions(c.backend.store);
   }
 
   List<Widget> _footer(BuildContext context, {required bool purchasable}) {
@@ -497,6 +525,22 @@ class _PlusPaywallState extends State<PlusPaywall> {
     ];
   }
 }
+
+/// Where the subscription is cancelled, when no paywall is open: the store's
+/// own window over the app where there is one, else its page.
+Future<void> manageStoreSubscription(PurchaseBackend billing) async {
+  if (billing is ManagedSubscription &&
+      await (billing as ManagedSubscription).manage()) {
+    return;
+  }
+  await _openSubscriptions(billing.store);
+}
+
+Future<void> _openSubscriptions(BillingStore store) =>
+    openExternalLink(switch (store) {
+      BillingStore.playStore => _playSubscriptions,
+      BillingStore.appStore || BillingStore.test => _appStoreSubscriptions,
+    });
 
 final _appStoreSubscriptions = Uri.https(
   'apps.apple.com',

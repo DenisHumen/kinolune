@@ -74,6 +74,11 @@ FFmpeg сборки: MP3, FLAC, ALAC, Opus, AAC, WAV/PCM, Vorbis, WavPack, APE, 
 звук выводит `ApplePcmOutput`. `MusicEngineSwitch` выбирает между ним и libmpv и при сбое продолжает в libmpv
 с того же места; монопольный вывод и скорость не 1× — всегда libmpv.
 
+DSD (MUS-010): файл `.dsf` или `.dff` очередь отдаёт libmpv адресом из `DsdStreams`, где ядро на ходу делает из него
+WAV: PCM 176,4 кГц или DoP. DoP идёт, только когда устройство занято монопольно, берёт нужную частоту и ничто не меняет
+звук; иначе `MediaKitEngine` открывает очередь заново с того же места в PCM. Подробности —
+[ADR](../../../../docs/adr/NNNN-dsd-as-a-wav-made-while-read.md).
+
 ## Пример
 
 `example/` — приложение для ручной проверки, см. [example/README.md](example/README.md).
