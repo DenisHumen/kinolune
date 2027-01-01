@@ -300,7 +300,7 @@ fn a_disc_with_ordinary_files_plays_each_of_them() {
 
     // Every file has its own place.
     let db = tempfile::tempdir().unwrap();
-    let cat = Catalog::open(&db.path().join("library.db")).unwrap();
+    let cat = Catalog::open(db.path().join("library.db")).unwrap();
     let place = |t: &str| format!("{}/{t}", disc.id);
     cat.save_disc_progress(&place(ids[1]), 60_000, 600_000, 1)
         .unwrap();
