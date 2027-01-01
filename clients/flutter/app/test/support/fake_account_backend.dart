@@ -100,6 +100,9 @@ class FakeAccountServer {
   int lostAnswers = 0;
   String? _picked;
 
+  /// Requests ("METHOD path") that are lost on the way, and how often.
+  final lost = <String, int>{};
+
   /// How long a sign-in waits for the person.
   int expiresInS = 60;
 
@@ -262,6 +265,11 @@ class FakeAccountServer {
     final sent = raw.takeBytes();
     final body = utf8.decode(sent, allowMalformed: true);
     final res = req.response;
+    if ((lost['${req.method} $path'] ?? 0) > 0) {
+      lost.update('${req.method} $path', (n) => n - 1);
+      (await res.detachSocket(writeHeaders: false)).destroy();
+      return;
+    }
     void json(int status, Object? value) {
       res.statusCode = status;
       res.headers.contentType = ContentType.json;

@@ -903,7 +903,10 @@ impl Catalog {
                 )?;
             }
             tx.execute(
-                "UPDATE works SET kind = ?2, updated_at_ms = ?3 WHERE id = ?1",
+                // Only anime has a type of its own (BUG-753).
+                "UPDATE works SET kind = ?2, anime_type = CASE WHEN ?2 = 'anime' THEN anime_type END,
+                                  updated_at_ms = ?3
+                 WHERE id = ?1",
                 params![work, kind, now],
             )?;
             tx.commit()?;
@@ -1341,7 +1344,9 @@ fn resolve(
         .filter(|k| matches!(*k, "movie" | "show" | "anime"))
     {
         tx.execute(
-            "UPDATE works SET kind = ?2 WHERE id = ?1 AND kind <> ?2",
+            // Only anime has a type of its own (BUG-753).
+            "UPDATE works SET kind = ?2, anime_type = CASE WHEN ?2 = 'anime' THEN anime_type END
+             WHERE id = ?1 AND kind <> ?2",
             params![work, k],
         )?;
     }

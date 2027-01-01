@@ -40,6 +40,9 @@ struct PlayerPanel: View {
                 }
             }
             .focusSection()
+            // Up from an option lands on its own tab, not on the nearest one
+            // (BUG-734).
+            .defaultFocus($focus, .tab(panel), priority: .userInitiated)
             // Moving along the tabs switches the content, like a tab bar.
             .onChange(of: focus) { _, f in
                 if case let .tab(t)? = f, t != model.panel { model.panel = t }

@@ -103,8 +103,9 @@ class PlexAdded {
 
 /// The Plex side of the app.
 abstract class PlexLink {
-  /// Starts a sign-in; [hint] is the URL of a server found on the network,
-  /// preselected once the servers are known.
+  /// Starts a sign-in; [hint] is the URL of a server found on the network, or
+  /// of the source that signs in again, preselected once the servers are
+  /// known.
   Future<PlexPin> start({required String deviceName, String? hint});
 
   /// Whether the code has been entered; then the users and servers.
@@ -113,8 +114,14 @@ abstract class PlexLink {
   /// Switches to Home user [uuid]; [pin] when the user is protected.
   Future<PlexSignInState> switchUser(BigInt handle, String uuid, {String? pin});
 
-  /// Adds server [serverId] as a source over the connection that answers.
-  Future<PlexAdded> finish(BigInt handle, String serverId, {String? name});
+  /// Adds server [serverId] as a source over the connection that answers, or
+  /// signs source [sourceId] in again.
+  Future<PlexAdded> finish(
+    BigInt handle,
+    String serverId, {
+    String? name,
+    String? sourceId,
+  });
 
   void cancel(BigInt handle);
 }
@@ -190,21 +197,26 @@ class CorePlexLink implements PlexLink {
   );
 
   @override
-  Future<PlexAdded> finish(BigInt handle, String serverId, {String? name}) =>
-      _guard(() async {
-        final a = await _core.finish(
-          handle: handle,
-          serverId: serverId,
-          name: name,
-        );
-        return PlexAdded(
-          source: CoreSourceManager.sourceOf(a.source),
-          connection: PlexConnection.values.firstWhere(
-            (c) => c.name == a.connection,
-            orElse: () => PlexConnection.remote,
-          ),
-        );
-      });
+  Future<PlexAdded> finish(
+    BigInt handle,
+    String serverId, {
+    String? name,
+    String? sourceId,
+  }) => _guard(() async {
+    final a = await _core.finish(
+      handle: handle,
+      serverId: serverId,
+      name: name,
+      sourceId: sourceId == null ? null : int.parse(sourceId),
+    );
+    return PlexAdded(
+      source: CoreSourceManager.sourceOf(a.source),
+      connection: PlexConnection.values.firstWhere(
+        (c) => c.name == a.connection,
+        orElse: () => PlexConnection.remote,
+      ),
+    );
+  });
 
   @override
   void cancel(BigInt handle) => _core.cancel(handle: handle);

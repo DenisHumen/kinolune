@@ -45,9 +45,6 @@ pub(crate) struct Line {
     change: Condvar,
 }
 
-/// A piece of a film arrives.
-pub(crate) struct Film<'a>(&'a Line, u64);
-
 /// Another read has its turn.
 pub(crate) struct Turn<'a>(&'a Line, bool);
 
@@ -56,12 +53,32 @@ impl Line {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn film(&self) -> Film<'_> {
+    /// A piece of a film arrives from now on, until [`end`](Self::end) or
+    /// [`lost`](Self::lost) with the returned id.
+    pub(crate) fn begin(&self) -> u64 {
         let mut s = self.state();
         s.next += 1;
         let id = s.next;
         s.films.push((id, Instant::now()));
-        Film(self, id)
+        id
+    }
+
+    /// The piece is there, or nobody wants it any more. Once is enough:
+    /// again does nothing.
+    pub(crate) fn end(&self, id: u64) {
+        let now = Instant::now();
+        let mut s = self.state();
+        if let Some(i) = s.films.iter().position(|(film, _)| *film == id) {
+            let (_, at) = s.films.swap_remove(i);
+            s.slow = now.saturating_duration_since(at) >= SLOW;
+            s.ended = Some(now);
+        }
+    }
+
+    /// Its connection is dead (BUG-726): nothing arrived, so this is no
+    /// pause between two pieces and says nothing about the speed.
+    pub(crate) fn lost(&self, id: u64) {
+        self.state().films.retain(|(film, _)| *film != id);
     }
 
     /// Waits until a read that is not a film may go.
@@ -69,7 +86,7 @@ impl Line {
         self.turn_within(LONGEST)
     }
 
-    fn turn_within(&self, longest: Duration) -> Turn<'_> {
+    pub(crate) fn turn_within(&self, longest: Duration) -> Turn<'_> {
         let since = Instant::now();
         let mut s = self.state();
         while !s.free(Instant::now()) {
@@ -85,18 +102,6 @@ impl Line {
         let one = s.slow;
         s.taken |= one;
         Turn(self, one)
-    }
-}
-
-impl Drop for Film<'_> {
-    fn drop(&mut self) {
-        let now = Instant::now();
-        let mut s = self.0.state();
-        if let Some(i) = s.films.iter().position(|(id, _)| *id == self.1) {
-            let (_, at) = s.films.swap_remove(i);
-            s.slow = now.saturating_duration_since(at) >= SLOW;
-            s.ended = Some(now);
-        }
     }
 }
 
@@ -120,7 +125,7 @@ mod tests {
     #[test]
     fn a_fast_connection_is_shared() {
         let line = Line::default();
-        let _film = line.film();
+        line.begin();
         let started = Instant::now();
         let (_a, _b) = (line.turn(), line.turn());
         assert!(started.elapsed() < SLOW);
@@ -129,16 +134,31 @@ mod tests {
     #[test]
     fn a_slow_one_is_left_to_the_film_and_its_pauses_to_one_read() {
         let line = Line::default();
-        let film = line.film();
+        let film = line.begin();
         std::thread::sleep(SLOW);
         assert!(!soon(&line), "the film waits for bytes");
-        drop(film);
+        line.end(film);
         assert!(!soon(&line), "its next piece comes at once");
         std::thread::sleep(PAUSE);
         let one = line.turn();
         assert!(one.1);
         assert!(!soon(&line), "one at a time");
         drop(one);
+        assert!(soon(&line));
+    }
+
+    #[test]
+    fn a_dead_connection_holds_nobody() {
+        let line = Line::default();
+        let (dead, film) = (line.begin(), line.begin());
+        std::thread::sleep(SLOW);
+        assert!(!soon(&line));
+        line.lost(dead);
+        assert!(!soon(&line), "the other one still waits for bytes");
+        line.lost(film);
+        assert!(soon(&line), "and there is no pause to wait for");
+        // Too late: it says nothing any more.
+        line.end(dead);
         assert!(soon(&line));
     }
 }

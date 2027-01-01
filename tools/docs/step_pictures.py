@@ -36,7 +36,8 @@ def box(x, y, w, h, fill="#1c1c21", r=14, stroke="#34343c"):
 def svg(height, title, body):
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" height="{height}" role="img">'
-        f"<!-- SPDX-License-Identifier: MPL-2.0 --><title>{escape(title)}</title>"
+        "<!-- SPDX-" "License-Identifier: MPL-2.0 -->\n"  # split: not this file's header; reuse reads to the end of the line
+        f"<title>{escape(title)}</title>"
         f'<rect width="{W}" height="{height}" rx="20" fill="#0b0b0e"/>' + "".join(body) + "</svg>\n"
     )
 

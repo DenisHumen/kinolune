@@ -955,10 +955,16 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
     if (on != _hover) setState(() => _hover = on);
   }
 
+  /// Only the shell itself takes files: not under the player, a dialog or
+  /// App Lock. The system's target does not know what lies over it (BUG-733).
+  static bool _open(BuildContext context) =>
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !Services.read(context).profileControl.locked;
+
   /// Files or folders at [paths] were dropped.
   Future<List<UploadJob>> drop(List<String> paths) async {
     hover(false);
-    if (paths.isEmpty || !mounted) return const [];
+    if (paths.isEmpty || !mounted || !_open(context)) return const [];
     return addToLibrary(context, [
       for (final p in paths) UploadRequest(p),
     ], onOpenDownloads: widget.onOpenDownloads);
@@ -971,7 +977,15 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Services.of(context).profileControl,
+    builder: (context, _) => _zone(context),
+  );
+
+  Widget _zone(BuildContext context) {
+    final open = _open(context);
+    // A target that is switched off does not tell that the files left.
+    if (!open) _hover = false;
     final motion = PaMotion.of(context);
     final stack = Stack(
       children: [
@@ -989,6 +1003,7 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
     );
     if (!(widget.enabled ?? systemDropAvailable)) return stack;
     return DropTarget(
+      enable: open,
       onDragEntered: (d) => hover(true, d.localPosition),
       onDragUpdated: (d) => _at.value = d.localPosition,
       onDragExited: (_) => hover(false),

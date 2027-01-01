@@ -71,7 +71,7 @@ final class MusicModel: ObservableObject {
             show(music, playlists)
             phase = .ready
         case let .failure(error):
-            phase = .failed(PlayerModel.describe(error))
+            phase = .failed(BrowseModel.describe(error))
         }
     }
 

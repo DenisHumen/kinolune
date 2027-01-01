@@ -41,6 +41,10 @@ struct State {
     /// Which worker fills it; an older one stops.
     turn: u64,
     running: bool,
+    /// Its place among the films that arrive ([`crate::line`]). It belongs to
+    /// the turn, not to the thread: that may hang in a dead connection for
+    /// a minute (BUG-726).
+    film: Option<u64>,
     /// When bytes came last, or a worker started.
     moved: Instant,
     waiting: usize,
@@ -75,6 +79,14 @@ impl Inner {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// The worker of this turn is done.
+    fn done(&self, s: &mut State) {
+        s.running = false;
+        if let Some(id) = s.film.take() {
+            self.meter.line.end(id);
+        }
+    }
 }
 
 impl Filling {
@@ -95,6 +107,7 @@ impl Filling {
                 failed: None,
                 turn: 0,
                 running: false,
+                film: None,
                 moved: now,
                 waiting: 0,
                 read: now,
@@ -131,12 +144,14 @@ impl Filling {
     fn start(&self, s: &mut State) {
         s.turn += 1;
         s.moved = Instant::now();
+        s.film = (!self.0.aside).then(|| self.0.meter.line.begin());
         let (inner, turn) = (Arc::clone(&self.0), s.turn);
         s.running = std::thread::Builder::new()
             .name("pa-remote-fill".into())
             .spawn(move || fill(&inner, turn))
             .is_ok();
         if !s.running {
+            self.0.done(s);
             s.failed = Some(VfsError::new(ErrorKind::Other, "no thread to read with"));
         }
     }
@@ -145,7 +160,9 @@ impl Filling {
 impl Drop for Filling {
     fn drop(&mut self) {
         // The worker sees it with the next bytes.
-        self.0.state().turn += 1;
+        let mut s = self.0.state();
+        s.turn += 1;
+        self.0.done(&mut s);
     }
 }
 
@@ -196,6 +213,9 @@ impl ByteSource for Filling {
                 // The worker is stuck in a dead connection: leave it there.
                 s.turn += 1;
                 s.running = false;
+                if let Some(id) = s.film.take() {
+                    self.0.meter.line.lost(id);
+                }
                 tries += 1;
                 if tries >= TRIES {
                     return Err(VfsError::new(
@@ -213,11 +233,10 @@ fn fill(inner: &Inner, turn: u64) {
         let mut s = inner.state();
         if s.turn == turn {
             s.failed = Some(e);
-            s.running = false;
+            inner.done(&mut s);
             inner.more.notify_all();
         }
     };
-    let _film = (!inner.aside).then(|| inner.meter.line.film());
     let mut part = vec![0u8; 32 * 1024];
     loop {
         let (from, ready) = {
@@ -258,7 +277,7 @@ fn fill(inner: &Inner, turn: u64) {
             s.end = n == 0 || s.bytes.len() as u64 >= inner.len;
             let (end, idle) = (s.end, s.left && s.waiting == 0 && s.read.elapsed() > GRACE);
             if end || idle {
-                s.running = false;
+                inner.done(&mut s);
             }
             inner.more.notify_all();
             drop(s);
@@ -344,6 +363,46 @@ mod tests {
         f.read_exact_at(0, &mut buf).unwrap();
         assert_eq!(&buf, b"abc");
         assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    /// Whether a seek preview may read now, or soon.
+    fn preview_goes(meter: &Meter) -> bool {
+        // A worker that is still there counts as slow by now.
+        std::thread::sleep(Duration::from_millis(600));
+        let since = Instant::now();
+        let _turn = meter.line.turn_within(Duration::from_secs(3));
+        since.elapsed() < Duration::from_secs(3)
+    }
+
+    #[test]
+    fn a_dead_connection_does_not_hold_the_previews() {
+        let (_tx, rx) = channel();
+        let meter = Arc::<Meter>::default();
+        let f = Filling::new(
+            3,
+            rest(b"abc", &Arc::default()),
+            Some(Box::new(Line(rx))),
+            Arc::clone(&meter),
+        )
+        .with_stall(Duration::from_millis(50));
+        f.read_exact_at(0, &mut [0; 3]).unwrap();
+        assert!(preview_goes(&meter));
+    }
+
+    #[test]
+    fn a_closed_player_does_not_hold_the_previews() {
+        let (tx, rx) = channel();
+        let meter = Arc::<Meter>::default();
+        let f = Filling::new(
+            3,
+            rest(b"abc", &Arc::default()),
+            Some(Box::new(Line(rx))),
+            Arc::clone(&meter),
+        );
+        tx.send(b"a".to_vec()).unwrap();
+        assert_eq!(f.read_at(0, &mut [0; 3]).unwrap(), 1);
+        drop(f);
+        assert!(preview_goes(&meter));
     }
 
     #[test]

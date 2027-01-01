@@ -104,9 +104,15 @@ final ValueNotifier<TwitchAuthSync?> twitchAuthSync = ValueNotifier(null);
 
 /// [TwitchAuthSync] on the Rust core (`CoreTwitchAuthSync`).
 class CoreTwitchAuthSyncService implements TwitchAuthSync {
+  /// [first] is the state read before: the core may wait for a sync round
+  /// that is being written, so it is never asked on this thread (BUG-735).
   @visibleForTesting
-  CoreTwitchAuthSyncService.of(this._core, Stream<SyncEvent>? events) {
-    _state.value = _of(_core.state());
+  CoreTwitchAuthSyncService.of(
+    this._core,
+    Stream<SyncEvent>? events, {
+    required core.CoreTwitchSharedState first,
+  }) {
+    _state.value = _of(first);
     _sub = events?.listen((e) {
       switch (e.kind) {
         // A sync round brought ops; pairing changed the family.
@@ -126,10 +132,13 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
     required core.CoreLibrary library,
     required core.CoreTwitch twitch,
     Stream<SyncEvent>? events,
-  }) async => CoreTwitchAuthSyncService.of(
-    await core.CoreTwitchAuthSync.open(library_: library, twitch: twitch),
-    events,
-  );
+  }) async {
+    final c = await core.CoreTwitchAuthSync.open(
+      library_: library,
+      twitch: twitch,
+    );
+    return CoreTwitchAuthSyncService.of(c, events, first: await c.state());
+  }
 
   final core.CoreTwitchAuthSync _core;
   final _state = ValueNotifier(const TwitchSharedState());
@@ -181,7 +190,9 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
     } on core.TwitchAuthSyncError catch (e) {
       // Never a token in the message (the core redacts).
       debugPrint('Twitch family sign-in: ${e.code}');
-      if (!_disposed) _state.value = _of(_core.state());
+      if (_disposed) return false;
+      final s = await _core.state();
+      if (!_disposed) _state.value = _of(s);
       return false;
     }
   }

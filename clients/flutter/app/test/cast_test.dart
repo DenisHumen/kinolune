@@ -20,6 +20,8 @@ import 'package:kinolune/cast/cast_progress.dart';
 import 'package:kinolune/cast/cast_relay.dart';
 import 'package:kinolune/cast/cast_stream.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/integration/player.dart'
+    show MediaSessionCommand, SystemMediaSession;
 
 TechInfo _tech({
   String container = 'mov,mp4,m4a,3gp,3g2,mj2',
@@ -123,6 +125,7 @@ class _FakePlatform implements CastPlatform {
   );
   bool loadOk = true;
   bool airPlayOk = true;
+  Object? airPlayError;
   CastLoad? loaded;
   Rect? anchor;
   final statuses = <CastStatus?>[];
@@ -156,6 +159,7 @@ class _FakePlatform implements CastPlatform {
     calls.add('airPlay');
     loaded = load;
     this.anchor = anchor;
+    if (airPlayError case final e?) throw e;
     return airPlayOk;
   }
 
@@ -514,6 +518,48 @@ void main() {
         ]),
         isNull,
       );
+      // BUG-730: an iPhone with a VPN, with and without Wi-Fi.
+      final mobile = _Iface('pdp_ip0', ['10.44.7.1']);
+      expect(
+        pickLanAddress([
+          mobile,
+          _Iface('utun3', ['10.8.0.2']),
+          _Iface('en0', ['192.168.1.30']),
+        ])?.address,
+        '192.168.1.30',
+      );
+      expect(pickLanAddress([mobile]), isNull);
+      final vpn = _Iface('utun3', ['10.8.0.2']);
+      expect(pickLanAddress([mobile, vpn]), isNull);
+      // A receiver known to be behind the VPN is still reached.
+      expect(
+        pickLanAddress([
+          mobile,
+          vpn,
+        ], receiver: InternetAddress('10.8.0.9'))?.address,
+        '10.8.0.2',
+      );
+    });
+
+    test('a lost socket: the same address answers again', () async {
+      final stream = _Stream();
+      final relay = await CastRelay.startStream(
+        address: InternetAddress.loopbackIPv4,
+        stream: stream,
+      );
+      addTearDown(relay.close);
+      await relay.revive();
+      expect((await _get(relay.url)).$1, 200);
+
+      await relay.loseSocket();
+      await expectLater(_get(relay.url), throwsA(isA<SocketException>()));
+      await relay.revive();
+      expect((await _get(relay.url)).$1, 200);
+
+      // Not after the film.
+      await relay.close();
+      await relay.revive();
+      await expectLater(_get(relay.url), throwsA(isA<SocketException>()));
     });
 
     test('serves one file under its token with ranges', () async {
@@ -791,12 +837,14 @@ void main() {
       _FakePlatform p, {
       List<CastTech>? techs,
       CastStreamOpener? stream,
+      SystemMediaSession? media,
     }) {
       final c = CastController(
         platform: p,
         techs: techs ?? const [CastTech.googleCast, CastTech.airPlay],
         lanAddress: (_) async => InternetAddress.loopbackIPv4,
         pollInterval: const Duration(hours: 1),
+        mediaSession: media ?? SystemMediaSession(enabled: false),
         openStream:
             stream ??
             (_) async =>
@@ -1000,6 +1048,53 @@ void main() {
         _airPlay,
       );
       expect(r3.outcome, CastOutcome.unsupported);
+    });
+
+    // BUG-730: the phone is locked while the film is on the TV.
+    test('AirPlay: the lock screen shows and controls the film', () async {
+      final p = _FakePlatform();
+      final media = SystemMediaSession(enabled: false);
+      final c = controller(p, media: media);
+      await c.cast(request(tech: _tech()), _airPlay);
+      final info = media.active!.info!;
+      expect(info.title, 'Movie');
+      expect(info.playing, isTrue);
+      expect(info.position, const Duration(milliseconds: 250));
+
+      p.lastStatus = const CastStatus(
+        state: CastPlayerState.paused,
+        position: Duration(milliseconds: 400),
+        duration: Duration(milliseconds: 1000),
+      );
+      media.dispatch(MediaSessionCommand.pause);
+      await pumpEventQueue();
+      expect(p.calls.last, 'pause');
+      expect(media.active!.info!.playing, isFalse);
+      expect(media.active!.info!.position, const Duration(milliseconds: 400));
+      // «Previous» of the menu and the lock screen: back to the start.
+      media.dispatch(MediaSessionCommand.previous);
+      // The relay is asked first, over a real socket.
+      for (var i = 0; i < 200 && p.calls.last != 'seek 0'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(p.calls.last, 'seek 0');
+      await c.stop();
+      expect(media.active, isNull);
+
+      // Google Cast has a notification of its own.
+      await c.cast(request(tech: _tech()), _chromecast);
+      expect(media.active, isNull);
+      await c.stop();
+    });
+
+    test('AirPlay: a device without a picture is a failure', () async {
+      final p = _FakePlatform()..airPlayError = StateError('no picture');
+      final c = controller(p);
+      final r = await c.cast(request(tech: _tech()), _airPlay);
+      expect(r.outcome, CastOutcome.failed);
+      expect(c.session, isNull);
+      // Nothing serves the file any more.
+      await expectLater(_get(p.loaded!.url), throwsA(isA<SocketException>()));
     });
 
     test('AirPlay: an MKV plays as a stream; why it cannot is told', () async {

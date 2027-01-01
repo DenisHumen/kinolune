@@ -271,6 +271,8 @@ pub struct CoreLibraryBrowser {
     pub(crate) family: Mutex<std::sync::Weak<pa_sync::lan::service::SyncService>>,
     /// Stops the scan that runs (TV-008).
     pub(crate) filling: Mutex<Option<c::CancelToken>>,
+    /// Posters of films another device brought (BUG-725).
+    pub(crate) arrived: crate::fill::Arrived,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
@@ -305,6 +307,7 @@ impl CoreLibraryBrowser {
             trickplay: Mutex::new(None),
             family: Mutex::default(),
             filling: Mutex::new(None),
+            arrived: crate::fill::Arrived::default(),
         }))
     }
 

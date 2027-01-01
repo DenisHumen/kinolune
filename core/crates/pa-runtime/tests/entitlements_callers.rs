@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 /// Crates that may ask, with the seam that justifies it (ADR-0136 §2).
 const ALLOWED: &[(&str, &str)] = &[
     ("pa-ai", "AiProvider (ai, SUB-007)"),
+    (
+        "pa-away",
+        "our relay for both facades (remote_relay, SUB-053)",
+    ),
     ("pa-runtime", "Entitlements itself, Notifier"),
     ("pa-ffi", "facade: exposes Entitlements to the UI"),
     ("pa-frb", "facade: exposes Entitlements to the UI"),
