@@ -171,7 +171,7 @@ func (c RenderConfig) service(a App, s Service, folders []string) string {
 		image += "@" + s.Digest
 	}
 	p("Image=%s\nPull=never", image)
-	p("UserNS=auto:size=%d\nUMask=0002", 2*ids)
+	p("UserNS=auto:size=%d\nPodmanArgs=--umask=0002", 2*ids)
 	p("Network=%s.network\nNetworkAlias=%s", a.unit(), s.Name)
 	p("NoNewPrivileges=true\nSecurityLabelLevel=s0\nRunInit=true\nLogDriver=journald")
 	p("EnvironmentFile=%s", c.envFile(a.ID, s.Name))

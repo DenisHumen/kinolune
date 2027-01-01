@@ -80,7 +80,6 @@ func (h *Helper) Apps() (*apps.Manager, error) {
 		Usage:      h.usage,
 		Background: h.background,
 		Settle:     8 * time.Second,
-		Images:     "/var/lib",
 		Policy:     "/usr/share/alpha/containers/apps-policy.json",
 		Ranges:     []string{"/etc/subuid", "/etc/subgid"},
 		Log:        h.log(),

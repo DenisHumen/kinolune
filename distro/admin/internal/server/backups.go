@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
 	"time"
@@ -29,7 +30,11 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request, sess *auth.Session,
 	}
 	resp, err := h.Do(r.Context(), req)
 	if r.Method != http.MethodGet {
-		s.audit(r, sess, req.Op, err, "target", req.Pool)
+		target := req.Pool
+		if req.App != nil {
+			target = cmp.Or(req.App.ID, req.App.Pool)
+		}
+		s.audit(r, sess, req.Op, err, "target", target)
 	}
 	if err != nil {
 		s.accountsError(w, r, sess, err)

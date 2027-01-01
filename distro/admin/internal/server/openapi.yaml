@@ -89,6 +89,58 @@ components:
               expires_in: {type: integer}
               inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
+    AppProblem:
+      type: object
+      properties:
+        where: {type: string, description: "services.web.ports.0, folders.media"}
+        code: {type: string, description: "port_taken, folder_gone, folder_closed, refused, unsupported…"}
+        value: {type: string}
+        fatal: {type: boolean}
+    App:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        catalog: {type: string}
+        pool: {type: string}
+        autostart: {type: boolean}
+        stopped: {type: boolean, description: "by a person"}
+        created: {type: string, format: date-time}
+        web: {type: object, properties: {port: {type: integer}, path: {type: string}, https: {type: boolean}}}
+        phase: {type: string, enum: [installing, updating, undoing, moving, removing]}
+        done: {type: integer, description: "images fetched"}
+        of: {type: integer}
+        move_to: {type: string}
+        error: {type: string, enum: [image, no_room, start, undone, pool_away, failed]}
+        detail: {type: string, description: "what the container has written, or the error of the system"}
+        before: {type: object, description: "the version before the last update is kept", additionalProperties: {type: string}}
+        before_at: {type: string, format: date-time}
+        newer: {type: boolean, description: "there is a newer version"}
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              image: {type: string}
+              digest: {type: string}
+              entrypoint: {type: array, items: {type: string}}
+              command: {type: array, items: {type: string}}
+              user: {type: string}
+              env: {type: array, items: {type: object, properties: {name: {type: string}, value: {type: string}, secret: {type: boolean}}}}
+              ports: {type: array, items: {type: object, properties: {host: {type: integer}, container: {type: integer}, proto: {type: string, enum: [tcp, udp]}}}}
+              mounts: {type: array, items: {type: object, properties: {data: {type: string, description: "own data of the app"}, folder: {type: string, description: "a folder of the server"}, target: {type: string}, write: {type: boolean}}}}
+              after: {type: array, items: {type: object, properties: {name: {type: string}, healthy: {type: boolean}}}}
+              memory: {type: integer, format: int64}
+              cpus: {type: number}
+              gpu: {type: boolean}
+        status:
+          type: object
+          properties:
+            state: {type: string, enum: [running, starting, restarting, stopped, away]}
+            memory: {type: integer, format: int64}
+            cpu: {type: integer, format: int64, description: "nanoseconds since the start"}
+            services: {type: object, additionalProperties: {type: object}}
     MediaArchive:
       type: object
       description: Disks with files and the disk "parity" that protects them (DIST-023)
@@ -1790,6 +1842,167 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps:
+    get:
+      security: [{session: []}]
+      summary: Installed apps with their states, and data of apps left on the pools (DIST-050)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {apps: {type: array, items: {$ref: "#/components/schemas/App"}}, left: {type: array, items: {type: object, properties: {pool: {type: string}, id: {type: string}, title: {type: string}, catalog: {type: string}, created: {type: string, format: date-time}}}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "503": {$ref: "#/components/responses/Error"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Install an app
+      description: |
+        One of three: `catalog` with `folders` (name of a folder of the entry to its path); `app`, a whole
+        record, for example from POST /api/v1/apps/compose; `left`, the id of data on `pool`.
+        The work goes on in the background, see `phase` in GET /api/v1/apps. 409 says why in `message`:
+        `pool_away`, `too_many`, `name_taken`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [pool], properties: {pool: {type: string}, title: {type: string}, catalog: {type: string}, folders: {type: object, additionalProperties: {type: string}}, app: {$ref: "#/components/schemas/App"}, left: {type: string}}}
+      responses:
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422":
+          description: The app was not taken; what to change
+          content:
+            application/json:
+              schema: {type: object, properties: {error: {type: string, enum: [problems]}, message: {type: string}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}}}
+  /api/v1/apps/catalog:
+    get:
+      security: [{session: []}]
+      summary: Apps that can be installed with one button; the list is a part of the system
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {apps: {type: array, items: {type: object}}, categories: {type: array, items: {type: string}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+  /api/v1/apps/compose:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Read a Docker Compose file; nothing is installed
+      description: |
+        `asks`: variables of the file without a value, give them in `values` and ask again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [text], properties: {text: {type: string, maxLength: 65536}, values: {type: object, additionalProperties: {type: string}}}}
+      responses:
+        "200":
+          description: What the file says
+          content:
+            application/json:
+              schema: {type: object, properties: {app: {$ref: "#/components/schemas/App"}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}, asks: {type: array, items: {type: string}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+  /api/v1/apps/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Change an app; the whole record is replaced and the app starts again
+      description: |
+        An empty value of a secret variable keeps the one that is there. 409: `busy`, `pool_away`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/App"}
+      responses:
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422":
+          description: The app was not taken; what to change
+          content:
+            application/json:
+              schema: {type: object, properties: {error: {type: string, enum: [problems]}, message: {type: string}, problems: {type: array, items: {$ref: "#/components/schemas/AppProblem"}}}}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Remove an app; its data stays on the pool unless erase_data is set (administrator's password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {erase_data: {type: boolean}, admin_password: {type: string, format: password}}}
+      responses:
+        "202":
+          description: Taken
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/{action}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: action, in: path, required: true, schema: {type: string, enum: [start, stop, autostart, update, undo, move, secrets]}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Start, stop, start with the computer, update, undo the update, move to another pool, show passwords
+      description: |
+        `update` keeps the data as it was; a version that does not start goes back by itself (`error`
+        is `undone`). `secrets` needs `admin_password`. 409 says why in `message`: `busy`, `pool_away`,
+        `no_before`, `same_pool`, `files_there`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {on: {type: boolean, description: "autostart"}, pool: {type: string, description: "move"}, admin_password: {type: string, format: password, description: "secrets"}}}
+      responses:
+        "200":
+          description: 'secrets: the passwords, "service/NAME" to value'
+          content:
+            application/json:
+              schema: {type: object, properties: {secrets: {type: object, additionalProperties: {type: string}}}}
+        "202":
+          description: Taken
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/apps/{id}/log:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      security: [{session: []}]
+      summary: The last lines of what the app has written
+      parameters:
+        - {name: service, in: query, schema: {type: string}}
+        - {name: lines, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 200}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {lines: {type: array, items: {type: object, properties: {at: {type: string, format: date-time}, service: {type: string}, text: {type: string}}}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/backups:
     get:
       security: [{session: []}]

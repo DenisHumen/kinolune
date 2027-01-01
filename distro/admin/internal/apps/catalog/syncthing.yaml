@@ -15,7 +15,7 @@ x-kinolune:
   about:
     en: Keeps folders the same on your computers and phones, without a cloud.
     ru: Держит папки одинаковыми на компьютерах и телефонах, без облака.
-    uk: Тримає теки однаковими на комп’ютерах і телефонах, без хмари.
+    uk: Тримає папки однаковими на комп’ютерах і телефонах, без хмари.
   folders:
     files:
       optional: true

@@ -55,9 +55,9 @@ type Manager struct {
 	Policy string
 	// Ranges are /etc/subuid and /etc/subgid.
 	Ranges []string
-	// Images is where Podman keeps them (/var/lib/containers): its room.
-	Images string
-	Log    *slog.Logger
+	// ImageRoom: free bytes where Podman keeps images; nil for the real one.
+	ImageRoom func() uint64
+	Log       *slog.Logger
 }
 
 // Refused is an answer to a request; the code goes to the page.
@@ -572,6 +572,18 @@ func (m *Manager) Adopt(ctx context.Context, pool, id string) (App, error) {
 }
 
 func (m *Manager) startJob(ctx context.Context, a App) error {
+	// The job before writes that it is done and then ends: a quick next
+	// request may come between.
+	for range 50 {
+		if out, _ := m.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", jobUnit(a.ID)); strings.TrimSpace(out) != "active" {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 	return m.Background(ctx, jobUnit(a.ID), "Kinolune OS app: "+strings.ReplaceAll(a.Title, "%", "%%"), Jobs, a.ID)
 }
 
@@ -881,7 +893,8 @@ func (m *Manager) ready(ctx context.Context, a App) error {
 	deadline := time.Now().Add(startFor)
 	var since time.Time
 	for {
-		st := m.status(a, m.units(ctx, []App{a}))
+		units := m.units(ctx, []App{a})
+		st := m.status(a, units)
 		falls := 0
 		for _, s := range st.Services {
 			falls = max(falls, s.Restarts)
@@ -896,6 +909,11 @@ func (m *Manager) ready(ctx context.Context, a App) error {
 			}
 		default:
 			since = time.Time{}
+		}
+		for _, u := range units {
+			if u["LoadState"] != "" && u["LoadState"] != "loaded" {
+				return fmt.Errorf("%s: %s", u["Id"], u["LoadState"]) // Quadlet did not take the file
+			}
 		}
 		if falls >= maxFalls || time.Now().After(deadline) {
 			return errors.New(m.lastWords(ctx, a, st))
@@ -1022,10 +1040,21 @@ func (m *Manager) waitPool(ctx context.Context, pool string) error {
 	return nil
 }
 
+func (m *Manager) imageRoom() uint64 {
+	if m.ImageRoom != nil {
+		return m.ImageRoom()
+	}
+	var st syscall.Statfs_t
+	if syscall.Statfs("/var/lib/containers", &st) != nil && syscall.Statfs("/var/lib", &st) != nil {
+		return 0
+	}
+	return st.Bavail * uint64(st.Bsize)
+}
+
 // fetch the images without a digest (or all, with fresh) and write the
 // digests into services. It changes nothing that runs.
 func (m *Manager) fetch(ctx context.Context, a App, services []Service, fresh bool) (changed bool, err error) {
-	if _, free, _ := m.Usage(m.Images); free < imageSpare {
+	if free := m.imageRoom(); free < imageSpare {
 		return false, why(ErrNoRoom, fmt.Errorf("%d bytes free on the system disk", free))
 	}
 	for i := range services {
@@ -1063,6 +1092,9 @@ func repository(image string) string {
 
 // ranges of user numbers for containers. The files are of the computer, not of
 // the image: a system that was installed before has them without our line.
+// The range is after FileOwner, before the numbers systemd keeps (0x7FFE0000)
+// and under 2^31: some programs take more for negative. Room for 2046
+// containers.
 func (m *Manager) ranges() error {
 	for _, p := range m.Ranges {
 		b, err := os.ReadFile(p)
@@ -1075,7 +1107,7 @@ func (m *Manager) ranges() error {
 		if len(b) > 0 && b[len(b)-1] != '\n' {
 			b = append(b, '\n')
 		}
-		if err := samba.WriteAtomic(p, append(b, "containers:2147483647:2147483648\n"...), 0o644); err != nil {
+		if err := samba.WriteAtomic(p, append(b, "containers:1879179264:268173312\n"...), 0o644); err != nil {
 			return err
 		}
 	}

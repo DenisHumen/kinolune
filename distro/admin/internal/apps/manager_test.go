@@ -27,6 +27,7 @@ type system struct {
 	away    map[string]bool
 	job     string
 	offline bool
+	room    uint64
 }
 
 var errPower = errors.New("the power is gone")
@@ -35,7 +36,7 @@ func digest(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 
 func newSystem(t *testing.T) *system {
 	dir := t.TempDir()
-	s := &system{t: t, tags: map[string]string{"nginx": digest("a")}, bad: map[string]bool{}, units: map[string]bool{}, away: map[string]bool{}}
+	s := &system{t: t, tags: map[string]string{"nginx": digest("a")}, bad: map[string]bool{}, units: map[string]bool{}, away: map[string]bool{}, room: 1 << 40}
 	for _, p := range []string{"pools/tank/media/Films", "pools/big/media", "media/Old", "image/data/sub"} {
 		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
 			t.Fatal(err)
@@ -58,7 +59,7 @@ func newSystem(t *testing.T) *system {
 		Owner:      func(int, int) (int, int) { return os.Getuid(), os.Getgid() },
 		Busy:       func() map[string]bool { return map[string]bool{"8080/tcp": true} },
 		Settle:     time.Millisecond,
-		Images:     "images",
+		ImageRoom:  func() uint64 { return s.room },
 		Ranges:     []string{filepath.Join(dir, "subuid")},
 	}
 	return s
@@ -227,7 +228,7 @@ func TestInstall(t *testing.T) {
 		t.Error(err, fi)
 	}
 	s.tidy("tank/web")
-	if b, _ := os.ReadFile(s.m.Ranges[0]); string(b) != "containers:2147483647:2147483648\n" {
+	if b, _ := os.ReadFile(s.m.Ranges[0]); string(b) != "containers:1879179264:268173312\n" {
 		t.Errorf("%q", b)
 	}
 	// A new version of the system writes another unit: it is renewed at the start.
@@ -263,6 +264,7 @@ func TestInstallTellsWhy(t *testing.T) {
 		ErrImage:    func(a *App) { a.Services[0].Image = "nothing" },
 		ErrStart:    func(*App) { s.bad[digest("a")] = true },
 		ErrPoolAway: func(*App) {},
+		ErrNoRoom:   func(*App) { s.room = 1 << 30 },
 	} {
 		a := good()
 		a.Title = want
@@ -283,6 +285,7 @@ func TestInstallTellsWhy(t *testing.T) {
 		}
 		delete(s.away, "tank")
 		delete(s.bad, digest("a"))
+		s.room = 1 << 40
 	}
 }
 
