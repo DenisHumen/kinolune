@@ -87,6 +87,25 @@ SystemMediaInfo MediaInfoOf(const flutter::EncodableMap& map) {
   return info;
 }
 
+// The window over the browser the person has just signed in with. Windows
+// gives the foreground only to whoever was pressed last; then the button on
+// the taskbar blinks until somebody comes.
+void ComeForward(HWND window) {
+  if (::IsIconic(window)) {
+    ::ShowWindow(window, SW_RESTORE);
+  }
+  if (::SetForegroundWindow(window) &&
+      ::GetForegroundWindow() == window) {
+    return;
+  }
+  FLASHWINFO flash{};
+  flash.cbSize = sizeof(flash);
+  flash.hwnd = window;
+  flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
+  flash.uCount = 3;
+  ::FlashWindowEx(&flash);
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -117,7 +136,8 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), flutter_controller_->engine()->messenger());
 
   // UI-022: `take` gives Dart the arguments of second starts that came
-  // before it listened; new ones arrive as `open` (OpenLinks).
+  // before it listened; new ones arrive as `open` (OpenLinks). `front`: the
+  // person is done in the browser (SUB-052).
   links_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "app.kinolune/links",
@@ -126,6 +146,11 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "front") {
+          ComeForward(GetHandle());
+          result->Success();
+          return;
+        }
         if (call.method_name() != "take") {
           result->NotImplemented();
           return;
