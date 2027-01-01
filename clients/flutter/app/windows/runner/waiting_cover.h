@@ -10,7 +10,11 @@
 // the cover goes.
 class WaitingCover {
  public:
+  // Over what |parent| shows.
   explicit WaitingCover(HWND parent);
+  // A window of its own over |screen|: the app starts in the TV mode, and its
+  // own window comes with the picture.
+  explicit WaitingCover(const RECT& screen);
   ~WaitingCover();
   WaitingCover(const WaitingCover&) = delete;
   WaitingCover& operator=(const WaitingCover&) = delete;
@@ -29,7 +33,9 @@ class WaitingCover {
                                   LPARAM lparam) noexcept;
   static void Paint(HWND window);
 
-  HWND parent_;
+  static void Register();
+
+  HWND parent_ = nullptr;
   HWND window_ = nullptr;
 };
 

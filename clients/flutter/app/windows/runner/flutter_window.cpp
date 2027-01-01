@@ -140,17 +140,35 @@ FlutterWindow::~FlutterWindow() {}
 
 void FlutterWindow::ShowEarly() {
   start_again::Place kept;
-  bool full = false;
   const bool again = place_.has_value();
-  if (!again && window_memory::Read(&kept, &full)) {
+  if (!again && window_memory::Read(&kept)) {
     place_ = kept;
   }
   if (place_) {
     SetShowCommand(start_again::PutTo(GetHandle(), *place_));
   }
-  // Over the whole screen it would be a window first and then grow; in place
-  // of another copy the picture comes with the window, as before.
-  if (again || full || tv_) {
+  // In place of another copy the picture comes with the window.
+  if (again) {
+    return;
+  }
+  // The TV mode: the window would be seen to grow. The cover is over the
+  // whole monitor from the start, and the window comes with the picture.
+  const window_memory::TvMode tv = window_memory::ReadTvMode();
+  if (tv_ || tv.on_start) {
+    RECT screen{};
+    for (const Displays::Display& d : Displays(GetHandle()).List()) {
+      if (d.current) {
+        screen = d.frame;
+      }
+      if (!tv.display.empty() && d.id == tv.display) {
+        screen = d.frame;
+        break;
+      }
+    }
+    if (!::IsRectEmpty(&screen)) {
+      cover_ = std::make_unique<WaitingCover>(screen);
+      cover_->Draw();
+    }
     return;
   }
   cover_ = std::make_unique<WaitingCover>(GetHandle());
@@ -163,10 +181,10 @@ void FlutterWindow::Ready() {
     return;
   }
   waiting_ = false;
-  cover_ = nullptr;
   if (!::IsWindowVisible(GetHandle())) {
     Show();
   }
+  cover_ = nullptr;
 }
 
 bool FlutterWindow::OnCreate() {
@@ -403,6 +421,15 @@ bool FlutterWindow::OnCreate() {
           const auto* id = std::get_if<std::string>(call.arguments());
           result->Success(flutter::EncodableValue(id != nullptr &&
                                                   displays_->MoveTo(*id)));
+        } else if (method == "start") {
+          // UI-088: where the next start shows itself at once.
+          const auto* map =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (map != nullptr) {
+            window_memory::KeepTvMode(
+                {Flag(*map, "on"), Text(*map, "display")});
+          }
+          result->Success();
         } else if (method == "back") {
           displays_->Back();
           result->Success();

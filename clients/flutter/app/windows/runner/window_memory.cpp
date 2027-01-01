@@ -13,13 +13,8 @@ namespace {
 // The installer removes it with the app (kinolune.iss).
 constexpr wchar_t kKey[] = L"Software\\app.kinolune.Kinolune";
 constexpr wchar_t kPlace[] = L"WindowPlace";
-constexpr wchar_t kFull[] = L"WindowFull";
-
-void WriteFull(bool full) {
-  const DWORD value = full ? 1 : 0;
-  ::RegSetKeyValueW(HKEY_CURRENT_USER, kKey, kFull, REG_DWORD, &value,
-                    sizeof(value));
-}
+constexpr wchar_t kTvStart[] = L"TvModeOnStart";
+constexpr wchar_t kTvDisplay[] = L"TvModeDisplay";
 
 // SetWindowPlacement counts from the corner of the work area of the monitor,
 // not from that of the screen: they differ with a taskbar at the top or left.
@@ -41,9 +36,6 @@ void Keep(HWND window) {
   }
   const LONG_PTR style = ::GetWindowLongPtr(window, GWL_STYLE);
   if ((style & WS_OVERLAPPEDWINDOW) != WS_OVERLAPPEDWINDOW) {
-    if ((style & WS_POPUP) == 0) {
-      WriteFull(true);
-    }
     return;
   }
   start_again::Place place = start_again::PlaceOf(window);
@@ -69,17 +61,11 @@ void Keep(HWND window) {
     ::RegSetKeyValueW(HKEY_CURRENT_USER, kKey, kPlace, REG_SZ, text,
                       static_cast<DWORD>((length + 1) * sizeof(wchar_t)));
   }
-  WriteFull(false);
 }
 
-bool Read(start_again::Place* place, bool* full) {
-  DWORD was_full = 0;
-  DWORD size = sizeof(was_full);
-  *full = ::RegGetValueW(HKEY_CURRENT_USER, kKey, kFull, RRF_RT_REG_DWORD,
-                         nullptr, &was_full, &size) == ERROR_SUCCESS &&
-          was_full != 0;
+bool Read(start_again::Place* place) {
   wchar_t text[96];
-  size = sizeof(text);
+  DWORD size = sizeof(text);
   if (::RegGetValueW(HKEY_CURRENT_USER, kKey, kPlace, RRF_RT_REG_SZ, nullptr,
                      text, &size) != ERROR_SUCCESS) {
     return false;
@@ -100,6 +86,33 @@ bool Read(start_again::Place* place, bool* full) {
   place->maximized = maximized != 0;
   place->minimized = false;
   return true;
+}
+
+void KeepTvMode(const TvMode& mode) {
+  const DWORD on = mode.on_start ? 1 : 0;
+  ::RegSetKeyValueW(HKEY_CURRENT_USER, kKey, kTvStart, REG_DWORD, &on,
+                    sizeof(on));
+  // In UTF-8, as the id comes from Displays and goes back to it.
+  ::RegSetKeyValueW(HKEY_CURRENT_USER, kKey, kTvDisplay, REG_BINARY,
+                    mode.display.data(),
+                    static_cast<DWORD>(mode.display.size()));
+}
+
+TvMode ReadTvMode() {
+  TvMode mode;
+  DWORD on = 0;
+  DWORD size = sizeof(on);
+  mode.on_start = ::RegGetValueW(HKEY_CURRENT_USER, kKey, kTvStart,
+                                 RRF_RT_REG_DWORD, nullptr, &on,
+                                 &size) == ERROR_SUCCESS &&
+                  on != 0;
+  char id[1024];
+  size = sizeof(id);
+  if (::RegGetValueW(HKEY_CURRENT_USER, kKey, kTvDisplay, RRF_RT_REG_BINARY,
+                     nullptr, id, &size) == ERROR_SUCCESS) {
+    mode.display.assign(id, size);
+  }
+  return mode;
 }
 
 }  // namespace window_memory

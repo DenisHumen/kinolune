@@ -12,7 +12,8 @@ constexpr int kIcon = 96;
 
 }  // namespace
 
-WaitingCover::WaitingCover(HWND parent) : parent_(parent) {
+// static
+void WaitingCover::Register() {
   WNDCLASS window_class{};
   window_class.hCursor = ::LoadCursor(nullptr, IDC_ARROW);
   window_class.lpszClassName = kClass;
@@ -20,6 +21,20 @@ WaitingCover::WaitingCover(HWND parent) : parent_(parent) {
   window_class.hInstance = ::GetModuleHandle(nullptr);
   window_class.lpfnWndProc = WndProc;
   ::RegisterClass(&window_class);
+}
+
+WaitingCover::WaitingCover(const RECT& screen) {
+  Register();
+  // Not a second button on the taskbar.
+  window_ = ::CreateWindowEx(
+      WS_EX_TOOLWINDOW, kClass, L"Kinolune", WS_POPUP, screen.left, screen.top,
+      screen.right - screen.left, screen.bottom - screen.top, nullptr, nullptr,
+      ::GetModuleHandle(nullptr), nullptr);
+  ::ShowWindow(window_, SW_SHOW);
+}
+
+WaitingCover::WaitingCover(HWND parent) : parent_(parent) {
+  Register();
   RECT area{};
   ::GetClientRect(parent_, &area);
   window_ = ::CreateWindowEx(
@@ -47,6 +62,9 @@ void WaitingCover::Over(HWND view) {
 }
 
 void WaitingCover::Fill() {
+  if (parent_ == nullptr) {
+    return;
+  }
   RECT area{};
   ::GetClientRect(parent_, &area);
   ::SetWindowPos(window_, HWND_TOP, 0, 0, area.right, area.bottom,
@@ -59,6 +77,9 @@ LRESULT CALLBACK WaitingCover::WndProc(HWND window, UINT message, WPARAM wparam,
   switch (message) {
     case WM_ERASEBKGND:
       return 1;
+    case WM_CLOSE:
+      // It goes when the picture is there.
+      return 0;
     case WM_PAINT:
       Paint(window);
       return 0;
