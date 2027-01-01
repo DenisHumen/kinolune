@@ -30,9 +30,9 @@ impl NativeStore {
     /// Fails with [`SecretError::Unavailable`] when the OS has no keychain
     /// service (no D-Bus session or no Secret Service provider on Linux) and
     /// with [`SecretError::Locked`] when access is denied. On Linux and BSD
-    /// a locked default keyring is also [`SecretError::Locked`]: writing to
-    /// it would wait for an unlock prompt, which a headless or HTPC session
-    /// never shows.
+    /// a default keyring that is locked or not made yet is also
+    /// [`SecretError::Locked`]: writing to it would wait for a prompt, which
+    /// a headless or HTPC session never shows.
     ///
     /// Blocking and without a deadline: [`open`](crate::open) runs it with
     /// one.
@@ -127,8 +127,8 @@ fn connect() -> keyring_core::Result<(Arc<CredentialStore>, Backend)> {
 }
 
 /// Fails with [`SecretError::Locked`] when the default Secret Service
-/// collection (where new items go) is locked. Asks `Locked` only, which
-/// never shows a prompt.
+/// collection (where new items go) is locked or missing. Asks for the alias
+/// and `Locked` only, which never shows a prompt.
 #[cfg(any(
     target_os = "linux",
     target_os = "freebsd",
@@ -148,8 +148,11 @@ fn check_unlocked() -> Result<()> {
             )),
             Err(e) => Err(SecretError::Backend(e.to_string())),
         },
-        // No default collection yet: the first write creates it.
-        Err(SsError::NoResult) => Ok(()),
+        // BUG-677: the first write would create it, and asks for a password
+        // in a system window first.
+        Err(SsError::NoResult) => Err(SecretError::Locked(
+            "there is no default keyring yet; making one needs a prompt".into(),
+        )),
         Err(SsError::Unavailable) => Err(SecretError::Unavailable(
             "no Secret Service provider on the session bus".into(),
         )),

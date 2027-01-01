@@ -164,6 +164,16 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
           : subdl
           ? (l.subtitlesOnlineSubdlOnly, false)
           : (l.subtitlesOnlineErrorNoKey, true);
+      if (!bad && library is LibraryOnlineSubtitles) {
+        // BUG-634: what it promises is asked of the services.
+        try {
+          final s = await (library as LibraryOnlineSubtitles)
+              .openSubtitlesStatus(account);
+          if (s.error != null) (status, bad) = _describe(l, s);
+        } catch (_) {
+          (status, bad) = (l.subtitlesOnlineErrorOther, true);
+        }
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -182,6 +192,10 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
           OnlineSubtitleError.keyRejected => l.subtitlesOnlineErrorKey,
           OnlineSubtitleError.noKey => l.subtitlesOnlineErrorNoKey,
           OnlineSubtitleError.network => l.subtitlesOnlineErrorNetwork,
+          OnlineSubtitleError.subdlKeyRejected =>
+            l.subtitlesOnlineErrorSubdlKey,
+          OnlineSubtitleError.subdlNetwork =>
+            l.subtitlesOnlineErrorSubdlNetwork,
           _ => l.subtitlesOnlineErrorOther,
         },
         true,

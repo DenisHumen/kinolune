@@ -44,6 +44,10 @@ abstract class TvDisplays {
   /// The window goes back to where [moveTo] took it from.
   Future<void> back();
 
+  /// The next start is in the TV mode ([on]) on the monitor [display], null:
+  /// where the window is. The runner shows itself there before Dart is.
+  Future<void> startsIn({required bool on, String? display});
+
   /// Called when a monitor is there or gone.
   set onChanged(VoidCallback? changed);
 }
@@ -104,6 +108,18 @@ class SystemTvDisplays implements TvDisplays {
     } on Exception catch (e) {
       debugPrint('Displays: $e');
       return false;
+    }
+  }
+
+  @override
+  Future<void> startsIn({required bool on, String? display}) async {
+    try {
+      await _channel.invokeMethod<void>('start', {
+        'on': on,
+        'display': display ?? '',
+      });
+    } on Exception catch (e) {
+      debugPrint('Displays: $e');
     }
   }
 
