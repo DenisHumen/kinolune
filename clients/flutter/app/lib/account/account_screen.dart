@@ -99,7 +99,7 @@ class AccountScreen extends StatefulWidget {
   /// SUB-012: cloud sync of this library (Kinolune+); hidden when null.
   final CloudSyncController? cloudSync;
 
-  /// Opens the sign-in page; default [openExternalLink].
+  /// Opens the sign-in page; default [openSignInLink].
   final AccountUrlOpener? openUrl;
   final AccountExportSaver saveExport;
   final AccountPhotoPicker pickPhoto;
@@ -144,7 +144,7 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);
+  Future<bool> _browse(Uri url) => (widget.openUrl ?? openSignInLink)(url);
 
   /// On a phone the browser covers the code it asks for: the code goes to
   /// the clipboard first (BUG-157).
@@ -192,6 +192,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final before = _phase;
     _phase = _c.phase;
     if (_phase != AccountPhase.signedIn || before == _phase || !mounted) return;
+    if (_opened) unawaited(returnFromBrowser());
     // Nobody to look for in an account made just now.
     if (_c.isNew && widget.onAlone != null) {
       Navigator.of(context).popUntil((r) => r.isFirst);
