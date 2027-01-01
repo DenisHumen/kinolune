@@ -131,6 +131,7 @@ mod db_settings;
 mod delete;
 mod details;
 pub mod disc;
+pub mod drive;
 pub mod ed2k;
 mod episode_order;
 mod error;
@@ -167,6 +168,7 @@ mod news;
 pub mod numbering;
 mod offline;
 pub mod pending;
+mod people;
 mod personal;
 mod play;
 mod probe;
@@ -174,6 +176,7 @@ mod profiles;
 mod progress;
 pub mod query;
 mod reach;
+mod ready;
 pub mod recognize;
 mod refused;
 pub mod review;
@@ -255,9 +258,10 @@ pub use music::MusicTrack;
 pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
-pub use news::News;
+pub use news::{Heard, News};
 pub use pa_ai;
 pub use pa_anime_mappings;
+pub use pa_disc_drive;
 pub use pa_library::RepairReport;
 pub use pa_library::fingerprints::Ed2kPolicy;
 pub use pa_library::profiles::{
@@ -269,6 +273,7 @@ pub use pa_scanner::CancelToken;
 pub use pa_sync;
 pub use pa_translate;
 pub use pending::PendingWork;
+pub use people::Person;
 pub use personal::{
     ContentType, Lock, LockKind, PersonalFilter, PersonalFolder, PersonalItem, PersonalLibraryInfo,
     PersonalPosition, PersonalSort,
@@ -324,9 +329,13 @@ pub struct Catalog {
     on_record: Mutex<Option<pa_sync::OnRecord>>,
     /// The history of Twitch chat (TWI-053), shared with its recorders.
     chat: Arc<chat_history::ChatShared>,
+    /// What goes to and comes from the other devices (SYNC-027).
+    ready: ready::ReadyShared,
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
+    /// The turn of [`Catalog::with_secrets`] (BUG-735).
+    secret_work: Mutex<()>,
     /// The parent elevation of this process (LIB-012 hardening): a token
     /// from [`Catalog::verify_parent_pin`], in memory only. Locked after
     /// `conn`, never before.
@@ -407,7 +416,9 @@ impl Catalog {
             sync: Mutex::new(None),
             on_record: Mutex::new(None),
             chat,
+            ready: ready::ReadyShared::default(),
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
+            secret_work: Mutex::new(()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),
             folder_sync: Mutex::new(()),

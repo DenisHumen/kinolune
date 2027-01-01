@@ -8,7 +8,9 @@
 //! WebDAV; with it, [`pa_nextcloud::NextcloudFs`] adds ETag rescans and
 //! chunked uploads.
 
-use pa_nextcloud::{Account, LoginFlow, ServerInfo};
+use std::sync::{Mutex, PoisonError};
+
+use pa_nextcloud::{Account, LoginFlow, LoginGrant, ServerInfo};
 use pa_secrets::SecretString;
 use pa_vfs::VfsError;
 use pa_vfs_webdav::TlsTrust;
@@ -51,6 +53,9 @@ pub struct NextcloudSignIn {
     server: ServerInfo,
     tls_pin: Option<String>,
     flow: LoginFlow,
+    /// The server gives it once: kept for the next poll when the account
+    /// cannot be read (BUG-732).
+    grant: Mutex<Option<LoginGrant>>,
 }
 
 impl NextcloudSignIn {
@@ -64,6 +69,7 @@ impl NextcloudSignIn {
             server,
             tls_pin: tls_pin.map(str::to_owned).filter(|p| !p.trim().is_empty()),
             flow,
+            grant: Mutex::new(None),
         })
     }
 
@@ -82,7 +88,11 @@ impl NextcloudSignIn {
     /// `None` until the user granted access in the browser; then the
     /// signed-in account.
     pub fn poll(&self) -> Result<Option<Account>> {
-        let Some(grant) = self.flow.poll().map_err(|e| server_error(&e, None))? else {
+        let mut kept = self.grant.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.is_none() {
+            *kept = self.flow.poll().map_err(|e| server_error(&e, None))?;
+        }
+        let Some(grant) = kept.as_ref() else {
             return Ok(None);
         };
         // The server may call itself differently from the address typed

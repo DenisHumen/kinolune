@@ -23,6 +23,15 @@ class FakePlexLink implements PlexLink {
 
   /// The first code expires instead of being entered.
   bool expireCode;
+
+  /// So many polls do not reach the server.
+  int lostPolls = 0;
+
+  /// What ends the next poll for good.
+  SourceException? pollError;
+
+  /// The server found is not the one of the source that signs in again.
+  bool otherServer = false;
   int _polls = 0;
   int _handles = 0;
 
@@ -81,6 +90,14 @@ class FakePlexLink implements PlexLink {
   @override
   Future<PlexSignInState> poll(BigInt handle) async {
     calls.add('poll $handle');
+    if (lostPolls > 0) {
+      lostPolls--;
+      throw const SourceException(SourceErrorCode.unreachable, 'no network');
+    }
+    if (pollError case final e?) {
+      pollError = null;
+      throw e;
+    }
     if (expireCode) {
       expireCode = false;
       throw const SourceException(
@@ -115,11 +132,17 @@ class FakePlexLink implements PlexLink {
     BigInt handle,
     String serverId, {
     String? name,
+    String? sourceId,
   }) async {
-    calls.add('finish $serverId');
+    calls.add(
+      sourceId == null ? 'finish $serverId' : 'relink $sourceId $serverId',
+    );
+    if (sourceId != null && otherServer) {
+      throw const SourceException(SourceErrorCode.invalidSettings, 'other');
+    }
     return PlexAdded(
       source: ManagedSource(
-        id: '77',
+        id: sourceId ?? '77',
         type: SourceType.plex,
         name: name ?? (serverId == 'living' ? 'Living Room' : "Max's Plex"),
         address: 'https://192-168-1-41.abc.plex.direct:32400',

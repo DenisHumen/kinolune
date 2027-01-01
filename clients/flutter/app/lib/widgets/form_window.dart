@@ -930,6 +930,26 @@ class _FormMoreState extends State<FormMore> {
   }
 }
 
+/// The sign-in was refused: the password in [field] stands selected, so that
+/// the next one is typed over it. On a TV the focus stays where it is: there
+/// it would open the keyboard.
+void selectRefusedPassword(
+  BuildContext context,
+  TextEditingController field,
+  FocusNode focus,
+) {
+  final tv = KDensity.of(context).isTv;
+  // The field is off while the form waits for the answer.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!(focus.context?.mounted ?? false)) return;
+    if (!tv) focus.requestFocus();
+    field.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: field.text.length,
+    );
+  });
+}
+
 /// What went wrong, in its place among the answers: it brings itself into
 /// sight, so that nobody waits for a window that has already answered.
 class FormTrouble extends StatefulWidget {

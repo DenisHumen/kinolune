@@ -24,6 +24,8 @@ curl -fsSL https://kinolune.com/install.sh | sh -s -- --docker
 
 **Обновление не ломает сервер (обоими способами).** До замены файлы каталога данных (базы, ключи, настройки, без кэша) копируются: в Docker — в `.before-update` того же тома, у службы — в `/var/lib/kinolune-server.before-update` (root). Новая версия меняет базы, и старая их потом не откроет. Новая не запустилась — возвращаются прежняя программа и прежние данные, а то, что оставила неудачная версия, лежит в `.failed-update-<дата>` (последние две-три). После выключения питания следующий запуск команды сначала смотрит, кто работал с данными: сервер, который после обрыва работал, остаётся со своими данными, копия поверх них не кладётся.
 
+**Сам, ночью:** `--nightly on` ставит таймер systemd `kinolune-server-night` (SRV-035). Между 3 и 5 часами, когда сервером не пользуются, он ставит следующий выпуск, если подпись `SHA256SUMS`, установщика и образа сходится. Файлы — в `/usr/local/lib/kinolune-server-night`, журнал — `journalctl -u kinolune-server-night`. `--nightly off` и `--uninstall` убирают его.
+
 Контейнер работает без root и capabilities, папки с медиа подключены только для чтения по тем же путям; данные — в томах `kinolune-server-data` и `kinolune-server-keys`, порт и папки — в метках контейнера (`app.kinolune.port`, `app.kinolune.media`). Образ — `:latest`, а если в этом выпуске ещё нет веб-страницы (метка `app.kinolune.web-setup`) — `:edge`, и скрипт об этом пишет; свой — `KINOLUNE_IMAGE`. Проверки: `test/one-command-smoke.sh` (Docker с нуля: Debian, Ubuntu, Fedora), `test/docker-install-smoke.sh` (чистая Ubuntu с Docker), `test/install-smoke.sh` (служба), `test/install-safety-smoke.sh` (обрывы, два запуска сразу, чужие файлы и контейнеры, фильмы внутри папки данных), `tools/qa/web-setup/run.sh` (мастер в браузере).
 
 ## Linux: служба (SRV-020)
@@ -109,9 +111,10 @@ curl -k https://localhost:8487/health
   ```
 
   или из исходников с `--build-arg VIDEO_DRIVERS="intel amd"`.
+- **Диск в приводе (PLAY-020):** `--device /dev/sr0:/dev/sr0:r` и группа-владелец `/dev/sr0` (`--group-add`; узнать: `ls -ln /dev/sr0`). Установщик передаёт приводы сам; USB-привод должен быть подключён до запуска контейнера. Монтировать диск не нужно: сервер читает его с устройства.
 - **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
 - **Первый запуск:** пока нет владельца, сервер создаёт одноразовый код настройки в `/var/lib/kinolune-server/setup-code.txt`, пишет путь в лог (`docker logs kinolune-server`) и отвечает `"setup_required": true` на `/health`. Показать код: `docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt` (в compose — `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`). Приложение спросит код при добавлении сервера (ADR-0162, ADR-0188); `install-server.sh` печатает его сам.
-- **Обновление:** `docker compose pull && docker compose up -d`.
+- **Обновление:** `docker compose pull && docker compose up -d` или `install-server.sh --docker`: он сначала копирует данные, меняет в вашем `compose.yaml` только номер версии и возвращает всё назад, если новая не запустилась (SRV-035).
 - **Транскодирование (SRV-008):** в образе есть наш FFmpeg под LGPL-2.1+ — `ffmpeg` и `ffprobe` в `/usr/lib/kinolune-server` (сборка `tools/ffmpeg/server.sh`, H.264 — OpenH264, звук — AAC; GPL-энкодеров x264/x265 нет). Он добавляет к образу ≈ 36 МБ (без сжатия ≈ 31 → 67 МБ). Сервер перекодирует только для плееров, которые файл не откроют (браузер, Chromecast, AVPlayer, слабая сеть); остальным отдаёт файл как есть. Настройки — `[transcode]` в конфиге: `enabled`, `max_transcodes` (2), `idle_secs` (60), `ffmpeg`, `ffprobe`; выключить — `ALPHA_MEDIA_TRANSCODE=off`. **Видеокарта (SRV-009):** `[transcode] hwaccel = "auto"` (по умолчанию) при старте пробует NVENC, QSV, VA-API и др. коротким тестовым прогоном и берёт первый рабочий, иначе — OpenH264; HDR перекодируется в SDR (`tonemap_vaapi` на GPU или `zscale` на CPU). Результат и ошибки прогонов — `GET /api/v1/transcode/hwaccel` (администратор), повторить — `POST /api/v1/transcode/hwaccel/test`. FFmpeg в образе умеет VA-API, драйвер Intel лежит рядом, драйвер AMD ставится отдельно (выше); NVENC в образе нет (Alpine/musl, а `libcuda` — только glibc): для NVIDIA укажите в `[transcode] ffmpeg` свою LGPL-сборку FFmpeg с `--enable-nvenc`. Рабочие файлы — в `/var/lib/kinolune-server/cache/transcode`, очищаются при запуске.
 
 ### Проверка подписи
@@ -162,7 +165,7 @@ systemctl status kinolune-server
 curl -k https://localhost:8487/health
 ```
 
-- Служба работает от отдельного пользователя `kinolune-server` (группы `video` и `render` для `/dev/dri`), данные — в `/var/lib/kinolune-server`.
+- Служба работает от отдельного пользователя `kinolune-server` (группы `video` и `render` для `/dev/dri`, `cdrom` для диска в приводе), данные — в `/var/lib/kinolune-server`.
 - Дайте пользователю доступ на чтение к медиа: например, `sudo setfacl -R -m u:kinolune-server:rX /srv/media` (или общая группа).
 - Настройки: переменные `ALPHA_MEDIA_*` в `/etc/kinolune-server/env` (например `ALPHA_MEDIA_LOG=debug`), файл конфигурации — `ExecStart=/usr/local/bin/alpha-media --config /etc/kinolune-server/server.toml` через `systemctl edit kinolune-server`. Все параметры: `alpha-media --help`.
 - **Счётчик установок (SUB-030):** раз в день сервер сообщает проекту, что он установлен: система, версия и случайный номер на один день. Только в сборках с адресом бэкенда (сегодня таких нет) и только после ответа администратора на веб-странице сервера; галочка там же. Выключить без страницы: `ALPHA_MEDIA_INSTALL_COUNT=off` или `[stats] install_count = false`.
@@ -193,6 +196,7 @@ packaging/server/test/binary-smoke.sh bin target/release/alpha-media   # /health
 packaging/server/test/binary-smoke.sh image kinolune-server             # /health у образа
 packaging/server/test/systemd-smoke.sh target/release/alpha-media       # systemctl start в контейнере с systemd
 packaging/server/test/install-smoke.sh debian kinolune-server-*-musl.tar.gz  # установщик: debian|ubuntu|fedora|arch
+packaging/server/test/compose-update-smoke.sh kinolune-server          # обновление сервера из своего compose.yaml и ночью (SRV-035)
 packaging/server/test/whole-computer-smoke.sh fedora kinolune-server    # весь компьютер, закрытая домашняя папка, обновление с alpha.3 (SRV-028)
 packaging/server/test/compose-smoke.sh kinolune-server                   # docker compose up -d, /health и mDNS из соседнего контейнера
 ```

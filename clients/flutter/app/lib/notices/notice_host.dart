@@ -988,6 +988,7 @@ class _NoticeCardState extends State<_NoticeCard> {
   InAppNoticeKind.remoteInput => (Icons.phonelink_rounded, null),
   InAppNoticeKind.twitchChat => (Icons.forum_outlined, null),
   InAppNoticeKind.remoteDefault => (Icons.public_rounded, null),
+  InAppNoticeKind.disc => (Icons.album_outlined, null),
   InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
   InAppNoticeKind.message => (Icons.info_outline_rounded, KColors.onArt),
   InAppNoticeKind.availability => (

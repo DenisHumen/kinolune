@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::codec;
-use crate::family::{Family, FamilyKey};
+use crate::family::{Family, FamilyKey, FamilyUpdate};
 use crate::identity::DeviceIdentity;
 use crate::mail::SealedUpdate;
 use crate::roster::{DeviceKind, Member, Roster};
@@ -170,6 +170,34 @@ impl Family {
         }
     }
 
+    /// Takes the account over from `text`, a key of this family at the
+    /// backend, and what the devices left for it in `letters`: whoever made
+    /// the key may not have told, this device included (BUG-724). `false`:
+    /// the key opens nothing any more. Fails with [`Error::Revoked`] when this
+    /// device is out of the family.
+    pub fn take_account(&mut self, text: &str, letters: &[String]) -> Result<bool> {
+        let mut account = Self::of_account(text)?;
+        let key = account.identity().public().sign;
+        if let Err(e) = account.read_letters(letters) {
+            return if account.roster().is_active(&key) {
+                Err(e)
+            } else {
+                Ok(false)
+            };
+        }
+        // The account may not know this device: the roster is enough then.
+        let update = match account.update_for(self.identity().device_id()) {
+            Ok(update) => update,
+            Err(Error::Unknown(_) | Error::Revoked(_)) => FamilyUpdate {
+                roster: account.roster().clone(),
+                key: None,
+            },
+            Err(e) => return Err(e),
+        };
+        self.apply_update(&update)?;
+        Ok(self.roster().is_active(&key))
+    }
+
     /// Admits `device` in the name of the account and returns the family as
     /// that device sees it. The others hear of it in the letter of `self`.
     pub fn admit_self(
@@ -316,6 +344,44 @@ mod tests {
         assert!(pc.drop_account(7).unwrap());
         assert!(pc.account().is_none() && !pc.drop_account(8).unwrap());
         assert!(pc.authorize("phone").is_ok());
+    }
+
+    /// BUG-724: the family was not saved after the backend took the key.
+    #[test]
+    fn a_key_nobody_told_of_is_taken_from_its_text() {
+        let mut pc = Family::found(id("pc"), "PC", DeviceKind::Desktop, 1).unwrap();
+        let (account, text) = pc.duplicate().account_key(2).unwrap();
+        let (_, told) = joined(&text, &[letter(&pc)], "phone", 3);
+        take(&mut pc, &told);
+        assert!(pc.authorize("phone").is_err(), "the sender is a stranger");
+
+        assert!(pc.take_account(&text, &[]).unwrap());
+        assert_eq!(pc.account().unwrap().device_id, account);
+        take(&mut pc, &told);
+        assert!(pc.authorize("phone").is_ok());
+
+        // The same with the next key: a new family key comes along.
+        let mut next = pc.duplicate();
+        let (second, newer) = next.account_key(4).unwrap();
+        assert!(pc.take_account(&newer, &[]).unwrap());
+        assert_eq!(pc.account().unwrap().device_id, second);
+        assert_eq!(pc.key().expose(), next.key().expose());
+        assert!(!pc.take_account(&text, &[]).unwrap(), "replaced");
+    }
+
+    #[test]
+    fn a_removed_device_learns_it_from_the_account() {
+        let mut pc = Family::found(id("pc"), "PC", DeviceKind::Desktop, 1).unwrap();
+        let tv = id("tv");
+        pc.admit("tv", "TV", DeviceKind::Tv, tv.public(), 2)
+            .unwrap();
+        let mut tv = Family::new(tv, pc.roster().clone(), pc.key().clone()).unwrap();
+        pc.revoke("tv", 3).unwrap();
+        let (_, text) = pc.account_key(4).unwrap();
+        assert!(matches!(
+            tv.take_account(&text, &[]),
+            Err(Error::Revoked(id)) if id == "tv"
+        ));
     }
 
     #[test]

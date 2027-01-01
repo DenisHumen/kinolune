@@ -7,7 +7,7 @@
 // watching (a Plex Home user, with their PIN when protected) and which
 // server. A server found on the network (NET-010) is preselected. The
 // core picks the connection that answers (local, then remote, then
-// relay). Editing changes the name; the sign-in stays.
+// relay). Editing changes the name, or signs the source in again.
 
 import 'dart:async';
 
@@ -22,6 +22,8 @@ import '../sources/plex_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import '../widgets/calm_error.dart';
+import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/thing_row.dart';
 import '../theme/kinolune_theme.dart';
@@ -62,12 +64,17 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
   bool _busy = false;
   bool _expired = false;
   bool _wrongPin = false;
+  bool _relinking = false;
   _Step _step = _Step.code;
   String? _pinFor;
   String? _server;
   SourceException? _error;
 
-  bool get _editing => widget.initial != null;
+  bool get _editing => widget.initial != null && !_relinking;
+
+  /// Signed in again, but to a server that is not the one of the source.
+  bool get _otherServer =>
+      _relinking && _error?.code == SourceErrorCode.invalidSettings;
 
   @override
   void initState() {
@@ -127,7 +134,8 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
     try {
       final ticket = await link.start(
         deviceName: jellyfinDeviceName(),
-        hint: widget.discovered?.url,
+        // Its own server is preselected for a source that signs in again.
+        hint: widget.initial?.address ?? widget.discovered?.url,
       );
       if (!mounted) {
         link.cancel(ticket.handle);
@@ -154,21 +162,31 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
       _poll = null;
       _show(s);
     } on SourceException catch (e) {
-      _poll?.cancel();
-      _poll = null;
-      if (!mounted) return;
+      // Left in the meantime, or the code can still be entered.
+      if (!mounted || _ticket != t || e.passes) return;
       if (e.code == SourceErrorCode.pathNotFound) {
         // The code expired before it was entered.
+        _poll?.cancel();
+        _poll = null;
         _ticket = null;
         setState(() => _expired = true);
       } else {
+        _stop();
         _fail(e);
       }
     } catch (e) {
+      if (_ticket != t) return;
+      _stop();
       _fail(e);
     } finally {
       _checking = false;
     }
+  }
+
+  /// Signs the source in again under its id (BUG-732).
+  void _relink() {
+    setState(() => _relinking = true);
+    unawaited(_start());
   }
 
   /// The next step after the sign-in or a user switch; a single server is
@@ -241,7 +259,11 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
       _step = _Step.connecting;
     });
     try {
-      final added = await link.finish(t.handle, server);
+      final added = await link.finish(
+        t.handle,
+        server,
+        sourceId: _relinking ? widget.initial?.id : null,
+      );
       _ticket = null;
       if (!mounted) return;
       final services = Services.read(context);
@@ -387,7 +409,10 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
               if (s.version.isNotEmpty) s.version,
             ].join(' · '),
             trailing: RowTick(on: s.id == _server),
-            onTap: () => setState(() => _server = s.id),
+            onTap: () => setState(() {
+              _server = s.id;
+              _error = null;
+            }),
           ),
         ),
       const SizedBox(height: 10),
@@ -406,6 +431,14 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
             label: l.commonSave,
           )
         : switch (_step) {
+            // BUG-732: the same sign-in would be refused again.
+            _Step.servers when _otherServer => FormAction(
+              key: const ValueKey('plex-new-code'),
+              icon: Icons.refresh_rounded,
+              busy: _busy,
+              onPressed: _start,
+              label: l.sourcesPlexNewCode,
+            ),
             _Step.code when _expired || (_error != null && _ticket == null) =>
               FormAction(
                 key: const ValueKey('plex-new-code'),
@@ -437,10 +470,10 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
             _Step.servers when (_state?.servers.isNotEmpty ?? false) =>
               FormAction(
                 key: const ValueKey('plex-add'),
-                icon: Icons.add_rounded,
+                icon: _relinking ? Icons.login_rounded : Icons.add_rounded,
                 busy: _busy,
                 onPressed: _server == null ? null : _finish,
-                label: l.sourcesPlexAdd,
+                label: _relinking ? l.nextcloudRelink : l.sourcesPlexAdd,
               ),
             _ => null,
           };
@@ -482,14 +515,26 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
       },
       main: action,
       children: [
-        if (_editing)
+        if (_editing) ...[
           KField(
             fieldKey: const ValueKey('plex-name'),
             label: l.addSourceDisplayName,
             controller: _name,
             onSubmitted: (_) => _busy ? null : _save(),
-          )
-        else
+          ),
+          if (_link != null) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('plex-relink'),
+                onPressed: _busy ? null : _relink,
+                icon: Icons.login_rounded,
+                label: l.nextcloudRelink,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ] else
           ...switch (_step) {
             _Step.code => _codeStep(context),
             _Step.users => _usersStep(context),
@@ -498,7 +543,13 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
           },
         if (_error case final e?)
           FormTrouble(
-            child: SourceErrorView(code: e.code, detail: e.detail),
+            child: _otherServer
+                ? CalmErrorText(
+                    l.sourcesRelinkOtherServer,
+                    textKey: const ValueKey('plex-other-server'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )
+                : SourceErrorView(code: e.code, detail: e.detail),
           ),
         if (!_editing && _step == _Step.code)
           FormNote(l.sourcesPlexNote, icon: Icons.lock_outline_rounded),

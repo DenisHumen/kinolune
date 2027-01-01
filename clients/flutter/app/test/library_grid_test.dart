@@ -537,6 +537,55 @@ void main() {
     );
   });
 
+  for (final scale in [2.0, 3.0]) {
+    testWidgets('BUG-731: a row of the list holds its text at x$scale', (
+      t,
+    ) async {
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final prefs = MemoryPreferences();
+      await prefs.write(Preferences.libraryLayout('movies'), 'list');
+      // Only the row is looked at: other parts of the page at this size are
+      // not what the test is about.
+      final before = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!d.exceptionAsString().contains('overflowed')) before?.call(d);
+      };
+      try {
+        await _pump(
+          t,
+          await _services(_items, progress: _progress, preferences: prefs),
+          ff: FormFactor.phone,
+        );
+        final row = t.getRect(find.byKey(const ValueKey('m-bravo')));
+        // The bar is the last line of a started title; 10 is under it.
+        final bar = t.getRect(
+          find.byKey(const ValueKey('badge-progress-m-bravo')),
+        );
+        expect(bar.bottom, lessThanOrEqualTo(row.bottom - 10));
+      } finally {
+        FlutterError.onError = before;
+      }
+    });
+  }
+
+  testWidgets('BUG-731: a library that was not read is not an empty one', (
+    t,
+  ) async {
+    late final _FailingQueries queries;
+    final s = await _services(
+      _items,
+      wrap: (q) => queries = _FailingQueries(q),
+    );
+    await _pump(t, s);
+    expect(find.text('Could not read the library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-add-source')), findsNothing);
+    queries.fails = false;
+    await _tapKey(t, 'library-retry');
+    expect(find.text('Could not read the library'), findsNothing);
+    expect(find.byType(PosterCard), findsNWidgets(5));
+  });
+
   testWidgets('badges: watched, progress, new', (t) async {
     await _pump(t, await _services(_items, progress: _progress));
     expect(find.byKey(const ValueKey('badge-watched-m-alpha')), findsOneWidget);
@@ -938,6 +987,22 @@ void main() {
     // profiled in QA-006.
     expect(watch.elapsed, lessThan(const Duration(seconds: 60)));
   });
+}
+
+/// The lists are not read while it [fails].
+class _FailingQueries extends _CountingQueries {
+  _FailingQueries(LibraryQueries inner) : super(inner, []);
+
+  bool fails = true;
+
+  @override
+  Stream<LibraryPage> watchQuery(
+    LibraryQuery query, {
+    int offset = 0,
+    int limit = 100,
+  }) => fails
+      ? Stream.error(StateError('locked'))
+      : super.watchQuery(query, offset: offset, limit: limit);
 }
 
 /// Records (offset, limit) of every page query.

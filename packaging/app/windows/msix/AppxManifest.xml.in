@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Kinolune for the Microsoft Store (PKG-007). tools/release/msix.py fills in the @NAMES@;
+     the identity comes from Partner Center: docs/dev/microsoft-store.md. -->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap uap3 rescap">
+
+  <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64"/>
+
+  <Properties>
+    <DisplayName>Kinolune</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_NAME@</PublisherDisplayName>
+    <Description>ms-resource:AppDescription</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- 1809: the oldest Windows 10 with the parameters of a file type and a link. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+
+  <!-- The first one is used where none of them is the language of the system. -->
+  <Resources>
+    <Resource Language="en-US"/>
+    <Resource Language="ru-RU"/>
+    <Resource Language="uk-UA"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="Kinolune" Executable="Kinolune.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+          DisplayName="Kinolune"
+          Description="ms-resource:AppDescription"
+          BackgroundColor="#08080A"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Kinolune">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo"/>
+            <uap:ShowOn Tile="wide310x150Logo"/>
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+      </uap:VisualElements>
+      <Extensions>
+        <!-- kinolune:// (UI-022), as the installer registers it. -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="kinolune" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Kinolune</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
+        <!-- «Open with» only: Windows never makes a packaged app the default by itself. -->
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="video" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>ms-resource:VideoFile</uap:DisplayName>
+            <uap:SupportedFileTypes>
+@VIDEO@
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="audio" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>ms-resource:AudioFile</uap:DisplayName>
+            <uap:SupportedFileTypes>
+@AUDIO@
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Posters, descriptions, media servers outside the home. -->
+    <Capability Name="internetClient"/>
+    <!-- Shares, media servers and the user's other devices at home; they also connect to this one. -->
+    <Capability Name="privateNetworkClientServer"/>
+    <!-- A Win32 program: libmpv, the Rust core, folders the user picks anywhere. -->
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

@@ -21,7 +21,7 @@ final _mia = find.byKey(const ValueKey('profile-pick-3'));
 
 /// The picker over Home, as «Watch» after the sign-in opens it. The kid
 /// profile is the one without a PIN.
-Future<void> _openPicker(WidgetTester t) async {
+Future<void> _openPicker(WidgetTester t, {bool canLeave = true}) async {
   final s = await demoServices(
     preferences: MemoryPreferences()
       ..values[Preferences.profilesPickerOnStart] = 'false',
@@ -32,7 +32,9 @@ Future<void> _openPicker(WidgetTester t) async {
   await settle(t);
   unawaited(
     Navigator.of(t.element(find.byType(HomeScreen))).push(
-      MaterialPageRoute<void>(builder: (_) => const ProfilePickerScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => ProfilePickerScreen(canLeave: canLeave),
+      ),
     ),
   );
   await settle(t, 8);
@@ -50,6 +52,15 @@ void main() {
     await settle(t, 14);
     expect(_picker, findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
+  }, variant: linux);
+
+  testWidgets('right after joining there is no way back', (t) async {
+    Finder bar() => find.descendant(of: _picker, matching: find.byType(AppBar));
+    await _openPicker(t);
+    expect(bar(), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await _openPicker(t, canLeave: false);
+    expect(bar(), findsNothing);
   }, variant: linux);
 
   testWidgets('so does a press while the page is leaving', (t) async {

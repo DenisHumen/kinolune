@@ -32,6 +32,7 @@ import '../parts/tv_light.dart';
 import '../parts/tv_parts.dart';
 import '../parts/tv_shade.dart';
 import '../title/tv_raise.dart';
+import 'focus_return.dart';
 import 'tv_alive.dart';
 import 'tv_dense.dart';
 
@@ -184,8 +185,12 @@ class _TvFirstRowState extends State<TvFirstRow>
   /// the row, and the focus with it.
   final _nodes = <String, FocusNode>{};
 
-  /// The focus was in the row when a page came over it.
-  bool _owed = false;
+  late final _return = FocusReturn(
+    (id) => _afterFrame(() {
+      if (widget.cards.any((c) => c.id == id)) _at = id;
+      _giveFocus();
+    }),
+  );
 
   /// The card the words are about, by its id: the row may change under it.
   late String _at = widget.cards.first.id;
@@ -250,15 +255,12 @@ class _TvFirstRowState extends State<TvFirstRow>
 
   /// The page is under another one and has the focus in this row.
   bool get _under =>
-      !(ModalRoute.isCurrentOf(context) ?? true) &&
-      identical(FocusScope.of(context).focusedChild, _last);
+      _return.covered &&
+      (_return.owed != null || _last != null && identical(_return.last, _last));
 
   void _giveFocus() {
-    if (!(ModalRoute.isCurrentOf(context) ?? true)) {
-      _owed = true;
-      return;
-    }
-    _owed = false;
+    _return.owed = _return.covered ? _at : null;
+    if (_return.owed != null) return;
     _nodeOf(_at).requestFocus();
     _reveal(_index(_at));
   }
@@ -266,14 +268,12 @@ class _TvFirstRowState extends State<TvFirstRow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Back from the player.
-    if ((ModalRoute.isCurrentOf(context) ?? true) && _owed) {
-      _afterFrame(_giveFocus);
-    }
+    _return.watch(context);
   }
 
   @override
   void dispose() {
+    _return.dispose();
     _scroll.dispose();
     for (final n in [..._nodes.values, ..._words.values]) {
       n.dispose();

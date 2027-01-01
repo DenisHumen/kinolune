@@ -2,6 +2,8 @@
 
 # Troubleshooting
 
+The app does not see a computer, a NAS or a server? There is [a step-by-step guide](24-step-not-found.md) for that.
+
 ## Reporting a problem
 
 1. Repeat what does not work.
@@ -20,11 +22,15 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **New files do not appear.** Settings → Library & sources → "Scan now", or "Rescan" on the Sources screen. Check that "Add files to the library" is on for that source.
 
+**Grey tiles instead of films.** The page is still loading: the tiles stand where the posters, episodes or rows are about to appear. It usually takes a fraction of a second. If it takes longer, a server or a disk is waking up or the network is slow: wait, or press "Check connection" on the Sources screen.
+
 **A network folder shows "Unavailable".** Press "Check connection" on the Sources screen and read the reason. Make sure the computer or NAS is on and on the same network. For SMB servers that hide their share list, type the share name ([Sources](02-sources.md#hidden-shares)).
 
 **Video stutters over the network.** "Speed test" on the Sources screen tells you whether the speed is enough for 4K. For a trip, download the movie beforehand.
 
-**"This file can't be played".** ISO images do not play yet; the message gives the reason. For Blu-ray folders (`BDMV`) the longest playlist plays.
+**"This file can't be played".** The message gives the reason: a copy-protected disc or image, or a rare format. An ISO image plays from the library: add its folder as a source. For Blu-ray folders (`BDMV`) the longest playlist plays.
+
+**Kinolune does not notice the disc in the drive.** Wait half a minute: the drive has to read it. On Linux your user must be allowed to read the drive (usually the `cdrom` group, `optical` on Arch). For a disc in the server see [the server](13-server.md#a-disc-in-the-servers-drive). A disc with photos or documents, and a damaged one, are not shown.
 
 **No sound, or the wrong subtitles.** Choose the track in the Audio or Subtitles tab — the choice is remembered for the show. Automatic choice is in Settings → Playback → Languages and sound.
 

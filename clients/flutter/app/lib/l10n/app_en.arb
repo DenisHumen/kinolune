@@ -221,9 +221,9 @@
   "@accountDeleted": {
     "description": "Snackbar after the account was deleted."
   },
-  "accountDeletedStoreNote": "Account deleted. Cancel the Kinolune+ subscription in the store where you bought it",
+  "accountDeletedStoreNote": "Your Kinolune+ subscription goes on until you cancel it in the store.",
   "@accountDeletedStoreNote": {
-    "description": "Snackbar after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
+    "description": "Window after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
   },
   "accountDevicesEmpty": "The devices where you signed in will show up here.",
   "@accountDevicesEmpty": {
@@ -542,6 +542,10 @@
   "accountPrivacy": "Privacy policy",
   "@accountPrivacy": {
     "description": "Link under the sign-in buttons"
+  },
+  "accountPurchaseNotLinked": "This subscription could not be linked to your account.",
+  "@accountPurchaseNotLinked": {
+    "description": "The store subscription of this device was refused for the signed-in Kinolune account, e.g. it belongs to another one"
   },
   "accountReconnecting": "No connection to the account service. Still trying, your sign-in is not lost.",
   "@accountReconnecting": {
@@ -1691,7 +1695,11 @@
   "@cloudNewsBody": {
     "description": "SUB-043: under cloudNewsTitle."
   },
-  "cloudNewsBodyKeys": "Sign in on a new device and everything is there. We keep a key, too; it can be turned off in the account.",
+  "cloudNewsBodyKeys": "On a new device, just sign in.",
+  "cloudNewsKeysMore": "We keep a key to your data, too. You can turn that off in the account.",
+  "@cloudNewsKeysMore": {
+    "description": "SUB-051: under «Details» of the cloud sync notice."
+  },
   "cloudNewsTitle": "Kinolune+ cloud sync is on",
   "@cloudNewsTitle": {
     "description": "SUB-043: said once after cloud sync went on by itself; a switch stands beside it."
@@ -2380,6 +2388,68 @@
   "@downloadsSpaceTitle": {
     "description": "Downloads screen: card with the space of the download folder."
   },
+  "driveDiscAudio": "This is a music disc. Kinolune can't play audio CDs yet.",
+  "driveDiscAudioCd": "Audio CD",
+  "driveDiscExtra": "Extra {number} · {length}",
+  "@driveDiscExtra": {
+    "description": "PLAY-020: another title of the disc in the drive",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      },
+      "length": {
+        "type": "String",
+        "example": "12:30"
+      }
+    }
+  },
+  "driveDiscFound": "Disc found",
+  "driveDiscFoundNamed": "Disc found: {name}",
+  "@driveDiscFoundNamed": {
+    "description": "UI-048: the banner when a disc is put in",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "My holiday"
+      }
+    }
+  },
+  "driveDiscFromStart": "From the beginning",
+  "driveDiscGone": "The disc was taken out",
+  "driveDiscGoneBody": "Put it in again, and it goes on from {time}.",
+  "@driveDiscGoneBody": {
+    "description": "PLAY-020: under «The disc was taken out»",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "41:20"
+      }
+    }
+  },
+  "driveDiscHere": "in the drive of this computer",
+  "@driveDiscHere": {
+    "description": "PLAY-020: where the disc is, after «Blu-ray ·»"
+  },
+  "driveDiscNotNow": "Not now",
+  "driveDiscNothing": "Kinolune found no film on this disc.",
+  "driveDiscProtected": "This disc is protected, so it can't be played for now.",
+  "@driveDiscProtected": {
+    "description": "UI-048: the banner of a copy-protected disc; has no button to watch"
+  },
+  "driveDiscServer": "in the drive of “{server}”",
+  "@driveDiscServer": {
+    "description": "PLAY-020: where the disc is, after «Blu-ray ·»",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home"
+      }
+    }
+  },
+  "driveDiscServerUnnamed": "in the drive of your server",
+  "driveDiscThroughRelay": "A film on a disc is too big for the connection you have away from home. Watch it on your home network.",
+  "driveDiscUntitled": "Disc without a name",
   "eqBandHz": "{band} Hz",
   "@eqBandHz": {
     "description": "MUS-015: music handoff, equalizer, scrobbling.",
@@ -2792,6 +2862,10 @@
         "type": "String"
       }
     }
+  },
+  "familyJoinedNewsAccount": "It signed in to your account.",
+  "@familyJoinedNewsAccount": {
+    "description": "BUG-723: in the place of familyJoinedNewsBy when the device came in by the Kinolune+ account itself."
   },
   "familyJoinedNewsBy": "It was let in on “{device}”.",
   "@familyJoinedNewsBy": {
@@ -3492,7 +3566,7 @@
   "@findDevicesNobodyHome": {
     "description": "SUB-043: under findDevicesNobody without Kinolune+."
   },
-  "findDevicesNobodyPlus": "Once, with the latest Kinolune. Then everything comes by itself.",
+  "findDevicesNobodyPlus": "It needs the latest version. If it asks about new devices, choose Turn on.",
   "@findDevicesNobodyPlus": {
     "description": "SUB-043: under findDevicesNobody with Kinolune+."
   },
@@ -6559,6 +6633,10 @@
   },
   "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
+  "onboardingFileWaits": "Your file opens after setup",
+  "@onboardingFileWaits": {
+    "description": "First setup page: a film or song opened from the file manager waits until the setup is done"
+  },
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
@@ -6823,6 +6901,10 @@
   "@outOfReachWait": {
     "description": "Second line of that notice."
   },
+  "personNothing": "Nothing here with this person",
+  "@personNothing": {"description": "The page of a person whose titles are gone."},
+  "personTitles": "{count, plural, one{{count} title} other{{count} titles}}",
+  "@personTitles": {"description": "Under a person: in how many titles of the library.", "placeholders": {"count": {"type": "int"}}},
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
@@ -8247,6 +8329,8 @@
   "@searchGroupChannels": {
     "description": "Search result group of Twitch channels (UI-045)."
   },
+  "searchGroupPeople": "People",
+  "@searchGroupPeople": {"description": "Search result group of actors and crew (UI-087)."},
   "searchGroupPersonal": "Personal media",
   "@searchGroupPersonal": {
     "description": "Search result group of videos from open personal libraries (UI-045)."
@@ -8291,6 +8375,10 @@
   "@searchVoice": {
     "description": "TV: button next to the search field that starts voice search (UI-045)."
   },
+  "searchVoiceFailed": "Voice search is not working now. Type the title",
+  "@searchVoiceFailed": {
+    "description": "DSN-070: the speech recognizer of the TV did not answer."
+  },
   "searchVoicePrompt": "Say what to find",
   "@searchVoicePrompt": {
     "description": "Prompt on the system listening screen of voice search (UI-045)."
@@ -8303,7 +8391,7 @@
   "@secretsNotSaved": {
     "description": "A password, key or sign-in was not kept: the keychain of the device refused it (BUG-259)."
   },
-  "secretsNoticeFallback": "{appName} keeps passwords and tokens in an encrypted file in its data folder because the system keychain {why}. This keeps them out of plain sight, but programs running under your account can still read them. Settings → Profile → Privacy shows where they are.",
+  "secretsNoticeFallback": "{appName} keeps passwords in an encrypted file: the system keychain {why}.",
   "@secretsNoticeFallback": {
     "description": "One-time banner when the OS keychain does not work (CORE-007). {why} is one of secretsWhy*.",
     "placeholders": {
@@ -8640,6 +8728,69 @@
   "serverMoreDetail": "Access away from home, own address, own relay",
   "@serverMoreDetail": {
     "description": "SRV-029: what is inside «More options»"
+  },
+  "serverNightBusy": "Version {version} is out. The server was in use last night and will try again",
+  "@serverNightBusy": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightCurrent": "This is the latest version",
+  "@serverNightCurrent": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightFailed": "Version {version} did not start here. The previous one works, and the next one will be tried",
+  "@serverNightFailed": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightOff": "Off: the server has to be updated by hand",
+  "@serverNightOff": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightSwitchFailed": "Not saved. Check the connection with the server",
+  "@serverNightSwitchFailed": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightTitle": "Update by itself at night",
+  "@serverNightTitle": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightUnreachable": "There was no internet last night. The server will try again",
+  "@serverNightUnreachable": {
+    "description": "SRV-035: the server updates itself at night."
+  },
+  "serverNightUnverified": "Version {version} could not be checked, so it was not installed",
+  "@serverNightUnverified": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightUpdated": "Updated on {date} to version {version}",
+  "@serverNightUpdated": {
+    "description": "SRV-035: the server updates itself at night.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNightWaiting": "Between 3 and 5 o'clock, when nobody is watching",
+  "@serverNightWaiting": {
+    "description": "SRV-035: the server updates itself at night."
   },
   "serverOsAuto": "Update automatically",
   "@serverOsAuto": {
@@ -10018,6 +10169,14 @@
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
+  "settingsMusicDsd": "Send DSD straight to the DAC (DoP)",
+  "@settingsMusicDsd": {
+    "description": "Music settings on the desktops, under the exclusive output and only while that is on (MUS-010): DSD files reach the DAC as they are. Keep the term DoP."
+  },
+  "settingsMusicDsdSubtitle": "For DSF and DFF files and a DAC that plays DSD. If you hear a quiet hiss, turn this off",
+  "@settingsMusicDsdSubtitle": {
+    "description": "Under the switch of DSD for the DAC (MUS-010)."
+  },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
     "description": "Music settings on the desktops and Android 14: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
@@ -11204,9 +11363,9 @@
   "sourcesErrorPathNotFound": "The folder was not found. It may have been moved or renamed, or the drive is disconnected.",
   "sourcesErrorPermission": "Access denied. Check the permissions of the folder or the share.",
   "sourcesErrorRsaDisabled": "The server or the key uses RSA, and RSA keys are turned off in Settings → Library & sources. Turn them on or use an ed25519 or ECDSA key.",
-  "sourcesErrorSecretLocked": "The password could not be saved or read: the system keychain is locked. Unlock it (for example in Passwords and Keys) and try again.",
-  "sourcesErrorSecretStore": "The password could not be saved or read: the system keychain is locked or unavailable.",
-  "sourcesErrorSecretTimeout": "The password could not be saved or read: the system keychain did not respond. Restart the app; if the keychain still does not respond, passwords will be kept in an encrypted file instead.",
+  "sourcesErrorSecretLocked": "The system keychain is locked. Unlock it and try again.",
+  "sourcesErrorSecretStore": "The system keychain gave no access. Try again.",
+  "sourcesErrorSecretTimeout": "The system keychain did not respond. Try again.",
   "sourcesErrorServerOld": "This server is an old version and does not let your devices in by itself. Update it, or sign in once with the password.",
   "sourcesErrorShareNotFound": "The server has no shared folder with this name. Tap “Choose folder” and pick it from the list.",
   "@sourcesErrorShareNotFound": {
@@ -11216,7 +11375,7 @@
   "sourcesErrorSourceMissing": "This source no longer exists. It may have been removed meanwhile.",
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
-  "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesErrorUnsupported": "This kind of source does not work on this device.",
   "sourcesFactDevices": "Your other devices",
   "@sourcesFactDevices": {
     "description": "A fact of a source: whether it follows to the paired devices."
@@ -11687,12 +11846,20 @@
       }
     }
   },
+  "sourcesRelinkOtherServer": "This is another server. Sign in to the one this source uses.",
+  "@sourcesRelinkOtherServer": {
+    "description": "Signing in again to a Plex, Jellyfin or Emby source led to another server than the one of the source"
+  },
   "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
   },
   "sourcesRescan": "Rescan",
+  "sourcesScanQueued": "This source will be scanned after the current scan.",
+  "@sourcesScanQueued": {
+    "description": "Short message: Rescan of one source was pressed while another source is being scanned"
+  },
   "sourcesSecretFallback": "Passwords are stored in an encrypted file because the system keychain {why}. To keep them in the keychain, turn it on or unlock it and restart {appName}.",
   "@sourcesSecretFallback": {
     "description": "Sources screen: why passwords are in the encrypted file and the one fix (BUG-013). {why} is one of secretsWhy*; the core's own message is folded under Details.",
@@ -12253,6 +12420,127 @@
   "subtitlesSystemStyleNone": "This device has no caption settings, so the standard style is used.",
   "subtitlesSystemStyleOn": "Follows the caption settings of this device (Accessibility → Captions).",
   "subtitlesTextColor": "Text color",
+  "tourAdd": "Add “{name}”",
+  "@tourAdd": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "tourAwakeHelp": "Falls asleep by itself? Turn sleep off in its power settings. A laptop also sleeps when its lid is closed.",
+  "tourAwakeText": "While it is off or asleep, the films on it can’t be watched.",
+  "tourAwakeTitle": "Keep the computer on",
+  "tourCheck": "Check",
+  "tourCheckAgain": "Search again",
+  "tourCheckFound": "Found it",
+  "tourCheckMac": "Sign in with your name and password on that Mac.",
+  "tourCheckNas": "Sign in with the name and the password of the NAS.",
+  "tourCheckNone": "Not in sight yet",
+  "tourCheckNoneText": "The search goes on. As soon as it shows up, it will be here.",
+  "tourCheckOwn": "Press Set up, make a name and a password, choose the folder with the films.",
+  "tourCheckServer": "Choose it and sign in as usual.",
+  "tourCheckWindows": "Sign in with the name and the password of that computer. Its PIN won’t do.",
+  "tourDoneText": "The app is looking through the films. They show up by themselves.",
+  "tourDoneTitle": "Connected",
+  "tourDownloadOs": "Download Kinolune OS",
+  "tourElsewhere": "The films are on another computer? Open {address} there, the command is on that page.",
+  "@tourElsewhere": {
+    "placeholders": {
+      "address": { "type": "String" }
+    }
+  },
+  "tourEntry": "Films on another computer?",
+  "tourEntryHint": "We’ll show how to connect it, step by step",
+  "tourFoundEarly": "“{name}” is already in sight",
+  "@tourFoundEarly": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "tourFoundEarlyHint": "Skip the steps and add it",
+  "tourHelp": "Didn’t work?",
+  "tourHintNetwork": "Are both devices in the same network? A guest Wi-Fi and a VPN get in the way.",
+  "tourHintOn": "Is the computer with the films on and not asleep?",
+  "tourLead": "They stay where they are. Nothing is copied or changed.",
+  "tourLinkCopied": "Link copied",
+  "tourLinux1Help": "Nothing opened? Find Terminal or Konsole among the apps of the computer.",
+  "tourLinux1Text": "On the computer with the films press Ctrl+Alt+T. A window for commands opens.",
+  "tourLinux1Title": "Open the terminal",
+  "tourLinux2Help": "The terminal doesn’t know “curl”? Install the package curl, on Ubuntu with “sudo apt install curl”, and paste the command again.",
+  "tourLinux2Text": "Copy the command, press Ctrl+Shift+V in the terminal, then Enter.",
+  "tourLinux2Title": "Paste the command",
+  "tourLinux3Help": "It stopped? Its last lines say what to do. The command can be run again as often as you like.",
+  "tourLinux3Picture": "Kinolune server will be installed with Docker:\n  - only your home network can connect\nContinue? [Y/n]",
+  "tourLinux3Text": "It says what it will do and asks. If it wants a password, type it: the letters stay hidden. The server only reads your films.",
+  "tourLinux3Title": "Agree: press Enter",
+  "tourLinux4Help": "Lost the code? Paste the same command again: it shows the code once more.",
+  "tourLinux4Picture": "Kinolune server is installed and running.\nSetup code: ABCD-EFGH-JKLM-NPQR",
+  "tourLinux4Text": "At the end a setup code appears in it. This app will ask for it in a moment.",
+  "tourLinux4Title": "Don’t close the window",
+  "tourMac1Help": "An older Mac has it in System Preferences → Sharing.",
+  "tourMac1Picture": "General\nSharing\nFile Sharing",
+  "tourMac1Text": "On the Mac with the films: System Settings → General → Sharing → File Sharing.",
+  "tourMac1Title": "Turn on File Sharing",
+  "tourMac2Help": "Without your name ticked there, the Mac says the password is wrong.",
+  "tourMac2Picture": "Shared Folders\nOptions…\nWindows File Sharing ✓",
+  "tourMac2Text": "Press the “i” beside File Sharing and add the folder with the films. Then in Options… tick your name under Windows File Sharing.",
+  "tourMac2Title": "Add the folder and yourself",
+  "tourMore": "Read more",
+  "tourNas1Help": "A NAS may need a few minutes to start. Its light stops blinking when it is ready.",
+  "tourNas1Text": "It has to be in the same network as this device: on the same router.",
+  "tourNas1Title": "Turn the NAS on",
+  "tourNas2Help": "It may also be called Samba or Windows sharing. The user you sign in with needs the right to read the folder with the films.",
+  "tourNas2Picture": "Settings\nFile services\nSMB ✓",
+  "tourNas2Text": "That is how a NAS shares folders, and it is usually on already. Look among the file services in its settings.",
+  "tourNas2Title": "See that SMB is on",
+  "tourNoDocker": "Without Docker",
+  "tourNoDockerText": "The same server as a service of Linux. Paste this instead:",
+  "tourOpenThere": "Go on at that computer. Open there:",
+  "tourOs1Help": "No such computer? One with Linux does too, and nothing is erased there. Go back and choose it.",
+  "tourOs1Text": "Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory.",
+  "tourOs1Title": "Take a computer you can erase",
+  "tourOs2Help": "Copying the file to the stick is not enough: the computer won’t start from it. It has to be written by such a program.",
+  "tourOs2Picture": "Flash from file\nSelect target\nFlash!",
+  "tourOs2Text": "Download Kinolune OS on any computer and open the file in balenaEtcher. The stick of 4 GB or more will be erased.",
+  "tourOs2Title": "Write the system to a USB stick",
+  "tourOs3Help": "No stick in the list? Turn on UEFI in the settings of the computer, also called BIOS.",
+  "tourOs3Picture": "Boot menu\nSSD\nUEFI: USB",
+  "tourOs3Text": "Connect the computer to the router with a cable. Put the stick in, switch on and press F12, F11, F8 or Esc at once. Choose the stick.",
+  "tourOs3Title": "Start from the stick",
+  "tourOs4Help": "No keyboard? The first screen shows an address and a PIN. Open the address on a phone and answer there.",
+  "tourOs4Picture": "Language ✓\nDisk ✓\nRestart",
+  "tourOs4Text": "It asks for the language, the disk, a name and a password. In 5–15 minutes it is done: take the stick out and restart.",
+  "tourOs4Title": "Answer the installer",
+  "tourOsCode": "It will ask for a setup code. To see it, sign in on that computer itself and type:",
+  "tourOsMedia": "Put the films into its Media folder. On Windows it is at \\\\kinolune.local, on a Mac at smb://kinolune.local.",
+  "tourScan": "Point the camera of a phone here, or open this address on that computer:",
+  "tourSend": "Send to myself",
+  "tourServer1Help": "Open its page on that computer. If it opens, the server is running.",
+  "tourServer1Text": "Plex, Jellyfin or Emby has to be running on its computer.",
+  "tourServer1Title": "Turn your server on",
+  "tourServer2Help": "Wi-Fi and cable of one router are one network. A guest Wi-Fi and a VPN are not.",
+  "tourServer2Text": "Connect this device to the router that the server is connected to.",
+  "tourServer2Title": "Stay in the same network",
+  "tourShowCommand": "Show the command",
+  "tourTitle": "Where are the films?",
+  "tourWayLinux": "Linux computer",
+  "tourWayLinuxHint": "One command sets up a Kinolune server",
+  "tourWayMac": "Mac",
+  "tourWayNas": "NAS",
+  "tourWayNasHint": "Or a router with a disk",
+  "tourWayOs": "A spare computer",
+  "tourWayOsHint": "Kinolune OS makes a home server of it",
+  "tourWayServer": "Plex, Jellyfin or Emby",
+  "tourWayServerHint": "Sign in to the one you have",
+  "tourWayShareHint": "Share the folder, no server needed",
+  "tourWayWindows": "Windows computer",
+  "tourWindows1Help": "A whole disk or a library such as “Videos” is shared differently. Choose an ordinary folder inside it.",
+  "tourWindows1Picture": "Open\nCopy\nProperties",
+  "tourWindows1Text": "On the computer with the films, right-click their folder and choose Properties.",
+  "tourWindows1Title": "Open the folder’s properties",
+  "tourWindows2Help": "Windows may hide the computer in a public network. In Settings → Network & internet open your connection and choose Private network.",
+  "tourWindows2Picture": "General\nSharing\nShare…",
+  "tourWindows2Text": "On the Sharing tab press Share…, then Share. Only people with this computer’s password will see the folder.",
+  "tourWindows2Title": "Share the folder",
   "tracksAudioHint": "Original is the language the title was made in, from TMDB; without such a track the interface language plays. Commentary and audio description tracks are never picked by themselves. A track you pick for a show is kept for its next episodes.",
   "tracksAudioLanguage": "Audio language",
   "tracksBoost": "Volume Boost",
@@ -12528,6 +12816,10 @@
   "@tvGlassQuiet": {
     "description": "TV mode, settings: the glass without blur, for a weak device."
   },
+  "tvHints": "Hints",
+  "@tvHints": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvHoldBackHint": "To leave, open the menu by the clock or hold Back",
   "@tvHoldBackHint": {
     "description": "TV mode, shown once after entering it: how to leave."
@@ -12656,6 +12948,14 @@
   "@tvNoticesEmpty": {
     "description": "Quick menu of the TV mode, under «Notifications»: none came."
   },
+  "tvOpenOnDevice": "Open when a gamepad or a TV is connected",
+  "@tvOpenOnDevice": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvOpenOnPad": "Open when a gamepad is connected",
+  "@tvOpenOnPad": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvOpenSettings": "Open settings",
   "@tvOpenSettings": {
     "description": "TV mode, voice input: opens the settings of the system to allow the microphone."
@@ -12668,9 +12968,25 @@
   "@tvPadLow": {
     "description": "TV mode: message when the gamepad runs out of battery."
   },
+  "tvPadOk": "OK on the gamepad",
+  "@tvPadOk": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkLower": "Lower button",
+  "@tvPadOkLower": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
+  "tvPadOkRight": "Right button",
+  "@tvPadOkRight": {
+    "description": "DSN-073: a row of Settings, TV mode."
+  },
   "tvPersonalTab": "Personal in the top bar",
   "@tvPersonalTab": {
     "description": "TV mode, settings: shows personal media as a tab of the top bar."
+  },
+  "tvPersonalTabOff": "When off, it opens from the profile screen",
+  "@tvPersonalTabOff": {
+    "description": "DSN-073: a row of Settings, TV mode."
   },
   "tvPhoneLost": "Phone disconnected",
   "@tvPhoneLost": {

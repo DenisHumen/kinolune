@@ -144,8 +144,8 @@ fn storage() -> (tempfile::TempDir, LocalFs) {
 /// All text in the page files of a storage, opened with `key`.
 fn plain(cloud: &dyn Vfs, key: &SealKey) -> String {
     let mut out = String::new();
-    for f in pages::list(cloud).unwrap() {
-        for p in pages::read(cloud, key, &f.device, None).unwrap().pages {
+    for f in pages::CHAT.list(cloud).unwrap() {
+        for p in pages::CHAT.read(cloud, key, &f.device, None).unwrap().pages {
             out.push_str(std::str::from_utf8(&p).unwrap());
             out.push('\n');
         }
@@ -943,7 +943,12 @@ fn the_files_have_a_limit_and_the_oldest_lines_stay_on_the_devices() {
         phone.round_with(&cloud, &key(1), limits);
         tick();
         tv.round_with(&cloud, &key(1), limits);
-        let size: u64 = pages::list(&cloud).unwrap().iter().map(|f| f.size).sum();
+        let size: u64 = pages::CHAT
+            .list(&cloud)
+            .unwrap()
+            .iter()
+            .map(|f| f.size)
+            .sum();
         assert!(size <= 60_000 + 20_000, "{size}");
     }
     assert_eq!(phone.ids().len(), 1500);
@@ -1032,7 +1037,7 @@ fn the_file_of_a_removed_device_goes_and_its_lines_stay() {
             ChatLimits::default(),
         )
         .unwrap();
-    let files = pages::list(&cloud).unwrap();
+    let files = pages::CHAT.list(&cloud).unwrap();
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].device, "phone");
     assert!(plain(&cloud, &key(2)).contains("two"));
@@ -1044,12 +1049,12 @@ fn turned_off_the_own_file_goes() {
     let phone = device("phone");
     phone.say(&[line("a", "viewer_one", now(), "@test_me hi")]);
     phone.round(&cloud);
-    assert_eq!(pages::list(&cloud).unwrap().len(), 1);
+    assert_eq!(pages::CHAT.list(&cloud).unwrap().len(), 1);
     let status = || phone.catalog.chat_files_status(Dest::Cloud).unwrap();
     phone.catalog.set_chat_sync(false).unwrap();
     // The subscription ended first: the file stays, and that is said.
     phone.round(&Counted::new(dir.path(), false));
-    assert_eq!(pages::list(&cloud).unwrap().len(), 1);
+    assert_eq!(pages::CHAT.list(&cloud).unwrap().len(), 1);
     assert!(status().holds && status().read_only && !status().deleting);
     phone
         .catalog
@@ -1057,7 +1062,7 @@ fn turned_off_the_own_file_goes() {
         .unwrap();
     assert!(status().deleting);
     phone.round(&cloud);
-    assert!(pages::list(&cloud).unwrap().is_empty());
+    assert!(pages::CHAT.list(&cloud).unwrap().is_empty());
     assert!(!status().holds && !status().deleting);
     assert_eq!(phone.ids(), ["a"]);
     phone.catalog.set_chat_sync(true).unwrap();

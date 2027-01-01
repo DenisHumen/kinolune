@@ -9,15 +9,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 import 'package:pa_library/pa_library.dart' show PersonalLibrary;
 import 'package:path_provider/path_provider.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart';
 import '../widgets/work_page.dart';
 import 'file_list.dart' show fileIcon;
 import 'files_controller.dart' show UploadRequest;
@@ -183,11 +184,6 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
                 text: l.webUploadStopped,
                 action: again(),
               )
-            else if (url == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 72),
-                child: Center(child: KWaiting(size: 48)),
-              )
             else ...[
               Text(
                 l.webUploadSteps,
@@ -195,15 +191,25 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
-              Center(child: QrCodeView(data: url, size: 200)),
+              if (url == null)
+                const WaitingQr(size: 200)
+              else
+                Center(child: QrCodeView(data: url, size: 200)),
               const SizedBox(height: 16),
               Center(
-                child: SelectableText(
-                  url,
-                  key: const ValueKey('web-upload-url'),
-                  textAlign: TextAlign.center,
-                  style: theme.titleMedium,
-                ),
+                child: url == null
+                    ? PaWaiting(
+                        child: WaitingLine(
+                          width: 220,
+                          style: theme.titleMedium,
+                        ),
+                      )
+                    : SelectableText(
+                        url,
+                        key: const ValueKey('web-upload-url'),
+                        textAlign: TextAlign.center,
+                        style: theme.titleMedium,
+                      ),
               ),
               const SizedBox(height: 8),
               Text(

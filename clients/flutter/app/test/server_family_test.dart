@@ -185,6 +185,10 @@ class _SlowPosters extends NoServerFamilyLink {
   }
 }
 
+/// The system goes through these one by one.
+void _lifecycle(WidgetTester t, List<AppLifecycleState> states) =>
+    states.forEach(t.binding.handleAppLifecycleStateChanged);
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -351,6 +355,38 @@ void main() {
     await env.family.refreshAll();
     expect(env.link.calls, contains('check src-1'));
     expect(env.link.calls, isNot(contains('check src-2')));
+  });
+
+  testWidgets('BUG-731: nothing is read while the app is not on the screen', (
+    t,
+  ) async {
+    final link = FakeServerFamilyLink([]);
+    final family = ServerFamily(link)..startAutoRefresh();
+    addTearDown(
+      () => t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    await t.pump(const Duration(minutes: 1));
+    expect(link.calls, ['catalog movie', 'catalog show']);
+
+    // Music goes on with the phone locked.
+    link.calls.clear();
+    _lifecycle(t, const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
+    await t.pump(const Duration(minutes: 5));
+    expect(link.calls, isEmpty);
+
+    // Back: at once, not a minute later.
+    _lifecycle(t, const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    await t.pump();
+    expect(link.calls, ['catalog movie', 'catalog show']);
+    family.dispose();
   });
 
   test('titles come first, posters after them (BUG-415)', () async {

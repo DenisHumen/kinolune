@@ -38,12 +38,16 @@ class MacExclusiveDevice implements ExclusiveDevice {
   MacExclusiveDevice({
     MacOutput? Function()? findOutput,
     bool Function(String uid)? connected,
+    List<int> Function(String uid, List<int> wanted)? rates,
     this.every = const Duration(seconds: 1),
   }) : _find = findOutput ?? CoreAudio.defaultOutput,
-       _connected = connected ?? CoreAudio.connected;
+       _connected = connected ?? CoreAudio.connected,
+       _rates = rates ?? CoreAudio.pcmRates;
 
   final MacOutput? Function() _find;
   final bool Function(String uid) _connected;
+  final List<int> Function(String uid, List<int> wanted) _rates;
+  String? _taken;
 
   /// How often to look whether the device is still plugged in: libmpv does
   /// not leave a device of its own that is gone.
@@ -62,6 +66,7 @@ class MacExclusiveDevice implements ExclusiveDevice {
     try {
       final output = _find();
       if (output == null || !output.direct || output.heldByAnother) return null;
+      _taken = output.uid;
       _watch = Timer.periodic(every, (t) {
         if (_connected(output.uid)) return;
         t.cancel();
@@ -87,7 +92,14 @@ class MacExclusiveDevice implements ExclusiveDevice {
   Future<void> give() async {
     _watch?.cancel();
     _watch = null;
+    _taken = null;
   }
+
+  @override
+  List<int> takesRates(List<int> wanted) => switch (_taken) {
+    final uid? => _rates(uid, wanted),
+    null => const [],
+  };
 
   @override
   Duration get linger => const Duration(milliseconds: 300);
@@ -177,9 +189,37 @@ class CoreAudio {
     },
   );
 
-  /// All that [use] finds in the formats of the default output's streams.
-  static Set<T> _eachFormats<T>(Set<T> Function(ByteData formats) use) {
-    final device = _number(_system, 'dOut');
+  /// Those of [wanted] the device [uid] plays in stereo with 24 bits or more.
+  static List<int> pcmRates(String uid, List<int> wanted) {
+    final device = _devices().where((d) => _string(d, 'uid ') == uid);
+    if (device.isEmpty) return const [];
+    final rates = _eachFormats(
+      (formats) => pcmRatesIn(formats, wanted),
+      device: device.first,
+    );
+    return [...wanted.where(rates.contains)];
+  }
+
+  /// The same of [formats], one `AudioStreamRangedDescription` after another.
+  @visibleForTesting
+  static Set<int> pcmRatesIn(ByteData formats, List<int> wanted) => {
+    for (var at = 0; at + formatSize <= formats.lengthInBytes; at += formatSize)
+      if (formats.getUint32(at + 8, Endian.host) == code('lpcm') &&
+          formats.getUint32(at + 28, Endian.host) == 2 &&
+          formats.getUint32(at + 32, Endian.host) >= 24)
+        for (final rate in wanted)
+          if (formats.getFloat64(at + 40, Endian.host) <= rate &&
+              rate <= formats.getFloat64(at + 48, Endian.host))
+            rate,
+  };
+
+  /// All that [use] finds in the formats of the streams of [device], by
+  /// default the default output.
+  static Set<T> _eachFormats<T>(
+    Set<T> Function(ByteData formats) use, {
+    int? device,
+  }) {
+    device ??= _number(_system, 'dOut');
     if (device == null || device == 0) return {};
     final streams =
         _read(device, 'stm#', 4 * 64, scope: 'outp', (data, size) {

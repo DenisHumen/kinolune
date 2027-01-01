@@ -19,6 +19,7 @@ import '../widgets/settings_tiles.dart';
 import '../theme/kinolune_theme.dart';
 import 'trakt_link.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/waiting.dart' show WaitingQr;
 
 /// The Trakt section of the settings; nothing without the Rust core.
 class TraktSettingsSection extends StatefulWidget {
@@ -357,7 +358,10 @@ class _SignInDialogState extends State<_SignInDialog> {
       child: error != null
           ? null
           : login == null
-          ? const Center(child: KWaiting(size: 52))
+          ? WaitingQr(
+              size: 168,
+              style: Theme.of(context).textTheme.displayMedium,
+            )
           : _code(context, login),
     );
   }

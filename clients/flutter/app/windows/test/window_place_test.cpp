@@ -32,6 +32,17 @@ void Check(const char* what, LONG w, LONG h, LONG percent, bool kept,
               r.top, r.right - r.left, r.bottom - r.top);
 }
 
+// UI-088: a window closed at |kept|, opened with the work area |work|.
+void Sight(const char* what, const RECT& kept, const RECT& work, bool stays) {
+  const RECT r = PlaceInSight(kept, work);
+  const bool inside = r.left >= work.left && r.top >= work.top &&
+                      r.right <= work.right && r.bottom <= work.bottom;
+  const bool ok = stays ? EqualRect(&r, &kept) != 0 : inside;
+  if (!ok) ++failed;
+  std::printf("%s %s: %ld,%ld %ldx%ld\n", ok ? "ok  " : "FAIL", what, r.left,
+              r.top, r.right - r.left, r.bottom - r.top);
+}
+
 }  // namespace
 
 int main() {
@@ -43,6 +54,20 @@ int main() {
   Check("1366x768 at 125 %", 1366, 768, 125, false);
   Check("1024x768 at 100 %", 1024, 768, 100, false);
   Check("a monitor to the left", 1920, 1080, 150, false, -1920, 200);
+  const RECT work{0, 0, 1920, 1032};
+  Sight("as it was", {300, 200, 1500, 900}, work, true);
+  Sight("half off the right edge", {1400, 200, 2600, 900}, work, true);
+  Sight("beside another window, with its unseen frame",
+        {-7, 0, 967, 1039}, work, true);
+  Sight("only a sliver is left", {1850, 200, 3050, 900}, work, false);
+  Sight("the title bar is above the screen", {300, -200, 1500, 500}, work,
+        false);
+  Sight("the title bar is under the taskbar", {300, 1020, 1500, 1720}, work,
+        false);
+  Sight("the monitor is gone", {4000, 200, 5200, 900}, work, false);
+  Sight("from a larger monitor", {100, 100, 3300, 1900}, work, false);
+  Sight("a monitor to the left", {-1800, 300, -600, 1000},
+        {-1920, 200, 0, 1232}, true);
   // No monitor is known: nothing is changed.
   const RECT wanted{10, 10, 1290, 730};
   const RECT r = PlaceInWork(wanted, RECT{});

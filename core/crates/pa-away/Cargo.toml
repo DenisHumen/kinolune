@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-away"
+version = "0.1.0"
+description = "The ways of an app to the person's own server away from home (SUB-053): the tunnel, our relay and its grant, shared by pa-frb and pa-ffi"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pa-iroh = { path = "../pa-iroh", features = ["tunnel"] }
+pa-remote = { path = "../pa-remote" }
+pa-runtime = { path = "../pa-runtime" }
+pa-secrets = { path = "../pa-secrets" }
+pa-sources = { path = "../pa-sources" }
+pa-vfs = { path = "../pa-vfs" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

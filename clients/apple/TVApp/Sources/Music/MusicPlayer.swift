@@ -5,6 +5,7 @@
 // playlist: what plays next is always known to it, so tracks join without
 // gaps, also after the queue was edited.
 import Foundation
+import OSLog
 import PACore
 
 /// Where the current track is; apart from ``MusicPlayer``, so only the
@@ -31,6 +32,8 @@ final class MusicPlayer: ObservableObject {
         var sourceName: String
         var username: String?
         var refused = false
+        /// A typed password is being tried.
+        var checking = false
     }
 
     /// Previous goes back to the start of the track after this time.
@@ -66,6 +69,8 @@ final class MusicPlayer: ObservableObject {
     private var engineQueue = 0
     /// The last opening; one that ends after a newer one is dropped.
     private var openings = 0
+    /// The last password that was sent.
+    private var passwordTry = 0
     private var opening = false
     private var ended = false
     /// Index the engine is told to leave by a jump.
@@ -140,7 +145,7 @@ final class MusicPlayer: ObservableObject {
             self.opening = false
             switch result {
             case let .failure(error):
-                fail(PlayerModel.describe(error))
+                fail(details: PlayerModel.describe(error))
             case let .success((streams, check)):
                 for stream in streams { uris[stream.trackId] = stream.uri }
                 opened(check, startMs: startMs)
@@ -162,7 +167,7 @@ final class MusicPlayer: ObservableObject {
         case .notFound:
             return fail(String(localized: "The file of this track is gone."))
         case let .failed(details):
-            return fail(details)
+            return fail(details: details)
         }
         // The queue may have been edited meanwhile: what it is now.
         guard let current = queue.current else { return }
@@ -180,7 +185,7 @@ final class MusicPlayer: ObservableObject {
             engineQueue = engine.status.queue
             apply(engine.status)
         } catch {
-            fail(String(describing: error))
+            fail(details: String(describing: error))
         }
     }
 
@@ -210,20 +215,37 @@ final class MusicPlayer: ObservableObject {
         system?.update()
     }
 
+    /// The words of the core and the engine are English: they go to the log
+    /// only (BUG-734).
+    private func fail(details: String) {
+        Self.logger.error("track not played: \(details, privacy: .private)")
+        fail(String(localized: "This track can't be played"))
+    }
+
+    private static let logger = Logger(subsystem: "app.kinolune.tv", category: "music")
+
     /// Stores the password of the source and plays on.
     func submitPassword(_ password: String) async {
-        guard let request = passwordRequest, let library, !password.isEmpty, let id = queue.current?.trackID else { return }
+        guard var request = passwordRequest, !request.checking, let library, !password.isEmpty,
+              let id = queue.current?.trackID else { return }
+        request.checking = true
+        passwordRequest = request
+        passwordTry += 1
+        let number = passwordTry
+        let sourceID = request.sourceID
         let check = await Task.detached { () -> PlayCheck in
             do {
-                try library.setSourcePassword(sourceID: request.sourceID, password: password)
+                try library.setSourcePassword(sourceID: sourceID, password: password)
                 return library.checkTrack(id: id)
             } catch {
                 return .failed(details: String(describing: error))
             }
         }.value
-        guard passwordRequest == request else { return }
+        guard number == passwordTry, passwordRequest == request else { return }
         if case .passwordNeeded = check {
-            passwordRequest?.refused = true
+            request.refused = true
+            request.checking = false
+            passwordRequest = request
             return
         }
         passwordRequest = nil

@@ -11,6 +11,9 @@ import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' show sendKeyEvent;
+import 'package:kinolune/screens/home_screen.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
+import 'package:kinolune/screens/routes.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/parts/tv_parts.dart';
@@ -328,6 +331,55 @@ void main() {
     _shell(t).menuFocus[Section.home]!.requestFocus();
     await settle(t, 6);
     expect(_shown(t), 1);
+  });
+
+  testWidgets('BUG-694: at the end of a page opened over Home an arrow stays '
+      'in it', (t) async {
+    final s = await open(t);
+    final movie = (await s.library.movies().first).first;
+    final nav = _shell(t).navigatorOf(Section.home)!;
+    openItem(nav.context, movie);
+    await settle(t, 20);
+    final page = ModalRoute.of(t.element(find.byType(MovieDetailScreen)));
+    final strayed = <FocusNode>[];
+    void look() {
+      final ctx = _focus.context;
+      if (ctx != null && ModalRoute.of(ctx) != page) {
+        strayed.add(_focus);
+      }
+    }
+
+    FocusManager.instance.addListener(look);
+    for (var i = 0; i < 14; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 6);
+      if (i > 5) expect(_shown(t), 0, reason: 'step $i');
+    }
+    for (final key in [
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowLeft,
+    ]) {
+      await t.sendKeyEvent(key);
+      await settle(t, 6);
+      expect(_shown(t), 0);
+    }
+    FocusManager.instance.removeListener(look);
+    expect(strayed, isEmpty);
+  });
+
+  testWidgets('BUG-696: back from a title a link opened, Home has the '
+      'focus', (t) async {
+    final s = await open(t);
+    final nav = _shell(t).navigatorOf(Section.home)!;
+    final home = ModalRoute.of(t.element(find.byType(HomeScreen)));
+    openItem(nav.context, (await s.library.movies().first).first);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    expect(ModalRoute.of(_focus.context!), home);
   });
 
   for (final locale in const ['ru', 'uk', 'en']) {

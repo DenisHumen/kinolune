@@ -959,7 +959,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
                             key: const ValueKey('twitch-multiview-chat'),
                             width: _chatWidth,
                             child: chat == null
-                                ? const StreamWaiting()
+                                ? const ChatShapes()
                                 : Builder(
                                     builder: (context) {
                                       _shownChat = chat;

@@ -134,3 +134,47 @@ fn a_protected_home_user_needs_their_pin() {
     sign_in.switch_user("owner-uuid", None).unwrap();
     assert_eq!(sign_in.current_user(), Some("owner-uuid"));
 }
+
+/// BUG-732: a source whose sign-in was ended at the server is signed in
+/// again in its place.
+#[test]
+fn a_source_is_signed_in_again_under_its_id() {
+    let (_mock, base) = mock::start();
+    let m = SourceManager::new(
+        pa_library::open_in_memory().unwrap(),
+        Arc::new(MemoryStore::new()),
+    );
+    let mut sign_in = PlexSignIn::start_at(&base, "TV").unwrap();
+    while !sign_in.poll().unwrap() {}
+    sign_in.switch_user("kid-uuid", Some("1234")).unwrap();
+    let kid = sign_in.finish("abc123").unwrap();
+    let source = m
+        .create_plex(kid, Some("Mine"), vec!["1".to_owned(), "2".to_owned()])
+        .unwrap();
+    assert_eq!(names(&m, source.id, "/"), ["TV Shows"]);
+
+    sign_in.switch_user("owner-uuid", None).unwrap();
+    // The server of the source is offered first by its saved address.
+    assert_eq!(
+        sign_in
+            .suggested_server(Some(&source.uri))
+            .unwrap()
+            .client_identifier,
+        "abc123"
+    );
+    let owner = sign_in.finish("abc123").unwrap();
+    let mut other = owner.clone();
+    other.server_id = "another".into();
+    assert!(m.relink_plex(source.id, other).is_err());
+    assert_eq!(names(&m, source.id, "/"), ["TV Shows"]);
+
+    let client_id = owner.client.client_id.clone();
+    let again = m.relink_plex(source.id, owner).unwrap();
+    assert_eq!((again.id, again.name.as_str()), (source.id, "Mine"));
+    assert_eq!(again.username.as_deref(), Some("Owner"));
+    let o = again.options.plex.clone().unwrap();
+    assert_eq!(o.client_id, client_id);
+    assert_eq!(o.libraries, ["1", "2"]);
+    // The owner's token is used now, for the same chosen libraries.
+    assert_eq!(names(&m, source.id, "/"), ["Movies", "TV Shows"]);
+}

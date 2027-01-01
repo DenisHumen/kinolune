@@ -199,11 +199,33 @@ in_ctr systemctl start kinolune-server
 health
 echo "OK: rotate-token-key as the service user"
 
+echo "--- [$distro] 4d. at night (SRV-035)"
+# GitHub and cosign are played by files.
+arch=$(in_ctr uname -m)
+# shellcheck disable=SC2016 # expands inside the container
+in_ctr sh -c 'mkdir -p /srv/releases && cd /srv/releases && cp /root/kinolune-server.tar.gz "kinolune-server-9.0.0-$1-unknown-linux-musl.tar.gz" && cp /root/install-server.sh . &&
+    sha256sum -- *.tar.gz install-server.sh > SHA256SUMS && echo sig > SHA256SUMS.cosign.bundle &&
+    echo "  \"tag_name\": \"server-v9.0.0\"," > "releases?per_page=100" &&
+    printf "%s\n" "#!/bin/sh" "[ ! -e /srv/unsigned ]" > /srv/cosign && chmod +x /srv/cosign' sh "$arch"
+in_ctr sh /root/install-server.sh --nightly on
+in_ctr systemctl -q is-active kinolune-server-night.timer || fail "no timer for the night"
+in_ctr sh -c 'mkdir -p /etc/systemd/system/kinolune-server-night.service.d && printf "[Service]\nEnvironment=KINOLUNE_RELEASES=/srv/releases KINOLUNE_COSIGN=/srv/cosign KINOLUNE_NIGHT_WAIT=0\n" > /etc/systemd/system/kinolune-server-night.service.d/test.conf && touch /srv/unsigned && systemctl daemon-reload'
+says() { in_ctr cat /var/lib/kinolune-server/night-update.json; }
+in_ctr systemctl start kinolune-server-night.service && fail "an unsigned release at night was called a success"
+[[ $(says) == '{"result":"unverified"'* && $(in_ctr cat /etc/kinolune-server/installed-by) != *9.0.0 ]] || fail "an unsigned release at night: $(says)"
+in_ctr rm /srv/unsigned
+in_ctr systemctl start kinolune-server-night.service || { in_ctr journalctl -u kinolune-server-night --no-pager -n 40 >&2; fail "no update at night"; }
+[[ $(says) == '{"result":"updated"'*'"to":"9.0.0"'* && $(in_ctr cat /etc/kinolune-server/installed-by) == *9.0.0 ]] || { in_ctr journalctl -u kinolune-server-night --no-pager -n 40 >&2; fail "no update at night: $(says)"; }
+health
+in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "the data are gone after the night"
+echo "OK: a signed release is installed at night, an unsigned one is not"
+
 echo "--- [$distro] 5. uninstall"
 in_ctr sh /root/install-server.sh --uninstall
 in_ctr test ! -e /usr/local/bin/alpha-media || fail "binary left"
 in_ctr test ! -e /usr/local/lib/kinolune-server || fail "libraries left"
 in_ctr test ! -e /etc/systemd/system/kinolune-server.service || fail "unit left"
+in_ctr test ! -e /etc/systemd/system/kinolune-server-night.timer || fail "the timer of the night is left"
 in_ctr systemctl is-active kinolune-server >/dev/null 2>&1 && fail "service still running"
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data removed by --uninstall"
 in_ctr getent passwd kinolune-server >/dev/null || fail "user removed by --uninstall"

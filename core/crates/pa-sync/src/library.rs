@@ -225,9 +225,15 @@ impl Replica {
                 Origin::Remote,
             )?);
         }
-        if changed && let Some(change) = follow_change(&op.body) {
-            let at_ms = i64::try_from(op.hlc.wall_ms).map_err(|_| Error::Invalid("hlc"))?;
-            twitch::apply_remote_follow(conn, &change, at_ms)?;
+        if let Some(change) = follow_change(&op.body) {
+            // BUG-725: the newest op known is written again, as the library
+            // may have been busy the first time.
+            let key = (change.profile.clone(), change.user_id.clone());
+            let newest = self.state().twitch_follows.get(&key);
+            if newest.is_some_and(|r| r.stamp.1 == op.op_id) {
+                let at_ms = i64::try_from(op.hlc.wall_ms).map_err(|_| Error::Invalid("hlc"))?;
+                return Ok(twitch::apply_remote_follow(conn, &change, at_ms)? || changed);
+            }
         }
         Ok(changed)
     }

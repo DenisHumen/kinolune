@@ -79,7 +79,9 @@ class OsdController extends ChangeNotifier {
   void _restartRest() {
     _rest?.cancel();
     _resting = false;
-    if (_playing || _panel != OsdPanel.none || _holdVisible) return;
+    if (_playing || _panel != OsdPanel.none || _holdVisible || _dragging) {
+      return;
+    }
     _rest = Timer(restAfter, () {
       _resting = true;
       notifyListeners();
@@ -102,6 +104,14 @@ class OsdController extends ChangeNotifier {
     }
   }
 
+  /// The timeline is held: the OSD stays under the finger (BUG-729).
+  bool _dragging = false;
+  set dragging(bool v) {
+    if (v == _dragging) return;
+    _dragging = v;
+    show();
+  }
+
   OsdPanel get panel => _panel;
 
   /// Shows the OSD and restarts the auto-hide timer.
@@ -113,7 +123,7 @@ class OsdController extends ChangeNotifier {
   }
 
   void hide() {
-    if (_panel != OsdPanel.none || _holdVisible) return;
+    if (_panel != OsdPanel.none || _holdVisible || _dragging) return;
     _timer?.cancel();
     if (_visible) {
       _visible = false;
@@ -154,7 +164,9 @@ class OsdController extends ChangeNotifier {
   void _restartTimer() {
     _timer?.cancel();
     _restartRest();
-    if (!_playing || _panel != OsdPanel.none || _holdVisible) return;
+    if (!_playing || _panel != OsdPanel.none || _holdVisible || _dragging) {
+      return;
+    }
     _timer = Timer(autoHide, hide);
   }
 

@@ -10,6 +10,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
 #include "start_again.h"
+#include "window_memory.h"
 
 namespace {
 
@@ -37,6 +38,10 @@ void EndProcessAfterGrace() {
     ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
   }).detach();
 }
+
+// UI-088: how long the cover of the TV mode stays behind the window.
+constexpr UINT_PTR kCoverTimer = 0x4B4C0088;
+constexpr UINT kCoverStaysMs = 500;
 
 // PLAY-DSK-006: a command of the system media panel, from its thread.
 constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
@@ -127,15 +132,77 @@ void ComeForward(HWND window) {
 
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             const start_again::Place* place, bool tv)
+    : tv_(tv), project_(project) {
+  if (place != nullptr) {
+    place_ = *place;
+  }
+}
 
 FlutterWindow::~FlutterWindow() {}
+
+void FlutterWindow::ShowEarly() {
+  start_again::Place kept;
+  const bool again = place_.has_value();
+  if (!again && window_memory::Read(&kept)) {
+    place_ = kept;
+  }
+  if (place_) {
+    SetShowCommand(start_again::PutTo(GetHandle(), *place_));
+  }
+  // In place of another copy the picture comes with the window.
+  if (again) {
+    return;
+  }
+  // The TV mode: the window would be seen to grow. The cover is over the
+  // whole monitor from the start, and the window comes with the picture.
+  const window_memory::TvMode tv = window_memory::ReadTvMode();
+  if (tv_ || tv.on_start) {
+    RECT screen{};
+    for (const Displays::Display& d : Displays(GetHandle()).List()) {
+      if (d.current) {
+        screen = d.frame;
+      }
+      if (!tv.display.empty() && d.id == tv.display) {
+        screen = d.frame;
+        break;
+      }
+    }
+    if (!::IsRectEmpty(&screen)) {
+      cover_ = std::make_unique<WaitingCover>(screen);
+      cover_->Draw();
+    }
+    return;
+  }
+  cover_ = std::make_unique<WaitingCover>(GetHandle());
+  Show();
+  cover_->Draw();
+}
+
+void FlutterWindow::Ready() {
+  if (!waiting_) {
+    return;
+  }
+  waiting_ = false;
+  if (::IsWindowVisible(GetHandle())) {
+    cover_ = nullptr;
+    return;
+  }
+  Show();
+  // Windows lets a window come up softly: the cover stays behind it till
+  // then, or the desktop would be seen through.
+  if (cover_) {
+    ::SetTimer(GetHandle(), kCoverTimer, kCoverStaysMs, nullptr);
+  }
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
+
+  ShowEarly();
 
   RECT frame = GetClientArea();
 
@@ -149,6 +216,9 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  if (cover_) {
+    cover_->Over(flutter_controller_->view()->GetNativeWindow());
+  }
 
   // PLAY-DSK-003: HDR video in full screen.
   video_window_ = std::make_unique<VideoWindow>(
@@ -361,6 +431,15 @@ bool FlutterWindow::OnCreate() {
           const auto* id = std::get_if<std::string>(call.arguments());
           result->Success(flutter::EncodableValue(id != nullptr &&
                                                   displays_->MoveTo(*id)));
+        } else if (method == "start") {
+          // UI-088: where the next start shows itself at once.
+          const auto* map =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (map != nullptr) {
+            window_memory::KeepTvMode(
+                {Flag(*map, "on"), Text(*map, "display")});
+          }
+          result->Success();
         } else if (method == "back") {
           displays_->Back();
           result->Success();
@@ -370,7 +449,7 @@ bool FlutterWindow::OnCreate() {
       });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    this->Ready();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -513,6 +592,7 @@ void FlutterWindow::AwaitCard() {
 }
 
 void FlutterWindow::OnDestroy() {
+  cover_ = nullptr;
   graphics_watch_ = nullptr;
   graphics_channel_ = nullptr;
   display_wake_ = nullptr;
@@ -550,6 +630,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // A television was switched off or on.
   if (message == WM_DISPLAYCHANGE && displays_channel_) {
     displays_channel_->InvokeMethod("changed", nullptr);
+  }
+
+  // UI-088.
+  if (message == WM_TIMER && wparam == kCoverTimer) {
+    ::KillTimer(hwnd, kCoverTimer);
+    cover_ = nullptr;
+    return 0;
+  }
+  if (cover_ && message == WM_SIZE) {
+    cover_->Fill();
+  }
+  if (message == WM_ENTERSIZEMOVE || message == WM_EXITSIZEMOVE) {
+    held_ = message == WM_ENTERSIZEMOVE;
+  }
+  if (message == WM_EXITSIZEMOVE || message == WM_CLOSE ||
+      (message == WM_ENDSESSION && wparam != FALSE) ||
+      (message == WM_SIZE && !waiting_ && !held_ &&
+       (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED))) {
+    window_memory::Keep(hwnd);
   }
 
   if (message == kMediaCommandMessage) {

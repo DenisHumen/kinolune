@@ -5,8 +5,11 @@
 // «Details» one «Up» away. With KINOLUNE_SCREENSHOTS_DIR set the frames go
 // there.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
@@ -64,6 +67,23 @@ void main() {
     await settle(t, 20);
     return s;
   }
+
+  testWidgets('BUG-736: the app is not built anew for the TV mode', (t) async {
+    final s = await demoServices();
+    await s.tvMode.load();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.desktop));
+    await settle(t);
+    final before = t.element(find.byType(AppMenuBar));
+    s.tvMode.set(true);
+    await settle(t, 20);
+    expect(t.takeException(), isNull);
+    expect(t.element(find.byType(AppMenuBar)), same(before));
+    s.tvMode.set(false);
+    await settle(t, 20);
+    expect(t.element(find.byType(AppMenuBar)), same(before));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
 
   for (final size in [1.0, 1.15, 1.3]) {
     final percent = (size * 100).round();
@@ -475,6 +495,74 @@ void main() {
     await settle(t, 2);
   });
 
+  for (final when in ['before', 'with', 'after']) {
+    testWidgets('BUG-685: the only episode is finished $when the way back: the '
+        'focus is on what comes next', (t) async {
+      final s = await open(t);
+      await _press(t, LogicalKeyboardKey.arrowDown);
+      List<TvFirstCard> cards() =>
+          t.widget<TvFirstRow>(_key('tv-home-first')).cards;
+      Future<void> finish(TvFirstCard c) => s.library.saveProgress(
+        Progress(
+          itemId: c.progress?.itemId ?? c.id.replaceFirst('next-', ''),
+          positionMs: c.progress?.durationMs ?? 60000,
+          durationMs: c.progress?.durationMs ?? 60000,
+          updatedAt: DateTime(2031),
+        ),
+      );
+      // One show is left, with an episode to come.
+      final only = cards().firstWhere(
+        (c) => c.progress?.itemId.startsWith('show-') ?? false,
+      );
+      for (var i = 0; i < 80; i++) {
+        final other = cards()
+            .where(
+              (c) =>
+                  c.id != only.id &&
+                  (c.progress != null || c.id.startsWith('next-')),
+            )
+            .firstOrNull;
+        if (other == null) break;
+        await finish(other);
+        await settle(t, 4);
+      }
+      while (_card() != 'tv-first-${only.id}') {
+        await _press(t, LogicalKeyboardKey.arrowLeft);
+      }
+      // As the player is.
+      final nav = Navigator.of(
+        t.element(_key('tv-home-first')),
+        rootNavigator: true,
+      );
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Focus(
+              autofocus: true,
+              debugLabel: 'the player',
+              child: SizedBox(),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 20);
+      if (when == 'before') {
+        await finish(only);
+        await settle(t, 10);
+        expect(_focus.debugLabel, 'the player');
+      }
+      nav.pop();
+      if (when == 'with') unawaited(finish(only));
+      await settle(t, 2);
+      if (when == 'after') await finish(only);
+      await settle(t, 20);
+      expect(cards().any((c) => c.id == only.id), isFalse);
+      expect(_card(), 'tv-first-${cards().first.id}');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
   testWidgets('more was started than the row takes: the last card opens a wall '
       'with everything', (t) async {
     setSurface(t, const Size(960, 540), dpr: 2);
@@ -551,11 +639,31 @@ void main() {
     await s.library.saveProgress(at(film, 6000000));
     await settle(t, 12);
     expect(_focus.debugLabel, 'tv-wall-m${film + 1}');
+    // BUG-685: in the player, which keeps the focus until it is left.
+    final player = Navigator.of(_focus.context!, rootNavigator: true);
+    unawaited(
+      player.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Focus(
+            autofocus: true,
+            debugLabel: 'the player',
+            child: SizedBox(),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 20);
+    await s.library.saveProgress(at(film + 1, 6000000));
+    await settle(t, 12);
+    expect(_focus.debugLabel, 'the player');
+    player.pop();
+    await settle(t, 20);
+    expect(_focus.debugLabel, 'tv-wall-m${film + 2}');
     for (var i = 0; i < 5; i++) {
       await _press(t, LogicalKeyboardKey.arrowUp);
       await settle(t, 12);
     }
-    expect(_text(t, 'tv-wall-title'), 'Все начатые · 33');
+    expect(_text(t, 'tv-wall-title'), 'Все начатые · 32');
 
     // «Back» is the same card of Home.
     await _press(t, LogicalKeyboardKey.escape);

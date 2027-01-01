@@ -12,6 +12,10 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/cast/cast_controller.dart';
+import 'package:kinolune/cast/cast_plan.dart';
+import 'package:kinolune/cast/cast_platform.dart';
+import 'package:kinolune/cast/cast_play.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
@@ -26,6 +30,7 @@ import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/fake_cast.dart';
 import 'support/test_app.dart';
 
 final ru = lookupAppLocalizations(const Locale('ru'));
@@ -140,6 +145,19 @@ Future<(AppServices, FakeLibrary, List<FakePlayerEngine>)> _open(
 Future<void> _close(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
+}
+
+/// Every film starts on the TV at once: no relay and no sockets.
+class _CastStarts extends CastController {
+  _CastStarts() : super(platform: FakeCastPlatform(), techs: const []);
+
+  @override
+  Future<CastResult> cast(
+    CastRequest request,
+    CastDevice device, {
+    Rect? anchor,
+    bool force = false,
+  }) async => const CastResult(CastOutcome.started);
 }
 
 void main() {
@@ -316,6 +334,32 @@ void main() {
     s.audiobooks.player.play();
     await settle(t, 2);
     expect(s.music.playing, isFalse);
+    await _close(t);
+  });
+
+  // BUG-730: on an iPhone the book would be heard on the TV over the film.
+  testWidgets('a film over AirPlay pauses the book', (t) async {
+    final (s, _, _) = await _open(t, section: Section.audiobooks);
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 2);
+    expect(s.audiobooks.player.playing, isTrue);
+    final c = _CastStarts();
+    addTearDown(c.dispose);
+    bool? started;
+    castItem(
+      t.element(find.byType(AppShell)),
+      const LibraryItem(
+        id: 'm1',
+        kind: ItemKind.movie,
+        title: 'Фильм',
+        filePath: '/media/film.mp4',
+      ),
+      const CastDevice(id: 'airplay', name: '', tech: CastTech.airPlay),
+      controller: c,
+    ).then((v) => started = v).ignore();
+    await settle(t, 4);
+    expect(started, isTrue);
+    expect(s.audiobooks.player.playing, isFalse);
     await _close(t);
   });
 

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-disc-drive"
+version = "0.1.0"
+description = "Optical drives of this computer (PLAY-020): notices a disc put in or taken out without spinning the drive up, and opens its volume as a read-only pa-vfs tree"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pa-vfs = { path = "../pa-vfs" }
+tracing.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

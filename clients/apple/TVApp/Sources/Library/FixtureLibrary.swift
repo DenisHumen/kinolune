@@ -16,6 +16,11 @@ struct FixtureLibrary: LibraryBrowsing {
     /// there until its page is asked for.
     static let vanishingLaunchArgument = "-fixture-movie-vanishes"
 
+    /// BUG-734: movie 3 is left in the middle on its page and in the player
+    /// too, not only on Home.
+    static let startedLaunchArgument = "-fixture-started"
+    static let startedProgress = 0.4
+
     /// Whether movie 3 is gone; one for the launch, read off the main actor.
     private final class Vanished: @unchecked Sendable {
         private let lock = NSLock()
@@ -65,6 +70,8 @@ struct FixtureLibrary: LibraryBrowsing {
     func checkpoint() {}
     /// Profiles of this library (TV-011).
     var profiles: FixtureProfiles = .single()
+    /// Movie 3 is started everywhere (``startedLaunchArgument``).
+    var started = ProcessInfo.processInfo.arguments.contains(FixtureLibrary.startedLaunchArgument)
 
     /// What the kid profile sees: the first movies and shows.
     static let kidMovieCount = 6
@@ -156,7 +163,7 @@ struct FixtureLibrary: LibraryBrowsing {
         guard !empty else { return HomeContent() }
         if let demo = DemoFilms.current { return demo.home }
         var started = Self.movieList[2]
-        started.progress = 0.4
+        started.progress = Self.startedProgress
         var next = Self.episodeList(showID: "s1")[1]
         next.upNext = true
         return HomeContent(
@@ -196,7 +203,8 @@ struct FixtureLibrary: LibraryBrowsing {
     func item(id: String) throws -> TVItem? {
         guard !empty else { return nil }
         Self.vanished.asked(id)
-        if let found = (Self.movieList + Self.showList).first(where: { $0.id == id }) {
+        if var found = (Self.movieList + Self.showList).first(where: { $0.id == id }) {
+            if started, id == "m3" { found.progress = Self.startedProgress }
             return visible(found) ? found : nil
         }
         return Self.showList.lazy.flatMap { Self.episodeList(showID: $0.id) }.first { $0.id == id }.flatMap {
