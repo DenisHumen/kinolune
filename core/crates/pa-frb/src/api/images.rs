@@ -7,7 +7,7 @@
 //! off the UI thread; [`CoreImageCache::cached`] only looks up the index and
 //! is synchronous, for images already on disk.
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use flutter_rust_bridge::frb;
 use pa_imagecache as ic;
@@ -18,6 +18,33 @@ const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/DenisHumen/kinolune)"
 );
+
+/// The user's own servers of the open library (SRV-036).
+static SERVERS: RwLock<Option<Arc<pa_catalog::ServerPictures>>> = RwLock::new(None);
+
+/// From now on pictures come from the servers among the sources of `catalog`
+/// where they have them.
+pub(crate) fn ask_servers_of(catalog: &Arc<pa_catalog::Catalog>) {
+    *SERVERS.write().unwrap_or_else(PoisonError::into_inner) =
+        Some(Arc::new(pa_catalog::ServerPictures::new(catalog)));
+}
+
+/// The own servers, then the provider.
+struct ServersFirst(ic::UreqFetcher);
+
+impl ic::ImageFetcher for ServersFirst {
+    fn fetch(&self, url: &str) -> Result<ic::Fetched, ic::FetchError> {
+        let servers = SERVERS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        // What is no picture would be kept nowhere: the provider is asked.
+        match servers.and_then(|s| s.get(url)) {
+            Some(body) if ic::sniff_image(&body).is_some() => Ok(ic::Fetched { status: 200, body }),
+            _ => self.0.fetch(url),
+        }
+    }
+}
 
 /// Error of an image cache call; Dart receives it as an exception.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +109,7 @@ impl CoreImageCache {
             max_bytes,
             ..ic::CacheOptions::default()
         };
-        let fetcher = Arc::new(ic::UreqFetcher::new(USER_AGENT));
+        let fetcher = Arc::new(ServersFirst(ic::UreqFetcher::new(USER_AGENT)));
         Ok(Self {
             inner: Arc::new(ic::ImageCache::open(dir, options, fetcher)?),
         })

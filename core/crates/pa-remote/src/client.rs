@@ -48,6 +48,8 @@ fn told(why: String, old: bool) -> String {
     }
 }
 
+/// The words of a song are text: no more is read of them.
+const MAX_LYRICS: u64 = 1024 * 1024;
 const MAX_PART: u64 = 128 * 1024 * 1024;
 
 /// Called with every new refresh token, so the caller can store it in place
@@ -892,6 +894,21 @@ impl Client {
         }
     }
 
+    /// The picture of a provider at `url`, as the server has it (API 1.34);
+    /// `None` when it does not, and for a server that does not tell.
+    pub fn picture(&self, url: &str) -> Result<Option<Vec<u8>>> {
+        let at = self.url(&format!("/api/v1/metadata/picture?url={}", encode(url)));
+        let response = self.send(&|h| h.get(&at))?;
+        if response.status().is_success() {
+            return read_body(response, MAX_IMAGE).map(Some);
+        }
+        // 502: the provider does not answer the server; maybe it does us.
+        if matches!(response.status().as_u16(), 400 | 404 | 405 | 502) {
+            return Ok(None);
+        }
+        Err(status_error(response))
+    }
+
     /// A request whose answer has no body.
     pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
         let response = self.send(build)?;
@@ -1185,6 +1202,16 @@ impl Client {
     /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
     pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    /// The `.lrc` file beside song `id` (API 1.33); `None` where there is none
+    /// and for a server that does not tell.
+    pub fn lyrics(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        match self.range(&format!("/api/v1/files/{id}/lyrics"), 0, MAX_LYRICS) {
+            Ok(words) => Ok(Some(words)),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     // --- the disc in a drive of the server (PLAY-020) --------------------------

@@ -170,6 +170,7 @@ mod offline;
 pub mod pending;
 mod people;
 mod personal;
+mod pictures;
 mod play;
 mod probe;
 mod profiles;
@@ -278,6 +279,7 @@ pub use personal::{
     ContentType, Lock, LockKind, PersonalFilter, PersonalFolder, PersonalItem, PersonalLibraryInfo,
     PersonalPosition, PersonalSort,
 };
+pub use pictures::ServerPictures;
 pub use play::PlayPart;
 pub use profiles::PinVerdict;
 pub use progress::{ContinueItem, ItemProgress, WatchMark};

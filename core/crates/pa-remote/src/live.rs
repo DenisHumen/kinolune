@@ -253,12 +253,11 @@ impl Live {
             std::io::copy(&mut body.by_ref().take(from), &mut std::io::sink()).map_err(io)?;
             Ok(body)
         };
-        Ok(Filling::new(
-            len,
-            Box::new(rest),
-            Some(body),
-            Arc::clone(meter),
-        ))
+        let piece = Filling::new(len, Box::new(rest), Some(body), Arc::clone(meter));
+        // The system player of Apple asks again for a broken segment itself,
+        // and those of a film as it is can be large.
+        let joined = path.kbps.is_some() && path.piece.ends_with(".m4s");
+        Ok(if joined { piece.whole() } else { piece })
     }
 }
 

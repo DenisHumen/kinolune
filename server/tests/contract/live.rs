@@ -292,6 +292,14 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             )],
         ),
         (
+            "GET /api/v1/metadata/picture",
+            vec![call(
+                "GET",
+                "/api/v1/metadata/picture?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw342%2Fa.jpg",
+                401,
+            )],
+        ),
+        (
             "GET /api/v1/system/name",
             vec![call("GET", "/api/v1/system/name", 401)],
         ),
@@ -422,6 +430,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
         (
             "GET /api/v1/search",
             vec![call("GET", "/api/v1/search?q=dune", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}/lyrics",
+            vec![call("GET", "/api/v1/files/1/lyrics", 401)],
         ),
         (
             "GET /api/v1/files/{id}",

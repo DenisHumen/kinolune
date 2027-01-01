@@ -76,6 +76,9 @@ final class PlayerModel: ObservableObject {
         var tick: Duration = .seconds(1)
         /// A lower quality that breaks again within these seconds is given up.
         var mend: TimeInterval = 60
+        /// How often a source that stopped is asked, and how many times.
+        var ask: Duration = .seconds(5)
+        var asks = 360
         /// Seconds that only go forward.
         var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     }
@@ -211,6 +214,10 @@ final class PlayerModel: ObservableObject {
     private var slowTries = 0
     private var qualityTask: Task<Void, Never>?
     private var slowTask: Task<Void, Never>?
+    /// Waits for the source that stopped sending the file (BUG-802).
+    private var returnTask: Task<Void, Never>?
+    /// What went on by itself the last time, and where.
+    private var wentOn: (itemID: String, place: UInt64)?
     private let saveQueue = DispatchQueue(label: "app.kinolune.tv.player.progress", qos: .utility)
     private(set) var previews: SeekPreviews?
     /// Called when the player should close (Menu at the top level, the end
@@ -333,6 +340,11 @@ final class PlayerModel: ObservableObject {
     /// «Try again» on the error page: the same item once more, with a new
     /// engine.
     func retry() async {
+        returnTask?.cancel()
+        await openAgain()
+    }
+
+    private func openAgain() async {
         guard case .failed = phase, !cancelled else { return }
         // The library gives no place for the first 2 % and the last 5 % of a
         // film: the one of this player counts.
@@ -342,6 +354,35 @@ final class PlayerModel: ObservableObject {
         playing = false
         buffering = false
         await start()
+    }
+
+    /// The network took the film away: as soon as its source gives it again,
+    /// it goes on by itself, as if «Try again» was pressed (BUG-802).
+    private func waitForSource() {
+        returnTask?.cancel()
+        guard let target else { return }
+        let library = library, item = itemID, place = lastTickMs
+        returnTask = Task { [weak self, pace] in
+            var wasAway = false
+            for _ in 0 ..< pace.asks {
+                guard (try? await Task.sleep(for: pace.ask)) != nil else { return }
+                let check = await Task.detached(priority: .utility) { library.checkPlay(target) }.value
+                guard !Task.isCancelled, let self, !self.cancelled, self.itemID == item,
+                      case .failed = self.phase else { return }
+                guard check == .ready else {
+                    wasAway = true
+                    continue
+                }
+                // The source is there and the film stops at the same place
+                // again: the file is broken, not the network.
+                if !wasAway, let last = self.wentOn, last.itemID == item,
+                   max(last.place, place) - min(last.place, place) < 10000 { return }
+                self.wentOn = (item, place)
+                self.returnTask = nil
+                await self.openAgain()
+                return
+            }
+        }
     }
 
     private func resetItemState() {
@@ -596,6 +637,7 @@ final class PlayerModel: ObservableObject {
         opening += 1
         qualityTask?.cancel()
         slowTask?.cancel()
+        returnTask?.cancel()
         remote.detach(self)
         guard backend != nil else { return }
         // At the end the position was saved as watched already.
@@ -758,6 +800,7 @@ final class PlayerModel: ObservableObject {
             : String(localized: "Playback stopped.")
         let saved = lastTickMs > 0 ? " " + String(localized: "Your place is saved.") : ""
         fail(what + saved, details: error.map { Self.describe($0) })
+        if bySource { waitForSource() }
     }
 
     // MARK: Progress

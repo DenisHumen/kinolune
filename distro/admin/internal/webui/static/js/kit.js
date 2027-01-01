@@ -17,9 +17,9 @@ import { errText } from './words.js';
 export const blank = ({ art, title, text, action, level = 2 }) => h('section.blank', art ? h('div.pic', art) : null,
   h(`h${level}`, level === 1 ? { tabIndex: -1 } : {}, title), text ? h('p.mut', text) : null, action || null);
 
-/** Could not read: what failed, whether files are safe, what to do. Never looks like "empty". */
+/** Could not read: what failed, whether files are safe, what to do. Never looks like "empty". `text` may be a function of the error that says all of it. */
 export const failed = ({ title, text, error, onRetry }) => h('section.blank.fail', { role: 'alert' }, mark('bad', 'big'), h('h2', title || t('state.failed')),
-  h('p.mut', [text || t('files.safe'), error ? errText(error) : ''].filter(Boolean).join(' ')), onRetry ? button({ label: t('common.retry'), icon: 'refresh', onClick: onRetry, testid: 'retry' }) : null);
+  h('p.mut', typeof text === 'function' ? text(error) : [text || t('files.safe'), error ? errText(error) : ''].filter(Boolean).join(' ')), onRetry ? button({ label: t('common.retry'), icon: 'refresh', onClick: onRetry, testid: 'retry' }) : null);
 
 /** A strip above data that is still shown but could not be renewed. */
 export const stale = ({ title, text, onRetry }) => h('section.lost', { role: 'alert' }, mark('bad', 'big'), h('div', h('b', title), text ? h('p', text) : null),

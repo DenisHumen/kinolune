@@ -630,6 +630,43 @@ async fn the_cover_inside_a_song_is_its_image() {
     assert_eq!(r.status, 404);
     let r = server.get(&format!("{list}?after={id}"), &member).await;
     assert_eq!(r.json()["sidecars"], json!([]));
+
+    // BUG-811: the words beside a song, whatever the case of the name.
+    std::fs::write(
+        root.join("Music/Artist/Album/01 - One.LRC"),
+        "[00:01.00]Line",
+    )
+    .unwrap();
+    let r = server
+        .get(&format!("/api/v1/libraries/{library}/files"), &member)
+        .await;
+    let files = r.json()["files"].as_array().unwrap().clone();
+    for (name, words) in [("One.flac", Some("[00:01.00]Line")), ("Two.mp3", None)] {
+        let song = files
+            .iter()
+            .find(|f| f["path"].as_str().unwrap().ends_with(name));
+        let file = song.unwrap()["id"].clone();
+        let r = server
+            .get(&format!("/api/v1/files/{file}/lyrics"), &member)
+            .await;
+        match words {
+            Some(w) => assert_eq!((r.status, r.text()), (200, w.to_owned())),
+            None => assert_eq!(r.status, 404, "{}", r.text()),
+        }
+    }
+
+    // A link named like the words of a song does not give out another file.
+    let key = tmp.path().join("key");
+    std::fs::write(&key, "secret").unwrap();
+    std::os::unix::fs::symlink(&key, root.join("Music/Artist/Bare/01 - Two.lrc")).unwrap();
+    let song = files
+        .iter()
+        .find(|f| f["path"].as_str().unwrap().ends_with("Two.mp3"));
+    let file = song.unwrap()["id"].clone();
+    let r = server
+        .get(&format!("/api/v1/files/{file}/lyrics"), &member)
+        .await;
+    assert_eq!(r.status, 404, "{}", r.text());
 }
 
 /// `[[libraries]]` of the config are added and scanned at start; a second

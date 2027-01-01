@@ -160,10 +160,14 @@ done
 # BUG-381: root is locked, so an administrator signs in to the recovery mode.
 case "$(getent shadow root | cut -d: -f2)" in [\!*]*) ;; *) bad "root is not locked in the image" ;; esac
 [ -x /usr/libexec/alpha/alpha-rescue-login ] || bad "no alpha-rescue-login"
-for m in rescue emergency; do
-    grep -qx "ExecStart=-/usr/libexec/alpha/alpha-rescue-login ${m}" "/usr/lib/systemd/system/${m}.service.d/50-kinolune.conf" \
-        && ok "${m}: an administrator signs in" || bad "nobody can sign in to the ${m} mode"
+# A part of the system that did not start shows the recovery screen first (DIST-039), the
+# sign-in is behind it.
+for m in "rescue alpha-rescue-login" "emergency kinolune-recovery"; do
+    grep -qx "ExecStart=-/usr/libexec/alpha/${m#* } ${m%% *}" "/usr/lib/systemd/system/${m%% *}.service.d/50-kinolune.conf" \
+        && ok "${m%% *}: an administrator signs in" || bad "nobody can sign in to the ${m%% *} mode"
 done
+grep -q "exec /usr/libexec/alpha/alpha-rescue-login emergency" /usr/libexec/alpha/kinolune-recovery \
+    || bad "no way from the recovery screen to the sign-in"
 semodule -l | grep -qx kinolune-rescue && ok "SELinux rules for the recovery login" || bad "no SELinux module kinolune-rescue: the recovery login gets no shell"
 [ -n "$(find /usr/lib/kbd/consolefonts -name 'ter-v16n*' -print -quit)" ] || bad "no Cyrillic font for the recovery mode"
 if [ "${VARIANT_ID:-}" = nas ]; then

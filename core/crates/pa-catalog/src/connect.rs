@@ -21,6 +21,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -101,6 +102,19 @@ impl AnswerSource for ServerAnswers {
                 (a.key, entry)
             })
             .collect())
+    }
+
+    fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, CacheError> {
+        let lost = |e: String| CacheError(e);
+        let fs = self
+            .manager
+            .kinolune(self.source)
+            .map_err(|e| lost(e.to_string()))?;
+        // Away from home through a relay the provider is nearer.
+        if fs.client().route().is_some_and(|r| r.relayed()) {
+            return Ok(None);
+        }
+        fs.client().picture(url).map_err(|e| lost(e.to_string()))
     }
 }
 
@@ -374,6 +388,9 @@ pub(crate) struct Lent {
     size: u64,
     file: RwLock<Option<Arc<dyn ByteSource>>>,
     last_read: Mutex<Instant>,
+    /// The source does not have it any more: the next one who wants it opens
+    /// it anew (a segment of a film whose server was restarted, BUG-802).
+    gone: AtomicBool,
 }
 
 impl Lent {
@@ -382,6 +399,7 @@ impl Lent {
             size: file.size(),
             file: RwLock::new(Some(Arc::from(file))),
             last_read: Mutex::new(Instant::now()),
+            gone: AtomicBool::new(false),
         }
     }
 
@@ -419,6 +437,11 @@ impl ByteSource for Lent {
             .file()
             .ok_or_else(|| VfsError::new(ErrorKind::NotFound, "the file is being deleted"))?;
         let r = file.read_at(offset, buf);
+        if let Err(e) = &r
+            && !matches!(e.kind(), ErrorKind::Unavailable | ErrorKind::TimedOut)
+        {
+            self.gone.store(true, Ordering::Relaxed);
+        }
         self.touch();
         r
     }
@@ -821,17 +844,23 @@ impl SourceOpener {
 
     /// The file `path` of source `id` itself, reusing a recent open of it.
     pub(crate) fn open_way(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<Lent>> {
-        let cached_vfs = {
-            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (cached_vfs, gone) = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.is_closed(id, path) {
                 return Err(being_deleted(path));
             }
+            let (gone, kept): (VecDeque<_>, _) = std::mem::take(&mut st.files)
+                .into_iter()
+                .partition(|(_, _, f)| f.gone.load(Ordering::Relaxed));
+            st.files = kept;
             if let Some((_, _, f)) = st.files.iter().find(|(s, p, _)| *s == id && p == path) {
                 f.touch();
                 return Ok(Arc::clone(f));
             }
-            st.vfs.get(&id).cloned()
+            (st.vfs.get(&id).cloned(), gone)
         };
+        // Closed without holding the lock.
+        drop(gone);
         let opened = match cached_vfs {
             Some(vfs) => match open_media(vfs.as_ref(), path) {
                 Ok(f) => Ok(f),
@@ -935,5 +964,36 @@ impl pa_proxy::Opener for SourceOpener {
             .parse()
             .map_err(|_| VfsError::new(ErrorKind::InvalidPath, "bad source id"))?;
         self.open_file(id, &VfsPath::parse(path)?)
+    }
+}
+
+#[cfg(test)]
+mod gone_tests {
+    use super::*;
+
+    #[derive(Debug)]
+    struct Fails(ErrorKind);
+    impl ByteSource for Fails {
+        fn size(&self) -> u64 {
+            3
+        }
+        fn read_at(&self, _: u64, _: &mut [u8]) -> pa_vfs::Result<usize> {
+            Err(VfsError::new(self.0, "no"))
+        }
+    }
+
+    /// BUG-802: a segment whose server was restarted is not kept, one that
+    /// waits for the network is: what arrived of it is not asked for twice.
+    #[test]
+    fn only_what_the_source_lost_is_opened_anew() {
+        let gone = |kind| {
+            let file = Lent::new(Box::new(Fails(kind)));
+            file.read_at(0, &mut [0; 3]).unwrap_err();
+            file.gone.load(Ordering::Relaxed)
+        };
+        assert!(gone(ErrorKind::NotFound));
+        assert!(gone(ErrorKind::AuthenticationFailed));
+        assert!(!gone(ErrorKind::Unavailable));
+        assert!(!gone(ErrorKind::TimedOut));
     }
 }

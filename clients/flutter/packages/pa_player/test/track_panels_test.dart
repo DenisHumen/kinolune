@@ -544,7 +544,7 @@ void main() {
     );
     expect(find.text('Show / Season 1'), findsOneWidget);
     await t.tap(find.text('E1.fr.srt'));
-    expect(picked, endsWith('/Show/Season 1/E1.fr.srt'));
+    expect(picked?.replaceAll(r'\', '/'), endsWith('/Show/Season 1/E1.fr.srt'));
     final up = find.byKey(const ValueKey('sub-file-up'));
     await t.tap(up);
     await t.pump();
@@ -564,9 +564,9 @@ void main() {
     await _open(t, _Harness());
     expect(PaTokens.theme.colorScheme.primary, PaTokens.accent);
     expect(
-      Theme.of(
-        t.element(find.byKey(const ValueKey('osd'))),
-      ).colorScheme.primary,
+      Theme.of(t.element(find.byKey(const ValueKey('osd'))))
+          .colorScheme
+          .primary,
       PaTokens.accent,
     );
     await t.pumpWidget(const SizedBox());
