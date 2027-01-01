@@ -91,6 +91,6 @@ done
 systemctl start alpha-admin-apps.socket
 EOS
 log "The helper and two pools are up; running checks"
-"${ENGINE}" exec "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -B "$1"' sh \
+"${ENGINE}" exec -e ONLY="${ONLY:-}" "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -B "$1"' sh \
     "/src/distro/admin/tests/$([[ "${KNOWN:-0}" == 1 ]] && echo apps_known.py || echo apps_check.py)"
 log "ALL CHECKS PASSED"
