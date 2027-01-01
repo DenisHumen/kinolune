@@ -137,6 +137,14 @@ class AppShell extends StatefulWidget {
   /// notices start under it, or they would cover Search and Settings.
   static final ValueNotifier<double> chromeTop = ValueNotifier<double>(0);
 
+  /// The remote goes to the open section in the top menu of a TV, as at the
+  /// start; false when there is no shell yet.
+  static bool focusTvMenu() {
+    final shell = AppShellState._current;
+    shell?.menuFocus[shell.tab]!.requestFocus();
+    return shell != null;
+  }
+
   @override
   State<AppShell> createState() => AppShellState();
 }
