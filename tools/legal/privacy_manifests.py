@@ -52,10 +52,11 @@ CLOUD = {
     "ProductInteraction": (True, {"AppFunctionality"}),
     "OtherUserContent": (True, {"AppFunctionality"}),
 }
-APP = ACCOUNT | CLOUD | {
+#: The bytes that went through our relay away from home (SUB-053).
+RELAY = {"OtherUsageData": (True, {"AppFunctionality"})}
+APP = ACCOUNT | CLOUD | RELAY | {
     "PurchaseHistory": (True, {"AppFunctionality"}),
     "PhotosorVideos": (True, {"AppFunctionality"}),
-    "OtherUsageData": (True, {"AppFunctionality"}),
     # The count of installs as well.
     "ProductInteraction": (True, {"Analytics", "AppFunctionality"}),
 }
@@ -120,7 +121,7 @@ TARGETS = (
             "tools/bindings/PACore/Sources",
         ),
         CORE,
-        ACCOUNT | CLOUD,
+        ACCOUNT | CLOUD | RELAY,
     ),
     Target(f"{TV}/Privacy/TopShelf/PrivacyInfo.xcprivacy", (f"{TV}/TopShelf", f"{TV}/Shared")),
     Target("clients/apple/MPVLGPL/privacy/Libmpv.xcprivacy", native=CORE | {"SystemBootTime"}),
