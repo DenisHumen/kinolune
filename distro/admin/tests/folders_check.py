@@ -205,6 +205,8 @@ def main():
     bare = lambda text: [x for x in text.splitlines() if not x.startswith((". ", "./late.txt "))]  # noqa: E731
     before = ls(top)
     good(ask(STORAGE, "folder_move", folder={"id": f["id"], "pool": "two"}), "folder_move")
+    # A version by the clock of the new pool, while only a part of the files is there.
+    mid = good(ask(STORAGE, "snapshot_create", pool="two", subvolume="shares"), "a version during the move")["done"]
     may("boris", "put v1 late.txt", "write during the move")
     may("carl", "get docs/report.txt got", "read during the move")
     for op, extra in (("folder_set", f), ("folder_delete", {"id": f["id"]})):
@@ -243,6 +245,10 @@ def main():
         fail(f"versions of the folder: {have}")
     if read(at(n1, f"{NAME}/story.txt")) != read(at(d1, f"{NAME}/story.txt")) or read(at(n1, "neighbour/n.txt")) != "neighbour":
         fail(f"a version of the new pool did not get the folder, or lost what it had: {have}")
+    if mid in have:
+        # It has the folder as of the last version before the move, and all of it.
+        if sh(f"sha256sum < '{at(mid, NAME + '/big')}'")[1] != want or read(at(mid, f"{NAME}/docs/report.txt")) is None:
+            fail(f"a version made during the move has a part of the folder: {os.listdir(at(mid, NAME))}")
     if sh(f"sha256sum < '{at(d1, NAME + '/moved-big')}'")[1] != want:
         fail("a big file of a version")
     if [x for x in have if x.startswith(".")] or sh(f"touch '{at(d1, 'x')}'")[0] == 0 or sh(f"touch '{at(n1, 'x')}'")[0] == 0:

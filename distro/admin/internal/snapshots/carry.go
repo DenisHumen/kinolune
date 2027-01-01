@@ -299,6 +299,11 @@ func (m *Manager) carryOne(ctx context.Context, c Carrying, x carryTarget, next 
 			return err
 		}
 		defer to.Close()
+		// A version of the new pool made while the files were on their way has a
+		// part of them. Dir was new to every version then, so it is nothing else.
+		if err := to.RemoveAll(c.Dir); err != nil {
+			return err
+		}
 		cp := &Copier{From: from, To: to, Progress: c.Progress}
 		if twins, err := os.OpenRoot(m.PathOf(c.To, sv, next.Format(Layout))); err == nil {
 			defer twins.Close()
