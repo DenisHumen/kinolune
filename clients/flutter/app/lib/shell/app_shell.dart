@@ -158,7 +158,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         _syncScrolled();
         _services?.tvMode.quality.pageChanged();
         setState(() {});
-      }),
+      }, _focusAfterPop),
   };
   // DSN-034: sheets and menus of a section count as open popups too.
   final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
@@ -836,6 +836,22 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     return true;
   }
 
+  /// A link opened a title over a page the remote had not been on yet: back
+  /// on it nothing had the focus and «OK» did nothing (BUG-696).
+  void _focusAfterPop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      final now = FocusManager.instance.primaryFocus;
+      final page = _navKeys[_section]!.currentState?.focusNode;
+      if (now is! FocusScopeNode ||
+          now.focusedChild != null ||
+          ![now, ...now.ancestors].contains(page)) {
+        return;
+      }
+      TvFocus.firstIn(now)?.requestFocus();
+    });
+  }
+
   /// The focus goes from the top menu of a TV into the page of the section
   /// that is open, once it is built (DSN-064).
   void enterTvPage() {
@@ -1123,8 +1139,9 @@ class _BackIntent extends Intent {
 }
 
 class _RebuildObserver extends NavigatorObserver {
-  _RebuildObserver(this.onChange);
+  _RebuildObserver(this.onChange, this.onPop);
   final VoidCallback onChange;
+  final VoidCallback onPop;
 
   /// The route on top of the section.
   Route<dynamic>? top;
@@ -1138,8 +1155,11 @@ class _RebuildObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
       _later(route);
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _later(previousRoute);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _later(previousRoute);
+    onPop();
+  }
+
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
       _later(top == null || top == oldRoute ? newRoute : top);

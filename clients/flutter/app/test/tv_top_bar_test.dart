@@ -11,6 +11,7 @@ import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' show sendKeyEvent;
+import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/routes.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -364,6 +365,21 @@ void main() {
     }
     FocusManager.instance.removeListener(look);
     expect(strayed, isEmpty);
+  });
+
+  testWidgets('BUG-696: back from a title a link opened, Home has the '
+      'focus', (t) async {
+    final s = await open(t);
+    final nav = _shell(t).navigatorOf(Section.home)!;
+    final home = ModalRoute.of(t.element(find.byType(HomeScreen)));
+    openItem(nav.context, (await s.library.movies().first).first);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    expect(ModalRoute.of(_focus.context!), home);
   });
 
   for (final locale in const ['ru', 'uk', 'en']) {
