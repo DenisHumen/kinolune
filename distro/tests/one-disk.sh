@@ -76,6 +76,11 @@ kept() { # kept WHEN
 kept "now"
 vm "df -h /var ${POOL}; free -m" | tee "${OUT}/room.txt"
 
+log "Every page of the web control"
+mkdir -p "${OUT}/walk"
+chmod 0777 "${OUT}/walk"
+browser ui_walk.py || die "something is wrong on the pages above (pictures in ${OUT}/walk)"
+
 log "An update and a rollback from the page"
 "${DISTRO_DIR}/scripts/build-image.sh" "${LOCAL_REPO}:v2" "${UI_V2}"
 "${ENGINE}" tag "${LOCAL_REPO}:v2" "${LOCAL_REPO}:dev"
