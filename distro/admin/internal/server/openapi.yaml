@@ -344,7 +344,7 @@ components:
       required: [id, kind, start, state]
       properties:
         id: {type: string}
-        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
+        kind: {type: string, enum: [service_restart, net_up, net_down, wireless, net_address, net_address_back, firewall, user_create, user_password, user_admin, user_delete, sharing, folder_create, folder_change, folder_move, folder_delete, ssh, disk_mount, disk_unmount, pool_create, pool_replace, pool_rename, pool_erase, pool_change, pool_change_cancel, pool_detach, pool_attach, archive_add, archive_sync, archive_restore, scrub, snapshot_create, snapshot_policy, snapshot_delete, restore_file, restore_folder, restore, backup, backup_create, backup_format, backup_change, backup_delete, backup_key, pool_key, ups, disk_check, disk_erase, disk_spare, disk_bays, app_install, app_change, app_remove, app_start, app_stop, app_autostart, app_update, app_undo, app_move, library_move, notify, ssh_key_add, ssh_key_remove, power, update_check, update_download, update_apply, update_planned, update_cancel, update_rollback, update_settings]}
         object: {type: string, description: "What it is about: the name of a pool, a person, a folder"}
         user: {type: string, description: "Who began it; missing: the server itself"}
         start: {type: string, format: date-time}
@@ -563,6 +563,19 @@ components:
         active: {type: boolean}
         authorized_keys: {type: integer, description: "keys of root and the users (password log-in is off)"}
         port_open: {type: boolean, description: "the ssh opening of the firewall"}
+        keys:
+          type: array
+          description: The keys that can be read, of root and of the people (DIST-067)
+          items:
+            type: object
+            required: [id, user, type, comment]
+            properties:
+              id: {type: string, description: "the fingerprint, SHA256:…"}
+              user: {type: string}
+              type: {type: string}
+              bits: {type: integer, description: RSA only}
+              comment: {type: string}
+              limited: {type: boolean, description: written by hand with options in front}
     Session:
       type: object
       properties:
@@ -1470,6 +1483,115 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SSH"}
+  /api/v1/ssh/keys:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Let a key in (DIST-067)
+      description: |
+        For administrators of this server only. 400 with the reason in
+        message - private_key, one_key, not_a_key, weak_key; 409 - key_there,
+        not_admin, no_home, too_many_keys, strange_file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, admin_password]
+              properties:
+                user: {type: string, description: oneself by default}
+                key: {type: string, description: one line of a .pub file}
+                admin_password: {type: string, format: password}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SSH"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Take a key away; who is connected with it stays until they leave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, admin_password]
+              properties:
+                user: {type: string, description: "oneself by default; root too"}
+                id: {type: string, description: the fingerprint}
+                admin_password: {type: string, format: password}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SSH"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/sessions:
+    get:
+      summary: Who is logged in to the web control and who was - everybody for an administrator, oneself for others (DIST-067)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions, logins]
+                properties:
+                  sessions:
+                    type: array
+                    description: The last used first
+                    items:
+                      type: object
+                      required: [id, user, role, addr, created, last_seen, current]
+                      properties:
+                        id: {type: string}
+                        user: {type: string}
+                        role: {type: string, enum: [admin, user]}
+                        addr: {type: string, description: "an address, or local:uid=N for the screen of the server"}
+                        agent: {type: string, description: User-Agent of the browser}
+                        created: {type: string, format: date-time}
+                        last_seen: {type: string, format: date-time}
+                        current: {type: boolean, description: the one that asks}
+                  logins:
+                    type: array
+                    description: The last 300, newest first
+                    items:
+                      type: object
+                      required: [time, user, addr]
+                      properties:
+                        time: {type: string, format: date-time}
+                        user: {type: string, description: empty when nobody here has the name that was typed}
+                        addr: {type: string}
+                        agent: {type: string}
+                        failed: {type: integer, description: so many wrong passwords within an hour; absent when logged in}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: End every session of a person but the one that asks
+      parameters:
+        - {name: user, in: query, description: "oneself by default; somebody else for an administrator", schema: {type: string}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, properties: {ended: {type: integer}}}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/sessions/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: End one session
+      responses:
+        "204": {description: Ended}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/disks:
     get:
       summary: Drives with SMART summary, partitions and file systems

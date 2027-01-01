@@ -99,6 +99,14 @@ func (f *fakeAccounts) Do(_ context.Context, req privhelper.Request) (privhelper
 	case privhelper.OpSSHGet:
 		s := f.ssh
 		return privhelper.Response{OK: true, SSH: &s}, nil
+	case privhelper.OpSSHKeyAdd:
+		f.ssh.Keys = append(slices.Clone(f.ssh.Keys), privhelper.SSHKey{ID: "SHA256:new", User: req.User, Type: "ssh-ed25519"})
+		s := f.ssh
+		return privhelper.Response{OK: true, SSH: &s}, nil
+	case privhelper.OpSSHKeyRemove:
+		f.ssh.Keys = slices.DeleteFunc(slices.Clone(f.ssh.Keys), func(k privhelper.SSHKey) bool { return k.ID == req.Key && k.User == req.User })
+		s := f.ssh
+		return privhelper.Response{OK: true, SSH: &s}, nil
 	case privhelper.OpSSHSet:
 		f.ssh.Enabled, f.ssh.Active = *req.Enabled, *req.Enabled
 		s := f.ssh
@@ -127,7 +135,7 @@ func withAccounts(e *env) *fakeAccounts {
 	f := &fakeAccounts{users: []privhelper.User{
 		{Name: "anna", UID: 1000, Admin: true, NAS: true, Samba: true},
 		{Name: "boris", UID: 1001, NAS: true},
-	}, ssh: privhelper.SSHState{AuthorizedKeys: 1}}
+	}, ssh: privhelper.SSHState{AuthorizedKeys: 1, Keys: []privhelper.SSHKey{{ID: "SHA256:uNiVztksCsDhcc0u9e8BrrJXVGDLW3VJU1q9DpZ3Ubs", User: "anna", Type: "ssh-ed25519", Comment: "anna@laptop"}}}}
 	e.srv.Accounts = f
 	return f
 }

@@ -444,7 +444,7 @@ func TestNonAdminCannotLogIn(t *testing.T) {
 // still refused everywhere.
 func TestNonAdminSessionRefused(t *testing.T) {
 	e := newEnv(t)
-	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1", "")
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1", "", "")
 	c := e.client()
 	c.csrf = sess.CSRF
 	c.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})
@@ -691,7 +691,7 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",
 		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:",
 		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/media/{path}:", "/api/v1/library-move:", "/api/v1/ssh:",
-		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:", "/api/v1/ups:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:", "/api/v1/ssh/keys:", "/api/v1/sessions:", "/api/v1/sessions/{id}:", "/api/v1/ups:",
 		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",
 		"/api/v1/storage/pools/{name}/change:", "/api/v1/storage/pools/{name}/change/cancel:", "/api/v1/storage/pools/{name}/change/retry:",
 		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/archives/found:", "/api/v1/storage/archives/attach:", "/api/v1/storage/archives/{name}:",
@@ -732,3 +732,82 @@ func TestInstallInfo(t *testing.T) {
 }
 
 func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
+
+func TestSSHKeysAPI(t *testing.T) {
+	e := newEnv(t)
+	withAccounts(e)
+	c := e.admin()
+	r := c.do("POST", "/api/v1/ssh/keys", map[string]any{"key": "ssh-ed25519 AAAA", "admin_password": "correct horse"})
+	want(t, r, 200, "")
+	if keys := r.body["keys"].([]any); len(keys) != 2 || keys[1].(map[string]any)["user"] != "anna" {
+		t.Fatalf("oneself by default: %s", r.raw)
+	}
+	r = c.do("DELETE", "/api/v1/ssh/keys", map[string]any{"user": "anna", "id": "SHA256:new", "admin_password": "correct horse"})
+	want(t, r, 200, "")
+	if keys := r.body["keys"].([]any); len(keys) != 1 {
+		t.Fatalf("%s", r.raw)
+	}
+	want(t, c.do("POST", "/api/v1/ssh/keys", map[string]any{"user": "../x", "key": "a"}), 400, "bad_request")
+	want(t, c.do("POST", "/api/v1/ssh/keys", map[string]any{"admin_password": "x"}), 400, "bad_request")
+}
+
+func TestSessionsAPI(t *testing.T) {
+	e := newEnv(t)
+	e.srv.Known = func(name string) bool { return name == "anna" }
+	stranger := e.admin()
+	c := e.admin()
+	r := c.do("GET", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	list := r.body["sessions"].([]any)
+	if len(list) != 2 || len(r.body["logins"].([]any)) != 2 {
+		t.Fatalf("%s", r.raw)
+	}
+	var other string
+	for _, x := range list {
+		if x := x.(map[string]any); x["current"] == false {
+			other = x["id"].(string)
+		}
+	}
+	want(t, c.do("DELETE", "/api/v1/sessions/"+other, nil), 204, "")
+	want(t, stranger.do("GET", "/api/v1/sessions", nil), 401, "unauthorized")
+	want(t, c.do("DELETE", "/api/v1/sessions/"+other, nil), 404, "not_found")
+
+	e.admin()
+	e.admin()
+	r = c.do("DELETE", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	if r.body["ended"] != float64(2) {
+		t.Errorf("%s", r.raw)
+	}
+	want(t, c.do("GET", "/api/v1/sessions", nil), 200, "")
+
+	// A wrong password is seen; a name that is nobody's is not written down.
+	c.do("POST", "/api/v1/session", map[string]any{"username": "anna", "password": "no"})
+	c.do("POST", "/api/v1/session", map[string]any{"username": "my secret password", "password": ""})
+	r = c.do("GET", "/api/v1/sessions", nil)
+	logins := r.body["logins"].([]any)
+	first, second := logins[0].(map[string]any), logins[1].(map[string]any)
+	if first["user"] != "" || first["failed"] != float64(1) || second["user"] != "anna" || second["failed"] != float64(1) || strings.Contains(string(r.raw), "secret") {
+		t.Errorf("%s", r.raw)
+	}
+
+	// A person who is no administrator sees and ends only their own.
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.RoleUser, "10.0.0.7", "", "")
+	r = c.do("GET", "/api/v1/sessions", nil)
+	var anna string
+	for _, x := range r.body["sessions"].([]any) {
+		if x := x.(map[string]any); x["user"] == "anna" {
+			anna = x["id"].(string)
+		}
+	}
+	b := e.client()
+	b.csrf = sess.CSRF
+	b.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})
+	r = b.do("GET", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	if len(r.body["sessions"].([]any)) != 1 || len(r.body["logins"].([]any)) != 0 {
+		t.Errorf("boris sees %s", r.raw)
+	}
+	want(t, b.do("DELETE", "/api/v1/sessions/"+anna, nil), 404, "not_found")
+	want(t, b.do("DELETE", "/api/v1/sessions?user=anna", nil), 403, "forbidden")
+}

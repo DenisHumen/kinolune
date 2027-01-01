@@ -407,7 +407,7 @@ func TestSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, err := h.Handle(ctx, Request{Op: OpSSHGet})
-	if err != nil || *resp.SSH != (SSHState{AuthorizedKeys: 3}) {
+	if err != nil || resp.SSH.AuthorizedKeys != 3 || resp.SSH.Enabled || resp.SSH.Active {
 		t.Fatal(resp.SSH, err)
 	}
 	if _, err := h.Handle(ctx, Request{Op: OpSSHSet, Enabled: bptr(true)}); err != nil {

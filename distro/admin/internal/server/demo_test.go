@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -98,6 +99,15 @@ func demoEnv(t *testing.T) *env {
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
+	e.srv.Known = func(name string) bool { return name == "anna" || name == "boris" }
+	for _, n := range []auth.Login{
+		{Time: time.Now().Add(-40 * time.Hour), User: "anna", Addr: "192.168.1.14", Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15"},
+		{Time: time.Now().Add(-9 * time.Hour), User: "anna", Addr: "192.168.1.77", Agent: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36", Failed: 7},
+		{Time: time.Now().Add(-3 * time.Hour), User: "boris", Addr: "192.168.1.20", Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0"},
+	} {
+		_ = e.srv.Logins.Add(n)
+	}
+	e.srv.Sessions.Create("boris", 1001, auth.RoleUser, "192.168.1.20", "", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0")
 	demoPool(t, e)
 	demoJournal(t, e)
 	return e

@@ -52,6 +52,8 @@ var taskOf = map[string]taskRule{
 	"POST /api/v1/sharing/folders/{id}/move":           {kind: "folder_move", object: "{id}", job: "move-folder/{id}"},
 	"DELETE /api/v1/sharing/folders/{id}":              {kind: "folder_delete", object: "{id}"},
 	"PUT /api/v1/ssh":                                  {kind: "ssh"},
+	"POST /api/v1/ssh/keys":                            {kind: "ssh_key_add", object: "user"},
+	"DELETE /api/v1/ssh/keys":                          {kind: "ssh_key_remove", object: "user"},
 	"POST /api/v1/disks/{device}/mount":                {kind: "disk_mount", object: "{device}"},
 	"POST /api/v1/disks/{device}/unmount":              {kind: "disk_unmount", object: "{device}"},
 	"PUT /api/v1/disks/bays":                           {kind: "disk_bays"},
@@ -107,6 +109,7 @@ var taskOf = map[string]taskRule{
 // noTask: these change nothing a person would look for later.
 var noTask = []string{
 	"POST /api/v1/session", "DELETE /api/v1/session", // the log of the service has them
+	"DELETE /api/v1/sessions", "DELETE /api/v1/sessions/{id}", // so are these
 	"POST /api/v1/network/address-change/confirm", // belongs to net_address
 	"POST /api/v1/notices/{id}/read",
 	"DELETE /api/v1/library-move", // the task itself says so

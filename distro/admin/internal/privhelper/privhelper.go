@@ -169,6 +169,8 @@ type SSHState struct {
 	// AuthorizedKeys counts keys of root and of the users (keys only:
 	// password log-in is off).
 	AuthorizedKeys int `json:"authorized_keys"`
+	// Keys that a person can recognise (DIST-067).
+	Keys []SSHKey `json:"keys"`
 }
 
 // Response is what the helper answers.
@@ -448,6 +450,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	case OpSSHGet:
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
+	case OpSSHKeyAdd, OpSSHKeyRemove:
+		return h.sshKeyOp(ctx, req)
 	case OpUPSSet:
 		if req.UPS == nil {
 			return Response{}, fail(CodeBadRequest, "ups is required")
@@ -1239,7 +1243,7 @@ func (h *Helper) keysIn(path string, owner int) int {
 }
 
 func (h *Helper) ssh(ctx context.Context) (SSHState, error) {
-	st := SSHState{AuthorizedKeys: h.countKeys()}
+	st := SSHState{AuthorizedKeys: h.countKeys(), Keys: h.sshKeys()}
 	out, _ := h.Run.Run(ctx, "", "systemctl", "is-enabled", h.Paths.SSHUnit)
 	st.Enabled = strings.TrimSpace(out) == "enabled"
 	out, _ = h.Run.Run(ctx, "", "systemctl", "is-active", h.Paths.SSHUnit)
