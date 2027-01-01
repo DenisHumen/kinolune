@@ -637,13 +637,15 @@ async fn the_cover_inside_a_song_is_its_image() {
         "[00:01.00]Line",
     )
     .unwrap();
-    for (title, words) in [("One", Some("[00:01.00]Line")), ("Two", None)] {
-        let r = server
-            .get(&format!("/api/v1/search?q={title}"), &member)
-            .await;
-        let id = r.json()["items"][0]["id"].as_str().unwrap().to_owned();
-        let r = server.get(&format!("/api/v1/items/{id}"), &member).await;
-        let file = r.json()["files"][0]["id"].clone();
+    let r = server
+        .get(&format!("/api/v1/libraries/{library}/files"), &member)
+        .await;
+    let files = r.json()["files"].as_array().unwrap().clone();
+    for (name, words) in [("One.flac", Some("[00:01.00]Line")), ("Two.mp3", None)] {
+        let song = files
+            .iter()
+            .find(|f| f["path"].as_str().unwrap().ends_with(name));
+        let file = song.unwrap()["id"].clone();
         let r = server
             .get(&format!("/api/v1/files/{file}/lyrics"), &member)
             .await;
