@@ -137,12 +137,14 @@ Future<void> playDriveDisc(
     return _say(context, driveDiscTitle(l, disc), l.driveDiscThroughRelay);
   }
   final navigator = Navigator.of(context, rootNavigator: true);
+  final guest = services.watchesAsGuest;
   Route<void>? route;
   var place = 0;
   var takenOut = false;
   final gone = discs.gone.listen((d) {
     if (d.id != disc.id) return;
     takenOut = true;
+    _tellGone(services, guest || extra != null || place <= 0 ? null : place);
     final r = route;
     if (r == null || !r.isActive) return;
     // Its panels over it go first.
@@ -150,7 +152,6 @@ Future<void> playDriveDisc(
       ..popUntil((top) => top == r)
       ..pop();
   });
-  final guest = services.watchesAsGuest;
   final writer = ProgressWriter(discs.savePlace);
   final angles = title.angleUris;
   try {
@@ -189,9 +190,6 @@ Future<void> playDriveDisc(
     await gone.cancel();
   }
   await discs.placesChanged();
-  if (takenOut) {
-    _tellGone(services, guest || extra != null || place <= 0 ? null : place);
-  }
 }
 
 /// The player closed by itself: why, and that nothing is lost.

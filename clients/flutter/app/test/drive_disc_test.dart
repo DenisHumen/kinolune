@@ -279,7 +279,7 @@ void main() {
     );
     await capture(t, 'ui-048-phone');
     // Under a finger both ways are in words.
-    await t.tap(find.byKey(const ValueKey('notice-more')));
+    await t.tap(find.textContaining('Disc found'));
     await settle(t);
     expect(find.text(_en.driveDiscNotNow), findsOneWidget);
     await capture(t, 'ui-048-phone-open');
