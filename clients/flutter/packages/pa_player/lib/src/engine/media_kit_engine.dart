@@ -663,7 +663,7 @@ class MediaKitEngine
     _fail(error);
   }
 
-  /// A film was opened and does not move yet. mpv calls that «buffering»
+  /// A file was opened and does not move yet. mpv calls that «buffering»
   /// only for a moment: over a slow network the screen stayed black, and
   /// nothing asked for a lower quality (BUG-802).
   bool _starting = false;
@@ -1131,7 +1131,7 @@ class MediaKitEngine
     // until the new one is here: its place is not a place in this one, a
     // skip in the credits would jump over the next episode (BUG-480).
     _guard.opening(start);
-    _starting = play && _isVideo;
+    _starting = play;
     _lastReported = null;
     _set(
       _state.value.copyWith(
