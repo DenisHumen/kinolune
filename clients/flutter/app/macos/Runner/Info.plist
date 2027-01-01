@@ -471,9 +471,8 @@
 			</array>
 		</dict>
 	</array>
-	<!-- BUG-481: no ITSAppUsesNonExemptEncryption. With `true` App Store Connect
-	     takes a build only with the code of approved documents; without the key
-	     the owner answers its questions (docs/legal/export-compliance.md). -->
+	<!-- PKG-013: no ITSAppUsesNonExemptEncryption: the Mac app is not in the
+	     App Store (docs/legal/export-compliance.md). -->
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

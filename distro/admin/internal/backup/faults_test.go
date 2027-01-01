@@ -277,7 +277,7 @@ func (r hookRunner) Run(ctx context.Context, in, name string, args ...string) (s
 func TestSuspectNamedDamaged(t *testing.T) {
 	m := &Manager{Restic: func(_ context.Context, _ []string, _ io.Writer, args ...string) error {
 		if args[0] == "dump" {
-			return &ResticError{1, "cannot dump file: path " + args[2] + ": not found in snapshot"}
+			return &ResticError{Exit: 1, Text: "cannot dump file: path " + args[2] + ": not found in snapshot"}
 		}
 		return nil
 	}}
@@ -297,7 +297,7 @@ func TestRenewWithoutLuck(t *testing.T) {
 	broken := true
 	n.Restic = func(ctx context.Context, env []string, out io.Writer, args ...string) error {
 		if broken && len(args) > 1 && args[1] == "remove" {
-			return &ResticError{1, "connection reset by peer"}
+			return &ResticError{Exit: 1, Text: "connection reset by peer"}
 		}
 		return ExecRestic(ctx, env, out, args...)
 	}

@@ -9,7 +9,8 @@
 #                e.g. 10.0.2.2:5000/alpha-os:dev (the host as seen from a QEMU VM)
 # DISK           output path (default: distro/.work/disk.raw)
 # SSH_PUBKEY     public key injected for root (default: distro/.work/vm_key.pub)
-# Env: MAKE_DISK_CONTAINER  name of the helper container (shared hosts with naming rules)
+# Env: ROOT_FS             xfs (default) or btrfs, which our installer makes
+#      MAKE_DISK_CONTAINER  name of the helper container (shared hosts with naming rules)
 #
 # Needs a privileged container (loop devices, mkfs, mounts): the user must be able to run
 # `docker run --privileged` (member of the docker group) or rootful podman. No sudo on the
@@ -52,7 +53,7 @@ nice -n 10 "${ENGINE}" run --rm ${INSTALL_CONTAINER_NAME:+--name "${INSTALL_CONT
     -v "${PUBKEY}:/run/vm_key.pub:ro" \
     -v "${REG_CONF}:/etc/containers/registries.conf.d/50-alpha-local.conf:ro" \
     "${BASE_IMAGE}" \
-    bootc install to-disk --generic-image --via-loopback --wipe --filesystem xfs \
+    bootc install to-disk --generic-image --via-loopback --wipe --filesystem "${ROOT_FS:-xfs}" \
         --source-imgref "${SOURCE}" \
         --target-imgref "${TARGET}" \
         --root-ssh-authorized-keys /run/vm_key.pub \

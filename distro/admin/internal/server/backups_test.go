@@ -101,6 +101,15 @@ func TestBackupsAPI(t *testing.T) {
 	for _, r := range [][2]string{{"DELETE", "/api/v1/backups/abc"}, {"PUT", "/api/v1/backups/abc"}, {"POST", "/api/v1/backups/abc/recovery-key"}, {"POST", "/api/v1/backups/connect"}, {"POST", "/api/v1/restore/backup"}} {
 		want(t, c.do(r[0], r[1], map[string]any{}), 400, "bad_request")
 	}
+	// Another NAS: first its key, then a password that is not logged.
+	f.resp.Host = &backup.OtherHost{Fingerprint: "SHA256:x"}
+	if r := c.do("POST", "/api/v1/backups/host", map[string]any{"host": "nas.lan", "port": 2222}); r.body["fingerprint"] != "SHA256:x" || f.last.Backup.Port != 2222 {
+		t.Fatalf("%s %+v", r.raw, f.last.Backup)
+	}
+	want(t, c.do("POST", "/api/v1/backups", map[string]any{"name": "N", "kind": "sftp", "host": "nas.lan", "user": "u", "path": "p", "password": "hidden-one", "admin_password": "pw"}), 201, "")
+	if f.last.Backup.Secret.Password != "hidden-one" || f.last.Backup.Spec.Host != "nas.lan" || strings.Contains(log.String(), "hidden-one") {
+		t.Fatalf("%+v", f.last.Backup)
+	}
 	// Why the place refused reaches the page as a code.
 	f.err = fmt.Errorf("%w: auth: the key may not write", privhelper.ErrPlace)
 	r = c.do("POST", "/api/v1/backups", body)
@@ -142,7 +151,7 @@ func TestOpenAPICoversBackups(t *testing.T) {
 		"/api/v1/snapshots", "/api/v1/snapshots/{pool}/{subvolume}/policy", "/api/v1/snapshots/{pool}/resume",
 		"/api/v1/snapshots/{pool}/{subvolume}/{id}", "/api/v1/snapshots/{pool}/{subvolume}/{id}/files",
 		"/api/v1/restore/file", "/api/v1/restore/subvolume", "/api/v1/restore/backup", "/api/v1/backups",
-		"/api/v1/backups/disks", "/api/v1/backups/disks/format", "/api/v1/backups/disks/scan", "/api/v1/backups/connect",
+		"/api/v1/backups/disks", "/api/v1/backups/disks/format", "/api/v1/backups/disks/scan", "/api/v1/backups/host", "/api/v1/backups/connect",
 		"/api/v1/backups/{id}", "/api/v1/backups/{id}/confirm", "/api/v1/backups/{id}/run", "/api/v1/backups/{id}/stop", "/api/v1/backups/{id}/recovery-key",
 		"/api/v1/backups/{id}/copies/{copy}",
 	} {

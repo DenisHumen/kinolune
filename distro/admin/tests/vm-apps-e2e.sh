@@ -51,7 +51,7 @@ ALPHA_SIGNATURE_POLICY=off "${DISTRO_DIR}/scripts/build-image.sh" "${LOCAL_REPO}
 "${ENGINE}" run --rm -v "${DISTRO_DIR}:/src:ro" -v "${WORK_DIR}:/out" "${BASE_IMAGE}" sh -ec '
     dnf -y -q install --setopt=install_weak_deps=False golang >/dev/null
     cp -a /src/admin /src/i18n /tmp/ && cd /tmp/admin
-    GOTOOLCHAIN=local CGO_ENABLED=0 go build -o /out/make-app tests/make_app.go'
+    HOME=/tmp GOTOOLCHAIN=local CGO_ENABLED=0 go build -o /out/make-app tests/make_app.go'
 "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:${TAG}" "${VM_REPO}:${TAG}" "${WORK_DIR}/disk.raw" "${KEY}.pub"
 for p in one two; do
     rm -f "${WORK_DIR}/${p}.raw"

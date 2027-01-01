@@ -94,7 +94,11 @@ ok("passwords are shown to an administrator only", not r["ok"] and r["error"] ==
 r = ask("app_secrets", app={"id": me}, actor_password="Anna-pass-1")
 ok("with the password they are", r["secrets"] == {"web/PASSWORD": "p#w$1"}, r)
 r = ask("app_power", app={"id": me, "on": False})
-time.sleep(12)
+# A plain shell does not listen to SIGTERM, as in Docker: ten seconds later it is killed.
+for _ in range(45):
+    if app(me)["status"]["state"] == "stopped" and not os.path.exists(f"/run/kinolune-apps/{me}"):
+        break
+    time.sleep(1)
 ok("it stops", app(me)["status"]["state"] == "stopped" and not os.path.exists(f"/run/kinolune-apps/{me}"), app(me))
 ask("app_power", app={"id": me, "on": True})
 ok("and starts, with its data", get(8099).strip() == "it's 42 100%")

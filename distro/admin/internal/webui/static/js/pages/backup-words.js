@@ -19,6 +19,7 @@ export const sourcesWord = (list, n = 2) => list.slice(0, n).map(sourceWord).joi
 
 export const reasonWord = (code) => ({
   full: t('bk.err_full'), auth: t('bk.err_auth'), network: t('bk.err_network'), disk: t('bk.err_disk'), key: t('bk.err_key'), missing: t('bk.err_missing'),
+  host_key: t('bk.err_host_key'), no_shell: t('bk.err_no_shell'),
   partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), canceled: t('bk.err_canceled'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
 }[code] || t('bk.err_other'));
 const phaseWord = (p) => ({ backup: t('bk.phase_backup'), prune: t('bk.phase_prune'), check: t('bk.phase_check'), trial: t('bk.phase_trial') }[p] || t('bk.running'));
@@ -34,8 +35,16 @@ export function stateOf(b) {
   return st.success ? t('bk.good') : t('bk.never');
 }
 export const whenWord = (b) => (!b.enabled ? t('bk.off') : b.every === 'weekly' ? t('bk.weekly_at', { at: b.at }) : t('bk.daily_at', { at: b.at }));
-export const kindWord = (b) => (b.kind === 's3' ? t('bk.kind_s3') : t('bk.kind_usb'));
-export const placeWord = (b) => (b.kind === 's3' ? `${b.bucket}/${b.prefix}` : `Kinolune Backup/${b.folder}`);
+export const kindWord = (b) => ({ s3: t('bk.kind_s3'), sftp: t('bk.kind_sftp') }[b.kind] || t('bk.kind_usb'));
+export const placeWord = (b) => (b.kind === 's3' ? `${b.bucket}/${b.prefix}` : b.kind === 'sftp' ? b.path : `Kinolune Backup/${b.folder}`);
+/** "copies@192.168.1.20", with the port when it is not the usual one. */
+export const hostWord = (b) => `${b.user}@${b.host}${b.port && b.port !== 22 ? `:${b.port}` : ''}`;
+/** The address as restic takes it. */
+export function repoWord(b) {
+  if (b.kind === 's3') return `s3:${b.endpoint.replace(/\/$/, '')}/${placeWord(b)}`;
+  if (b.kind === 'sftp') return `sftp://${b.user}@${b.host.includes(':') ? `[${b.host}]` : b.host}:${b.port || 22}/${b.path}`;
+  return placeWord(b);
+}
 
 /** Errors of a request to a place: "backup_auth" → words. */
 export function placeError(e) {

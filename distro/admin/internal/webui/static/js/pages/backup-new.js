@@ -8,12 +8,12 @@ import {
   tailOf, bytes, button, copyButton, dialog, errText, field, fold, h, icon, keepFocus, obj, select, spinner, t, tn, toast, uid,
 } from '../ui.js';
 import { sourceWord } from '../words.js';
-import { attempt, enc, errorLine, passwordField, pick, placeWord, secured, SLOW, targetHref } from './backup-words.js';
+import { attempt, enc, errorLine, passwordField, pick, placeError, repoWord, secured, SLOW, targetHref } from './backup-words.js';
 
 // --- the recovery key ------------------------------------------------------------------------
 
 function recoveryFile(b, key) {
-  const repo = b.kind === 's3' ? `s3:${b.endpoint.replace(/\/$/, '')}/${placeWord(b)}` : placeWord(b);
+  const repo = repoWord(b);
   return [t('bk.file_title', { name: b.name }), '', t('bk.file_key', { key }), t('bk.file_place', { place: repo }), '',
     t('bk.file_kinolune'), '', t('bk.file_restic'), `restic -r "${repo}" snapshots`, `restic -r "${repo}" restore latest --target restored`, ''].join('\r\n');
 }
@@ -159,7 +159,7 @@ async function wizard(connect, first) {
   let places = await get('/api/v1/backups/disks');
   const disks = () => places.disks || [];
   const free = () => (places.free || []).filter((d) => !disks().some((x) => x.device.startsWith(d.device)));
-  let to = ''; // 's3', 'usb:<uuid>' or 'new:<id>'
+  let to = ''; // 's3', 'sftp', 'usb:<uuid>' or 'new:<id>'
   const some = disks().find((d) => !d.mounted);
   if (some) to = `usb:${some.uuid}`; else if (!disks().length && !free().length) to = connect ? '' : 's3';
   const blank = () => (to.startsWith('new:') ? free().find((d) => `new:${d.id}` === to) : null);
@@ -170,6 +170,9 @@ async function wizard(connect, first) {
     bucket: field({ label: t('bk.s3_bucket'), control: input('s3-bucket') }), prefix: field({ label: t('bk.s3_prefix'), control: input('s3-prefix', connect ? '' : `kinolune/${bk.nas || 'nas'}`) }),
     access_key: field({ label: t('bk.s3_access'), control: input('s3-access') }), secret_key: field({ label: t('bk.s3_hidden'), control: input('s3-secret', '', { type: 'password', autocomplete: 'new-password' }) }),
     region: field({ label: t('bk.s3_region'), control: input('s3-region'), hint: t('bk.s3_region_hint') }),
+    host: field({ label: t('bk.sftp_host'), control: input('sftp-host', '', { placeholder: '192.168.1.20', inputmode: 'url' }) }), port: field({ label: t('bk.sftp_port'), control: input('sftp-port', '22', { inputmode: 'numeric', maxlength: 5 }) }),
+    user: field({ label: t('bk.sftp_user'), control: input('sftp-user'), hint: t('bk.sftp_user_hint') }), path: field({ label: t('bk.folder'), control: input('sftp-path', connect ? '' : `kinolune/${bk.nas || 'nas'}`), hint: t('bk.sftp_path_hint') }),
+    password: field({ label: t('bk.sftp_password'), control: input('sftp-password', '', { type: 'password', autocomplete: 'new-password', maxlength: 256 }), hint: t('bk.sftp_password_hint') }),
     name: field({ label: t('bk.name'), control: input('backup-name', '', { maxlength: 40 }), hint: t('bk.name_hint') }),
     key: field({ label: t('bk.key_field'), control: input('connect-key', '', { autocapitalize: 'characters', class: 'mono' }), hint: t('bk.key_field_hint') }),
   };
@@ -182,6 +185,7 @@ async function wizard(connect, first) {
   const more = fold(t('bk.s3_more'), f.region, connect ? null : h('p.caption', t('bk.s3_advice')));
   const radio = uid('to');
   let found = [];
+  let seen = null; // what the other NAS says of itself
   let folder = '';
   let named = false;
   let work = null;
@@ -190,21 +194,24 @@ async function wizard(connect, first) {
   const where = () => {
     const row = (id, title, note, sign, testid, off) => pick({ name: radio, value: id, checked: to === id, title, note, sign, testid, off, onChange: () => { to = id; say(''); wiped.checked = false; w.redraw(); } });
     const cloud = to === 's3' ? h('div.s-own', f.endpoint, h('div.s-two', f.bucket, f.prefix), h('div.s-two', f.access_key, f.secret_key), more) : null;
+    const other = to === 'sftp' ? h('div.s-own', h('div.s-two', f.host, f.port), h('div.s-two', f.user, f.path), connect ? null : h('p.caption', t('bk.sftp_advice'))) : null;
     const blanks = connect ? [] : free();
     return [h('div.stack', { role: 'radiogroup', 'aria-label': t('bk.where') }, h('ul.picks',
       disks().map((d) => row(`usb:${d.uuid}`, d.label || d.model || d.device, [d.label ? d.model : '', bytes(d.size)].filter(Boolean).join(', '), obj('disk', 'ok', 'x24'), `backup-disk-${d.uuid}`, d.mounted ? t('bk.mounted') : '')),
+      row('sftp', t('bk.kind_sftp'), t('bk.kind_sftp_hint'), obj('server', 'ok', 'x24'), 'kind-sftp'), other && h('li', other),
       row('s3', t('bk.kind_s3'), t('bk.kind_s3_hint'), obj('network', 'ok', 'x24'), 'kind-s3')), cloud,
       blanks.length ? [h('h3', t('bk.or_wipe')), h('ul.picks', blanks.map((d) => row(`new:${d.id}`, d.model || d.id, [bytes(d.size), tailOf(d), (d.labels || []).join(', '), d.copies ? t('bk.disk_has_copies') : t('bk.disk_will_wipe')].filter(Boolean).join(', '), obj('disk', 'ok', 'x24'), `backup-format-${d.id}`)))] : null),
     disks().length || (free().length && !connect) ? null : h('p.wait', { role: 'status' }, spinner(), t('bk.wait_disk')),
     err];
   };
-  const placed = () => (to === 's3' ? filled(['endpoint', 'bucket', 'prefix', 'access_key', 'secret_key']) : true);
+  const port = () => Number(val('port') || 22);
+  const placed = () => (to === 'sftp' ? filled(['host', 'user', 'path']) && (port() >= 1 && port() <= 65535 || (f.port.setError(t('bk.number_range', { min: 1, max: 65535 })), false)) : to === 's3' ? filled(['endpoint', 'bucket', 'prefix', 'access_key', 'secret_key']) : true);
   const suggest = () => {
     if (named) return;
     const d = disks().find((x) => `usb:${x.uuid}` === to) || blank();
-    f.name.control.value = (to === 's3' ? t('bk.cloud_name') : d?.label || d?.model || '').slice(0, 40);
+    f.name.control.value = (to === 's3' ? t('bk.cloud_name') : to === 'sftp' ? val('host') : d?.label || d?.model || '').slice(0, 40);
   };
-  const place = () => (to === 's3' ? { kind: 's3', ...Object.fromEntries(['endpoint', 'bucket', 'prefix', 'region', 'access_key', 'secret_key'].map((k) => [k, val(k)])) } : { kind: 'usb', disk: to.slice(4), folder });
+  const place = () => (to === 'sftp' ? { kind: 'sftp', host: val('host'), port: port(), user: val('user'), path: val('path').replace(/\/+$/, ''), host_key: seen.host_key, password: f.password.control.value } : to === 's3' ? { kind: 's3', ...Object.fromEntries(['endpoint', 'bucket', 'prefix', 'region', 'access_key', 'secret_key'].map((k) => [k, val(k)])) } : { kind: 'usb', disk: to.slice(4), folder });
 
   const create = (path, extra, label) => (work = attempt(async (password) => {
     const d = blank();
@@ -217,6 +224,15 @@ async function wizard(connect, first) {
     return post(path, { name: val('name'), ...place(), sources: [...picked], ...sch.get(), ...extra, admin_password: password }, { label, timeout: SLOW });
   }, pw, say));
 
+  // The other NAS before it is trusted: its fingerprint, and how it lets us in.
+  const trust = {
+    title: t('bk.sftp_check'), about: () => val('host'), ok: t('bk.sftp_trust'), focus: '[data-testid="sftp-password"]',
+    draw: () => {
+      const line = `restrict ${seen.public_key}`;
+      return [h('p', t('bk.sftp_finger')), h('p.b-print', { 'data-testid': 'sftp-fingerprint' }, seen.fingerprint), f.password,
+        fold(t('bk.sftp_by_hand'), h('p', t('bk.sftp_by_hand_text', { user: val('user') })), h('pre.code', { 'data-testid': 'sftp-key' }, line), h('div.go', copyButton(line, t('bk.sftp_our_key'))))];
+    },
+  };
   const last = connect ? {
     title: t('bk.connect_key_title'), about: () => t('bk.connect_key_about'), ok: t('bk.connect_do'), focus: '[data-testid="connect-key"]',
     draw: () => [found.length > 1 ? field({ label: t('bk.scan_nas'), control: select({ options: found.map((x) => ({ value: x, label: x })), value: folder, testid: 'connect-nas', onChange: (v) => { folder = v; } }) }) : null, f.key, f.name, pw, err],
@@ -231,14 +247,19 @@ async function wizard(connect, first) {
     ready: () => !blank() || wiped.checked,
     next: async () => filled(['name']) && create('/api/v1/backups', { enabled: true }, t('bk.task_add', { name: val('name') })),
   };
-  const w = steps([
+  const list = [
     connect ? null : { title: t('bk.what_q'), about: () => t('bk.what_about'), draw: () => (all.length ? [sourceRows(all, picked, () => w.sync()), sch.el] : [h('p', t('bk.no_sources'))]), ready: () => picked.size > 0 },
     {
       title: connect ? t('bk.connect_where') : t('bk.where_q'), about: () => (connect ? t('bk.connect_about') : [...picked].map(sourceWord).join(', ')), draw: where, ready: () => Boolean(to),
       next: async () => {
         say('');
         if (!placed()) return false;
-        if (connect && to !== 's3') {
+        if (list.includes(trust)) list.splice(list.indexOf(trust), 1);
+        if (to === 'sftp') {
+          try { seen = await post('/api/v1/backups/host', { host: val('host'), port: port() }, { label: t('bk.task_host', { host: val('host') }), timeout: SLOW }); } catch (e) { say(placeError(e)); return false; }
+          list.splice(-1, 0, trust);
+        }
+        if (connect && to.startsWith('usb:')) {
           try { found = (await post('/api/v1/backups/disks/scan', { disk: to.slice(4) }, { label: t('bk.task_scan'), timeout: SLOW })).folders || []; } catch (e) { say(errText(e)); return false; }
           if (!found.length) { say(t('bk.scan_none')); return false; }
           folder = found[0];
@@ -247,7 +268,8 @@ async function wizard(connect, first) {
         return true;
       },
     }, last,
-  ].filter(Boolean), { testid: 'backup-wizard' });
+  ].filter(Boolean);
+  const w = steps(list, { testid: 'backup-wizard' });
   // A disk plugged in while the window is open shows up by itself.
   const timer = setInterval(async () => {
     if (w.at() !== (connect ? 0 : 1)) return;
@@ -255,7 +277,7 @@ async function wizard(connect, first) {
       const now = await get('/api/v1/backups/disks');
       if (JSON.stringify(now) === JSON.stringify(places) || !w.open()) return;
       places = now;
-      if (to !== 's3' && !disks().some((d) => `usb:${d.uuid}` === to) && !blank()) to = '';
+      if (!['s3', 'sftp'].includes(to) && !disks().some((d) => `usb:${d.uuid}` === to) && !blank()) to = '';
       w.redraw();
     } catch { /* the next time */ }
   }, 5000);

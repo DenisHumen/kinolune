@@ -48,10 +48,11 @@ export const currentLang = () => lang;
 /** True when `key` exists in the current dictionary or the fallback. */
 export const has = (key) => key in dict || key in fallback;
 
-/** Translates `key`, replacing {name} placeholders from `vars`. A missing key returns the key. */
+/** Translates `key`, replacing {name} placeholders from `vars` (`@system`, the system disk
+ * among the pools, as words). A missing key returns the key. */
 export function t(key, vars) {
   let s = dict[key] ?? fallback[key] ?? key;
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (!(k in vars) ? m : vars[k] === '@system' ? t('pool.system') : String(vars[k])));
   return s;
 }
 

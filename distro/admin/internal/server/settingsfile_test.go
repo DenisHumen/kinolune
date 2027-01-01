@@ -132,7 +132,7 @@ func policies(daily int) []snapshots.Subvolume {
 }
 
 // secrets in every place of the old server that could have one.
-var secrets = []string{"hunter2-mail", "S3KEYsecret", "AKIAEXAMPLE", "app-db-pass", "tail-GROUP"}
+var secrets = []string{"topic-of-anna", "hunter2-mail", "S3KEYsecret", "AKIAEXAMPLE", "app-db-pass", "tail-GROUP"}
 
 func oldHome() *home {
 	h := &home{
@@ -141,14 +141,14 @@ func oldHome() *home {
 			{ID: "0123456789ab", Name: "Документы", Pool: "attic", Dir: "Документы", Everyone: "none", People: map[string]string{"maksym": "write"}, Trash: true},
 			{ID: "0123456789ac", Name: "Old", Pool: "cellar", Dir: "Old", Everyone: "read"}}},
 		policies: policies(30),
-		notify:   notify.Settings{Ntfy: "https://ntfy.sh/topic", Mail: &notify.Mail{To: "anna@example.com", Host: "smtp.example.com", Port: 465, User: "anna", Password: secrets[0]}},
+		notify:   notify.Settings{Ntfy: "https://ntfy.sh/" + secrets[0], Mail: &notify.Mail{To: "anna@example.com", Host: "smtp.example.com", Port: 465, User: "anna", Password: secrets[1]}},
 		machine:  privhelper.Machine{Hostname: "attic-nas", Timezone: "Europe/Kyiv", Language: "uk"},
 		pools:    []string{"attic", "cellar"},
 	}
 	t := backup.View{}
-	t.ID, t.Name, t.Kind, t.Every, t.At, t.Endpoint, t.Bucket, t.Tail = "b1", "Cloud of Anna", "s3", "day", "03:00", "https://"+secrets[2]+".example.com", "anna-bucket", secrets[4]
+	t.ID, t.Name, t.Kind, t.Every, t.At, t.Endpoint, t.Bucket, t.Tail = "b1", "Cloud of Anna", "s3", "day", "03:00", "https://"+secrets[3]+".example.com", "anna-bucket", secrets[5]
 	h.targets = []backup.View{t}
-	a := apps.View{App: apps.App{ID: "photos", Title: "Photos of Anna", Pool: "attic", Secrets: []apps.Env{{Name: "DB", Value: secrets[3]}}}}
+	a := apps.View{App: apps.App{ID: "photos", Title: "Photos of Anna", Pool: "attic", Secrets: []apps.Env{{Name: "DB", Value: secrets[4]}}}}
 	h.apps = []apps.View{a}
 	return h
 }
@@ -222,7 +222,7 @@ func TestSettingsFileOnAnotherServer(t *testing.T) {
 	}
 	got := steps(restore(file, "correct horse"))
 	for what, state := range map[string]string{"person:anna": "already", "person:maksym": "done", "sharing:": "done", "folder:Документы": "done", "folder:Old": "failed",
-		"versions:attic/photos": "done", "notify:": "done", "notify:anna@example.com": "hand", "ups:": "done", "updates:": "done", "backup:Cloud of Anna": "hand",
+		"versions:attic/photos": "done", "notify:": "hand", "notify:anna@example.com": "hand", "ups:": "done", "updates:": "done", "backup:Cloud of Anna": "hand",
 		"app:Photos of Anna": "hand", "server:attic-nas": "done"} {
 		if got[what].State != state {
 			t.Errorf("%s: %+v, not %s", what, got[what], state)
@@ -232,7 +232,7 @@ func TestSettingsFileOnAnotherServer(t *testing.T) {
 		t.Errorf("%+v %+v", got["folder:Old"], got["person:maksym"])
 	}
 	if to.machine.Hostname != "attic-nas" || to.policies[0].Policy.Daily != 30 || !to.settings.MediaGuestRead || to.settings.Folders[0].People["maksym"] != "write" ||
-		to.notify.Ntfy == "" || to.notify.Mail != nil {
+		to.notify.Ntfy != "" || to.notify.Mail != nil {
 		t.Errorf("%+v %+v %+v", to.machine, to.settings, to.notify)
 	}
 	// The other pool comes later; what is here stays.
