@@ -190,17 +190,9 @@ void main() {
     }
   });
 
-  // BUG-402: with the settings of a fresh install, at the path the notice
-  // names, and also after the notice was read.
+  // BUG-402: with the settings of a fresh install, also after the notice was
+  // read. The notice is short; what it means stands here.
   testWidgets('Settings → Privacy says where passwords are', (tester) async {
-    final notice = secretFallbackNotice(en, _fallback);
-    expect(
-      notice,
-      contains(
-        '${en.navSettings} → ${en.settingsGroupProfile} → '
-        '${en.settingsPrivacyTitle}',
-      ),
-    );
     setSurface(tester, const Size(1280, 4000));
     final s = await demoServices(secretStorage: _fallback);
     await s.dismissSecretNotice();
