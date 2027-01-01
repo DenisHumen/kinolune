@@ -70,7 +70,7 @@ use lexicon::RootKind;
 /// anime numbering (META-037). Bump when any of them changes what a file
 /// is: every automatic decision made by an older version is reviewed on the
 /// next scan (`pa-catalog` `replan_outdated`).
-pub const PARSER_VERSION: &str = "0.4.5";
+pub const PARSER_VERSION: &str = "0.4.6";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
@@ -857,6 +857,29 @@ mod tests {
         }
         // An icon of a font somewhere above the range is left alone.
         assert!(matches!(plain_characters("a\u{f0f0}b"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn a_big_number_in_brackets_opens_the_title() {
+        let p = parse("Films/(500) Days of Summer [2009] [720p] [WEBRip].mkv");
+        assert_eq!(
+            p.best().parsed.title.as_deref(),
+            Some("(500) Days of Summer")
+        );
+        assert_eq!(p.best().parsed.year, Some(2009));
+        assert!(p.best().parsed.absolute.is_empty() && p.best().parsed.episodes.is_empty());
+        for name in ["(01) Pilot.mkv", "(001) Pilot.mkv"] {
+            let p = parse(&format!("Show/{name}"));
+            assert!(
+                !p.best()
+                    .parsed
+                    .title
+                    .clone()
+                    .unwrap_or_default()
+                    .contains('('),
+                "{name}"
+            );
+        }
     }
 
     #[test]

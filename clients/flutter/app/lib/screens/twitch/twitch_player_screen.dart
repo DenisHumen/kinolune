@@ -65,6 +65,7 @@ import 'package:pa_player/pa_player.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../../config.dart';
+import '../../errors/friendly_errors.dart' show errorTextOf;
 import '../../flavor.dart';
 import '../../features/twitch/chat/chat_host.dart';
 import '../../features/twitch/chat/chat_model.dart';
@@ -1628,7 +1629,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       );
     } catch (e) {
       messenger?.showSnackBar(
-        SnackBar(content: Text(l.twitchDownloadError('$e'))),
+        SnackBar(content: Text(l.twitchDownloadError(errorTextOf(l, e)))),
       );
     }
   }

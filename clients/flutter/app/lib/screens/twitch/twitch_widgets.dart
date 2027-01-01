@@ -338,6 +338,13 @@ class _MediaCard extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onCaptionTap ?? onTap,
+              // As on the picture: a long press opens the menu, not the card.
+              onLongPressStart: onContextMenu == null
+                  ? null
+                  : (e) => onContextMenu!(e.globalPosition),
+              onSecondaryTapUp: onContextMenu == null
+                  ? null
+                  : (e) => onContextMenu!(e.globalPosition),
               // The card above is the button for screen readers (UI-021).
               excludeFromSemantics: true,
               child: Row(

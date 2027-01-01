@@ -53,6 +53,7 @@ import '../offline/offline_ui.dart';
 import '../platform/title_handoff.dart' show TitlePage;
 import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
+import '../library/while_seen.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
 import '../sync/live_progress.dart';
@@ -276,7 +277,7 @@ class _ShowDetailState extends State<_ShowDetail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_episodes != null) return;
-    _episodes = _watch();
+    _episodes = whileSeen(context, _watch);
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
@@ -506,7 +507,7 @@ class _ShowDetailState extends State<_ShowDetail> {
       _order = order;
       _season = null;
       _seasonFromRoute = false;
-      _episodes = _watch();
+      _episodes = whileSeen(context, _watch);
     });
   }
 
@@ -1667,7 +1668,7 @@ class SeasonEpisodesScreen extends StatefulWidget {
 }
 
 class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
-  late final Stream<ShowEpisodes> _episodes = widget.watch();
+  late final Stream<ShowEpisodes> _episodes = whileSeen(context, widget.watch);
 
   /// On a TV the remote starts on the episode to watch next, or on the first
   /// one: without a focus OK does nothing (BUG-692).

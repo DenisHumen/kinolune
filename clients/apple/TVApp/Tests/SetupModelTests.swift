@@ -173,6 +173,17 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(SourcesModel.status(of: row), "Not answering")
     }
 
+    func testErrorsOfTheSetupArePlain() {
+        let errors: [Error] = [
+            FamilyError.Failed(details: "raw words"), LibraryBrowseError.Unavailable(details: "raw words"),
+            LibraryBrowseError.Invalid(details: "raw words"), LibraryBrowseError.Failed(details: "raw words"),
+        ]
+        for error in errors {
+            XCTAssertTrue(SetupModel.describe(error).hasPrefix("Could not connect"))
+        }
+        XCTAssertEqual(SetupModel.describe(PlayCheck.failed(details: "raw words")), "Could not connect")
+    }
+
     // BUG-261: the server was off when the password was typed.
     func testASourceThatAnswersLaterIsRead() async throws {
         let setup = SetupModel()

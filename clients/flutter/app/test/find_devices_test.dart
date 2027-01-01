@@ -729,6 +729,31 @@ void main() {
     expect(home, findsOneWidget);
   });
 
+  testWidgets('«Watch» in the setup opened from Settings goes Home (BUG-707)', (
+    t,
+  ) async {
+    final services = await demoServices();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    for (final (watch, section) in [
+      (false, Section.settings),
+      (true, Section.home),
+    ]) {
+      expect(shell.section, Section.settings);
+      unawaited(
+        openOnboarding(shell.navigatorOf(Section.settings)!.overlay!.context),
+      );
+      await settle(t, 12);
+      final setup = t.widget<OnboardingScreen>(find.byType(OnboardingScreen));
+      (watch ? setup.onWatch! : setup.onFinish)();
+      await settle(t, 12);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(shell.section, section);
+    }
+  });
+
   testWidgets('several new devices are one window (BUG-706)', (t) async {
     final (:pc, laptop: _) = _home();
     final services = await _services(pc);
@@ -749,6 +774,8 @@ void main() {
     await t.pumpWidget(testApp(services));
     await settle(t);
     expect(find.text(en.familyJoinedNewsMany(3)), findsOneWidget);
+    // On the screen is told: a restart does not bring it again.
+    expect(pc.fresh, isEmpty);
     for (final name in ['Phone', 'Tablet', 'Laptop']) {
       expect(find.text(name), findsOneWidget);
     }
@@ -760,7 +787,7 @@ void main() {
     await t.tap(_key('family-new-device-remove'));
     await settle(t);
     expect(find.text('Tablet'), findsNothing);
-    expect(pc.fresh.map((d) => d.deviceId), ['a', 'c']);
+    expect(find.text('Phone'), findsOneWidget);
     await t.tap(_key('family-new-device-ok'));
     await settle(t);
     expect(pc.fresh, isEmpty);
@@ -783,6 +810,8 @@ void main() {
     await t.pumpWidget(testApp(services));
     await settle(t);
     expect(find.text(en.familyJoinedNews('Phone')), findsOneWidget);
+    // On the screen is told: a restart does not bring it again.
+    expect(pc.fresh, isEmpty);
     expect(find.text(en.familyJoinedNewsBy('TV')), findsOneWidget);
     await capture(t, 'sub-043-news-desktop');
     await t.tap(_key('family-new-device-ok'));
@@ -806,6 +835,36 @@ void main() {
     await settle(t);
     expect(pc.fresh, isEmpty);
     expect(_key('family-new-device'), findsNothing);
+  });
+
+  testWidgets('news that came out of sight waits for the app', (t) async {
+    final (:pc, laptop: _) = _home();
+    final services = await _services(pc);
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    addTearDown(
+      () => t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    pc.comes(
+      const NewFamilyDevice(
+        deviceId: 'a',
+        name: 'Phone',
+        kind: SyncDeviceKind.phone,
+      ),
+    );
+    await t.pump(const Duration(seconds: 1));
+    // Nobody has seen it.
+    expect(pc.fresh, hasLength(1));
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t);
+    expect(find.text(en.familyJoinedNews('Phone')), findsOneWidget);
+    expect(pc.fresh, isEmpty);
   });
 
   testWidgets('a source the others removed goes here, or stays', (t) async {
@@ -891,6 +950,45 @@ void main() {
       c.dispose();
       await t.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('signed out, the card goes; what is not known is not promised '
+      '(BUG-757)', (t) async {
+    final sync = FakeDeviceSync.demo()
+      ..cloudNews = CloudNews.turnedOn
+      ..accountSteps = [AccountStep.removed];
+    String? account = 'acc-1';
+    final c = CloudSyncController(
+      sync: sync,
+      accountId: () => account,
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      allowed: () => true,
+    );
+    await c.load();
+    expect(c.news, CloudNews.turnedOn);
+    expect((c.keys, c.noKeys), (false, false));
+    final services = await _services(sync);
+    await t.pumpWidget(
+      Services(
+        services: services,
+        child: FormFactorScope(
+          formFactor: FormFactor.phone,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: CloudNewsCard(cloud: c)),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text(en.cloudNewsTitle), findsOneWidget);
+    expect(find.text(en.cloudNewsBody), findsNothing);
+    account = null;
+    expect(c.news, CloudNews.none);
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
   });
 
   test('what was not read is said after the next start', () async {

@@ -31,6 +31,7 @@ import 'package:pa_design/pa_design.dart'
         PaMotion,
         PaWaiting;
 
+import '../../errors/friendly_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../shell/film_route.dart' show FilmWords;
 import '../../shell/glass_nav_bar.dart' show BarBack, PageTopShade;
@@ -50,6 +51,24 @@ import '../../widgets/thing_row.dart';
 import '../../widgets/waiting.dart';
 import '../detail_actions.dart' show OnGlass;
 import '../detail_sections.dart' show DetailPageBody;
+
+/// Why a download or a recording waits or failed, by the code the core's
+/// words start with. Null: its state says all there is to say.
+String? twitchJobTrouble(
+  AppLocalizations l, {
+  String? waitingFor,
+  String? error,
+}) => switch (waitingFor) {
+  'network' => l.offlineStateWaitingNetwork, // l10n-ignore
+  'disk_unavailable' => l.offlineStateWaitingDisk, // l10n-ignore
+  'disk_reserve' || 'quota' || 'too_large' || 'resources' => // l10n-ignore
+  l.offlineStateWaitingSpace,
+  _ => switch (error?.split(':').first) {
+    null => null,
+    'usher_403' => l.twitchSubOnly, // l10n-ignore
+    final code => knownErrorText(l, code),
+  },
+};
 
 /// The one red thing: who has it is on air.
 class LiveDot extends StatelessWidget {

@@ -2959,6 +2959,7 @@ class RustLibrary
     kind: switch (d.kind) {
       'bluray' => DriveDiscKind.bluRay,
       'dvd' => DriveDiscKind.dvd,
+      'files' => DriveDiscKind.files,
       _ => DriveDiscKind.audioCd,
     },
     protection: d.protection,

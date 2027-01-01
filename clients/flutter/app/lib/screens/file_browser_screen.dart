@@ -21,6 +21,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/friendly_errors.dart';
 import '../files/file_list.dart';
 import '../files/files_screen.dart' show openFiles;
 import '../integration/library.dart';
@@ -43,9 +44,11 @@ import '../widgets/format.dart';
 import 'away_offer.dart' show reachOwnServer;
 import 'detail_sections.dart' show formatSize;
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
+import 'music/music_pages.dart' show showTrackMenu;
 import 'own_videos.dart' show contentKindsOf;
 import 'playback.dart' show playLooseFile, playTracks, showUnplayable;
 import 'routes.dart';
+import 'search_start.dart' show searchCardMenu;
 import '../widgets/thing_row.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/work_page.dart';
@@ -476,6 +479,28 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     }
   }
 
+  /// The menu of a recognized file, as in the library.
+  Future<void> _itemMenu(LibraryItem item, Offset at) async {
+    final library = _services.library;
+    if (item.kind == ItemKind.track) {
+      await showTrackMenu(
+        context,
+        libraryMusic(library),
+        MusicTrack.fromItem(item),
+        position: at,
+      );
+    } else {
+      await searchCardMenu(context, item, at);
+    }
+    final now = await library.item(item.id);
+    if (!mounted) return;
+    if (now != null) {
+      setState(() => _items[item.id] = now);
+    } else if (_items.remove(item.id) != null) {
+      await _load();
+    }
+  }
+
   /// What can be done with a folder (LIB-025, UI-034).
   Future<void> _folderMenu(
     BrowseEntry e, {
@@ -599,7 +624,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
           text: l.browserError,
           detail: error is SourceException
               ? sourceErrorText(l, error.code)
-              : '$error',
+              : errorTextOf(l, error),
           action: KButton(
             autofocus: d.isTv,
             icon: Icons.refresh_rounded,
@@ -629,6 +654,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
           // UI-034: a folder's own action; inside a personal source every
           // folder is already there.
           final place = e.isFolder && _canMovePlaces && !_places.wholeSource;
+          final item = e.isFolder ? null : _itemOf(e);
           return _EntryRow(
             key: ValueKey('browser-entry-${e.relPath}'),
             entry: e,
@@ -652,6 +678,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
                     anchor: anchor,
                   )
                 : null,
+            onItemMenu: item == null ? null : (at) => _itemMenu(item, at),
           );
         },
       );
@@ -788,6 +815,7 @@ class _EntryRow extends StatelessWidget {
     this.personal = false,
     this.kind,
     this.onMenu,
+    this.onItemMenu,
   });
 
   final BrowseEntry entry;
@@ -811,6 +839,9 @@ class _EntryRow extends StatelessWidget {
 
   /// «Это не то», «Перенести в Личное» and back; null: nothing to do.
   final EntryMenu? onMenu;
+
+  /// A recognized file: the menu of its title or song.
+  final ValueChanged<Offset>? onItemMenu;
 
   IconData get _icon {
     final e = entry;
@@ -880,7 +911,7 @@ class _EntryRow extends StatelessWidget {
           : const [],
       trailing: e.isFolder ? const RowChevron() : null,
       onTap: onTap,
-      onMenu: menu == null ? null : (at) => menu(origin: at),
+      onMenu: menu == null ? onItemMenu : (at) => menu(origin: at),
       actions: [
         if (menu != null)
           Builder(

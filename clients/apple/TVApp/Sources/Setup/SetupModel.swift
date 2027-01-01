@@ -3,6 +3,7 @@
 // until a phone takes it, the scan that follows, the family's sync while
 // the app is open. One for the app: a scan goes on while one looks around.
 import Foundation
+import OSLog
 import PACore
 import UIKit
 
@@ -325,7 +326,11 @@ final class SetupModel: ObservableObject {
             progress = nil
             switch result {
             case let .success(done): report = done
-            case let .failure(error): report = FillReport(files: 0, errors: [Self.describe(error)], cancelled: false)
+            case let .failure(error):
+                report = FillReport(files: 0, errors: [String(describing: error)], cancelled: false)
+            }
+            for error in report?.errors ?? [] {
+                Self.logger.error("not read: \(error, privacy: .private)")
             }
             await onLibraryChanged?()
             if !again.isEmpty {
@@ -365,24 +370,29 @@ final class SetupModel: ObservableObject {
 
     // MARK: Texts
 
+    /// What a person reads. The words of the core are English: they go to
+    /// the log only (BUG-734).
     nonisolated static func describe(_ error: Error) -> String {
+        logger.error("setup: \(String(describing: error), privacy: .private)")
         switch error {
-        case let FamilyError.Failed(details): details
-        case FamilyError.AlreadyPaired: String(localized: "This Apple TV is already set up with your devices.")
-        case is FamilyError: String(localized: "The code is no longer valid.")
-        case let LibraryBrowseError.Unavailable(details), let LibraryBrowseError.Invalid(details),
-             let LibraryBrowseError.Failed(details): details
-        default: String(describing: error)
+        case FamilyError.Failed: return String(localized: "Could not connect")
+        case FamilyError.AlreadyPaired: return String(localized: "This Apple TV is already set up with your devices.")
+        case is FamilyError: return String(localized: "The code is no longer valid.")
+        default: return String(localized: "Could not connect. Check the address, the username and the password.")
         }
     }
 
+    nonisolated private static let logger = Logger(subsystem: "app.kinolune.tv", category: "setup")
+
     static func describe(_ check: PlayCheck) -> String {
         switch check {
-        case .ready: ""
-        case .passwordNeeded: String(localized: "The server did not accept the username or the password.")
-        case .unreachable: String(localized: "The server does not answer. Check the address and that it is on.")
-        case .notFound: String(localized: "There is no such folder on the server.")
-        case let .failed(details): details
+        case .ready: return ""
+        case .passwordNeeded: return String(localized: "The server did not accept the username or the password.")
+        case .unreachable: return String(localized: "The server does not answer. Check the address and that it is on.")
+        case .notFound: return String(localized: "There is no such folder on the server.")
+        case let .failed(details):
+            logger.error("setup: \(details, privacy: .private)")
+            return String(localized: "Could not connect")
         }
     }
 }

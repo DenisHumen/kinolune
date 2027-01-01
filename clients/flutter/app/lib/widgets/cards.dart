@@ -241,6 +241,7 @@ class PosterCard extends StatelessWidget {
               else
                 _Caption(
                   onTap: onTap,
+                  onContextMenu: onContextMenu,
                   shown: captioned,
                   children: [
                     Text(
@@ -463,6 +464,7 @@ class LandscapeCard extends StatelessWidget {
             else
               _Caption(
                 onTap: onTap,
+                onContextMenu: onContextMenu,
                 children: [
                   Text(
                     title,
@@ -718,6 +720,7 @@ class AlbumCard extends StatelessWidget {
             else
               _Caption(
                 onTap: onTap,
+                onContextMenu: onContextMenu,
                 children: [
                   Text(
                     title,
@@ -1301,12 +1304,20 @@ class _FoldedTileLayout extends SliverGridRegularTileLayout {
 
 /// Caption under a card: clickable with mouse/touch, not a separate focus stop.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.children, this.onTap, this.shown = true});
+  const _Caption({
+    required this.children,
+    this.onTap,
+    this.onContextMenu,
+    this.shown = true,
+  });
 
   final bool shown;
 
   final List<Widget> children;
   final VoidCallback? onTap;
+
+  /// The menu of the card: without it a long press here would open the card.
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) => TvIdleCaption(
@@ -1315,6 +1326,15 @@ class _Caption extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPressStart: onContextMenu == null
+            ? null
+            : (e) {
+                Haptics.play(HapticEvent.longPress);
+                onContextMenu!(e.globalPosition);
+              },
+        onSecondaryTapUp: onContextMenu == null
+            ? null
+            : (e) => onContextMenu!(e.globalPosition),
         // The card above is the button for screen readers; a second "tap"
         // node with the caption would be a duplicate (UI-021).
         excludeFromSemantics: true,
