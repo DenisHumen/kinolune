@@ -11,18 +11,62 @@ on:
         description: Version to start from
         default: 0.1.0-alpha.30
       new:
-        description: The last release
+        description: The last release, or the version of the dry run
         default: 0.1.0-alpha.31
+      new_run:
+        description: A dry run of release-app.yml with the new setup (its number); empty, the released one
+        default: ""
 
 permissions:
   contents: read
+  actions: read # the setup of a dry run
 
 concurrency:
   group: windows-update-live-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  upgrade:
+    name: A library through the update
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      OLD: ${{ inputs.old || '0.1.0-alpha.30' }}
+      NEW: ${{ inputs.new || '0.1.0-alpha.31' }}
+      NEW_RUN: ${{ inputs.new_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Both installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "app-v$env:OLD" -R $env:GITHUB_REPOSITORY -p "*-windows-x64-setup.exe" -D old
+          if ($env:NEW_RUN) {
+            gh run download $env:NEW_RUN -R $env:GITHUB_REPOSITORY -n windows -D new
+          } else {
+            gh release download "app-v$env:NEW" -R $env:GITHUB_REPOSITORY -p "*-windows-x64-setup.exe" -D new
+          }
+          Get-ChildItem old, new -Recurse -Filter *setup.exe | Select-Object FullName, Length
+      - name: The library stays
+        shell: pwsh
+        run: |
+          $old = (Get-ChildItem old -Recurse -Filter *setup.exe)[0].FullName
+          $new = (Get-ChildItem new -Recurse -Filter *setup.exe)[0].FullName
+          $film = (Get-ChildItem docs/screenshots/progress -Recurse -Filter *.mp4)[0].FullName
+          ./tools/qa/windows/upgrade-over.ps1 -Old $env:OLD -Setup $old -New $env:NEW -NewSetup $new -Film $film -Out out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-upgrade-library
+          path: out
+          if-no-files-found: ignore
+
   update:
+    # Only between two releases: the app finds the new one by itself.
+    if: inputs.new_run == '' && github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
