@@ -189,7 +189,9 @@ class _ExportCard extends StatelessWidget {
     final can = diagnostics.available;
     return Padding(
       key: const ValueKey('status-export'),
-      padding: EdgeInsets.only(bottom: d.isTv ? 22 : 32),
+      // On a TV in line with the headings below: the ring of the button was
+      // cut by the edge of the list (BUG-698).
+      padding: EdgeInsets.only(left: d.isTv ? 12 : 0, bottom: d.isTv ? 22 : 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

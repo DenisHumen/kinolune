@@ -4118,7 +4118,7 @@
   "@healthSyncAlone": {
     "description": "Status page, sync: no other device is paired and no folder was chosen; not a problem."
   },
-  "healthSyncAuto": "Starts by itself once a network folder is added",
+  "healthSyncAuto": "Starts by itself once there is a network folder it can write to",
   "@healthSyncAuto": {
     "description": "Health screen: automatic folder sync (SYNC-015) without a folder yet."
   },

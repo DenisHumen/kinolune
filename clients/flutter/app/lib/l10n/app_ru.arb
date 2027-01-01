@@ -974,7 +974,7 @@
   "healthSummaryProblem": "Есть проблема — её можно исправить ниже",
   "healthSummaryWarning": "Почти всё в порядке — есть на что взглянуть",
   "healthSyncAlone": "Это устройство не связано с другими",
-  "healthSyncAuto": "Включится сама, когда появится сетевая папка",
+  "healthSyncAuto": "Включится сама, когда появится сетевая папка с правом записи",
   "healthSyncFailed": "Не прошла",
   "healthSyncLast": "Последняя — {ago}",
   "healthSyncNever": "Ещё ни разу не прошла",
