@@ -241,6 +241,21 @@ mod tests {
         assert!(pc.authorize("tv").is_ok() && phone.authorize("tv").is_ok());
     }
 
+    /// The computer is gone for good: whoever signs in later still knows,
+    /// and is known to, the ones that signed in before.
+    #[test]
+    fn a_third_one_finds_the_second_while_the_first_is_off() {
+        let mut pc = Family::found(id("pc"), "PC", DeviceKind::Desktop, 1).unwrap();
+        let (_, text) = pc.account_key(2).unwrap();
+        let (mut phone, of_phone) = joined(&text, &[letter(&pc)], "phone", 3);
+        let left = [letter(&phone), letter(&pc), of_phone];
+        let (tv, of_tv) = joined(&text, &left, "tv", 4);
+        assert!(tv.authorize("phone").is_ok());
+        assert_eq!(tv.others(), 2);
+        take(&mut phone, &of_tv);
+        assert!(phone.authorize("tv").is_ok());
+    }
+
     #[test]
     fn two_that_join_at_once_are_both_known() {
         let mut pc = Family::found(id("pc"), "PC", DeviceKind::Desktop, 1).unwrap();
