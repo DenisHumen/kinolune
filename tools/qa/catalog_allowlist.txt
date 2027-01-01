@@ -72,6 +72,9 @@ files-list  # list view container of the file view
 files-page  # file view scaffold
 files-trash-list  # list view container of the trash
 files-trash-page  # trash scaffold
+film-light  # мягкий свет постера под страницей
+film-poster  # постер, тающий по дороге к странице
+film-window  # окно страницы, растущей из карточки (DSN-062)
 folder-error  # error text under «Тип и нумерация»; cited as REV-26
 folder-numbering-editor  # container of the numbering editor; cited as REV-22
 folder-numbering-example  # example text of the numbering editor; cited as REV-23
@@ -146,6 +149,7 @@ os-update-progress  # DIST-036: progress bar of a running operation
 os-update-size  # DIST-036: size and time text
 osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
 osd-ends-at  # time the film ends, under the title (DSN-047)
+osd-pad-sign  # DSN-068: the sign of the gamepad button on the capsule, a picture
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 osd-volume  # row of the volume: the button and the line are cited
@@ -271,8 +275,8 @@ tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
 tv-dense-name  # DSN-065: the name under the poster in the focus, a text
-osd-pad-sign  # DSN-068: the sign of the gamepad button on the capsule, a picture
 tv-episode-still-*  # картинка за страницей сериала, меняется сама
+tv-first-stills  # stills of the watched episodes over the large picture of Home on a TV
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 tv-keyboard-place  # место клавиатуры в дереве, само ничего не показывает
 tv-light  # DSN-061: the layer of light under the pages of the TV mode, nothing to press
@@ -339,7 +343,3 @@ waiting  # DSN-054: ring of a health line that is being checked
 watched-blur  # DSN-045: blurred rest of a started still; only in tests now
 watched-left  # DSN-045: time left on a started still; only in tests now
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back
-tv-first-stills  # stills of the watched episodes over the large picture of Home on a TV
-film-window  # окно страницы, растущей из карточки (DSN-062)
-film-poster  # постер, тающий по дороге к странице
-film-light  # мягкий свет постера под страницей
