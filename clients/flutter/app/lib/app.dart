@@ -162,7 +162,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
 
-  /// Where the focus was when App Lock covered the app (BUG-732).
+  /// Where the focus was when App Lock covered the app (BUG-742).
   FocusNode? _beforeLock;
   bool _wasLocked = false;
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
@@ -733,7 +733,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
 
   /// App Lock takes the focus off the whole app. Nobody gave it back: a
   /// remote or a keyboard then had nothing to press and no way to move on
-  /// (BUG-732).
+  /// (BUG-742).
   void _lockSeen(bool locked) {
     if (locked == _wasLocked) return;
     _wasLocked = locked;

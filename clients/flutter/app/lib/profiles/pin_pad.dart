@@ -162,7 +162,7 @@ class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
     // Hidden sections of the shell (IndexedStack) take no focus; the pad
     // focuses "1" each time it comes on screen.
     // Nor does a pad that App Lock covers: it waits, still, until the app is
-    // open again (BUG-732).
+    // open again (BUG-742).
     final shown =
         Visibility.of(context) && TickerMode.valuesOf(context).enabled;
     if (shown && !_shown && widget.autofocus) {

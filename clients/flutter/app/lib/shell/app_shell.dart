@@ -905,7 +905,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     });
   }
 
-  /// Into a section that the PIN has just opened (BUG-730): its pages are
+  /// Into a section that the PIN has just opened (BUG-740): its pages are
   /// built only now, in a frame or two.
   void _enterOpened([int frames = 4]) {
     WidgetsBinding.instance
@@ -938,7 +938,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
 
   /// The page's route: the scope right under the section's navigator (whose
   /// own node is not a scope: TV-002, it was never found). The PIN of a
-  /// closed section stands in place of the navigator (BUG-730).
+  /// closed section stands in place of the navigator (BUG-740).
   FocusNode? _tvPageScope(FocusNode node) {
     final ctx = node.context;
     final gate = ctx == null || !ctx.mounted ? null : SectionLock.scopeOf(ctx);

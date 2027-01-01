@@ -673,7 +673,7 @@ void main() {
   });
 
   for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
-    testWidgets('BUG-732: after App Lock the focus is where it was ($ff)', (
+    testWidgets('BUG-742: after App Lock the focus is where it was ($ff)', (
       t,
     ) async {
       final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
@@ -700,7 +700,7 @@ void main() {
   }
 
   testWidgets(
-    'BUG-732: Search Lock under App Lock: the remote is in the menu',
+    'BUG-742: Search Lock under App Lock: the remote is in the menu',
     (t) async {
       final prefs = _prefs()
         ..values[Preferences.profilesAppLock] = 'true'

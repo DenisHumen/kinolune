@@ -398,7 +398,7 @@ void main() {
   });
 
   for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
-    testWidgets('BUG-731: «OK» twice at once opens one window ($ff)', (
+    testWidgets('BUG-741: «OK» twice at once opens one window ($ff)', (
       t,
     ) async {
       setSurface(t, const Size(960, 540), dpr: 2);

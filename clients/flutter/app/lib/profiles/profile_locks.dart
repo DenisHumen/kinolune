@@ -72,7 +72,7 @@ class _LockedPage extends StatefulWidget {
 
 class _LockedPageState extends State<_LockedPage> {
   /// A page of its own for the remote: without it Left from «1» was on the
-  /// top menu, and «Movies» opened (BUG-730). Up still leaves for the menu.
+  /// top menu, and «Movies» opened (BUG-740). Up still leaves for the menu.
   final _scope = FocusScopeNode(
     debugLabel: 'profiles-gate',
     skipTraversal: true,

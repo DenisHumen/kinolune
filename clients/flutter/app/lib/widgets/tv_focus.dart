@@ -150,7 +150,7 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
 
   /// A window takes the focus a moment after it opened. The second press of a
   /// quick «OK, OK» was still for the button under it, and two windows stood
-  /// one over the other (BUG-731).
+  /// one over the other (BUG-741).
   bool _late(KeyEvent e) {
     if (!_selectKeys.contains(e.logicalKey)) return false;
     if (e is! KeyDownEvent) {

@@ -370,7 +370,7 @@ void main() {
     expect(strayed, isEmpty);
   });
 
-  testWidgets('BUG-730: Left and Right do not leave the PIN of the '
+  testWidgets('BUG-740: Left and Right do not leave the PIN of the '
       'settings', (t) async {
     setSurface(t, const Size(1920, 1080), dpr: 1);
     final s = await demoServices(
