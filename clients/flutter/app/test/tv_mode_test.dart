@@ -68,7 +68,7 @@ void main() {
     _shell(t).select(Section.movies);
     await settle(t);
     await t.tap(find.byKey(const ValueKey('nav-tv-mode')));
-    await settle(t);
+    await throughCurtain(t);
     expect(_tvMenu, findsOneWidget);
     expect(_shell(t).section, Section.movies);
     // Drawn as on a TV, whatever the monitor; a 16:10 one has more height.
@@ -85,7 +85,7 @@ void main() {
     await settle(t, 8);
     await capture(t, 'dsn-064-quick-menu');
     await t.tap(find.byKey(const ValueKey('tv-quick-window')));
-    await settle(t);
+    await throughCurtain(t);
     expect(_tvMenu, findsNothing);
     expect(s.tvMode.on, isFalse);
     expect(MediaQuery.sizeOf(t.element(find.byType(AppShell))).height, 900);
@@ -113,10 +113,10 @@ void main() {
     await t.pumpWidget(testApp(s));
     await settle(t);
     ShellMenuActions(AppMenuModel.instance).toggleTvMode();
-    await settle(t);
+    await throughCurtain(t);
     expect(s.tvMode.on, isTrue);
     ShellMenuActions(AppMenuModel.instance).toggleTvMode();
-    await settle(t);
+    await throughCurtain(t);
     expect(s.tvMode.on, isFalse);
   });
 

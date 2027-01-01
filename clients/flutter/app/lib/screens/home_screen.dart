@@ -40,9 +40,11 @@ import '../start/start_trace.dart';
 import '../sync/live_progress.dart';
 import '../sync/own_devices_cards.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_first_cards.dart';
 import '../tv_mode/home/tv_first_row.dart';
 import '../tv_mode/home/tv_wall_page.dart';
+import '../tv_mode/home/tv_found_sources.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -65,7 +67,7 @@ import 'home_feed.dart';
 import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
-import 'onboarding_screen.dart' show FoundNearbyButton;
+import 'onboarding_screen.dart' show FoundNearbyButton, openOnboarding;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
@@ -158,10 +160,18 @@ class _HomeScreenState extends State<HomeScreen> {
   Stream<LibraryPage>? _movies, _shows;
   Stream<List<LibraryItem>>? _tracks;
 
+  /// «Больше полок» of a TV (DSN-073): this page is there while it changes.
+  ValueNotifier<bool>? _dense;
+  void _onDense() => setState(() {});
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = Services.of(context);
+    if (!identical(services.tvMode.denseHome, _dense)) {
+      _dense?.removeListener(_onDense);
+      _dense = services.tvMode.denseHome..addListener(_onDense);
+    }
     final lib = services.library;
     if (!identical(lib, _lib)) {
       _lib = lib;
@@ -206,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _dense?.removeListener(_onDense);
     unawaited(_continueSub?.cancel());
     unawaited(_recentSub?.cancel());
     unawaited(_nextSub?.cancel());
@@ -365,6 +376,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: d.isTv
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 if (signIn) ...[
                   const StartSignIn(key: ValueKey('home-sign-in')),
@@ -380,8 +394,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 12),
                 ],
                 const ServerFoundBanner(),
+                if (d.isTv) const TvFoundSources(),
                 Wrap(
-                  alignment: WrapAlignment.center,
+                  alignment: d.isTv
+                      ? WrapAlignment.start
+                      : WrapAlignment.center,
                   spacing: d.isTv ? 20 : 12,
                   runSpacing: 10,
                   children: [
@@ -407,7 +424,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       focusNode: (why?.trouble ?? false) ? null : _mainAction,
                       onPressed: () => showAddSourceDialog(context),
                     ),
-                    const FoundNearbyButton(key: ValueKey('home-find-sources')),
+                    if (!d.isTv)
+                      const FoundNearbyButton(
+                        key: ValueKey('home-find-sources'),
+                      )
+                    // The code for a phone of the user, which brings its
+                    // sources with their passwords (UI-046).
+                    else if (Services.of(context).sync.available &&
+                        !Services.of(context).sync.paired)
+                      KButton(
+                        key: const ValueKey('home-from-phone'),
+                        label: l.tvAddFromPhone,
+                        icon: Icons.smartphone_rounded,
+                        tall: true,
+                        onPressed: () => unawaited(openOnboarding(context)),
+                      ),
                     // PKG-013: who skipped the setup and has no films
                     // at hand still sees what the app does.
                     if (services.openDemo case final demo? when why == null)
@@ -437,13 +468,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   : d.isPhone
                   ? 370
                   : 290,
-              title: why?.title ?? l.homeEmptyTitle,
+              title:
+                  why?.title ??
+                  (d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle),
               seeking: why?.searching ?? false,
               // BUG-337: the sources are the parent's to choose.
               message: restricted
                   ? l.profilesKidEmptyHint
                   : why != null
                   ? why.message
+                  // The phrase of a TV says it already.
+                  : d.isTv
+                  ? null
                   : signIn
                   ? l.homeEmptySignIn
                   : l.homeEmptyMessage,
@@ -523,6 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // DSN-065: on a TV one low row under the picture of the film.
     final first = d.isTv && initial != null;
     final services = Services.of(context);
+    final dense = first && services.tvMode.denseHome.value;
     final live = first && services.twitchShown.value
         ? HomeLiveController.of(services)
         : null;
@@ -536,7 +573,7 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: Listenable.merge([_continue, _next, _recent, ?live]),
             builder: (context, _) => _HomePart(
               read: _next.value != null && _recent.value != null,
-              child: _tvFirst(context, initial, live),
+              child: _tvFirst(context, initial, live, dense: dense),
             ),
           )
         else if (initial != null)
@@ -763,7 +800,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return NavLayout.of(context) == NavLayout.tabs
         ? _PhoneTopFade(child: list)
         : first
-        ? TvTurns(child: list)
+        ? TvTurns(child: dense ? TvDense(child: list) : list)
         : list;
   }
 
@@ -800,8 +837,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _tvFirst(
     BuildContext context,
     LibraryItem initial,
-    HomeLiveController? live,
-  ) {
+    HomeLiveController? live, {
+    required bool dense,
+  }) {
     final l = context.l10n;
     final entries = _tvEntries();
     final streams = entries.isEmpty && live != null
@@ -813,6 +851,7 @@ class _HomeScreenState extends State<HomeScreen> {
         cards: streams,
         label: l.twitchLiveNow,
         allWide: true,
+        dense: dense,
       );
     }
     final recent = homeRecentlyAdded(_recent.value ?? const []);
@@ -824,6 +863,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (all > entries.length) tvAllStartedCard(context, all, _openStarted),
       ],
       label: entries.isEmpty ? l.homeRecentlyAdded : l.homeContinueWatching,
+      dense: dense,
     );
   }
 
@@ -1235,23 +1275,24 @@ class _PosterShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final width = TvDense.posterWidth(context);
     return Padding(
       padding: EdgeInsets.only(bottom: d.rowGap),
       child: MediaRow(
         title: title,
         itemCount: items.length,
         height:
-            d.posterWidth * 1.5 +
+            width * 1.5 +
             cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         // TV: «Все» ends the row (no header link there).
-        seeAllTileWidth: d.posterWidth,
+        seeAllTileWidth: width,
         seeAllAspect: 2 / 3,
         total: total,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
-          width: d.posterWidth,
+          width: width,
           onFocus: (f) => onFocus(items[i], f),
           // BUG-203: the pointer chooses for the banner too; no window
           // beside the poster. UI-081: also the pointer of an iPad.

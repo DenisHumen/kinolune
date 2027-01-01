@@ -23,7 +23,10 @@ import 'package:pa_player/pa_player.dart'
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'package:pa_player/pa_player.dart' show PlayerLoudness;
+
 import '../diagnostics/install_count.dart';
+import '../tv_mode/entry/tv_displays.dart';
 import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
@@ -214,7 +217,9 @@ class AppServices extends ChangeNotifier {
         music ??
         MusicPlayerController(
           engineFactory: ownMusicEngine.engineFactory(playerEngineFactory),
+          loudness: loudness,
         );
+    loudness.addListener(_keepLoudness);
     // DSN-031: the choice or the system flag reaches the glass at once.
     reduceTransparencyMode.addListener(_applyReduceTransparency);
     this.systemTransparency.reduce.addListener(_applyReduceTransparency);
@@ -700,6 +705,22 @@ class AppServices extends ChangeNotifier {
   /// Core source id → id of the v0 source it was imported from in this
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
+
+  /// How loud the music and every film play (DSN-064).
+  final PlayerLoudness loudness = PlayerLoudness();
+  Timer? _loudnessKept;
+
+  /// «Mute» is for now: silence is not kept for the next start.
+  void _keepLoudness() {
+    _loudnessKept?.cancel();
+    _loudnessKept = Timer(const Duration(milliseconds: 600), () {
+      final to = loudness.heard.round();
+      unawaited(
+        preferences.write(Preferences.loudness, to == 100 ? null : '$to'),
+      );
+    });
+  }
+
   final Preferences preferences;
 
   /// Opens the built-in sample library (PKG-013), set by the app; null: there
@@ -1385,7 +1406,11 @@ class AppServices extends ChangeNotifier {
   /// «Режим ТВ» of a computer (TV-005).
   late final TvMode tvMode =
       _tvModeOverride ??
-      TvMode(preferences: preferences, fullscreen: setWindowFullscreen);
+      TvMode(
+        preferences: preferences,
+        fullscreen: setWindowFullscreen,
+        displays: SystemTvDisplays.orNull(),
+      );
 
   /// Achievements (SUB-023): the unlock window and the page.
   late final AchievementsController achievements = AchievementsController(
@@ -1695,10 +1720,15 @@ class AppServices extends ChangeNotifier {
         : percent.clamp(10, 100) / 100;
     filmHaptics.loudOnly.value =
         await preferences.read(Preferences.filmHapticsLoudOnly) == 'true';
+    _followSounds();
     final sounds = await preferences.read(Preferences.uiSounds);
     uiSounds.enabled.value = sounds == null
         ? uiSounds.onByDefault
         : sounds == 'true';
+    final loud = int.tryParse(
+      await preferences.read(Preferences.loudness) ?? '',
+    );
+    if (loud != null) loudness.value = loud.toDouble();
     final skip = int.tryParse(
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
@@ -2214,6 +2244,7 @@ class AppServices extends ChangeNotifier {
       case SyncEventKind.devicesChanged ||
           SyncEventKind.paired ||
           SyncEventKind.inviteClosed:
+        _setupNotAgain();
         notifyListeners();
       case SyncEventKind.cloudPending ||
           SyncEventKind.pairingFailed ||
@@ -3131,6 +3162,8 @@ class AppServices extends ChangeNotifier {
   /// once.
   Future<void> setReduceTransparencyMode(ReduceTransparencyMode mode) async {
     reduceTransparencyMode.value = mode;
+    // What was measured before this choice does not stand against it.
+    await tvMode.quality.forget();
     await preferences.write(Preferences.reduceTransparency, mode.preference);
   }
 
@@ -3150,6 +3183,30 @@ class AppServices extends ChangeNotifier {
     haptics.enabled.value = value;
     if (value) haptics.fire(HapticEvent.toggleOn);
     await preferences.write(Preferences.hapticsEnabled, value ? null : 'false');
+  }
+
+  bool _soundsFollowed = false;
+
+  /// The interface sounds are a part of the TV mode here: a computer, not a
+  /// phone or a TV, which have them at any time.
+  bool get soundsOfTvMode => tvMode.supported && !_soundsAlways;
+  bool _soundsAlways = false;
+
+  /// DSN-073: a computer has the interface sounds in its TV mode only. Where
+  /// they are on by themselves, on a TV, they are not heard over music.
+  void _followSounds() {
+    if (_soundsFollowed) return;
+    _soundsFollowed = true;
+    uiSounds.music = () => uiSounds.onByDefault && music.playing;
+    _soundsAlways = uiSounds.supported;
+    if (!soundsOfTvMode) return;
+    final tv = tvMode;
+    void follow() => uiSounds.supported = tv.on;
+    tv
+      ..addListener(follow)
+      ..onChange = (entering) =>
+          uiSounds.change(entering ? UiSound.lightsDown : UiSound.lightsUp);
+    follow();
   }
 
   /// «Звуки интерфейса» (UI-065). Turning them on plays the «on» sound, so
@@ -3579,6 +3636,16 @@ class AppServices extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// BUG-715: this device is with the person's others: the setup on screen
+  /// says so, and the next start has nothing left to ask.
+  void _setupNotAgain() {
+    if (!_onboardingPending || _setupKept || !sync.paired) return;
+    _setupKept = true;
+    unawaited(preferences.write(Preferences.onboardingDone, 'true'));
+  }
+
+  bool _setupKept = false;
+
   /// Ends the first-run setup (finished or skipped); it is not shown on
   /// start again. Settings can open it again.
   Future<void> completeOnboarding() async {
@@ -3817,6 +3884,8 @@ class AppServices extends ChangeNotifier {
     traktSync?.dispose();
     _audiobooks?.dispose();
     music.dispose();
+    _loudnessKept?.cancel();
+    loudness.dispose();
     ownMusicEngine.dispose();
     super.dispose();
   }

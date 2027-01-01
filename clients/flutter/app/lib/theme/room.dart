@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../shell/section_active.dart';
+import '../tv_mode/parts/tv_floor.dart' show TvFloor;
 import '../widgets/k_panel.dart' show KPanel;
 import 'kinolune_theme.dart';
 
@@ -74,6 +75,13 @@ class KRoom extends ChangeNotifier {
   bool _dark = false;
   double _t = 1;
   double _fromGain = 0;
+
+  /// Whether the light that is on, and the one before it, came without art of
+  /// the page: a card in the focus may light the room then (a TV).
+  bool _bare = true, _wasBare = true;
+
+  /// How far the page is without art of its own, 0…1.
+  double get bare => (_bare ? _t : 0) + (_wasBare ? 1 - _t : 0);
   int _ticket = 0;
   bool _disposed = false;
 
@@ -138,7 +146,10 @@ class KRoom extends ChangeNotifier {
     if (quiet && _to != null && !wasDark) {
       _key = key;
       ++_ticket;
-      _swap(PaRoomLamp(field: _to!.field, screen: screen, gain: quietGain));
+      _swap(
+        PaRoomLamp(field: _to!.field, screen: screen, gain: quietGain),
+        bare: true,
+      );
       return;
     }
     _key = key;
@@ -150,7 +161,10 @@ class KRoom extends ChangeNotifier {
         _dark = true;
         // Not the light of the film before: its picture is gone.
         if (_to case final to? when to.gain > 0) {
-          _swap(PaRoomLamp(field: to.field, screen: to.screen, gain: 0));
+          _swap(
+            PaRoomLamp(field: to.field, screen: to.screen, gain: 0),
+            bare: true,
+          );
         }
         return;
       }
@@ -160,6 +174,7 @@ class KRoom extends ChangeNotifier {
           screen: active == null ? screen : (active._screen() ?? screen),
           gain: quiet ? quietGain : _gainOf(screen),
         ),
+        bare: quiet,
       );
     }
 
@@ -168,7 +183,10 @@ class KRoom extends ChangeNotifier {
     unawaited(source.widget.load(aspect).then(lit));
   }
 
-  void _swap(PaRoomLamp next) {
+  void _swap(PaRoomLamp next, {required bool bare}) {
+    // As with the lamps: goes on from the one that is stronger now.
+    if (_t >= .5) _wasBare = _bare;
+    _bare = bare;
     // Interrupted half way: goes on from the light that is stronger now.
     if (_t < .5 && _from != null) {
       _fromGain = _fromGain * (1 - _t);
@@ -242,6 +260,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
   KRoom? _own;
   AnimationController? _fade;
   final _brush = PaRoomBrush();
+  final _glow = PaGlowBrush();
 
   KRoom _room(BuildContext context) {
     final above = KRoom.maybeOf(context);
@@ -278,6 +297,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
     _fade?.dispose();
     _own?.dispose();
     _brush.dispose();
+    _glow.dispose();
     super.dispose();
   }
 
@@ -293,8 +313,10 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
       painter: _RoomPainter(
         room: room,
         brush: _brush,
+        glow: _glow,
         base: widget.base,
         lit: !off,
+        box: _paintBox,
         // Where this page stands in the window: its navigator does not move
         // with the page's transition.
         origin: _own != null
@@ -332,13 +354,19 @@ class _RoomPainter extends CustomPainter {
   _RoomPainter({
     required this.room,
     required this.brush,
+    required this.glow,
     required this.base,
     required this.lit,
     required this.origin,
-  }) : super(repaint: lit ? room : null);
+    required this.box,
+  }) : super(repaint: lit ? Listenable.merge([room, TvFloor.instance]) : null);
+
+  /// What this paints on, to find the card of the floor in it.
+  final RenderBox? Function() box;
 
   final KRoom room;
   final PaRoomBrush brush;
+  final PaGlowBrush glow;
   final Color base;
   final bool lit;
   final Offset Function()? origin;
@@ -346,13 +374,30 @@ class _RoomPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final (from, to) = lit ? room.lamps : (null, null);
+    final offset = origin?.call() ?? Offset.zero;
+    final bare = room.bare;
+    // One lamp in the room: the light left by the last film goes out as that
+    // of the card in the focus comes up (a TV).
+    final left = lit ? 1 - TvFloor.instance.lit(room) * bare : 1.0;
     PaRoomLightPainter(
       base: base,
-      from: from,
-      to: to,
-      offset: origin?.call() ?? Offset.zero,
+      from: from?.dimmed(left),
+      to: to?.dimmed(left),
+      offset: offset,
       brush: brush,
     ).paint(canvas, size);
+    // Under all the cards of the page.
+    if (box() case final page? when lit) {
+      TvFloor.instance.paint(
+        canvas,
+        page,
+        room: room,
+        window: room._window()?.size ?? size,
+        offset: offset,
+        bare: bare,
+        brush: glow,
+      );
+    }
   }
 
   @override

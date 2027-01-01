@@ -559,6 +559,8 @@ class _MovieDetailState extends State<_MovieDetail> {
       backgroundColor: Colors.transparent,
       body: DetailPageBody(
         child: CustomScrollView(
+          // The end of the picture lies under the first shelf.
+          paintOrder: SliverPaintOrder.lastIsTop,
           slivers: [
             SliverToBoxAdapter(child: hero),
             // SUB-023: only where this title has achievements.

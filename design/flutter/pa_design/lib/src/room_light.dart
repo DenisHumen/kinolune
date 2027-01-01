@@ -20,6 +20,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'room_glow.dart';
+
 typedef _FieldKey = (Object, int, double);
 
 /// The lamps of one picture and the light they throw.
@@ -594,8 +596,9 @@ abstract final class PaRoomShader {
   static ui.FragmentProgram? _program;
   static Future<void>? _loading;
 
-  /// Loads the shader; safe to call more than once.
-  static Future<void> preload() => _loading ??= _load();
+  /// Loads the shader, and that of [PaGlowBrush]; safe to call more than once.
+  static Future<void> preload() =>
+      _loading ??= Future.wait([_load(), PaGlowBrush.preload()]);
 
   static Future<void> _load() async {
     try {
