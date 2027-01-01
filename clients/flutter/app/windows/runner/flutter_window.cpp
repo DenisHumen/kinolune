@@ -39,6 +39,10 @@ void EndProcessAfterGrace() {
   }).detach();
 }
 
+// UI-088: how long the cover of the TV mode stays behind the window.
+constexpr UINT_PTR kCoverTimer = 0x4B4C0088;
+constexpr UINT kCoverStaysMs = 500;
+
 // PLAY-DSK-006: a command of the system media panel, from its thread.
 constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
 
@@ -181,10 +185,16 @@ void FlutterWindow::Ready() {
     return;
   }
   waiting_ = false;
-  if (!::IsWindowVisible(GetHandle())) {
-    Show();
+  if (::IsWindowVisible(GetHandle())) {
+    cover_ = nullptr;
+    return;
   }
-  cover_ = nullptr;
+  Show();
+  // Windows lets a window come up softly: the cover stays behind it till
+  // then, or the desktop would be seen through.
+  if (cover_) {
+    ::SetTimer(GetHandle(), kCoverTimer, kCoverStaysMs, nullptr);
+  }
 }
 
 bool FlutterWindow::OnCreate() {
@@ -623,6 +633,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   // UI-088.
+  if (message == WM_TIMER && wparam == kCoverTimer) {
+    ::KillTimer(hwnd, kCoverTimer);
+    cover_ = nullptr;
+    return 0;
+  }
   if (cover_ && message == WM_SIZE) {
     cover_->Fill();
   }
