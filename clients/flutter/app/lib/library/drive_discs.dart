@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// PLAY-020: the discs that are in a drive right now, of this computer and of
+// the user's servers, as one list. A disc is not a title of the library: it
+// is here while it is in the drive, and only its position is remembered, for
+// the next time it is put in.
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../integration/library.dart';
+import '../services/preferences.dart';
+
+/// `MY_HOLIDAY_2024` → «My holiday 2024»: names on discs are written in
+/// capitals with underscores. A name somebody wrote with care stays as it is.
+String discName(String volume) {
+  final words = volume.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ');
+  final name = words.trim();
+  if (name.isEmpty || name != name.toUpperCase()) return name;
+  return name[0] + name.substring(1).toLowerCase();
+}
+
+class DriveDiscs extends ChangeNotifier {
+  DriveDiscs({
+    required this.library,
+    required this.preferences,
+    this.hasDrives = false,
+  });
+
+  final Library library;
+  final Preferences preferences;
+
+  /// This device may have a drive: a computer.
+  final bool hasDrives;
+
+  LibraryDriveDiscs? get _source => switch (library) {
+    final LibraryDriveDiscs l => l,
+    _ => null,
+  };
+
+  /// By the source of the server; this computer is null.
+  final _discs = <String?, List<DriveDisc>>{};
+  final _places = <String, Progress>{};
+  final _subs = <StreamSubscription<void>>[];
+
+  /// The questions to one server: only the last answer counts.
+  final _asked = <String, int>{};
+  final _found = StreamController<DriveDisc>.broadcast(sync: true);
+  final _gone = StreamController<DriveDisc>.broadcast(sync: true);
+  bool _disposed = false;
+
+  /// A disc to tell about: once while it is in, however often the app starts.
+  Stream<DriveDisc> get found => _found.stream;
+
+  /// A disc that was taken out.
+  Stream<DriveDisc> get gone => _gone.stream;
+
+  /// What is in the drives, this computer first. A server on this computer
+  /// sees the same drive: its disc is listed once.
+  List<DriveDisc> get discs {
+    final seen = <String>{};
+    return [
+      for (final d in [
+        ...?_discs[null],
+        for (final MapEntry(:key, :value) in _discs.entries)
+          if (key != null) ...value,
+      ])
+        if (seen.add(d.id)) d,
+    ];
+  }
+
+  bool isIn(String id) => _discs.values.any((l) => l.any((d) => d.id == id));
+
+  /// Where the viewer stopped on the disc [id]; 0: from the start.
+  int resumeMs(String id) => resumePositionMs(_places[id]);
+
+  /// Call it before the library starts to watch its sources: a server says
+  /// what is in its drive as soon as the line to it opens.
+  void start() {
+    final source = _source;
+    if (source == null || _subs.isNotEmpty || _disposed) return;
+    _subs.add(
+      source.serverDiscChanges.listen((id) => unawaited(_askServer(id))),
+    );
+    if (hasDrives) {
+      _subs.add(
+        source.driveDiscs().listen(
+          (discs) => unawaited(_take(null, discs)),
+          onError: (Object e) => debugPrint('Drives not followed: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _askServer(String id) async {
+    final turn = _asked[id] = (_asked[id] ?? 0) + 1;
+    try {
+      final discs = await _source!.serverDiscs(id);
+      if (_asked[id] == turn) await _take(id, discs);
+    } catch (e) {
+      // The line to the server is opened again by the core, which asks then.
+      debugPrint('Discs of a server not read: $e');
+    }
+  }
+
+  /// Sources that are not there any more take their discs with them.
+  void keepSources(Iterable<String> ids) {
+    final left = ids.toSet();
+    for (final id in _discs.keys.nonNulls.toList()) {
+      if (!left.contains(id)) unawaited(_take(id, const []));
+    }
+  }
+
+  Future<void> _take(String? from, List<DriveDisc> now) async {
+    if (_disposed) return;
+    final before = _discs[from] ?? const <DriveDisc>[];
+    for (final d in now) {
+      if (!before.any((b) => b.id == d.id)) await _readPlace(d.id);
+    }
+    if (_disposed) return;
+    _discs[from] = now;
+    if (before.isNotEmpty || now.isNotEmpty) notifyListeners();
+    for (final d in before) {
+      if (!isIn(d.id)) _gone.add(d);
+    }
+    await _tell(from, now);
+  }
+
+  /// [found] for the discs not told about yet. What was told is kept until
+  /// the drive is seen without the disc.
+  Future<void> _tell(String? from, List<DriveDisc> now) async {
+    final key = Preferences.discTold(from ?? 'here');
+    final told = (await preferences.read(key))?.split(' ') ?? const [];
+    final ids = [for (final d in now) d.id];
+    if (!listEquals(told, ids)) {
+      await preferences.write(key, ids.isEmpty ? null : ids.join(' '));
+    }
+    for (final d in now) {
+      // Taken out meanwhile, or the same drive seen by a server here.
+      if (_disposed || told.contains(d.id) || !isIn(d.id)) continue;
+      if (!_told.add(d.id)) continue;
+      _found.add(d);
+    }
+    _told.removeWhere((id) => !isIn(id));
+  }
+
+  final _told = <String>{};
+
+  Future<void> _readPlace(String id) async {
+    try {
+      final p = await _source!.discProgress(id);
+      if (p == null) {
+        _places.remove(id);
+      } else {
+        _places[id] = p;
+      }
+    } catch (e) {
+      debugPrint('Place on a disc not read: $e');
+    }
+  }
+
+  /// The place on the disc [id] as it is now, maybe from another device.
+  Future<int> freshResumeMs(String id) async {
+    await _readPlace(id);
+    return resumeMs(id);
+  }
+
+  Future<void> savePlace(Progress p) async {
+    _places[p.itemId] = p;
+    await _source?.saveDiscProgress(p);
+  }
+
+  /// The player closed, or another profile is here.
+  Future<void> placesChanged() async {
+    for (final d in discs) {
+      await _readPlace(d.id);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  /// A film of a disc does not fit through a relay.
+  Future<bool> throughRelay(DriveDisc disc) async {
+    try {
+      return await _source!.discThroughRelay(disc);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    unawaited(_found.close());
+    unawaited(_gone.close());
+    super.dispose();
+  }
+}

@@ -16,8 +16,8 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Calls `changed` with the drives that hold a disc: at once if any does,
-    /// then after every change. It runs on the thread of the watch, so it may
+    /// Calls `changed` with the drives that hold a disc: at once, then after
+    /// every change. It runs on the thread of the watch, so it may
     /// take the time to read the new disc.
     ///
     /// # Errors
@@ -32,12 +32,12 @@ impl Watch {
         let thread = std::thread::Builder::new()
             .name("pa-disc-drive".into())
             .spawn(move || {
-                let mut known = Vec::new();
+                let mut known = None;
                 loop {
                     let now = drives.loaded();
-                    if now != known {
+                    if known.as_ref() != Some(&now) {
                         changed(now.clone());
-                        known = now;
+                        known = Some(now);
                     }
                     if stopped.recv_timeout(step) != Err(RecvTimeoutError::Timeout) {
                         return;
@@ -83,7 +83,7 @@ mod tests {
         .unwrap();
         let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
 
-        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+        assert!(next().is_empty(), "the empty drive at the start");
         drive.insert("ONE", dir.path());
         assert_eq!(next().len(), 1);
         // The same drive with another disc.

@@ -114,8 +114,8 @@ impl DiscShelf {
         }
     }
 
-    /// Follows the drives, asking them every `step`, and calls `changed`
-    /// after every disc put in or taken out. A second call replaces the
+    /// Follows the drives, asking them every `step`, and calls `changed` at
+    /// once and after every disc put in or taken out. A second call replaces the
     /// first. Ends when the shelf is dropped.
     ///
     /// # Errors

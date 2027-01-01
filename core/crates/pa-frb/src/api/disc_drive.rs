@@ -57,7 +57,7 @@ pub struct CoreDiscPosition {
 
 impl CoreLibrary {
     /// Follows the drives of this computer until the stream is closed: the
-    /// discs in them, at once if there are any, then after every change. `id`
+    /// discs in them, at once, then after every change. `id`
     /// comes from `core_stream_next_id`; in Dart use
     /// `CoreLibrary.driveDiscs()` of pa_core. One stream at a time: a new one
     /// takes the place of the old.

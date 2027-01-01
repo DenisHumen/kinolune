@@ -2380,6 +2380,68 @@
   "@downloadsSpaceTitle": {
     "description": "Downloads screen: card with the space of the download folder."
   },
+  "driveDiscAudio": "This is a music disc. Kinolune can't play audio CDs yet.",
+  "driveDiscAudioCd": "Audio CD",
+  "driveDiscExtra": "Extra {number} · {length}",
+  "@driveDiscExtra": {
+    "description": "PLAY-020: another title of the disc in the drive",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      },
+      "length": {
+        "type": "String",
+        "example": "12:30"
+      }
+    }
+  },
+  "driveDiscFound": "Disc found",
+  "driveDiscFoundNamed": "Disc found: {name}",
+  "@driveDiscFoundNamed": {
+    "description": "UI-048: the banner when a disc is put in",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "My holiday"
+      }
+    }
+  },
+  "driveDiscFromStart": "From the beginning",
+  "driveDiscGone": "The disc was taken out",
+  "driveDiscGoneBody": "Put it in again, and it goes on from {time}.",
+  "@driveDiscGoneBody": {
+    "description": "PLAY-020: under «The disc was taken out»",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "41:20"
+      }
+    }
+  },
+  "driveDiscHere": "in the drive of this computer",
+  "@driveDiscHere": {
+    "description": "PLAY-020: where the disc is, after «Blu-ray ·»"
+  },
+  "driveDiscNotNow": "Not now",
+  "driveDiscNothing": "Kinolune found no film on this disc.",
+  "driveDiscProtected": "This disc is protected, so it can't be played for now.",
+  "@driveDiscProtected": {
+    "description": "UI-048: the banner of a copy-protected disc; has no button to watch"
+  },
+  "driveDiscServer": "in the drive of “{server}”",
+  "@driveDiscServer": {
+    "description": "PLAY-020: where the disc is, after «Blu-ray ·»",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home"
+      }
+    }
+  },
+  "driveDiscServerUnnamed": "in the drive of your server",
+  "driveDiscThroughRelay": "A film on a disc is too big for the connection you have away from home. Watch it on your home network.",
+  "driveDiscUntitled": "Disc without a name",
   "eqBandHz": "{band} Hz",
   "@eqBandHz": {
     "description": "MUS-015: music handoff, equalizer, scrobbling.",

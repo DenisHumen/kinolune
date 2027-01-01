@@ -249,6 +249,7 @@ fn the_shelf_follows_the_drive() {
         })
         .unwrap();
     let next = || rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(next(), 0);
     r.drive.insert("MY_MOVIE", r.dir.path());
     assert_eq!(next(), 1);
     r.drive.eject();

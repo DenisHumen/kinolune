@@ -19,6 +19,7 @@ export 'src/rust/api/cloud_device.dart';
 export 'src/rust/api/content_kind.dart';
 export 'src/rust/api/details.dart';
 export 'src/rust/api/disc.dart';
+export 'src/rust/api/disc_drive.dart';
 export 'src/rust/api/diagnostics.dart';
 export 'src/rust/api/discovery.dart';
 export 'src/rust/api/dlna.dart';

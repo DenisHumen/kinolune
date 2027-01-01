@@ -45,6 +45,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/drive_discs.dart';
 import '../library/for_you.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
@@ -419,6 +420,16 @@ class AppServices extends ChangeNotifier {
   /// Where live cards come from (tests and the demo pass one; the Rust
   /// core otherwise).
   final LiveUploadLink? liveUploadLink;
+
+  /// PLAY-020: the discs in the drives of this computer and of the servers.
+  late final DriveDiscs driveDiscs = DriveDiscs(
+    library: library,
+    preferences: preferences,
+    hasDrives:
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS,
+  );
 
   /// LIB-028: the grey cards of files on their way into the library, on
   /// every device of the family.
@@ -1917,6 +1928,7 @@ class AppServices extends ChangeNotifier {
   void _startWork() {
     // One opened after its step in [_setUpServices].
     unawaited(_initOffline());
+    driveDiscs.start();
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -2335,6 +2347,7 @@ class AppServices extends ChangeNotifier {
       _managedError = e;
     }
     _managedRead = true;
+    driveDiscs.keepSources(_managed.map((m) => m.id));
   }
 
   ManagedSource? managedSource(String id) =>
@@ -3890,6 +3903,7 @@ class AppServices extends ChangeNotifier {
     continueHidden.dispose();
     watchedTitles.dispose();
     outOfReach.dispose();
+    driveDiscs.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     designPalette.dispose();
