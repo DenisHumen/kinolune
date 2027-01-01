@@ -331,7 +331,7 @@ class FileLink extends AppLink {
 /// cold start or one that comes during the first-run setup, the profile
 /// picker or a profile switch (no shell, or a shell going away) is kept and
 /// opened by the next shell, in order; nothing is dropped.
-class AppLinkQueue {
+class AppLinkQueue extends ChangeNotifier {
   AppLinkQueue();
 
   /// The queue of the process: the platform sources ([LaunchLinks], the
@@ -353,6 +353,7 @@ class AppLinkQueue {
       return;
     }
     _pending.add(link);
+    notifyListeners();
     unawaited(_drain());
   }
 
@@ -392,6 +393,7 @@ class AppLinkQueue {
         }
         if (taken) {
           _pending.remove(link);
+          notifyListeners();
         } else if (_taker == take) {
           // The same taker said no: wait for the next one.
           return;
@@ -768,6 +770,43 @@ class LaunchLinks {
     _current = null;
     channel.setMethodCallHandler(null);
   }
+}
+
+/// Takes links while [child], the first setup, is on screen and there is no
+/// shell: they wait in [AppLinkQueue], and the setup can say so (BUG-733).
+class SetupLinks extends StatefulWidget {
+  const SetupLinks({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SetupLinks> createState() => _SetupLinksState();
+}
+
+class _SetupLinksState extends State<SetupLinks> {
+  LaunchLinks? _links;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!launchLinksPlatform) return;
+    _links = LaunchLinks(
+      onLink: (link) async => AppLinkQueue.instance.add(link),
+      onTvMode: () {
+        if (mounted) Services.read(context).tvMode.enter();
+      },
+    );
+    _links!.start().ignore();
+  }
+
+  @override
+  void dispose() {
+    _links?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Whether this platform gets its links through [LaunchLinks].

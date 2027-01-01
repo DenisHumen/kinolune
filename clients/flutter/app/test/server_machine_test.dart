@@ -18,7 +18,21 @@ import 'package:pa_player/testing.dart';
 import 'support/test_app.dart';
 
 class _Session implements ServerSession {
-  _Session(this.answer);
+  _Session(this.answer, {this.night});
+
+  ServerNightUpdate? night;
+
+  /// The server refuses the switch.
+  bool refuses = false;
+
+  @override
+  Future<ServerNightUpdate?> nightUpdate() async => night;
+
+  @override
+  Future<ServerNightUpdate?> setNightUpdate({required bool enabled}) async {
+    if (refuses) throw StateError('no');
+    return night = ServerNightUpdate(enabled: enabled, result: night!.result);
+  }
 
   final ServerMachine? answer;
 
@@ -64,8 +78,8 @@ void main() {
     await settle(t, 6);
     Navigator.of(t.element(find.byType(AppShell))).push(
       MaterialPageRoute<void>(
-        builder: (_) => Material(
-          child: ListView(
+        builder: (_) => Scaffold(
+          body: ListView(
             children: [
               ServerMachineSection(
                 session: session ?? _Session(machine),
@@ -148,6 +162,65 @@ void main() {
     await close(t);
   });
 
+  for (final device in [FormFactor.phone, FormFactor.tv]) {
+    testWidgets('${device.name}: the nightly update says what it brought and '
+        'is switched', (t) async {
+      final session = _Session(
+        const ServerMachine(version: '1', kind: ServerMachineKind.container),
+        night: ServerNightUpdate(
+          enabled: true,
+          result: ServerNightResult.updated,
+          version: '0.1.0-alpha.6',
+          at: DateTime(2027, 1, 9, 4, 10),
+        ),
+      );
+      await open(t, null, session: session, device: device);
+      final row = find.byKey(const ValueKey('server-night-update'));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(
+            l.serverNightUpdated('January 9', '0.1.0-alpha.6'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      await t.tap(row);
+      await settle(t, 8);
+      expect(session.night!.enabled, isFalse);
+      expect(find.text(l.serverNightOff), findsOneWidget);
+      // It does not stay where the server did not put it.
+      session.refuses = true;
+      await t.tap(row);
+      await settle(t, 8);
+      expect(find.text(l.serverNightOff), findsOneWidget);
+      expect(find.text(l.serverNightSwitchFailed), findsOneWidget);
+      await close(t);
+    });
+  }
+
+  testWidgets('every result of the night has its words', (t) async {
+    for (final (result, words) in [
+      (ServerNightResult.waiting, l.serverNightWaiting),
+      (ServerNightResult.current, l.serverNightCurrent),
+      (ServerNightResult.failed, l.serverNightFailed('2')),
+      (ServerNightResult.busy, l.serverNightBusy('2')),
+      (ServerNightResult.unverified, l.serverNightUnverified('2')),
+      (ServerNightResult.unreachable, l.serverNightUnreachable),
+    ]) {
+      await open(
+        t,
+        null,
+        session: _Session(
+          const ServerMachine(version: '1', kind: ServerMachineKind.service),
+          night: ServerNightUpdate(enabled: true, result: result, version: '2'),
+        ),
+      );
+      expect(find.text(words), findsOneWidget, reason: result.name);
+      await close(t);
+    }
+  });
+
   testWidgets('what is not known is not there', (t) async {
     await open(
       t,
@@ -156,6 +229,7 @@ void main() {
     expect(find.text('Docker'), findsOneWidget);
     expect(find.text(l.serverMachineMemory), findsNothing);
     expect(find.byKey(const ValueKey('server-machine-watching')), findsNothing);
+    expect(find.byKey(const ValueKey('server-night-update')), findsNothing);
     await close(t);
     await open(t, null);
     expect(find.text(l.serverMachineTitle), findsNothing);

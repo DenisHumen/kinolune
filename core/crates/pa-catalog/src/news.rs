@@ -19,11 +19,24 @@ use pa_sources::pa_remote::jobs::{Event, EventStream, Waited};
 use crate::connect::Connector;
 use crate::{Error, Source};
 
+/// What a server said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// Nothing that matters here.
+    Nothing,
+    /// The source has something new.
+    Library,
+    /// A disc was put into a drive of the server or taken out (PLAY-020).
+    Discs,
+    /// Something was missed: it may be any of these.
+    Anything,
+}
+
 /// An open line to a server that says when it has something new.
 pub trait News: Send {
-    /// Waits a moment, a second or so. `true`: the source has something new.
-    /// An error: the line is lost, or the server closed it.
-    fn wait(&mut self) -> Result<bool, Error>;
+    /// Waits a moment, a second or so. An error: the line is lost, or the
+    /// server closed it.
+    fn wait(&mut self) -> Result<Heard, Error>;
 }
 
 /// How long [`News::wait`] of a server waits: how soon a stopped watcher
@@ -47,14 +60,15 @@ impl ServerNews {
 }
 
 impl News for ServerNews {
-    fn wait(&mut self) -> Result<bool, Error> {
+    fn wait(&mut self) -> Result<Heard, Error> {
         match self.events.wait(STEP) {
-            // Lagged: what was missed may be news.
-            Ok(Waited::Event(e)) => Ok(matches!(
-                *e,
-                Event::LibraryUpdated { .. } | Event::Lagged { .. }
-            )),
-            Ok(Waited::Quiet) => Ok(false),
+            Ok(Waited::Event(e)) => Ok(match *e {
+                Event::LibraryUpdated { .. } => Heard::Library,
+                Event::DiscsChanged { .. } => Heard::Discs,
+                Event::Lagged { .. } => Heard::Anything,
+                _ => Heard::Nothing,
+            }),
+            Ok(Waited::Quiet) => Ok(Heard::Nothing),
             Ok(Waited::Closed) => Err(Error::Io("the server closed the stream".into())),
             Err(e) => Err(Error::Io(e.to_string())),
         }
@@ -77,14 +91,15 @@ impl Default for Pauses {
     }
 }
 
-/// Calls `changed` whenever the server of `source` has something new, until
-/// `stop`. Returns at once for a source without news.
+/// Calls `heard` whenever the server of `source` has something new, until
+/// `stop`. Returns at once for a source without news. A line that opens asks
+/// for the discs too: one may have been in the drive all along.
 pub(crate) fn follow(
     connector: &dyn Connector,
     source: &Source,
     stop: &AtomicBool,
     pauses: Pauses,
-    changed: &dyn Fn(),
+    heard: &dyn Fn(Heard),
 ) {
     let stopped = || stop.load(Ordering::Relaxed);
     let mut pause = pauses.first;
@@ -96,13 +111,15 @@ pub(crate) fn follow(
         };
         let opened = Instant::now();
         if let Ok(mut line) = line {
-            if missed {
-                changed();
-            }
+            heard(if missed {
+                Heard::Anything
+            } else {
+                Heard::Discs
+            });
             while !stopped() {
                 match line.wait() {
-                    Ok(true) => changed(),
-                    Ok(false) => {}
+                    Ok(Heard::Nothing) => {}
+                    Ok(news) => heard(news),
                     Err(_) => break,
                 }
             }
@@ -142,8 +159,9 @@ mod tests {
     struct Line(VecDeque<bool>);
 
     impl News for Line {
-        fn wait(&mut self) -> Result<bool, Error> {
-            self.0.pop_front().ok_or_else(|| Error::Io("lost".into()))
+        fn wait(&mut self) -> Result<Heard, Error> {
+            let new = self.0.pop_front().ok_or_else(|| Error::Io("lost".into()))?;
+            Ok(if new { Heard::Library } else { Heard::Nothing })
         }
     }
 
@@ -184,8 +202,10 @@ mod tests {
             &own_server(),
             &AtomicBool::new(false),
             pauses,
-            &|| {
-                looks.fetch_add(1, Ordering::Relaxed);
+            &|heard| {
+                if heard != Heard::Discs {
+                    looks.fetch_add(1, Ordering::Relaxed);
+                }
             },
         );
         looks.into_inner()
@@ -218,7 +238,7 @@ mod tests {
             &own_server(),
             &AtomicBool::new(true),
             Pauses::default(),
-            &|| panic!("stopped"),
+            &|_| panic!("stopped"),
         );
         assert_eq!(server.0.lock().unwrap().len(), 1);
     }

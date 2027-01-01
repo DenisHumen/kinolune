@@ -30,8 +30,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pa_runtime::{Entitlements, Feature};
 use pa_vfs::ErrorKind;
 
-use crate::folder::{self, Folder, FolderError, ReadReport};
 pub use crate::folder::{Cursor, Cursors};
+use crate::folder::{Folder, FolderError, ReadReport, Written};
 use crate::{Op, OpId};
 
 /// `status().error` and [`BackendError::code`]: stable codes for the UI.
@@ -290,7 +290,7 @@ pub fn round(
 
 /// [`SyncBackend`] over the journals of a shared folder (SYNC-007,
 /// ADR-0129): `send` appends to this device's journal and compacts it when
-/// it grew ([`folder::should_compact`]), `receive` reads the others' from
+/// it grew ([`should_compact`](crate::folder::should_compact)), `receive` reads the others' from
 /// the cursors. Built for one round: the caller keeps the cursors and the
 /// size of the last snapshot between rounds.
 #[derive(Debug)]
@@ -338,6 +338,42 @@ impl<'a> FolderBackend<'a> {
         }
         Ok(size)
     }
+
+    /// BUG-725: a journal that became too big for its place is compacted
+    /// and the ops written again, once. Not when it has hardly grown since
+    /// its last compaction: megabytes would go there for nothing, every
+    /// round.
+    fn write(&mut self, me: &str, ops: &[Op], now_ms: u64) -> Result<Written, FolderError> {
+        let full = match self.folder.write(me, ops, now_ms) {
+            Err(FolderError::Vfs(e)) if e.kind() == ErrorKind::StorageFull => e,
+            done => return done,
+        };
+        let size = self.folder.journal_size(me).unwrap_or(0);
+        if size <= self.snapshot.saturating_add(self.snapshot / 32) {
+            return Err(full.into());
+        }
+        if !self.shrink(me, size, now_ms) {
+            return Err(full.into());
+        }
+        self.folder.write(me, ops, now_ms)
+    }
+
+    /// Compacts the own journal of `size` bytes; `false`: it is as it was.
+    /// One without room for the rewrite counts as just compacted (BUG-725):
+    /// reading all of it again helps only after it has grown.
+    fn shrink(&mut self, me: &str, size: u64, now_ms: u64) -> bool {
+        match self.folder.compact(me, now_ms) {
+            Ok(Some(size)) => {
+                self.snapshot = size;
+                true
+            }
+            Err(FolderError::Vfs(e)) if e.kind() == ErrorKind::StorageFull => {
+                self.snapshot = size;
+                false
+            }
+            Ok(None) | Err(_) => false,
+        }
+    }
 }
 
 impl SyncBackend for FolderBackend<'_> {
@@ -350,7 +386,7 @@ impl SyncBackend for FolderBackend<'_> {
     fn send(&mut self, me: &str, ops: &[Op], now_ms: u64) -> Result<Sent, BackendError> {
         let trusted = self.folder.signs_as(me);
         let ops = if trusted { ops } else { &[] };
-        let written = match self.folder.write(me, ops, now_ms) {
+        let written = match self.write(me, ops, now_ms) {
             Ok(w) => w,
             Err(e) => {
                 let e = BackendError::from(e);
@@ -361,11 +397,9 @@ impl SyncBackend for FolderBackend<'_> {
         if written.migrated {
             self.snapshot = written.size;
         }
-        if !written.read_only && folder::should_compact(written.size, self.snapshot) {
+        if !written.read_only && self.folder.wants_compact(written.size, self.snapshot) {
             // A failed compaction leaves the journal as it was.
-            if let Ok(Some(size)) = self.folder.compact(me, now_ms) {
-                self.snapshot = size;
-            }
+            self.shrink(me, written.size, now_ms);
         }
         let health = if !trusted {
             Health::Unpaired

@@ -716,3 +716,69 @@ pub struct ProviderAnswer {
     /// When to ask it again, Unix seconds.
     pub expires_at: u64,
 }
+
+// --- the disc in a drive of the server (PLAY-020) --------------------------
+
+/// A file a title of a disc plays.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct DiscClip {
+    pub name: String,
+    #[serde(default)]
+    pub size: u64,
+    /// Length of the part that plays; `None`: the whole clip.
+    #[serde(default)]
+    pub length_ms: Option<u64>,
+}
+
+/// An audio or subtitle stream of a title.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct DiscTrack {
+    /// `audio` or `subtitle`.
+    pub kind: String,
+    pub id: u16,
+    #[serde(default)]
+    pub codec: String,
+    #[serde(default)]
+    pub language: String,
+}
+
+/// The film of a disc or an extra.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct DiscTitle {
+    pub id: String,
+    #[serde(default)]
+    pub duration_ms: u64,
+    /// The clips to play back to back for each angle.
+    pub angles: Vec<Vec<DiscClip>>,
+    #[serde(default)]
+    pub chapters_ms: Vec<u64>,
+    #[serde(default)]
+    pub streams: Vec<DiscTrack>,
+    #[serde(default)]
+    pub uhd: bool,
+    #[serde(default)]
+    pub is_3d: bool,
+}
+
+/// A disc in a drive of the server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Disc {
+    /// The same every time the disc is put in.
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// `bluray`, `dvd` or `audio_cd`.
+    pub kind: String,
+    /// `aacs`, `bdplus` or `css`: protected, does not play.
+    #[serde(default)]
+    pub protection: Option<String>,
+    #[serde(default)]
+    pub main: Option<DiscTitle>,
+    #[serde(default)]
+    pub extras: Vec<DiscTitle>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct DiscList {
+    pub discs: Vec<Disc>,
+}

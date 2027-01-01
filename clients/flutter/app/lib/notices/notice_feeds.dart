@@ -23,6 +23,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../files/library_upload.dart' show openDownloadsScreen;
 import '../offline/offline_downloads.dart';
+import '../screens/drive_disc.dart' show DriveDiscNotices;
 import '../screens/playback.dart';
 import '../screens/routes.dart';
 import '../screens/twitch/twitch_archive_screens.dart';
@@ -102,6 +103,7 @@ class NoticeFeeds {
   int? _profileId;
   AvailabilityNotices? _availability;
   RemoteDefaults? _remote;
+  DriveDiscNotices? _discs;
 
   /// Follows the events once [services] has all of its services (UI-076):
   /// that is before sync starts, so none of its events is missed.
@@ -130,6 +132,7 @@ class NoticeFeeds {
     )..start();
     // SRV-029: access away from home follows the default, and is said once.
     _remote = RemoteDefaults(services, post: _post)..start();
+    _discs = DriveDiscNotices(services, post: _post)..start();
     if (services.twitchDownloads != null || services.twitchArchive != null) {
       unawaited(_pollTwitch());
       _poll = Timer.periodic(twitchQueuePoll, (_) => unawaited(_pollTwitch()));
@@ -173,6 +176,7 @@ class NoticeFeeds {
     _poll?.cancel();
     _availability?.dispose();
     _remote?.dispose();
+    _discs?.dispose();
     _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
@@ -209,6 +213,8 @@ class NoticeFeeds {
     _batchWaits = false;
     services.achievements.profileChanged();
     _titles.profileChanged();
+    // PLAY-020: everybody has his own place on a disc.
+    unawaited(services.driveDiscs.placesChanged());
   }
 
   // --------------------------------------------------------------- repair

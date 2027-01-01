@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
+import '../plus/plus_paywall.dart' show manageStoreSubscription;
 import '../plus/plus_store_button.dart'
     show openPlusPaywall, plusStoreBillingForPaywall;
 import '../profiles/profile_avatar.dart';
@@ -51,6 +52,9 @@ void openAccount(
         subscribe: billing == null
             ? null
             : () => unawaited(openPlusPaywall(page, billing)),
+        manage: billing == null
+            ? null
+            : () => unawaited(manageStoreSubscription(billing)),
         cloudSync: sharedCloudSyncController(services.sync, account),
       ),
     ),

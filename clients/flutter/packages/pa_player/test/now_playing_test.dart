@@ -73,6 +73,30 @@ void main() {
         audioFormatLine(const AudioFormat(codec: 'dsd', sampleRateHz: 2822400)),
         'DSD64',
       );
+      const dsd128 = AudioFormat(codec: 'dsd', sampleRateHz: 5644800);
+      expect(
+        audioFormatLine(
+          dsd128,
+          dsd: const DsdStream(
+            dsdRateHz: 5644800,
+            pcmRateHz: 176400,
+            dop: false,
+          ),
+        ),
+        'DSD128 → PCM 176.4 kHz',
+      );
+      expect(
+        audioFormatLine(
+          dsd128,
+          bitPerfect: true,
+          dsd: const DsdStream(
+            dsdRateHz: 5644800,
+            pcmRateHz: 352800,
+            dop: true,
+          ),
+        ),
+        'DSD128 · DoP · bit-perfect',
+      );
       expect(audioFormatLine(const AudioFormat(codec: 'opus')), 'OPUS');
       expect(audioFormatLine(const AudioFormat(sampleRateHz: 48000)), isNull);
       expect(audioFormatLine(null), isNull);

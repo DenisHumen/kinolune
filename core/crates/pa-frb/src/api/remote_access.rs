@@ -11,17 +11,15 @@
 //! [`CoreLibrary::kinolune_network_changed`] makes the next connection
 //! choose its route again.
 //!
-//! [`install`] plugs the iroh tunnel (`pa-iroh`, started on the first
-//! tunnel) and our relay's transport into `pa-sources`. Our relay is the
-//! only transport that asks the subscription (`OurRelay`, ADR-0136 §2);
+//! [`install`] plugs the iroh tunnel and our relay's transport into
+//! `pa-sources` (`pa-away`, shared with the Apple TV app, SUB-053). Our
+//! relay is the only transport that asks the subscription (ADR-0136 §2);
 //! the other ways are free and never ask.
 //!
 //! Calls block on the network unless said otherwise.
 
-use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
+use std::sync::Arc;
 
-use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
-use pa_sources::pa_cloud::kinolune::{RELAY_NOT_READY, RelayRefusal, RelaySession};
 use pa_sources::remote as r;
 use pa_vfs::{Prepared, Variant, VfsPath};
 
@@ -31,79 +29,9 @@ use super::sources::{CoreSources, SourcesError};
 
 type SourcesResult<T> = Result<T, SourcesError>;
 
-/// The iroh tunnel, started on the first use (its runtime has threads).
-struct LazyIroh(OnceLock<Result<pa_iroh::IrohTunnel, String>>);
-
-impl Tunnel for LazyIroh {
-    fn open(&self, node: &str, relay: &Relay) -> Result<Opened, String> {
-        self.0
-            .get_or_init(|| {
-                pa_iroh::IrohTunnel::new(pa_iroh::Options::default()).map_err(|e| e.to_string())
-            })
-            .as_ref()
-            .map_err(Clone::clone)?
-            .open(node, relay)
-    }
-}
-
-/// Our relay's tunnel (SUB-011): always this device's relay node (derived
-/// from the account's device key), so our relay admits it by the grant
-/// [`CoreSources::kinolune_plus_relay_grant`] got. Set by the first grant
-/// of an account, replaced when the node changes (another account, a
-/// rotated key).
-static PLUS_TUNNEL: Mutex<Option<Arc<pa_iroh::IrohTunnel>>> = Mutex::new(None);
-
-fn plus_tunnel() -> Option<Arc<pa_iroh::IrohTunnel>> {
-    PLUS_TUNNEL
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
-}
-
-/// The keyed tunnel for `key`, made once per node.
-fn plus_tunnel_for(key: pa_iroh::NodeKey) -> Result<Arc<pa_iroh::IrohTunnel>, String> {
-    let mut slot = PLUS_TUNNEL.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(t) = slot.as_ref()
-        && t.node_id().as_deref() == Some(key.node_id().as_str())
-    {
-        return Ok(Arc::clone(t));
-    }
-    let t = Arc::new(
-        pa_iroh::IrohTunnel::with_key(pa_iroh::Options::default(), key)
-            .map_err(|e| e.to_string())?,
-    );
-    *slot = Some(Arc::clone(&t));
-    Ok(t)
-}
-
-/// Opens tunnels through our relay as this device's relay node.
-struct PlusTunnel;
-
-impl Tunnel for PlusTunnel {
-    fn open(&self, node: &str, relay: &Relay) -> Result<Opened, String> {
-        plus_tunnel()
-            .ok_or("our relay has not admitted this device yet (needs a Kinolune+ account)")?
-            .open(node, relay)
-    }
-}
-
 /// Plugs the tunnel and our relay into the source managers; once.
 pub(crate) fn install() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        let tunnel: Arc<dyn Tunnel> = Arc::new(LazyIroh(OnceLock::new()));
-        let ours: Arc<dyn Tunnel> = Arc::new(PlusTunnel);
-        r::set_remote_hooks(r::RemoteHooks {
-            tunnel: Some(tunnel),
-            our_relay: Some(Arc::new(move |url| {
-                Arc::new(OurRelay {
-                    entitlements: Arc::new(AppEntitlements),
-                    tunnel: Some(Arc::clone(&ours)),
-                    url: Some(url),
-                }) as Arc<dyn RemoteAccess>
-            })),
-        });
-    });
+    pa_away::install(Arc::new(AppEntitlements));
 }
 
 /// Remote access of one own server, for the settings.
@@ -337,105 +265,35 @@ impl CoreSources {
         account_id: String,
         service_token: String,
     ) -> SourcesResult<CorePlusRelayGrant> {
-        let invalid = |m: &str| SourcesError {
-            code: "invalid".into(),
-            message: m.into(),
-        };
-        if !pa_sources::device_key::allowed_backend(&base_url) {
-            return Err(invalid("the backend must be https"));
-        }
-        let servers = self.inner.plus_relay_nodes()?;
         let store = crate::api::secrets::store().map_err(|e| SourcesError {
             code: "secrets".into(),
             message: e.message,
         })?;
-        let key = crate::api::cloud_device::relay_node_key_in(store.as_ref(), &account_id)
-            .map_err(|e| SourcesError {
-                code: "secrets".into(),
-                message: e.message,
-            })?
-            .ok_or_else(|| invalid("no device key of this account yet"))?;
-        let tunnel = plus_tunnel_for(key).map_err(|e| SourcesError {
-            code: "other".into(),
-            message: e,
-        })?;
-        let device = tunnel.node_id().unwrap_or_default();
-        if servers.is_empty() {
-            return Ok(CorePlusRelayGrant {
-                device,
-                servers: 0,
-                url: None,
-                expires_ms: None,
-                refused: None,
-                told: 0,
-                waiting: 0,
-            });
+        let done = pa_away::grant(&self.inner, store, &base_url, account_id, service_token)
+            .map_err(|e| match e {
+                pa_away::GrantError::Sources(e) => SourcesError::from(e),
+                pa_away::GrantError::Failed { code, message } => SourcesError {
+                    code: code.into(),
+                    message,
+                },
+            })?;
+        if done.url.is_some() {
+            crate::shared::sources_changed(&self.db_path);
         }
-        let auth = pa_sources::device_key::CloudAuth {
-            store,
-            account_id,
-            token: service_token,
-        };
-        let answer =
-            pa_sources::pa_cloud::kinolune::relay_session(&base_url, &auth, &device, &servers)
-                .map_err(|e| SourcesError {
-                    code: match e.kind() {
-                        pa_vfs::ErrorKind::PermissionDenied => "plus_required",
-                        pa_vfs::ErrorKind::AuthenticationFailed => "unauthorized",
-                        _ => "unreachable",
-                    }
-                    .into(),
-                    message: e.to_string(),
-                })?;
-        let servers = u32::try_from(servers.len()).unwrap_or(u32::MAX);
-        Ok(match answer {
-            RelaySession::Granted(grant) => {
-                tunnel.admit();
-                let done = self.inner.confirm_plus_relay()?;
-                crate::shared::sources_changed(&self.db_path);
-                CorePlusRelayGrant {
-                    told: done.told,
-                    waiting: self.waiting_servers()?,
-                    device,
-                    servers,
-                    url: Some(grant.url),
-                    expires_ms: Some(grant.expires_ms),
-                    refused: None,
-                }
-            }
-            RelaySession::Refused(refusal) => {
-                let refused = CorePlusRelayRefusal::at(&refusal, now_ms());
-                if let Some(why) = pa_iroh::Refusal::parse(refusal.code) {
-                    tunnel.refuse(why, refused.pause(now_ms()));
-                }
-                CorePlusRelayGrant {
-                    device,
-                    servers,
-                    url: None,
-                    expires_ms: None,
-                    refused: Some(refused),
-                    told: 0,
-                    waiting: self.waiting_servers()?,
-                }
-            }
-            RelaySession::NotReady => {
-                return Err(SourcesError {
-                    code: RELAY_NOT_READY.into(),
-                    message: "our relay does not run yet".into(),
-                });
-            }
+        Ok(CorePlusRelayGrant {
+            device: done.device,
+            servers: done.servers,
+            url: done.url,
+            expires_ms: done.expires_ms,
+            refused: done.refused.map(|r| CorePlusRelayRefusal {
+                reason: r.reason,
+                used_bytes: r.used_bytes,
+                limit_bytes: r.limit_bytes,
+                resets_ms: r.resets_ms,
+            }),
+            told: done.told,
+            waiting: done.waiting,
         })
-    }
-
-    /// Own servers that still wait for an app with Kinolune+ at home.
-    fn waiting_servers(&self) -> SourcesResult<u32> {
-        let waiting = self
-            .inner
-            .list()?
-            .iter()
-            .filter(|s| s.enabled && s.options.remote.as_ref().is_some_and(|r| r.server_waits()))
-            .count();
-        Ok(u32::try_from(waiting).unwrap_or(u32::MAX))
     }
 }
 
@@ -512,14 +370,6 @@ pub struct CorePlusRelayTold {
     pub missed: u32,
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .unwrap_or(0)
-}
-
 /// Our relay is used up for now (BUG-349).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorePlusRelayRefusal {
@@ -532,33 +382,6 @@ pub struct CorePlusRelayRefusal {
     pub limit_bytes: Option<i64>,
     /// When the relay works again, ms since the epoch.
     pub resets_ms: Option<i64>,
-}
-
-/// The longest pause after one refusal: the app asks again twice a day, a
-/// limit may be raised before the month ends.
-const MAX_PAUSE: std::time::Duration = std::time::Duration::from_secs(12 * 3600);
-
-impl CorePlusRelayRefusal {
-    fn at(r: &RelayRefusal, now_ms: i64) -> Self {
-        let later = r
-            .retry_after
-            .and_then(|s| i64::try_from(s).ok())
-            .map(|s| now_ms.saturating_add(s.saturating_mul(1000)));
-        Self {
-            reason: r.code.into(),
-            used_bytes: r.traffic.map(|t| t.used_bytes),
-            limit_bytes: r.traffic.and_then(|t| t.limit_bytes),
-            resets_ms: r.traffic.map(|t| t.resets_ms).or(later),
-        }
-    }
-
-    /// How long the relay is left alone from `now_ms`.
-    fn pause(&self, now_ms: i64) -> std::time::Duration {
-        self.resets_ms
-            .and_then(|at| u64::try_from(at.saturating_sub(now_ms)).ok())
-            .map_or(pa_iroh::PAUSE, std::time::Duration::from_millis)
-            .min(MAX_PAUSE)
-    }
 }
 
 /// What [`CoreSources::kinolune_plus_relay_grant`] did.
@@ -710,41 +533,6 @@ impl CoreLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pa_sources::pa_cloud::kinolune::{RELAY_FULL, RELAY_LIMIT_REACHED, RelayTraffic};
-
-    #[test]
-    fn a_used_up_relay_is_left_alone_until_its_date() {
-        // The relay, the backend and the app speak of the same two codes.
-        for code in [RELAY_LIMIT_REACHED, RELAY_FULL] {
-            assert_eq!(pa_iroh::Refusal::parse(code).unwrap().code(), code);
-        }
-        let hour = 3_600_000;
-        let mut refusal = RelayRefusal {
-            code: RELAY_LIMIT_REACHED,
-            traffic: Some(RelayTraffic {
-                used_bytes: 7,
-                limit_bytes: Some(6),
-                resets_ms: 3 * hour,
-            }),
-            retry_after: Some(1),
-        };
-        let r = CorePlusRelayRefusal::at(&refusal, hour);
-        assert_eq!(r.reason, "relay_limit_reached");
-        assert_eq!((r.used_bytes, r.limit_bytes), (Some(7), Some(6)));
-        assert_eq!(r.resets_ms, Some(3 * hour));
-        assert_eq!(r.pause(hour).as_secs(), 2 * 3600);
-        // Days ahead: asked twice a day all the same.
-        assert_eq!(r.pause(-90 * hour), MAX_PAUSE);
-        // A clock behind or ahead does not make it forever or never.
-        assert_eq!(r.pause(4 * hour), pa_iroh::PAUSE);
-        // Only `Retry-After`, and nothing at all.
-        refusal.traffic = None;
-        let r = CorePlusRelayRefusal::at(&refusal, hour);
-        assert_eq!(r.resets_ms, Some(hour + 1000));
-        refusal.retry_after = None;
-        let r = CorePlusRelayRefusal::at(&refusal, hour);
-        assert_eq!((r.resets_ms, r.pause(hour)), (None, pa_iroh::PAUSE));
-    }
 
     #[test]
     fn settings_round_trip_through_the_facade() {

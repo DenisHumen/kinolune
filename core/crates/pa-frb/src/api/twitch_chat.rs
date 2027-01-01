@@ -632,14 +632,14 @@ impl CoreTwitchChat {
                 "the sign-in does not allow sending messages",
             ));
         }
-        let result = {
-            let slot = lock(&self.session);
-            let Some(session) = slot.as_ref() else {
-                return Err(CoreChatError::new("closed", "the chat is not running"));
-            };
-            session.send(&signed.broadcaster_id, &text, reply_to.as_deref())
+        // The lock only for this statement (BUG-735): Twitch may take half
+        // a minute, and `close` and `set_filters` ask for it on the UI
+        // thread.
+        let sender = lock(&self.session).as_ref().map(tc::ChatSession::sender);
+        let Some(sender) = sender else {
+            return Err(CoreChatError::new("closed", "the chat is not running"));
         };
-        match result {
+        match sender.send(&signed.broadcaster_id, &text, reply_to.as_deref()) {
             Ok(m) => Ok(CoreChatSent {
                 sent: m.is_sent,
                 message_id: m.message_id,
@@ -1080,6 +1080,100 @@ mod tests {
             channel_id_of(&[room(""), room("7001")]),
             Some("7001".into())
         );
+    }
+
+    /// A source where Twitch never answers a message.
+    struct SilentSource {
+        asked: std::sync::mpsc::Sender<()>,
+    }
+
+    impl tc::ChatSource for SilentSource {
+        fn kind(&self) -> tc::SourceKind {
+            tc::SourceKind::EventSub
+        }
+
+        fn can_send(&self) -> bool {
+            true
+        }
+
+        fn next_event(&self) -> pa_twitch::BoxFuture<'_, Option<tc::ChatEvent>> {
+            Box::pin(std::future::pending())
+        }
+
+        fn send_message<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: Option<&'a str>,
+        ) -> pa_twitch::BoxFuture<'a, Result<tc::SentChatMessage, tc::ChatError>> {
+            let _ = self.asked.send(());
+            Box::pin(std::future::pending())
+        }
+
+        fn close(&self) {}
+    }
+
+    /// BUG-735: leaving the chat or changing its settings on the UI thread
+    /// must not wait for a message on its way.
+    #[test]
+    fn a_message_on_its_way_holds_nothing_up() {
+        let helix = Arc::new(pa_twitch::HelixClient::new(
+            pa_twitch::HelixConfig::new(
+                pa_twitch::ClientId::new("testclientid0000000000000000000").unwrap(),
+            ),
+            Arc::new(pa_twitch::testing::FixtureTransport::new()),
+        ));
+        let chat = CoreTwitchChat::signed_with(
+            ChatAccess {
+                chat: helix.clone(),
+                emotes: helix,
+                user_id: "300000001".into(),
+                login: "pixel_otter".into(),
+                can_send: true,
+            },
+            "some_streamer".into(),
+            "100000001".into(),
+            CoreChatOptions {
+                cache_dir: String::new(),
+                device_pixel_ratio: 2.0,
+                dark: true,
+                animate: true,
+                flush_ms: 0,
+                third_party_emotes: true,
+            },
+            None,
+            None,
+        )
+        .unwrap();
+        let (asked, was_asked) = std::sync::mpsc::channel();
+        let session = tc::ChatSession::start(
+            move || Ok(Box::new(SilentSource { asked }) as Box<dyn tc::ChatSource>),
+            Arc::new(tc::ChannelAssets::cdn_only()),
+            None,
+            tc::SessionConfig::default(),
+            |_| true,
+        )
+        .unwrap();
+        *lock(&chat.session) = Some(session);
+
+        let chat = Arc::new(chat);
+        let writer = Arc::clone(&chat);
+        std::thread::spawn(move || writer.send("bye".into(), None));
+        was_asked
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the message is on its way");
+
+        let (done, back) = std::sync::mpsc::channel();
+        let ui = Arc::clone(&chat);
+        std::thread::spawn(move || {
+            ui.set_filters(CoreChatFilters::default());
+            ui.set_third_party_emotes(false);
+            ui.close();
+            let _ = done.send(());
+        });
+        back.recv_timeout(Duration::from_secs(5))
+            .expect("the UI waits for the message");
+        assert!(lock(&chat.session).is_none());
     }
 
     #[test]

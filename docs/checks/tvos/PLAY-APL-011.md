@@ -7,12 +7,12 @@
 - Кто проверяет: —
 
 ## Шаги
-- [ ] 1. «Движок Kinolune (бета)» выключен. В Консоли фильтр `engine-choice`. MKV H.264: `engine: playsEverything`, играет libmpv.
+- [ ] 1. «Движок Kinolune» выключен. В Консоли фильтр `engine-choice`. MKV H.264: `engine: playsEverything`, играет libmpv.
 - [ ] 2. HDR10 и Dolby Vision 8.1 в MP4: `engine: systemHdr`, играет AVPlayer.
-- [ ] 3. Бета включена. MKV: `engine: ownEngine`. HDR10 в MP4: `systemHdr`.
-- [ ] 4. Бета включена, разрезанный фильм (CD1, CD2): `engine: splitFilm`, обе части играют подряд.
+- [ ] 3. «Движок Kinolune» включён. MKV: `engine: ownEngine`. HDR10 в MP4: `systemHdr`.
+- [ ] 4. «Движок Kinolune» включён, разрезанный фильм (CD1, CD2): `engine: splitFilm`, обе части играют подряд.
 - [ ] 5. Сериал: серия в MKV, следующая — HDR в MP4. Движок меняется сам, следующая серия играет.
-- [ ] 6. Dolby Vision профиля 7 в MP4: бета выключена — AVPlayer показывает HDR10; включена — свой движок (до PLAY-APL-007 тоже HDR10).
+- [ ] 6. Dolby Vision профиля 7 в MP4: «Движок Kinolune» выключен — AVPlayer показывает HDR10; включён — свой движок (до PLAY-APL-007 тоже HDR10).
 - [ ] 7. Телевизор переходит в HDR или Dolby Vision в шагах 2 и 6.
 
 ## Ожидается

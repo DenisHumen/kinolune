@@ -4,3 +4,5 @@ u kinolune-server - "Kinolune media server" /var/lib/kinolune-server -
 # Hardware video decoding/encoding through /dev/dri (VA-API).
 m kinolune-server video
 m kinolune-server render
+# A disc in the drive plays on the devices of the family (PLAY-020).
+m kinolune-server cdrom

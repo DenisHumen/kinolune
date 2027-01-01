@@ -12,6 +12,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
@@ -34,9 +36,11 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/source_text.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/sign_in_backend.dart';
 import 'support/test_app.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
@@ -690,6 +694,32 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('signed in, the last step does not offer pairing', (t) async {
+    final account = AccountController(
+      backend: SignInBackend()..done = true,
+      store: MemorySecureStore(),
+      entitlements: MemoryEntitlements(),
+    );
+    await t.runAsync(
+      () => account.signIn(AccountProvider.google, (_) async => true),
+    );
+    while (account.phase != AccountPhase.signedIn) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+    final services = await _services();
+    await _start(t, services);
+    await _next(t);
+    debugKinolunePlusLaunched = true;
+    addTearDown(() => debugKinolunePlusLaunched = null);
+    debugSharedAccount = account;
+    addTearDown(() => debugSharedAccount = null);
+    await _next(t);
+    expect(find.byKey(const ValueKey('onboarding-account')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-pair')), findsNothing);
   });
 
   group('let into the family on the first step (BUG-700)', () {

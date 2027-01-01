@@ -248,6 +248,7 @@ class MemoryLibraryQueries implements LibraryQueries {
     this.library, {
     this.supportsFilters = false,
     this.genresOf,
+    this.peopleOf,
     this.isFavorite,
     this.badgeSource,
     this.defaultSort = const LibrarySort(),
@@ -260,6 +261,9 @@ class MemoryLibraryQueries implements LibraryQueries {
 
   /// Genres of an item (filters and facets).
   final List<String> Function(LibraryItem item)? genresOf;
+
+  /// Names of the people of an item, for [LibraryFilter.people].
+  final Iterable<String> Function(LibraryItem item)? peopleOf;
 
   /// For [LibraryFilter.favorites].
   final bool Function(LibraryItem item)? isFavorite;
@@ -297,7 +301,17 @@ class MemoryLibraryQueries implements LibraryQueries {
       _items(kind),
       badges(kind),
       (i, b) => (i, b),
-    ).listen(h.set);
+    ).listen(
+      h.set,
+      onError: (Object e, StackTrace s) {
+        // Nothing was read yet: the next question reads anew.
+        if (h.value == null) {
+          if (identical(_hot[kind], h)) _hot.remove(kind);
+          unawaited(h.sub?.cancel());
+        }
+        h.fail(e, s);
+      },
+    );
     return h;
   });
 
@@ -315,7 +329,10 @@ class MemoryLibraryQueries implements LibraryQueries {
         final h = _hotFor(kind);
         final v = h.value;
         if (v != null) c.add(v);
-        final s = h.changes.stream.listen(c.add);
+        final s = h.changes.stream.listen(
+          c.add,
+          onError: c.addError,
+        );
         c.onCancel = s.cancel;
       });
 
@@ -336,6 +353,7 @@ class MemoryLibraryQueries implements LibraryQueries {
       all,
       badges,
       genresOf: genresOf,
+      peopleOf: peopleOf,
       isFavorite: isFavorite,
     );
     _cache = (q, all, badges, out);
@@ -458,6 +476,14 @@ class _HotState {
     waiters.clear();
     changes.add(v);
   }
+
+  void fail(Object error, StackTrace stack) {
+    for (final w in waiters) {
+      w.completeError(error, stack);
+    }
+    waiters.clear();
+    if (changes.hasListener) changes.addError(error, stack);
+  }
 }
 
 /// [query] over [all] in memory: genre, year and watch filters (file
@@ -468,6 +494,7 @@ List<LibraryItem> applyQuery(
   List<LibraryItem> all,
   Map<String, ItemBadge> badges, {
   List<String> Function(LibraryItem item)? genresOf,
+  Iterable<String> Function(LibraryItem item)? peopleOf,
   bool Function(LibraryItem item)? isFavorite,
 }) {
   final f = query.filter;
@@ -482,6 +509,8 @@ List<LibraryItem> applyQuery(
     for (final i in all)
       if (!fileFilter &&
           (!f.favorites || (isFavorite?.call(i) ?? false)) &&
+          (f.people.isEmpty ||
+              (peopleOf?.call(i) ?? const <String>[]).any(f.people.contains)) &&
           (genres.isEmpty ||
               (genresOf?.call(i) ?? const <String>[]).any(
                 (g) => genres.contains(g.toLowerCase()),

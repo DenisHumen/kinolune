@@ -58,12 +58,16 @@ struct RootView: View {
         // TV-008: the family's sync and scans on this TV.
         .task(id: browse.phase) {
             guard browse.phase == .ready else { return }
-            setup.onLibraryChanged = { [browse, music, profiles] in
+            setup.onLibraryChanged = { [browse, music, profiles, away = plus.away] in
+                // SUB-053: an own server may have come with it.
+                Task { await away.sourcesChanged() }
                 await browse.load()
                 await music.reload()
                 await profiles.refresh()
             }
             await setup.open(browse.library)
+            // SUB-053: beside the cloud: each may wait for the network long.
+            Task { await plus.away.open(setup.service) }
             await plus.cloud.open(setup.service)
         }
         // SYNC-023: the Kinolune+ account and the sync through the cloud.

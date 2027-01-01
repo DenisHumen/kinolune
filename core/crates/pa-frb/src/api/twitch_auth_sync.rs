@@ -664,8 +664,8 @@ impl CoreTwitchAuthSync {
         }
     }
 
-    /// The shared sign-in as this device sees it (no network).
-    #[frb(sync)]
+    /// The shared sign-in as this device sees it (no network). Not `sync`:
+    /// a sync round may hold the family state through a write (BUG-735).
     pub fn state(&self) -> CoreTwitchSharedState {
         let signed_in_here = self.auth.as_ref().is_some_and(|a| a.account().is_some());
         let read = self.catalog.with_twitch_auth(|state, key, me| {

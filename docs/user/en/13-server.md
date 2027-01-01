@@ -8,6 +8,17 @@ Doing this for the first time? There are step-by-step guides with pictures: [in 
 
 You do not need a server: Kinolune can read files straight from folders and NAS shares (see [Sources](02-sources.md)). A server gives all your devices one shared library, so each device does not scan it again.
 
+## Films on Windows, a Mac or a NAS: no server needed
+
+The app shows all of this step by step: on the first start, or under "Add a source", press **"Films on another computer?"** and choose where they are. At the end Kinolune looks for the computer on the network and offers to add it.
+
+- **Windows.** Right-click the folder with the films → Properties → Sharing → Share… → Share. In the app, sign in with the name and the password of that computer; its PIN will not do. Cannot see the computer? Settings → Network & internet → your connection → Private network.
+- **Mac.** System Settings → General → Sharing → File Sharing. Press the "i", add the folder with the films, and in Options… tick your name under Windows File Sharing: without it the Mac refuses the password.
+- **NAS.** SMB has to be on among the file services in its settings; it usually is. Sign in with the name and the password of the NAS.
+- **Plex, Jellyfin, Emby.** Turn your server on, choose it in Kinolune and sign in as usual.
+
+While the computer is off or asleep, its films cannot be watched. Both devices have to be on the same network: a guest Wi-Fi and a VPN get in the way. For Linux there is the command below, for a separate computer [Kinolune OS](14-nas-os.md).
+
 ## Install in one command
 
 Works on Linux (Debian 12+, Ubuntu 22.04+, Fedora, Arch and relatives) and on a Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/). Open a terminal on the computer that holds your films and paste:
@@ -94,6 +105,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 - **Access to your films** works [as described above](#which-folders-the-server-sees). The user of the server is `kinolune-server`, so the pass is `sudo setfacl -m u:kinolune-server:rx /home/you`. If you want the service to write somewhere (recordings), name the folder in `[[storage.targets]]` of its settings and in `ReadWritePaths`.
 - **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached directly from the internet; with Kinolune+ your devices reach it through our relay.
 - **Update:** run the same command again. Your library and settings are kept. If the power went out during an update, run the command once more: it keeps what the server has saved since then.
+- **Update by itself, at night:** end the command with ` --nightly on` (Linux with systemd). Between 3 and 5 o'clock, when nobody is watching, the server installs the next version if it carries our signature, and goes back to the old one if the new one does not start. ` --nightly off` turns it off.
 - **After a failed update** the files of the version that did not start stay in the data folder, in `.failed-update-<date>`: the last two or three. You can delete them.
 - **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, end the command with ` --uninstall --purge`. If a disk or another folder is connected inside these folders, nothing is deleted: the script names it.
 - **Video on the graphics card:** [its own section](#video-on-the-graphics-card).
@@ -144,7 +156,7 @@ docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-
 If the key is lost, your devices have to be connected to the server again. If your backup takes all Docker volumes at once, keep the key as a file of your own (a Docker secret): see `packaging/server/README.md`.
 
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
-- **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
+- **Update:** `docker compose pull && docker compose up -d`, or the install command with ` --docker` at the end: it copies the data first, changes the number of the version in your `compose.yaml` and puts everything back if the new version does not start. With ` --nightly on` it happens by itself at night. `docker compose pull` alone makes no copy, and an older version cannot open the data of a newer one: copy the data folder first. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
 - Intel or AMD graphics card: remove the `#` from the `devices` block in `compose.yaml` ([more](#video-on-the-graphics-card)).
 - **Set up earlier, without a key?** Download the new `compose.yaml` and run `docker compose up -d`. The server makes the key, re-encrypts its secrets with it and deletes the old key from the data volume.
@@ -204,6 +216,14 @@ To choose the method yourself or turn the card off, use the [settings file](#set
 hwaccel = "vaapi"        # auto, none, nvenc, qsv, vaapi, amf, rkmpp, v4l2m2m
 max_transcodes = 2       # how many films to convert at once
 ```
+
+## A disc in the server's drive
+
+Put an unprotected Blu-ray or DVD into the drive of the server, built in or USB, and your devices offer to watch it ([A disc in the drive](06-playback.md#a-disc-in-the-drive)). There is nothing to mount: the server reads the disc itself, and never writes to it. It only has to be allowed to read the drive:
+
+- **Installed with one command, as a service, or Kinolune OS:** already allowed.
+- **Installed with one command, in Docker:** allowed for the drives that were connected then. Connected a USB drive later? Run the same command again.
+- **Your own Docker Compose:** uncomment the lines about `/dev/sr0` in `compose.yaml`. The drive has to be connected when the container starts.
 
 ## Free access away from home
 

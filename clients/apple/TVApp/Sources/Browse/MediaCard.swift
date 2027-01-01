@@ -14,13 +14,15 @@ struct ArtworkImage: View {
     let placeholderIcon: PaIcon
     /// Title set on the placeholder art (cards); nil shows the icon.
     var title: String?
+    /// The side of a small card in pixels (``CachedImage``).
+    var pixels: Int?
 
     var body: some View {
         // The placeholder takes the size it is given; the image only fills
         // it (as an overlay a filled image cannot grow the frame).
         PlaceholderArt(title: title, icon: placeholderIcon)
             .overlay {
-                if let url { CachedImage(url: url) }
+                if let url { CachedImage(url: url, pixels: pixels) }
             }
             .clipped()
     }

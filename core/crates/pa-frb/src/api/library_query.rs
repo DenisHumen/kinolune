@@ -105,6 +105,8 @@ pub struct CoreLibraryFilter {
     pub tags: Vec<String>,
     /// Star ratings 1–5; 0 = not rated.
     pub ratings: Vec<u8>,
+    /// People by their name in the metadata (UI-087).
+    pub people: Vec<String>,
     /// Only the active profile's favorites.
     pub favorites: bool,
 }
@@ -124,6 +126,7 @@ impl From<CoreLibraryFilter> for c::LibraryFilter {
             categories: f.categories,
             tags: f.tags,
             ratings: f.ratings,
+            people: f.people,
             favorites: f.favorites,
         }
     }
@@ -148,6 +151,7 @@ impl From<c::LibraryFilter> for CoreLibraryFilter {
             categories: f.categories,
             tags: f.tags,
             ratings: f.ratings,
+            people: f.people,
             favorites: f.favorites,
         }
     }

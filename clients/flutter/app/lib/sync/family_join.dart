@@ -566,6 +566,11 @@ class _KeptOutWindowState extends State<KeptOutWindow> {
   }
 }
 
+/// Who let a new device in: the account did it itself (SUB-051, `NAME` in
+/// `pa-pairing/src/account.rs`), or a person on another device.
+String _letIn(AppLocalizations l, String by) =>
+    by == 'Kinolune+' ? l.familyJoinedNewsAccount : l.familyJoinedNewsBy(by);
+
 /// ««Phone» теперь среди ваших устройств». Pops false for «Это не я».
 class NewDeviceNews extends StatelessWidget {
   const NewDeviceNews({super.key, required this.device});
@@ -579,7 +584,7 @@ class NewDeviceNews extends StatelessWidget {
       key: const ValueKey('family-new-device'),
       title: l.familyJoinedNews(device.name),
       lead: switch (device.letInBy) {
-        final by? => l.familyJoinedNewsBy(by),
+        final by? => _letIn(l, by),
         null => null,
       },
       closes: false,
@@ -701,7 +706,7 @@ class _NewDevicesNewsState extends State<NewDevicesNews> {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Text(switch (d.letInBy) {
-                        final by? => l.familyJoinedNewsBy(by),
+                        final by? => _letIn(l, by),
                         null => familyJoinKindName(l, d.kind),
                       }, style: Theme.of(context).textTheme.bodySmall),
                     ],

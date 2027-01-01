@@ -4,10 +4,11 @@
 // core: it serves the contract fixtures under a fake proxy URL that nothing
 // listens on, so any HTTP access would fail the test.
 
-import AlphaPlayerKit
 import Foundation
 import PACore
 import XCTest
+
+@testable import AlphaPlayerKit
 
 /// A local file read with positional reads, counted.
 final class FileByteSource: PositionalByteSource, @unchecked Sendable {
@@ -104,6 +105,19 @@ final class MPVCoreStreamTests: XCTestCase {
             XCTFail("\(name): \(problem)")
         }
         XCTAssertFalse(files.opened.isEmpty, "\(name): the resolver was used")
+    }
+
+    /// SUB-053: the parts of a playlist are relative addresses: mpv reads it
+    /// and them from the HTTP proxy.
+    func testAPlaylistStaysWithTheHTTPProxy() {
+        let files = MPVCoreStreamProtocol(
+            resolver: ByteSourceResolver(isLocal: { _ in true }, open: { _ in throw StreamError.NotLocal })
+        )
+        let film = FixtureResolver.base + "/1/film.mkv"
+        XCTAssertEqual(files.mpvURI(for: film), "pa-core://" + film)
+        XCTAssertEqual(files.mpvURI(for: film + "?list=a.m3u8"), "pa-core://" + film + "?list=a.m3u8")
+        XCTAssertNil(files.mpvURI(for: FixtureResolver.base + "/1/film.mkv/index.m3u8"))
+        XCTAssertNil(files.mpvURI(for: FixtureResolver.base + "/1/film.mkv/index.m3u8?n=1"))
     }
 
     // The contract cases that load, seek and switch files: every one of

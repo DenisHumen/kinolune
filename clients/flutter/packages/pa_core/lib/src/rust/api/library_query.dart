@@ -252,6 +252,9 @@ class CoreLibraryFilter {
   /// Star ratings 1–5; 0 = not rated.
   final Uint8List ratings;
 
+  /// People by their name in the metadata (UI-087).
+  final List<String> people;
+
   /// Only the active profile's favorites.
   final bool favorites;
 
@@ -268,6 +271,7 @@ class CoreLibraryFilter {
     required this.categories,
     required this.tags,
     required this.ratings,
+    required this.people,
     required this.favorites,
   });
 
@@ -288,6 +292,7 @@ class CoreLibraryFilter {
       categories.hashCode ^
       tags.hashCode ^
       ratings.hashCode ^
+      people.hashCode ^
       favorites.hashCode;
 
   @override
@@ -307,6 +312,7 @@ class CoreLibraryFilter {
           categories == other.categories &&
           tags == other.tags &&
           ratings == other.ratings &&
+          people == other.people &&
           favorites == other.favorites;
 }
 

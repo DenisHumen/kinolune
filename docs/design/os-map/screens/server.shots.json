@@ -1,0 +1,12 @@
+[
+  ["x-srv", "#server/kinolune", 1440, 900, ["full"]],
+  ["x-srv-t", "#server/kinolune", 1024, 768, ["full"]],
+  ["x-srv-many", "?set=many#server/kinolune", 1440, 900, ["full"]],
+  ["x-srv-dacha", "?set=three#server/dacha", 1440, 900, ["full"]],
+  ["x-srv-off", "?set=three#server/kabinet", 1440, 900, []],
+  ["x-srv-error", "?state=error#server/kinolune", 1440, 900, []],
+  ["x-srv-updates", "?set=two#server/dacha/updates", 1440, 900, []],
+  ["x-srv-bays", "?set=nobays#server/kinolune", 1440, 900, ["[data-do=\"dialog:server/bays/kinolune\"]"]],
+  ["xp-srv", "#server/kinolune", 390, 844, ["full"]],
+  ["xp-srv-off", "?set=three#server/kabinet", 390, 844, ["full"]]
+]

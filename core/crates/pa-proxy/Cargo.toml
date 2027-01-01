@@ -9,10 +9,12 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# std only besides the token generator: a blocking HTTP/1.1 subset on
-# std::net, one thread per connection (ADR-0013: the VFS is blocking).
+# A blocking HTTP/1.1 subset on std::net, one thread per connection
+# (ADR-0013: the VFS is blocking). Only the listener is Tokio's: std cannot
+# wait for a connection with a time limit (BUG-726).
 [dependencies]
 pa-vfs = { path = "../pa-vfs" }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]

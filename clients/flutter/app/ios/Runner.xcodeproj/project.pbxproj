@@ -42,8 +42,10 @@
 		B445C0A5711E000000000001 /* CaptionStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B445C0A5711E000000000002 /* CaptionStyle.swift */; };
 		9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */; };
 		9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000002 /* DeviceFold.swift */; };
+		9A1B2C3D4E5F600000730001 /* AirPlayBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000730002 /* AirPlayBridge.swift */; };
 		9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000004 /* FoldProbeView.m */; };
 		9A1B2C3D4E5F608000000006 /* DeviceFoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */; };
+		9A1B2C3D4E5F600000730003 /* AirPlayBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000730004 /* AirPlayBridgeTests.swift */; };
 		9A1B2C3D4E5F6000000B2813 /* WindowControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2814 /* WindowControls.swift */; };
 		9A1B2C3D4E5F6000000B2811 /* AppMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2812 /* AppMenu.swift */; };
 		9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000012 /* PushBridge.swift */; };
@@ -177,9 +179,11 @@
 		B445C0A5711E000000000002 /* CaptionStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionStyle.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccess.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000002 /* DeviceFold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFold.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000730002 /* AirPlayBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000005 /* FoldProbeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FoldProbeView.h; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000004 /* FoldProbeView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FoldProbeView.m; sourceTree = "<group>"; };
 		9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFoldTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000730004 /* AirPlayBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBridgeTests.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2814 /* WindowControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowControls.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2812 /* AppMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMenu.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000012 /* PushBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushBridge.swift; sourceTree = "<group>"; };
@@ -300,6 +304,7 @@
 				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
 				9A1B2C3D4E5F600000480003 /* PushTextTests.swift */,
 				9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */,
+				9A1B2C3D4E5F600000730004 /* AirPlayBridgeTests.swift */,
 				9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */,
 				9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */,
 				9A1B2C3D4E5F600000046014 /* AppleSignInTests.swift */,
@@ -379,6 +384,7 @@
 				B445C0A5711E000000000002 /* CaptionStyle.swift */,
 				9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */,
 				9A1B2C3D4E5F608000000002 /* DeviceFold.swift */,
+				9A1B2C3D4E5F600000730002 /* AirPlayBridge.swift */,
 				9A1B2C3D4E5F608000000005 /* FoldProbeView.h */,
 				9A1B2C3D4E5F608000000004 /* FoldProbeView.m */,
 				9A1B2C3D4E5F6000000B2814 /* WindowControls.swift */,
@@ -758,6 +764,7 @@
 				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
 				9A1B2C3D4E5F600000480014 /* PushTextTests.swift in Sources */,
 				9A1B2C3D4E5F608000000006 /* DeviceFoldTests.swift in Sources */,
+				9A1B2C3D4E5F600000730003 /* AirPlayBridgeTests.swift in Sources */,
 				9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */,
 				9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */,
 				9A1B2C3D4E5F600000046015 /* AppleSignInTests.swift in Sources */,
@@ -776,6 +783,7 @@
 				B445C0A5711E000000000001 /* CaptionStyle.swift in Sources */,
 				9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */,
 				9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */,
+				9A1B2C3D4E5F600000730001 /* AirPlayBridge.swift in Sources */,
 				9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */,
 				9A1B2C3D4E5F6000000B2813 /* WindowControls.swift in Sources */,
 				9A1B2C3D4E5F6000000B2811 /* AppMenu.swift in Sources */,

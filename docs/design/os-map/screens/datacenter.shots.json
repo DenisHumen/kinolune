@@ -1,0 +1,12 @@
+[
+  ["x-dc", "#datacenter", 1440, 900, []],
+  ["x-dc-three", "?set=three#datacenter", 1440, 900, []],
+  ["x-dc-t", "?set=three#datacenter", 1024, 768, []],
+  ["x-dc-shared", "?set=three#datacenter/shared", 1440, 900, []],
+  ["x-dc-updates", "?set=three#datacenter/updates", 1440, 900, []],
+  ["x-dc-add", "#datacenter", 1440, 900, [".srv2.next .btn"]],
+  ["x-dc-code", "#datacenter", 1440, 900, [".srv2.next .btn", ".win .main"]],
+  ["xp-dc", "#datacenter", 390, 844, ["full"]],
+  ["xp-dc-three", "?set=three#datacenter", 390, 844, ["full"]],
+  ["xp-dc-320", "#datacenter", 320, 640, ["full"]]
+]

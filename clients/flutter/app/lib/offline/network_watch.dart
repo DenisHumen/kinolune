@@ -77,7 +77,11 @@ void listenConnectivity(
       unawaited(
         connectivity.checkConnectivity().then(
           onResult,
-          onError: (_) => confirm?.pluginFailed(),
+          // BUG-750: a phone counts as on mobile data until it is told what
+          // it is on: no answer at all must not hold its downloads for good.
+          onError: (_) => confirm == null
+              ? report(const [ConnectivityResult.other])
+              : confirm.pluginFailed(),
         ),
       );
       connectivity.onConnectivityChanged.listen(

@@ -204,12 +204,7 @@ class ShellMenuActions implements AppMenuActions {
   void openSettings() => _shell?.select(Section.settings);
 
   void _pushSettings(Widget page) {
-    final shell = _shell;
-    if (shell == null) return;
-    shell.select(Section.settings);
-    // Settings behind a restricted profile's PIN have no navigator.
-    final nav = shell.navigatorOf(Section.settings);
-    nav?.popUntil((r) => r.isFirst);
+    final nav = _shell?.settingsRoot();
     unawaited(nav?.push(MaterialPageRoute<void>(builder: (_) => page)));
   }
 

@@ -1332,6 +1332,9 @@ class _KButtonState extends State<KButton> {
 const _discInset = 5.0;
 double _discOf(KDensity d) => d.isTv ? 36 : (d.isPhone ? 46 : 44);
 
+/// How tall a [KButton.lens] and the [KButton.tall] beside it are.
+double lensButtonHeight(KDensity d) => _discOf(d) + 2 * _discInset;
+
 extension on _KButtonState {
   /// White capsule, black disc: the radii are concentric.
   Widget _lensBody(

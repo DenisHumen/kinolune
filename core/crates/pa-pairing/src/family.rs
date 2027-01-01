@@ -530,6 +530,13 @@ impl Family {
         Ok(true)
     }
 
+    /// Whether `store` still has the key of a family. Leaving one deletes it
+    /// ([`forget`](Self::forget)), so without a roster it says that the files
+    /// are gone and this device never left (BUG-724).
+    pub fn key_is_kept(store: &dyn SecretStore) -> Result<bool> {
+        Ok(store.get(&family_key_secret())?.is_some())
+    }
+
     /// Forgets the family (after this device was revoked or left): deletes
     /// the key and the roster file; the device identity stays.
     pub fn forget(store: &dyn SecretStore, roster_path: &Path) -> Result<()> {
