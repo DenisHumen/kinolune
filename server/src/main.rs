@@ -181,6 +181,14 @@ fn main() -> ExitCode {
         let dir = std::env::var_os("ALPHA_MEDIA_DATA_DIR").map_or_else(PathBuf::new, PathBuf::from);
         if let Err(e) = pa_server::keeper::split(uid, &dir) {
             eprintln!("alpha-media: cannot give up the rights of root: {e}");
+            // BUG-752: a compose file from before SRV-030.
+            if e.raw_os_error() == Some(libc::EPERM) {
+                eprintln!(
+                    "alpha-media: this container may not change its user. In compose.yaml add \
+                     the line  user: \"{uid}:{uid}\"  to the service, or take the new \
+                     compose.yaml of this version. Your data are not touched"
+                );
+            }
             return ExitCode::FAILURE;
         }
     }

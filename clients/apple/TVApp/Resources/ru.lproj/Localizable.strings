@@ -22,6 +22,7 @@
 "Up Next" = "Далее";
 "Starts in %lld s" = "Начнётся через %lld с";
 "This title can't be played" = "Не удаётся воспроизвести";
+"Try again" = "Попробовать снова";
 "Back" = "Назад";
 
 /* Player panel */
@@ -34,6 +35,7 @@
 "No audio tracks" = "Нет звуковых дорожек";
 "%@ without %@" = "%1$@ без %2$@";
 "Normal speed" = "Обычная скорость";
+"Position" = "Место на шкале";
 "Source: %@" = "Источник: %@";
 
 /* Settings → Appearance (TV-020) */
@@ -47,6 +49,7 @@
 /* Source password */
 "Enter the password for «%@»" = "Введите пароль для источника «%@»";
 "The source did not accept this password. Try again." = "Источник не принял этот пароль. Попробуйте ещё раз.";
+"The password could not be saved." = "Не удалось сохранить пароль.";
 "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медиатека пришла с другого устройства, а пароли остались там. Apple TV спросит пароль один раз и сохранит его в Связке ключей.";
 "User: %@" = "Пользователь: %@";
 "Password" = "Пароль";
@@ -88,6 +91,7 @@
 "Its file may have been removed or renamed." = "Возможно, файл удалили или переименовали.";
 "Movie" = "Фильм";
 "Show" = "Сериал";
+"From the beginning" = "С начала";
 "Go to Show" = "К сериалу";
 "%lld%% watched" = "Просмотрено %lld %%";
 "%lld min" = "%lld мин";
@@ -95,11 +99,11 @@
 "S%lld · E%lld" = "С%1$lld · Э%2$lld";
 "Season %lld" = "Сезон %lld";
 "Specials" = "Спецвыпуски";
-"The source «%@» does not answer. Check that it is on and on this network. (%@)" = "Источник «%1$@» не отвечает. Проверьте, что он включён и находится в этой сети. (%2$@)";
-"The file is no longer on «%@». (%@)" = "Файла больше нет на «%1$@». (%2$@)";
-"Playback stopped at %@ of %@." = "Воспроизведение остановилось на %1$@ из %2$@.";
-"Playback stopped at %@." = "Воспроизведение остановилось на %@.";
-"«%@» stopped sending the file: check that it is on and on this network." = "«%@» перестал передавать файл: проверьте, что он включён и находится в этой сети.";
+"«%@» does not answer. Check that it is on." = "«%@» не отвечает. Проверьте, что источник включён.";
+"The file is no longer on «%@»." = "Файла больше нет на «%@».";
+"This file could not be opened." = "Не удалось открыть этот файл.";
+"Playback stopped." = "Воспроизведение остановилось.";
+"«%@» stopped sending the file." = "«%@» перестал передавать файл.";
 "Your place is saved." = "Место просмотра сохранено.";
 "The player was closed." = "Плеер закрыт.";
 "Mono" = "Моно";
@@ -109,6 +113,8 @@
 "Cloud Sync" = "Облачная синхронизация";
 "Included" = "Доступно";
 "Needs Kinolune+" = "Нужна Kinolune+";
+"Coming soon" = "Скоро";
+"Limit reached" = "Лимит исчерпан";
 "Free Kinolune+ until %@" = "Бесплатный Kinolune+ — до %@";
 "Last day of free Kinolune+" = "Последний день бесплатного Kinolune+";
 "Free Kinolune+ has ended" = "Бесплатный Kinolune+ закончился";
@@ -163,6 +169,18 @@
 "Set a parent PIN in Kinolune on a phone or a computer first." = "Сначала задайте родительский PIN в Kinolune на телефоне или компьютере.";
 "About" = "О приложении";
 "Library, sources, versions" = "Медиатека, источники, версии";
+"Privacy Policy" = "Политика конфиденциальности";
+"Scan the code with your phone to read it." = "Отсканируйте код телефоном, чтобы прочитать её.";
+"Licences" = "Лицензии";
+"Data and pictures" = "Данные и картинки";
+"This product uses the TMDB API but is not endorsed or certified by TMDB." = "Этот продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.";
+"Episodes of daily shows, CC BY-SA 4.0" = "Эпизоды ежедневных шоу, CC BY-SA 4.0";
+"Rare films and series, CC0 and CC BY-SA 4.0" = "Редкие фильмы и сериалы, CC0 и CC BY-SA 4.0";
+"Logos and clear art; the rights stay with their artists" = "Логотипы и арты; права принадлежат их авторам";
+"Albums and artists, CC0; genres, CC BY-NC-SA 3.0; covers from the Cover Art Archive" = "Альбомы и артисты, CC0; жанры, CC BY-NC-SA 3.0; обложки из Cover Art Archive";
+"A trademark of Twitch Interactive, Inc. Kinolune is not affiliated with Twitch." = "Товарный знак Twitch Interactive, Inc. Kinolune не связан с Twitch.";
+"Libraries under the LGPL" = "Библиотеки под LGPL";
+"Open-source code" = "Открытый код";
 "Interface Sounds" = "Звуки интерфейса";
 "Soft sounds when you move around and press the remote. Never during a video." = "Тихие звуки при перемещении и нажатиях на пульте. Во время видео их нет.";
 "Clear Image Cache" = "Очистить кэш картинок";
@@ -177,8 +195,8 @@
 "Needs a password on this Apple TV" = "Нужен пароль на этом Apple TV";
 "Turned off" = "Выключен";
 "Not answering" = "Не отвечает";
-"Not answering: %@" = "Не отвечает: %@";
-"Not found: %@" = "Не найден: %@";
+"Could not connect" = "Не удалось подключиться";
+"Not found" = "Не найден";
 "Not checked yet" = "Ещё не проверялся";
 "playing" = "воспроизведение";
 "paused" = "пауза";
@@ -318,7 +336,7 @@
 "The server does not answer. Check the address and that it is on." = "Сервер не отвечает. Проверьте адрес и включён ли он.";
 "There is no such folder on the server." = "Такой папки на сервере нет.";
 "Scan again" = "Сканировать снова";
-"Kinolune engine (beta)" = "Движок Kinolune (бета)";
+"Kinolune engine" = "Движок Kinolune";
 "Playback" = "Воспроизведение";
 "Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before." = "Играет фильмы декодерами Apple TV: HDR, «Соответствие контенту» и Dolby Atmos. Файлы, которые он не откроет, играют как раньше.";
 
@@ -380,3 +398,11 @@
 "Join them? The library and the history will come from there." = "Объединить? Медиатека и история придут оттуда.";
 "Join" = "Объединить";
 "Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself." = "Откройте Kinolune один раз на другом своём устройстве, с последней версией. Дальше всё придёт само.";
+"Checking the subscription…" = "Проверяем подписку…";
+"Joining by sign-in is off. Set up this Apple TV from your phone." = "Подключение через вход выключено. Настройте этот Apple TV с телефона.";
+"Joining by sign-in is off. Turn on “Sync through the cloud” or set up this Apple TV from your phone." = "Подключение через вход выключено. Включите «Синхронизация через облако» или настройте этот Apple TV с телефона.";
+"This Apple TV was removed from your devices." = "Этот Apple TV удалён из ваших устройств.";
+"Joining by sign-in is not available now." = "Подключение через вход сейчас недоступно.";
+"Join again" = "Подключить снова";
+"Your account needs an answer." = "Аккаунту нужен ваш ответ.";
+"Open account" = "Открыть аккаунт";

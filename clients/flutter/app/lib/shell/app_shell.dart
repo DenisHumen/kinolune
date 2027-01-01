@@ -137,6 +137,14 @@ class AppShell extends StatefulWidget {
   /// notices start under it, or they would cover Search and Settings.
   static final ValueNotifier<double> chromeTop = ValueNotifier<double>(0);
 
+  /// The remote goes to the open section in the top menu of a TV, as at the
+  /// start; false when there is no shell yet.
+  static bool focusTvMenu() {
+    final shell = AppShellState._current;
+    shell?.menuFocus[shell.tab]!.requestFocus();
+    return shell != null;
+  }
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -158,7 +166,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         _syncScrolled();
         _services?.tvMode.quality.pageChanged();
         setState(() {});
-      }),
+      }, _focusAfterPop),
   };
   // DSN-034: sheets and menus of a section count as open popups too.
   final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
@@ -258,6 +266,15 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   /// wherever the library can keep personal media.
   bool get showPersonal => _services?.personal != null;
 
+  /// DSN-073: on a TV everybody in the room sees the bar; «Personal» is in it
+  /// when the person wants so, and while it is open.
+  bool get _personalInMenu =>
+      !KDensity.of(context).isTv ||
+      _section == Section.personal ||
+      (_services?.tvMode.personalTab.value ?? false);
+
+  void _onPersonalTab() => setState(() {});
+
   /// Sections of the sidebar, rail and TV menu, in order.
   List<Section> get menuSections => [
     Section.home,
@@ -266,7 +283,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     if (_showTwitch) Section.twitch,
     if (_showMusic && !_booksAlone) Section.music,
     if (_showBooks && !_booksWithMusic) Section.audiobooks,
-    if (showPersonal) Section.personal,
+    if (showPersonal && _personalInMenu) Section.personal,
     Section.search,
     Section.settings,
   ];
@@ -361,6 +378,15 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     });
   }
 
+  /// Settings at their first page, for a page to open from outside. A page
+  /// with changes nobody saved stays, and the new one lies over it (BUG-733).
+  /// Null behind the PIN of a restricted profile.
+  NavigatorState? settingsRoot() {
+    if (_section != Section.settings) select(Section.settings);
+    return navigatorOf(Section.settings)
+      ?..popUntil(UnsavedChangesScope.stopsAt);
+  }
+
   /// BUG-025: tapping the section that is already selected (sidebar, rail,
   /// phone tab, TV menu, by pointer or by Enter / Space / OK) goes back to
   /// its root page, as in other media players; at the root it scrolls the
@@ -382,7 +408,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           menu != null &&
           menu is! FocusScopeNode &&
           !menu.ancestors.contains(nav.focusNode);
-      nav.popUntil((r) => r.isFirst);
+      nav.popUntil(UnsavedChangesScope.stopsAt);
       if (keep) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && menu.context != null) menu.requestFocus();
@@ -551,6 +577,8 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       _services?.profileControl.removeListener(_onShowTwitch);
       _services?.profileControl.removeListener(_onLock);
       _services?.audiobooks.shown.removeListener(_onShowBooks);
+      _services?.tvMode.personalTab.removeListener(_onPersonalTab);
+      services.tvMode.personalTab.addListener(_onPersonalTab);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
       // UI-076: «Аудиокниги» is in the menu from the first frame.
@@ -689,6 +717,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _services?.profileControl.removeListener(_onShowTwitch);
     _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
+    _services?.tvMode.personalTab.removeListener(_onPersonalTab);
     unawaited(_musicSub?.cancel());
     _tv?.dispose();
     _share?.dispose();
@@ -771,8 +800,16 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       ),
     );
     return switch (s) {
-      Section.settings => SectionLock(kind: LockKind.settings, child: nav),
-      Section.search => SectionLock(kind: LockKind.search, child: nav),
+      Section.settings => SectionLock(
+        kind: LockKind.settings,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
+      Section.search => SectionLock(
+        kind: LockKind.search,
+        onOpened: _enterOpened,
+        child: nav,
+      ),
       _ => nav,
     };
   }
@@ -836,6 +873,29 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     return true;
   }
 
+  /// A link opened a title over a page the remote had not been on yet: back
+  /// on it nothing had the focus and «OK» did nothing (BUG-696).
+  ///
+  /// Not in the first frame: what the page left may still go from the list
+  /// under it (a playlist that was deleted), and scrolling to a card then
+  /// broke the tree of a screen reader.
+  void _focusAfterPop([int frames = 2]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (frames > 1) return _focusAfterPop(frames - 1);
+        if (!mounted || !KDensity.of(context).isTv) return;
+        final now = FocusManager.instance.primaryFocus;
+        final page = _navKeys[_section]!.currentState?.focusNode;
+        if (now is! FocusScopeNode ||
+            now.focusedChild != null ||
+            ![now, ...now.ancestors].contains(page)) {
+          return;
+        }
+        TvFocus.firstIn(now)?.requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
   /// The focus goes from the top menu of a TV into the page of the section
   /// that is open, once it is built (DSN-064).
   void enterTvPage() {
@@ -843,6 +903,22 @@ class AppShellState extends State<AppShell> with FirstFramePart {
       if (!mounted || !KDensity.of(context).isTv) return;
       menuFocus[tab]!.focusInDirection(TraversalDirection.down);
     });
+  }
+
+  /// Into a section that the PIN has just opened (BUG-740): its pages are
+  /// built only now, in a frame or two.
+  void _enterOpened([int frames = 4]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !KDensity.of(context).isTv) return;
+        final page = _observers[_section]!.top;
+        final at = page is ModalRoute ? page.subtreeContext : null;
+        final first = at == null ? null : TvFocus.firstIn(FocusScope.of(at));
+        // The page takes the focus for itself once more as it opens.
+        if (first != null && !first.hasPrimaryFocus) first.requestFocus();
+        if (frames > 1) _enterOpened(frames - 1);
+      })
+      ..scheduleFrame();
   }
 
   /// Up from what plays returns to where it was entered from.
@@ -861,8 +937,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   }
 
   /// The page's route: the scope right under the section's navigator (whose
-  /// own node is not a scope: TV-002, it was never found).
+  /// own node is not a scope: TV-002, it was never found). The PIN of a
+  /// closed section stands in place of the navigator (BUG-740).
   FocusNode? _tvPageScope(FocusNode node) {
+    final ctx = node.context;
+    final gate = ctx == null || !ctx.mounted ? null : SectionLock.scopeOf(ctx);
+    if (gate != null) return gate;
     final nav = _navKeys[_section]!.currentState?.focusNode;
     for (final n in [node, ...node.ancestors]) {
       if (identical(n.parent, nav)) return n;
@@ -1123,8 +1203,9 @@ class _BackIntent extends Intent {
 }
 
 class _RebuildObserver extends NavigatorObserver {
-  _RebuildObserver(this.onChange);
+  _RebuildObserver(this.onChange, this.onPop);
   final VoidCallback onChange;
+  final VoidCallback onPop;
 
   /// The route on top of the section.
   Route<dynamic>? top;
@@ -1138,8 +1219,11 @@ class _RebuildObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
       _later(route);
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _later(previousRoute);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _later(previousRoute);
+    onPop();
+  }
+
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
       _later(top == null || top == oldRoute ? newRoute : top);

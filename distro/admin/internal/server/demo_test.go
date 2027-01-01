@@ -232,6 +232,7 @@ func demoPool(t *testing.T, e *env) {
 	t.Cleanup(func() { storage.DefaultPaths = old })
 	d := newDemoStorage()
 	e.srv.Storage, e.srv.Backups = d, d
+	e.srv.Apps = newDemoApps()
 	if in := e.srv.Info.Install; in != nil {
 		in.DataPool = &struct {
 			Name       string `json:"name"`

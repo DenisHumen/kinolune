@@ -29,12 +29,12 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_window.dart';
 import '../widgets/key_scroll.dart';
 import '../widgets/settings_page.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
 import '../widgets/format.dart';
+import '../widgets/waiting.dart';
 
 /// Log lines the screen shows (the report carries all of them).
 const statusLogLines = 300;
@@ -189,7 +189,9 @@ class _ExportCard extends StatelessWidget {
     final can = diagnostics.available;
     return Padding(
       key: const ValueKey('status-export'),
-      padding: EdgeInsets.only(bottom: d.isTv ? 22 : 32),
+      // On a TV in line with the headings below: the ring of the button was
+      // cut by the edge of the list (BUG-698).
+      padding: EdgeInsets.only(left: d.isTv ? 12 : 0, bottom: d.isTv ? 22 : 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -653,7 +655,20 @@ class _LogScreenState extends State<LogScreen> {
               const SizedBox(height: 14),
               Expanded(
                 child: shown == null
-                    ? const Center(child: KWaiting(size: 44))
+                    ? WaitingPage(
+                        label: l.commonLoading,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            for (var i = 0; i < 40; i++)
+                              WaitingLine(
+                                width: 180.0 + i * 7 % 5 * 60,
+                                style: theme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      )
                     : shown.isEmpty
                     ? Text(
                         l.statusLogEmpty,

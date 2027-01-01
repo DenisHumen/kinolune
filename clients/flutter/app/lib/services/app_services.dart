@@ -45,6 +45,8 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../library/disc_film.dart';
+import '../library/drive_discs.dart';
 import '../library/for_you.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
@@ -419,6 +421,24 @@ class AppServices extends ChangeNotifier {
   /// Where live cards come from (tests and the demo pass one; the Rust
   /// core otherwise).
   final LiveUploadLink? liveUploadLink;
+
+  /// PLAY-020: the discs in the drives of this computer and of the servers.
+  late final DriveDiscs driveDiscs = DriveDiscs(
+    library: library,
+    preferences: preferences,
+    hasDrives:
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS,
+    lookup: (title, year) async => [
+      for (final c in await liveUploads.link.search(
+        LiveUploadKind.movie,
+        title,
+        year,
+      ))
+        DiscFilm(title: c.title, year: c.year, posterUrl: c.posterUrl),
+    ],
+  );
 
   /// LIB-028: the grey cards of files on their way into the library, on
   /// every device of the family.
@@ -1152,13 +1172,16 @@ class AppServices extends ChangeNotifier {
   /// UI-068): one shared lookup, read again after every library change.
   late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
     library.progress,
-    () => switch (library) {
-      final RustLibrary lib => lib.dataChanges,
-      // Other libraries: "Continue watching" is read again on every
-      // change; its first value is the current state, not a change.
-      final lib => lib.continueWatching().skip(1),
-    },
+    libraryChanges,
   );
+
+  /// Something in the library changed.
+  Stream<void> libraryChanges() => switch (library) {
+    final RustLibrary lib => lib.dataChanges,
+    // Other libraries: "Continue watching" is read again on every
+    // change; its first value is the current state, not a change.
+    final lib => lib.continueWatching().skip(1),
+  };
 
   /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
   /// a group shows only its simple sections until its own switch is on;
@@ -1500,6 +1523,25 @@ class AppServices extends ChangeNotifier {
   /// install that already has sources goes straight to the library.
   bool get onboardingPending => _onboardingPending;
 
+  /// The app was opened for the first time on this device: in this run it
+  /// still gets its library.
+  bool get firstRun => _firstRun;
+  bool _firstRun = false;
+
+  /// BUG-718: an iPhone keeps who it is when the app is taken off. Whether
+  /// this one is among its own already is known a moment after the start; the
+  /// setup is not shown and taken away again meanwhile.
+  bool get setupUnsure =>
+      _onboardingPending && identityOutlivesApp && !joined && !_setupSure;
+  bool _setupSure = false;
+  Timer? _setupTimer;
+
+  @visibleForTesting
+  static bool identityOutlivesApp = Platform.isIOS;
+
+  /// The setup does not wait longer than this for [setupUnsure].
+  static const _setupWaits = Duration(seconds: 4);
+
   bool _secretNoticePending = false;
 
   /// Whether to show the one-time notice that passwords are in the
@@ -1777,6 +1819,9 @@ class AppServices extends ChangeNotifier {
         exclusive:
             musicExclusiveAvailable &&
             await preferences.read(Preferences.musicExclusive) == 'true',
+        dsdToDac:
+            musicDsdToDacAvailable &&
+            await preferences.read(Preferences.musicDsdToDac) == 'true',
       ),
     );
     subtitleSettings.value = SubtitleSettings.fromJson(
@@ -1846,6 +1891,7 @@ class AppServices extends ChangeNotifier {
     _onboardingPending =
         await preferences.read(Preferences.onboardingDone) != 'true' &&
         _sources.isEmpty;
+    _firstRun = _onboardingPending;
     _loaded = true;
     notifyListeners();
   }
@@ -1857,6 +1903,12 @@ class AppServices extends ChangeNotifier {
 
   /// UI-076: the rest, after the first screen and after [join].
   Future<void> initRest() async {
+    if (setupUnsure) {
+      _setupTimer = Timer(_setupWaits, () {
+        _setupSure = true;
+        if (_onboardingPending) notifyListeners();
+      });
+    }
     // EXT-005: the watch reads the library without waiting for the family.
     watchRemote
       ..library = WatchLibrary(this)
@@ -1874,6 +1926,11 @@ class AppServices extends ChangeNotifier {
     } finally {
       // Nobody waits for what failed.
       if (!joined) _joining!.complete();
+      // BUG-718: signed in and among its own since before the app was taken
+      // off: there is nothing to set up.
+      if (_onboardingPending && identityOutlivesApp && sync.paired) {
+        await completeOnboarding();
+      }
       // TWI-053: what was being deleted when the app was closed.
       unawaited(_finishForgets());
       notifyListeners();
@@ -1886,6 +1943,7 @@ class AppServices extends ChangeNotifier {
   void _startWork() {
     // One opened after its step in [_setUpServices].
     unawaited(_initOffline());
+    driveDiscs.start();
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -1987,42 +2045,68 @@ class AppServices extends ChangeNotifier {
   /// Passwords and keys the user saved, before the first scan.
   Future<void> _applySavedKeys() async {
     await migrateLegacySmbPasswords();
-    await _secretLoads.run('TMDB', () async {
-      final key = await secureStore.read(SecureStore.tmdbKey);
-      if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    await _secretLoads.run(_tmdb, () async {
+      await _useTmdbKey(await secureStore.read(SecureStore.tmdbKey));
     });
     // META-012: the optional TheTVDB and Fanart.tv keys.
     final lib = library;
     if (lib is RustLibrary) {
-      await _secretLoads.run('TheTVDB and Fanart.tv', () async {
-        final extra = await extraProviderKeys();
-        if (extra.tvdb != null || extra.fanart != null) {
-          await lib.setExtraProviderKeys(
-            tvdb: extra.tvdb,
-            tvdbPin: extra.tvdbPin,
-            fanart: extra.fanart,
-          );
-        }
+      await _secretLoads.run(_tvdbAndFanart, () async {
+        await _useExtraKeys(await extraProviderKeys());
       });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
-        await _secretLoads.run('AniDB', () async {
-          final anidb = await anidbAccount();
-          if (anidb.user != null && anidb.password != null) {
-            await lib.setAnidbAccount(
-              user: anidb.user,
-              password: anidb.password,
-            );
-          }
+        await _secretLoads.run(_anidb, () async {
+          await _useAnidbAccount(await anidbAccount());
         });
       }
     }
+  }
+
+  Future<void> _useTmdbKey(String? key) async {
+    if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+  }
+
+  Future<void> _useExtraKeys(
+    ({String? tvdb, String? tvdbPin, String? fanart}) extra,
+  ) async {
+    final lib = library;
+    if (lib is RustLibrary && (extra.tvdb != null || extra.fanart != null)) {
+      await lib.setExtraProviderKeys(
+        tvdb: extra.tvdb,
+        tvdbPin: extra.tvdbPin,
+        fanart: extra.fanart,
+      );
+    }
+  }
+
+  Future<void> _useAnidbAccount(({String? user, String? password}) a) async {
+    final lib = library;
+    if (lib is RustLibrary && a.user != null && a.password != null) {
+      await lib.setAnidbAccount(user: a.user, password: a.password);
+    }
+  }
+
+  /// BUG-494: the keys page has read what the load [name] could not, such as
+  /// after a Deny: [use] gives it to the library without another question.
+  Future<void> _useMissed(String name, Future<void> Function() use) async {
+    if (!_secretLoads.isMissed(name)) return;
+    _secretLoads.settle(name);
+    try {
+      await use();
+    } catch (e) {
+      debugPrint('Secrets for $name not used: $e');
+    }
+    notifyListeners();
   }
 
   /// BUG-259: secrets a locked keychain refused, read at every coming of
   /// the app to the front until it gives them.
   final _secretLoads = SecretLoads();
   static const _aiHelper = 'the AI helper';
+  static const _tmdb = 'TMDB';
+  static const _tvdbAndFanart = 'TheTVDB and Fanart.tv';
+  static const _anidb = 'AniDB';
 
   /// The app came to the front: whatever could not read its secrets (the
   /// app was started on a locked iPhone) reads them now.
@@ -2304,6 +2388,7 @@ class AppServices extends ChangeNotifier {
       _managedError = e;
     }
     _managedRead = true;
+    driveDiscs.keepSources(_managed.map((m) => m.id));
   }
 
   ManagedSource? managedSource(String id) =>
@@ -2546,8 +2631,16 @@ class AppServices extends ChangeNotifier {
     }
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
-    // BUG-640: signed in again, and the old error goes at once.
-    if (!isNew) unawaited(_checkAgain(added.id));
+    // BUG-640: signed in again, and the old error goes at once. BUG-717: and
+    // the films come without another press.
+    if (!isNew) {
+      _forgetOldWayIn(added.id);
+      unawaited(
+        _checkAgain(added.id).then((_) {
+          if (added.scanIntoLibrary) return scan(sourceId: added.id);
+        }),
+      );
+    }
     return added;
   }
 
@@ -2640,6 +2733,10 @@ class AppServices extends ChangeNotifier {
   /// the old way in is not kept, and they are scanned once more (BUG-422).
   final _correctedInScan = <String>{};
 
+  /// Sources removed while a scan runs: its end says nothing about them
+  /// (BUG-732).
+  final _removedInScan = <String>{};
+
   void _forgetOldWayIn(String id) {
     forgetScanResult(id);
     if (scanningSources.contains(id)) {
@@ -2696,7 +2793,13 @@ class AppServices extends ChangeNotifier {
   /// and the copies downloaded from it.
   Future<void> deleteSource(String id) async {
     final gone = managedSource(id);
-    await sourceManager.delete(id);
+    if (_scanRunning) _removedInScan.add(id);
+    try {
+      await sourceManager.delete(id);
+    } catch (_) {
+      _removedInScan.remove(id);
+      rethrow;
+    }
     if (gone != null && gone.type == SourceType.local) {
       final path = displayLocalPath(gone.address);
       if (!await _folderInUse(path, gone: id)) {
@@ -2797,6 +2900,13 @@ class AppServices extends ChangeNotifier {
   /// was asked twice again.
   final _strangers = <String>{};
 
+  /// Whether every source scanned in this run was read without an error after
+  /// [at], and there is one.
+  bool scannedWellSince(DateTime? at) =>
+      at != null &&
+      sessionScans.isNotEmpty &&
+      sessionScans.values.every((s) => s.error == null && s.at.isAfter(at));
+
   /// Forgets how the last scan of source [id] ended: it was corrected, and
   /// the old failure says nothing about it any more (BUG-405).
   void forgetScanResult(String id) {
@@ -2836,6 +2946,10 @@ class AppServices extends ChangeNotifier {
         await reopenFolders();
       }
       for (final s in targets) {
+        if (_removedInScan.contains(s.id)) {
+          scanningSources.remove(s.id);
+          continue;
+        }
         String? sourceError;
         // The source that did not let in or answer (BUG-230): told before the
         // last update, which has no error of its own then.
@@ -2864,6 +2978,10 @@ class AppServices extends ChangeNotifier {
           failed = '${s.name}: $e';
         }
         scanningSources.remove(s.id);
+        if (_removedInScan.contains(s.id)) {
+          _correctedInScan.remove(s.id);
+          continue;
+        }
         // Corrected meanwhile: its turn comes again, with the new way in.
         if (_correctedInScan.remove(s.id)) continue;
         if (failed != null) errors.add(failed);
@@ -2882,6 +3000,7 @@ class AppServices extends ChangeNotifier {
     _scanRunning = false;
     scanningSources.clear();
     _correctedInScan.clear();
+    _removedInScan.clear();
     await _loadManaged();
     _scan = ScanProgress(
       phase: ScanPhase.done,
@@ -2900,7 +3019,11 @@ class AppServices extends ChangeNotifier {
     _scanArrived();
   }
 
-  Future<String?> tmdbKey() => secureStore.read(SecureStore.tmdbKey);
+  Future<String?> tmdbKey() async {
+    final key = await secureStore.read(SecureStore.tmdbKey);
+    await _useMissed(_tmdb, () => _useTmdbKey(key));
+    return key;
+  }
 
   Future<void> setTmdbKey(String? key) async {
     final k = (key == null || key.trim().isEmpty) ? null : key.trim();
@@ -2912,11 +3035,15 @@ class AppServices extends ChangeNotifier {
   /// The user's own TheTVDB key (and subscriber PIN) and personal
   /// Fanart.tv key (META-012).
   Future<({String? tvdb, String? tvdbPin, String? fanart})>
-  extraProviderKeys() async => (
-    tvdb: await secureStore.read(SecureStore.tvdbKey),
-    tvdbPin: await secureStore.read(SecureStore.tvdbPin),
-    fanart: await secureStore.read(SecureStore.fanartKey),
-  );
+  extraProviderKeys() async {
+    final keys = (
+      tvdb: await secureStore.read(SecureStore.tvdbKey),
+      tvdbPin: await secureStore.read(SecureStore.tvdbPin),
+      fanart: await secureStore.read(SecureStore.fanartKey),
+    );
+    await _useMissed(_tvdbAndFanart, () => _useExtraKeys(keys));
+    return keys;
+  }
 
   Future<void> setExtraProviderKeys({
     String? tvdb,
@@ -2942,10 +3069,14 @@ class AppServices extends ChangeNotifier {
       Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
   /// The user's AniDB account from the secure store (META-011).
-  Future<({String? user, String? password})> anidbAccount() async => (
-    user: await secureStore.read(SecureStore.anidbUser),
-    password: await secureStore.read(SecureStore.anidbPassword),
-  );
+  Future<({String? user, String? password})> anidbAccount() async {
+    final account = (
+      user: await secureStore.read(SecureStore.anidbUser),
+      password: await secureStore.read(SecureStore.anidbPassword),
+    );
+    await _useMissed(_anidb, () => _useAnidbAccount(account));
+    return account;
+  }
 
   /// Saves (or, empty, removes) the AniDB account; the password goes only
   /// to the secure store and the core, never to logs.
@@ -3589,17 +3720,24 @@ class AppServices extends ChangeNotifier {
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 
+  /// MUS-010: DSD as it is needs the exclusive output of a desktop.
+  static bool get musicDsdToDacAvailable =>
+      musicExclusiveAvailable &&
+      defaultTargetPlatform != TargetPlatform.android;
+
   /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
-  /// (MUS-009), kept in Preferences.
+  /// (MUS-009) and DSD for the DAC (MUS-010), kept in Preferences.
   Future<void> setMusicAudio({
     bool? gapless,
     ReplayGainMode? replayGain,
     bool? exclusive,
+    bool? dsdToDac,
   }) async {
     final AudioProfile p = music.audioProfile.copyWith(
       gapless: gapless,
       replayGain: replayGain,
       exclusive: exclusive,
+      dsdToDac: dsdToDac,
     );
     await music.setAudioProfile(p);
     notifyListeners();
@@ -3614,6 +3752,10 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.musicExclusive,
       p.exclusive ? 'true' : null,
+    );
+    await preferences.write(
+      Preferences.musicDsdToDac,
+      p.dsdToDac ? 'true' : null,
     );
   }
 
@@ -3800,6 +3942,7 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     tvMode.dispose();
+    _setupTimer?.cancel();
     for (final look in _looks.values) {
       look.cancel();
     }
@@ -3843,6 +3986,7 @@ class AppServices extends ChangeNotifier {
     continueHidden.dispose();
     watchedTitles.dispose();
     outOfReach.dispose();
+    driveDiscs.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     designPalette.dispose();

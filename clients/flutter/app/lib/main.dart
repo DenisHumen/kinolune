@@ -24,6 +24,7 @@ import 'platform/linux_file_dialogs.dart';
 import 'platform/mac_accessibility.dart';
 import 'platform/mac_field_names.dart';
 import 'platform/reduce_motion.dart';
+import 'platform/store_package.dart';
 import 'services/app_services.dart';
 import 'services/image_cache_control.dart';
 import 'services/preferences.dart';
@@ -38,6 +39,7 @@ import 'start/open_library.dart';
 import 'start/start_device.dart';
 import 'start/start_screen.dart';
 import 'start/start_trace.dart';
+import 'start/warm_text.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 
@@ -70,6 +72,8 @@ startUp(List<String> args, {bool system = true}) async {
   trace.sync('binding', KinoluneBinding.ensureInitialized);
   // BUG-294: a file window on a Linux without a desktop portal.
   LinuxFileDialogs.install();
+  // PKG-007: before anything asks where the data is.
+  StorePackagePaths.install();
   StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
@@ -106,6 +110,7 @@ Future<AppStart> _openApp(StartDevice device, {required bool system}) async {
   // Rust core by default (UI-024); the v0 database is imported on the first
   // start and kept as kinolune.db.v0.bak. v0 is the fallback.
   // BUG-078: never an empty library in place of the user's one.
+  warmTextSoon(device.formFactor); // Runs while the library opens.
   final opened = await openLibraryOrAsk(dir, device.formFactor);
   if (opened.fallbackReason != null) {
     debugPrint('Library on the v0 fallback: ${opened.fallbackReason}');

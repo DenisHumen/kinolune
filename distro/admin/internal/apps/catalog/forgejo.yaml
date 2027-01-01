@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Forgejo
+services:
+  main:
+    image: codeberg.org/forgejo/forgejo:15
+    ports: ["3002:3000", "${port:2222}:22"]
+    environment:
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__server__SSH_PORT: ${port:2222}
+    volumes: ["data:/data"]
+x-kinolune:
+  category: tools
+  license: GPL-3.0
+  site: https://forgejo.org
+  web: { port: 3002 }
+  about:
+    en: Your own home for code, with issues and pull requests.
+    ru: Свой дом для кода, с задачами и запросами на слияние.
+    uk: Власний дім для коду, із завданнями та запитами на злиття.

@@ -337,8 +337,11 @@ class CloudSyncController extends ChangeNotifier {
   CloudNews _news = CloudNews.none;
 
   /// Cloud sync went on by itself and the person has not read it yet
-  /// (SUB-043). [CloudNews.ask]: nothing is sent before they do.
-  CloudNews get news => _news;
+  /// (SUB-043). [CloudNews.ask]: nothing is sent before they do. Nothing to
+  /// say when the person signed out or has no Kinolune+ any more (BUG-757).
+  CloudNews get news => baseUrl() != null && accountId() != null && allowed()
+      ? _news
+      : CloudNews.none;
 
   void _setNews(CloudNews news) {
     if (news == _news) return;
@@ -367,6 +370,17 @@ class CloudSyncController extends ChangeNotifier {
   /// Our backend keeps the key that lets the next device in by itself.
   bool get keys => switch (_step) {
     AccountStep.ready || AccountStep.joined || AccountStep.created => true,
+    _ => false,
+  };
+
+  /// Nobody but the devices of the person has that key, and this is known for
+  /// certain: only then may a text promise it.
+  bool get noKeys => switch (_step) {
+    AccountStep.waiting ||
+    AccountStep.ask ||
+    AccountStep.off ||
+    AccountStep.separate ||
+    AccountStep.unsupported => true,
     _ => false,
   };
 
@@ -762,6 +776,7 @@ class CloudSyncController extends ChangeNotifier {
     final can = _can;
     if (can == _could) return _listen();
     _could = can;
+    _notify();
     if (can) {
       _blocked = null;
       _failures = 0;
@@ -1039,7 +1054,11 @@ void watchCloudSync(
         : ([for (final kind in r) kind.name]..sort()).join(' ');
     final before = network;
     network = now;
-    if (before != null && before != now && now.isNotEmpty) c.onNetwork();
+    if (before != null && before != now && now.isNotEmpty) {
+      // BUG-727: without an answer about the account no round would start.
+      account.onNetwork();
+      c.onNetwork();
+    }
   }, what: 'cloud sync');
   unawaited(account.restored().then((_) => c.runNow()));
 }

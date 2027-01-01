@@ -43,12 +43,41 @@ class _Desk implements TvDisplays {
 
   @override
   Future<void> back() async => calls.add('back');
+
+  /// What the next start was told to be.
+  final starts = <(bool, String?)>[];
+
+  @override
+  Future<void> startsIn({required bool on, String? display}) async =>
+      starts.add((on, display));
 }
 
 void main() {
   setUpAll(loadAppFonts);
   final first = find.byKey(const ValueKey('tv-display-0'));
   final second = find.byKey(const ValueKey('tv-display-1'));
+
+  test('the system is told how the app will start (UI-088)', () async {
+    final desk = _Desk(const []);
+    final preferences = MemoryPreferences();
+    await preferences.write(Preferences.tvDisplay, 'tv');
+    final mode = TvMode(
+      preferences: preferences,
+      supported: true,
+      displays: desk,
+    );
+    await mode.load();
+    await mode.setOnStart(true);
+    await mode.setDisplay('desk');
+    await mode.setOnStart(false);
+    expect(desk.starts, [
+      (false, 'tv'),
+      (true, 'tv'),
+      (true, 'desk'),
+      (false, 'desk'),
+    ]);
+    mode.dispose();
+  });
 
   Future<(TvMode, _Desk, MemoryPreferences)> open(
     WidgetTester t,
@@ -142,6 +171,41 @@ void main() {
     await settle(t, 20);
     expect(mode.on, isFalse);
     expect(desk.calls.skip(2), ['full false', 'back']);
+    await close(t);
+  });
+
+  testWidgets('DSN-073: a television that is switched on opens the mode', (
+    t,
+  ) async {
+    final (mode, desk, _) = await open(t, [_desk], chosen: 'tv');
+    desk.all = [_desk, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'nobody asked for it');
+    desk.all = [_desk];
+    await mode.setOpenOnDevice(true);
+    await settle(t, 4);
+    // The computer slept: every monitor was away for a moment.
+    desk.all = [];
+    desk.changed!();
+    await settle(t, 4);
+    desk.all = [_desk, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'it only woke up');
+    // Another monitor is no television of the mode.
+    desk.all = [_desk];
+    desk.changed!();
+    await settle(t, 4);
+    desk.all = [_desk, const TvDisplay(id: 'second', width: 1, height: 1)];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isFalse, reason: 'another monitor');
+    desk.all = [...desk.all, _tele];
+    desk.changed!();
+    await settle(t, 60);
+    expect(mode.on, isTrue);
+    expect(desk.calls, ['move tv', 'full true']);
     await close(t);
   });
 

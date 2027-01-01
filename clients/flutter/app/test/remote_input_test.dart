@@ -182,6 +182,61 @@ void main() {
     expect(s.notices.contains(remoteInputNoticeId), isFalse);
   });
 
+  testWidgets('TV: the phone goes away while typing: the text stays, it is '
+      'said, and the phone that comes back goes on (DSN-070)', (t) async {
+    setSurface(t, const Size(1920, 1080));
+    final (tv, phone) = await _pair();
+    final onPhone = _frames(t, phone);
+    final s = await demoServices(sync: tv);
+    s.locale.value = const Locale('ru');
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.search),
+    );
+    await settle(t);
+    final field = find.byType(TextField).first;
+    await t.tap(field);
+    await settle(t, 6);
+    final session = onPhone
+        .singleWhere((f) => f.action == RemoteInputAction.request)
+        .session;
+    Future<void> type(String text) => phone.sendInput(
+      session,
+      to: 'ktv',
+      action: RemoteInputAction.text,
+      text: text,
+    );
+    final typing = find.text(ru.remoteInputNoticeTitle('Pixel 8'));
+    await type('Har');
+    await settle(t, 6);
+    expect(typing, findsOneWidget);
+
+    // The screen of the phone went dark for a moment: not a word.
+    tv.setGone('kphone', true);
+    await t.pump(const Duration(seconds: 1));
+    tv.setGone('kphone', false);
+    await t.pump(TvRemoteInput.goneAfter);
+    await settle(t, 6);
+    expect(typing, findsOneWidget);
+    expect(find.text(ru.tvPhoneLost), findsNothing);
+
+    tv.setGone('kphone', true);
+    await settle(t, 2);
+    await t.pump(TvRemoteInput.goneAfter);
+    await settle(t, 6);
+    expect(typing, findsNothing);
+    expect(find.text(ru.tvPhoneLost), findsOneWidget);
+    expect(t.widget<TextField>(field).controller!.text, 'Har');
+    expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+
+    tv.setGone('kphone', false);
+    await type('Harbor');
+    await settle(t, 6);
+    expect(t.widget<TextField>(field).controller!.text, 'Harbor');
+    expect(typing, findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('TV: a password field asks for secret input; submit runs the '
       'field action; a cancel from the phone ends it', (t) async {
     final (tv, phone) = await _pair();

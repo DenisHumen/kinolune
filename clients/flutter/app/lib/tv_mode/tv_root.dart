@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
 import 'keyboard/tv_keyboard.dart';
+import 'keyboard/tv_system_keys.dart';
 import 'tv_input_signal.dart';
 import 'tv_light_controller.dart';
 import 'tv_quality.dart';
@@ -99,6 +100,7 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   /// The keyboard on the screen, over the pages and under what opens over
   /// them.
   TvKeyboard? _keyboard;
+  TvSystemKeys? _systemKeys;
 
   final _shown = <TvSlot, _Shown>{};
 
@@ -158,6 +160,8 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
 
   void _setKeyboard({bool leaving = false}) {
     final wanted = widget.keys && !leaving;
+    _systemKeys?.dispose();
+    _systemKeys = wanted || leaving ? null : TvSystemKeys();
     if (wanted == (_keyboard != null)) return;
     final old = _keyboard;
     _keyboard = wanted ? TvKeyboard() : null;
@@ -298,6 +302,7 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
   void dispose() {
     widget.quality?.stop();
     if (widget.enabled) TvInputSignal.instance.detach();
+    _systemKeys?.dispose();
     if (_keyboard case final k?) {
       if (identical(TvKeyboard.current.value, k)) {
         TvKeyboard.current.value = null;
@@ -329,7 +334,10 @@ class TvRootState extends State<TvRoot> with TickerProviderStateMixin {
                     painter: TvLightPainter(light: light, base: KColors.bgBase),
                   ),
                 ),
+          // BUG-736: the key keeps them when the light or a slot comes or goes.
+          // Built anew, they left a Mac without its menus in the TV mode.
           NotificationListener<NavigationNotification>(
+            key: const ValueKey('tv-pages'),
             onNotification: _onNavigation,
             child: ExcludeFocus(
               excluding: _topModal != null,

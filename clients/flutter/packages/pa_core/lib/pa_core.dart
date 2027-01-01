@@ -19,9 +19,11 @@ export 'src/rust/api/cloud_device.dart';
 export 'src/rust/api/content_kind.dart';
 export 'src/rust/api/details.dart';
 export 'src/rust/api/disc.dart';
+export 'src/rust/api/disc_drive.dart';
 export 'src/rust/api/diagnostics.dart';
 export 'src/rust/api/discovery.dart';
 export 'src/rust/api/dlna.dart';
+export 'src/rust/api/dsd.dart';
 export 'src/rust/api/entitlements.dart';
 export 'src/rust/api/episodes.dart';
 // coreEvents() and the other long streams wrap the raw calls (BUG-007,
@@ -30,6 +32,7 @@ export 'src/core_events.dart';
 export 'src/rust/api/events.dart'
     hide coreEventsListen, coreStreamClose, coreStreamNextId;
 export 'src/rust/api/files.dart';
+export 'src/rust/api/film_first.dart';
 export 'src/rust/api/folder_rules.dart';
 export 'src/rust/api/for_you.dart';
 export 'src/rust/api/franchise.dart';

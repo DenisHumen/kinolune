@@ -10,6 +10,8 @@
 //!   family sign in as them without the password (SRV-029). Only on this
 //!   server, not replicated to a server family; goes with the account and
 //!   with a change of its password.
+//! - `system_users`: accounts of people of Kinolune OS, whose password the
+//!   system checks (DIST-048). Only on this server, not replicated.
 //! - `refresh_tokens`: SHA-256 of each refresh token ever issued, with the
 //!   time it was used. Presenting a used one again is reuse: the whole
 //!   session is revoked (RFC 9700 §4.14.2) — unless nothing issued after it
@@ -25,7 +27,7 @@ use super::{Method, Role, Scope};
 /// Database file inside the data directory.
 pub const FILE: &str = "auth.sqlite3";
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -57,6 +59,11 @@ CREATE INDEX IF NOT EXISTS sessions_device ON sessions (device_id);
 CREATE TABLE IF NOT EXISTS family_sign_in (
     user_id    TEXT PRIMARY KEY,
     allowed_ms INTEGER NOT NULL
+);
+-- Schema 4 (DIST-048): whose account of the operating system this is.
+CREATE TABLE IF NOT EXISTS system_users (
+    name    TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     hash       TEXT PRIMARY KEY,
@@ -464,6 +471,64 @@ impl Store {
                 params![id, hash, now],
             )?;
         }
+        Ok(())
+    }
+
+    /// Gives `id` another role.
+    pub fn set_role(&self, id: &str, role: Role) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE users SET role = ?2, updated_ms = max(updated_ms + 1, ?3) WHERE id = ?1",
+            params![id, role_str(role), crate::sync::now_ms()],
+        )?;
+        Ok(())
+    }
+
+    // --- accounts of the operating system (DIST-048) ----------------------------
+
+    /// The account of the login name `name`.
+    pub fn system_user(&self, name: &str) -> rusqlite::Result<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT user_id FROM system_users WHERE name = ?1",
+                [name],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// The login name of the account `id`, if the system has it.
+    pub fn system_name(&self, id: &str) -> rusqlite::Result<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT name FROM system_users WHERE user_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Every login name and its account.
+    pub fn system_links(&self) -> rusqlite::Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name, user_id FROM system_users ORDER BY name")?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+
+    /// The account `id` belongs to the login name `name` from now on.
+    pub fn link_system_user(&self, name: &str, id: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO system_users (name, user_id) VALUES (?1, ?2)",
+            params![name, id],
+        )?;
+        Ok(())
+    }
+
+    /// The system has no `name` any more.
+    pub fn unlink_system_user(&self, name: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM system_users WHERE name = ?1", [name])?;
         Ok(())
     }
 

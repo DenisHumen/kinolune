@@ -7,11 +7,17 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' show sendKeyEvent;
+import 'package:kinolune/screens/home_screen.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
+import 'package:kinolune/screens/routes.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/parts/tv_parts.dart';
 import 'package:kinolune/tv_mode/shell/tv_now_playing.dart';
@@ -328,6 +334,112 @@ void main() {
     _shell(t).menuFocus[Section.home]!.requestFocus();
     await settle(t, 6);
     expect(_shown(t), 1);
+  });
+
+  testWidgets('BUG-694: at the end of a page opened over Home an arrow stays '
+      'in it', (t) async {
+    final s = await open(t);
+    final movie = (await s.library.movies().first).first;
+    final nav = _shell(t).navigatorOf(Section.home)!;
+    openItem(nav.context, movie);
+    await settle(t, 20);
+    final page = ModalRoute.of(t.element(find.byType(MovieDetailScreen)));
+    final strayed = <FocusNode>[];
+    void look() {
+      final ctx = _focus.context;
+      if (ctx != null && ModalRoute.of(ctx) != page) {
+        strayed.add(_focus);
+      }
+    }
+
+    FocusManager.instance.addListener(look);
+    for (var i = 0; i < 14; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 6);
+      if (i > 5) expect(_shown(t), 0, reason: 'step $i');
+    }
+    for (final key in [
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowLeft,
+    ]) {
+      await t.sendKeyEvent(key);
+      await settle(t, 6);
+      expect(_shown(t), 0);
+    }
+    FocusManager.instance.removeListener(look);
+    expect(strayed, isEmpty);
+  });
+
+  testWidgets('BUG-740: Left and Right do not leave the PIN of the '
+      'settings', (t) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices(
+      preferences: MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = 'false',
+      profiles: FakeProfiles.demo(kidActive: true),
+    );
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    _shell(t).openSection(Section.settings);
+    await settle(t, 20);
+    Finder key(String k) => find.byKey(ValueKey('pin-key-$k'));
+    for (final (at, arrow) in const [
+      ('1', LogicalKeyboardKey.arrowLeft),
+      ('3', LogicalKeyboardKey.arrowRight),
+    ]) {
+      final box = t.getRect(key(at));
+      final node =
+          _focus.nearestScope!.traversalDescendants
+              .followedBy(FocusManager.instance.rootScope.traversalDescendants)
+              .firstWhere(
+                (n) => n.canRequestFocus && box.contains(n.rect.center),
+              )
+            ..requestFocus();
+      await settle(t, 4);
+      expect(_focus, node);
+      await t.sendKeyEvent(arrow);
+      await settle(t, 6);
+      expect(_focus, node, reason: 'on $at');
+    }
+    final bar = _shell(t).menuFocus[Section.settings]!;
+    bar.requestFocus();
+    await settle(t, 4);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 6);
+    expect(_focus.rect.center.dy, t.getCenter(key('3')).dy);
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle(t, 2);
+    }
+    expect(_focus, bar);
+
+    // The right PIN: the remote stands on the first row of what has opened.
+    for (final d in const ['1', '2', '3', '4', 'ok']) {
+      await t.tap(key(d));
+      await settle(t, 2);
+    }
+    await settle(t, 10);
+    expect(key('1'), findsNothing);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    expect(
+      ModalRoute.of(_focus.context!),
+      ModalRoute.of(t.element(find.byType(SettingsScreen))),
+    );
+  });
+
+  testWidgets('BUG-696: back from a title a link opened, Home has the '
+      'focus', (t) async {
+    final s = await open(t);
+    final nav = _shell(t).navigatorOf(Section.home)!;
+    final home = ModalRoute.of(t.element(find.byType(HomeScreen)));
+    openItem(nav.context, (await s.library.movies().first).first);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(_focus, isNot(isA<FocusScopeNode>()));
+    expect(ModalRoute.of(_focus.context!), home);
   });
 
   for (final locale in const ['ru', 'uk', 'en']) {

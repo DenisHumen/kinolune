@@ -14,7 +14,6 @@ import '../licenses.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/key_scroll.dart';
 import '../widgets/settings_page.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The packages of the app by name, each with its licence entries.
@@ -86,9 +85,9 @@ class _LicencesScreenState extends State<LicencesScreen> {
           builder: (context, found) {
             final all = found.data;
             if (all == null) {
-              return const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: KWaiting(size: 44)),
+              return SettingsSection(
+                title: l.aboutLicenses,
+                children: const [SettingsWaiting(rows: 8)],
               );
             }
             return SettingsSection(

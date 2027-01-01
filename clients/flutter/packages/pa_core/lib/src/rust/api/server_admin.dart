@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -91,6 +91,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// The computer under the server (UI-086); `None` for an older server.
   Future<CoreServerMachine?> machine();
 
+  /// What the last night brought (SRV-035); `None` for an older server.
+  Future<CoreNightUpdate?> nightUpdate();
+
   /// Updates of the operating system (DIST-035); `None` for a server that
   /// does not run on Kinolune OS.
   Future<CoreOsUpdate?> osUpdate();
@@ -140,6 +143,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
     required String username,
     required String password,
   });
+
+  /// Turns the nightly update on or off; the state after.
+  Future<CoreNightUpdate> setNightUpdate({required bool enabled});
 
   /// Changes what is given; `None` stays as it is.
   Future<CoreOsUpdate> setOsUpdate({
@@ -216,6 +222,48 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The signed-in owner's name.
   String user();
+}
+
+/// The nightly update of the server itself (SRV-035).
+class CoreNightUpdate {
+  /// Its timer is set up on that computer.
+  final bool installed;
+  final bool enabled;
+
+  /// `on`, `current`, `updated`, `failed`, `busy`, `unverified`,
+  /// `unreachable` or something newer.
+  final String result;
+
+  /// The version it was about; empty when there was none.
+  final String to;
+  final PlatformInt64 atMs;
+
+  const CoreNightUpdate({
+    required this.installed,
+    required this.enabled,
+    required this.result,
+    required this.to,
+    required this.atMs,
+  });
+
+  @override
+  int get hashCode =>
+      installed.hashCode ^
+      enabled.hashCode ^
+      result.hashCode ^
+      to.hashCode ^
+      atMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreNightUpdate &&
+          runtimeType == other.runtimeType &&
+          installed == other.installed &&
+          enabled == other.enabled &&
+          result == other.result &&
+          to == other.to &&
+          atMs == other.atMs;
 }
 
 /// Updates of the operating system of a server on Kinolune OS (DIST-035).

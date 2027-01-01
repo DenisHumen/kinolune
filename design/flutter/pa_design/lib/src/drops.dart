@@ -84,20 +84,33 @@ class PaDrop {
     return path;
   }
 
+  /// The drops that are there, from the left.
+  static List<PaDrop> _shown(List<PaDrop> drops) => [
+        for (final d in drops)
+          if (d.rect.width > .5 && d.rect.height > .5) d,
+      ]..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+
+  /// Whether a neck grows between two of [shown].
+  static bool _joined(List<PaDrop> shown, double blend) {
+    if (blend <= .01) return false;
+    for (var i = 1; i < shown.length; i++) {
+      if (shown[i].rect.left - shown[i - 1].rect.right < blend) return true;
+    }
+    return false;
+  }
+
+  /// This drop on its own.
+  RRect get _box => RRect.fromRectAndRadius(
+        rect,
+        Radius.circular(math.min(radius, rect.height / 2)),
+      );
+
   static Path _outline(List<PaDrop> drops, double blend) {
     final path = Path();
-    final shown = [
-      for (final d in drops)
-        if (d.rect.width > .5 && d.rect.height > .5) d,
-    ]..sort((a, b) => a.rect.left.compareTo(b.rect.left));
-    var close = false;
-    for (var i = 1; i < shown.length; i++) {
-      if (shown[i].rect.left - shown[i - 1].rect.right < blend) close = true;
-    }
-    if (blend <= .01 || !close) {
+    final shown = _shown(drops);
+    if (!_joined(shown, blend)) {
       for (final d in shown) {
-        path.addRRect(RRect.fromRectAndRadius(
-            d.rect, Radius.circular(math.min(d.radius, d.rect.height / 2))));
+        path.addRRect(d._box);
       }
       return path;
     }
@@ -138,10 +151,12 @@ class PaDrop {
         for (final d in shown) {
           final r = math.min(d.radius, d.rect.shortestSide / 2);
           if (x < d.rect.left + r || x + 8 > d.rect.right - r) continue;
-          if (shown.every((o) =>
-              identical(o, d) ||
-              o.rect.left > x + 8 + blend * 2 ||
-              o.rect.right < x - blend * 2)) step = 8;
+          if (shown.every(
+            (o) =>
+                identical(o, d) ||
+                o.rect.left > x + 8 + blend * 2 ||
+                o.rect.right < x - blend * 2,
+          )) step = 8;
         }
       } else if (distance(drops, blend, Offset(x, cy)) <= 0) {
         lo = math.max(lo, 0);
@@ -209,9 +224,11 @@ class PaGlassDrops extends StatelessWidget {
   static const double veil = .3, plainVeil = .72;
 
   /// The veil of glass without its lens.
-  static Color plainOf(BuildContext context) => PaGlassSettings.schemeOf(
-        context,
-      ).regular.tint.withValues(alpha: plainVeil);
+  static Color plainOf(BuildContext context) =>
+      PaGlassSettings.schemeOf(context)
+          .regular
+          .tint
+          .withValues(alpha: plainVeil);
 
   @override
   Widget build(BuildContext context) {
@@ -338,7 +355,8 @@ class _DropsPainter extends CustomPainter {
 
 /// A soft shadow outside the drops only.
 class _DropsShadow extends CustomPainter {
-  const _DropsShadow(this.drops, this.blend, this.shadow, this.presence);
+  _DropsShadow(this.drops, this.blend, this.shadow, this.presence)
+      : super(repaint: PaLiquidGlass.strength);
   final List<PaDrop> drops;
   final double blend;
   final BoxShadow shadow;
@@ -350,17 +368,26 @@ class _DropsShadow extends CustomPainter {
     final reach = shadow.blurRadius * 2 + shadow.offset.distance;
     canvas
       ..save()
-      ..clipPath(Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(path.getBounds().inflate(reach))
-        ..addPath(path, Offset.zero))
-      ..drawPath(
-        path.shift(shadow.offset),
-        shadow.toPaint()
-          ..color =
-              shadow.color.withValues(alpha: shadow.color.a * presence * .7),
-      )
-      ..restore();
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(path.getBounds().inflate(reach))
+          ..addPath(path, Offset.zero),
+      );
+    final paint = shadow.toPaint()
+      ..color = shadow.color.withValues(alpha: shadow.color.a * presence * .7);
+    final shown = PaDrop._shown(drops);
+    if (PaLiquidGlass.strength.value <= 0 && !PaDrop._joined(shown, blend)) {
+      // The engine blurs a rounded box in one go; any other shape takes
+      // three more render passes, and each of them waits its turn while the
+      // app starts (UI-076). The eye cannot tell them apart.
+      for (final d in shown) {
+        canvas.drawRRect(d._box.shift(shadow.offset), paint);
+      }
+    } else {
+      canvas.drawPath(path.shift(shadow.offset), paint);
+    }
+    canvas.restore();
   }
 
   @override

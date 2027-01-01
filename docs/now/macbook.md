@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # MacBook: что в работе
 
-Обновлено: 2027-01-01, 07:30 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+Обновлено: 2027-01-01, 18:45 (UTC+2). Правила страницы — в [README.md](README.md). Общие бары по всем задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
 **Сейчас главное — App Store** ([план и проверки](app-store.md)): прохожу приложение на iPhone по каталогу проверок и сразу чиню найденное, потом iPad, снимки для магазина и TestFlight. Симуляторы и сборки на MacBook владелец разрешил 31.12, по одному. В 14:50 он сказал вести выпуск без него, пока Apple не примет приложение.
 
@@ -11,6 +11,7 @@
 
 | Что изменится | Задача | PR | Состояние |
 |---|---|---|---|
+| Сборка TestFlight и alpha.33 для компьютеров из одного коммита main | PKG-012 | — | Идёт. До тега alpha.33 не менять `tools/mpv` и `tools/ffmpeg` |
 | Вошёл в аккаунт — и медиатека на месте (Kinolune+) | SUB-051 | [#1626](https://github.com/DenisHumen/kinolune/pull/1626) | Вышло в alpha.32 и TestFlight 7.1; ждём проверки на настоящих устройствах |
 | Вход через Google в окне системы, без кода | SUB-050 | — | Приложение и бэкенд выложены, настоящий Google проверяет владелец |
 | Обход iPhone по каталогу: остаток медиатеки, карточек, главной, настроек | BUG-486 | — | Идёт |
@@ -24,6 +25,11 @@
 
 ## Закончено 1 января
 
+- Телефон снова стоит после фильма, подписка — строка в карточке аккаунта, libmpv для Mac снова собирается (BUG-737, DSN-076, BUG-738, [#1708](https://github.com/DenisHumen/kinolune/pull/1708)).
+- Большой PR по Apple: вход не подвешивает приложение, синхронизация, плеер, AirPlay на iPhone, Apple TV вне дома (BUG-723…BUG-735, BUG-753, SUB-053, [#1693](https://github.com/DenisHumen/kinolune/pull/1693)).
+- Новое устройство берёт готовую медиатеку с другого (SYNC-027, [#1668](https://github.com/DenisHumen/kinolune/pull/1668)); фильм с домашнего сервера идёт через мобильную сеть (BUG-722, [#1672](https://github.com/DenisHumen/kinolune/pull/1672)).
+- Проверки в симуляторе iPhone 17: BUG-439, BUG-440, BUG-457 закрыты, BUG-435, BUG-438, BUG-442, BUG-446, BUG-458 частично.
+- Домашний сервер вне дома виден как доступный, первый запуск на iPhone без лишних вопросов (BUG-716…BUG-720, [#1657](https://github.com/DenisHumen/kinolune/pull/1657)).
 - **Выпуск alpha.32 для компьютеров**: первый с подписью Developer ID и нотаризацией (PKG-008); подписанную программу и обновление из приложения проверил на Mac.
 - Двойное касание профиля не оставляет чёрную страницу (BUG-678, [#1632](https://github.com/DenisHumen/kinolune/pull/1632)).
 - Первый вход: Apple и Google сверху, свои устройства и сервер находятся сами, «рядом» работает через системный поиск iPhone (BUG-488, BUG-491, BUG-492, BUG-493, [#1611](https://github.com/DenisHumen/kinolune/pull/1611)).

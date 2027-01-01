@@ -7,14 +7,13 @@
 //! loopback address and checks the server's pinned certificate as at home.
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr};
+use pa_proxy::Loopback;
 use pa_remote::access::{Opened, Relay, Tunnel};
-use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 
@@ -265,11 +264,11 @@ impl Tunnel for IrohTunnel {
         let (shared, listener) = runtime
             .block_on(async {
                 let shared = self.connect(node, relay).await?;
-                let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+                let listener = Loopback::bind()?;
                 Ok::<_, Error>((Arc::new(shared), listener))
             })
             .map_err(|e| e.to_string())?;
-        let local: SocketAddr = listener.local_addr().map_err(|e| e.to_string())?;
+        let local = listener.local_addr();
         let task = runtime.spawn(forward(listener, Arc::clone(&shared)));
         let probe = Arc::clone(&shared);
         Ok(Opened {
@@ -284,11 +283,10 @@ impl Tunnel for IrohTunnel {
     }
 }
 
-async fn forward(listener: TcpListener, shared: Arc<Shared>) {
+async fn forward(mut listener: Loopback, shared: Arc<Shared>) {
     loop {
-        let Ok((mut tcp, _)) = listener.accept().await else {
-            continue;
-        };
+        // On the same port also after the app was suspended (BUG-726).
+        let mut tcp = listener.accept().await;
         let shared = Arc::clone(&shared);
         tokio::spawn(async move {
             let opened = match shared.live().await {

@@ -40,7 +40,13 @@ import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
-    show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
+    show
+        AppLink,
+        AppLinkQueue,
+        DownloadsLink,
+        ItemLink,
+        SetupLinks,
+        TwitchLiveLink;
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
@@ -77,6 +83,7 @@ import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
 import 'start/start_trace.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/k_waiting.dart';
 import 'widgets/local_pictures.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
@@ -94,6 +101,7 @@ import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
+import 'tv_mode/tv_quality.dart' show TvQuality;
 import 'tv_mode/tv_root.dart';
 import 'widgets/secret_storage_text.dart';
 
@@ -153,6 +161,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   final _tvRoot = GlobalKey<TvRootState>();
   final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
+
+  /// Where the focus was when App Lock covered the app (BUG-742).
+  FocusNode? _beforeLock;
+  bool _wasLocked = false;
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
@@ -719,6 +731,48 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     child: UpdateBanner(controller: updates, navigatorKey: _navigatorKey),
   );
 
+  /// App Lock takes the focus off the whole app. Nobody gave it back: a
+  /// remote or a keyboard then had nothing to press and no way to move on
+  /// (BUG-742).
+  void _lockSeen(bool locked) {
+    if (locked == _wasLocked) return;
+    _wasLocked = locked;
+    if (locked) {
+      _beforeLock = FocusManager.instance.primaryFocus;
+    } else {
+      _focusAfterLock();
+    }
+  }
+
+  /// In the second frame: in the first the app is only given its focus back.
+  void _focusAfterLock([int frames = 2]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _wasLocked) return;
+        if (frames > 1) return _focusAfterLock(frames - 1);
+        final before = _beforeLock;
+        _beforeLock = null;
+        final now = FocusManager.instance.primaryFocus;
+        // Somebody has it already. A navigator that holds it for its pages
+        // is a plain node, not a scope, and is nobody.
+        if (now != null && now is! FocusScopeNode && now.children.isEmpty) {
+          return;
+        }
+        if (before != null &&
+            before is! FocusScopeNode &&
+            (before.context?.mounted ?? false) &&
+            before.canRequestFocus) {
+          return before.requestFocus();
+        }
+        if (_formFactor != FormFactor.tv) return;
+        final top = _rootRoutes.top;
+        if (top == null || top.isFirst && AppShell.focusTvMenu()) return;
+        final at = top is ModalRoute ? top.subtreeContext : null;
+        if (at != null) TvFocus.firstIn(FocusScope.of(at))?.requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
@@ -729,8 +783,8 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: kLocalizationsDelegates,
     debugShowCheckedModeBanner: false,
+    // Always dark, so there is no second theme: making one takes a moment.
     theme: buildKinoluneTheme(_formFactor),
-    darkTheme: buildKinoluneTheme(_formFactor),
     themeMode: ThemeMode.dark,
     scrollBehavior: KScrollBehavior(_formFactor),
     shortcuts: {
@@ -805,6 +859,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                   final locked = _services.loaded && profiles.locked;
                   // UI-081: nor do the menus and shortcuts reach it.
                   AppMenuModel.instance.locked = locked;
+                  _lockSeen(locked);
                   if (locked) {
                     return Stack(
                       children: [
@@ -897,7 +952,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
                         if (demoBanner)
                           _TopBanner(
                             key: const ValueKey('demo-banner'),
-                            icon: Icons.auto_awesome_outlined,
+                            icon: Icons.play_circle_outline_rounded,
                             iconColor: KColors.accent,
                             text: l.demoBanner,
                             action: l.demoLeave,
@@ -950,7 +1005,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         ),
       );
       // DSN-054: every short message of the app is the same capsule.
-      final app = KMessenger(child: page);
+      final app = KMessenger(tv: tv ? _services.notices : null, child: page);
       // BUG-276: under the bars on every Android, not only from 15 on.
       // BUG-669: the glass is set above the frame of the TV mode, whose menus
       // lie over the pages: without it they took the spare scheme, a white
@@ -963,6 +1018,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
           child: tv || _services.tvMode.supported
               ? TvCurtain(
                   mode: _services.tvMode,
+                  trial: TvQuality.timesFrames,
                   child: TvModeScale(
                     enabled: tv,
                     interfaceSize: _services.tvMode.interfaceSize,
@@ -994,10 +1050,18 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
             _services.profileControl.justWatchActive) {
           StartTrace.instance.mark('home');
         }
+        if (_services.setupUnsure) {
+          return const Scaffold(
+            key: ValueKey('setup-unsure'),
+            body: Center(child: KWaiting(size: 32)),
+          );
+        }
         if (_services.onboardingPending) {
-          return OnboardingScreen(
-            onTryDemo: _useDemo,
-            onFinish: () => unawaited(_services.completeOnboarding()),
+          return SetupLinks(
+            child: OnboardingScreen(
+              onTryDemo: _useDemo,
+              onFinish: () => unawaited(_services.completeOnboarding()),
+            ),
           );
         }
         final profiles = _services.profileControl;

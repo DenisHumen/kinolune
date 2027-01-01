@@ -62,8 +62,10 @@ func needPassword(req Request) bool {
 		return true
 	case OpSnapshotRestore:
 		return req.Replace
-	case OpFolderDelete:
+	case OpFolderDelete, OpAppRemove:
 		return req.Erase
+	case OpAppSecrets:
+		return true
 	}
 	return false
 }

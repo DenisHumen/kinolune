@@ -86,7 +86,26 @@ class FakeDeviceSync implements DeviceSync {
       id.codeUnits.fold(0, (a, b) => (a * 31 + b) & 0xffffff).toRadixString(16);
 
   @override
-  List<SyncDevice> devices() => List.unmodifiable(_family);
+  List<SyncDevice> devices() => [
+    for (final d in _family)
+      if (gone.contains(d.id))
+        SyncDevice(
+          id: d.id,
+          name: d.name,
+          kind: d.kind,
+          fingerprint: d.fingerprint,
+        )
+      else
+        d,
+  ];
+
+  /// Devices of the family that do not answer now ([setGone]).
+  final gone = <String>{};
+
+  void setGone(String id, bool isGone) {
+    isGone ? gone.add(id) : gone.remove(id);
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+  }
 
   @override
   bool get paired => _family.length > 1;

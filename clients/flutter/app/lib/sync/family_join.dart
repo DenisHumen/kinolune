@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
+import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../profiles/profile_controller.dart';
 import '../screens/devices_screen.dart' show devicesErrorText;
@@ -566,6 +567,10 @@ class _KeptOutWindowState extends State<KeptOutWindow> {
   }
 }
 
+/// Who let a new device in: the account itself, or a person on another device.
+String _letIn(AppLocalizations l, String by) =>
+    isPlusAccount(by) ? l.familyJoinedNewsAccount : l.familyJoinedNewsBy(by);
+
 /// ««Phone» теперь среди ваших устройств». Pops false for «Это не я».
 class NewDeviceNews extends StatelessWidget {
   const NewDeviceNews({super.key, required this.device});
@@ -579,7 +584,7 @@ class NewDeviceNews extends StatelessWidget {
       key: const ValueKey('family-new-device'),
       title: l.familyJoinedNews(device.name),
       lead: switch (device.letInBy) {
-        final by? => l.familyJoinedNewsBy(by),
+        final by? => _letIn(l, by),
         null => null,
       },
       closes: false,
@@ -701,7 +706,7 @@ class _NewDevicesNewsState extends State<NewDevicesNews> {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Text(switch (d.letInBy) {
-                        final by? => l.familyJoinedNewsBy(by),
+                        final by? => _letIn(l, by),
                         null => familyJoinKindName(l, d.kind),
                       }, style: Theme.of(context).textTheme.bodySmall),
                     ],
@@ -1280,10 +1285,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
 /// is not something to look for in the settings. Shows while this device is
 /// not in a family and sees one on the LAN; «Не сейчас» hides it for a week.
 class HomeFamilyBanner extends StatefulWidget {
-  const HomeFamilyBanner({super.key, this.onOffer});
-
-  /// Told when the card comes and goes ([FamilyJoinOffer.onOffer]).
-  final ValueChanged<bool>? onOffer;
+  const HomeFamilyBanner({super.key});
 
   /// How long «Не сейчас» keeps it hidden.
   static const snooze = Duration(days: 7);
@@ -1325,7 +1327,6 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
       ),
     );
     setState(() => _hidden = true);
-    widget.onOffer?.call(false);
   }
 
   @override
@@ -1335,7 +1336,7 @@ class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
     return PadUnlessEmpty(
       key: const ValueKey('home-family-banner'),
       padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: FamilyJoinOffer(onLater: _later, onOffer: widget.onOffer),
+      child: FamilyJoinOffer(onLater: _later),
     );
   }
 }

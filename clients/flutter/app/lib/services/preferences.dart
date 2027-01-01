@@ -218,6 +218,22 @@ abstract class Preferences {
   /// DSN-063: the monitor of the TV mode, by its own id; absent = never asked.
   static const tvDisplay = 'tv_display';
 
+  /// DSN-073: 'true': «Personal» is a tab of the top bar of a TV; absent = it
+  /// opens from the screen of the profiles.
+  static const tvPersonalTab = 'tv_personal_tab';
+
+  /// DSN-073: 'true': a gamepad or a television that was just connected opens
+  /// the TV mode of a computer; absent = nothing happens.
+  static const tvOpenOnDevice = 'tv_open_on_device';
+
+  /// DSN-073: 'true': «OK» is the right button of a gamepad and Back the
+  /// lower one; absent = the other way round.
+  static const tvPadOkRight = 'tv_pad_ok_right';
+
+  /// DSN-073: 'false': no hints of what the remote can do besides; absent =
+  /// one in an evening.
+  static const tvHints = 'tv_hints';
+
   /// DSN-075: 'true': subtitles for the part heard again after a skip back.
   static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
 
@@ -228,6 +244,10 @@ abstract class Preferences {
   /// DSN-062: the sizes of screens this device is too slow for in the TV mode,
   /// `3840x2160,…`; absent = none.
   static const tvQuietScreens = 'tv_quiet_screens';
+
+  /// DSN-062: the sizes of screens the trial scene was drawn in time on;
+  /// absent = it was not tried yet.
+  static const tvTriedScreens = 'tv_tried_screens';
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
@@ -336,6 +356,10 @@ abstract class Preferences {
   /// on this device: it is about its hardware.
   static const musicExclusive = 'music_exclusive';
 
+  /// MUS-010: `true` sends DSD files to the DAC as DSD, with the exclusive
+  /// output. About the hardware of this device, too.
+  static const musicDsdToDac = 'music_dsd_to_dac';
+
   /// Size limit of the image cache in bytes (LIB-013); absent = default.
   static const imageCacheMaxBytes = 'image_cache_max_bytes';
 
@@ -371,6 +395,13 @@ abstract class Preferences {
   static const profilesPinAttempts = 'profiles_pin_attempts';
   static String profileHideTwitch(String syncId) =>
       'profiles_hide_twitch_$syncId';
+
+  /// PLAY-020: ids of the discs the banner has told about, while they are in
+  /// the drive: of the server with the source [place], or `here`.
+  static String discTold(String place) => 'disc_told_$place';
+
+  /// PLAY-020: the film found for the disc [id], JSON (`DiscFilm`).
+  static String discFilm(String id) => 'disc_film_$id';
 
   /// UI-047: the profile is in the "just watch" mode (`true`; absent = off).
   static String profileJustWatch(String syncId) =>

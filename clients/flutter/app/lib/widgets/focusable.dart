@@ -32,6 +32,7 @@ import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_input_signal.dart';
 import 'key_hold.dart';
 import 'tv_idle.dart';
 
@@ -240,6 +241,9 @@ class _KFocusableState extends State<KFocusable>
 
   Offset _pointer = _stillLight;
 
+  /// Until the light rests ([_live]).
+  Timer? _rest;
+
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
   late final _hold = KeyHold(
@@ -274,6 +278,7 @@ class _KFocusableState extends State<KFocusable>
     TvIdle.idle.removeListener(_onIdle);
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
     _hold.cancel();
+    _settle();
     _breath.dispose();
     if (identical(_lamp.value, this)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
@@ -308,11 +313,29 @@ class _KFocusableState extends State<KFocusable>
     _syncHighlight();
     final d = KDensity.of(context);
     if (d.isTv && widget.lift) _light(f);
-    if (f && d.isTv && !_reduceMotion) {
-      _breath.repeat(reverse: true);
+    if (f && d.isTv && widget.light) {
+      TvInputSignal.instance.addListener(_live);
+      _live();
     } else {
-      _breath.stop();
+      _settle();
     }
+  }
+
+  /// The light of the focused element drifts while somebody holds the remote
+  /// and rests after it, as the ring does (DSN-062). A TV always has a focus:
+  /// a light without rest would draw the whole night (DSN-074).
+  void _live() {
+    if (!mounted || _reduceMotion) return;
+    _rest?.cancel();
+    _rest = Timer(tvIdleAfter, _breath.stop);
+    if (!_breath.isAnimating) _breath.repeat(reverse: true);
+  }
+
+  void _settle() {
+    TvInputSignal.instance.removeListener(_live);
+    _rest?.cancel();
+    _rest = null;
+    _breath.stop();
   }
 
   void _tap() {
@@ -330,7 +353,10 @@ class _KFocusableState extends State<KFocusable>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Reduce Motion switched on while focused: stop the breathing light.
-    if (_reduceMotion && _breath.isAnimating) _breath.stop();
+    if (_reduceMotion && _breath.isAnimating) {
+      _rest?.cancel();
+      _breath.stop();
+    }
   }
 
   Widget _withBelow(Widget element) => switch (widget.below) {
@@ -999,6 +1025,20 @@ class PlacedByPage extends InheritedWidget {
   bool updateShouldNotify(PlacedByPage old) => false;
 }
 
+/// What is read together with the focused element inside it: on a TV all of
+/// [child] comes into the picture, as far as the element itself stays there.
+/// Without it text under the last focus of a page is out of reach of a remote
+/// (BUG-690).
+class SeenTogether extends InheritedWidget {
+  const SeenTogether({super.key, required super.child});
+
+  static BuildContext? _around(BuildContext context) =>
+      context.getElementForInheritedWidgetOfExactType<SeenTogether>();
+
+  @override
+  bool updateShouldNotify(SeenTogether old) => false;
+}
+
 /// A card at the end of what a row shows stands inside the margins of the
 /// page, ring and all: a TV cuts the edges off (DSN-065).
 void _insideRow(BuildContext ctx) {
@@ -1047,7 +1087,13 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     // The row holds the cards with their captions.
     final own = focused.inflate(_ringReach);
     final rowRect = row == null ? null : _onCanvas(row.context, page);
-    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final around = SeenTogether._around(ctx);
+    final block = around == null ? null : _onCanvas(around, page);
+    final bottom = [
+      own.bottom,
+      ?rowRect?.bottom,
+      ?block?.bottom,
+    ].reduce(math.max);
     final p = page.position;
     final floor = math.min(
       view.bottom,
@@ -1285,6 +1331,9 @@ class _KButtonState extends State<KButton> {
 
 const _discInset = 5.0;
 double _discOf(KDensity d) => d.isTv ? 36 : (d.isPhone ? 46 : 44);
+
+/// How tall a [KButton.lens] and the [KButton.tall] beside it are.
+double lensButtonHeight(KDensity d) => _discOf(d) + 2 * _discInset;
 
 extension on _KButtonState {
   /// White capsule, black disc: the radii are concentric.

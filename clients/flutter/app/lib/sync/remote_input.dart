@@ -102,7 +102,7 @@ class _TvSession {
   /// Null until the core answered the request.
   String? id;
 
-  /// The device that types, once it said so.
+  /// The device that types, once it said so; null again while it is gone.
   String? typist;
   String? typistName;
 }
@@ -129,8 +129,13 @@ class TvRemoteInput {
   /// through a form with the remote does not wake every phone.
   final Duration delay;
 
+  /// A phone whose screen went dark is back within this; longer, and the
+  /// person is told that it is gone.
+  static const goneAfter = Duration(seconds: 3);
+
   StreamSubscription<SyncEvent>? _sub;
   Timer? _timer;
+  Timer? _gone;
   FocusedTextField? _waiting;
   _TvSession? _session;
   bool _started = false;
@@ -199,7 +204,33 @@ class TvRemoteInput {
     s.id = id;
   }
 
+  /// The phone that types is no longer there. What it has typed stays in the
+  /// field, the keys of the TV go on from it; a phone that comes back goes on
+  /// too, the request is still open (DSN-070).
+  void _typistThere() {
+    _gone?.cancel();
+    final s = _session;
+    final typist = s?.typist;
+    if (typist == null || _reachable(typist)) return;
+    _gone = Timer(goneAfter, () {
+      if (!identical(_session, s) || _reachable(typist)) return;
+      s!.typist = null;
+      notices.remove(remoteInputNoticeId);
+      notifier.post(
+        InAppNotice(
+          id: remoteInputNoticeId,
+          kind: InAppNoticeKind.remoteInput,
+          title: (l) => l.tvPhoneLost,
+        ),
+      );
+    });
+  }
+
+  bool _reachable(String device) =>
+      sync.devices().any((d) => d.id == device && d.reachable);
+
   void _onEvent(SyncEvent e) {
+    if (e.kind == SyncEventKind.devicesChanged) return _typistThere();
     final f = e.input;
     final s = _session;
     if (f == null || s == null || s.id == null || f.session != s.id) return;
@@ -264,6 +295,7 @@ class TvRemoteInput {
   void _end({required bool send}) {
     final s = _session;
     _session = null;
+    _gone?.cancel();
     notices.remove(remoteInputNoticeId);
     final id = s?.id;
     if (send && id != null) _cancel(id);

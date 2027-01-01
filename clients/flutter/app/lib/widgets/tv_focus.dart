@@ -43,10 +43,13 @@ import 'package:flutter/services.dart'
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
+        KeyUpEvent,
         LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../platform/key_press.dart' show keyPressFirst;
+import '../tv_mode/keyboard/tv_system_keys.dart';
 import 'focusable.dart' show clearOfBar, wholeOnTv;
 import 'popup_route_watch.dart';
 
@@ -79,12 +82,16 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     super.initState();
     FocusManager.instance.addListener(_remember);
     HardwareKeyboard.instance.addHandler(_keySound);
+    FocusManager.instance.addEarlyKeyEventHandler(_early);
+    keyPressFirst.add(_late);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_remember);
     HardwareKeyboard.instance.removeHandler(_keySound);
+    FocusManager.instance.removeEarlyKeyEventHandler(_early);
+    keyPressFirst.remove(_late);
     super.dispose();
   }
 
@@ -132,6 +139,51 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
       return false;
     }
     UiSounds.play(UiSound.select);
+    return false;
+  }
+
+  /// Keys that went down on a covered page: their «up» is for nobody.
+  final _dropped = <LogicalKeyboardKey>{};
+
+  KeyEventResult _early(KeyEvent e) =>
+      _late(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  /// A window takes the focus a moment after it opened. The second press of a
+  /// quick «OK, OK» was still for the button under it, and two windows stood
+  /// one over the other (BUG-741).
+  bool _late(KeyEvent e) {
+    if (!_selectKeys.contains(e.logicalKey)) return false;
+    if (e is! KeyDownEvent) {
+      return e is KeyUpEvent
+          ? _dropped.remove(e.logicalKey)
+          : _dropped.contains(e.logicalKey);
+    }
+    _dropped.remove(e.logicalKey);
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null ||
+        !ctx.mounted ||
+        ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null ||
+        !_coveredPage(ctx)) {
+      return false;
+    }
+    _dropped.add(e.logicalKey);
+    return true;
+  }
+
+  /// Whether something stands over the page of [context], or over the page
+  /// its navigator is in.
+  static bool _coveredPage(BuildContext context) {
+    for (
+      var route = ModalRoute.of(context);
+      route != null;
+      route = switch (route.navigator?.context) {
+        final c? => ModalRoute.of(c),
+        null => null,
+      }
+    ) {
+      if (route.isActive && !route.isCurrent) return true;
+    }
     return false;
   }
 
@@ -472,7 +524,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = from.focusInDirection(intent.direction);
+      final moved = _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -523,6 +575,30 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  /// Flutter's move. Past the edge of a page that lies over another one it
+  /// would go on in the page under it, which scrolled back to its start and
+  /// called the top bar over this one (BUG-694). Up still leaves for the bar.
+  static bool _insidePage(FocusNode from, TraversalDirection direction) {
+    final context = from.context;
+    final scope = from.nearestScope;
+    final route = context != null && context.mounted
+        ? ModalRoute.of(context)
+        : null;
+    if (direction == TraversalDirection.up ||
+        scope == null ||
+        route == null ||
+        route.isFirst) {
+      return from.focusInDirection(direction);
+    }
+    final edge = scope.directionalTraversalEdgeBehavior;
+    scope.directionalTraversalEdgeBehavior = TraversalEdgeBehavior.stop;
+    try {
+      return from.focusInDirection(direction);
+    } finally {
+      scope.directionalTraversalEdgeBehavior = edge;
+    }
+  }
+
   /// How many times the arrow that is held has repeated.
   static int _held = 0;
 
@@ -554,6 +630,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
       if (frames > 1) return _keepInView(node, frames - 1);
+      if (TvSystemKeys.holds(node)) return;
       clearOfBar(node);
       wholeOnTv(node, up: _up);
     });
@@ -822,6 +899,39 @@ abstract final class TvFocus {
           ? b
           : a;
     });
+  }
+
+  /// What stands right under [from] on its page, the nearest to its middle;
+  /// the last thing over it where nothing is under.
+  static FocusNode? below(FocusNode from) {
+    final scope = from.nearestScope;
+    if (scope == null) return null;
+    final r = from.rect;
+    final there = [
+      for (final n in scope.traversalDescendants)
+        if (!identical(n, from) &&
+            n is! FocusScopeNode &&
+            n.canRequestFocus &&
+            _shown(n) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty)
+          n,
+    ];
+    final under = [
+      for (final n in there)
+        if (n.rect.top >= r.bottom) n,
+    ];
+    if (under.isEmpty) return there.lastOrNull;
+    final next = under.reduce((a, b) => b.rect.top < a.rect.top ? b : a);
+    return under
+        .where((n) => n.rect.top < next.rect.center.dy)
+        .reduce(
+          (a, b) =>
+              (b.rect.center.dx - r.center.dx).abs() <
+                  (a.rect.center.dx - r.center.dx).abs()
+              ? b
+              : a,
+        );
   }
 
   /// The first element of [row] in reading order among those built.

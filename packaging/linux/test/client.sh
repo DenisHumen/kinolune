@@ -11,6 +11,7 @@
 # phase upgrade  after the newer release is published: `apt upgrade` /
 #                `dnf upgrade` must bring it; the beta channel offers the
 #                pre-release; a tampered repository must be refused
+# phase remove   the package manager takes the app away: nothing of it stays
 set -eu
 
 phase="$1"
@@ -135,6 +136,21 @@ upgrade)
             ok "dnf refuses the $bad repomd.xml"
         done
     fi
+    ;;
+
+remove)
+    if [ "$fam" = apt ]; then
+        apt-get purge -y -qq kinolune >/dev/null
+    else
+        dnf -y -q remove kinolune >/dev/null
+    fi
+    # BUG-682: the rpm left an empty /usr/share/kinolune.
+    for left in /opt/kinolune /usr/share/kinolune /usr/bin/kinolune \
+        /usr/share/applications/app.kinolune.desktop /usr/share/metainfo/app.kinolune.metainfo.xml \
+        /etc/apt/sources.list.d/kinolune.sources /etc/apt/keyrings/kinolune.gpg /etc/yum.repos.d/kinolune.repo; do
+        if [ -e "$left" ] || [ -L "$left" ]; then fail "left behind: $left"; fi
+    done
+    ok "removed, nothing left"
     ;;
 *) fail "unknown phase $phase" ;;
 esac

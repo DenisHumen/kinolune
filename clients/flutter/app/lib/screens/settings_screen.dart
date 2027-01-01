@@ -1332,6 +1332,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
           if (services.tvMode.supported) ...[
             services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
             l.tvModeOnStart,
+            services.tvMode.displays == null ? l.tvOpenOnPad : l.tvOpenOnDevice,
+            l.tvPadOk,
             if (services.soundsOfTvMode && services.uiSounds.backend.available)
               l.settingsUiSoundsTitle,
           ],
@@ -1339,10 +1341,13 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.tvAmbientAfter,
           l.navHome,
           l.tvLivingStills,
+          if (services.personal != null) l.tvPersonalTab,
+          l.tvHints,
           if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
         hints: [
           l.tvHomeLarge,
+          if (services.tvMode.supported) ...[l.tvPadOkLower, l.tvPadOkRight],
           l.tvCaptionsAfterSkip,
           l.tvHomeDense,
           if (KDensity.of(context).isTv) ...[
@@ -1524,6 +1529,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMusicGapless,
         l.settingsMusicReplayGain,
         if (AppServices.musicExclusiveAvailable) l.settingsMusicExclusive,
+        if (AppServices.musicDsdToDacAvailable) l.settingsMusicDsd,
         l.eqTitle,
         l.settingsMusicLyricsOnline,
       ],
@@ -1977,9 +1983,8 @@ class _SourceTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: l.settingsScanSource,
-            onPressed: services.scanning
-                ? null
-                : () => services.scan(sourceId: source.id),
+            // During a scan of another source it waits for its turn.
+            onPressed: scanning ? null : () => rescanSource(context, source.id),
             icon: scanning
                 ? const KWaiting(size: 24)
                 : const Icon(Icons.refresh),
@@ -2007,7 +2012,11 @@ class _ScanTile extends StatelessWidget {
     final l = context.l10n;
     final at = s.lastCheck;
     if (at == null) return l.settingsAutoCheckNotYet;
-    if (s.lastCheckError case final e?) return l.settingsAutoCheckFailed(e);
+    if (s.lastCheckError case final e?) {
+      return l.settingsAutoCheckFailed(
+        sourceErrorText(l, classifySourceMessage(e)),
+      );
+    }
     final ago = DateTime.now().difference(at);
     return l.settingsAutoCheckLast(
       ago < const Duration(minutes: 1)
@@ -2088,7 +2097,13 @@ class _ScanTile extends StatelessWidget {
                   ),
                 ValueListenableBuilder<RecognitionStatus?>(
                   valueListenable: services.recognitionStatus,
-                  builder: (context, s, _) => s == null
+                  // BUG-717: while it runs, and after it went well, what an
+                  // older check by itself said is no news.
+                  builder: (context, s, _) =>
+                      s == null ||
+                          scanning ||
+                          (s.lastCheckError != null &&
+                              services.scannedWellSince(s.lastCheck))
                       ? const SizedBox.shrink()
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2393,6 +2408,15 @@ class _MusicSection extends StatelessWidget {
                 : l.settingsMusicExclusiveSubtitle,
             value: profile.exclusive,
             onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
+        if (AppServices.musicDsdToDacAvailable && profile.exclusive)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-dsd'),
+            icon: Icons.graphic_eq,
+            title: l.settingsMusicDsd,
+            subtitle: l.settingsMusicDsdSubtitle,
+            value: profile.dsdToDac,
+            onChanged: (v) => services.setMusicAudio(dsdToDac: v),
           ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),

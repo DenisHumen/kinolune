@@ -70,7 +70,9 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
   final _clientSecret = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _mfa = TextEditingController();
+  final _mfaFocus = FocusNode(debugLabel: 'source-mfa');
   final _megaLink = TextEditingController();
 
   CloudLink? _link;
@@ -116,6 +118,8 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
   @override
   void dispose() {
     _stop();
+    _passwordFocus.dispose();
+    _mfaFocus.dispose();
     for (final c in [
       _name,
       _folder,
@@ -153,6 +157,12 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
           ? e
           : SourceException(SourceErrorCode.other, '$e');
     });
+    if (_mega && _error?.code == SourceErrorCode.authFailed) {
+      // Once the code is asked for, the password was right.
+      _needMfa
+          ? selectRefusedPassword(context, _mfa, _mfaFocus)
+          : selectRefusedPassword(context, _password, _passwordFocus);
+    }
   }
 
   String? _text(TextEditingController c) {
@@ -452,6 +462,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
         fieldKey: const ValueKey('cloud-mega-password'),
         label: l.sourcesSmbSetupPassword,
         controller: _password,
+        focusNode: _passwordFocus,
         secret: true,
         enabled: !_needMfa && !_busy,
       ),
@@ -460,6 +471,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
           fieldKey: const ValueKey('cloud-mega-mfa'),
           label: l.sourcesCloudMegaMfa,
           controller: _mfa,
+          focusNode: _mfaFocus,
           autofocus: true,
           keyboardType: TextInputType.number,
           help: l.sourcesCloudMegaMfaHelper,

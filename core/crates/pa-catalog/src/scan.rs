@@ -24,6 +24,10 @@ use pa_vfs::{Vfs, VfsPath};
 use crate::for_you::Hidden;
 use crate::{Catalog, Error, sources};
 
+/// How long a scan waits while other devices of the owner send what they
+/// know about its files (SYNC-027).
+const READY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Stage of a running scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScanPhase {
@@ -248,7 +252,7 @@ impl Catalog {
         on_update: &mut dyn FnMut(ScanUpdate),
     ) -> Result<(), Error> {
         self.daily_check();
-        match self.scan_once(source_id, cancel, on_update) {
+        let done = match self.scan_once(source_id, cancel, on_update) {
             Err(e) if e.is_corrupt() => {
                 tracing::warn!(target: "pa_catalog::scan", "scan met a damaged database: {e}");
                 match self.check_integrity(true) {
@@ -257,7 +261,14 @@ impl Catalog {
                 }
             }
             r => r,
+        };
+        // BUG-725: what other devices sent meanwhile waited for the scan.
+        if !cancel.is_cancelled()
+            && let Err(e) = self.ready_show_due()
+        {
+            tracing::warn!(target: "pa_catalog::ready", "not laid out: {e}");
         }
+        done
     }
 
     /// The daily integrity check (BUG-076); a failure only goes to the log.
@@ -324,6 +335,24 @@ impl Catalog {
             let mut u = ScanUpdate::new(ScanPhase::Connecting, Some(src.id), found);
             u.current_path = Some(src.uri.clone());
             on_update(u);
+            // SYNC-027: what another device knows of it is on the shelves
+            // before the source answers, and also when it does not.
+            let laid = crate::guard::per_source(|| -> Result<usize, Error> {
+                self.ready_await_first(&conn, src.id, cancel)?;
+                self.ready_lay_out(&mut conn, src.id)
+            });
+            match laid {
+                Ok(Ok(0)) => {}
+                Ok(Ok(_)) => {
+                    on_update(ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), found));
+                }
+                Ok(Err(e)) => {
+                    tracing::warn!(target: "pa_catalog::ready", "not laid out: {e}");
+                }
+                Err(e) => {
+                    tracing::warn!(target: "pa_catalog::ready", "not laid out: {e}");
+                }
+            }
             // Offline drive, unreachable share: the items are kept.
             let vfs = match self.connector().connect(src) {
                 Ok(v) => v,
@@ -406,6 +435,10 @@ impl Catalog {
                     return Ok(Flow::Next);
                 }
 
+                // SYNC-027: what another device has read is not read again.
+                self.ready_wait(READY_WAIT, cancel);
+                self.ready_apply(&mut conn, src.id)?;
+
                 // LIB-034: the hashes a server knows come before its music,
                 // so that a song known from another source is not opened.
                 if vfs.knows_hashes() {
@@ -429,6 +462,9 @@ impl Catalog {
                 // UI-025: personal media is not music either.
                 if pa_library::personal::content_type(&conn, src.id)?
                     != Some(pa_library::personal::ContentType::Personal)
+                    // BUG-750: the songs wait for the end of a film that is
+                    // watched outside the home.
+                    && !(pa_sources::film_first::link_is_taken(src.id) && src.kind != "local")
                 {
                     pa_scanner::index_music(
                         &mut conn,
@@ -460,6 +496,7 @@ impl Catalog {
                     on_update(u);
                 }
                 crate::recognize::replan_named(&mut conn, src.id, &named)?;
+                self.ready_listed(&mut conn, src.id)?;
                 // BUG-415: what the user's own server has recognized is in
                 // the library before the first file is opened over the
                 // network.
@@ -482,6 +519,7 @@ impl Catalog {
                     report_step(ScanStep::Fingerprinting, d, t);
                 })?;
                 crate::ways::share_facts(&conn, src.id)?;
+                self.ready_apply(&mut conn, src.id)?;
                 // LIB-006: durations and streams before recognition (the
                 // scorer uses the duration) and for the library filters.
                 // LIB-023: the later episodes of series folders wait for

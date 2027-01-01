@@ -76,6 +76,7 @@ class AccountScreen extends StatefulWidget {
     this.saveExport = _saveWithPicker,
     this.pickPhoto = pickPhotoFile,
     this.subscribe,
+    this.manage,
     this.onWatch,
     this.onAlone,
     this.start,
@@ -106,6 +107,10 @@ class AccountScreen extends StatefulWidget {
 
   /// The purchase flow (SUB-016); without it the screen has no buy button.
   final VoidCallback? subscribe;
+
+  /// Opens the subscription in the store, where it is cancelled; null where
+  /// this build has no store.
+  final VoidCallback? manage;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -461,16 +466,45 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!sure || !mounted) return;
     final ok = await _c.deleteAccount();
     if (!mounted) return;
+    if (ok && _c.storeSubscriptionMayContinue) return _tellStoreGoesOn();
     _say(
       !ok
           ? _c.error == 'unauthorized'
                 ? l.accountDeleteSessionEnded
                 : accountErrorText(l, _c.error ?? 'server')
-          : _c.storeSubscriptionMayContinue
-          ? l.accountDeletedStoreNote
           : l.accountDeleted,
     );
   }
+
+  /// BUG-732: it costs money until it is cancelled, so this stays until it is
+  /// closed.
+  Future<void> _tellStoreGoesOn() => showKDialog<void>(
+    context: context,
+    builder: (context) {
+      final l = context.l10n;
+      return KWindow(
+        key: const ValueKey('account-deleted-store'),
+        title: l.accountDeleted,
+        message: l.accountDeletedStoreNote,
+        actions: [
+          KButton(
+            key: const ValueKey('account-deleted-close'),
+            autofocus: widget.manage == null && KDensity.of(context).isTv,
+            label: l.sourcesClose,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          if (widget.manage case final manage?)
+            KButton(
+              key: const ValueKey('account-deleted-manage'),
+              primary: !KDensity.of(context).isTv,
+              autofocus: KDensity.of(context).isTv,
+              label: l.plusPaywallManage,
+              onPressed: manage,
+            ),
+        ],
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -512,6 +546,10 @@ class _AccountScreenState extends State<AccountScreen> {
           ScrollFade(
             extent: 28,
             child: ListView(
+              // BUG-756: an index makes a node around all the rows; cut at the edge as
+              // they scroll, it holds them still for a screen reader on Windows.
+              addSemanticIndexes: false,
+
               padding: EdgeInsets.fromLTRB(
                 d.pageInsets.left,
                 8,
@@ -605,6 +643,8 @@ class _AccountScreenState extends State<AccountScreen> {
             title: _statusText(l, sub),
             subtitle: _c.offline
                 ? l.accountOffline
+                : _c.purchaseNotLinked
+                ? l.accountPurchaseNotLinked
                 : features.isEmpty
                 // There is no way to get it yet, and it says so.
                 ? (kinolunePlusLaunched || sub.status.entitles
@@ -729,8 +769,14 @@ class _AccountScreenState extends State<AccountScreen> {
               key: const ValueKey('account-devices'),
               icon: Icons.devices_rounded,
               title: l.accountDevicesTitle,
-              subtitle: l.accountDevicesHint,
-              subtitleLines: 2,
+              // BUG-679: what waits for the others here waits for a place.
+              subtitle: switch (_c.deviceRefused) {
+                null => l.accountDevicesHint,
+                AccountController.deviceRotationLimit =>
+                  '${l.findDevicesTooOften}. ${l.findDevicesTooOftenHint}',
+                _ => '${l.findDevicesFull}. ${l.findDevicesFullHint}',
+              },
+              subtitleLines: _c.deviceRefused == null ? 2 : 4,
               onTap: _c.busy
                   ? null
                   : () => Navigator.of(context).push(

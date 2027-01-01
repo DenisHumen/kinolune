@@ -198,7 +198,8 @@ void main() {
         await files.resolve(card(other.path)),
         '${tmp.path}/tv_art/placeholder-v3.png',
       );
-    });
+      // Only Android asks, and its paths start with a slash.
+    }, skip: Platform.isWindows);
 
     testWidgets('demo art is drawn into a PNG', (t) async {
       final png = await t.runAsync(() => TvArtFiles.renderArt('seed'));

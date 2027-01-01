@@ -142,6 +142,23 @@ fn corrupted_fallback_is_set_aside() {
     assert_eq!(opened.store.get(&key).unwrap().unwrap().expose(), "v");
 }
 
+/// BUG-751: that version opens it again, so nothing of it may be lost.
+#[test]
+fn the_file_of_a_newer_version_is_set_aside_with_its_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sealed = [b"PASECv9\n".as_slice(), &[1; 100]].concat();
+    std::fs::write(tmp.path().join(pa_secrets::SECRETS_FILE), &sealed).unwrap();
+    std::fs::write(tmp.path().join(pa_secrets::KEY_FILE), [5; 32]).unwrap();
+    let opened = open(no_native(tmp.path())).unwrap();
+    assert!(opened.discarded_corrupted);
+    let kept = |name| std::fs::read(tmp.path().join(name)).unwrap();
+    assert_eq!(kept("secrets.enc.newer"), sealed);
+    assert_eq!(kept("secrets.key.newer"), [5; 32]);
+    let key = SecretKey::new("k").unwrap();
+    opened.store.set(&key, &"v".into()).unwrap();
+    assert_eq!(opened.store.get(&key).unwrap().unwrap().expose(), "v");
+}
+
 #[test]
 fn too_large_values_are_rejected() {
     let tmp = tempfile::tempdir().unwrap();

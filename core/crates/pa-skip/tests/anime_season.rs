@@ -26,6 +26,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pa_library::rusqlite::{Connection, params};
 use pa_library::skip::{self, SkipKind, SkipOrigin};
@@ -420,6 +421,34 @@ fn segments_are_stored_before_the_rest_of_the_season_is_read() {
         ed.start_ms.abs_diff(ms(eps[5].ed().0)) <= TOLERANCE_MS,
         "{seen:?}"
     );
+}
+
+/// BUG-750: a season that has to give way to a film stops without marking
+/// its files as unreadable, and is finished by the next run.
+#[test]
+fn a_season_gives_way_and_goes_on_later() {
+    struct Away(Memory, AtomicUsize);
+    impl Opener for Away {
+        fn open(&self, source_id: i64, path: &str) -> Result<Arc<dyn ByteSource>, String> {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            self.0.open(source_id, path)
+        }
+        fn may_read(&self, _source_id: i64) -> bool {
+            self.1.load(Ordering::SeqCst) < 3
+        }
+    }
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let eps = season();
+    let names: Vec<String> = (1..=eps.len())
+        .map(|n| format!("Show E{n:02}.mkv"))
+        .collect();
+    let sizes: Vec<u64> = eps.iter().map(|e| WavEpisode::new(*e).size()).collect();
+    let conn = library(&names, &sizes);
+    let away = Away(Memory(eps), AtomicUsize::new(0));
+    let stopped = analyze_season(&conn, ffmpeg, &away, 6, &AnalyzeOptions::default());
+    assert!(matches!(stopped, Err(pa_skip::Error::Cancelled)));
+    let report = analyze_season(&conn, ffmpeg, &away.0, 6, &AnalyzeOptions::default()).unwrap();
+    assert_eq!((report.analysed, report.failed), (names.len() - 3, 0));
 }
 
 /// Writes the episode as a WAV file.

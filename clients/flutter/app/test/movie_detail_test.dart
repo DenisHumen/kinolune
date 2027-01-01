@@ -7,6 +7,7 @@
 // deliberately:
 //   flutter test --update-goldens test/movie_detail_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -411,6 +412,53 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('BUG-690: a remote opens the facts of the file and sees them', (
+    t,
+  ) async {
+    final s = await _services(details: {'m-arrival': _arrivalDetails});
+    await _open(t, s, 'Arrival', ff: FormFactor.tv, size: const Size(960, 540));
+    final fold = find.byKey(const ValueKey('detail-tech-fold'));
+    bool onLine() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      return c != null &&
+          find
+              .descendant(
+                of: fold,
+                matching: find.byElementPredicate((e) => e == c),
+                matchRoot: true,
+              )
+              .evaluate()
+              .isNotEmpty;
+    }
+
+    for (var i = 0; i < 12 && !onLine(); i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 20);
+    }
+    expect(onLine(), isTrue);
+
+    void allSeen() {
+      final panel = t.getRect(find.byKey(const ValueKey('detail-tech')));
+      expect(panel.bottom, lessThanOrEqualTo(540));
+      expect(t.getRect(fold).top, greaterThanOrEqualTo(0));
+      expect(t.getRect(find.text('48.0 GB')).bottom, lessThan(540));
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 20);
+    allSeen();
+
+    // And again after a walk up the page.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 20);
+    expect(onLine(), isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+    expect(onLine(), isTrue);
+    allSeen();
+    await _close(t);
+  });
+
   testWidgets('BUG-442: a film watched again goes on from its place', (
     t,
   ) async {
@@ -466,6 +514,21 @@ void main() {
     await settle(t, 6);
     final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.request.uri, _hd);
+    await _close(t);
+  });
+
+  testWidgets('the badges follow the default version', (t) async {
+    final s = await _services();
+    await _open(t, s, 'Arrival');
+    expect(find.text('Dolby Vision'), findsWidgets);
+    await t.tap(find.byKey(detailPlayKey));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('version-default-v-hd')));
+    await settle(t, 6);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 6);
+    expect(find.text('Dolby Vision'), findsNothing);
+    expect(find.text('1080p'), findsWidgets);
     await _close(t);
   });
 

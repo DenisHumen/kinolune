@@ -16,6 +16,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,7 @@ Future<(AppServices, _Folder)> _open(
   FormFactor ff = FormFactor.phone,
   Size size = const Size(390, 844),
   List<String> names = const ['NAS'],
+  Section section = Section.home,
 }) async {
   final library = _Folder();
   final s = AppServices(
@@ -61,7 +63,7 @@ Future<(AppServices, _Folder)> _open(
     );
   }
   setSurface(t, size);
-  await t.pumpWidget(testApp(s, formFactor: ff));
+  await t.pumpWidget(testApp(s, formFactor: ff, section: section));
   await settle(t);
   return (s, library);
 }
@@ -125,5 +127,23 @@ void main() {
     expect(find.text(_en.homeEmptyNothingHint), findsOneWidget);
     expect(find.byKey(const ValueKey('home-open-sources')), findsNothing);
     await capture(t, 'home-empty-nothing');
+  });
+
+  testWidgets('the library says that the films are on their way (BUG-719)', (
+    t,
+  ) async {
+    final (s, library) = await _open(t, section: Section.movies);
+    expect(find.text(_en.libraryNoMovies), findsOneWidget);
+    unawaited(s.scan(sourceId: s.managedSources.single.id));
+    await settle(t, 3);
+    expect(find.text(_en.homeEmptySearching), findsOneWidget);
+    expect(find.text(_en.libraryNoMovies), findsNothing);
+    expect(find.byKey(const ValueKey('library-find-sources')), findsNothing);
+    library.events.add(
+      const ScanProgress(phase: ScanPhase.done, error: 'authentication failed'),
+    );
+    await library.events.close();
+    await settle(t);
+    expect(find.text(_en.homeEmptyTrouble('NAS')), findsOneWidget);
   });
 }

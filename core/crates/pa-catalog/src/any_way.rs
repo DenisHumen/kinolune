@@ -137,24 +137,44 @@ impl AnyWay {
     ) -> pa_vfs::Result<Self> {
         ways.sort_by_key(|(source, _)| opener.is_silent(*source));
         let waiters = Waiters::default();
-        let mut first_error = None;
+        let (mut found, mut slow, mut first_error) = (None, None, None);
         for i in 0..ways.len() {
-            match open_way(&opener, &waiters, patience, &ways, i, i + 1 == ways.len()) {
+            let last = i + 1 == ways.len();
+            match open_way(&opener, &waiters, patience, &ways, i, last) {
                 Ok(file) => {
-                    return Ok(Self {
-                        size: file.size(),
-                        now: Mutex::new((i, file)),
-                        opener,
-                        ways,
-                        patience,
-                        random: AtomicBool::new(false),
-                        waiters,
-                    });
+                    found = Some((i, file));
+                    break;
                 }
-                Err(e) => first_error = first_error.or(Some(e)),
+                Err(e) => {
+                    if !last && e.kind() == ErrorKind::TimedOut {
+                        slow = slow.or(Some(i));
+                    }
+                    first_error = first_error.or(Some(e));
+                }
             }
         }
-        Err(first_error.unwrap_or_else(silent))
+        // The first way that was only slow gets all the time it needs, as in
+        // `read_at`: over mobile data a server may take longer, and the share
+        // at home cannot be reached (BUG-726).
+        if found.is_none()
+            && let Some(i) = slow
+        {
+            found = open_way(&opener, &waiters, patience, &ways, i, true)
+                .ok()
+                .map(|file| (i, file));
+        }
+        let Some((i, file)) = found else {
+            return Err(first_error.unwrap_or_else(silent));
+        };
+        Ok(Self {
+            size: file.size(),
+            now: Mutex::new((i, file)),
+            opener,
+            ways,
+            patience,
+            random: AtomicBool::new(false),
+            waiters,
+        })
     }
 
     fn current(&self) -> (usize, Arc<Lent>) {
@@ -266,7 +286,10 @@ impl ByteSource for AnyWay {
         // gets all the time it needs.
         let mut slow: Option<Arc<Lent>> = None;
         loop {
-            let last = tried.len() == self.ways.len() && slow.is_none();
+            // A preview or a hash has time: it may wait for a film that plays
+            // from there, and the source is not silent for that.
+            let last = self.random.load(Ordering::Relaxed)
+                || (tried.len() == self.ways.len() && slow.is_none());
             let error = match self.read(&file, offset, buf, last) {
                 Ok(n) => return Ok(n),
                 // Taken back to be deleted: that is meant for the reader.

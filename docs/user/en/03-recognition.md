@@ -38,7 +38,7 @@ Anime/
 - **Episodes** — `S01E02`, `1x02` or an episode number in the name; folders `Season 1`.
 - **Extras** — folders `Extras`, `Featurettes`, `Behind The Scenes`, `Deleted Scenes`, `Interviews`, `Trailers`, or suffixes `-trailer`, `-featurette`, `-interview` on a file next to the movie. They show on the movie page and do not become separate movies.
 - **NFO.** If a `movie.nfo` or `<video name>.nfo` (for a show, `tvshow.nfo` in the show folder) next to the video holds a TMDB, IMDb, TVDB or AniDB ID, Kinolune uses exactly that ID and does not guess by title. NFOs from Kodi, Jellyfin and Emby work, as do `imdb.com/title/tt…` or `themoviedb.org/movie/…` links in release NFOs.
-- **Discs.** `BDMV` and `VIDEO_TS` folders and ISO images are recognised as one movie. ISO images do not play yet; the app explains this when you try.
+- **Discs.** `BDMV` and `VIDEO_TS` folders and ISO images are recognised as one movie. They play from the library without unpacking. A disc in the drive is not a part of the library: see [A disc in the drive](06-playback.md#a-disc-in-the-drive).
 - **Movie parts** (`CD1`, `CD2`, `part1`) are joined into one movie; several files of one movie become "versions".
 
 ## To review: when Kinolune is not sure
@@ -96,7 +96,7 @@ Some shows and anime have several episode orders. On the show page, the "TMDB or
 
 Settings → Metadata:
 
-- **Metadata language** — "Same as the interface", Russian or English. Titles and descriptions update after the next scan.
+- **Metadata language** — "Same as the interface", "English", "Русский" or "Українська". Titles and descriptions update after the next scan.
 - **TMDB API key** — GitHub builds already include a key. You need your own only if you built the app yourself or want your own quota.
 - **Update the anime database** — check GitHub once a day for a new anime database (on). "Anime database" shows the version and a "Check now" button.
 - **Recognise anime by its frames** — **on by default**. For anime not recognised by name (and for a show or film that looks like anime), up to 10 frames of an episode are sent to trace.moe. No file name or other data is sent. Before the first upload a one-time notice appears on the home screen: frames are sent only after «Got it», «Turn off» turns frame recognition off. A title recognised this way says «Recognised by its frames (trace.moe)» on its page.

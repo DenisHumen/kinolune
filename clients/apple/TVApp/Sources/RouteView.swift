@@ -16,6 +16,12 @@ struct RouteView: View {
             ItemDetailView(id: showID, initialSeason: number)
         case .status:
             StatusView()
+        case .privacy:
+            PrivacyPolicyView()
+        case .licences:
+            LicencesView()
+        case let .licence(id):
+            LicenceTextView(id: id)
         case .sources:
             SourcesView(library: browse.ownPlayback)
         case .account:

@@ -186,6 +186,21 @@ class _BarsStepBackState extends State<BarsStepBack> {
   /// Where the page was scrolled last.
   BuildContext? _page;
 
+  /// A screen reader is on: it reads every section, so none of them is out
+  /// of sight and the bars stay whole.
+  bool _whole = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _whole = MediaQuery.accessibleNavigationOf(context);
+    if (_whole && widget.back.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _whole) _set(false);
+      });
+    }
+  }
+
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
     if (n is UserScrollNotification && n.direction == ScrollDirection.idle) {
@@ -209,7 +224,8 @@ class _BarsStepBackState extends State<BarsStepBack> {
     return false;
   }
 
-  void _set(bool v) {
+  void _set(bool back) {
+    final v = back && !_whole;
     if (widget.back.value != v) widget.back.value = v;
   }
 

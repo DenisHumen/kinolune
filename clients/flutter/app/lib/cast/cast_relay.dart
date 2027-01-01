@@ -132,19 +132,22 @@ String newRelayToken([Random? random]) {
 /// prefix with [receiver] (the cast device's address, when known), else a
 /// private address of a Wi-Fi or Ethernet interface. Loopback, link-local
 /// and interfaces of VPNs, mobile data and containers come last or not at
-/// all. Null without a usable address (no Wi-Fi).
+/// all. Null without a usable address (no Wi-Fi), also when only a VPN of an
+/// Apple device is left and no [receiver] is known to be behind it.
 InternetAddress? pickLanAddress(
   List<NetworkInterface> interfaces, {
   InternetAddress? receiver,
 }) {
   final candidates = <(NetworkInterface, InterfaceAddress)>[
     for (final i in interfaces)
-      for (final a in i.addresses)
-        if (a.type == InternetAddressType.IPv4 &&
-            !a.isLoopback &&
-            !a.isLinkLocal &&
-            _isPrivate(a))
-          (i, a),
+      // Mobile data of an iPhone: no TV is there (BUG-730).
+      if (!i.name.startsWith('pdp_ip'))
+        for (final a in i.addresses)
+          if (a.type == InternetAddressType.IPv4 &&
+              !a.isLoopback &&
+              !a.isLinkLocal &&
+              _isPrivate(a))
+            (i, a),
   ];
   if (candidates.isEmpty) return null;
   int score((NetworkInterface, InterfaceAddress) c) {
@@ -157,7 +160,10 @@ InternetAddress? pickLanAddress(
       s += common * 10;
     }
     final name = iface.name.toLowerCase();
-    const avoid = ['tun', 'tap', 'ppp', 'rmnet', 'ccmni', 'docker', 'veth'];
+    const avoid = [
+      ...['tun', 'utun', 'ipsec', 'tap', 'ppp'],
+      ...['rmnet', 'ccmni', 'docker', 'veth'],
+    ];
     const prefer = ['wlan', 'wifi', 'en', 'eth', 'ap'];
     if (avoid.any(name.startsWith)) s -= 1000;
     if (prefer.any(name.startsWith)) s += 5;
@@ -165,7 +171,13 @@ InternetAddress? pickLanAddress(
   }
 
   candidates.sort((x, y) => score(y).compareTo(score(x)));
-  return candidates.first.$2;
+  final (iface, address) = candidates.first;
+  // BUG-730: a VPN over mobile data; no TV is there.
+  if (receiver == null &&
+      ['utun', 'ipsec'].any(iface.name.toLowerCase().startsWith)) {
+    return null;
+  }
+  return address;
 }
 
 bool _isPrivate(InternetAddress a) {
@@ -204,7 +216,12 @@ class CastRelay {
     this._name,
     this.mime, [
     this._stream,
-  ]) : url = 'http://${_server.address.address}:${_server.port}/$_token/$_name';
+  ]) : _address = _server.address,
+       _port = _server.port,
+       url =
+           'http://${_server.address.address}:${_server.port}/$_token/$_name' {
+    _listen();
+  }
 
   /// Listens on [address] (a port the system picks) and serves [body] at
   /// `/<token>/<name>`; every other path gets `404`, other methods `405`.
@@ -216,20 +233,13 @@ class CastRelay {
     Random? random,
   }) async {
     final server = await HttpServer.bind(address, 0);
-    final relay = CastRelay._(
+    return CastRelay._(
       server,
       body,
       newRelayToken(random),
       Uri.encodeComponent(name),
       mime,
     );
-    server.listen(
-      relay._handle,
-      onError: (Object e) {
-        debugPrint('Cast relay: $e');
-      },
-    );
-    return relay;
   }
 
   /// Serves [stream] (BUG-081): `/<token>/master.m3u8` and the names its
@@ -240,7 +250,7 @@ class CastRelay {
     Random? random,
   }) async {
     final server = await HttpServer.bind(address, 0);
-    final relay = CastRelay._(
+    return CastRelay._(
       server,
       null,
       newRelayToken(random),
@@ -248,14 +258,49 @@ class CastRelay {
       hlsMime,
       stream,
     );
-    server.listen(
-      relay._handle,
-      onError: (Object e) => debugPrint('Cast relay: $e'),
-    );
-    return relay;
   }
 
-  final HttpServer _server;
+  void _listen() => _server.listen(
+    _handle,
+    onError: (Object e) => debugPrint('Cast relay: $e'),
+  );
+
+  /// Listens again on its port when nobody answers there: iOS may take the
+  /// socket of an app that is suspended while the film is paused (BUG-730).
+  Future<void> revive() async {
+    if (_closed) return;
+    try {
+      final probe = await Socket.connect(
+        _address,
+        _port,
+        timeout: const Duration(seconds: 1),
+      );
+      probe.destroy();
+      return;
+    } on SocketException {
+      // Dead: below.
+    }
+    try {
+      await _server.close(force: true);
+      final server = await HttpServer.bind(_address, _port);
+      if (_closed) {
+        await server.close(force: true);
+        return;
+      }
+      _server = server;
+      _listen();
+    } catch (e) {
+      debugPrint('Cast relay not listening again: $e');
+    }
+  }
+
+  /// Takes the socket away, as iOS does.
+  @visibleForTesting
+  Future<void> loseSocket() => _server.close(force: true);
+
+  HttpServer _server;
+  final InternetAddress _address;
+  final int _port;
 
   /// The file, or null for a [_stream].
   final CastBody? _body;

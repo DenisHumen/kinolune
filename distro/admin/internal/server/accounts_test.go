@@ -5,6 +5,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/ups"
 )
 
 // fakeAccounts stands in for the root helper: it checks the administrator
@@ -282,6 +285,29 @@ func TestSSHAPI(t *testing.T) {
 	if s, _, p, _ := e.bus.Zone("home"); slices.Contains(s, "ssh") || slices.Contains(p, "ssh") {
 		t.Fatalf("ssh still open: %v %v", s, p)
 	}
+}
+
+func TestUPSAPI(t *testing.T) {
+	e := newEnv(t)
+	withAccounts(e)
+	d := t.TempDir()
+	e.srv.UPSDir, e.srv.UPSSettings = d, filepath.Join(d, "ups.json")
+	c := e.admin()
+	r := c.do("GET", "/api/v1/ups", nil)
+	want(t, r, 200, "")
+	if r.body["ups"] != nil || r.body["settings"].(map[string]any)["shutdown_charge"] != float64(ups.DefaultCharge) {
+		t.Fatalf("%s", r.raw)
+	}
+	if err := os.WriteFile(filepath.Join(d, "status.json"), []byte(`{"state":"battery","model":"APC","charge":64}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r = c.do("GET", "/api/v1/ups", nil); r.body["ups"].(map[string]any)["charge"] != float64(64) {
+		t.Fatalf("%s", r.raw)
+	}
+	for _, n := range []int{0, 9, 91} {
+		want(t, c.do("PUT", "/api/v1/ups", map[string]any{"shutdown_charge": n}), 400, "bad_request")
+	}
+	want(t, c.do("PUT", "/api/v1/ups", map[string]any{"shutdown_charge": 50}), 200, "")
 }
 
 func TestAccountsUnavailable(t *testing.T) {

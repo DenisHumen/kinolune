@@ -21,6 +21,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
@@ -34,6 +35,7 @@ import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_device_keys.dart';
 import 'support/sign_in_backend.dart';
 import 'support/test_app.dart';
 
@@ -71,6 +73,45 @@ class _Backend extends SignInBackend implements AccountDevicesSource {
 
   @override
   Future<void> removeDevice(String token, String id) async => removed.add(id);
+}
+
+/// BUG-679: an account that has as many devices as it can have.
+class _Full extends _Backend implements AccountSessionsSource {
+  _Full({this.why = const AccountException('device_limit')})
+    : super(plus: true);
+
+  final AccountException why;
+
+  @override
+  Future<RegisteredDevice> registerDevice(
+    String token, {
+    required String publicKey,
+    String? platform,
+    required RequestProver prove,
+  }) async {
+    if (removed.isEmpty) throw why;
+    return const RegisteredDevice(id: 'here', thumbprint: 'thumb');
+  }
+
+  @override
+  Future<List<AccountDevice>> accountDevices(String token) async => [
+    for (final id in ['old', 'pc'])
+      if (!removed.contains(id)) AccountDevice(id: id, platform: 'linux'),
+  ];
+
+  @override
+  Future<void> signOutEverywhere(String token) async {}
+}
+
+Future<AccountController> _full(_Full backend) async {
+  final c = AccountController(
+    backend: backend,
+    store: MemorySecureStore(),
+    entitlements: MemoryEntitlements(),
+    deviceKeys: FakeDeviceKeys(),
+  );
+  expect(await c.signIn(AccountProvider.google, (_) async => true), isTrue);
+  return c;
 }
 
 Future<AccountController> _signedIn([_Backend? backend]) async {
@@ -113,6 +154,7 @@ Future<void> _open(
   AccountController account, {
   FormFactor form = FormFactor.desktop,
   VoidCallback? onWatch,
+  CloudSyncController? cloudSync,
 }) async {
   await t.pumpWidget(testApp(services, formFactor: form));
   await settle(t);
@@ -120,6 +162,7 @@ Future<void> _open(
     openFindDevices(
       t.element(find.byType(Navigator).first).navigator,
       account: account,
+      cloudSync: cloudSync,
       onWatch: onWatch,
     ),
   );
@@ -277,6 +320,53 @@ void main() {
     expect(find.byType(FindDevicesPage), findsNothing);
   });
 
+  for (final (name, form, size) in _screens) {
+    testWidgets(
+      '$name: an account without a place says so and goes on (BUG-679)',
+      (t) async {
+        final backend = _Full();
+        final services = await _services(
+          FakeDeviceSync(id: 'new', name: 'New'),
+        );
+        setSurface(t, size, dpr: form == FormFactor.tv ? 2 : 1);
+        await _open(t, services, await _full(backend), form: form);
+        expect(find.text(en.findDevicesFull), findsOneWidget);
+        expect(_key('find-devices-looking'), findsNothing);
+        await capture(t, 'bug-679-$name');
+        await t.tap(_key('find-devices-list'));
+        await settle(t);
+        // The list itself is checked in account_devices_test.dart.
+        backend.removed.add('old');
+        await t.state<NavigatorState>(find.byType(Navigator).last).maybePop();
+        await settle(t);
+        expect(find.text(en.findDevicesFull), findsNothing);
+        expect(_key('find-devices-looking'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('too many new devices lately: later, or at home (BUG-679)', (
+    t,
+  ) async {
+    final services = await _services(FakeDeviceSync(id: 'new', name: 'New'));
+    setSurface(t, const Size(390, 844));
+    await _open(
+      t,
+      services,
+      await _full(
+        _Full(
+          why: const AccountException(
+            'rate_limited',
+            AccountController.deviceRotationLimit,
+          ),
+        ),
+      ),
+      form: FormFactor.phone,
+    );
+    expect(find.text(en.findDevicesTooOftenHint), findsOneWidget);
+    expect(_key('find-devices-list'), findsNothing);
+  });
+
   testWidgets('somebody comes after a while; leaving ends the search', (
     t,
   ) async {
@@ -299,6 +389,39 @@ void main() {
     await settle(t);
     expect(laptop.finding, isFalse);
     expect(pc.requests, isEmpty);
+  });
+
+  // BUG-721: a computer of somebody else nearby hid the advice, and the page
+  // searched for ever.
+  testWidgets('the account waits for its other device: it says so at once', (
+    t,
+  ) async {
+    final (:pc, :laptop) = _home(kind: SyncDeviceKind.phone);
+    pc
+      ..accountId = null
+      ..pictured = false;
+    laptop
+      ..pictured = false
+      ..accountSteps = [AccountStep.waiting];
+    final cloud = _cloud(laptop, MemoryPreferences());
+    addTearDown(cloud.dispose);
+    final services = await _services(laptop);
+    setSurface(t, const Size(390, 844));
+    await _open(
+      t,
+      services,
+      await _signedIn(_Backend(plus: true)),
+      form: FormFactor.phone,
+      cloudSync: cloud,
+    );
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
+    expect(find.text(en.findDevicesNobody), findsOneWidget);
+    expect(find.text(en.findDevicesNobodyPlus), findsOneWidget);
+    expect(_key('find-devices-near'), findsNothing);
+    await capture(t, 'bug-721-waits-phone');
+    await t.tap(_key('find-devices-skip'));
+    await settle(t);
   });
 
   // BUG-488: the version of the computer knows no account yet, and nothing
@@ -606,6 +729,31 @@ void main() {
     expect(home, findsOneWidget);
   });
 
+  testWidgets('«Watch» in the setup opened from Settings goes Home (BUG-707)', (
+    t,
+  ) async {
+    final services = await demoServices();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    for (final (watch, section) in [
+      (false, Section.settings),
+      (true, Section.home),
+    ]) {
+      expect(shell.section, Section.settings);
+      unawaited(
+        openOnboarding(shell.navigatorOf(Section.settings)!.overlay!.context),
+      );
+      await settle(t, 12);
+      final setup = t.widget<OnboardingScreen>(find.byType(OnboardingScreen));
+      (watch ? setup.onWatch! : setup.onFinish)();
+      await settle(t, 12);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(shell.section, section);
+    }
+  });
+
   testWidgets('several new devices are one window (BUG-706)', (t) async {
     final (:pc, laptop: _) = _home();
     final services = await _services(pc);
@@ -670,10 +818,13 @@ void main() {
         deviceId: 'b',
         name: 'Tablet',
         kind: SyncDeviceKind.tablet,
+        // The account itself (BUG-723): not a device of that name.
+        letInBy: 'Kinolune+',
       ),
     );
     await settle(t);
     expect(find.text(en.familyJoinedNews('Tablet')), findsOneWidget);
+    expect(find.text(en.familyJoinedNewsAccount), findsOneWidget);
     await t.tap(_key('family-new-device-not-me'));
     await settle(t);
     await t.tap(_key('family-new-device-remove'));
@@ -765,6 +916,45 @@ void main() {
       c.dispose();
       await t.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('signed out, the card goes; what is not known is not promised '
+      '(BUG-757)', (t) async {
+    final sync = FakeDeviceSync.demo()
+      ..cloudNews = CloudNews.turnedOn
+      ..accountSteps = [AccountStep.removed];
+    String? account = 'acc-1';
+    final c = CloudSyncController(
+      sync: sync,
+      accountId: () => account,
+      syncToken: () async => 'svc',
+      baseUrl: () => Uri.parse('https://api.example.org'),
+      allowed: () => true,
+    );
+    await c.load();
+    expect(c.news, CloudNews.turnedOn);
+    expect((c.keys, c.noKeys), (false, false));
+    final services = await _services(sync);
+    await t.pumpWidget(
+      Services(
+        services: services,
+        child: FormFactorScope(
+          formFactor: FormFactor.phone,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: CloudNewsCard(cloud: c)),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text(en.cloudNewsTitle), findsOneWidget);
+    expect(find.text(en.cloudNewsBody), findsNothing);
+    account = null;
+    expect(c.news, CloudNews.none);
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
   });
 
   test('what was not read is said after the next start', () async {

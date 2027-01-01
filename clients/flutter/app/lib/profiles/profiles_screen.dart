@@ -19,7 +19,6 @@ import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart' show SourceTypeIcon, sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_panel.dart';
@@ -105,6 +104,10 @@ class ProfilesScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(
+          // BUG-756: an index makes a node around all the rows; cut at the edge as
+          // they scroll, it holds them still for a screen reader on Windows.
+          addSemanticIndexes: false,
+
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
             8,
@@ -664,6 +667,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
           ),
         ),
         body: ListView(
+          // BUG-756: an index makes a node around all the rows; cut at the edge as
+          // they scroll, it holds them still for a screen reader on Windows.
+          addSemanticIndexes: false,
+
           controller: _scroll,
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
@@ -1060,10 +1067,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       rows = [
         // UI-076: on the first screen they may not be read yet.
         if (services.managedSources.isEmpty && !services.managedSourcesKnown)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: KWaiting(size: 24)),
-          )
+          const SettingsWaiting(rows: 3)
         else if (services.managedSources.isEmpty)
           say(l.settingsNoSources),
         for (final (i, s) in services.managedSources.indexed)
