@@ -68,6 +68,17 @@ VM_ENCRYPT="${VM_ENCRYPT:-0}"
 TARGET_SIZE="${TARGET_SIZE:-40G}"
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
+# Fedora's 2 MB firmware has no TPM drivers and measures nothing: with a TPM take the 4 MB one,
+# which is there only as qcow2 (the pflash arguments below are for raw files).
+if [[ "${VM_TPM:-0}" == 1 && -z "${OVMF_CODE:-}${OVMF_SB_CODE:-}" ]] \
+    && "${QEMU_EXEC_ARR[@]}" test -f /usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2; then
+    for f in CODE_4M CODE_4M.secboot VARS_4M VARS_4M.secboot; do
+        "${QEMU_EXEC_ARR[@]}" qemu-img convert -O raw "/usr/share/edk2/ovmf/OVMF_${f}.qcow2" "${W}/fw-${f}.fd"
+    done
+    OVMF_CODE="${W}/fw-CODE_4M.fd"; OVMF_VARS="${W}/fw-VARS_4M.fd"
+    OVMF_SB_CODE="${W}/fw-CODE_4M.secboot.fd"; OVMF_SB_VARS="${W}/fw-VARS_4M.secboot.fd"
+    [[ "${VM_SECURE_BOOT:-0}" != 1 ]] || OVMF_VARS_OFF="${OVMF_VARS_OFF:-${W}/fw-VARS_4M.fd}"
+fi
 if [[ -z "${OVMF_CODE:-}" ]]; then
     for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
         if "${QEMU_EXEC_ARR[@]}" test -f "${c}"; then OVMF_CODE="${c}"; break; fi

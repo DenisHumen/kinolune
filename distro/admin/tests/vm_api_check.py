@@ -235,6 +235,34 @@ def main_checks():
         fail(f"lockout: {codes} then {code} {body}")
     ok(f"5 wrong passwords -> locked (429, Retry-After {hdr.get('Retry-After')} s), even with the right one")
 
+    # --- name, settings file, support file (DIST-068) ---
+    name = sh("hostnamectl hostname")
+    code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": "attic", "timezone": "Europe/Kyiv", "language": "uk"})
+    expect(code, 200, "machine", b)
+    label = sh("matchpathcon -V /etc/hostname /var/lib/alpha/install.json /etc/localtime")
+    if (sh("hostnamectl hostname"), sh("cat /etc/hostname"), b["hostname"], b["timezone"]) != ("attic", "attic", "attic", "Europe/Kyiv"):
+        fail(f"rename: {b}")
+    if label.count("verified") != 3:
+        fail(f"SELinux labels after the rename: {label}")
+    code, info, _ = admin.call("GET", "/api/v1/info")
+    if info.get("hostname") != "attic":
+        fail(f"the daemon knows the old name: {info}")
+    code, f, h = admin.call("GET", "/api/v1/settings-file")
+    expect(code, 200, "settings file", f)
+    if "attachment" not in h.get("Content-Disposition", "") or not {"anna", "boris"} <= {p["name"] for p in f["people"]}:
+        fail(f"settings file: {f}")
+    code, b, _ = admin.call("POST", "/api/v1/settings-file/restore", {"admin_password": PASSWORD, "file": f})
+    expect(code, 200, "restore", b)
+    if [s for s in b["steps"] if s["state"] == "failed"]:
+        fail(f"restore: {b}")
+    code, f, _ = admin.call("GET", "/api/v1/support-file")
+    expect(code, 200, "support file", f)
+    if f.get("missing") or any(w in json.dumps(f) for w in ("anna", "boris", "attic")):
+        fail(f"support file: {f}")
+    code, b, _ = admin.call("PUT", "/api/v1/machine", {"hostname": name})
+    expect(code, 200, "machine back", b)
+    ok("name and time zone changed, labels kept; settings file made and brought back; support file without names")
+
 
 def reboot():
     # anna is locked out from this address by the lockout check above (per
