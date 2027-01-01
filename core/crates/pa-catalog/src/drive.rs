@@ -17,6 +17,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -85,6 +86,45 @@ struct Held {
     loaded: Loaded,
     /// `None`: nothing for us on it (files, a blank or unreadable disc).
     disc: Option<(DriveDisc, Option<Arc<dyn Vfs>>)>,
+    /// Set when it is taken out.
+    out: Arc<AtomicBool>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.out.store(true, Ordering::Release);
+    }
+}
+
+/// A clip of a disc that ends with the disc: an open device goes on with
+/// whatever lies in the drive, and that would be another film.
+#[derive(Debug)]
+struct OfDisc {
+    file: Box<dyn ByteSource>,
+    out: Arc<AtomicBool>,
+}
+
+impl ByteSource for OfDisc {
+    fn size(&self) -> u64 {
+        self.file.size()
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        let n = self.file.read_at(offset, buf)?;
+        // After the read: it may have waited for the next disc to spin up.
+        if self.out.load(Ordering::Acquire) {
+            return Err(gone());
+        }
+        Ok(n)
+    }
+
+    fn hint_random_access(&self) {
+        self.file.hint_random_access();
+    }
+}
+
+fn gone() -> VfsError {
+    VfsError::new(ErrorKind::NotFound, "no such file on a disc in the drive")
 }
 
 /// The discs in the drives now.
@@ -178,7 +218,11 @@ impl DiscShelf {
             self.held
                 .write()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(Held { loaded, disc });
+                .push(Held {
+                    loaded,
+                    disc,
+                    out: Arc::default(),
+                });
         }
     }
 
@@ -274,8 +318,16 @@ impl DiscShelf {
     /// [`ErrorKind::NotFound`]: the disc was taken out, is protected, or no
     /// title of it plays this file.
     pub fn open(&self, id: &str, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
-        let gone = || VfsError::new(ErrorKind::NotFound, "no such file on a disc in the drive");
-        let (disc, vfs) = self.find(id).ok_or_else(gone)?;
+        let (disc, vfs, out) = self
+            .held
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find_map(|h| {
+                let (disc, vfs) = h.disc.as_ref().filter(|(d, _)| d.id == id)?;
+                Some((disc.clone(), vfs.clone(), Arc::clone(&h.out)))
+            })
+            .ok_or_else(gone)?;
         let wanted = format!("{id}{}", path.as_str());
         let plays = |t: &DiscTitleFiles| t.angles.iter().flatten().any(|f| f.rel_path == wanted);
         let allowed = disc
@@ -284,7 +336,8 @@ impl DiscShelf {
         if !allowed {
             return Err(gone());
         }
-        Ok(Arc::from(vfs.ok_or_else(gone)?.open(path)?))
+        let file = vfs.ok_or_else(gone)?.open(path)?;
+        Ok(Arc::new(OfDisc { file, out }))
     }
 }
 

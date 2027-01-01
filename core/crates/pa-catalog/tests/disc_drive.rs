@@ -195,6 +195,29 @@ fn another_disc_has_another_id() {
 }
 
 #[test]
+fn a_clip_ends_with_its_disc() {
+    let r = room(&blu_ray());
+    r.drive.insert("ONE", r.dir.path());
+    r.shelf.refresh();
+    let one = r.shelf.discs().remove(0).id;
+    let file = r.shelf.open_clip(&one, "00010.m2ts").unwrap();
+    let mut head = [0; 5];
+    file.read_exact_at(0, &mut head).unwrap();
+
+    // Another disc with a clip of the same name lies in the drive now. The
+    // file is still readable, as a device would be.
+    r.drive.insert("TWO", r.dir.path());
+    r.shelf.refresh();
+    let e = file.read_at(0, &mut head).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::NotFound);
+    let two = r.shelf.discs().remove(0).id;
+    assert_ne!(one, two);
+    assert!(r.shelf.open_clip(&one, "00010.m2ts").is_err());
+    let file = r.shelf.open_clip(&two, "00010.m2ts").unwrap();
+    file.read_exact_at(0, &mut head).unwrap();
+}
+
+#[test]
 fn a_protected_disc_is_only_named() {
     for (folder, protection) in [("AACS", Protection::Aacs), ("BDSVM", Protection::BdPlus)] {
         let mut files = blu_ray();
