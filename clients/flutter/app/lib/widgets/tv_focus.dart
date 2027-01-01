@@ -33,6 +33,7 @@
 // an element plays the select sound ([UiSounds] decides whether to play).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart'
@@ -768,6 +769,12 @@ abstract final class TvFocus {
     return list != null;
   }
 
+  /// Right over or under [r]: no more than its own height away. Right from a
+  /// song went past a whole row, up to the tabs of the music (BUG-763).
+  static bool _beside(Rect r, Rect n) =>
+      math.max(n.top - r.bottom, r.top - n.bottom) <=
+      math.max(r.height, n.height);
+
   /// Where Left or Right goes from [from]: the nearest element of the same
   /// line, as on tvOS and Leanback, never a diagonal jump to another row
   /// (Flutter's fallback when the line ends). At the end of the line focus
@@ -827,6 +834,7 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
+              _beside(r, n.rect) &&
               (right
                   ? n.rect.left >= r.right - slack
                   : n.rect.right <= r.left + slack))

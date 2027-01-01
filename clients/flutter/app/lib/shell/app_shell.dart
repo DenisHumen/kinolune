@@ -565,7 +565,11 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = Services.of(context);
-    if (KDensity.of(context).isTv && !identical(_musicOf, services)) {
+    final tv = KDensity.of(context).isTv;
+    // Into the TV mode from a page that was there before it.
+    if (tv && _wasTv == false) _focusOfMode();
+    _wasTv = tv;
+    if (tv && !identical(_musicOf, services)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || identical(_musicOf, services)) return;
         _musicOf = services;
@@ -718,6 +722,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
     _services?.tvMode.personalTab.removeListener(_onPersonalTab);
+    _modeFocus?.cancel();
     unawaited(_musicSub?.cancel());
     _tv?.dispose();
     _share?.dispose();
@@ -902,6 +907,39 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !KDensity.of(context).isTv) return;
       menuFocus[tab]!.focusInDirection(TraversalDirection.down);
+    });
+  }
+
+  bool? _wasTv;
+  Timer? _modeFocus;
+
+  /// The pages that were open before the TV mode have had their `autofocus`.
+  /// One that leaves the remote without a place to start from gets its first
+  /// row lit, once the window and the curtain are still (BUG-762). What has
+  /// the focus already keeps it, wherever it is.
+  void _focusOfMode([int looks = 3]) {
+    _modeFocus?.cancel();
+    _modeFocus = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      // Home lights its wide card itself, when it knows what is on it.
+      if (_section == Section.home) return;
+      final page = _observers[_section]!.top;
+      final at = page is ModalRoute && page.isCurrent
+          ? page.subtreeContext
+          : null;
+      final scope = at == null ? null : FocusScope.of(at);
+      final now = FocusManager.instance.primaryFocus;
+      // Nothing has it when it is on what the page stands in: its route, the
+      // navigator, the window. A button, a panel over the page keep it.
+      final nowhere =
+          now == null ||
+          !(now.context?.mounted ?? false) ||
+          identical(now, scope) ||
+          (scope?.ancestors.contains(now) ?? false);
+      if (!nowhere) return;
+      final first = scope == null ? null : TvFocus.firstIn(scope);
+      if (first != null) return first.requestFocus();
+      if (looks > 1) _focusOfMode(looks - 1);
     });
   }
 
