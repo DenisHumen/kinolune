@@ -701,6 +701,7 @@
   "familyJoinYes": "[Ýéš, íţ íš ɱé······]",
   "familyJoinedNews": "[“{device}” íš óñé óƒ ýóúŕ ðéṽíçéš ñóŵ············]",
   "familyJoinedNewsBy": "[Íţ ŵáš ļéţ íñ óñ “········{device}”.]",
+  "familyJoinedNewsMany": "{count, plural, one{{count} ñéŵ ðéṽíçé óƒ ýóúŕš········} other{{count} ñéŵ ðéṽíçéš óƒ ýóúŕš········}}",
   "familyJoinedNotMe": "[Íţ íš ñóţ ɱé·····]",
   "familyJoinedTitle": "[Óñé ļíƀŕáŕý óñ áļļ óƒ ţĥéšé···········]",
   "familyLag": "{count, plural, one{{count} çĥáñĝé ƀéĥíñð······} other{{count} çĥáñĝéš ƀéĥíñð······}}",
