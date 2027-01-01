@@ -27,8 +27,6 @@ on:
       - ".cargo/**"
       - "rust-toolchain.toml"
       - ".github/workflows/deps.yml"
-  push:
-    branches: [main]
   merge_group:
   schedule:
     - cron: "17 5 * * *" # daily, advisories only
@@ -50,8 +48,9 @@ env:
 jobs:
   deny:
     name: cargo-deny (licenses, bans, sources)
-    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    runs-on: ubuntu-latest
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,7 +64,7 @@ jobs:
       - run: cargo deny --locked check licenses bans sources
 
   advisories:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     name: advisories (cargo-deny, cargo-audit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -84,7 +83,7 @@ jobs:
 
   gpl-canary:
     name: licence gate rejects GPL in pa-ffi
-    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

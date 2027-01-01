@@ -22,36 +22,6 @@ name: Network integration
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
-  push:
-    branches: [main]
-    paths:
-      # BEGIN crate:pa-vfs-smb (tools/ci/affected.py sync-paths)
-      - "core/crates/pa-smb2/**"
-      - "core/crates/pa-vfs/**"
-      - "core/crates/pa-vfs-smb/**"
-      # END crate:pa-vfs-smb
-      # BEGIN crate:pa-vfs-webdav (tools/ci/affected.py sync-paths)
-      - "core/crates/pa-discovery/**"
-      - "core/crates/pa-vfs/**"
-      - "core/crates/pa-vfs-webdav/**"
-      # END crate:pa-vfs-webdav
-      # BEGIN crate:pa-vfs-sftp (tools/ci/affected.py sync-paths)
-      - "core/crates/pa-vfs/**"
-      - "core/crates/pa-vfs-sftp/**"
-      # END crate:pa-vfs-sftp
-      # BEGIN crate:pa-vfs-ftp (tools/ci/affected.py sync-paths)
-      - "core/crates/pa-discovery/**"
-      - "core/crates/pa-vfs/**"
-      - "core/crates/pa-vfs-ftp/**"
-      # END crate:pa-vfs-ftp
-      # BEGIN crate:pa-vfs-nfs (tools/ci/affected.py sync-paths)
-      - "core/crates/pa-vfs/**"
-      - "core/crates/pa-vfs-nfs/**"
-      # END crate:pa-vfs-nfs
-      - "tools/libsmb2/**"
-      - "!tools/libsmb2/README.md"
-      - "tools/qa/net-integration/**"
-      - ".github/workflows/net-integration.yml"
   schedule:
     - cron: "53 2 * * *" # nightly: server images and runner kernels drift
   workflow_dispatch:

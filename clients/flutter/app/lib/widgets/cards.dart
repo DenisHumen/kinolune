@@ -914,6 +914,10 @@ class _RowNote extends StatelessWidget {
               ),
               child: AnimatedSwitcher(
                 duration: PaMotion.of(context).fast,
+                // The usual one names the fade by the text, and a note that
+                // comes back while it still fades would be there twice.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 layoutBuilder: (current, before) => Stack(
                   alignment: AlignmentDirectional.topStart,
                   children: [...before, ?current],
