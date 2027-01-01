@@ -124,6 +124,10 @@ jobs:
       - name: The contract of the server API
         if: ${{ !cancelled() && steps.plan.outputs.contract == 'true' }}
         run: cargo test --locked -p pa-server --test contract
+      # The test programs take 50 GiB, and the tests of the app run half an hour more.
+      - name: Give the disk back
+        if: ${{ always() && steps.plan.outputs.crates != '' && runner.environment == 'self-hosted' && env.CARGO_TARGET_DIR != '' }}
+        run: tools/ci/warm-target.sh trim
 
       # --- Flutter -----------------------------------------------------------
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
