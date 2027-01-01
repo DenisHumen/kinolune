@@ -565,7 +565,11 @@ class AppShellState extends State<AppShell> with FirstFramePart {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = Services.of(context);
-    if (KDensity.of(context).isTv && !identical(_musicOf, services)) {
+    final tv = KDensity.of(context).isTv;
+    // Into the TV mode from a page that was there before it.
+    if (tv && _wasTv == false) _focusOfMode();
+    _wasTv = tv;
+    if (tv && !identical(_musicOf, services)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || identical(_musicOf, services)) return;
         _musicOf = services;
@@ -718,6 +722,7 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
     _services?.tvMode.personalTab.removeListener(_onPersonalTab);
+    _modeFocus?.cancel();
     unawaited(_musicSub?.cancel());
     _tv?.dispose();
     _share?.dispose();
@@ -902,6 +907,32 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !KDensity.of(context).isTv) return;
       menuFocus[tab]!.focusInDirection(TraversalDirection.down);
+    });
+  }
+
+  bool? _wasTv;
+  Timer? _modeFocus;
+
+  /// The pages that were open before the TV mode have had their `autofocus`.
+  /// One that leaves the remote without a place to start from gets its first
+  /// row lit, once the window and the curtain are still (BUG-762).
+  void _focusOfMode([int looks = 3]) {
+    _modeFocus?.cancel();
+    _modeFocus = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      final now = FocusManager.instance.primaryFocus;
+      final onPage =
+          now != null && now is! FocusScopeNode && _tvPageScope(now) != null;
+      final at = _observers[_section]!.top;
+      // A window over the page has the remote.
+      if (!onPage && at is ModalRoute && at.isCurrent) {
+        final inside = at.subtreeContext;
+        final first = inside == null
+            ? null
+            : TvFocus.firstIn(FocusScope.of(inside));
+        first?.requestFocus();
+      }
+      if (looks > 1) _focusOfMode(looks - 1);
     });
   }
 
