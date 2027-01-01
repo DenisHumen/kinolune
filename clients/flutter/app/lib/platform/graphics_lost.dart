@@ -44,7 +44,8 @@ class GraphicsLost {
 }
 
 /// Saves what is open here and returns the arguments that open it again: a
-/// film that played goes on, a paused one waits on its page.
+/// film that played goes on, a paused one waits on its page, a live stream is
+/// opened anew.
 @visibleForTesting
 Future<List<String>> startAgainWith(AppServices services) async {
   final id = playingTitle(services);
@@ -66,9 +67,14 @@ Future<List<String>> startAgainWith(AppServices services) async {
   // The runner reads where the window is: its own place, not the monitor's.
   if (full) await quietly(() => setWindowFullscreen(false));
   final tv = services.tvMode.on;
+  final live = id == null ? services.twitchWatch.watching?.login : null;
   return [
     if (tv) kTvModeArgument,
-    if (full && !tv && playing && id != null) kFullWindowArgument,
-    if (id != null) playing ? AppLink.play(id) : AppLink.item(id),
+    if (full && !tv && (live != null || playing && id != null))
+      kFullWindowArgument,
+    if (id != null)
+      playing ? AppLink.play(id) : AppLink.item(id)
+    else if (live != null)
+      AppLink.twitchLive(live),
   ];
 }

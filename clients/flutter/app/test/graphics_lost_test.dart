@@ -11,6 +11,7 @@ import 'package:kinolune/platform/graphics_lost.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/tv_mode.dart';
+import 'package:kinolune/twitch/twitch_watch_remote.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -60,12 +61,20 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('with nothing open only the TV mode comes back', (t) async {
+  testWidgets('with nothing open nothing opens, a live stream does', (t) async {
     setSurface(t, const Size(1280, 800));
     final s = await demoServices();
     await t.pumpWidget(testApp(s));
     await settle(t);
     expect(await t.runAsync(() => startAgainWith(s)), isEmpty);
+
+    s.twitchWatch.startWatching(const TwitchWatchState(login: 'somebody'));
+    final args = (await t.runAsync(() => startAgainWith(s)))!;
+    expect(
+      (AppLink.fromArguments(args).single as TwitchLiveLink).login,
+      'somebody',
+    );
+    s.twitchWatch.stopWatching();
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
