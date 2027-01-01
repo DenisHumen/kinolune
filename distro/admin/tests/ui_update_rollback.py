@@ -126,7 +126,7 @@ def pages(page):
             log(f"{tid} not offered (API has no such part)")
             continue
         nav.first.click()
-        page.wait_for_selector(f'main[data-page="{pid}"] h1', timeout=60_000)
+        page.wait_for_selector(f'main[data-page="{pid}"] h1:visible', timeout=60_000)
         page.wait_for_timeout(500)
         if page.locator("main .alert.bad").count():
             shot(page, f"{tid}-error")
