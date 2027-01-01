@@ -3314,6 +3314,7 @@
   "tvLiveCount": "В ефірі · {count}",
   "tvLivingStills": "Живі кадри",
   "tvLowerPicture": "Повернути зображення на місце",
+  "tvMessageAction": "«{action}» — у меню біля годинника",
   "tvMicDenied": "Потрібен доступ до мікрофона",
   "tvModeLeave": "Вийти з режиму ТВ",
   "tvModeOnStart": "Відкривати під час запуску",
