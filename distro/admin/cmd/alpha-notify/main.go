@@ -95,7 +95,7 @@ func main() {
 		if e := storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, false); e != nil {
 			log.Error("mounts of the pools", "err", e)
 		}
-		err = errors.Join(health(ctx, store), archives(ctx, store))
+		err = errors.Join(health(ctx, store), archives(ctx, store), privhelper.New(nil, log).Repair(ctx))
 	case "busy":
 		busy(ctx)
 	case "mounts":

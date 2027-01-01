@@ -32,7 +32,7 @@ type taskRule struct {
 	job string
 }
 
-// taskOf a route. A changing route that is not here is no task: look at
+// taskOf a route, or of one action of a route ("… {action} update"). A changing route that is not here is no task: look at
 // noTask, a test demands that each is in one of the two.
 var taskOf = map[string]taskRule{
 	"POST /api/v1/services/{unit}/restart":             {kind: "service_restart", object: "{unit}"},
@@ -54,6 +54,11 @@ var taskOf = map[string]taskRule{
 	"PUT /api/v1/ssh":                                  {kind: "ssh"},
 	"POST /api/v1/disks/{device}/mount":                {kind: "disk_mount", object: "{device}"},
 	"POST /api/v1/disks/{device}/unmount":              {kind: "disk_unmount", object: "{device}"},
+	"PUT /api/v1/disks/bays":                           {kind: "disk_bays"},
+	"POST /api/v1/disks/{device}/check":                {kind: "disk_check", object: "{device}", job: "disk/{device}"},
+	"PUT /api/v1/disks/{device}/spare":                 {kind: "disk_spare", object: "{device}"},
+	"POST /api/v1/disks/{device}/erase":                {kind: "disk_erase", object: "{device}"},
+	"POST /api/v1/disks/{device}/overwrite":            {kind: "disk_erase", object: "{device}", job: "disk/{device}"},
 	"POST /api/v1/storage/pools":                       {kind: "pool_create", object: "name"},
 	"POST /api/v1/storage/pools/{name}/replace":        {kind: "pool_replace", object: "{name}"},
 	"PUT /api/v1/storage/pools/{name}":                 {kind: "pool_rename", object: "title"},
@@ -84,6 +89,15 @@ var taskOf = map[string]taskRule{
 	"DELETE /api/v1/backups/{id}":                      {kind: "backup_delete", object: "{id}"},
 	"POST /api/v1/backups/{id}/run":                    {kind: "backup", object: "{id}", job: "backup/{id}"},
 	"POST /api/v1/backups/{id}/recovery-key":           {kind: "backup_key", object: "{id}"},
+	"POST /api/v1/apps":                                {kind: "app_install", job: "app-new"},
+	"PUT /api/v1/apps/{id}":                            {kind: "app_change", object: "{id}", job: "app/{id}"},
+	"DELETE /api/v1/apps/{id}":                         {kind: "app_remove", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} start":            {kind: "app_start", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} stop":             {kind: "app_stop", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} autostart":        {kind: "app_autostart", object: "{id}"},
+	"POST /api/v1/apps/{id}/{action} update":           {kind: "app_update", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} undo":             {kind: "app_undo", object: "{id}", job: "app/{id}"},
+	"POST /api/v1/apps/{id}/{action} move":             {kind: "app_move", object: "{id}", job: "app/{id}"},
 	"PUT /api/v1/ups":                                  {kind: "ups"},
 	"POST /api/v1/power/{action}":                      {kind: "power", object: "{action}"},
 }
@@ -97,10 +111,13 @@ var noTask = []string{
 	// somebody uploads or deletes. Long copies have their own list (DIST-049).
 	"PUT /api/v1/files/{place}/upload", "DELETE /api/v1/files/{place}/upload", "POST /api/v1/files/{place}/folder",
 	"POST /api/v1/files/{place}/do/{action}", "DELETE /api/v1/file-tasks/{id}",
+	"PUT /api/v1/disks/{device}/lamp",                                     // a minute of light
 	"POST /api/v1/storage/plan", "POST /api/v1/storage/pools/{name}/plan", // only asks
 	"POST /api/v1/snapshots/{pool}/resume",
 	"POST /api/v1/backups/disks/scan", // only looks
 	"POST /api/v1/backups/{id}/confirm",
+	"POST /api/v1/apps/compose", "POST /api/v1/apps/compose/text", // only read a file
+	"POST /api/v1/apps/{id}/{action}",                                // the other actions: cancel is told by the task itself
 	"POST /api/v1/backups/{id}/stop", "POST /api/v1/tasks/{id}/stop", // the task itself says so
 }
 
@@ -111,6 +128,9 @@ const quick = time.Second
 // asTask does h and writes it into the history.
 func (s *Server) asTask(w http.ResponseWriter, r *http.Request, sess *auth.Session, h func(http.ResponseWriter)) {
 	rule, ok := taskOf[r.Pattern]
+	if !ok {
+		rule, ok = taskOf[r.Pattern+" "+r.PathValue("action")]
+	}
 	if !ok || s.Tasks == nil {
 		h(w)
 		return
@@ -232,6 +252,11 @@ func (s *Server) remember(resp privhelper.Response) {
 	if resp.Settings != nil {
 		for _, f := range resp.Settings.Folders {
 			s.names[f.ID] = f.Name
+		}
+	}
+	if resp.Apps != nil {
+		for _, a := range resp.Apps.Apps {
+			s.names[a.ID] = a.Title
 		}
 	}
 	if resp.Backups != nil {

@@ -15,6 +15,11 @@
 //	alpha-admin-priv backups       start due backups (alpha-backups.timer)
 //	alpha-admin-priv backup ID     one backup job (alpha-backup@ID.service)
 //	alpha-admin-priv restore ID    one restore (alpha-restore@ID.service)
+//	alpha-admin-priv apps-boot     go on with jobs of apps (alpha-apps.service, DIST-050)
+//	alpha-admin-priv apps-newer    look for newer versions (alpha-apps-newer.timer)
+//	alpha-admin-priv app-job ID    one job of an app
+//	alpha-admin-priv app-folders ID, app-folders-off ID
+//	                               the folders an app was given, around its run
 //
 // It must be built with `-tags pam` (cgo + PAM headers): the administrator's
 // password is checked with PAM; a build without the tag refuses every
@@ -35,6 +40,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -43,17 +49,19 @@ import (
 func main() {
 	allowUser := flag.String("allow-user", "alpha-admin", "the only non-root user that may ask (the web daemon)")
 	timeout := flag.Duration("timeout", 100*time.Second, "time limit for one request")
-	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH), storage (pools, versions of files and shared folders, DIST-015: its own unit with access to disks) or backup (copies, DIST-027: its own unit with the network)")
+	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH), storage (pools, versions of files and shared folders, DIST-015: its own unit with access to disks) backup (copies, DIST-027: its own unit with the network) or apps (DIST-050)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.BackupOps)
+		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.BackupOps, privhelper.AppOps)
 	case "storage":
 		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps)
 	case "backup":
 		h.Only = privhelper.BackupOps
+	case "apps":
+		h.Only = privhelper.AppOps
 	default:
 		fmt.Fprintf(os.Stderr, "unknown -ops %q\n", *ops)
 		os.Exit(2)
@@ -113,7 +121,12 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"tidy-folders": func(ctx context.Context, h *privhelper.Helper, _ string) error { h.TidyFolders(ctx); return nil },
 	// A pool gets other disks or another protection (DIST-046).
 	"change-pool": func(ctx context.Context, h *privhelper.Helper, pool string) error { return h.ChangePool(ctx, pool) },
-	"backups":     func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
+	// One disk (DIST-070).
+	privhelper.JobDiskCheck: diskJob(privhelper.JobDiskCheck),
+	privhelper.JobDiskRead:  diskJob(privhelper.JobDiskRead),
+	privhelper.JobDiskBlink: diskJob(privhelper.JobDiskBlink),
+	privhelper.JobDiskErase: diskJob(privhelper.JobDiskErase),
+	"backups":               func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
 	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {
 		return h.BackupManager(ctx).Job(ctx, id)
 	},
@@ -126,12 +139,32 @@ var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string)
 	"archive-sync":        archiveJob(archive.JobSync),
 	"archive-sync-anyway": archiveJob(archive.JobSyncAnyway),
 	"archive-restore":     archiveJob(archive.JobRestore),
+	// Apps (DIST-050).
+	apps.Jobs:         appJob(func(ctx context.Context, m *apps.Manager, id string) error { return m.Job(ctx, id) }),
+	"app-folders":     appJob(func(ctx context.Context, m *apps.Manager, id string) error { return m.OpenFolders(ctx, id) }),
+	"app-folders-off": appJob(func(_ context.Context, m *apps.Manager, id string) error { m.CloseFolders(id); return nil }),
+	"apps-boot":       appJob(func(ctx context.Context, m *apps.Manager, _ string) error { m.Tidy(ctx); return nil }),
+	"apps-newer":      appJob(func(ctx context.Context, m *apps.Manager, _ string) error { m.LookForNewer(ctx); return nil }),
+}
+
+func appJob(job func(context.Context, *apps.Manager, string) error) func(context.Context, *privhelper.Helper, string) error {
+	return func(ctx context.Context, h *privhelper.Helper, id string) error {
+		m, err := h.Apps()
+		if err != nil {
+			return err
+		}
+		return job(ctx, m, id)
+	}
 }
 
 func archiveJob(job string) func(context.Context, *privhelper.Helper, string) error {
 	return func(ctx context.Context, h *privhelper.Helper, name string) error {
 		return h.ArchiveJob(ctx, name, job)
 	}
+}
+
+func diskJob(job string) func(context.Context, *privhelper.Helper, string) error {
+	return func(ctx context.Context, h *privhelper.Helper, disk string) error { return h.DiskJob(ctx, job, disk) }
 }
 
 // serve answers one request on conn if the peer is root or allowUser.

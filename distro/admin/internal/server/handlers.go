@@ -375,6 +375,7 @@ func (s *Server) disks(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 		s.systemError(w, err)
 		return
 	}
+	s.describeDisks(&rep)
 	writeJSON(w, http.StatusOK, rep)
 }
 

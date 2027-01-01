@@ -35,9 +35,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -70,7 +72,7 @@ const (
 )
 
 // StorageOps are done by the storage helper only.
-var StorageOps = append([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, append(poolOps, archiveOps...)...)
+var StorageOps = slices.Concat([]string{OpPoolCreate, OpPoolStatus, OpPoolReplace}, poolOps, archiveOps, diskOps)
 
 // Error codes of Response.Error.
 const (
@@ -88,7 +90,7 @@ const (
 	MinPassword = 8
 	MaxPassword = authhelper.MaxPassword
 	maxFullName = 64
-	maxLine     = 16 << 10
+	maxLine     = 512 << 10 // an app with many containers
 )
 
 // Request is what the daemon sends.
@@ -131,6 +133,12 @@ type Request struct {
 	Folder *samba.Folder `json:"folder,omitempty"`
 	Adopt  bool          `json:"adopt,omitempty"`
 	Erase  bool          `json:"erase,omitempty"`
+	// One disk (DIST-070). Full: all of it, and for a switch: on. Bays: the
+	// number of the bay by device, 0 for none.
+	Full bool           `json:"full,omitempty"`
+	Bays map[string]int `json:"bays,omitempty"`
+	// Apps (DIST-050).
+	App *AppRequest `json:"app,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
 }
@@ -193,6 +201,12 @@ type Response struct {
 	Folders     []string           `json:"folders,omitempty"`
 	Inspection  *backup.Inspection `json:"inspection,omitempty"`
 	Restore     *backup.Restore    `json:"restore,omitempty"`
+	// DIST-050. Problems: the app was not taken, and why.
+	Apps     *AppState         `json:"apps,omitempty"`
+	App      *apps.App         `json:"app,omitempty"`
+	Problems []apps.Problem    `json:"problems,omitempty"`
+	Log      []apps.Line       `json:"log,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -232,6 +246,8 @@ type Paths struct {
 	HomeGlobKeys  string // /var/home/*/.ssh/authorized_keys
 	SSHUnit       string
 	UPS           string // ups.SettingsPath
+	Disks         string // disks.File
+	DiskLinks     string // disks.Dir, "" for the real one (tests)
 	// Lock serialises every change to users across the helper processes
 	// (one per connection): the last-administrator check and the change
 	// happen under it.
@@ -257,6 +273,7 @@ var DefaultPaths = Paths{
 	HomeGlobKeys: "/var/home/*/.ssh/authorized_keys",
 	SSHUnit:      "sshd.service",
 	UPS:          ups.SettingsPath,
+	Disks:        disks.File,
 	Lock:         "/run/alpha-admin/users.lock",
 	UIDHigh:      "/var/lib/alpha/uid-high",
 	Proc:         "/proc",
@@ -287,6 +304,10 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
+	// DiskNotices: nil for the real ones (DIST-070).
+	DiskNotices *snapshots.Notices
+	// AppManager: nil for the real system (DIST-050).
+	AppManager *apps.Manager
 	// Tasks: the history of what was done (nil: of the system, DIST-066).
 	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
@@ -374,6 +395,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return h.snapshotOp(ctx, req)
 	case slices.Contains(BackupOps, req.Op):
 		return h.backupOp(ctx, req)
+	case slices.Contains(AppOps, req.Op):
+		return h.appOp(ctx, req)
 	}
 	switch req.Op {
 	case OpUsers:
@@ -443,6 +466,9 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
+		if slices.Contains(diskOps, req.Op) {
+			return h.diskOp(ctx, req)
+		}
 		if slices.Contains(poolOps, req.Op) {
 			return h.poolOp(ctx, req)
 		}

@@ -129,12 +129,16 @@ type Server struct {
 	Storage Accounts
 	// Backups: copies through the backup helper (DIST-027).
 	Backups Accounts
+	// Apps: containers through the apps helper (DIST-050).
+	Apps Accounts
 	// Files of people, by a helper that becomes each of them (DIST-049).
 	Files files.Asker
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
 	// Tasks: the history of what was done (DIST-066); nil: none is kept.
 	Tasks *tasks.Store
+	// DiskSettings: the numbers of the bays and the spare disks ("": disks.File).
+	DiskSettings string
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
 	Metrics *metrics.Sampler
 	// AdminNow re-checks on every request that the session's user still
@@ -252,6 +256,12 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/disks", s.admin(s.disks))
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
+	m.HandleFunc("PUT /api/v1/disks/bays", s.admin(s.diskBays))
+	m.HandleFunc("POST /api/v1/disks/{device}/check", s.admin(s.diskDo(privhelper.OpDiskCheck, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/lamp", s.admin(s.diskDo(privhelper.OpDiskBlink, false)))
+	m.HandleFunc("PUT /api/v1/disks/{device}/spare", s.admin(s.diskDo(privhelper.OpDiskSpare, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/erase", s.admin(s.diskDo(privhelper.OpDiskErase, false)))
+	m.HandleFunc("POST /api/v1/disks/{device}/overwrite", s.admin(s.diskDo(privhelper.OpDiskErase, true)))
 
 	m.HandleFunc("GET /api/v1/tasks", s.admin(s.listTasks))
 	m.HandleFunc("POST /api/v1/tasks/{id}/stop", s.admin(s.stopTask))
@@ -291,6 +301,16 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/restore/subvolume", s.admin(s.rollbackSubvolume))
 	m.HandleFunc("POST /api/v1/restore/backup", s.admin(s.restoreBackup))
 
+	m.HandleFunc("GET /api/v1/apps", s.admin(s.apps))
+	m.HandleFunc("POST /api/v1/apps", s.admin(s.installApp))
+	m.HandleFunc("GET /api/v1/apps/catalog", s.admin(s.appCatalog))
+	m.HandleFunc("POST /api/v1/apps/compose", s.admin(s.readCompose))
+	m.HandleFunc("POST /api/v1/apps/compose/text", s.admin(s.writeCompose))
+	m.HandleFunc("GET /api/v1/apps/{id}/compose", s.admin(s.appCompose))
+	m.HandleFunc("PUT /api/v1/apps/{id}", s.admin(s.setApp))
+	m.HandleFunc("DELETE /api/v1/apps/{id}", s.admin(s.removeApp))
+	m.HandleFunc("POST /api/v1/apps/{id}/{action}", s.admin(s.appAction))
+	m.HandleFunc("GET /api/v1/apps/{id}/log", s.admin(s.appLog))
 	m.HandleFunc("GET /api/v1/files", s.person(s.filePlaces))
 	m.HandleFunc("GET /api/v1/files/{place}/list", s.person(s.fileList))
 	m.HandleFunc("GET /api/v1/files/{place}/file", s.person(s.fileGet))

@@ -381,7 +381,8 @@ RUN set -eux; \
     systemctl mask boot.automount; \
     # chpasswd of the admin helper runs in its own SELinux domain (BUG-382).
     # The recovery login may hand over to sulogin (BUG-381).
-    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil; \
+    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil \
+        /usr/share/alpha/selinux/kinolune-apps.cil; \
     # Samba may share the folder of a media archive, which mergerfs mounts (DIST-023).
     setsebool -P -N samba_share_fusefs on; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
@@ -391,7 +392,8 @@ RUN set -eux; \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
-        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-ups.service kinolune-console@tty1.service; \
+        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-ups.service kinolune-console@tty1.service \
+        alpha-admin-apps.socket alpha-apps.service alpha-apps-newer.timer podman-auto-update.timer podman.socket; \
     # NUT: our own service runs its drivers (DIST-076).
     systemctl mask nut-driver-enumerator.service nut-driver-enumerator.path nut-server.service nut.target; \
     chmod 0755 /usr/lib/systemd/system-shutdown/kinolune-ups; \

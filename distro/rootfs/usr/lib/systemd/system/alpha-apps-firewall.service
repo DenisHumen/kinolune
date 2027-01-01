@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-050: every container of an app needs this unit, so none runs without
+# the rules. firewalld does not see published ports of containers.
+[Unit]
+Description=Kinolune OS: firewall of the apps
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/share/alpha/apps.nft
+ExecReload=/usr/sbin/nft -f /usr/share/alpha/apps.nft

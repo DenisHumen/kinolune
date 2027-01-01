@@ -41,6 +41,7 @@
         "/dev/nvme0n1p1",
         "/dev/nvme0n1p2"
       ],
+      "has_bay": false,
       "health": {
         "power_on_hours": 4211,
         "smart_enabled": true,
@@ -54,6 +55,7 @@
       "rotation_rpm": 0,
       "serial": "S1XXXX",
       "size": 500107862016,
+      "spare": false,
       "system": true
     },
     {
@@ -83,6 +85,7 @@
         "/dev/sdb",
         "/dev/sdb1"
       ],
+      "has_bay": false,
       "health": {
         "problems": [
           "smart-failing",
@@ -98,6 +101,7 @@
       "rotation_rpm": 0,
       "serial": "U1XXXX",
       "size": 64023257088,
+      "spare": false,
       "system": false,
       "vendor": "SanDisk"
     },
@@ -124,6 +128,7 @@
         "/dev/sda",
         "/dev/sda1"
       ],
+      "has_bay": true,
       "health": {
         "bad_sectors": 8,
         "power_on_hours": 36000,
@@ -141,6 +146,7 @@
       "rotation_rpm": 5400,
       "serial": "WD-W1XXXX",
       "size": 4000787030016,
+      "spare": false,
       "system": false,
       "vendor": "WDC"
     }

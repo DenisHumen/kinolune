@@ -63,6 +63,11 @@ const (
 	CodeRestoreDone       = "restore_done"
 	CodeRestoreFailed     = "restore_failed"
 
+	// One disk (DIST-070).
+	CodeDiskCheck   = "disk_check_failed"
+	CodeSpareUsed   = "spare_used"
+	CodeSpareFailed = "spare_failed"
+
 	// The uninterruptible power supply (DIST-076).
 	CodeUPSBattery  = "ups_on_battery"
 	CodeUPSBack     = "ups_power_back"
