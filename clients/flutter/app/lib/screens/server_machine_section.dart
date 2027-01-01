@@ -19,7 +19,7 @@ import '../offline/offline_ui.dart' show formatOfflineSize;
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart' show KProgressBar;
-import '../widgets/settings_tiles.dart';
+import '../widgets/k_switch.dart';
 import '../widgets/thing_row.dart';
 
 /// A disk with less than this share free is told in words and colour.
@@ -197,14 +197,25 @@ class _ServerMachineSectionState extends State<ServerMachineSection> {
           ].join(' · '),
         ),
         if (_night case final n?)
-          SettingsSwitchTile(
-            key: const ValueKey('server-night-update'),
-            icon: Icons.nightlight_outlined,
-            title: l.serverNightTitle,
-            subtitle: _nightDetail(l, n),
-            subtitleLines: 3,
-            value: n.enabled,
-            onChanged: (on) => unawaited(_switchNight(n, on)),
+          MergeSemantics(
+            child: ThingRow(
+              key: const ValueKey('server-night-update'),
+              picture: const ThingPicture(icon: Icons.nightlight_outlined),
+              title: l.serverNightTitle,
+              detail: _nightDetail(l, n),
+              detailLines: 3,
+              onTap: () => _switchNight(n, !n.enabled),
+              toggled: n.enabled,
+              // The row speaks and takes the focus for it (network_panel).
+              trailing: ExcludeFocus(
+                child: ExcludeSemantics(
+                  child: KSwitch(
+                    value: n.enabled,
+                    onChanged: (on) => _switchNight(n, on),
+                  ),
+                ),
+              ),
+            ),
           ),
         if (m.watching > 0)
           ThingRow(
