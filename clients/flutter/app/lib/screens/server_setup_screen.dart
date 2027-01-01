@@ -54,6 +54,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/stage_page.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// Opens the setup of [server]. Completes with true when the user went on
 /// to the library at the end. [code]: the setup code when it is known.
@@ -1601,13 +1602,7 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               ),
             )
           else if (_busy)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: KWaiting(size: ThingPicture.heightOf(context)),
-              ),
-            ),
+            const WorkWaiting(rows: 3),
           if (_error case final e?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),

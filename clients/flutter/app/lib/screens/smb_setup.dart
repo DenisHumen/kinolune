@@ -29,6 +29,7 @@ import '../widgets/form_window.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/shift_guard.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// A plain sentence with the next step for an error of the SMB setup.
 String sourcesSmbErrorText(
@@ -1073,10 +1074,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
             ),
           )
         else if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: KWaiting(size: 40)),
-          )
+          const WorkWaiting(rows: 4)
         else ...[
           if (at == null && _shares.isEmpty && !_hidden)
             quiet(l.sourcesSmbSetupNoShares),

@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
+import '../../../screens/twitch/stream_parts.dart' show ChatShapes;
 import '../../../screens/twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
@@ -38,7 +39,6 @@ import '../../../screens/detail_sections.dart' show DetailPageBody;
 import '../../../shell/glass_nav_bar.dart' show BarBack;
 import '../../../widgets/art_room.dart';
 import '../../../widgets/glass_pill.dart' show FilterPill;
-import '../../../widgets/k_waiting.dart';
 import '../../../widgets/long_press_menu.dart';
 import '../../../widgets/thing_row.dart' show RowButton;
 
@@ -834,13 +834,13 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
                   feed: feed,
                   onReopen: widget.demoRate == null ? _reopen : null,
                 )
+              : _error == null
+              ? const ChatShapes()
               : Center(
-                  child: _error == null
-                      ? const KWaiting(size: 40)
-                      : Text(
-                          context.l10n.twitchChatDisconnected,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
+                  child: Text(
+                    context.l10n.twitchChatDisconnected,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
                 ),
         ),
       ),

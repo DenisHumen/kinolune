@@ -284,12 +284,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               child: SyncPausedPlate(),
             ),
             if (sources.isEmpty && !services.managedSourcesKnown)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(
-                  child: KWaiting(key: ValueKey('sources-waits'), size: 28),
-                ),
-              )
+              const WorkWaiting(key: ValueKey('sources-waits'), rows: 3)
             else if (sources.isEmpty)
               WorkEmpty(
                 picture: const PaCrescent(size: 132),

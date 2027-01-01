@@ -18,9 +18,9 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'server_setup_screen.dart';
 import '../widgets/form_window.dart';
-import '../widgets/k_waiting.dart';
 import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/thing_row.dart';
+import '../widgets/waiting.dart' show WaitingFields;
 import '../widgets/work_page.dart' show WorkNotice;
 import '../widgets/calm_error.dart';
 import '../widgets/format.dart';
@@ -215,15 +215,7 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
       quiet(l.ui064AnidbBody),
     ];
     if (!_loaded) {
-      children.add(
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KWaiting(size: 32),
-          ),
-        ),
-      );
+      children.add(const WaitingFields());
     } else if (_unsupported) {
       children.add(
         WorkNotice(
