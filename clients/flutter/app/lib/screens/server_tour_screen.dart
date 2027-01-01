@@ -479,7 +479,7 @@ class _Errand extends StatelessWidget {
     final d = KDensity.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final command = errand == TourErrand.command;
-    final url = command ? tourServerUrl(language) : tourOsUrl(language);
+    final url = command ? tourServerUrl : tourOsUrl(language);
     final address = addressToType(url);
     return Padding(
       // A row of its own follows the folds of the command.
