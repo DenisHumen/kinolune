@@ -39,6 +39,7 @@ class FakeLibrary
         LibraryTitleFrames,
         LibraryMusic,
         LibraryMusicMetadata,
+        LibraryPeople,
         LibraryEpisodes,
         LibraryLooseFiles,
         LibraryAutoRecognition,
@@ -122,10 +123,43 @@ class FakeLibrary
 
   @override
   Future<ItemDetails> details(String itemId) async {
-    final own = _details[itemId];
-    if (own != null) return own;
     final item = _itemNow(itemId);
-    if (_demoDetails && item != null) {
+    return item == null
+        ? _details[itemId] ?? ItemDetails.empty
+        : _detailsNow(item);
+  }
+
+  @override
+  Future<List<LibraryPerson>> people(String text, {int limit = 20}) async {
+    final words = text.trim().toLowerCase().split(' ');
+    if (text.trim().length < 2) return const [];
+    final found = <String, LibraryPerson>{};
+    for (final i in _items.value) {
+      if (i.kind != ItemKind.movie && i.kind != ItemKind.show) continue;
+      for (final c in {
+        for (final c in _detailsNow(i).credits) c.name: c,
+      }.values) {
+        final name = c.name.toLowerCase().split(' ');
+        if (!words.every((w) => name.any((n) => n.startsWith(w)))) continue;
+        final was = found[c.name];
+        found[c.name] = LibraryPerson(
+          name: c.name,
+          photoUrl: was?.photoUrl ?? c.photoUrl,
+          titles: (was?.titles ?? 0) + 1,
+          acts: (was?.acts ?? 0) + (c.crew ? 0 : 1),
+        );
+      }
+    }
+    return (found.values.toList()
+          ..sort((a, b) => b.titles.compareTo(a.titles)))
+        .take(limit)
+        .toList();
+  }
+
+  ItemDetails _detailsNow(LibraryItem item) {
+    final own = _details[item.id];
+    if (own != null) return own;
+    if (_demoDetails) {
       if (openFilmDetails(item) case final open?) return open;
       return switch (item.kind) {
         ItemKind.movie => demoDetails(item, genres: demoGenres(item)),
@@ -346,6 +380,7 @@ class FakeLibrary
     supportsFilters: true,
     defaultSort: recentlyAddedFirst,
     genresOf: demoGenres,
+    peopleOf: (i) => _detailsNow(i).credits.map((c) => c.name),
     isFavorite: (i) => _favorites.value.any((f) => f.$1 == i.id),
     badgeSource: badges,
   );

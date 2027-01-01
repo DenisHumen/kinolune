@@ -51,6 +51,7 @@ import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import 'search_start.dart' show personOpener;
 import 'season_art.dart' show DetailArt;
 
 /// PLAY-018: «Меню диска» of a Blu-ray in the «•••» menu.
@@ -575,8 +576,10 @@ class _MovieDetailState extends State<_MovieDetail> {
               SliverToBoxAdapter(
                 child: DetailSection(
                   title: l.detailCastCrew,
-                  // People pages are P1 (UI-009): no onPerson yet.
-                  child: CreditsRow(credits: cast),
+                  child: CreditsRow(
+                    credits: cast,
+                    onPerson: personOpener(context),
+                  ),
                 ),
               ),
             if (details.extras.isNotEmpty || _discExtras.isNotEmpty)

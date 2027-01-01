@@ -6778,6 +6778,10 @@
   "@outOfReachWait": {
     "description": "Second line of that notice."
   },
+  "personNothing": "Nothing here with this person",
+  "@personNothing": {"description": "The page of a person whose titles are gone."},
+  "personTitles": "{count, plural, one{{count} title} other{{count} titles}}",
+  "@personTitles": {"description": "Under a person: in how many titles of the library.", "placeholders": {"count": {"type": "int"}}},
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
@@ -8202,6 +8206,8 @@
   "@searchGroupChannels": {
     "description": "Search result group of Twitch channels (UI-045)."
   },
+  "searchGroupPeople": "People",
+  "@searchGroupPeople": {"description": "Search result group of actors and crew (UI-087)."},
   "searchGroupPersonal": "Personal media",
   "@searchGroupPersonal": {
     "description": "Search result group of videos from open personal libraries (UI-045)."

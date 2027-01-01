@@ -35,6 +35,7 @@ import 'music.dart';
 import 'music_tags.dart';
 import 'online_subtitles.dart';
 import 'open_library.dart';
+import 'people.dart';
 import 'play_parts.dart';
 import 'remote_access.dart';
 import 'playback_session.dart';
@@ -96,6 +97,7 @@ class RustLibrary
         LibraryRepairs,
         LibrarySkipSegments,
         LibraryMusicMetadata,
+        LibraryPeople,
         LibraryAutoRecognition,
         LibraryContentKinds,
         LibraryTrailers,
@@ -1245,6 +1247,21 @@ class RustLibrary
   }
 
   @override
+  Future<List<LibraryPerson>> people(String text, {int limit = 20}) async {
+    if (text.trim().isEmpty) return const [];
+    final found = await _core.people(text: text, limit: limit.clamp(1, 500));
+    return [
+      for (final p in found)
+        LibraryPerson(
+          name: p.name,
+          photoUrl: p.profileUrl,
+          titles: p.titles,
+          acts: p.acts,
+        ),
+    ];
+  }
+
+  @override
   Future<void> saveProgress(Progress pr) async {
     await _core.saveProgress(
       itemId: pr.itemId,
@@ -1367,6 +1384,7 @@ class RustLibrary
       for (final r in f.ratings)
         if (r >= 0 && r <= 5) r,
     ]),
+    people: f.people,
     favorites: f.favorites,
   );
 
@@ -1385,6 +1403,7 @@ class RustLibrary
     categories: [for (final id in f.categories) '$id'],
     tags: f.tags,
     ratings: {...f.ratings},
+    people: f.people,
     favorites: f.favorites,
   );
 

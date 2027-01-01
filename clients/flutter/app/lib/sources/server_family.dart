@@ -700,6 +700,7 @@ class FamilyLibraryQueries implements LibraryQueries {
         f.categories.isNotEmpty ||
         f.tags.isNotEmpty ||
         f.ratings.isNotEmpty ||
+        f.people.isNotEmpty ||
         f.favorites) {
       return const [];
     }

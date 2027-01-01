@@ -1765,6 +1765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorePendingWork dco_decode_core_pending_work(dynamic raw);
 
   @protected
+  CorePerson dco_decode_core_person(dynamic raw);
+
+  @protected
   CorePersonalFilter dco_decode_core_personal_filter(dynamic raw);
 
   @protected
@@ -2598,6 +2601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreOwnVideo> dco_decode_list_core_own_video(dynamic raw);
+
+  @protected
+  List<CorePerson> dco_decode_list_core_person(dynamic raw);
 
   @protected
   List<CorePersonalFolder> dco_decode_list_core_personal_folder(dynamic raw);
@@ -5111,6 +5117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorePendingWork sse_decode_core_pending_work(SseDeserializer deserializer);
 
   @protected
+  CorePerson sse_decode_core_person(SseDeserializer deserializer);
+
+  @protected
   CorePersonalFilter sse_decode_core_personal_filter(
     SseDeserializer deserializer,
   );
@@ -6226,6 +6235,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreOwnVideo> sse_decode_list_core_own_video(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<CorePerson> sse_decode_list_core_person(SseDeserializer deserializer);
 
   @protected
   List<CorePersonalFolder> sse_decode_list_core_personal_folder(
@@ -9519,6 +9531,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_person(CorePerson self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_personal_filter(
     CorePersonalFilter self,
     SseSerializer serializer,
@@ -11012,6 +11027,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_own_video(
     List<CoreOwnVideo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_person(
+    List<CorePerson> self,
     SseSerializer serializer,
   );
 

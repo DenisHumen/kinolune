@@ -1166,8 +1166,8 @@ String jobLabel(AppLocalizations l, String job) => switch (job) {
   _ => job,
 };
 
-/// Cast and crew as round photos with name and role. People pages are P1:
-/// [onPerson] is the hook for them (null: the cards only take focus).
+/// Cast and crew as round photos with name and role. [onPerson] opens the
+/// page of one (null: the cards only take focus).
 class CreditsRow extends StatelessWidget {
   const CreditsRow({super.key, required this.credits, this.onPerson});
   final List<CreditPerson> credits;
@@ -1229,7 +1229,9 @@ class CreditsRow extends StatelessWidget {
               // BUG-486: a screen reader says the name and the role once,
               // not the initials and the words below as well.
               child: ExcludeSemantics(
-                child: ClipOval(child: _Avatar(person: p)),
+                child: ClipOval(
+                  child: PersonPhoto(name: p.name, url: p.photoUrl),
+                ),
               ),
             ),
           ),
@@ -1257,17 +1259,19 @@ class CreditsRow extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.person});
-  final CreditPerson person;
+/// A person's photo, or the initials on a matte round.
+class PersonPhoto extends StatelessWidget {
+  const PersonPhoto({super.key, required this.name, this.url});
+
+  final String name;
+  final String? url;
 
   @override
   Widget build(BuildContext context) {
-    final url = person.photoUrl;
     if (url != null) {
-      return Artwork(url: url, seed: person.name, style: ArtStyle.album);
+      return Artwork(url: url, seed: name, style: ArtStyle.album);
     }
-    final initials = person.name
+    final initials = name
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(2)
