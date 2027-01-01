@@ -32,6 +32,9 @@ Step 'UPD-44' 'what is new is a list' { Click "What's new"; Start-Sleep 2 }
 Step 'UPD-04' 'the last version is told' {
   # The list hangs over the page until it is closed.
   Click 'Dismiss'; Start-Sleep 1
+  # As wide as the screen: the button is there without scrolling.
+  Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);}'
+  [W]::ShowWindow((Get-Process Kinolune | Select-Object -First 1).MainWindowHandle, 3) | Out-Null; Start-Sleep 2
   Open-About; Click 'Check for updates'; Wait-Text 'latest version' 30
 }
 Kq stop | Out-Null
