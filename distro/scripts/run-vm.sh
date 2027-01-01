@@ -13,6 +13,8 @@
 #   and a tablet; tests/vm_screen.py takes pictures and sends keys through the QMP
 #   socket ${WORK_DIR}/qmp.sock (DIST-042).
 # VM_SOUND=file.wav records what the sound card plays (DIST-045); without it nobody hears it.
+# VM_DISC=disc.iso puts a disc into a DVD drive (/dev/sr0); the monitor takes it out
+#   ("eject -f disc0") and puts it in again ("change disc0 FILE") (PLAY-020).
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
 set -euo pipefail
@@ -54,6 +56,13 @@ for d in ${VM_EXTRA_DISKS:-}; do
     extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
 done
 
+disc=()
+if [[ -n "${VM_DISC:-}" ]]; then
+    # shellcheck disable=SC2054 # the commas belong to QEMU
+    disc=(-drive "if=none,id=disc0,media=cdrom,readonly=on,format=raw,file=${VM_DISC}"
+          -device ide-cd,drive=disc0,bus=ide.1)
+fi
+
 monitor=()
 if [[ -n "${VM_MONITOR:-}" ]]; then
     monitor=(-monitor "unix:${VM_MONITOR},server=on,wait=off")
@@ -78,7 +87,7 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
     "${firmware[@]}" \
     -drive "file=${DISK},format=raw,if=virtio,cache=unsafe" \
-    "${extra[@]}" \
+    "${extra[@]}" "${disc[@]}" \
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \
     -display none -serial "file:${SERIAL}" \
