@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # linux
 
-Пульс: 2027-01-01 21:02 UTC
+Пульс: 2027-01-01 21:07 UTC
 
 
 | Ветка | Что | Состояние |
 |---|---|---|
 | `feat/DIST-048-library-pages` | страницы «Медиатека» Kinolune OS | в работе |
+| `test/DIST-052-first-film` | новое хранилище сразу с папкой «Фильмы» и медиатекой; путь до первого фильма в QEMU | проверяется |
 | `fix/BUG-664-held-download-resumes` | BUG-664 | черновик, после отправки в App Store |
 | `feat/SUB-044-server-answers-account` (#1619) | SUB-044: сервер отзывается на аккаунт | код и тесты готовы, черновик; в main после отправки в App Store |
 
