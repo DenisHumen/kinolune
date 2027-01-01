@@ -285,6 +285,8 @@ struct Inner {
     moved: Option<(PathBuf, PathBuf)>,
     config_paths: Vec<PathBuf>,
     metadata: MetadataConfig,
+    /// The language of descriptions (BUG-771).
+    language: crate::language::Language,
     /// AniDB by ed2k with the owner's account (SRV-024).
     anidb: crate::anidb::AnidbControl,
     cache_dir: PathBuf,
@@ -449,6 +451,10 @@ impl Libraries {
                 moved: folders.moved.clone(),
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
+                language: crate::language::Language::open(
+                    &config.metadata.language,
+                    cache_dir.parent().unwrap_or(cache_dir),
+                ),
                 anidb,
                 cache_dir: cache_dir.join(METADATA_CACHE_DIR),
                 cancel: CancelToken::new(),
@@ -1112,6 +1118,11 @@ impl Libraries {
         self.providers().map_err(AuthError::Internal)
     }
 
+    /// The language films are described in.
+    pub(crate) fn language(&self) -> &crate::language::Language {
+        &self.inner.language
+    }
+
     /// Asks the metadata worker for a run.
     pub fn kick_metadata(&self) {
         if let Some(tx) = lock(&self.inner.kick).as_ref() {
@@ -1233,7 +1244,7 @@ impl Libraries {
             tvdb.as_deref(),
             pin.as_deref(),
             fanart.as_deref(),
-            &m.language,
+            &self.inner.language.get(),
         );
         if !providers.knows_titles() {
             // BUG-413: said once a run, or an empty library looks like a fault

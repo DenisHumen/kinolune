@@ -879,6 +879,18 @@ impl Store {
         Ok(())
     }
 
+    /// How many sign-ins of `user_id` are open: not ended, and with a refresh
+    /// token that is still good.
+    pub fn open_sessions(&self, user_id: &str, now: i64) -> rusqlite::Result<u32> {
+        self.conn.query_row(
+            "SELECT COUNT(*) FROM sessions s WHERE s.user_id = ?1 AND s.revoked_ms IS NULL
+                AND EXISTS (SELECT 1 FROM refresh_tokens r
+                            WHERE r.session_id = s.id AND r.expires_ms > ?2)",
+            params![user_id, now],
+            |r| r.get(0),
+        )
+    }
+
     /// Moves the WAL into the main file (shutdown).
     pub fn checkpoint(&self) -> rusqlite::Result<()> {
         self.conn

@@ -7,6 +7,7 @@ import { get } from '../api.js';
 import { hostname, refs } from '../objects.js';
 import { art, copyButton, dialog, draw, h, t } from '../ui.js';
 import { store } from '../store.js';
+import { filmPlace } from './film-place.js';
 
 /** The code our media server drew for its own page: numbers and a path, set as attributes, never as markup. */
 export function qrOf(code) {
@@ -36,16 +37,19 @@ export async function connectDialog() {
   });
 }
 
-/** The film folder as the computers of the home write it. */
-export function filmPlaces() {
+/** The film folder ("tank/Films") as the computers of the home write it. */
+export function filmPlaces(at) {
   const host = hostname();
-  return h('div.stack', line(t('share.col.windows'), `\\\\${host}\\Media`), line(t('home.mac_linux'), `smb://${host.includes('.') ? host : `${host}.local`}/Media`), h('p.mut', t('home.films_sign')));
+  return h('div.stack', line(t('share.col.windows'), `\\\\${host}\\Media\\${at.replaceAll('/', '\\')}`), line(t('home.mac_linux'), `smb://${host.includes('.') ? host : `${host}.local`}/Media/${at}`), h('p.mut', t('home.films_sign')));
 }
 /** Where films go from a computer. */
-export const filmsDialog = () => dialog({
-  title: t('home.films_add'), testid: 'films-add', buttons: [{ label: t('common.close'), kind: 'primary' }],
-  body: h('div.stack', h('div.into', h('div.pic', art.folder([], 'movie')), h('p', t('home.films_how'))), filmPlaces()),
-});
+export async function filmsDialog() {
+  const at = await filmPlace();
+  await dialog({
+    title: t('home.films_add'), testid: 'films-add', buttons: [{ label: t('common.close'), kind: 'primary' }],
+    body: h('div.stack', h('div.into', h('div.pic', art.folder([], 'movie')), h('p', t('home.films_how'))), filmPlaces(at)),
+  });
+}
 
 const device = () => ({ id: 'device', label: t('act.device'), hint: t('act.device_hint'), icon: 'qr-code', run: connectDialog });
 register('person', (ctx) => [[ctx.features.media ? device() : null]]);

@@ -457,6 +457,34 @@ async fn device_pin_profiles_and_revocation() {
     let kid_id = r.json()["id"].as_str().unwrap().to_owned();
     assert_eq!(r.json()["has_pin"], true);
     assert_eq!(r.json()["has_password"], false);
+    assert_eq!(r.json()["sessions"], 0);
+
+    // The list tells who is signed in: the sign-in of the setup, a second
+    // one with the password, and one less after it ends.
+    let open = async || {
+        let r = server
+            .call("GET", "/api/v1/users", Some(admin_bearer), None)
+            .await;
+        let users = r.json()["users"].as_array().unwrap().clone();
+        let of = |kid| {
+            let of = |u: &&serde_json::Value| (u["id"] == kid_id.as_str()) == kid;
+            users.iter().find(of).unwrap()["sessions"].clone()
+        };
+        (of(false), of(true))
+    };
+    assert_eq!(open().await, (json!(1), json!(0)));
+    let second = server.login("Admin", ADMIN_PASSWORD).await.json();
+    assert_eq!(open().await, (json!(2), json!(0)));
+    let r = server
+        .call(
+            "POST",
+            "/api/v1/auth/logout",
+            None,
+            Some(json!({"refresh_token": second["refresh_token"]})),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(open().await, (json!(1), json!(0)));
 
     // The TV pairs (SYNC-005) and signs in with its device key.
     let family = pair_device(&server).await;

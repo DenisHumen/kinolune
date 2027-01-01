@@ -130,6 +130,7 @@ var noTask = []string{
 	"PUT /api/v1/files/{place}/upload", "DELETE /api/v1/files/{place}/upload", "POST /api/v1/files/{place}/folder",
 	"POST /api/v1/files/{place}/do/{action}", "DELETE /api/v1/file-tasks/{id}",
 	"POST /api/v1/notify/test",
+	"POST /api/v1/library-films",                                          // a part of a new storage and of the first steps
 	"PUT /api/v1/first-steps",                                             // only what this page shows
 	"PUT /api/v1/disks/{device}/lamp",                                     // a minute of light
 	"POST /api/v1/storage/plan", "POST /api/v1/storage/pools/{name}/plan", // only asks

@@ -36,6 +36,8 @@ type Place struct {
 	Trash bool `json:"trash"`
 	// Versions: older versions of its files can be looked at.
 	Versions bool `json:"versions"`
+	// TopClosed: nobody writes beside the storages, only in them.
+	TopClosed bool `json:"top_closed,omitempty"`
 	// Moving to another pool: nobody writes meanwhile.
 	Moving bool `json:"moving,omitempty"`
 
@@ -46,9 +48,10 @@ type Place struct {
 
 // Places of a NAS user, by the same settings Samba has.
 func Places(s samba.Settings, user string) []Place {
+	top, err := os.Stat(samba.MediaDir)
 	return append([]Place{
 		{ID: "home", Kind: KindHome, Write: true, Trash: true, path: filepath.Join(samba.UsersDir, user), file: 0o600, dir: 0o700},
-		{ID: "media", Kind: KindMedia, Write: true, Trash: true, Versions: true, path: samba.MediaDir, file: 0o664, dir: 0o775 | fs.ModeSetgid},
+		{ID: "media", Kind: KindMedia, Write: true, Trash: true, Versions: true, TopClosed: err == nil && top.Mode().Perm()&0o020 == 0, path: samba.MediaDir, file: 0o664, dir: 0o775 | fs.ModeSetgid},
 	}, PlacesUnder(samba.PoolsDir, s, user)...)
 }
 
