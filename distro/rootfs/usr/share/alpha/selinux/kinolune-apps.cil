@@ -1,0 +1,10 @@
+; SPDX-License-Identifier: MPL-2.0
+; DIST-050: an app sees the folders a person gave it. They keep the label of
+; the shares, samba_share_t: Samba and people use the same files, so the label
+; of containers (":z") will not do. Which folders an app sees at all is
+; decided by its mounts; this only lets the type through.
+(allow container_t samba_share_t (dir (ioctl read write create getattr setattr lock rename link unlink reparent rmdir search open add_name remove_name watch watch_reads)))
+(allow container_t samba_share_t (file (ioctl read write create getattr setattr lock append rename link unlink open map watch watch_reads)))
+(allow container_t samba_share_t (lnk_file (read create getattr setattr rename link unlink)))
+(allow container_t samba_share_t (sock_file (read write create getattr setattr rename link unlink open append)))
+(allow container_t samba_share_t (fifo_file (ioctl read write create getattr setattr lock append rename link unlink open)))

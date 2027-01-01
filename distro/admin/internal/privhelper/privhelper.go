@@ -35,6 +35,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
@@ -89,7 +90,7 @@ const (
 	MinPassword = 8
 	MaxPassword = authhelper.MaxPassword
 	maxFullName = 64
-	maxLine     = 16 << 10
+	maxLine     = 512 << 10 // an app with many containers
 )
 
 // Request is what the daemon sends.
@@ -136,6 +137,8 @@ type Request struct {
 	// number of the bay by device, 0 for none.
 	Full bool           `json:"full,omitempty"`
 	Bays map[string]int `json:"bays,omitempty"`
+	// Apps (DIST-050).
+	App *AppRequest `json:"app,omitempty"`
 	// UPS: OpUPSSet.
 	UPS *ups.Settings `json:"ups,omitempty"`
 }
@@ -198,6 +201,12 @@ type Response struct {
 	Folders     []string           `json:"folders,omitempty"`
 	Inspection  *backup.Inspection `json:"inspection,omitempty"`
 	Restore     *backup.Restore    `json:"restore,omitempty"`
+	// DIST-050. Problems: the app was not taken, and why.
+	Apps     *AppState         `json:"apps,omitempty"`
+	App      *apps.App         `json:"app,omitempty"`
+	Problems []apps.Problem    `json:"problems,omitempty"`
+	Log      []apps.Line       `json:"log,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -297,6 +306,8 @@ type Helper struct {
 	Backups   *backup.Manager
 	// DiskNotices: nil for the real ones (DIST-070).
 	DiskNotices *snapshots.Notices
+	// AppManager: nil for the real system (DIST-050).
+	AppManager *apps.Manager
 	// Tasks: the history of what was done (nil: of the system, DIST-066).
 	Tasks *tasks.Store
 	// Usage and Chown: nil for the real ones (tests).
@@ -384,6 +395,8 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		return h.snapshotOp(ctx, req)
 	case slices.Contains(BackupOps, req.Op):
 		return h.backupOp(ctx, req)
+	case slices.Contains(AppOps, req.Op):
+		return h.appOp(ctx, req)
 	}
 	switch req.Op {
 	case OpUsers:
