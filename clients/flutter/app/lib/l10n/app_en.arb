@@ -12147,6 +12147,8 @@
   "subtitlesOnlineErrorNetwork": "Cannot reach OpenSubtitles",
   "subtitlesOnlineErrorNoKey": "No API key: add your own",
   "subtitlesOnlineErrorOther": "OpenSubtitles answered with an error",
+  "subtitlesOnlineErrorSubdlKey": "SubDL refused the API key",
+  "subtitlesOnlineErrorSubdlNetwork": "Cannot reach SubDL",
   "subtitlesOnlineKeyHint": "The app's key is built in: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineLogin": "OpenSubtitles login",
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",

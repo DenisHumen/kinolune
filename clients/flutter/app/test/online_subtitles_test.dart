@@ -192,6 +192,12 @@ void main() {
     await settle(t);
     expect(find.text('Нет ключа API: добавьте свой'), findsNothing);
     expect(find.textContaining('SubDL.com'), findsOneWidget);
+    // BUG-634: a key the service refuses is not promised to work.
+    await t.enterText(find.byKey(const ValueKey('subdl-key')), 'wrong');
+    await showClear(t, save);
+    await t.tap(save);
+    await settle(t);
+    expect(find.text('SubDL не принял ключ API'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('subdl-key')), '');
 
     library.openSubtitlesHasProjectKey = true;
