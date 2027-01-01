@@ -2598,9 +2598,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null) return null;
     return (
-      tooltip: next.franchise
-          ? PaPlayerStrings.of(context).upNextFranchise
-          : PaPlayerStrings.of(context).nextEpisode,
+      tooltip: next.headingIn(PaPlayerStrings.of(context)),
       run: () => playNext(next),
     );
   }
@@ -3737,7 +3735,7 @@ class _UpNextCard extends StatelessWidget {
     if (state._tvPanel) {
       // One layer at a time (DSN-068): the panel covers its place.
       if (state.osd.panel != OsdPanel.none) return const SizedBox.shrink();
-      final heading = item.franchise ? l.upNextFranchise : l.nextEpisode;
+      final heading = item.headingIn(l);
       final title = item.franchiseTitle ?? item.request.title;
       return _PromptPlace(
         state: state,
@@ -3792,7 +3790,7 @@ class _UpNextCard extends StatelessWidget {
               takesFocus:
                   state.widget.tvLayout && state.osd.panel == OsdPanel.none,
               icon: Icons.play_arrow_rounded,
-              label: credits == null || item.franchise
+              label: credits == null || item.franchise || !item.episode
                   ? l.playNow
                   : l.nextEpisode,
               progress: progress,
