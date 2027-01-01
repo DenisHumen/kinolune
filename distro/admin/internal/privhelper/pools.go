@@ -193,7 +193,7 @@ func (h *Helper) poolContents(ctx context.Context, pool string) *PoolContents {
 	}
 	if s, err := samba.LoadSettings(h.Paths.Settings); err == nil {
 		for _, f := range s.Folders {
-			if f.Pool == pool || f.MoveTo == pool {
+			if f.Uses(pool) {
 				out.Folders = append(out.Folders, f.Name)
 			}
 		}
@@ -346,7 +346,7 @@ func (h *Helper) takeOff(ctx context.Context, c *storage.Creator, pool string, e
 		s.Folders = nil
 		for _, f := range old.Folders {
 			switch {
-			case f.MoveTo != "" && (f.Pool == pool || f.MoveTo == pool):
+			case f.Busy() && f.Uses(pool):
 				return fail(CodeConflict, "moving")
 			case f.Pool == pool:
 				folders = append(folders, f)
@@ -494,7 +494,8 @@ func (h *Helper) foldersOfPool(ctx context.Context, pool string, folders []samba
 		if fi, err := root.Lstat(f.Dir); err != nil || !fi.IsDir() {
 			continue
 		}
-		f.Pool, f.MoveTo, f.MoveError = pool, "", ""
+		f = f.Settled()
+		f.Pool = pool
 		people := map[string]string{}
 		if home {
 			for name, a := range f.People {

@@ -1,0 +1,24 @@
+Kinolune OS  Recovery
+
+■ The system did not start
+
+The system disk is here, but its files cannot be read. The disk may be
+damaged.
+
+> Restart and try again
+  Start the previous version
+  Turn off
+
+Code: boot-files
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run · L log

@@ -214,7 +214,11 @@ class CloudNewsCard extends StatelessWidget {
       key: const ValueKey('cloud-news'),
       icon: Icons.cloud_done_outlined,
       title: l.cloudNewsTitle,
-      body: cloud.keys ? l.cloudNewsBodyKeys : l.cloudNewsBody,
+      body: cloud.keys
+          ? l.cloudNewsBodyKeys
+          : cloud.noKeys
+          ? l.cloudNewsBody
+          : '',
       row: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,13 +289,15 @@ class _Card extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: theme.titleMedium),
-                const SizedBox(height: 4),
-                Text(
-                  body,
-                  style: theme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                if (body.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    body,
+                    style: theme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
                 if (row case final r?) ...[const SizedBox(height: 6), r],
                 const SizedBox(height: 14),
                 Wrap(spacing: 10, runSpacing: 10, children: actions),

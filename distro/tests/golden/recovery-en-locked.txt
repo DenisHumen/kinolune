@@ -1,0 +1,24 @@
+Kinolune OS  Recovery
+
+■ The system did not start
+
+The encrypted system disk was not opened. Try again and type the recovery
+key that was shown during the installation.
+
+> Restart and try again
+  Start the previous version
+  Turn off
+
+Code: boot-locked
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run · L log

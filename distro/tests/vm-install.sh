@@ -68,6 +68,17 @@ VM_ENCRYPT="${VM_ENCRYPT:-0}"
 TARGET_SIZE="${TARGET_SIZE:-40G}"
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
+# Fedora's 2 MB firmware has no TPM drivers and measures nothing: with a TPM take the 4 MB one,
+# which is there only as qcow2 (the pflash arguments below are for raw files).
+if [[ "${VM_TPM:-0}" == 1 && -z "${OVMF_CODE:-}${OVMF_SB_CODE:-}" ]] \
+    && "${QEMU_EXEC_ARR[@]}" test -f /usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2; then
+    for f in CODE_4M CODE_4M.secboot VARS_4M VARS_4M.secboot; do
+        "${QEMU_EXEC_ARR[@]}" qemu-img convert -O raw "/usr/share/edk2/ovmf/OVMF_${f}.qcow2" "${W}/fw-${f}.fd"
+    done
+    OVMF_CODE="${W}/fw-CODE_4M.fd"; OVMF_VARS="${W}/fw-VARS_4M.fd"
+    OVMF_SB_CODE="${W}/fw-CODE_4M.secboot.fd"; OVMF_SB_VARS="${W}/fw-VARS_4M.secboot.fd"
+    [[ "${VM_SECURE_BOOT:-0}" != 1 ]] || OVMF_VARS_OFF="${OVMF_VARS_OFF:-${W}/fw-VARS_4M.fd}"
+fi
 if [[ -z "${OVMF_CODE:-}" ]]; then
     for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
         if "${QEMU_EXEC_ARR[@]}" test -f "${c}"; then OVMF_CODE="${c}"; break; fi
@@ -556,7 +567,8 @@ POOL
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
     pool_luks() { # every disk of the pool is LUKS, the array is on the opened volumes
         check "$1: the three disks of the pool are LUKS" test "$(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}' | xargs -n1 blkid -p -s TYPE -o value" | sort | uniq -c | xargs)" = "3 crypto_LUKS"
-        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -c 'active sync  */dev/\(dm-\|mapper/\)'")" = 3
+        # A new RAID 5 computes its last disk: "spare rebuilding" until then.
+        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -cE '(active sync|spare rebuilding) +/dev/(dm-|mapper/)'")" = 3
         check "$1: one key file, for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d/kinolune-pool-*.key")" = "600 root"
     }
     if [[ "${VM_ENCRYPT}" == 1 ]]; then
@@ -1035,6 +1047,8 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     # RAID 5: the disk that step 9 took out joins as the fourth. The power goes in the middle.
     disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
+    # An encrypted one is opened with the others; the pool lets go of it within five minutes.
+    check "the replaced disk is free again" vm "for i in \$(seq 400); do test -z \"\$(ls /sys/block/${disk2}/holders)\" && exit 0; sleep 1; done; exit 1"
     vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
         cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
     before="$(pool_size media)"

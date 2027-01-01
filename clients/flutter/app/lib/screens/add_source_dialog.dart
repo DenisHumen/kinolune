@@ -1123,10 +1123,11 @@ class _SourceFormState extends State<SourceForm> {
         _showFolder();
       });
     } catch (e) {
+      debugPrint('Folder picker: $e');
       if (!mounted) return;
       setState(() {
         _pickerBroken = true;
-        _pickerError = l.addSourcePickerUnavailable('$e');
+        _pickerError = l.addSourcePickerBroken;
       });
     }
   }
@@ -1149,8 +1150,9 @@ class _SourceFormState extends State<SourceForm> {
         _url.text = PickedPlaylists.instance.shown(kept);
       });
     } catch (e) {
+      debugPrint('Playlist picker: $e');
       if (mounted) {
-        setState(() => _pickerError = l.addSourcePickerUnavailable('$e'));
+        setState(() => _pickerError = l.addSourcePickerBroken);
       }
     }
   }

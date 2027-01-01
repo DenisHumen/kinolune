@@ -12,12 +12,14 @@ import '../widgets/local_pictures.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart' show ItemBadge, LibraryQueries;
+import '../library/while_seen.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -543,7 +545,7 @@ class SearchGenreScreen extends StatelessWidget {
     body: _FromLibrary<LibraryItem>(
       read: (library) => homeCatalogFor(library).genreItems(genre, _genreLimit),
       waiting: const PosterWall(items: null),
-      builder: (items) => PosterWall(items: items),
+      builder: (items, again) => PosterWall(items: items, onChanged: again),
     ),
   );
 }
@@ -591,7 +593,7 @@ class PersonScreen extends StatelessWidget {
     body: _FromLibrary<LibraryItem>(
       read: _titles,
       waiting: const PosterWall(items: null),
-      builder: (items) => PosterWall(items: items),
+      builder: (items, again) => PosterWall(items: items, onChanged: again),
       empty: context.l10n.personNothing,
     ),
   );
@@ -630,7 +632,7 @@ class SearchGenresScreen extends StatelessWidget {
             children: [for (var i = 0; i < 12; i++) const WaitingShape()],
           ),
         ),
-        builder: (genres) =>
+        builder: (genres, _) =>
             SliverToBoxAdapter(child: _GenreTiles(genres: genres, every: true)),
       ),
     );
@@ -655,7 +657,9 @@ class _FromLibrary<T> extends StatefulWidget {
 
   /// Slivers.
   final Widget waiting;
-  final Widget Function(List<T> items) builder;
+
+  /// The list and what reads it once more.
+  final Widget Function(List<T> items, VoidCallback again) builder;
 
   /// The margins of the page round the list; without them it has its own.
   final bool inset;
@@ -673,6 +677,20 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _items ??= _read();
+  }
+
+  /// The same list once more; the old one stays on screen meanwhile.
+  Future<void> _again() async {
+    try {
+      final items = await _read();
+      if (!mounted) return;
+      // Braces: a callback that returns a future is an error of setState.
+      setState(() {
+        _items = SynchronousFuture(items);
+      });
+    } catch (e) {
+      debugPrint('The page was not read again: $e');
+    }
   }
 
   @override
@@ -745,7 +763,11 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
             ),
           );
         }
-        return page(widget.builder(items));
+        return page(
+          widget.builder(items, () {
+            if (mounted) unawaited(_again());
+          }),
+        );
       },
     );
   }
@@ -754,9 +776,12 @@ class _FromLibraryState<T> extends State<_FromLibrary<T>> {
 /// Posters in as many columns as fit, built as they scroll in; null: they
 /// are being read.
 class PosterWall extends StatelessWidget {
-  const PosterWall({super.key, required this.items});
+  const PosterWall({super.key, required this.items, this.onChanged});
 
   final List<LibraryItem>? items;
+
+  /// The menu of a title was closed: it may have changed or taken it away.
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -793,6 +818,11 @@ class PosterWall extends StatelessWidget {
             width: width,
             autofocus: d.isTv && i == 0,
             onTap: () => openItem(context, items[i]),
+            onContextMenu: (at) async {
+              final changed = onChanged;
+              await searchCardMenu(context, items[i], at);
+              changed?.call();
+            },
           ),
         );
       },
@@ -873,9 +903,10 @@ class _BestMatchBannerState extends State<BestMatchBanner> {
     super.didChangeDependencies();
     // Told again when a progress is saved: the button is right on the way
     // back from the player.
-    _watching ??= Services.read(context).library
-        .continueWatching()
-        .listen((_) => unawaited(_look()), onError: (Object _) {});
+    _watching ??= whileSeen(
+      context,
+      Services.read(context).library.continueWatching,
+    ).listen((_) => unawaited(_look()), onError: (Object _) {});
   }
 
   @override

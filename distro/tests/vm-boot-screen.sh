@@ -8,7 +8,9 @@
 #  2. how long the start takes with the start screen and without it (START_LIMIT, seconds);
 #  3. an update is put in place at the restart: a bar of its own and the time left;
 #  4. shutdown: the moon goes dim, no text;
-#  5. other screens: 3840x2160, 1024x768.
+#  5. other screens: 3840x2160, 1024x768;
+#  6. no video card: the computer starts as fast, nothing waits for a screen that is not there.
+#     ONLY=headless does only this.
 # Every picture is kept in FILMS (default distro/.work/boot-films).
 # Env: ENGINE, QEMU_EXEC, VM_UEFI (see run-vm.sh), IMAGE=tag takes a built image instead of
 #      building one, KEEP=1, ROUNDS=n starts of each kind for the times (3).
@@ -114,6 +116,39 @@ push() { "${ENGINE}" tag "$1" "${LOCAL_REPO}:screen"; "${ENGINE}" push -q "${LOC
 push "${IMAGE}"
 "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:screen" "${VM_REPO}:screen" "${DISK}" "${KEY}.pub"
 
+# seconds from the kernel to the goal of this start
+goal=multi-user.target
+# graphical.target of Desktop waits for the health check, 10 s and more after the session is there.
+[[ "${EDITION}" == server ]] || goal=plasmalogin.service
+took() { vm "systemctl show -P ActiveEnterTimestampMonotonic ${goal}" | awk '{printf "%.1f\n", $1 / 1e6}'; }
+headless() {
+    local usual="$1" now failed
+    stop_vm
+    VM_HEADLESS=1 "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
+    settled
+    if vm "ls -d /sys/class/drm/card[0-9]" >/dev/null 2>&1; then bad "the VM still has a video card"; fi
+    now="$(took)"
+    vm "journalctl -b -o short-monotonic --no-pager" > "${FILMS}/7-headless.journal"
+    vm "test ! -e /run/plymouth/pid" || bad "no video card: the start screen did not quit"
+    failed="$(vm "systemctl --failed --no-legend --plain" || true)"
+    [[ -z "${failed}" ]] || bad "no video card: ${failed}"
+    python3 -c "import sys; sys.exit(${now} - ${usual} > 5)" || bad "without a video card ${now} s, with one ${usual} s"
+    log "DONE no video card: ${now} s to ${goal}, with one ${usual} s"
+}
+if [[ "${ONLY:-}" == headless ]]; then
+    stop_vm # the plain video card of QEMU is enough here, no pictures are taken
+    "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
+    settled
+    old="$(boot_id)"
+    vm systemctl reboot || true
+    wait_for 420 "the machine restarted" restarted "${old}"
+    settled
+    headless "$(took)"
+    ((failures == 0)) || die "${failures} checks failed"
+    log "OK ${EDITION} without a video card"
+    exit 0
+fi
+
 # --- 1. power on -------------------------------------------------------------------------------
 power_on 1920x1080 1-first-start 75
 settled
@@ -136,9 +171,6 @@ settled
 log "DONE Esc"
 
 # --- 2. times ----------------------------------------------------------------------------------
-goal=multi-user.target
-# graphical.target of Desktop waits for the health check, 10 s and more after the session is there.
-[[ "${EDITION}" == server ]] || goal=plasmalogin.service
 times() { # seconds from the kernel to the goal, the middle one of ROUNDS starts
     local i
     for ((i = 0; i < ROUNDS; i++)); do
@@ -188,5 +220,8 @@ for size in 3840x2160 1024x768; do
     quiet "6-${size}"
     settled
 done
+
+# --- 6. no video card ---------------------------------------------------------------------------
+headless "${with}"
 ((failures == 0)) || die "${failures} checks failed; pictures in ${FILMS}"
 log "OK start screen of ${EDITION}; pictures in ${FILMS}"

@@ -175,6 +175,9 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
 # everything that changes with every version: 120 MB that an update need not download again.
 COPY branding/plymouth/ /usr/share/plymouth/themes/
 COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+# The recovery screen is in the initramfs as well (DIST-039).
+COPY rootfs/usr/lib/dracut/modules.d/95kinolune-recovery/ /usr/lib/dracut/modules.d/95kinolune-recovery/
+COPY rootfs/usr/libexec/alpha/kinolune-recovery /usr/libexec/alpha/kinolune-recovery
 RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
 
 # The app: a local package (build-image.sh, APP_RPM=...) or the signed DNF
@@ -316,6 +319,9 @@ RUN set -eux; \
 # everything that changes with every version: 120 MB that an update need not download again.
 COPY branding/plymouth/ /usr/share/plymouth/themes/
 COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+# The recovery screen is in the initramfs as well (DIST-039).
+COPY rootfs/usr/lib/dracut/modules.d/95kinolune-recovery/ /usr/lib/dracut/modules.d/95kinolune-recovery/
+COPY rootfs/usr/libexec/alpha/kinolune-recovery /usr/libexec/alpha/kinolune-recovery
 RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
 
 COPY rootfs/ /

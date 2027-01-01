@@ -5,12 +5,15 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -96,7 +99,37 @@ func (f *fakeAccounts) Do(_ context.Context, req privhelper.Request) (privhelper
 		}
 		s := f.settings
 		return privhelper.Response{OK: true, Settings: &s, FolderStates: map[string]privhelper.FolderState{x.ID: {Moved: 0.5}}}, nil
+	case privhelper.OpUserFolders:
+		f.settings.Folders = slices.Clone(f.settings.Folders)
+		for i, x := range f.settings.Folders {
+			if a, ok := req.Access[x.ID]; ok {
+				people := maps.Clone(x.People)
+				if people == nil {
+					people = map[string]string{}
+				}
+				if delete(people, req.User); a != "" {
+					people[req.User] = a
+				}
+				f.settings.Folders[i].People = people
+			}
+		}
+		s := f.settings
+		return privhelper.Response{OK: true, Settings: &s}, nil
+	case privhelper.OpUserSMB:
+		if req.User != "boris" {
+			return privhelper.Response{OK: true}, nil
+		}
+		since := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
+		return privhelper.Response{OK: true, SMB: []privhelper.SMBClient{{User: "boris", Addr: "192.168.1.20", Name: "boris-pc", Since: &since, Folders: []string{"Media"}}}}, nil
 	case privhelper.OpSSHGet:
+		s := f.ssh
+		return privhelper.Response{OK: true, SSH: &s}, nil
+	case privhelper.OpSSHKeyAdd:
+		f.ssh.Keys = append(slices.Clone(f.ssh.Keys), privhelper.SSHKey{ID: "SHA256:new", User: req.User, Type: "ssh-ed25519"})
+		s := f.ssh
+		return privhelper.Response{OK: true, SSH: &s}, nil
+	case privhelper.OpSSHKeyRemove:
+		f.ssh.Keys = slices.DeleteFunc(slices.Clone(f.ssh.Keys), func(k privhelper.SSHKey) bool { return k.ID == req.Key && k.User == req.User })
 		s := f.ssh
 		return privhelper.Response{OK: true, SSH: &s}, nil
 	case privhelper.OpSSHSet:
@@ -127,7 +160,7 @@ func withAccounts(e *env) *fakeAccounts {
 	f := &fakeAccounts{users: []privhelper.User{
 		{Name: "anna", UID: 1000, Admin: true, NAS: true, Samba: true},
 		{Name: "boris", UID: 1001, NAS: true},
-	}, ssh: privhelper.SSHState{AuthorizedKeys: 1}}
+	}, ssh: privhelper.SSHState{AuthorizedKeys: 1, Keys: []privhelper.SSHKey{{ID: "SHA256:uNiVztksCsDhcc0u9e8BrrJXVGDLW3VJU1q9DpZ3Ubs", User: "anna", Type: "ssh-ed25519", Comment: "anna@laptop"}}}}
 	e.srv.Accounts = f
 	return f
 }
@@ -316,4 +349,33 @@ func TestAccountsUnavailable(t *testing.T) {
 	want(t, c.do("GET", "/api/v1/users", nil), 503, "unavailable")
 	e.srv.Accounts = &privhelper.Client{Socket: "/nonexistent/priv.sock"}
 	want(t, c.do("GET", "/api/v1/sharing", nil), 503, "unavailable")
+}
+
+func TestPersonAPI(t *testing.T) {
+	e := newEnv(t)
+	f := withAccounts(e)
+	f.settings.Folders = []samba.Folder{{ID: "0123456789ab", Name: "Photos", Pool: "tank", Everyone: samba.Read}}
+	c := e.admin()
+	r := c.do("PUT", "/api/v1/users/boris/folders", map[string]any{"folders": map[string]string{"0123456789ab": "none"}})
+	want(t, r, 200, "")
+	if f.settings.Folders[0].People["boris"] != samba.None || !strings.Contains(r.raw, `"boris":"none"`) {
+		t.Errorf("%s", r.raw)
+	}
+	want(t, c.do("PUT", "/api/v1/users/boris/folders", map[string]any{}), 400, "bad_request")
+	r = c.do("GET", "/api/v1/users/boris/computers", nil)
+	want(t, r, 200, "")
+	if l := r.body["computers"].([]any); len(l) != 1 || l[0].(map[string]any)["name"] != "boris-pc" {
+		t.Errorf("%s", r.raw)
+	}
+	if r = c.do("GET", "/api/v1/users/anna/computers", nil); strings.TrimSpace(r.raw) != `{"computers":[]}` {
+		t.Errorf("%s", r.raw)
+	}
+	other := e.admin()
+	r = c.do("POST", "/api/v1/users/anna/sign-out", nil)
+	want(t, r, 200, "")
+	if r.body["ended"] != float64(1) || r.body["media"] != true || !slices.Contains(f.ops(), privhelper.OpUserSMBEnd+" anna") {
+		t.Errorf("%s %v", r.raw, f.ops())
+	}
+	want(t, other.do("GET", "/api/v1/session", nil), 401, "unauthorized")
+	want(t, c.do("GET", "/api/v1/session", nil), 200, "")
 }

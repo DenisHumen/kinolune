@@ -778,6 +778,11 @@ class FakeLibrary
       for (final e in _progress.value.entries)
         if (!gone.contains(e.key)) e.key: e.value,
     };
+    // The core answers once the queries no longer have the title; here they
+    // hear of it through streams, a few microtasks later.
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.value();
+    }
     return DeleteReport(
       entries: plan.length,
       removed: gone.where((id) => !shows.contains(id)).length,

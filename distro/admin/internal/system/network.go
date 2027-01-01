@@ -76,6 +76,7 @@ type NetworkManager struct {
 	Reach func(ctx context.Context, what, device, address string) (answers bool, err error)
 
 	trial addressTrial
+	wifi  wifiTrial
 }
 
 var nmStates = map[uint32]string{

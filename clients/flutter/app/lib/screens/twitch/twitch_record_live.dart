@@ -21,6 +21,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../errors/friendly_errors.dart';
 import '../../flavor.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart' show formatOfflineSize;
@@ -188,10 +189,10 @@ class TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
         'archive_disabled' ||
         'native_off' ||
         'store_build' => l.twitchRecordLiveOff,
-        _ => l.twitchRecordLiveError(e.message),
+        _ => l.twitchRecordLiveError(errorText(l, e.code)),
       });
     } catch (e) {
-      if (mounted) _snack(l.twitchRecordLiveError('$e'));
+      if (mounted) _snack(l.twitchRecordLiveError(errorTextOf(l, e)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -290,7 +291,7 @@ class TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
       await m.stop(r.jobId);
       if (mounted) _snack(l.twitchRecordLiveStopped);
     } catch (e) {
-      if (mounted) _snack('$e');
+      if (mounted) _snack(errorTextOf(l, e));
     }
   }
 

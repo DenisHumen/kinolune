@@ -22,6 +22,7 @@ import '../library/library_queries.dart';
 import '../library/live_upload_card.dart';
 import '../library/paged_items.dart';
 import '../library/show_unwatched.dart';
+import '../library/while_seen.dart';
 import '../review/review_marks.dart';
 import '../services/app_services.dart';
 import '../services/preferences.dart';
@@ -187,12 +188,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placeIndex);
     _searchFocus.addListener(_onSearchFocus);
-    _badgeSub = _queries
-        .badges(widget.kind)
-        .listen(
-          (b) => setState(() => _badges = b),
-          onError: (Object e) => debugPrint('Badges not read: $e'),
-        );
+    _badgeSub = whileSeen(context, () => _queries.badges(widget.kind)).listen(
+      (b) => setState(() => _badges = b),
+      onError: (Object e) => debugPrint('Badges not read: $e'),
+    );
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
     // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
@@ -241,7 +240,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _choose.cancel();
     _selected.value = null;
     _pendingSelected = null;
-    _paged = PagedItems(_queries, _query)..addListener(_onPaged);
+    _paged = PagedItems(
+      _queries,
+      _query,
+      follow: (read) => whileSeen(context, read),
+    )..addListener(_onPaged);
     _alphabet = const [];
     _alphabetRead = false;
     // BUG-121: the saved view may arrive between the first build and the first
@@ -288,7 +291,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       final a = await _queries.alphabetIndex(p.query);
       if (!mounted || !identical(p, _paged)) return;
       setState(() {
-        _alphabet = a;
+        _alphabet = usefulAlphabet(a);
         _alphabetRead = true;
       });
     } catch (_) {
@@ -1116,7 +1119,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     // it (it overlapped the last poster column on desktop).
     final indexRoom =
         showIndex ||
-        (!_alphabetRead && _sort.field == SortField.title && !d.isTv);
+        (!_alphabetRead &&
+            _sort.field == SortField.title &&
+            !d.isTv &&
+            (total == null || total >= kAlphabetFrom));
     final right = indexRoom ? d.pageInsets.right + 28 : d.pageInsets.right;
     // UI-080: half open, the middle of the grid is the fold.
     final left = d.foldGutter == null ? d.pageInsets.left : right;

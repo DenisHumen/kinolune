@@ -182,9 +182,32 @@ def main():
     # --- the move, killed half way first --------------------------------------------------------
     unit = f"kinolune-folder-{f['id']}.service"
     ls = lambda d: sh(f"cd '{d}' && find . -printf '%p %U:%G %m %T@ %s\\n' | sort")[1]  # noqa: E731
+    # Versions of other days on both pools (DIST-072): "one" has the folder as it was
+    # yesterday and two days ago, "two" has a version of yesterday evening without it.
+    dated = lambda days, clock: time.strftime("%Y%m%d", time.gmtime(time.time() - 86400 * days)) + f"T{clock}Z"  # noqa: E731
+    snaps = "/var/srv/pools/{}/snapshots/shares"
+    def version(pool, name):
+        made = good(ask(STORAGE, "snapshot_create", pool=pool, subvolume="shares"), "snapshot_create")["done"]
+        os.rename(f"{snaps.format(pool)}/{made}", f"{snaps.format(pool)}/{name}")
+        return name
+    may("boris", "put v1 story.txt", "a file with a past")
+    d2 = version("one", dated(2, "100000"))
+    may("boris", "put v2 story.txt; rename big moved-big", "the next day")
+    d1 = version("one", dated(1, "100000"))
+    may("boris", "rename moved-big big; del story.txt", "today")
+    if not os.path.exists("/var/srv/pools/two/shares"):  # a pool of before DIST-047
+        sh("btrfs subvolume create /var/srv/pools/two/shares")
+    os.mkdir("/var/srv/pools/two/shares/neighbour")
+    open("/var/srv/pools/two/shares/neighbour/n.txt", "w").write("neighbour")
+    n1 = version("two", dated(1, "200000"))
+    os.remove("/var/srv/pools/two/shares/neighbour/n.txt")
+    os.rmdir("/var/srv/pools/two/shares/neighbour")
+    bare = lambda text: [x for x in text.splitlines() if not x.startswith((". ", "./late.txt "))]  # noqa: E731
     before = ls(top)
     good(ask(STORAGE, "folder_move", folder={"id": f["id"], "pool": "two"}), "folder_move")
-    may_not("boris", "put v1 late.txt", "wrote during the move")
+    may("boris", "put v1 late.txt", "write during the move")
+    # A version by the clock of the new pool, while only a part of the files is there.
+    mid = good(ask(STORAGE, "snapshot_create", pool="two", subvolume="shares"), "a version during the move")["done"]
     may("carl", "get docs/report.txt got", "read during the move")
     for op, extra in (("folder_set", f), ("folder_delete", {"id": f["id"]})):
         if ask(STORAGE, op, folder=extra).get("ok"):
@@ -200,7 +223,7 @@ def main():
             fail(f"the hourly run: {out}")
     g = settle("move")
     new = f"/var/srv/pools/two/shares/{NAME}"
-    if g["pool"] != "two" or g.get("move_error") or ls(new) != before or sh(f"sha256sum < '{new}/big'")[1] != want:
+    if g["pool"] != "two" or g.get("move_error") or bare(ls(new)) != bare(before) or open(f"{new}/late.txt").read() != "first version" or sh(f"sha256sum < '{new}/big'")[1] != want:
         fail(f"moved: {g}\n{before}\n---\n{ls(new)}")
     for _ in range(60):
         if not glob.glob("/var/srv/pools/one/shares/*") and not glob.glob("/var/srv/pools/one/shares/.*"):
@@ -208,7 +231,39 @@ def main():
         time.sleep(0.5)
     else:
         fail(f"left on the old pool: {os.listdir('/var/srv/pools/one/shares')}")
-    may("boris", "put v1 late.txt", "write after the move")
+    may("boris", "put v1 later.txt", "write after the move")
+    for _ in range(240):
+        if not folder()[0].get("carry"):
+            break
+        time.sleep(0.5)
+    else:
+        fail(f"the versions do not come: {folder()}")
+    have = os.listdir(snaps.format("two"))
+    at = lambda v, p: f"{snaps.format('two')}/{v}/{p}"  # noqa: E731
+    read = lambda p: open(p).read() if os.path.exists(p) else None  # noqa: E731
+    if read(at(d2, f"{NAME}/story.txt")) != "first version" or read(at(d1, f"{NAME}/story.txt")) in (None, "first version"):
+        fail(f"versions of the folder: {have}")
+    if read(at(n1, f"{NAME}/story.txt")) != read(at(d1, f"{NAME}/story.txt")) or read(at(n1, "neighbour/n.txt")) != "neighbour":
+        fail(f"a version of the new pool did not get the folder, or lost what it had: {have}")
+    if mid in have:
+        # It has the folder as of the last version before the move, and all of it.
+        if sh(f"sha256sum < '{at(mid, NAME + '/big')}'")[1] != want or read(at(mid, f"{NAME}/docs/report.txt")) is None:
+            fail(f"a version made during the move has a part of the folder: {os.listdir(at(mid, NAME))}")
+    if sh(f"sha256sum < '{at(d1, NAME + '/moved-big')}'")[1] != want:
+        fail("a big file of a version")
+    if [x for x in have if x.startswith(".")] or sh(f"touch '{at(d1, 'x')}'")[0] == 0 or sh(f"touch '{at(n1, 'x')}'")[0] == 0:
+        fail(f"left over, or writable: {have}")
+    used = int(sh(f"btrfs filesystem du -s --raw '{at(d1, NAME)}' | tail -1")[1].split()[1])
+    if used > 1 << 20:
+        fail(f"the version takes {used} bytes of its own: its files are not shared")
+    gmt = f"@GMT-{d2[:4]}.{d2[4:6]}.{d2[6:8]}-{d2[9:11]}.{d2[11:13]}.{d2[13:15]}"
+    may("carl", f"get {gmt}/story.txt old", "a version from before the move")
+    if open("old").read() != "first version":
+        fail("another version came back after the move")
+    code, out = sh("/usr/libexec/alpha/alpha-admin-priv snapshots")
+    if code != 0 or "mass" in sh("cat /var/lib/alpha/backup/snapshots.json")[1].lower() or '"paused"' in sh("cat /var/lib/alpha/backup/snapshots.json")[1]:
+        fail(f"the hourly run after the move: {out}")
+    ok("previous versions came along, into versions of the new pool and as their own, and share their files")
     may_not("carl", "put v1 evil.txt", "carl writes after the move")
     testparm()
     ok("moved to the other pool with owners, rights, times and the trash" + (", after a kill half way" if killed else " (the kill came late)"))
@@ -263,6 +318,63 @@ def main():
         fail(f"not erased: {os.listdir('/var/srv/pools/two/shares')}")
     testparm()
     ok("removal keeps the files, a new folder can take them; with the password they are erased")
+
+    # --- the page of a person (DIST-075) ------------------------------------------------------------
+    PW["dina"] = "Dina-pass-1"
+    for name in ("Albums", "Papers"):
+        good(ask(STORAGE, "folder_create", folder={**spec, "name": name, "everyone": "none", "people": {"carl": "read"}}), name)
+    albums, papers = folder("Albums")[0]["id"], folder("Papers")[0]["id"]
+    good(ask(PRIV, "user_create", user="dina", password=PW["dina"], admin=False, access={albums: "write"}, **ADMIN), "create dina")
+    may("dina", "put v1 album.txt", "a folder given with the account", "Albums")
+    may_not("dina", "ls", "a folder that was not given", "Papers")
+    # A folder that is open on a computer: smbclient stays connected.
+    def stays(user, share):
+        p = subprocess.Popen(["smbclient", f"//127.0.0.1/{share}", "-U", f"{user}%{PW[user]}", "-m", "SMB3"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.stdin.write("ls\n")
+        p.stdin.flush()
+        time.sleep(1.5)
+        return p
+
+    def goes_on(p, cmd):
+        try:
+            out = p.communicate(cmd + "\nexit\n", timeout=20)[0]
+        except BrokenPipeError:
+            return ""
+        return out
+
+    dina, carl = stays("dina", "Albums"), stays("carl", "Albums")
+    r = good(ask(PRIV, "user_smb", user="dina"), "user_smb")
+    if len(r["smb"]) != 1 or r["smb"][0]["folders"] != ["Albums"] or r["smb"][0]["addr"] != "127.0.0.1" or not r["smb"][0].get("since"):
+        fail(f"the computers of dina: {r}")
+    good(ask(PRIV, "user_folders", user="dina", access={albums: "none", papers: "read"}), "user_folders")
+    out = goes_on(dina, "get album.txt got-late")
+    if os.path.exists("got-late"):
+        fail(f"a folder that was open still gives its files: {out}")
+    out = goes_on(carl, "ls")
+    if "NT_STATUS" in out or "blocks" not in out:
+        fail(f"carl was disconnected too: {out}")
+    may_not("dina", "ls", "a folder that was taken away", "Albums")
+    may("dina", "ls", "a folder that was given", "Papers")
+    may_not("dina", "put v1 evil.txt", "only reading", "Papers")
+    if ask(PRIV, "user_folders", user="dina", access={papers: "write", "0123456789ab": "read"}).get("error") != "not_found" or folder("Papers")[0]["people"].get("dina") != "read":
+        fail("half of a wrong request was done")
+    dina = stays("dina", "Papers")
+    good(ask(PRIV, "user_smb_end", user="dina"), "user_smb_end")
+    if ask(PRIV, "user_smb", user="dina").get("smb"):
+        fail("dina is still connected")
+    goes_on(dina, "ls")
+    # A new password ends what was opened with the old one.
+    dina, before = stays("dina", "Papers"), PW["dina"]
+    PW["dina"] = "Dina-pass-2"
+    good(ask(PRIV, "user_password", user="dina", password=PW["dina"], **ADMIN), "user_password")
+    if ask(PRIV, "user_smb", user="dina").get("smb"):
+        fail("the connection of the old password goes on")
+    goes_on(dina, "ls")
+    may("dina", "ls", "the new password", "Papers")
+    PW["dina"] = before
+    may_not("dina", "ls", "the old password", "Papers")
+    ok("a new person has their folders at once; access taken away ends what is open, for nobody else")
 
     # --- a deleted user ----------------------------------------------------------------------------
     good(ask(STORAGE, "folder_create", folder={**spec, "everyone": "none", "people": {"boris": "write"}}), "one more")

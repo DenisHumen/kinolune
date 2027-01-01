@@ -258,6 +258,26 @@ void main() {
     await _end(t);
   });
 
+  testWidgets('a long press on an album opens its menu and does not play it', (
+    t,
+  ) async {
+    setSurface(t, _desktop);
+    final services = await demoServices();
+    await t.pumpWidget(testApp(services));
+    await settle(t, 6);
+    final music = _key('home-row-music');
+    await scrollHomeTo(t, music);
+    final album = find.descendant(of: music, matching: find.byType(AlbumCard));
+    // Clear of the bar that floats over the top of the page.
+    await Scrollable.ensureVisible(t.element(album.first), alignment: .4);
+    await settle(t, 6);
+    await t.longPress(album.first);
+    await settle(t, 8);
+    expect(_key('album-menu-play'), findsOneWidget);
+    expect(services.music.current, isNull);
+    await _end(t);
+  });
+
   test('recently added movies and shows share one row, newest first', () {
     LibraryItem item(String id, ItemKind kind, int day) => LibraryItem(
       id: id,
