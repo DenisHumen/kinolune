@@ -169,7 +169,9 @@ struct FixtureLibrary: LibraryBrowsing {
         return HomeContent(
             continueWatching: [started, next].filter(visible),
             recentMovies: Array(Self.movieList.reversed().filter(visible).prefix(rowLimit)),
-            recentShows: Array(Self.showList.filter(visible).prefix(rowLimit))
+            recentShows: Array(Self.showList.filter(visible).prefix(rowLimit)),
+            playlists: [TVPlaylist(id: 1, name: "Evening", items: [Self.movieList[1], Self.movieList[0]].filter(visible))]
+                .filter { !$0.items.isEmpty }
         )
     }
 

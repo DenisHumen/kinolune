@@ -67,11 +67,23 @@ struct TVItem: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A playlist of videos (TV-023): a shelf of Home under its name.
+struct TVPlaylist: Identifiable, Equatable, Sendable {
+    var id: Int64
+    var name: String
+    var items: [TVItem]
+
+    /// The shelf's id, in the focus and in the tests.
+    var row: String { "row-playlist-\(id)" }
+}
+
 /// The rows of Home.
 struct HomeContent: Equatable, Sendable {
     var continueWatching: [TVItem] = []
     var recentMovies: [TVItem] = []
     var recentShows: [TVItem] = []
+    /// Below the rows; never the first thing on the page.
+    var playlists: [TVPlaylist] = []
 
     var isEmpty: Bool { continueWatching.isEmpty && recentMovies.isEmpty && recentShows.isEmpty }
 
@@ -214,6 +226,8 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
 final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     /// File name of the core's library database (the same on every platform).
     static let databaseFileName = "kinolune-core.db"
+    /// Playlists on Home: the ones changed last.
+    static let playlistLimit: UInt32 = 8
 
     /// Also the profiles of the library (ProfileService.swift, TV-011).
     let browser: CoreLibraryBrowser
@@ -246,8 +260,24 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
         return try HomeContent(
             continueWatching: continuing,
             recentMovies: marked(browser.recentlyAdded(kind: .movie, max: limit), .movie),
-            recentShows: marked(browser.recentlyAdded(kind: .show, max: limit), .show)
+            recentShows: marked(browser.recentlyAdded(kind: .show, max: limit), .show),
+            playlists: playlists(rowLimit: limit)
         )
+    }
+
+    /// TV-023: the shelves under the rows. Posters stand there, so an
+    /// episode has the one of its show.
+    private func playlists(rowLimit: UInt32) throws -> [TVPlaylist] {
+        try browser.videoPlaylists(maxLists: Self.playlistLimit, maxItems: rowLimit).map { list in
+            try TVPlaylist(id: list.id, name: list.name, items: list.items.map {
+                var item = try withShowTitle(TVItem($0))
+                if let p = try browser.progress(id: item.id) { item.apply(p) }
+                if let showID = item.showID, let show = try browser.item(id: showID) {
+                    item.posterURL = TVItem.imageURL(show.posterUrl) ?? item.posterURL
+                }
+                return item
+            })
+        }
     }
 
     func newest(limit: Int) throws -> [NewTitle] {

@@ -3321,6 +3321,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-25 | (BUG-734) Источник уснул посреди фильма → «Попробовать снова» в фокусе (id player-error-retry), фильм продолжается с того же места | — | — | — | — | ⬜ | — | — | — |
 | TVOS-26 | (BUG-734) Начатый фильм или серия → «С начала» (id detail-from-beginning) рядом с «Продолжить» | — | — | — | — | ⬜ | — | — | — |
 | TVOS-27 | (BUG-734) «Настройки → О приложении»: «Политика конфиденциальности» (id settings-privacy) с QR-кодом и «Лицензии» (id settings-licences) листаются пультом, «Назад» возвращает на ту же строку | — | — | — | — | ⬜ | — | — | — |
+| TVOS-28 | (TV-023) Плейлист фильмов и серий, собранный на телефоне → на Главной Apple TV под рядами «Новое» полка с его именем, в его порядке, не больше восьми плейлистов; пустого здесь плейлиста нет; детский профиль видит только разрешённое | — | — | — | — | ✅ 2027-01-02 | — | — | — |
 
 Автотесты: TVOS-22 — clients/apple/TVApp/UITests/TVAppUITests.swift, clients/apple/TVApp/Tests/DemoLibraryTests.swift; TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-21 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-20, TVOS-21 — clients/apple/TVApp/Tests/ViewSettingsTests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
 

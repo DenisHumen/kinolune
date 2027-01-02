@@ -150,8 +150,14 @@ struct HomeView: View {
     @ViewBuilder
     private var rows: some View {
         ForEach(browse.home.rows, id: \.self) { row in
-            if row == leadRow { leadCards(row) } else { shelf(row) }
+            if row == leadRow {
+                leadCards(row)
+            } else {
+                shelf(Self.title(row), row.rawValue, browse.home.items(row))
+            }
         }
+        // TV-023: the person's own playlists, each under its name.
+        ForEach(browse.home.playlists) { shelf($0.name, $0.row, $0.items) }
         if browse.demo != nil { demoLine }
     }
 
@@ -186,11 +192,9 @@ struct HomeView: View {
         return dwell.resting && !voiceOver && contrast != .increased ? CardLight.far : CardLight.neighbour
     }
 
-    private func shelf(_ row: HomeContent.Row) -> some View {
-        CardRow(
-            title: Self.title(row), id: row.rawValue, lit: dwell.litRow == row.rawValue, items: browse.home.items(row)
-        ) { item in
-            PosterCard(item: item, words: .shelf, focus: .from(dwell, row: row.rawValue, around: CardLight.neighbour)) {
+    private func shelf(_ title: String, _ row: String, _ items: [TVItem]) -> some View {
+        CardRow(title: title, id: row, lit: dwell.litRow == row, items: items) { item in
+            PosterCard(item: item, words: .shelf, focus: .from(dwell, row: row, around: CardLight.neighbour)) {
                 open(item)
             }
         }
