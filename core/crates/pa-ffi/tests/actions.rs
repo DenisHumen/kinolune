@@ -80,7 +80,7 @@ fn a_show_is_marked_with_all_its_episodes() {
     assert!(lib.set_watched(vec![show.clone()], true).unwrap());
     assert_eq!(
         lib.watched_titles(LibraryItemKind::Show).unwrap(),
-        [show.clone()]
+        std::slice::from_ref(&show)
     );
     assert!(!lib.set_watched(vec![show.clone()], true).unwrap());
     assert!(lib.set_watched(vec![show], false).unwrap());
