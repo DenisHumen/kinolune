@@ -28,11 +28,22 @@ done
 for p in aplay amixer flock kdialog notify-send cec-ctl cage kwin_wayland startplasma-wayland; do
     command -v "$p" >/dev/null || bad "no program $p"
 done
+# DIST-062: the server is in the image, off and closed.
+for p in /usr/bin/kinolune-server-setup /usr/libexec/kinolune/kinolune-server-switch /usr/libexec/alpha/alpha-media /usr/libexec/alpha/alpha-admin; do
+    { [ -x "$p" ] && ! ldd "$p" | grep -q 'not found'; } || bad "no $p, or it misses a library"
+done
+for u in kinolune-server.target alpha-media.service alpha-admin.service alpha-admin-auth.socket smb.service nmb.service wsdd.service alpha-notify.service; do
+    [ "$(systemctl is-enabled "$u" 2>/dev/null)" != enabled ] || bad "$u starts although the server is off"
+done
+for s in http https samba ws-discovery; do
+    firewall-offline-cmd --query-service="$s" >/dev/null 2>&1 && bad "the firewall is open for $s"
+done
+[ -n "$(find /usr/share/licenses/kinolune-server-setup -type f ! -name SPDX 2>/dev/null)" ] || bad "no licences of the server setup"
 [ "$(systemctl is-enabled kinolune-start-sound.service)" = enabled ] || bad "the start sound is not enabled"
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"
 grep -q -- '-default-auto=download' /usr/lib/systemd/system/alpha-updated.service.d/10-desktop.conf || bad "updates install themselves"
 grep -rqs 'lock_screen=false' /etc/xdg && bad "locking is off for everybody"
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates"
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates, the server is off"
 exit "${fail}"
 CHECK
 log "Desktop image OK"

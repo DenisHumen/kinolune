@@ -256,6 +256,12 @@ jobs:
           distro/desktop/tests/start-sound-test.sh
           python3 distro/desktop/theme/generate.py --check
 
+      - name: Server setup, the switch (DIST-062)
+        run: |
+          cd distro/server-setup
+          cargo fmt --all --check
+          cargo test --locked -p kinolune-server-switch
+
       - name: Desktop test
         env:
           ENGINE: docker

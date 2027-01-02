@@ -13,6 +13,7 @@ distro/desktop/tests/session-test.sh                     # правила сеа
 distro/desktop/tests/start-sound-test.sh                 # звук при включении: когда, куда и как громко, без VM и без звука
 distro/tests/branding.sh localhost/alpha-os-desktop:dev  # нет бренда Fedora, один сеанс, приложение на месте
 distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, источники программ
+distro/desktop/tests/server-switch-container.sh          # сервер внутри Desktop: выключен, включён, выключен (DIST-062), ~2 мин, без VM
 distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: всё ниже, со снимками (SHOTS=каталог)
 ```
 
@@ -22,6 +23,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 |---|---|
 | `packages.txt` | пакеты поверх базы, без слабых зависимостей |
 | `shared-files.txt` | какие файлы `distro/rootfs` общие с Server; пропавший файл останавливает сборку |
+| `server-packages.txt` | пакеты сервера внутри Desktop (DIST-062) |
 | `settings/` | пакет без файлов вместо `kde-settings-plasma` и `plasma-lookandfeel-fedora` (тема и обои Fedora) |
 | `theme/generate.py` | схема цвета и обои из токенов «Оникс»; `--check` — не устарели ли |
 | `sound/generate.py` | звук при включении; `--check` — тот ли файл в образе |
@@ -52,6 +54,12 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 - Тишина: звук был выключен, выбран Bluetooth, сеанс уже открыт, система запущена впервые после обновления или возврата, обновление ещё не прошло проверку здоровья. Поэтому ночное обновление никого не разбудит. Первое включение днём после обновления тоже тихое.
 - WirePlumber при старте пробует все выходы и бросает занятые. Если звук ещё не кончился, он ждёт: обычно до 3 с, не больше 7. Картинка этого не ждёт.
 - Выключить: «Параметры системы» → «Звук при включении» или `kinolune-start-sound off`; на всю машину — `KINOLUNE_START_SOUND=no` в `/etc/kinolune/session.conf` или параметр ядра `kinolune.start-sound=0`. Из режима ТВ выключателя пока нет.
+
+## Сервер
+
+«Настройка сервера» включает на этом компьютере тот же сервер, что в Kinolune OS Server, одной кнопкой; до этого он не занимает ни памяти, ни портов. Устройство и проверка — [`distro/server-setup/README.md`](../server-setup/README.md).
+
+Чего на Desktop пока нет из Server: приложений в контейнерах, ИБП, своей консоли, проверок здоровья 42–44. Выключить сервер можно только из окна, веб-управление говорит, где оно.
 
 ## Пользователь
 
