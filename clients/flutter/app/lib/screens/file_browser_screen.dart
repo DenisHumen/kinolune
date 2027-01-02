@@ -115,35 +115,69 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   String? _cameFrom;
   final _cameRow = FocusNode(debugLabel: 'file-browser-back');
 
-  /// Another folder is shown: the remote goes to a row of it, once.
-  bool _toRow = false;
+  /// Another folder than before is being read.
+  bool _moved = false;
 
-  /// The row may lie below what is built: the rows are of one height, so the
-  /// page goes to where it must be, and looks again.
-  void _toCameRow(int index, [int looks = 4]) {
+  /// Where each folder was left, for «Back»; another folder is read from its
+  /// top.
+  final _offsets = <String, double>{};
+
+  /// What the rows scroll in; null before there are any.
+  ScrollPosition? get _page {
+    ScrollPosition? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e case StatefulElement(:final ScrollableState state)
+          when state.position.axis == Axis.vertical) {
+        found = state.position;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    _focus.context?.visitChildElements(visit);
+    return found;
+  }
+
+  /// A folder is on the page: to its place, and on a TV the remote to a row
+  /// of it, the one of [index] or the first.
+  void _toPlace(int index) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final page = mounted ? _page : null;
+        if (page == null || !page.hasContentDimensions) return;
+        final to = (_cameFrom == null ? 0.0 : _offsets[_dir] ?? 0.0).clamp(
+          page.minScrollExtent,
+          page.maxScrollExtent,
+        );
+        if (page.pixels != to) page.jumpTo(to);
+        if (KDensity.of(context).isTv) _toRowOf(index);
+      })
+      ..scheduleFrame();
+  }
+
+  void _toRowOf(int index, [int looks = 4]) {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
         if (_cameRow.context != null) return _cameRow.requestFocus();
+        final page = _page;
         final rows = [
           for (final n in _focus.traversalDescendants)
             if (n.context?.findAncestorWidgetOfExactType<_EntryRow>() != null)
               n,
-        ];
-        final page = rows.isEmpty
-            ? null
-            : Scrollable.maybeOf(rows.first.context!, axis: Axis.vertical);
-        if (page == null) return;
-        rows.sort((a, b) => a.rect.top.compareTo(b.rect.top));
-        // A folder just opened; or that row is gone, or out of reach of a few
-        // looks.
+        ]..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+        if (rows.isEmpty || page == null) return;
+        // A folder just opened; or that row is gone, or out of reach.
         if (index < 0 || looks == 0) return rows.first.requestFocus();
+        // Below what is built: the rows are about as tall as each other.
         final step = rows.length < 2
             ? rows.first.rect.height
             : (rows.last.rect.top - rows.first.rect.top) / (rows.length - 1);
-        final at = page.position;
-        at.jumpTo((step * index).clamp(at.minScrollExtent, at.maxScrollExtent));
-        _toCameRow(index, looks - 1);
+        page.jumpTo(
+          (step * index).clamp(page.minScrollExtent, page.maxScrollExtent),
+        );
+        _toRowOf(index, looks - 1);
       })
       ..scheduleFrame();
   }
@@ -273,11 +307,12 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
         });
         // The row that had focus may be gone with the old folder: keep keys
         // (Backspace) working. On TV the new first row autofocuses.
-        if (!KDensity.of(context).isTv) {
-          if (!_focus.hasFocus) _focus.requestFocus();
-        } else if (_toRow) {
-          _toRow = false;
-          _toCameRow(_shownEntries().indexWhere((e) => e.relPath == _cameFrom));
+        if (!KDensity.of(context).isTv && !_focus.hasFocus) {
+          _focus.requestFocus();
+        }
+        if (_moved) {
+          _moved = false;
+          _toPlace(_shownEntries().indexWhere((e) => e.relPath == _cameFrom));
         }
       }
     } catch (e) {
@@ -369,8 +404,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
 
   void _go(String dir) {
     if (dir == _dir) return;
+    _offsets[_dir] = _page?.pixels ?? 0;
     _cameFrom = null;
-    _toRow = true;
+    _moved = true;
     setState(() => _dir = dir);
     unawaited(_load());
   }

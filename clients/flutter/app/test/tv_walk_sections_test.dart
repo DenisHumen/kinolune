@@ -160,13 +160,68 @@ void main() {
     expect((Offset.zero & tvWalkSize).contains(rect.center), isTrue);
     await done(t, s);
   });
+
+  testWidgets('a folder is read from its top, «Back» is where one was', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, section: Section.movies));
+    await settle(t, 6);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    shell
+        .navigatorOf(shell.section)!
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => FileBrowserScreen(
+              source: s.managedSources.first,
+              browser: _ManyFolders(inside: 300),
+            ),
+          ),
+        )
+        .ignore();
+    await settle(t, 14);
+    ScrollPosition page() => t
+        .state<ScrollableState>(
+          find
+              .ancestor(
+                of: find
+                    .byWidgetPredicate(
+                      (w) => '${w.key}'.contains('browser-entry-'),
+                    )
+                    .first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    page().jumpTo(4000);
+    await settle(t, 4);
+    await t.tap(
+      find
+          .byWidgetPredicate((w) => '${w.key}'.contains('browser-entry-'))
+          .hitTestable()
+          .first,
+    );
+    await settle(t, 10);
+    expect(page().pixels, 0);
+    expect(find.text('g0').hitTestable(), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(t, 10);
+    expect(page().pixels, 4000);
+    await done(t, s);
+  });
 }
 
 class _ManyFolders implements SourceBrowser {
+  _ManyFolders({this.inside = 2});
+
+  final int inside;
+
   @override
   Future<BrowseListing> list(ManagedSource source, String dir) async =>
       BrowseListing([
-        for (var i = 0; i < (dir.isEmpty ? 300 : 2); i++)
+        for (var i = 0; i < (dir.isEmpty ? 300 : inside); i++)
           if (dir.isEmpty ? 'f${'$i'.padLeft(3, '0')}' : 'g$i' case final name)
             BrowseEntry(
               name: name,
