@@ -83,25 +83,3 @@ function rows(text, found) {
     }
     return out;
 }
-// What a file of the app says; anything else counts as no file at all.
-function read(text, version) {
-    try {
-        const value = JSON.parse(text);
-        return value && value.version === version ? value : null;
-    } catch (e) {
-        return null;
-    }
-}
-function titles(value) {
-    if (!value || !Array.isArray(value.titles)) {
-        return [];
-    }
-    return value.titles.filter(t => t && typeof t.title === "string" && /^kinolune:\/\/[a-z]+\//.test(t.link)).slice(0, 3).map(t => ({
-        title: t.title,
-        line: typeof t.line === "string" ? t.line : "",
-        part: typeof t.part === "number" ? Math.max(0, Math.min(1, t.part)) : 0,
-        minutes: typeof t.minutes === "number" && t.minutes > 0 ? Math.round(t.minutes) : 0,
-        picture: typeof t.picture === "string" && t.picture.startsWith("/") ? "file://" + t.picture.split("/").map(encodeURIComponent).join("/") : "",
-        link: t.link
-    }));
-}

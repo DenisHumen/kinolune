@@ -50,8 +50,10 @@ PlasmoidItem {
         }
         return Math.ceil(wide);
     }
-    FontMetrics { id: small; font: date.font }
-    PanelText { id: date; role: "second"; visible: false }
+    // The room that today does not need stays at the left, so the badge stands by the date.
+    readonly property int dayWidth: Math.min(dateWidth, Math.ceil(Math.max(small.advanceWidth(day), small.advanceWidth(date))))
+    FontMetrics { id: small; font: sample.font }
+    PanelText { id: sample; role: "second"; visible: false }
     PanelText { id: large; role: "clock"; visible: false; text: root.hours.replace(/\d/g, "0") }
     PanelText { id: letters; visible: false; text: root.half }
 
@@ -87,6 +89,7 @@ PlasmoidItem {
 
         Row {
             height: parent.height
+            leftPadding: root.block.level === 0 && !cell.vertical ? root.dateWidth - root.dayWidth : 0
             spacing: 12
 
             Badge {
@@ -104,7 +107,7 @@ PlasmoidItem {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.block.level === 0 && !cell.vertical
-                width: root.dateWidth
+                width: root.dayWidth
                 component Small: PanelText {
                     anchors.right: parent.right
                     role: "second"

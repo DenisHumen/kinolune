@@ -7,12 +7,14 @@ here=/tree/distro/desktop/tests/panel
 if [[ "$(id -u)" == 0 ]]; then
     # The look of this tree over the one of the image; what the tree no longer has goes away.
     share=/usr/share
-    rm -rf ${share}/icons/kinolune* ${share}/plasma/desktoptheme/kinolune* ${share}/plasma/look-and-feel/org.kinolune.* \
-        ${share}/plasma/plasmoids/org.kinolune.* /usr/lib64/qt6/qml/org/kinolune /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ${share}/kinolune-os/panel-views
-    cp -a --no-preserve=ownership /tree/distro/desktop/rootfs/. /
-    [[ ! -d /tree/distro/.work/panel/out/usr ]] || cp -a --no-preserve=ownership /tree/distro/.work/panel/out/. /
-    cp --no-preserve=ownership /tree/distro/welcome/desktop/*.desktop ${share}/applications/
-    rm -f ${share}/icons/*/icon-theme.cache
+    if [[ "${TREE:-1}" == 1 ]]; then
+        rm -rf ${share}/icons/kinolune* ${share}/plasma/desktoptheme/kinolune* ${share}/plasma/look-and-feel/org.kinolune.* \
+            ${share}/plasma/plasmoids/org.kinolune.* /usr/lib64/qt6/qml/org/kinolune /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ${share}/kinolune-os/panel-views
+        cp -a --no-preserve=ownership /tree/distro/desktop/rootfs/. /
+        [[ ! -d /tree/distro/.work/panel/out/usr ]] || cp -a --no-preserve=ownership /tree/distro/.work/panel/out/. /
+        cp --no-preserve=ownership /tree/distro/welcome/desktop/*.desktop ${share}/applications/
+        rm -f ${share}/icons/*/icon-theme.cache
+    fi
     for id in ${WITHOUT//,/ }; do
         case "${id}" in
             module) rm -rf /usr/lib64/qt6/qml/org/kinolune/glass ;;
@@ -23,10 +25,6 @@ if [[ "$(id -u)" == 0 ]]; then
             *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
         esac
     done
-    if [[ "${FILM}" == 1 ]]; then
-        cp "${here}/film.qml" ${share}/plasma/plasmoids/org.kinolune.film/contents/ui/main.qml
-        sed -i 's|// "org.kinolune.film"|"org.kinolune.film"|' ${share}/plasma/look-and-feel/org.kinolune.*/contents/layouts/*.js
-    fi
     if [[ -f /layout.js ]]; then
         for f in "${share}"/plasma/look-and-feel/org.kinolune.*/contents/layouts/org.kde.plasma.desktop-layout.js; do cp /layout.js "$f"; done
     fi

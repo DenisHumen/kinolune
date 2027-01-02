@@ -113,7 +113,8 @@ GridView {
                 (id, argument) => grid.menu.programs.trigger(grid.model, index, id, argument), grid.all ? undefined : index), tile, x, y);
         }
 
-        onAsked: (x, y) => ask(x, y)
+        hasMenu: true
+        onMenuWanted: (x, y) => ask(x, y)
         movable: true
         onTaken: icon.grabToImage(result => {
             dragged.Drag.imageSource = result.url;

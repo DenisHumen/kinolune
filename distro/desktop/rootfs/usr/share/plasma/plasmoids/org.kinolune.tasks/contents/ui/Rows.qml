@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
+import QtQuick.Templates as T
 
 import org.kde.kirigami as Kirigami
 
@@ -73,6 +74,12 @@ PopupFrame {
         implicitWidth: rows.contentWidth
         implicitHeight: Math.min(rows.most, rows.entries.length * 40)
         clip: true
+        T.ScrollBar.vertical: Scroller {
+            parent: rows
+            list: view
+            x: rows.inset + rows.contentWidth + 2
+            y: view.y + rows.inset + 4
+        }
         boundsBehavior: Flickable.StopAtBounds
         model: rows.entries.length
         keyNavigationEnabled: true
@@ -142,24 +149,16 @@ PopupFrame {
                 count: line.entry?.windows?.length ?? 0
                 active: (line.entry?.windows ?? []).findIndex(w => w.active)
             }
-            MouseArea {
+            SignButton {
                 id: shut
                 x: parent.width - width - 4
                 anchors.verticalCenter: parent.verticalCenter
-                width: 32
-                height: 32
-                hoverEnabled: true
+                size: 32
+                sign: "close"
+                activeFocusOnTab: false
                 visible: rows.kind === "windows" && (line.under || line.ListView.isCurrentItem)
-                onClicked: rows.tasks.requestClose(line.entry.at)
-                Accessible.role: Accessible.Button
-                Accessible.name: rows.words("closeWindow", line.entry?.title ?? "")
-                Well {
-                    anchors.fill: parent
-                    radius: 8
-                    hovered: parent.containsMouse
-                    pressed: parent.pressed
-                }
-                Glyph { anchors.centerIn: parent; name: "close"; size: 16 }
+                onActivated: rows.tasks.requestClose(line.entry.at)
+                name: rows.words("closeWindow", line.entry?.title ?? "")
             }
         }
     }

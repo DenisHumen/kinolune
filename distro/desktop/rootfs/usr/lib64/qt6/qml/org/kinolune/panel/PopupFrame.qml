@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
 
@@ -13,11 +14,14 @@ Item {
     default property alias content: column.data
     property alias spacing: column.spacing
     property alias trailing: corner.data // at the right of the heading
+    property Block block: null // of the applet, when this is its popup
     property string heading
     property real contentWidth: 360
     property real padding: Look.popupPadding
     // The theme already keeps 8 (theme/plasma_style.py, popup).
     readonly property real inset: padding - 8
+
+    Window.onWindowChanged: block?.hang(Window.window)
 
     Layout.minimumWidth: contentWidth + 2 * inset
     Layout.preferredWidth: Layout.minimumWidth

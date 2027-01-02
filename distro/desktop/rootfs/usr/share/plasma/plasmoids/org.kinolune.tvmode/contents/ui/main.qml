@@ -114,6 +114,7 @@ PlasmoidItem {
     fullRepresentation: PopupFrame {
         id: card
 
+        block: root.block
         contentWidth: 332
         padding: 20
         spacing: 0

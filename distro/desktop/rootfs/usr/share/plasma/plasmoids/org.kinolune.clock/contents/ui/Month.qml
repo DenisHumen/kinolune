@@ -49,15 +49,7 @@ ColumnLayout {
         Layout.preferredHeight: 28
         spacing: 2
         PanelText { Layout.fillWidth: true; role: "heading"; text: month.heading; font.underline: month.activeFocus }
-        component Turn: Press {
-            id: turner
-            property string sign
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 28
-            radius: 10
-            grow: 6
-            Glyph { anchors.centerIn: parent; name: turner.sign; size: 18 }
-        }
+        component Turn: SignButton { size: 28; Layout.preferredWidth: 32; signSize: 18 }
         Turn { sign: "chevron-left"; name: month.applet.say("back"); onActivated: month.turn(-1) }
         Turn { sign: "chevron-right"; name: month.applet.say("forward"); Layout.rightMargin: -7; onActivated: month.turn(1) }
     }

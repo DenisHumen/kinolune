@@ -20,7 +20,7 @@ Column {
             title: list.tray.name(model)
             news: list.tray.news(model)
             trailing: list.tray.calls(model) ? "notification" : ""
-            menu: true
+            hasMenu: true
             onActivated: if (list.tray.open(model, index, row)) list.host.close()
             onMenuWanted: (x, y) => list.tray.menu(model, index, row, x, y)
         }

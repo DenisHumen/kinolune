@@ -111,7 +111,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 ### Договор блока
 
-Корень блока — `PlasmoidItem` (другого Plasma не разрешает), в нём `Block` и `Cell`. Самый короткий целый пример — [`tests/panel/film.qml`](tests/panel/film.qml), настоящий блок — `org.kinolune.tvmode`.
+Корень блока — `PlasmoidItem` (другого Plasma не разрешает), в нём `Block` и `Cell`. Самый короткий пример — `org.kinolune.tvmode`.
 
 ```qml
 PlasmoidItem {
@@ -152,7 +152,7 @@ PlasmoidItem {
 - Двигать и проявлять блок при смене вида не нужно, это делает панель. Своя анимация в покое запрещена.
 
 - **Состояние и окошко.** Пока окошко открыто, Plasma сама пишет `Plasmoid.status` и обрывает привязку. Блок, который умеет прятаться, присваивает состояние сам: пример в `org.kinolune.film`.
-- Плашка под частью блока, у которой открыто своё окно (список окон программы), — `well.lit`.
+- Плашка под частью блока, у которой открыто своё окно (список окон программы), — `well.open`.
 
 ### Фильм и программы
 
@@ -277,7 +277,7 @@ PanelView {
 ```bash
 distro/desktop/tests/panel-shots.sh --image localhost/alpha-os-desktop:dev   # один раз: образы для снимков и сборки из готового Desktop
 distro/desktop/tests/panel-shots.sh --build                                  # после правки panel/ (C++), около минуты
-distro/desktop/tests/panel-shots.sh --film "wall KinoluneCrescent" "view islands" "sleep 2" "shot islands panel"
+distro/desktop/tests/panel-shots.sh "wall KinoluneCrescent" "view islands" "sleep 2" "shot islands panel"
 distro/desktop/tests/panel-shots.sh --pace 0.05 "view islands" "film go 10"   # движение в 20 раз медленнее, кадр за кадром
 distro/desktop/tests/panel-shots.sh --theme light --lang uk "window org.kde.dolphin max" "shot files"
 distro/desktop/tests/panel-shots.sh --size 3840x2160 --scale 3 "click 30,-36" "shot menu"

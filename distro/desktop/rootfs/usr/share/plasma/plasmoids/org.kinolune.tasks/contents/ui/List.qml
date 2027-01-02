@@ -63,7 +63,7 @@ FocusScope {
             name: root.say("more", hidden)
             well.raised: true
             well.inUse: used
-            well.lit: root.popup.cell === more
+            well.open: root.popup.cell === more
             Keys.onLeftPressed: list.go(root.shown, -1)
             onActivated: root.popup.toggle(more, "more", -1)
 

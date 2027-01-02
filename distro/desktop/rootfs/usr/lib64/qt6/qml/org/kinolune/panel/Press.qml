@@ -16,10 +16,12 @@ Item {
     property real grow: 0 // how far a press counts outside of what is drawn (36 drawn, 44 pressed)
     property bool checkable: false
     property bool checked: false
-    property bool menu: false // has a menu of its own: right button or a long press
+    property bool hasMenu: false // has a menu of its own: the right button, or a finger that stays
+    property bool movable: false // the pointer can take it somewhere
 
     signal activated
     signal menuWanted(real x, real y)
+    signal taken // the pointer begins to drag it
 
     activeFocusOnTab: enabled
     Keys.onPressed: event => {
@@ -28,7 +30,7 @@ Item {
             if (!event.isAutoRepeat) {
                 activated();
             }
-        } else if (event.key === Qt.Key_Menu && menu) {
+        } else if (event.key === Qt.Key_Menu && hasMenu) {
             event.accepted = true;
             menuWanted(width / 2, height / 2);
         }
@@ -53,12 +55,38 @@ Item {
     }
     MouseArea {
         id: area
+        property point from
         anchors.fill: parent
         anchors.margins: -press.grow
         hoverEnabled: true
-        acceptedButtons: press.menu ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-        onClicked: mouse => mouse.button === Qt.RightButton ? press.menuWanted(mouse.x, mouse.y) : press.activated()
-        onPressAndHold: mouse => press.menu ? press.menuWanted(mouse.x, mouse.y) : press.activated()
+        acceptedButtons: press.hasMenu ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+        onPressed: mouse => {
+            from = Qt.point(mouse.x, mouse.y);
+            // A list scrolls under a finger, not under the pointer.
+            preventStealing = press.movable && mouse.source === Qt.MouseEventNotSynthesized;
+            if (mouse.button === Qt.RightButton) {
+                press.menuWanted(mouse.x + x, mouse.y + y);
+            }
+        }
+        onPressAndHold: mouse => {
+            // The pointer has the right button for a menu: its long press is a press.
+            mouse.accepted = press.hasMenu && mouse.source !== Qt.MouseEventNotSynthesized;
+            if (mouse.accepted) {
+                press.menuWanted(mouse.x + x, mouse.y + y);
+            }
+        }
+        onPositionChanged: mouse => {
+            if (preventStealing && (pressedButtons & Qt.LeftButton)
+                && Math.hypot(mouse.x - from.x, mouse.y - from.y) > Application.styleHints.startDragDistance) {
+                preventStealing = false;
+                press.taken();
+            }
+        }
+        onClicked: mouse => {
+            if (mouse.button === Qt.LeftButton) {
+                press.activated();
+            }
+        }
     }
     Item {
         id: inside

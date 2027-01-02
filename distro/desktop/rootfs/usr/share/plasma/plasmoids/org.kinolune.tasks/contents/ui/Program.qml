@@ -46,7 +46,7 @@ Cell {
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     pressAndHoldInterval: 500
     well.inUse: active
-    well.lit: root.popup.cell === cell
+    well.open: root.popup.cell === cell
     well.hovered: containsMouse || list.fileOver === index || picked !== null
 
     name: [title, starting ? root.say("starting") : windows.length > 1 ? root.say("windows", windows.length) : "",

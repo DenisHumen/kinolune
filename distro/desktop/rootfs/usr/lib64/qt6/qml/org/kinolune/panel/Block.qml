@@ -27,5 +27,14 @@ QtObject {
     // Shapes that come from the view.
     readonly property real cellRadius: view?.cellRadius ?? Look.cellRadius
     readonly property real pictureRadius: view?.pictureRadius ?? Look.pictureRadius
+    // For the window of a popup: 8 above the plate and 8 from the side, also over a window. Our panel
+    // keeps 8 above its plate for the shadow, and Plasma would measure from there; "floating" means
+    // only this for a popup: measured from the button, which ends with the plate.
+    function hang(window) {
+        if (view !== null && window?.floating !== undefined) {
+            window.margin = 8;
+            window.floating = true;
+        }
+    }
     readonly property bool wells: low || (view?.wells ?? true)
 }

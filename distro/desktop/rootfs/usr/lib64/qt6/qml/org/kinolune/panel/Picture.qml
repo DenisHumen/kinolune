@@ -4,8 +4,6 @@ import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
 
-import org.kinolune.panel
-
 // The picture of a film or the cover of an album; a sign until there is one.
 Item {
     id: picture

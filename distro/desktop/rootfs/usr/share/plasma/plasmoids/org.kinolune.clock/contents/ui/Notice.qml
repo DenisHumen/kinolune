@@ -87,19 +87,16 @@ Press {
                     Layout.preferredHeight: 16
                     readonly property bool cross: (notice.containsMouse || notice.activeFocus || remove.containsMouse || remove.activeFocus) && !notice.running
                     PanelText { id: clock; anchors.right: parent.right; role: "second"; text: notice.moment; visible: !parent.cross }
-                    Press {
+                    SignButton {
                         id: remove
                         anchors.right: parent.right
                         anchors.rightMargin: -4
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 24
-                        height: 24
-                        radius: 12
-                        grow: 8
+                        size: 24
+                        sign: "close"
                         visible: parent.cross
                         name: notice.sheet.say("remove")
                         onActivated: notice.history.remove(notice.index)
-                        Glyph { anchors.centerIn: parent; name: "close"; size: 16 }
                     }
                 }
             }

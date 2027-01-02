@@ -10,6 +10,7 @@ set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 SHOTS="${DISTRO_DIR}/desktop/tests/panel-shots.sh"
 LAYOUT="${DISTRO_DIR}/desktop/rootfs/usr/share/plasma/look-and-feel/org.kinolune.onyx.desktop/contents/layouts/org.kde.plasma.desktop-layout.js"
+ORDER=/tree/distro/desktop/tests/panel/order.js
 T="$(mktemp -d)"
 OUT="${OUT:-${T}/out}"
 mkdir -p "${OUT}"
@@ -21,18 +22,14 @@ run() { # run NAME ARGS... : the answer of the steps in ${said}
     shift
     rm -rf "${OUT:?}/${name}" # what is left of the last time must not answer
     mkdir -p "${OUT}/${name}"
-    cp "${T}/order.js" "${OUT}/${name}/"
     said="$("${SHOTS}" --out "${OUT}/${name}" "$@" 2>&1)" || bad "${name}: the desktop did not do what was asked"
     printf '%s\n' "${said}" > "${OUT}/${name}.txt"
-    ! grep -q 'org.kinolune\|org/kinolune' <<< "${said//applets:*/}" || bad "${name}: complaints about our files: $(grep kinolune <<< "${said//applets:*/}")"
+    local complaints
+    complaints="$(grep -v '^applets:' <<< "${said}" | grep 'org\.kinolune\|org/kinolune')" && bad "${name}: complaints about our files: ${complaints}"
+    return 0
 }
-cat > "${T}/order.js" <<'JS'
-var names = { "org.kde.plasma.panelspacer": "|" };
-print("applets: " + panels().map(p => p.height + " " + p.widgetIds.map(id => p.widgetById(id).type).map(t => names[t] || t.split(".").pop()).join(" ")).join("; ") + "\n");
-JS
-
 # What is finished stands in the panel, the rest is stock.
-want="56"
+want="org.kinolune.panel 56"
 for part in launcher:kickoff film: '|' tasks:icontasks '|' status:systemtray clock:digitalclock tvmode:; do
     if [[ "${part}" == '|' ]]; then want+=" |"; continue; fi
     if grep -q "^ *\"org.kinolune.${part%%:*}\"" "${LAYOUT}"; then
@@ -41,7 +38,7 @@ for part in launcher:kickoff film: '|' tasks:icontasks '|' status:systemtray clo
     elif [[ -n "${part#*:}" ]]; then want+=" ${part#*:}"; fi
 done
 log "A new person"
-run new --lang ru "script /out/order.js" "names" "click -1,-1" "sleep 1" "click 1,-1" "sleep 1" "shot corner" "key Escape" \
+run new --lang ru "script ${ORDER}" "names" "click -1,-1" "sleep 1" "click 1,-1" "sleep 1" "shot corner" "key Escape" \
     "key Meta+Alt+p" "key Tab Tab" "shot focus panel"
 grep -qxF "applets: ${want}" <<< "${said}" || bad "the order is not '${want}': $(grep applets <<< "${said}")"
 [[ "$(cat "${OUT}/new/session-select.log" 2>/dev/null)" == tv ]] || bad "a press in the lower right corner does not open TV mode"
@@ -82,7 +79,7 @@ has "slider: Место" "the popup of the player"
 
 log "The views"
 run views --lang ru "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/places_test.qml -- /usr/share/kinolune-os/panel-views/*/View.qml 2>&1" \
-    "script /out/order.js" "pixel 400,-36" "view islands" "sleep 2" "pixel 400,-36" "pixel 400,-90" "shot islands panel" \
+    "script ${ORDER}" "pixel 400,-36" "view islands" "sleep 2" "pixel 400,-36" "pixel 400,-90" "shot islands panel" \
     "view panel" "sleep 0.15" "view islands" "sleep 0.1" "view panel" "sleep 2" "pixel 400,-36" \
     "sh kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0 --notify" "sleep 1" "view islands" "sleep 1" "pixel 400,-36" \
     "sh ! busctl --user --quiet call org.kinolune.Panel /Panel org.kinolune.Panel setView s nothing | grep true" \
@@ -135,8 +132,8 @@ done
 
 log "Without our applets"
 run stock --lang en --without org.kinolune.tvmode,org.kinolune.launcher,org.kinolune.film,org.kinolune.tasks,org.kinolune.status,org.kinolune.clock \
-    "script /out/order.js" "shot panel panel"
-grep -qxF "applets: 56 kickoff | icontasks | systemtray digitalclock" <<< "${said}" || bad "no stock applets in place of ours: $(grep applets <<< "${said}")"
+    "script ${ORDER}" "shot panel panel"
+grep -qxF "applets: org.kinolune.panel 56 kickoff | icontasks | systemtray digitalclock" <<< "${said}" || bad "no stock applets in place of ours: $(grep applets <<< "${said}")"
 
 log "Every applet of ours at once"
 {
@@ -149,9 +146,9 @@ done
 
 log "A person who has a panel already"
 printf 'var p = new Panel; p.location = "bottom"; p.height = 50; p.addWidget("org.kde.plasma.kickoff");\n' > "${T}/old.js"
-run before --home "${T}/home" --layout "${T}/old.js" "script /out/order.js" "sleep 2"
-run after --home "${T}/home" "script /out/order.js"
-grep -qxF "applets: 50 kickoff" <<< "${said}" || bad "the panel of a person was changed: $(grep applets <<< "${said}")"
+run before --home "${T}/home" --layout "${T}/old.js" "script ${ORDER}" "sleep 2"
+run after --home "${T}/home" "script ${ORDER}"
+grep -qxF "applets: org.kde.panel 50 kickoff" <<< "${said}" || bad "the panel of a person was changed: $(grep applets <<< "${said}")"
 "${ENGINE}" run --rm --entrypoint rm -v "${T}:/t" "${PANEL_IMAGE:-pa-test-panel:base}" -rf /t/home
 [[ "${fail}" == 0 ]] && log "The panel is right"
 exit "${fail}"

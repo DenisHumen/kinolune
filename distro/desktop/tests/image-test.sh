@@ -3,6 +3,8 @@
 # DIST-042, DIST-060: what a built Desktop image must have for real machines and people:
 # firmware, fonts, programs for everyday files, no dead entries in the menu, the choice
 # "console or computer". A minute, no VM, no screen.  distro/desktop/tests/image-test.sh IMAGE
+# Then the panel of this image in a running Plasma (DSN-078), two minutes more: needs the network for
+# the packages of tests/panel/Containerfile and /dev/udmabuf of the computer; without it it is left out.
 # Env: ENGINE (docker or podman).
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
@@ -268,4 +270,39 @@ done
 [ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look, the server is off"
 exit "${fail}"
 CHECK
+
+panel() { # panel NAME OPTIONS... : what the desktop of this image says about its panel
+    local name="$1"
+    shift
+    said="$("${DISTRO_DIR}/desktop/tests/panel-shots.sh" --as-built --out "${T}/${name}" --services off --lang en "$@" \
+        "sh cp /tree/distro/desktop/tests/panel/order.js /tmp/work/" "script /tmp/work/order.js" "names" \
+        "sh kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage" 2>&1)" || { echo "${said}"; die "${name}: Plasma does not do what it is asked"; }
+    ! grep -v '^applets:' <<< "${said}" | grep 'org.kinolune\.[a-z]*\|org/kinolune' | grep -iE 'error|warn|unable|cannot|undefined|not a type' \
+        || die "${name}: our blocks complain"
+}
+order() { grep -qxF "applets: $1" <<< "${said}" || die "$2: $(grep '^applets:' <<< "${said}"), not '$1'"; }
+if [[ ! -e /dev/udmabuf ]]; then
+    log "No /dev/udmabuf here (modprobe udmabuf): the panel was NOT looked at in a running Plasma"
+else
+    T="$(mktemp -d)"
+    export PANEL_IMAGE="localhost/pa-test-panel-built:$$"
+    trap 'rm -rf "${T}"; "${ENGINE}" rmi -f "${PANEL_IMAGE}" >/dev/null 2>&1' EXIT
+    "${ENGINE}" build -q -t "${PANEL_IMAGE}" --target shots --build-arg "DESKTOP=$1" - < "${DISTRO_DIR}/desktop/tests/panel/Containerfile" >/dev/null
+    ours="org.kinolune.panel 56 launcher film | tasks | status systemtray clock tvmode"
+    log "The panel of a new person"
+    panel new
+    order "${ours}" "the panel of a new person"
+    for name in 'Menu |' 'Add films |' 'Kinolune |' 'State |' '[0-9:]*, ' 'TV mode |'; do
+        grep -q "button: ${name}" <<< "${said}" || die "a block did not load: ${name}"
+    done
+    # The tray of Plasma stays behind our block, unseen; nothing else of the stock panel is left.
+    ! grep -E 'button: (Application Launcher|Show hidden icons|Notifications|Digital Clock)' <<< "${said}" || die "a part of the stock panel stands in ours"
+    log "The way back to Breeze"
+    panel breeze --theme breeze
+    order "${ours}" "the panel after the change to Breeze"
+    grep -qx org.kde.breeze.desktop <<< "${said}" || die "the look does not go back to Breeze"
+    log "The stock panel where ours is broken"
+    panel stock --without org.kinolune.panel,org.kinolune.launcher,org.kinolune.film,org.kinolune.tasks,org.kinolune.status,org.kinolune.clock,org.kinolune.tvmode
+    order "org.kde.panel 56 kickoff | icontasks | systemtray digitalclock" "the spare panel"
+fi
 log "Desktop image OK"

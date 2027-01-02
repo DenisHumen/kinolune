@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
@@ -17,6 +18,7 @@ PopupFrame {
     // Four notices, and no higher than the screen leaves.
     readonly property real most: Math.max(200, area.height - 16 - 40)
 
+    block: applet.block
     padding: 20
     contentWidth: narrow ? Math.min(400, area.width - 56) : 692
     focus: true
@@ -60,41 +62,35 @@ PopupFrame {
                     PanelText { id: clear; anchors.centerIn: parent; role: "second"; text: popup.say("clear") }
                 }
             }
-            ListView {
-                id: list
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredHeight: count === 0 ? 96 : Math.min(contentHeight, 4 * 86 + 3 * 8, popup.most - 28 - 12 - 56 - (popup.narrow ? month.implicitHeight + 20 : 0))
+                Layout.preferredHeight: notices.count === 0 ? 96 : Math.min(notices.contentHeight, 4 * 86 + 3 * 8, popup.most - 28 - 12 - 56 - (popup.narrow ? month.implicitHeight + 20 : 0))
                 Layout.minimumHeight: Layout.preferredHeight
-                model: popup.applet.history?.model ?? null
-                spacing: 8
-                clip: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
-                // All of them, so the height is right from the start; a history is not long.
-                cacheBuffer: 4000
-                delegate: Notice {
-                    width: list.width
-                    sheet: popup
-                }
-                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Kirigami.Units.shortDuration } }
-                displaced: Transition { NumberAnimation { property: "y"; duration: Kirigami.Units.shortDuration } }
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    visible: list.count === 0
+                ListView {
+                    id: notices
+                    anchors.fill: parent
+                    T.ScrollBar.vertical: Scroller { list: notices }
+                    model: popup.applet.history?.model ?? null
                     spacing: 8
-                    Glyph { Layout.alignment: Qt.AlignHCenter; name: "notification"; size: 24; color: Look.second(Kirigami.Theme.textColor) }
-                    PanelText { role: "second"; text: popup.say("empty"); Accessible.role: Accessible.StaticText; Accessible.name: text }
-                }
-                Rectangle {
-                    parent: list
-                    visible: list.contentHeight > list.height
-                    x: list.width + 4
-                    y: list.visibleArea.yPosition * list.height
-                    width: 3
-                    height: list.visibleArea.heightRatio * list.height
-                    radius: 1.5
-                    color: Qt.alpha(Kirigami.Theme.textColor, 0.32)
+                    clip: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+                    // All of them, so the height is right from the start; a history is not long.
+                    cacheBuffer: 4000
+                    delegate: Notice {
+                        width: notices.width
+                        sheet: popup
+                    }
+                    remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Kirigami.Units.shortDuration } }
+                    displaced: Transition { NumberAnimation { property: "y"; duration: Kirigami.Units.shortDuration } }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        visible: notices.count === 0
+                        spacing: 8
+                        Glyph { Layout.alignment: Qt.AlignHCenter; name: "notification"; size: 24; color: Look.second(Kirigami.Theme.textColor) }
+                        PanelText { role: "second"; text: popup.say("empty"); Accessible.role: Accessible.StaticText; Accessible.name: text }
+                    }
                 }
             }
             Press {
@@ -145,6 +141,6 @@ PopupFrame {
     }
     Connections {
         target: popup.applet
-        function onExpandedChanged() { month.home(); list.positionViewAtBeginning(); }
+        function onExpandedChanged() { month.home(); notices.positionViewAtBeginning(); }
     }
 }

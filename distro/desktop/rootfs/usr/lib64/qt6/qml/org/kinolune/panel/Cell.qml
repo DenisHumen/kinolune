@@ -29,6 +29,18 @@ MouseArea {
     Layout.minimumHeight: vertical ? Look.cell : 0
     Layout.maximumHeight: vertical ? Look.cell : Infinity
 
+    // Plasma puts a plate of its own behind an open applet, in one shape for every view: on a round
+    // island its corners stand out. Ours, "well.open", has the shape of the view.
+    onParentChanged: {
+        for (let item = parent; item; item = item.parent) {
+            const plate = Array.from(item.children).find(c => c.imagePath === "widgets/tabbar");
+            if (plate) {
+                plate.visible = false;
+                return;
+            }
+        }
+    }
+
     hoverEnabled: true
     activeFocusOnTab: true
     onClicked: mouse => {

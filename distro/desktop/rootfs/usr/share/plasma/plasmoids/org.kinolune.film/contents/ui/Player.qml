@@ -18,6 +18,7 @@ PopupFrame {
     readonly property real at: { second; root.at; return root.playing ? media.now() : 0; }
     readonly property real shown: line.held >= 0 ? line.held * length : at
 
+    block: root.block
     contentWidth: 368
     spacing: 0
 

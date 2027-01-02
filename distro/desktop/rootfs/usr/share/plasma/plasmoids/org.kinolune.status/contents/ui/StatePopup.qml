@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
@@ -22,6 +23,7 @@ PopupFrame {
     readonly property real most: Math.max(240, (Plasmoid.containment?.availableScreenRect.height ?? 1000) - 16 - 32)
     readonly property real high: Math.min(most, page === "" ? main.implicitHeight : Math.max(main.implicitHeight, 400))
 
+    block: applet.block
     contentWidth: 360
     focus: true
     Keys.onEscapePressed: event => {
@@ -79,6 +81,7 @@ PopupFrame {
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             clip: true
+            T.ScrollBar.vertical: Scroller { list: flick }
 
             Item {
                 id: sheet
@@ -108,16 +111,6 @@ PopupFrame {
                     contentY = Math.max(-4, Math.min(contentHeight + 4 - height, Math.min(y - 8, Math.max(contentY, y + held.height + 8 - height))));
                 }
             }
-        }
-        Rectangle { // where the page is, when it is longer than the popup
-            visible: flick.contentHeight > flick.height
-            anchors.right: parent.right
-            anchors.rightMargin: -6
-            y: flick.visibleArea.yPosition * parent.height
-            width: 3
-            height: flick.visibleArea.heightRatio * parent.height
-            radius: 1.5
-            color: Qt.alpha(Kirigami.Theme.textColor, 0.32)
         }
     }
     NumberAnimation { id: fade; target: sheet; property: "opacity"; from: Kirigami.Units.shortDuration > 1 ? 0.2 : 1; to: 1; duration: Kirigami.Units.shortDuration }

@@ -1,36 +1,30 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Texts of the film slot in three languages; Plasma has no catalogue for our parts.
+// key: [en, ru, uk]; a text with a count has its forms instead (org.kinolune.panel, speech.js).
 .pragma library
 
 var words = {
-    settings: { en: "Film slot", ru: "Место фильма", uk: "Місце фільму" },
-    showUnfinished: { en: "Show unfinished films", ru: "Показывать недосмотренное", uk: "Показувати недодивлене" },
-    showPlaying: { en: "Show what is playing", ru: "Показывать, что играет", uk: "Показувати, що грає" },
-
-    left: { en: "%1 min left", ru: "осталось %1 мин", uk: "залишилося %1 хв" },
-    minutes: { en: "%1 min", ru: "%1 мин", uk: "%1 хв" },
-    library: { en: "Library", ru: "Медиатека", uk: "Медіатека" },
-    librarySub: { en: "Films, shows, music", ru: "Фильмы, сериалы, музыка", uk: "Фільми, серіали, музика" },
-    add: { en: "Add films", ru: "Добавить фильмы", uk: "Додати фільми" },
-    addSub: { en: "From a disk or the network", ru: "С диска или из сети", uk: "З диска або з мережі" },
-
-    play: { en: "Play", ru: "Смотреть", uk: "Дивитися" },
-    resume: { en: "Play", ru: "Играть", uk: "Грати" },
-    pause: { en: "Pause", ru: "Пауза", uk: "Пауза" },
-    back: { en: "10 seconds back", ru: "Назад на 10 секунд", uk: "Назад на 10 секунд" },
-    forward: { en: "10 seconds forward", ru: "Вперёд на 10 секунд", uk: "Вперед на 10 секунд" },
-    previous: { en: "Previous", ru: "Предыдущее", uk: "Попереднє" },
-    next: { en: "Next", ru: "Следующее", uk: "Наступне" },
-    full: { en: "Full screen", ru: "На весь экран", uk: "На весь екран" },
-    position: { en: "Position", ru: "Место", uk: "Місце" },
-    ends: { en: "ends at %1", ru: "закончится в %1", uk: "закінчиться о %1" },
-    paused: { en: "paused", ru: "на паузе", uk: "на паузі" },
-    volume: { en: "Volume %1 %", ru: "Громкость %1 %", uk: "Гучність %1 %" },
-    open: { en: "Open in Kinolune", ru: "Открыть в Kinolune", uk: "Відкрити в Kinolune" }
+    settings: ["Film slot", "Место фильма", "Місце фільму"],
+    showUnfinished: ["Show unfinished films", "Показывать недосмотренное", "Показувати недодивлене"],
+    showPlaying: ["Show what is playing", "Показывать, что играет", "Показувати, що грає"],
+    left: ["%1 min left", "осталось %1 мин", "залишилося %1 хв"],
+    minutes: ["%1 min", "%1 мин", "%1 хв"],
+    library: ["Library", "Медиатека", "Медіатека"],
+    librarySub: ["Films, shows, music", "Фильмы, сериалы, музыка", "Фільми, серіали, музика"],
+    add: ["Add films", "Добавить фильмы", "Додати фільми"],
+    addSub: ["From a disk or the network", "С диска или из сети", "З диска або з мережі"],
+    play: ["Play", "Смотреть", "Дивитися"],
+    resume: ["Play", "Играть", "Грати"],
+    pause: ["Pause", "Пауза", "Пауза"],
+    back: ["10 seconds back", "Назад на 10 секунд", "Назад на 10 секунд"],
+    forward: ["10 seconds forward", "Вперёд на 10 секунд", "Вперед на 10 секунд"],
+    previous: ["Previous", "Предыдущее", "Попереднє"],
+    next: ["Next", "Следующее", "Наступне"],
+    full: ["Full screen", "На весь экран", "На весь екран"],
+    position: ["Position", "Место", "Місце"],
+    ends: ["ends at %1", "закончится в %1", "закінчиться о %1"],
+    paused: ["paused", "на паузе", "на паузі"],
+    volume: ["Volume %1 %", "Громкость %1 %", "Гучність %1 %"],
+    open: ["Open in Kinolune", "Открыть в Kinolune", "Відкрити в Kinolune"]
 };
-
-function say(key, language, value) {
-    const short = String(language).slice(0, 2);
-    return (words[key][short] ?? words[key].en).replace("%1", value);
-}

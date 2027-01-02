@@ -16,7 +16,7 @@ Touchable {
     height: 28
     radius: 6
     width: Math.ceil(word.implicitWidth) + 24
-    reach: 2
+    grow: 2
     Accessible.role: Accessible.RadioButton
     Accessible.checkable: true
     Accessible.checked: chosen

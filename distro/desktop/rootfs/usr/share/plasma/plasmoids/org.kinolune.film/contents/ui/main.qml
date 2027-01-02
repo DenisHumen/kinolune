@@ -4,7 +4,7 @@
 // if nothing does, what is not finished yet; if there is nothing of the kind, the library.
 // Private modules: org.kde.plasma.private.mpris (BackendMpris.qml), org.kde.plasma.private.volume
 // (BackendVolume.qml), org.kde.taskmanager (BackendWindow.qml), ours org.kinolune.programs
-// (BackendState.qml). Without one of them the slot offers what the others know.
+// (BackendFilms.qml, shared with the menu). Without one of them the slot offers what the others know.
 import QtQuick
 import QtQuick.Layouts
 
@@ -51,7 +51,7 @@ PlasmoidItem {
         }
         return say(mode === "empty" ? "addSub" : "librarySub");
     }
-    readonly property string picture: playing ? player.artUrl : mode === "continue" && film?.picture ? "file://" + encodeURI(film.picture).replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
+    readonly property string picture: playing ? player.artUrl : mode === "continue" ? film?.picture ?? "" : ""
 
     property string told: "" // the volume, for a moment in place of the second line
 
@@ -79,7 +79,7 @@ PlasmoidItem {
     activationTogglesExpanded: false
     Plasmoid.onActivated: act()
 
-    function say(key, value) { return Words.say(key, Qt.locale().name, value); }
+    function say(key, value) { return Speech.say(Words.words, Qt.locale().name, key, value); }
 
     // The whole slot: the player, or the film in Kinolune.
     function act() {
@@ -129,7 +129,7 @@ PlasmoidItem {
     onExpandedChanged: media?.ask()
 
     Loader { id: mediaLoader; source: "BackendMpris.qml" }
-    Loader { id: appLoader; source: "BackendState.qml" }
+    Loader { id: appLoader; source: Look.file("BackendFilms.qml") }
     Loader {
         id: sound
         active: root.playing

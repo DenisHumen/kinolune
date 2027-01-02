@@ -49,7 +49,7 @@ PlasmoidItem {
     function large(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 
     toolTipMainText: say("state")
-    toolTipSubText: lines.map(large).concat(say("hint")).join("\n")
+    toolTipSubText: lines.map(large).concat(backends.sound?.present ? say("hint") : []).join("\n")
     toolTipTextFormat: Text.PlainText
 
     // The layouts, as in the sign of Plasma that we stand for.

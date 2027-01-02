@@ -19,7 +19,7 @@ Touchable {
     name: text
     height: 32
     width: Math.min(maximumWidth, text === "" ? 32 : textLeft + Math.ceil(word.implicitWidth) + 10)
-    reach: height < 40 ? 4 : 0
+    grow: height < 40 ? 4 : 0
 
     Glyph {
         x: plain.text === "" ? (plain.width - width) / 2 : 10

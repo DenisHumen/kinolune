@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
 
@@ -10,7 +9,7 @@ import org.kinolune.panel
 Touchable {
     id: card
 
-    required property var film // search.js, titles()
+    required property var film // of BackendFilms.qml
     property string remains
     readonly property string second: [film.line, remains].filter(t => t !== "").join(" · ")
 
@@ -19,37 +18,22 @@ Touchable {
     height: art.height + 42
     well.visible: false
 
-    Kirigami.ShadowedRectangle {
+    Item {
         id: art
         width: parent.width
         height: Math.round(width * 9 / 16)
-        radius: Look.innerRadius
-        color: Qt.alpha(Kirigami.Theme.textColor, Look.rest)
 
-        Glyph {
-            anchors.centerIn: parent
-            visible: picture.status !== Image.Ready
-            name: "movie"
-            size: 32
-            color: Look.second(Kirigami.Theme.textColor)
-        }
-        Kirigami.ShadowedImage {
-            id: picture
+        Picture {
             anchors.fill: parent
             radius: Look.innerRadius
             source: card.film.picture
-            sourceSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            visible: status === Image.Ready
+            signSize: 32
         }
         // Over a picture the colours are those of the player, not of the theme.
         Rectangle {
             anchors.fill: parent
             radius: Look.innerRadius
-            color: card.area.pressed ? "#33000000" : card.containsMouse ? "#1AF4F4F5" : "transparent"
-            border.width: 1
-            border.color: "#1AF4F4F5"
+            color: card.containsPress ? "#33000000" : card.containsMouse ? "#1AF4F4F5" : "transparent"
         }
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }

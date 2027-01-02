@@ -10,19 +10,14 @@ Rectangle {
 
     property bool raised: false // has a plate at rest (film slot, TV mode)
     property bool inUse: false // the program that is worked in
-    // Its popup is open. Plasma itself puts a plate behind such an applet, in our style 16 %
-    // (theme/plasma_style.py, tabbar), so this one steps back.
-    property bool open: false
-    // A popup of ours is open that Plasma does not know of (the windows of a program).
-    property bool lit: false
+    property bool open: false // its popup is open
     property bool hovered: false
     property bool pressed: false
     property bool focused: false
     property bool filled: false // silver instead of a plate (TV mode under the pointer)
 
     readonly property real part: pressed ? Look.pressed
-        : open ? 0
-        : lit ? Look.open
+        : open ? Look.open
         : inUse ? Look.inUse(Kirigami.Theme.textColor) + (hovered ? 0.04 : 0)
         : hovered ? (raised ? 0.14 : Look.hover)
         : raised ? Look.rest : 0

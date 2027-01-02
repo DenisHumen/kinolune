@@ -10,7 +10,6 @@ import org.kde.plasma.plasmoid
 
 import org.kinolune.panel
 
-import "search.js" as Search
 import "words.js" as Words
 
 // The popup. It is made at the start of Plasma and kept, so that the Super key only shows it; when
@@ -32,7 +31,7 @@ FocusScope {
     // What a screen has room for: the cards go only after the second row of programs.
     readonly property real room: screenHeight - Look.cell - 8 - 2 * 8 - 8
     readonly property var fit: {
-        const wishes = films.titles.length > 0 ? [[true, 2], [true, 1], [false, 2], [false, 1]] : [[false, 2], [false, 1]];
+        const wishes = titles.length > 0 ? [[true, 2], [true, 1], [false, 2], [false, 1]] : [[false, 2], [false, 1]];
         return wishes.find(w => heightOf(...w) <= room) ?? wishes[wishes.length - 1];
     }
     readonly property bool cards: fit[0] && !all && !searching
@@ -66,15 +65,7 @@ FocusScope {
     Layout.maximumHeight: Layout.minimumHeight
     focus: true
 
-    // 8 above the plate and 8 from the side, also over a window. Our panel keeps 8 above its plate
-    // for the shadow, and Plasma would measure from there; "floating" means only this for a popup:
-    // measured from the button, which ends with the plate.
-    Window.onWindowChanged: {
-        if (applet.block.view !== null && Window.window?.floating !== undefined) {
-            Window.window.margin = 8;
-            Window.window.floating = true;
-        }
-    }
+    Window.onWindowChanged: applet.block.hang(Window.window)
 
     Connections {
         target: menu.applet
@@ -125,7 +116,11 @@ FocusScope {
         }
     }
 
-    Films { id: films }
+    readonly property var titles: filmsLoader.item?.titles ?? []
+    Loader {
+        id: filmsLoader
+        source: Look.file("BackendFilms.qml")
+    }
     Loader {
         id: programsLoader
         Component.onCompleted: setSource("BackendPrograms.qml", { applet: menu.applet })
@@ -263,7 +258,7 @@ FocusScope {
                 y: 42
                 spacing: 12
                 Repeater {
-                    model: films.titles
+                    model: menu.titles
                     FilmCard {
                         required property var modelData
                         film: modelData
@@ -349,7 +344,7 @@ FocusScope {
         Results {
             id: results
             menu: menu
-            films: films.titles
+            films: menu.titles
             visible: menu.searching
             y: 44
             width: parent.width

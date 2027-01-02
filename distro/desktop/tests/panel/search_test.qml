@@ -5,6 +5,7 @@
 import QtQml
 
 import "../../rootfs/usr/share/plasma/plasmoids/org.kinolune.launcher/contents/ui/search.js" as Search
+import "../../rootfs/usr/lib64/qt6/qml/org/kinolune/panel/films.js" as Films
 import "../../rootfs/usr/share/plasma/plasmoids/org.kinolune.launcher/contents/ui/words.js" as Words
 
 QtObject {
@@ -48,14 +49,12 @@ QtObject {
         same("not too many", names("a", { files: Array.from({ length: 20 }, (_, i) => "a" + i) }).length, 6);
 
         const film = { id: "1", title: "Sintel", line: null, part: 0.5, minutes: 8, picture: "/p/a b#.png", link: "kinolune://play/1" };
-        same("a film", Search.titles({ titles: [film] }), [{ title: "Sintel", line: "", part: 0.5, minutes: 8, picture: "file:///p/a%20b%23.png", link: "kinolune://play/1" }]);
-        same("nothing is known but the title", Search.titles({ titles: [{ title: "X", link: "kinolune://item/x", part: null, minutes: null, picture: null }] }),
-            [{ title: "X", line: "", part: 0, minutes: 0, picture: "", link: "kinolune://item/x" }]);
-        same("only links of the app", Search.titles({ titles: [Object.assign({}, film, { link: "file:///etc/passwd" }), Object.assign({}, film, { link: 5 }), null] }), []);
-        same("three at most", Search.titles({ titles: [film, film, film, film] }).length, 3);
-        same("another version", Search.read('{"version":2,"titles":[]}', 1), null);
-        same("half a file", Search.read('{"version":1,"tit', 1), null);
-        same("no file", Search.titles(Search.read("", 1)), []);
+        same("a film", Films.titles({ titles: [film] }), [{ id: "1", title: "Sintel", line: "", part: 0.5, minutes: 8, picture: "file:///p/a%20b%23.png", link: "kinolune://play/1" }]);
+        same("nothing is known but the title", Films.titles({ titles: [{ title: "X", link: "kinolune://item/x", part: null, minutes: null, picture: null }] }),
+            [{ id: "", title: "X", line: "", part: 0, minutes: 0, picture: "", link: "kinolune://item/x" }]);
+        same("only links of the app", Films.titles({ titles: [Object.assign({}, film, { link: "file:///etc/passwd" }), Object.assign({}, film, { link: 5 }), null] }), []);
+        same("three at most", Films.titles({ titles: [film, film, film, film] }).length, 3);
+        same("no file", Films.titles({}), []);
 
         for (const key in Words.words) {
             for (const language of ["en", "ru", "uk"]) {

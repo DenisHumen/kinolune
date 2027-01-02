@@ -132,24 +132,16 @@ Item {
                     text: card.shown?.title ?? ""
                     font.weight: card.shown?.active ? Font.DemiBold : Font.Medium
                 }
-                MouseArea {
+                SignButton {
                     id: shut
                     x: 240 - 28
                     y: 135 + 8
-                    width: 28
-                    height: 28
-                    hoverEnabled: true
+                    size: 28
+                    sign: "close"
+                    activeFocusOnTab: false
                     visible: card.containsMouse || containsMouse
-                    onClicked: pictures.tasks.requestClose(card.shown.at)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: pictures.words("closeWindow", card.shown?.title ?? "")
-                    Well {
-                        anchors.fill: parent
-                        radius: 8
-                        hovered: parent.containsMouse
-                        pressed: parent.pressed
-                    }
-                    Glyph { anchors.centerIn: parent; name: "close"; size: 16 }
+                    onActivated: pictures.tasks.requestClose(card.shown.at)
+                    name: pictures.words("closeWindow", card.shown?.title ?? "")
                 }
             }
         }

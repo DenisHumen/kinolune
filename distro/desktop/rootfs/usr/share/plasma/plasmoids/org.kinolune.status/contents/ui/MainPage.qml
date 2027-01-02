@@ -304,17 +304,8 @@ ColumnLayout {
             }
         }
         Item { Layout.fillWidth: true }
-        component Exit: Press {
-            id: way
-            property string sign
-            Layout.preferredWidth: 36
-            Layout.preferredHeight: 36
-            radius: 8
-            grow: 4
-            Glyph { anchors.centerIn: parent; name: way.sign; size: 20 }
-        }
-        Exit { sign: "settings"; name: page.say("settings"); onActivated: page.host.settings("") }
-        Exit { sign: "sleep"; name: page.say("sleep"); visible: page.backends.session?.sleeps ?? false; onActivated: { page.host.close(); page.backends.session.sleep(); } }
-        Exit { sign: "power"; name: page.say("shutDown"); visible: page.backends.session?.shuts ?? false; onActivated: { page.host.close(); page.backends.session.shutDown(); } }
+        SignButton { sign: "settings"; name: page.say("settings"); onActivated: page.host.settings("") }
+        SignButton { sign: "sleep"; name: page.say("sleep"); visible: page.backends.session?.sleeps ?? false; onActivated: { page.host.close(); page.backends.session.sleep(); } }
+        SignButton { sign: "power"; name: page.say("shutDown"); visible: page.backends.session?.shuts ?? false; onActivated: { page.host.close(); page.backends.session.shutDown(); } }
     }
 }

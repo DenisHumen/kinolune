@@ -19,10 +19,10 @@
 #                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module),
 #                      "qml:org/kde/plasma/private/volume" (a module of Plasma), "kicker" (short for its module with the programs)
 #   --glass auto       auto, clear, matte, solid      --view panel    the view to begin with
-#   --film             a film slot that only stands there, until the real block is built
 #   --pace 1           0.1: the motion ten times slower, for "film"
 #   --layout FILE      another layout script           --out DIR       default: shots
 #   --env NAME=VALUE   for KWin and Plasma, e.g. QT_LOGGING_RULES
+#   --as-built         the look of the image itself and not of this tree (image-test.sh)
 #   --steps FILE       steps from a file, one per line --keep          leave it running (docker exec)
 #   --time "2027-01-02 20:47"                          what the clock shows
 #   --home DIR         a home that stays, for what survives a restart
@@ -61,9 +61,9 @@ if [[ "${1:-}" == --build ]]; then
             rm -rf /b/out/* && DESTDIR=/b/out cmake --install /b/build --strip > /dev/null'
     exit
 fi
-[[ -d "${BUILT}/out/usr" ]] || echo "no C++ part: the panel is drawn without glass ($0 --build)" >&2
+[[ -d "${BUILT}/out/usr" || " $* " == *" --as-built "* ]] || echo "no C++ part: the panel is drawn without glass ($0 --build)" >&2
 
-size=1920x1080 scale=1 theme=dark lang=ru blur=on services=on without="" layout="" out=shots keep=0 time="" home="" glass=auto view=panel pace=1 film=0 more=() steps=()
+size=1920x1080 scale=1 theme=dark lang=ru blur=on services=on without="" layout="" out=shots keep=0 time="" home="" glass=auto view=panel pace=1 tree=1 more=() steps=()
 while (($#)); do
     case "$1" in
         --size) size="$2"; shift ;;
@@ -80,10 +80,10 @@ while (($#)); do
         --glass) glass="$2"; shift ;;
         --view) view="$2"; shift ;;
         --env) more+=(-e "$2"); shift ;;
-        --film) film=1 ;;
         --pace) pace="$2"; shift ;;
         --steps) while IFS= read -r line; do case "${line}" in ''|'#'*) ;; *) steps+=("${line}") ;; esac; done < "$2"; shift ;;
         --keep) keep=1 ;;
+        --as-built) tree=0 ;;
         -*) die "unknown option $1" ;;
         *) steps+=("$1") ;;
     esac
@@ -97,7 +97,7 @@ mkdir -p "${out}"
 args=(--rm --name "${NAME}" --network none --memory 4g --cpus 6 --shm-size 512m --device /dev/udmabuf
     -v "$(cd "${DISTRO_DIR}/.." && pwd):/tree:ro" -v "$(realpath "${out}"):/out"
     -e "SIZE=${size}" -e "SCALE=${scale}" -e "LOOK=${theme}" -e "LANGUAGE_OF=${lang}" -e "BLUR=${blur}"
-    -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "GLASS=${glass}" -e "VIEW=${view}" -e "FILM=${film}" -e "KINOLUNE_PANEL_PACE=${pace}" -e "OWNER=$(id -u):$(id -g)")
+    -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "GLASS=${glass}" -e "VIEW=${view}" -e "TREE=${tree}" -e "KINOLUNE_PANEL_PACE=${pace}" -e "OWNER=$(id -u):$(id -g)")
 args+=("${more[@]}")
 [[ -z "${layout}" ]] || args+=(-v "${layout}:/layout.js:ro")
 [[ -z "${home}" ]] || { mkdir -p "${home}"; args+=(-v "$(realpath "${home}"):/home/viewer"); }

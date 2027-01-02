@@ -44,7 +44,7 @@ PlasmoidItem {
 
     // Asked here: in a menu Plasmoid is the panel and not this list.
     function settings() { return Plasmoid.internalAction("configure"); }
-    function say(key, value) { return Words.say(key, Qt.locale().name, value); }
+    function say(key, value) { return Speech.say(Words.words, Qt.locale().name, key, value); }
 
     Loader {
         id: tasksLoader
@@ -53,6 +53,15 @@ PlasmoidItem {
     Connections {
         target: root.tasks
         function onPinned() { Plasmoid.configuration.launchers = root.tasks.launcherList; }
+    }
+    Connections {
+        // The menu pins here as well.
+        target: Plasmoid.configuration
+        function onValueChanged(key, value) {
+            if (key === "launchers" && root.tasks && String(value) !== String(root.tasks.launcherList)) {
+                root.tasks.launcherList = value;
+            }
+        }
     }
     Loader {
         id: programsLoader

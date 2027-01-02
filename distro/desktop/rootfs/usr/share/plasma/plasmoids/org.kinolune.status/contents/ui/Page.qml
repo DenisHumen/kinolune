@@ -21,14 +21,11 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.bottomMargin: 12
         spacing: 8
-        Press {
-            Layout.preferredWidth: 36
-            Layout.preferredHeight: 36
+        SignButton {
             Layout.leftMargin: -6 // the arrow stands on the left edge, its plate hangs over
-            grow: 4
+            sign: "back"
             name: page.host.say("back")
             onActivated: page.host.go("")
-            Glyph { anchors.centerIn: parent; name: "back"; size: 20 }
         }
         PanelText {
             Layout.fillWidth: true

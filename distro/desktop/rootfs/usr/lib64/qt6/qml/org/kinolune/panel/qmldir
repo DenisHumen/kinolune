@@ -9,9 +9,12 @@ Marks 1.0 Marks.qml
 PanelHost 1.0 PanelHost.qml
 PanelText 1.0 PanelText.qml
 PanelView 1.0 PanelView.qml
+Picture 1.0 Picture.qml
 PopupFrame 1.0 PopupFrame.qml
 Press 1.0 Press.qml
 PushButton 1.0 PushButton.qml
+SignButton 1.0 SignButton.qml
+Scroller 1.0 Scroller.qml
 Speech 1.0 speech.js
 Ring 1.0 Ring.qml
 ViewPicture 1.0 ViewPicture.qml

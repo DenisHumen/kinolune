@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Templates as T
-import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
 
@@ -155,15 +154,13 @@ ListView {
                 width: 64
                 height: parent.height
 
-                Kirigami.ShadowedImage {
-                    visible: row.modelData.kind === "film" && status === Image.Ready
+                Picture {
+                    visible: row.modelData.kind === "film"
                     anchors.centerIn: parent
                     width: 64
                     height: 36
                     radius: 8
                     source: row.modelData.picture ?? ""
-                    sourceSize: Qt.size(64 * Screen.devicePixelRatio, 36 * Screen.devicePixelRatio)
-                    fillMode: Image.PreserveAspectCrop
                 }
                 Kirigami.Icon {
                     visible: row.modelData.kind === "programs"
@@ -174,10 +171,10 @@ ListView {
                     source: visible ? row.modelData.icon : ""
                 }
                 Glyph {
-                    visible: !["programs", "film"].includes(row.modelData.kind) || (row.modelData.kind === "film" && !row.modelData.picture)
+                    visible: !["programs", "film"].includes(row.modelData.kind)
                     anchors.centerIn: parent
                     size: 24
-                    name: ({ look: "search", settings: "settings", sum: "calculator", film: "movie" })[row.modelData.kind] ?? Search.sign(row.modelData.icon)
+                    name: ({ look: "search", settings: "settings", sum: "calculator" })[row.modelData.kind] ?? Search.sign(row.modelData.icon)
                 }
             }
             Column {

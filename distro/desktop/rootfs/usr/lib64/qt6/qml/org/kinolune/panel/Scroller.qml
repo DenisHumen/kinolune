@@ -4,8 +4,6 @@ import QtQuick.Templates as T
 
 import org.kde.kirigami as Kirigami
 
-import org.kinolune.panel
-
 // A thin mark in the margin of the popup: where in the list one is. It can be dragged.
 T.ScrollBar {
     id: bar
