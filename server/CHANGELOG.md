@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.8](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.7...server-v0.1.0-alpha.8) (2027-01-02)
+
+
+### Новое · Features
+
+* **server:** a folder that is not there is named in the log and on the page [SRV-033] ([#1842](https://github.com/DenisHumen/kinolune/issues/1842)) ([3eed3a3](https://github.com/DenisHumen/kinolune/commit/3eed3a3fa43d9b9964f6ec1133545474585fcba8))
+
 ## [0.1.0-alpha.7](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.6...server-v0.1.0-alpha.7) (2027-01-02)
 
 
