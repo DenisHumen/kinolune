@@ -149,7 +149,7 @@ func (h *Helper) appOp(ctx context.Context, req Request) (Response, error) {
 	}
 	var inv *apps.Invalid
 	if errors.As(err, &inv) {
-		return Response{Problems: inv.Problems}, nil // nothing was changed
+		return Response{Problems: inv.Problems}, nil // nothing was done
 	}
 	return Response{App: &a}, appError(err)
 }

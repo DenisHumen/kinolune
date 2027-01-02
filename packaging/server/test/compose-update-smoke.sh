@@ -186,7 +186,9 @@ release() { # <number>
         sha256sum install-server.sh > SHA256SUMS && printf '  \"tag_name\": \"%s\",\n' v99.0.0 server-v8.0.0 server-v$1 server-v9.9.9-alpha.1 > 'releases?per_page=100'"
     root sh -c "mkdir -p /etc/systemd/system/kinolune-server-night.service.d && printf '[Service]\nEnvironment=KINOLUNE_RELEASES=/srv/releases KINOLUNE_COSIGN=/srv/cosign KINOLUNE_NIGHT_WAIT=0 KINOLUNE_HEALTH_TIMEOUT=20 KINOLUNE_IMAGE=$repo:$1\n' > /etc/systemd/system/kinolune-server-night.service.d/test.conf && systemctl daemon-reload"
 }
-night() { root systemctl start kinolune-server-night.service || true; root journalctl -u kinolune-server-night.service -n 40 --no-pager -o cat > "$work/log"; }
+# A night has one start; here they follow each other, and after five in ten
+# seconds systemd refuses. reset-failed begins its count anew.
+night() { root systemctl reset-failed kinolune-server-night.service 2>/dev/null || true; root systemctl start kinolune-server-night.service || true; root journalctl -u kinolune-server-night.service -n 40 --no-pager -o cat > "$work/log"; }
 says() { root docker run --rm --volumes-from kinolune-server:ro --entrypoint cat "$repo:9.0.2" /var/lib/kinolune-server/night-update.json; }
 # shellcheck disable=SC2016 # expands there
 root sh -c 'printf "%s\n" "#!/bin/sh" "[ ! -e /srv/unsigned ] || exit 1" "echo {\\\"docker-manifest-digest\\\":\\\"sha256:0\\\"}" > /srv/cosign; chmod +x /srv/cosign'

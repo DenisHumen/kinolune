@@ -102,7 +102,7 @@ func (s *Server) lookAtStep(r *http.Request, sess *auth.Session, id string) Firs
 		if err != nil {
 			return done(false, err)
 		}
-		if out.Count = len(candidates(rep, s.takenDisks(r))); out.Count == 0 {
+		if out.Count = len(candidates(rep, s.takenLately(r))); out.Count == 0 {
 			out.State = StepNone
 		}
 		return out

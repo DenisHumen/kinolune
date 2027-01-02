@@ -11,6 +11,7 @@ import { errText } from '../words.js';
 import { pick, uploading } from './files-upload.js';
 import { filmFolder, filmPlace } from './film-place.js';
 import { addressOf, filmPlaces, qrOf, serverAddress } from './home-jobs.js';
+import { takeZone } from './system-machine.js';
 
 const IDS = ['storage', 'films', 'folder', 'phone'];
 const word = (id) => ({ storage: t('first.pool'), films: t('first.films'), folder: t('setup.folder'), phone: t('first.device') })[id];
@@ -112,6 +113,7 @@ export function view(main, ctx) {
   if (first) return first.then(() => { if (ctx.alive()) location.replace(`#/setup/${openStep()}`); });
   if (at !== 'done' && !IDS.includes(at)) { location.replace('#/setup'); return undefined; }
   ctx.setTitle(t('setup.title'));
+  if (info()?.finished === false) takeZone().catch(() => {}); // it can be chosen in the settings of the system
   const n = IDS.indexOf(at);
   const next = () => `#/setup/${IDS.slice(n + 1).find((id) => stepOf(id).state !== 'done') || 'done'}`;
   const seen = { net: null };

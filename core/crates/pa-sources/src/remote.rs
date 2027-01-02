@@ -929,6 +929,20 @@ impl SourceManager {
         Ok(())
     }
 
+    /// What the system of server `id` wants its owner to know (DIST-073).
+    /// Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Server`] with [`ErrorKind::PermissionDenied`] for anybody
+    /// but an administrator.
+    pub fn kinolune_system_notices(&self, id: i64) -> Result<Vec<pa_remote::admin::SystemNotice>> {
+        self.kinolune(id)?
+            .client()
+            .system_notices()
+            .map_err(|e| crate::kinolune::server_error(&e, None))
+    }
+
     /// Access from outside the home as server `id` itself has it. `None`:
     /// the server is too old to be switched from the app. For its owner,
     /// signed in with the password. Blocks on the network.

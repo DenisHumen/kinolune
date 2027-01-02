@@ -134,6 +134,13 @@ abstract class CoreSources implements RustOpaqueInterface {
     String? relay,
   });
 
+  /// What the system of server `id` wants its owner to know, in `language`,
+  /// the newest first; `forbidden` for anybody but an administrator.
+  Future<List<CoreSystemNotice>> kinoluneSystemNotices({
+    required PlatformInt64 id,
+    required String language,
+  });
+
   /// Signs Kinolune source `id` in again (a new password, address or
   /// certificate, or after the server ended the session); `name`
   /// renames it.

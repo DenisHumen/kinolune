@@ -425,6 +425,10 @@ RUN set -eux; \
         alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service kinolune-last-stop.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
         alpha-admin-backup.socket kinolune-personal-folders.service alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-notify.path kinolune-notify.timer kinolune-ups.service kinolune-console@tty1.service \
         alpha-admin-apps.socket alpha-apps.service alpha-apps-newer.timer podman-auto-update.timer podman.socket; \
+    # smartd never runs in a virtual machine, so its configuration is read here
+    # (BUG-863): 2 is a mistake in it, 17 is no disk in this container.
+    rc=0; smartd -q onecheck -c /etc/smartmontools/smartd.conf >/tmp/smartd.log 2>&1 || rc=$?; \
+    if [ "$rc" = 2 ]; then cat /tmp/smartd.log; exit 1; fi; rm -f /tmp/smartd.log; \
     # NUT: our own service runs its drivers (DIST-076).
     systemctl mask nut-driver-enumerator.service nut-driver-enumerator.path nut-server.service nut.target; \
     chmod 0755 /usr/lib/systemd/system-shutdown/kinolune-ups; \

@@ -397,7 +397,7 @@ def prepare():
             f.write(os.urandom(40 << 20))
     sh(f"echo 'label: gpt\nstart=2048, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=family' | sfdisk -q {DATA}")
     sh(f"mkfs.ext4 -q -F -L family -d {OUT}/files -E offset=1048576 {DATA} 4000000k")
-    sh(f"docker rm -f {REG}", check=False)
+    sh(f"docker rm -fv {REG}", check=False)
     sh(f"docker run -d --name {REG} -p 127.0.0.1:{REG_PORT}:5000 docker.io/library/registry:2")
     sh(["docker", "pull", "-q", A.image])
     if A.image_iso:
@@ -828,7 +828,7 @@ except Exception:
 finally:
     if V.p and V.p.poll() is None:
         V.p.kill()
-    sh(f"docker rm -f {REG}", check=False)
+    sh(f"docker rm -fv {REG}", check=False)
 bad = [r for r in RESULTS if r["ok"] is False]
 log(f"{len([r for r in RESULTS if r['ok']])} passed, {len(bad)} failed")
 sys.exit(1 if bad else 0)

@@ -16,6 +16,8 @@ server-tests = []
 [dependencies]
 base64.workspace = true
 pa-cloud = { path = "../pa-cloud" }
+# BUG-887: the own server at its new address, by the certificate it announces.
+pa-discovery = { path = "../pa-discovery" }
 pa-dlna = { path = "../pa-dlna" }
 pa-jellyfin = { path = "../pa-jellyfin" }
 pa-lan-probe = { path = "../pa-lan-probe" }
@@ -48,4 +50,7 @@ uuid.workspace = true
 pa-model = { path = "../pa-model" }
 # BUG-040: the folder sync server test signs ops with a family's keys.
 pa-pairing = { path = "../pa-pairing" }
+# BUG-887: a server with a certificate of its own.
+rcgen = { workspace = true, features = ["crypto", "pem", "ring"] }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 tempfile.workspace = true

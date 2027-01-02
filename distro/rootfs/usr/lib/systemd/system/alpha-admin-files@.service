@@ -13,6 +13,10 @@ ExecStart=/usr/libexec/alpha/alpha-admin-files
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
+# One unit for each request: "Started" and "Deactivated" of systemd would fill
+# the journal (BUG-875). What the helper itself says is a notice, so it stays.
+SyslogLevel=notice
+LogLevelMax=notice
 # A film of 100 GB over a slow Wi-Fi.
 RuntimeMaxSec=24h
 Nice=5

@@ -318,6 +318,24 @@ impl Client {
         }))
     }
 
+    /// What Kinolune OS wants its owner to know, the newest first; empty for
+    /// a server that has nothing to tell or is too old.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] for anybody but an administrator.
+    pub fn system_notices(&self) -> Result<Vec<crate::admin::SystemNotice>> {
+        #[derive(Deserialize)]
+        struct List {
+            notices: Vec<crate::admin::SystemNotice>,
+        }
+        match self.get_json::<List>("/api/v1/system/notices") {
+            Ok(list) => Ok(list.notices),
+            Err(Error::NotFound(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Access from outside the home as the server has it; `None` for a
     /// server that cannot be switched from an app yet. For its owner.
     ///

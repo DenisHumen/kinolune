@@ -113,7 +113,7 @@ export function noticeWords(n, s) {
 
 /** Why an app does not work. */
 export const appError = (code) => ({
-  image: t('trouble.app_image'), no_room: t('trouble.app_no_room'), start: t('trouble.app_start'), undone: t('trouble.app_undone'),
+  image: t('trouble.app_image'), no_room: t('trouble.app_no_room'), system_full: t('trouble.app_system_full'), folder_gone: t('trouble.app_folder_gone'), start: t('trouble.app_start'), undone: t('trouble.app_undone'),
   pool_away: t('trouble.app_pool_away'), stayed: t('trouble.app_stayed'), cancelled: t('trouble.app_cancelled'),
 }[code] || t('trouble.app_failed'));
 
@@ -177,7 +177,7 @@ const refOfLink = (link) => ({ storage: 'group/pools', backups: 'group/backups',
  */
 export function cureOf(x) {
   const code = x.code;
-  const [places, want] = /^app_(start|failed|image|no_room|undone)$/.test(code) ? [[x.ref], /^(start|restart)$/]
+  const [places, want] = /^app_(start|failed|image|no_room|system_full|undone)$/.test(code) ? [[x.ref], /^(start|restart)$/]
     : code === 'service_failed' ? [[`service/${x.item.name}`], /^restart$/]
       : x.ref.startsWith('disk/') || /_degraded$/.test(code) ? [[x.pool && storageOf(x.pool), x.ref, holderOf(x.ref)], /replace|swap/]
         : code.startsWith('backup_') && code !== 'backup_key' && code !== 'backup_key_waits' ? [[x.ref], /^backup-run|^run$/] : [[], null];

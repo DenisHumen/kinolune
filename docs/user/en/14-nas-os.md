@@ -27,7 +27,7 @@ If you already have a NAS or a Linux computer, you don't need this system: [your
 
 You can leave Secure Boot on: the system boots with it.
 
-The server converts 4K video with Intel graphics (built into the processor). AMD and NVIDIA graphics are not used for converting yet: the processor does it.
+The server converts 4K video with Intel graphics (built into the processor). With AMD or NVIDIA graphics the server does not convert video, and the processor does not do it either: a film is sent as it is, and no smaller copies are made. A device that cannot play such a film will not play it. If you need converting, choose a computer with Intel graphics.
 
 ## Download the ISO
 
@@ -121,7 +121,7 @@ The Kinolune server is already running on this system and has no sign-in of its 
 |---|---|---|
 | `Media` | films, shows and music for the Kinolune server | every user of the system |
 | `Users/<name>` | a personal folder | only that user |
-| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone |
+| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone; one person gets at most a third of the disk, or as much as the copies already take |
 
 Connecting:
 
@@ -129,7 +129,7 @@ Connecting:
 - **Windows:** type `\\kinolune.local` in File Explorer's address bar.
 - **Linux:** `smb://kinolune.local` in the file manager.
 
-Use the name and password of a user of the system. The folders don't open without a password; reading `Media` without one can be turned on in the admin page (Shared folders).
+Use the name and password of a user of the system. The folders don't open without a password; reading `Media` without one can be turned on in the admin page (Shared folders). Windows 11 may then sign in as a guest and not see the other folders: save the name and password on that computer with `cmdkey /add:kinolune.local /user:NAME /pass`.
 
 New users are added in the admin page → Users: each gets their own folder and access to `Media`.
 
@@ -193,7 +193,7 @@ Good for films and music when the disks were bought over the years. The admin pa
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).
 
-To get notices on your phone, install the [ntfy](https://ntfy.sh) app, subscribe to a topic of your own and put it in `/etc/alpha/notify.json` on the server: `{"ntfy_url": "https://ntfy.sh/<topic>"}`.
+The Kinolune app shows these notices at home by itself to those who manage the server: there is nothing to set up. To hear of them away from home, open “System → Notices” and connect your mail or a phone with the [ntfy](https://ntfy.sh) app. There you also choose what to be told about, and quiet hours.
 
 ## Updates and going back
 
@@ -204,7 +204,7 @@ In the admin page → Updates:
 - **Check**, **Download**, **Install now** or **in the maintenance window**.
 - **Channel:** `stable` (default) or `beta` (gets new things earlier).
 - **On its own:** `only tell me`, `download` or `install in the maintenance window` (by default at night, 03:00–05:00).
-- **Roll back:** return to the previous version. Your files, users and settings stay.
+- **Roll back:** return to the previous version. Your files stay. Settings will be as they were before the update: people, passwords, storages and containers added later have to be added again.
 
 The system never restarts on its own while someone is watching on the server, even paused: it waits for the next window.
 

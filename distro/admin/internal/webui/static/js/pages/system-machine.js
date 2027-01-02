@@ -5,7 +5,7 @@ import { put } from '../api.js';
 import { LANGS, currentLang } from '../i18n.js';
 import { hostname } from '../objects.js';
 import { store } from '../store.js';
-import { button, dialog, duration, facts, field, h, linkButton, live, panel, points, say, select, settingRow, t, toast } from '../ui.js';
+import { button, dialog, duration, errText, facts, field, h, linkButton, live, panel, points, say, select, settingRow, t, toast } from '../ui.js';
 import { windowForm } from './system-form.js';
 
 const DRIFT = 2 * 60 * 1000;
@@ -16,6 +16,15 @@ const DRIFT = 2 * 60 * 1000;
 const RENAMED = { 'Europe/Kiev': 'Europe/Kyiv', 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Rangoon': 'Asia/Yangon', 'Asia/Katmandu': 'Asia/Kathmandu', 'America/Godthab': 'America/Nuuk' };
 const zone = (id) => RENAMED[id] || id;
 const format = (ms, options) => { try { return new Intl.DateTimeFormat(currentLang(), options).format(ms); } catch { return ''; } };
+const ownZone = () => zone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+/** A new server lives in UTC: during the first steps it takes the zone of this browser (BUG-865), or night comes in the morning. */
+export async function takeZone() {
+  await store.refresh(['machine']);
+  const now = store.data('machine')?.timezone;
+  if (!/^(Etc\/)?UTC$/.test(now || '') || /^(Etc\/)?(UTC|GMT)$/.test(ownZone())) return;
+  await put('/api/v1/machine', { timezone: ownZone() }, { task: false });
+  await store.refresh(['machine']);
+}
 /** "Europe/Kyiv, GMT+2" */
 function zoneName(id) {
   let off = '';
@@ -43,7 +52,7 @@ async function change(body) {
 }
 
 async function timeForm(m) {
-  const here = zone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const here = ownZone();
   const now = m.timezone || 'UTC';
   const first = [...new Set([now, here])];
   const all = [...new Set([...(Intl.supportedValuesOf?.('timeZone') || []).map(zone), 'UTC'])].filter((z) => !first.includes(z)).sort();
@@ -56,8 +65,13 @@ async function timeForm(m) {
   const net = settingRow({ title: t('mach.net'), description: t('mach.net_text'), checked: m.network_time !== false, testid: 'net-time' });
   const ok = await windowForm({
     title: t('mach.time_title'), testid: 'time-form', ok: t('common.save'), body: [field({ label: t('mach.zone'), control: list }), shows, net],
+    // No internet, and the clock is off: the right time is at hand.
+    also: !m.synced && Math.abs(drift()) > DRIFT ? [{ label: t('mach.take_time'), kind: 'ghost', value: 'take', testid: 'take-time' }] : [],
     onOk: () => change({ timezone: list.value, network_time: net.querySelector('input').checked }),
   });
+  if (ok === 'take') {
+    try { await change({ timezone: list.value, clock: new Date().toISOString() }); } catch (e) { toast(errText(e), 'bad'); return; }
+  }
   if (ok) toast(t('common.saved'), 'ok');
 }
 
