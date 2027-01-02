@@ -295,7 +295,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
       case 'resume':
         if (_powerSave) _override = true;
         for (final d in active) {
-          if (d.state == OfflineState.paused) {
+          if (_canGoOn(d)) {
             await _control(d, OfflineAction.resume);
           }
         }
@@ -308,6 +308,12 @@ class BackgroundDownloads with WidgetsBindingObserver {
     }
     _send(force: true);
   }
+
+  /// A download that was told to pause still reports `running` until its
+  /// runner stops, seconds on a slow source: "resume" then takes the pause
+  /// back, and does nothing to one that just runs (BUG-664).
+  static bool _canGoOn(OfflineDownload d) =>
+      d.state == OfflineState.paused || d.state == OfflineState.running;
 
   Future<void> _control(OfflineDownload d, OfflineAction a) async {
     try {
@@ -343,7 +349,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
       await _setHeld(const {});
       await offline.refresh();
       for (final d in offline.downloads) {
-        if (ids.contains(d.jobId) && d.state == OfflineState.paused) {
+        if (ids.contains(d.jobId) && _canGoOn(d)) {
           await _control(d, OfflineAction.resume);
         }
       }
