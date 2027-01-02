@@ -135,6 +135,38 @@ def main():
         management(t)
     print("OK six times in a row", flush=True)
 
+    # BUG-963: what a server has in locale.conf names no language. The screen speaks the one of
+    # the installation and follows a change in the web control while it is on.
+    with open("/etc/locale.conf", "w", encoding="utf-8") as f:
+        f.write('LANG="C.UTF-8"\n')
+    for lang, management_, log_in_, hint in (
+            ("uk", "Керування сервером", "Увійдіть, щоб працювати в командному рядку", "наберіть menu"),
+            ("ru", "Управление сервером", "Войдите, чтобы работать в командной строке", "наберите menu")):
+        os.makedirs("/var/lib/alpha", exist_ok=True)
+        with open("/var/lib/alpha/install.json", "w", encoding="utf-8") as f:
+            f.write(f'{{\n  "edition": "server",\n  "language": "{lang}"\n}}\n')
+        t.wait(management_, timeout=30)  # by itself
+        t.clear()
+        ctl("restart", CONSOLE)
+        t.wait(management_, gone=["Server management"])  # and from the first picture on
+        t.key("f3")
+        t.wait(log_in_, "login:")
+        log_in(t)
+        if hint not in t.screen():
+            raise Failed("the line about the menu is in another language:\n" + t.screen())
+        t.key("menu", "enter")
+        t.wait(management_, "Ctrl+C")
+        t.key("ctrl-c")
+        t.wait("]$", gone=[management_])
+        t.key("exit", "enter")
+        t.wait(management_)
+    os.unlink("/var/lib/alpha/install.json")
+    with open("/etc/locale.conf", "w", encoding="utf-8") as f:
+        f.write("LANG=en_US.UTF-8\n")
+    ctl("restart", CONSOLE)
+    management(t)
+    print("OK the language of the server", flush=True)
+
     # A program that does not start.
     os.rename(PROGRAM, PROGRAM + ".good")
     with open(PROGRAM, "w", encoding="utf-8") as f:

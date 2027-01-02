@@ -123,6 +123,23 @@ func form(t *testing.T, c *client, disk string) map[string]any {
 	return f
 }
 
+// BUG-965: the page says first that Kinolune OS with files is on the disk.
+func TestInstalledKinoluneIsSaidPlainly(t *testing.T) {
+	c := &client{t: t, h: New(&fakeEnv{fixture: "02-mdadm-reinstall"}, Options{PIN: "123456"}).Handler()}
+	c.do("POST", "/api/login", map[string]string{"pin": "123456"})
+	code, m := c.do("GET", "/api/machine?lang=ru", nil)
+	ok(t, "machine", code, 200, m)
+	for _, d := range m["disks"].([]any) {
+		if x := d.(map[string]any); x["name"] == "nvme0n1" {
+			if f := x["findings"].([]any); len(f) == 0 || !strings.HasPrefix(f[0].(string), "Здесь уже стоит Kinolune OS с вашими файлами.") {
+				t.Errorf("findings: %v", f)
+			}
+			return
+		}
+	}
+	t.Error("no nvme0n1")
+}
+
 // Without the PIN there is nothing but the page itself and its texts.
 func TestNobodyWithoutPIN(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)

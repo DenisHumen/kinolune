@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Tells the start screen the language of the system (kinolune-disk-question.service). The system
+# itself is still closed; its language is also on the boot partition, next to GRUB's variables.
+at=/run/kinolune-disk-question
+mkdir -p "${at}"
+mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/disk/by-label/boot "${at}" || exit 0
+lang="$(sed -n 's/^kinolune_lang=//p' "${at}/grub2/grubenv" | head -n 1)"
+umount "${at}"
+[[ -n "${lang}" ]] && plymouth update --status="kinolune-lang=${lang}"

@@ -72,7 +72,7 @@ The size helps to recognise it. Remember its name, such as `sda`: you will type 
 
 **What appears:** "Computer name". Leave `kinolune` and press Enter.
 
-**If it didn't work.** The disk is not in the list? Under "Not offered" it is written why: too small, for example.
+**If it didn't work.** The disk is not in the list? Under "Not offered" it is written why: too small, for example. It says that Kinolune OS with your files is already on the disk? Installing erases them. If you only forgot the password, [there is no need to install again](14-nas-os.md#forgotten-password).
 
 ## 8. Make up a name and a password
 

@@ -260,3 +260,25 @@ func TestTextSize(t *testing.T) {
 	b.keys("f9", "f1")
 	b.hasNot("F9")
 }
+
+// BUG-963: the screen speaks the language of the server and takes another one when it is changed in
+// the web control; what a person took with F2 stays until then.
+func TestLanguageOfTheServer(t *testing.T) {
+	api := fake.New(t).Home()
+	say := func(lang string) { api.Edit("info", func(d map[string]any) { d["language"] = lang }) }
+	say("uk")
+	a := start(t, api, func(o *Options) { o.Kiosk, o.Follow, o.Lang = true, true, "en" })
+	a.has("Керування сервером")
+	a.keys("f2")
+	a.hasNot("Керування сервером")
+	a.run(a.reach())
+	a.hasNot("Керування сервером")
+	say("ru")
+	a.run(a.reach())
+	a.has("Управление сервером")
+	say("")
+	a.run(a.reach())
+	a.has("Управление сервером")
+	// A terminal with a language of its own keeps it.
+	start(t, api, func(o *Options) { o.Lang = "en" }).has("Server management")
+}

@@ -1,8 +1,5 @@
 ! Kingston SNV2S1000G         1.0 TB  NVMe      /dev/nvme0n1  S/N …CDEF
-      GPT partition table, 3 partition(s)
-      EFI system partition /dev/nvme0n1p1 (an OS is likely installed)
-      ext4 "boot" on /dev/nvme0n1p2
-      btrfs "root" on /dev/nvme0n1p3
+      Kinolune OS is installed here, with its files
       SMART: PASSED
 ! Seagate ST4000VN008-2DR166  4.0 TB  SATA HDD  /dev/sda      S/N …ABCD
       GPT partition table, 1 partition(s)

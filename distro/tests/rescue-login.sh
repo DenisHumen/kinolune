@@ -27,7 +27,7 @@ set -euo pipefail
 timeout 90 systemctl is-system-running --wait >/dev/null || true
 if [[ "${1:-}" != image ]]; then
     cd /src/distro/rootfs
-    install -D -m 0755 -t /usr/libexec/alpha usr/libexec/alpha/alpha-rescue-login usr/libexec/alpha/kinolune-recovery
+    install -D -m 0755 -t /usr/libexec/alpha usr/libexec/alpha/alpha-rescue-login usr/libexec/alpha/kinolune-{recovery,language,font}
     for m in rescue emergency; do
         install -D -m 0644 -t "/usr/lib/systemd/system/${m}.service.d" "usr/lib/systemd/system/${m}.service.d/50-kinolune.conf"
     done

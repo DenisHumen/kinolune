@@ -209,6 +209,21 @@ for lang, title, name, password, after in (
     s.stop()
 ok("Russian, Ukrainian, and English for the rest")
 
+# BUG-963: on a server locale.conf names no language, the chosen one is in install.json.
+INFO = "/var/lib/alpha/install.json"
+kept = open(INFO, encoding="utf-8").read() if os.path.exists(INFO) else None
+os.makedirs(os.path.dirname(INFO), exist_ok=True)
+with open(INFO, "w", encoding="utf-8") as f:
+    f.write('{\n  "language": "uk"\n}\n')
+s = Screen("rescue", "C")
+s.wait("режим відновлення")
+s.stop()
+os.unlink(INFO)
+if kept is not None:
+    with open(INFO, "w", encoding="utf-8") as f:
+        f.write(kept)
+ok("a server: the language chosen at the installation")
+
 journal = sh("journalctl -b --no-pager")
 if PW in journal:
     sys.exit("FAIL: the password is in the journal")

@@ -7,7 +7,7 @@ set -uo pipefail
 env_file="${KINOLUNE_GRUBENV:-/boot/grub2/grubenv}"
 [[ -s "${env_file}" ]] || exit 0
 now="$(grub2-editenv "${env_file}" list)" || exit 0
-lang="$(sed -n 's/^LANG=//p' "${KINOLUNE_LOCALE:-/etc/locale.conf}" 2>/dev/null | tr -cd 'a-zA-Z' | cut -c1-2)"
+lang="$("${KINOLUNE_LANGUAGE:-/usr/libexec/alpha/kinolune-language}")"
 change=()
 if [[ -n "${lang}" ]] && ! grep -qx "kinolune_lang=${lang}" <<< "${now}"; then change+=("set kinolune_lang=${lang}"); fi
 if grep -q '^kinolune_recovered=' <<< "${now}"; then change+=("unset kinolune_recovered"); fi

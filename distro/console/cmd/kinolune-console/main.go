@@ -42,6 +42,7 @@ const socket = "/run/alpha-admin/console.sock"
 // mode is how the program talks to this terminal.
 type mode struct {
 	lang   string
+	follow bool // the terminal names no language: that of the server
 	plain  bool
 	ascii  bool
 	screen bool // the server's own screen
@@ -95,6 +96,7 @@ func pick(f flags, env func(string) string, outTTY bool) mode {
 	m.plain = f.plain || env("KINOLUNE_TUI") == "plain" || env("NO_COLOR") != "" || term == "dumb" || term == "" || !outTTY
 	if m.lang == "" {
 		m.lang = i18n.Match(first(env, "LC_ALL", "LC_MESSAGES", "LANG"))
+		m.follow = f.screen || m.lang == ""
 	}
 	if m.lang == "" {
 		m.lang = "en"
@@ -137,7 +139,7 @@ func run(f flags, how mode) (int, error) {
 	c := client.New(f.socket)
 	// Whatever ends the program, the session on the server ends too.
 	defer func() { c.Logout(context.Background()) }()
-	o := ui.Options{Client: c, Lang: how.lang, ASCII: how.ascii, Console: how.linux, Kiosk: how.screen, Still: how.plain, Ctx: ctx, Addr: address()}
+	o := ui.Options{Client: c, Lang: how.lang, Follow: how.follow, ASCII: how.ascii, Console: how.linux, Kiosk: how.screen, Still: how.plain, Ctx: ctx, Addr: address()}
 	if !how.screen {
 		o.User = os.Getenv("USER")
 	}

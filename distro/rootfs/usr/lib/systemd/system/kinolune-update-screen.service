@@ -13,7 +13,6 @@ After=plymouth-reboot.service plymouth-poweroff.service
 [Service]
 Type=exec
 Environment=LANG=C.UTF-8
-EnvironmentFile=-/etc/locale.conf
 ExecStart=/usr/libexec/alpha/kinolune-update-screen
 
 [Install]

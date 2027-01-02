@@ -285,6 +285,30 @@ func TestSummaryNamesWindows(t *testing.T) {
 	}
 }
 
+// BUG-965: who forgot the password and starts the stick must hear of their files before they are gone.
+func TestInstalledKinoluneIsSaidPlainly(t *testing.T) {
+	for lang, want := range map[string]string{"en": "choose 0, a new password.", "ru": "выберите 0, новый пароль.", "uk": "виберіть 0, новий пароль."} {
+		h := newHarness(t, "02-mdadm-reinstall", Options{Lang: lang})
+		h.keys("enter")
+		h.want(scrDisk)
+		check := func(where string) {
+			v := strings.Join(strings.Fields(h.m.View()), " ")
+			if !strings.Contains(v, "Kinolune OS "+map[string]string{"en": "is already here, with your files", "ru": "с вашими файлами", "uk": "з вашими файлами"}[lang]) || !strings.Contains(v, want) {
+				t.Errorf("%s, %s:\n%s", lang, where, h.m.View())
+			}
+		}
+		check("disk")
+		h.keys("enter")
+		h.pastLayout()
+		h.keys("enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
+		h.want(scrSummary)
+		check("summary")
+		if lang == "ru" {
+			h.golden("ru-07-summary-kinolune")
+		}
+	}
+}
+
 func TestTypedConfirmation(t *testing.T) {
 	h := newHarness(t, "01-live-usb-nas", Options{})
 	h.walkToSummary("")
@@ -763,7 +787,7 @@ func TestTextsComplete(t *testing.T) {
 		}
 	}
 	for _, k := range []disks.FindingKind{disks.FindingPartitionTable, disks.FindingFilesystem, disks.FindingRAIDMember,
-		disks.FindingLVMMember, disks.FindingLUKS, disks.FindingZFSMember, disks.FindingSwap, disks.FindingWindows,
+		disks.FindingLVMMember, disks.FindingLUKS, disks.FindingZFSMember, disks.FindingSwap, disks.FindingKinolune, disks.FindingWindows,
 		disks.FindingEFISystem, disks.FindingMounted, disks.FindingSmartFailed} {
 		if _, ok := texts["find."+string(k)]; !ok {
 			t.Errorf("no text for %s", k)

@@ -9,13 +9,13 @@ Choose a disk. Everything on it will be erased. Other disks are not touched.
   ▲ Toshiba MG08ACA16TE          16 TB  SATA HDD  /dev/sdc      S/N ...FVGG
 
 ▲ Will be erased: /dev/nvme0n1
-  ext4 "boot" on /dev/nvme0n1p2
-  btrfs "root" on /dev/nvme0n1p3
-  GPT partition table, 3 partition(s)
-  and 1 more
+  Kinolune OS is already here, with your files. Installing it again erases them
+  all. Forgot the password? Do not install again: press Ctrl+C on the computer
+  with the USB stick, open the text menu and choose 0, a new password.
 
 Not offered:
   Kingston DataTraveler 3.0 31 GB /dev/sde: the installer boots from it
+
 
 
 

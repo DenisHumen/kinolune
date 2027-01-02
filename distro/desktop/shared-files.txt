@@ -36,6 +36,8 @@ usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
 usr/libexec/alpha/kinolune-disk-key
+usr/libexec/alpha/kinolune-font
+usr/libexec/alpha/kinolune-language
 usr/libexec/alpha/kinolune-recovery
 usr/libexec/alpha/kinolune-update-screen
 usr/share/alpha/containers

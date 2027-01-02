@@ -22,6 +22,8 @@ type Session struct {
 type Info struct {
 	Hostname  string `json:"hostname"`
 	OSVersion string `json:"os_version"`
+	// Language of the server, as in its web control ("" if unknown).
+	Language string `json:"language"`
 }
 
 // System is the state of the machine.

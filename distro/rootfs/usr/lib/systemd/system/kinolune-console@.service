@@ -35,13 +35,11 @@ OnFailure=kinolune-login@%i.service
 Type=idle
 User=kinolune-console
 Environment=TERM=linux LANG=C.UTF-8
-EnvironmentFile=-/etc/locale.conf
-# As root. The kernel writes its messages (audit records among them) over the
-# screen: off while the program has it, they stay in the journal. The font is
-# for this terminal only: the default one lacks some signs. One command: a
-# separate dmesg loses the terminal and dies of SIGHUP. The program then takes
-# the size that suits the screen, or the one chosen with F9 (kept in its folder).
-ExecStartPre=-+/usr/bin/sh -c '/usr/bin/dmesg --console-off; exec /usr/bin/setfont -C /dev/%I ter-v16n'
+EnvironmentFile=-/run/kinolune-screen/%i.lang
+# As root: quiet kernel, a font with Cyrillic letters, the language of the system
+# (written to the file above). One command: a second one loses the terminal and
+# dies of SIGHUP.
+ExecStartPre=-+/usr/libexec/alpha/kinolune-screen console-start %i
 ExecStart=/usr/bin/kinolune-console --screen
 StateDirectory=kinolune-console
 ExecStopPost=-+/usr/bin/dmesg --console-on

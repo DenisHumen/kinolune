@@ -60,10 +60,10 @@ T[ru.welcome]="Командная строка root. Что случилось: 
 Вернуть прежнюю версию: bootc rollback, затем systemctl reboot
 Продолжить обычный запуск: exit"
 
-lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'" | cut -c1-2)"
+lang="${KINOLUNE_LANG:-$(/usr/libexec/alpha/kinolune-language)}" # the recovery screen knows it already
 [[ -n "${T[${lang:-en}.intro]:-}" && -n "${lang}" ]] || lang=en
 # The default font of the screen has no Cyrillic; without ours speak English.
-if [[ "${TERM:-linux}" == linux ]] && ! setfont ter-v16n 2>/dev/null; then lang=en; fi
+if [[ "${TERM:-linux}" == linux ]] && ! /usr/libexec/alpha/kinolune-font; then lang=en; fi
 
 # Administrators who have a password: an empty one does not open anything here.
 admins() {

@@ -64,7 +64,8 @@ files="$(lsinitrd "${image}" 2>/dev/null)"
 for f in "${theme#/}/kinolune.script" "${theme#/}/1x/moon-00.png" "${theme#/}/2x/moon-00.png" \
     usr/lib64/plymouth/script.so usr/lib64/plymouth/label-freetype.so usr/share/fonts/Plymouth.ttf \
     usr/libexec/alpha/kinolune-recovery usr/bin/grub2-editenv usr/lib/kbd/consolefonts/ter-v16n.psf.gz \
-    hooks/emergency/50-kinolune-recovery.sh; do
+    hooks/emergency/50-kinolune-recovery.sh usr/libexec/alpha/kinolune-font usr/libexec/alpha/kinolune-disk-question \
+    sysinit.target.wants/kinolune-disk-question.service usr/lib/locale/C.utf8/LC_CTYPE nl/LC_MESSAGES/plymouth.mo; do
     grep -qF "${f}" <<< "${files}" || { echo "not in the initramfs: ${f}" >&2; exit 1; }
 done
 echo "initramfs ${kver}: ${before} -> $(stat -c %s "${image}") bytes"
