@@ -193,7 +193,10 @@ void main() {
     expect(await done, isTrue);
     expect(setup.names, ['Anna', 'Anna'], reason: 'not asked again');
     // Over the way of the source, not to its home address (BUG-904).
-    expect(setup.sources.toSet(), {s.managedSources.single.id});
+    final home = s.managedSources.singleWhere(
+      (m) => m.type == SourceType.kinolune,
+    );
+    expect(setup.sources.toSet(), {home.id});
     expect(lib.deleteCalls.single.$2, isTrue);
     await close(t);
   });
