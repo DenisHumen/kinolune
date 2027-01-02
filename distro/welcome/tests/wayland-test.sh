@@ -33,12 +33,18 @@ app=$!
 sleep 4
 grim "${pictures}/wayland-1.png"
 python3 "${here}/atspi.py" "Спасибо, что поставили Kinolune OS" "Продолжить" "Не сейчас"
-wtype -s 500 -k Return -s 300
-sleep 1
-python3 "${here}/atspi.py" "Для чего этот компьютер?" "Домашний компьютер. Почта, документы, фото"
-wtype -s 300 -k Tab -s 100 -k space -s 300
-sleep 1
+# The keyboard is there only while wtype runs, and without one no window has the focus.
+wtype -s 500 -k Return -s 4000 &
+typing=$!
+sleep 2
+python3 "${here}/atspi.py" "FOCUS Для чего этот компьютер?" "Домашний компьютер. Почта, документы, фото"
+wait "${typing}"
+wtype -s 300 -k Tab -s 100 -k space -s 4000 &
+typing=$!
+sleep 2
+python3 "${here}/atspi.py" "FOCUS Домашний компьютер. Почта, документы, фото"
 grim "${pictures}/wayland-2.png"
+wait "${typing}"
 kill -0 "${app}"
 grep '^VmRSS\|^Threads' "/proc/${app}/status"
 before="$(awk '{ print $14 + $15 }' "/proc/${app}/stat")"

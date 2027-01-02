@@ -57,8 +57,9 @@ pub struct Worker {
 
 /// How often the source and the internet are looked at.
 const LOOK: Duration = Duration::from_secs(4);
-/// Tries of one program while the computer itself is online.
-const TRIES: u32 = 4;
+/// Waiting after each try that broke off while the computer itself seems online, in looks: two
+/// minutes in all, as long as a router needs to start again.
+const WAITS: [u32; 5] = [1, 2, 4, 8, 15];
 
 impl Worker {
     /// `make` runs on the new thread: a backend need not be `Send`. `wake` is called after every event.
@@ -91,8 +92,16 @@ impl Worker {
                 }
                 match inbox.recv_timeout(look) {
                     Ok(ids) => {
+                        // A source that stayed silent for one program is not waited for again.
+                        let mut patient = true;
                         for id in ids {
-                            install(&mut backend, &id, &send, look);
+                            let waits = if patient { &WAITS[..] } else { &[] };
+                            let over = install(&mut backend, &id, &send, look, waits);
+                            patient = over != Err(Failure::Network);
+                            send(match over {
+                                Ok(()) => Event::Done(id),
+                                Err(failure) => Event::Failed(id, failure),
+                            });
                         }
                     }
                     Err(RecvTimeoutError::Timeout) => {}
@@ -112,8 +121,14 @@ impl Worker {
     }
 }
 
-fn install(backend: &mut impl Backend, id: &str, send: &Rc<dyn Fn(Event)>, look: Duration) {
-    let mut tries = 0;
+fn install(
+    backend: &mut impl Backend,
+    id: &str,
+    send: &Rc<dyn Fn(Event)>,
+    look: Duration,
+    waits: &[u32],
+) -> Result<(), Failure> {
+    let mut waits = waits.iter();
     loop {
         if !backend.online() {
             send(Event::Offline(id.to_owned()));
@@ -127,13 +142,17 @@ fn install(backend: &mut impl Backend, id: &str, send: &Rc<dyn Fn(Event)>, look:
             Rc::new(move |part| send(Event::Progress(id.clone(), part)))
         };
         match backend.install(id, report) {
-            Ok(()) => return send(Event::Done(id.to_owned())),
             // What was downloaded stays, the next try goes on from there.
-            Err(Failure::Network) if tries < TRIES => {
-                tries += u32::from(backend.online());
-                std::thread::sleep(look.min(Duration::from_secs(1)) * tries);
+            Err(Failure::Network) => {
+                if backend.online() {
+                    let Some(&wait) = waits.next() else {
+                        return Err(Failure::Network);
+                    };
+                    send(Event::Offline(id.to_owned()));
+                    std::thread::sleep(look * wait);
+                }
             }
-            Err(failure) => return send(Event::Failed(id.to_owned(), failure)),
+            over => return over,
         }
     }
 }

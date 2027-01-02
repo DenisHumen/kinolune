@@ -41,7 +41,11 @@ fn main() -> ExitCode {
     } else {
         Store::of_user()
     };
-    if autostart && store.load().finished {
+    if autostart
+        && Model::new(Catalogue::built_in(), store.clone())
+            .saved
+            .over()
+    {
         return ExitCode::SUCCESS;
     }
     // One window for one person: a second start would install into the same folder.

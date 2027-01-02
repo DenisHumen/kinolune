@@ -41,10 +41,39 @@ flatpak build-export "${sign[@]}" --disable-sandbox --runtime "${work}/repo" "${
 flatpak build-export "${sign[@]}" --disable-sandbox "${work}/repo" "${app}" stable > /dev/null
 flatpak build-update-repo "${sign[@]}" "${work}/repo" > /dev/null
 
-python3 -u - "${work}/repo" > "${work}/port" 2> /dev/null <<'PY' &
-import functools, http.server, sys
-handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+# While the file "trouble" says so, the server breaks off every large file: as a lost connection
+# ("cut", "reset"), as an overloaded server ("busy"), or it falls silent ("hang");
+# "index" breaks off the list of programs, which Flatpak itself downloads with errors of its own.
+python3 -u - "${work}/repo" "${work}/trouble" > "${work}/port" 2> /dev/null <<'PY' &
+import functools, http.server, os, pathlib, socket, struct, sys, time
+
+trouble = pathlib.Path(sys.argv[2])
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        kind = trouble.read_text() if trouble.exists() else ""
+        path = self.translate_path(self.path)
+        small = not os.path.isfile(path) or os.path.getsize(path) < 500_000
+        if not kind or (not path.endswith("/summary.idx") if kind == "index" else small):
+            return super().do_GET()
+        if kind == "busy":
+            return self.send_error(503)
+        data = pathlib.Path(path).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data[: len(data) // 2])
+        self.wfile.flush()
+        if kind == "hang":
+            time.sleep(600)
+        if kind == "reset":
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.connection.close()
+        self.close_connection = True
+
+handler = functools.partial(Handler, directory=sys.argv[1])
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+server.daemon_threads = True
 print(server.server_address[1])
 server.serve_forever()
 PY
@@ -58,4 +87,4 @@ source_file testhub "${port}"
 echo "GPGKey=$(gpg --export | base64 -w0)" >> "${work}/remotes.d/testhub.flatpakrepo"
 source_file nokey "${port}"
 source_file gone 1
-WELCOME_TEST="${work}" cargo test --locked --package kinolune-welcome --test flatpak -- --ignored --nocapture
+WELCOME_TEST="${work}" cargo test --locked --package kinolune-welcome --test flatpak -- --ignored --exact installs_for_the_user_without_a_password --nocapture

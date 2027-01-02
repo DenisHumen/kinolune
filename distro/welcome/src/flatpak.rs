@@ -219,8 +219,14 @@ fn kind(e: &glib::Error) -> Failure {
         Io::BrokenPipe,
         Io::TimedOut,
         Io::ProxyFailed,
+        Io::PartialInput,
     ];
-    if e.domain() == gio::ResolverError::domain() || network.into_iter().any(|n| e.matches(n)) {
+    // TLS, HTTP/2 and a busy server have no code of their own, only these words (not translated).
+    let broke_off = e.matches(Io::Failed) && e.message().contains("While fetching ");
+    if e.domain() == gio::ResolverError::domain()
+        || network.into_iter().any(|n| e.matches(n))
+        || broke_off
+    {
         return Failure::Network;
     }
     Failure::Other

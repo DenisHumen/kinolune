@@ -63,7 +63,7 @@ impl Model {
     pub fn new(catalogue: Catalogue, store: Store) -> Self {
         let mut saved = store.load();
         saved.pending.retain(|id| catalogue.find(id).is_some());
-        let page = if saved.pending.is_empty() || saved.finished {
+        let page = if saved.pending.is_empty() {
             Page::Welcome
         } else {
             Page::Resume
@@ -212,7 +212,6 @@ impl Model {
     }
 
     fn install(&mut self, ids: Vec<String>) -> Act {
-        self.saved.finished = false;
         self.saved.pending.clone_from(&ids);
         self.store.save(&self.saved);
         self.jobs = ids
@@ -412,6 +411,27 @@ mod tests {
     }
 
     #[test]
+    fn once_finished_only_a_cut_installation_brings_it_back() {
+        let store = store("menu");
+        let mut m = model(&store);
+        m.finish();
+        assert!(model(&store).saved.over());
+
+        // Later from the menu: one more purpose, and the window is closed with the cross.
+        at_programs(&mut m, Purpose::Games);
+        let act = m.go_on();
+        let again = model(&store);
+        assert!(!again.saved.over(), "cut short");
+        assert_eq!(again.page, Page::Resume);
+        play(&mut m, Demo::default(), act, Page::Done);
+        assert!(m.may_close());
+        assert!(
+            model(&store).saved.over(),
+            "all is installed, it was finished before"
+        );
+    }
+
+    #[test]
     fn skipped_it_does_not_come_back() {
         let store = store("skipped");
         assert_eq!(model(&store).finish(), Act::Close);
@@ -472,6 +492,38 @@ mod tests {
             m.failed().collect::<Vec<_>>(),
             [("Steam", Failure::Network)]
         );
+    }
+
+    #[test]
+    fn a_dead_source_is_waited_for_once_and_not_for_every_program() {
+        let mut m = model(&Store::default());
+        at_programs(&mut m, Purpose::Games);
+        let act = m.go_on();
+        let demo = Demo {
+            failures: [STEAM, HEROIC]
+                .map(|id| (id.to_owned(), vec![Failure::Network; 99]))
+                .into(),
+            ..Default::default()
+        };
+        let worker = Worker::start(move || demo, Some(Duration::from_millis(2)), || {});
+        let Act::Install(ids) = act else { panic!() };
+        worker.install(ids);
+        let (mut started, mut waited) = (vec![], 0);
+        while m.page != Page::Done {
+            let Some(event) = worker.event() else {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
+            };
+            match &event {
+                Event::Started(id) => started.push(id.clone()),
+                Event::Offline(_) => waited += 1,
+                _ => {}
+            }
+            m.event(event);
+        }
+        let tries = |id| started.iter().filter(|s| *s == id).count();
+        assert_eq!((tries(STEAM), tries(HEROIC)), (6, 1));
+        assert_eq!(waited, 5, "the person sees that it waits");
     }
 
     #[test]

@@ -23,6 +23,14 @@ pub struct Saved {
     pub pending: Vec<String>,
 }
 
+impl Saved {
+    /// Nothing to ask at the next login. An installation that was cut short is asked about even
+    /// when it was started later from the menu.
+    pub fn over(&self) -> bool {
+        self.finished && self.pending.is_empty()
+    }
+}
+
 /// Where the state is kept; `None` keeps it in memory only (demo and tests).
 #[derive(Clone, Debug, Default)]
 pub struct Store(pub Option<PathBuf>);

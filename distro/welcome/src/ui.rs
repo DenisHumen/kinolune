@@ -416,8 +416,10 @@ impl Window {
     fn purpose(&mut self, ui: &mut Ui) {
         self.heading(ui, "purpose.title");
         self.lead(ui, self.words.get("purpose.text"));
-        ui.add_space(28.0);
+        ui.add_space(24.0);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            // Room for the ring of the focus, which the scroll area would cut off.
+            ui.add_space(4.0);
             let (gap, height) = (12.0, 92.0);
             let columns = if ui.available_width() >= 540.0 { 2 } else { 1 };
             let width = (ui.available_width() - gap * (columns - 1) as f32) / columns as f32;
@@ -785,16 +787,21 @@ impl Window {
             return;
         }
         ui.add_space(20.0);
-        for (name, failure) in failed {
-            ui.label(
-                RichText::new(format!("{name}: {}", self.words.get(failure.key())))
-                    .font(text(15.0))
-                    .color(self.colours.bad)
-                    .line_height(Some(28.0)),
-            );
-        }
-        ui.add_space(12.0);
         self.lead(ui, self.words.get("done.partly_text"));
+        ui.add_space(12.0);
+        // All of them may have failed: more than the window has room for.
+        ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (name, failure) in failed {
+                    ui.label(
+                        RichText::new(format!("{name}: {}", self.words.get(failure.key())))
+                            .font(text(15.0))
+                            .color(self.colours.bad)
+                            .line_height(Some(28.0)),
+                    );
+                }
+            });
     }
 
     fn stop_question(&mut self, ui: &Ui) {
@@ -816,12 +823,15 @@ impl Window {
             .show(ui.ctx(), |ui| {
                 ui.set_width(400.0);
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                ui.label(
+                let asked = ui.label(
                     RichText::new(self.words.get("stop.title"))
                         .font(title(20.0))
                         .color(c.ink)
                         .line_height(Some(28.0)),
                 );
+                // The focus goes to a button: without this the question is not read out.
+                ui.ctx()
+                    .accesskit_node_builder(asked.id, |node| node.set_live(Live::Assertive));
                 ui.add_space(8.0);
                 self.lead(ui, self.words.get("stop.text"));
                 ui.add_space(24.0);

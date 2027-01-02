@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use egui::{FontData, FontDefinitions, FontFamily, Key, Role, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use kinolune_welcome::backend::Worker;
+use kinolune_welcome::backend::{Failure, Worker};
 use kinolune_welcome::catalogue::Catalogue;
 use kinolune_welcome::demo::Demo;
 use kinolune_welcome::look::{self, Wishes};
@@ -154,9 +154,31 @@ fn stopping_asks_and_the_safe_answer_has_the_focus() {
     h.step();
     h.step();
     assert!(h.get_by_label("Go on installing").is_focused());
+    let asked = h.get_by_label("Stop installing?");
+    assert_eq!(asked.accesskit_node().live(), egui::accesskit::Live::Assertive, "it is read out");
     press(&mut h, Key::Enter);
     assert!(!h.state().as_ref().unwrap().model.asks_stop);
     assert_eq!(page(&h), Page::Install);
+}
+
+#[test]
+fn many_failures_leave_room_for_what_to_do() {
+    let ids: Vec<_> = Catalogue::built_in().programs.into_iter().map(|p| p.id).collect();
+    let demo = Demo {
+        failures: ids.iter().map(|id| (id.clone(), vec![Failure::Space])).collect(),
+        ..Default::default()
+    };
+    let mut h = open(demo, Store::default(), Lang::En);
+    let window = h.state_mut().as_mut().unwrap();
+    for id in &ids {
+        window.model.toggle_program(id);
+    }
+    for _ in 0..3 {
+        press(&mut h, Key::Enter);
+    }
+    until(&mut h, |m| m.page == Page::Done);
+    let (words, finish) = (h.get_by_label_contains("You can try again"), h.get_by_label("Finish"));
+    assert!(words.rect().bottom() < finish.rect().top());
 }
 
 #[test]
