@@ -1797,8 +1797,7 @@ mod tests {
     fn awaiting_the_family_is_not_a_network_error() {
         // BUG-108: the app must not say «no connection» while another
         // device's renewed sign-in is on its way.
-        let e: TwitchApiError =
-            pa_ffi::twitch_family::FamilyAuthError::from(tw::AuthError::AwaitingSync).into();
+        let e: TwitchApiError = tw::AuthError::AwaitingSync.into();
         assert_eq!(e.kind, TwitchErrorKind::AwaitingSync);
         assert_eq!(e.code, "awaiting_sync");
         let sync: super::super::twitch_auth_sync::TwitchAuthSyncError =
