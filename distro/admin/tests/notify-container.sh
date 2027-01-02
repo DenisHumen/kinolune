@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # A notice goes out of the machine (DIST-073): the units of the image under a real systemd,
-# a stand-in for ntfy on localhost. Letters are tried by `go test ./internal/notify`.
+# a stand-in for ntfy on localhost. Letters are tried by
+# `cargo test -p alpha-notify`.
 #
 #   distro/admin/tests/notify-container.sh     # ~1 min after the image is there
 #
-# ENGINE=docker|podman, NAME, KEEP=1 leaves the container.
+# ENGINE=docker|podman, NAME, KEEP=1 leaves the container, ALPHA_NOTIFY=the built program.
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 
@@ -15,13 +16,8 @@ NAME="${NAME:-kinolune-notify-test}"
 
 log "Building alpha-notify"
 out="$(mktemp -d)"
-mkdir -p "${out}/usr/libexec/alpha" "${out}/etc/systemd/system"
-if command -v go >/dev/null; then
-    (cd "${DISTRO_DIR}/admin" && CGO_ENABLED=0 go build -o "${out}/usr/libexec/alpha/alpha-notify" ./cmd/alpha-notify)
-else
-    "${ENGINE}" run --rm -v "${DISTRO_DIR}:/src/distro:ro" -v "${out}:/out" -w /src/distro/admin -e CGO_ENABLED=0 \
-        docker.io/library/golang:1.27 go build -o /out/usr/libexec/alpha/alpha-notify ./cmd/alpha-notify
-fi
+mkdir -p "${out}/etc/systemd/system"
+notify_binary "${out}/usr/libexec/alpha/alpha-notify"
 cp "${DISTRO_DIR}"/rootfs/usr/lib/systemd/system/{kinolune-notify.{service,path,timer},alpha-notify.service} "${out}/etc/systemd/system/"
 log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 "${ENGINE}" run -d --name "${NAME}" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp \

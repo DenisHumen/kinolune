@@ -41,8 +41,7 @@ RUN cd /src/admin && \
     CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-admin ./cmd/alpha-admin && \
     CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-admin-files ./cmd/alpha-admin-files && \
     CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-auth ./cmd/alpha-admin-auth && \
-    CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-priv ./cmd/alpha-admin-priv && \
-    CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-notify ./cmd/alpha-notify
+    CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-priv ./cmd/alpha-admin-priv
 
 # Terminal interface (DIST-039): a static binary, the licences of the Go
 # modules in it, and a check that the fonts of the server's screen have every
@@ -71,7 +70,8 @@ RUN cd /src/console && \
 # rolled back together with the OS). The Kinolune server is built from this
 # repository with the Rust toolchain of the same pinned Fedora base;
 # scripts/build-image.sh stages the Cargo workspace as the "media-src" build
-# context. Only the binary reaches the OS image.
+# context. The programs of the OS in Rust are built with it (DIST-081). Only the
+# binaries reach the OS image.
 FROM ${BASE_IMAGE} AS media-build
 # hadolint ignore=DL3041
 RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
@@ -92,7 +92,9 @@ RUN --mount=type=secret,id=tmdb \
     KINOLUNE_ACCOUNT_URL="${KINOLUNE_ACCOUNT_URL}" \
     CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
     cargo build --locked --release -j "${MEDIA_JOBS}" -p pa-server --features twitch --bin alpha-media && \
-    install -D -m 0755 target/release/alpha-media /out/alpha-media
+    CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
+    cargo build --locked --release -j "${MEDIA_JOBS}" -p alpha-notify && \
+    install -D -m 0755 -t /out target/release/alpha-media target/release/alpha-notify
 
 # Our LGPL FFmpeg for the server (tools/ffmpeg/server.sh), built against the
 # libraries of the same base and linked to them, so the VA-API drivers of the
@@ -341,7 +343,9 @@ COPY rootfs/ /
 # Update agent (DIST-009), see distro/updated/README.md.
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 # Admin backend (DIST-013), see distro/admin/README.md.
-COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-files /out/alpha-admin-priv /out/alpha-notify /usr/libexec/alpha/
+COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-files /out/alpha-admin-priv /usr/libexec/alpha/
+# Notices and the care of the pools (DIST-081), see distro/notify.
+COPY --from=media-build /out/alpha-notify /usr/libexec/alpha/
 # Terminal interface (DIST-039), see distro/console/README.md.
 COPY --from=console-build /out/kinolune-console /usr/bin/kinolune-console
 COPY --from=console-build /out/licenses/ /usr/share/licenses/kinolune-console/

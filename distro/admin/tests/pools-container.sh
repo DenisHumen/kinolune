@@ -27,6 +27,10 @@ cleanup() {
 log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 "${ENGINE}" run -d --name "${NAME}" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec -v /var/lab \
     -v "${DISTRO_DIR}:/src/distro:ro" "${BASE_IMAGE}" /sbin/init >/dev/null
+notify="$(mktemp -d)"
+notify_binary "${notify}/usr/libexec/alpha/alpha-notify"
+tar -C "${notify}" -c usr | "${ENGINE}" exec -i "${NAME}" tar -x --no-same-owner --keep-directory-symlink -C /
+rm -r "${notify}"
 "${ENGINE}" exec -i "${NAME}" bash -s <<'EOS'
 set -euo pipefail
 timeout 60 systemctl is-system-running --wait >/dev/null || true
@@ -40,7 +44,6 @@ cd /var/lab/admin
 sed -i 's|"PATH=/usr/sbin:|"PATH=/usr/local/bin:/usr/sbin:|' internal/privhelper/privhelper.go
 grep -q 'PATH=/usr/local/bin:' internal/privhelper/privhelper.go
 CGO_ENABLED=1 go build -tags pam -o /usr/libexec/alpha/alpha-admin-priv ./cmd/alpha-admin-priv
-CGO_ENABLED=0 go build -o /usr/libexec/alpha/alpha-notify ./cmd/alpha-notify
 src=/src/distro/rootfs
 install -m 0644 "${src}/etc/pam.d/alpha-admin" /etc/pam.d/alpha-admin
 install -D -m 0644 "${src}/etc/samba/smb.conf" /etc/samba/smb.conf
