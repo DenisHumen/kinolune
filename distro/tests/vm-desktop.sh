@@ -252,6 +252,9 @@ if step switch; then
     grep -qF 'org.kinolune.panel 56 launcher film | tasks | status systemtray clock tvmode' <<< "${panel}" || die "the panel of a new person: ${panel}"
     complaints="$(answer "journalctl -b -o cat --no-pager _COMM=plasmashell | grep -E 'org[./]kinolune' | grep -iE 'error|cannot|undefined|not a type|unavailable' | sort -u")"
     [[ -z "${complaints}" ]] || die "the panel complains: ${complaints}"
+    # The list of programs was made in TV mode, before there was a desktop.
+    vm "grep -q 'systemsettings.desktop.*server-setup.desktop' /var/home/${TV_USER}/.config/kactivitymanagerd-statsrc" \
+        || die "System Settings or Server Setup are missing in the menu"
     sleep 20
     log "TIME at rest, 30 s: $(vm "p=\$(pgrep -xo -u ${TV_USER} plasmashell); t() { awk '{print \$14 + \$15}' /proc/\$p/stat; }; a=\$(t); sleep 30
         echo plasmashell \$(( (\$(t) - a) )) hundredths of a second, \$(( \$(sed -n 's/^VmRSS:[^0-9]*\([0-9]*\).*/\1/p' /proc/\$p/status) / 1024 )) MB")"
@@ -267,13 +270,17 @@ if step switch; then
     wait_for 60 "the desktop" in_desktop
     wait_for 30 "a picture" lit
     sleep 10
-    # From the keyboard through the panel: its last block is TV mode. No program is open, so it
-    # asks nothing.
+    # From the keyboard through the panel: its last block is TV mode. The welcome program is open,
+    # so it asks first, closes it and then goes.
     scr key meta_l+alt+p
     sleep 2
     scr key shift+tab
     sleep 1
     shot 03-panel-keyboard
+    scr key ret
+    sleep 3
+    shot 03-panel-question
+    in_desktop || die "the panel opens TV mode without a question about the open program"
     scr key ret
     wait_for 60 "TV mode from the panel" in_tv
     wait_for 30 "a picture" lit

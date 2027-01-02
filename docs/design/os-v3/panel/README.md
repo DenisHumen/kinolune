@@ -313,6 +313,8 @@ All blocks in one panel, view "panel", in the real Plasma 6.8.4; every scene of 
 | The list kept the icons of the old look after a change of theme until the next login | They change with the theme |
 | "Keep on the panel" in the list, "Pin to the panel" in the menu | The same words. What is pinned in the menu appears in the list at once |
 
+Found in a real machine: "System Settings" and "Server Setup" were missing in the menu, in ours and in the stock one before it. TV mode made the list of programs first, from the menu of another desktop, and Plasma took it over. Both now name the same menu (`environment.d/50-kinolune-menu.conf`).
+
 Differences from the concept that stay:
 - The plate is a little lighter and has a soft light at the lower edge: that is the clear glass of part 20, not the matte of the mockup. "Matte" in the choice of glass looks like the mockup.
 - The badge of notices stands 12 from the date of today; the room for the longest day is left of it.

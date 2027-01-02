@@ -22,6 +22,7 @@ stop_leftovers() {
 
 run_tv() {
     export XDG_CURRENT_DESKTOP=Kinolune XDG_SESSION_DESKTOP=kinolune
+    export XDG_MENU_PREFIX=plasma- # the list of programs is shared with the desktop: environment.d/50-kinolune-menu.conf
     export KINOLUNE_OS_SESSION=tv
     export XCURSOR_THEME=breeze_cursors
     if [[ "$(kl_level)" == 0 ]]; then
