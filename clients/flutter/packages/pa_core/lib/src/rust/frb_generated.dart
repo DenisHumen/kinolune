@@ -37294,19 +37294,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreDiscoveredService dco_decode_core_discovered_service(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return CoreDiscoveredService(
       kind: dco_decode_core_service_kind(arr[0]),
       instance: dco_decode_String(arr[1]),
-      host: dco_decode_String(arr[2]),
-      port: dco_decode_u_16(arr[3]),
-      addresses: dco_decode_list_String(arr[4]),
-      path: dco_decode_opt_String(arr[5]),
-      url: dco_decode_opt_String(arr[6]),
-      id: dco_decode_opt_String(arr[7]),
-      fingerprint: dco_decode_opt_String(arr[8]),
-      needsSetup: dco_decode_bool(arr[9]),
+      name: dco_decode_String(arr[2]),
+      host: dco_decode_String(arr[3]),
+      port: dco_decode_u_16(arr[4]),
+      addresses: dco_decode_list_String(arr[5]),
+      path: dco_decode_opt_String(arr[6]),
+      url: dco_decode_opt_String(arr[7]),
+      id: dco_decode_opt_String(arr[8]),
+      fingerprint: dco_decode_opt_String(arr[9]),
+      needsSetup: dco_decode_bool(arr[10]),
     );
   }
 
@@ -47158,6 +47159,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_core_service_kind(deserializer);
     var var_instance = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
     var var_host = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_addresses = sse_decode_list_String(deserializer);
@@ -47169,6 +47171,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CoreDiscoveredService(
       kind: var_kind,
       instance: var_instance,
+      name: var_name,
       host: var_host,
       port: var_port,
       addresses: var_addresses,
@@ -59861,6 +59864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_core_service_kind(self.kind, serializer);
     sse_encode_String(self.instance, serializer);
+    sse_encode_String(self.name, serializer);
     sse_encode_String(self.host, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_list_String(self.addresses, serializer);

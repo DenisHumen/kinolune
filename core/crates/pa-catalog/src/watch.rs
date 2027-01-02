@@ -22,7 +22,9 @@
 //!   send no change events, so they are rescanned on a timer
 //!   ([`WatchOptions::network_interval`]). A local folder that cannot be
 //!   watched (inotify watch limit, a network file system) falls back to
-//!   the timer too.
+//!   the timer too. Hidden folders, and folders this program may not read
+//!   (somebody else's trash), are not watched on Linux and Android: the
+//!   scan does not see them either (BUG-897).
 //! - On start every followed source is scanned once
 //!   ([`WatchOptions::scan_on_start`]): changes made while the app was
 //!   closed come in at once. Without it, sources a scan still owes work
@@ -49,12 +51,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use notify::event::{AccessKind, AccessMode, EventKind, MetadataKind, ModifyKind};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use pa_scanner::CancelToken;
 use pa_vfs::VfsPath;
 
 use crate::news::{Heard, Pauses};
 use crate::scan::{RescanReport, ScanPhase};
+use crate::watch_tree::TreeWatcher;
 use crate::{Catalog, Connector, Error, Source};
 
 /// How a [`LibraryWatcher`] runs.
@@ -220,7 +222,7 @@ impl LibraryWatcher {
     ) -> Result<Self, Error> {
         let (tx, rx) = mpsc::channel();
         let fs_tx = tx.clone();
-        let mut watcher = notify::recommended_watcher(move |e| {
+        let mut watcher = TreeWatcher::new(move |e| {
             let _ = fs_tx.send(Msg::Fs(e));
         })
         .ok();
@@ -234,10 +236,7 @@ impl LibraryWatcher {
             }
             let root = s.local_root.clone();
             let mode = match &root {
-                Some(root) => match watcher
-                    .as_mut()
-                    .map(|w| w.watch(root, RecursiveMode::Recursive))
-                {
+                Some(root) => match watcher.as_mut().map(|w| w.watch(root)) {
                     Some(Ok(())) => WatchMode::Events,
                     Some(Err(e)) => {
                         failures.push((s.id, format!("{}: cannot watch: {e}", s.name)));
@@ -295,7 +294,7 @@ impl LibraryWatcher {
             options,
             cancel: cancel.clone(),
             on_event,
-            _watcher: watcher,
+            watcher,
         };
         let thread = std::thread::Builder::new()
             .name("pa-library-watch".into())
@@ -486,7 +485,7 @@ struct Run {
     cancel: CancelToken,
     on_event: WatchCallback,
     /// Kept alive while the thread runs; dropping it ends the OS watch.
-    _watcher: Option<RecommendedWatcher>,
+    watcher: Option<TreeWatcher>,
 }
 
 impl Run {
@@ -588,6 +587,14 @@ impl Run {
             return;
         }
         let full = event.need_rescan();
+        if let Some(watcher) = &mut self.watcher {
+            watcher.follow(&event, |path| {
+                self.sources.iter().any(|s| {
+                    s.source.mode == WatchMode::Events
+                        && s.relative(path).is_some_and(|rel| !hidden(rel))
+                })
+            });
+        }
         for path in &event.paths {
             if !full && folder_touched(&event.kind, path) {
                 continue;

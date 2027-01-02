@@ -291,3 +291,63 @@ fn a_cancelled_scan_is_finished_by_the_next_watcher() {
     cat.rescan_folders(id, &[folder], &cancel).unwrap();
     assert_eq!(cat.sources_to_finish().unwrap(), [id]);
 }
+
+/// Nobody may read `dir`, as the trash of another person.
+#[cfg(target_os = "linux")]
+fn lock_out(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+}
+
+/// BUG-897: one folder that may not be read switched the whole source to the
+/// timer, and a new film came after fifteen minutes.
+#[cfg(target_os = "linux")]
+#[test]
+fn folders_of_other_people_do_not_stop_the_watch() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (_dir, root, cat) = setup();
+    let locked = [root.join(".trash/kira"), root.join("Private")];
+    locked.iter().for_each(|d| lock_out(d));
+    if std::fs::read_dir(&locked[0]).is_ok() {
+        return; // root reads everything
+    }
+    let (watcher, rx) = start(&cat, WatchOptions::default());
+    assert_eq!(watcher.sources()[0].mode, WatchMode::Events);
+    let first = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(first.full, "{first:?}");
+
+    let seen = |title: &str| {
+        let took = wait_for(LIMIT, || {
+            movie_titles(&cat).iter().any(|t| t.contains(title))
+        });
+        assert!(took.is_some(), "{title} is not in the library");
+    };
+    media(&root, "Movies/Arrival (2016)/Arrival.2016.1080p.mkv", 7);
+    seen("Arrival");
+    // The new folder is watched too, and so is one with another name.
+    media(&root, "Movies/Arrival (2016)/Heat.1995.1080p.mkv", 8);
+    seen("Heat");
+    std::fs::rename(root.join("Movies"), root.join("Films")).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    media(&root, "Films/Arrival (2016)/Alien.1979.1080p.mkv", 9);
+    seen("Alien");
+    // Into the trash, and a new folder with the old name.
+    std::fs::create_dir_all(root.join(".trash/me")).unwrap();
+    std::fs::rename(root.join("Films"), root.join(".trash/me/Films")).unwrap();
+    std::fs::create_dir_all(root.join("Films")).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    std::fs::remove_dir_all(root.join(".trash/me")).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    media(&root, "Films/Solaris.1972.1080p.mkv", 11);
+    seen("Solaris");
+    // Open to all from now on.
+    std::fs::set_permissions(&locked[1], std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    media(&root, "Private/Tenet.2020.1080p.mkv", 10);
+    seen("Tenet");
+    watcher.stop();
+    for d in locked {
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}

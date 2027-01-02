@@ -57,7 +57,7 @@ use crate::api::twitch_chat_replay::*;
 use crate::api::twitch_live::*;
 use crate::api::twitch_play::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -42651,6 +42651,7 @@ impl SseDecode for crate::api::discovery::CoreDiscoveredService {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kind = <crate::api::discovery::CoreServiceKind>::sse_decode(deserializer);
         let mut var_instance = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_addresses = <Vec<String>>::sse_decode(deserializer);
@@ -42662,6 +42663,7 @@ impl SseDecode for crate::api::discovery::CoreDiscoveredService {
         return crate::api::discovery::CoreDiscoveredService {
             kind: var_kind,
             instance: var_instance,
+            name: var_name,
             host: var_host,
             port: var_port,
             addresses: var_addresses,
@@ -58103,6 +58105,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::discovery::CoreDiscoveredServ
         [
             self.kind.into_into_dart().into_dart(),
             self.instance.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.addresses.into_into_dart().into_dart(),
@@ -68210,6 +68213,7 @@ impl SseEncode for crate::api::discovery::CoreDiscoveredService {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::discovery::CoreServiceKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.instance, serializer);
+        <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
         <Vec<String>>::sse_encode(self.addresses, serializer);
@@ -75345,7 +75349,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

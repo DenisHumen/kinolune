@@ -18,6 +18,7 @@ CoreDiscoveredService _svc(
 }) => CoreDiscoveredService(
   kind: kind,
   instance: name,
+  name: name,
   host: host,
   port: port,
   addresses: const ['192.168.1.20'],
@@ -134,7 +135,8 @@ void main() {
     final s = discoveredServerFromCore(
       CoreDiscoveredService(
         kind: CoreServiceKind.server,
-        instance: 'Living room',
+        instance: 'Old name',
+        name: 'Living room',
         host: 'kinolune-1.local',
         port: 8487,
         addresses: const ['192.168.1.50'],
@@ -143,6 +145,7 @@ void main() {
         needsSetup: true,
       ),
     )!;
+    expect(s.name, 'Living room', reason: 'renamed since its start (BUG-889)');
     expect(s.address, '192.168.1.50:8487');
     expect(s.fingerprint, 'sha256:00');
     expect(s.needsSetup, isTrue);
