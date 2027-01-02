@@ -8,8 +8,10 @@
 // starts the app where its window was.
 
 import 'dart:async';
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 
 import '../integration/player.dart';
@@ -38,9 +40,73 @@ class GraphicsLost {
       if (call.method != 'lost') throw MissingPluginException();
       return startAgainWith(services());
     });
+    _drawing.start();
   }
 
-  void dispose() => channel.setMethodCallHandler(null);
+  final _drawing = DrawWatch(() async {
+    debugPrint('Graphics: a built frame does not come to the screen');
+    try {
+      await channel.invokeMethod<void>('still');
+    } catch (e) {
+      debugPrint('Graphics: ${e.runtimeType}');
+    }
+  });
+
+  void dispose() {
+    _drawing.stop();
+    channel.setMethodCallHandler(null);
+  }
+}
+
+/// BUG-827: a thread of Flutter went into the graphics driver and did not come
+/// back: no error, no lost device, a window that stands still for good while
+/// Dart goes on. Each built frame is answered by its timings once it has been
+/// drawn; when that does not come for [patience], [still] asks the runner to
+/// make sure. A window at rest builds nothing and is not looked at.
+class DrawWatch {
+  DrawWatch(this.still, {this.patience = const Duration(seconds: 10)});
+
+  final VoidCallback still;
+  final Duration patience;
+
+  Timer? _waits;
+  var _on = false, _listens = false;
+
+  void start() {
+    if (_on) return;
+    _on = true;
+    SchedulerBinding.instance.addTimingsCallback(_timings);
+    // It cannot be taken back.
+    if (!_listens) {
+      _listens = true;
+      SchedulerBinding.instance.addPersistentFrameCallback((_) => built());
+    }
+  }
+
+  void stop() {
+    if (!_on) return;
+    _on = false;
+    SchedulerBinding.instance.removeTimingsCallback(_timings);
+    drawn();
+  }
+
+  void _timings(List<FrameTiming> _) => drawn();
+
+  @visibleForTesting
+  void built() {
+    if (!_on || _waits != null) return;
+    _waits = Timer(patience, () {
+      // The next frame, if one is built at all, begins anew.
+      _waits = null;
+      still();
+    });
+  }
+
+  @visibleForTesting
+  void drawn() {
+    _waits?.cancel();
+    _waits = null;
+  }
 }
 
 /// Saves what is open here and returns the arguments that open it again: a

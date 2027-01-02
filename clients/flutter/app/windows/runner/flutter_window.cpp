@@ -50,6 +50,11 @@ constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
 constexpr UINT kGraphicsLostMessage = WM_APP + 0x4C;
 constexpr UINT_PTR kGraphicsTimer = 0x4B4C0427;
 constexpr UINT kGraphicsTimerMs = 500;
+// BUG-827: how long a frame asked for to make sure may take.
+constexpr UINT_PTR kDrawTimer = 0x4B4C0827;
+constexpr UINT kDrawTimerMs = 5000;
+// A copy started for the same reason a moment ago is not started again.
+constexpr ULONGLONG kAgainAfterMs = 5 * 60 * 1000;
 // How long Dart may take to pause the film and save its place.
 constexpr int kDartLooks = 6;
 // A driver is replaced in a minute at most; then the app starts anyway.
@@ -134,7 +139,10 @@ void ComeForward(HWND window) {
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
                              const start_again::Place* place, bool tv)
-    : tv_(tv), project_(project) {
+    : tv_(tv),
+      project_(project),
+      started_again_(place != nullptr),
+      created_(::GetTickCount64()) {
   if (place != nullptr) {
     place_ = *place;
   }
@@ -461,6 +469,17 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "app.kinolune/graphics",
           &flutter::StandardMethodCodec::GetInstance());
+  graphics_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "still") {
+          result->NotImplemented();
+          return;
+        }
+        OnDrawingStill();
+        result->Success();
+      });
   graphics_watch_ =
       std::make_unique<GraphicsWatch>(GetHandle(), kGraphicsLostMessage);
 
@@ -534,6 +553,32 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
                                std::make_unique<flutter::EncodableValue>(args));
 }
 
+void FlutterWindow::OnDrawingStill() {
+  if (graphics_lost_ || draw_asked_ || waiting_ || !flutter_controller_ ||
+      (started_again_ && ::GetTickCount64() - created_ < kAgainAfterMs)) {
+    return;
+  }
+  draw_asked_ = true;
+  flutter_controller_->engine()->SetNextFrameCallback(
+      [this]() { draw_asked_ = false; });
+  flutter_controller_->ForceRedraw();
+  ::SetTimer(GetHandle(), kDrawTimer, kDrawTimerMs, nullptr);
+}
+
+void FlutterWindow::OnDrawingLooked() {
+  ::KillTimer(GetHandle(), kDrawTimer);
+  if (!draw_asked_) {
+    return;
+  }
+  draw_asked_ = false;
+  // Nobody sees a window that is put away, and it may not draw at all.
+  if (!::IsWindowVisible(GetHandle()) || ::IsIconic(GetHandle())) {
+    return;
+  }
+  drawing_stuck_ = true;
+  OnGraphicsLost();
+}
+
 void FlutterWindow::OnGraphicsLost() {
   if (graphics_lost_ || !flutter_controller_) {
     return;
@@ -574,9 +619,13 @@ void FlutterWindow::AwaitCard() {
     return;
   }
   again_ready_ = true;
-  card_works_ = GraphicsWatch::CardWorks() ? card_works_ + 1 : 0;
-  if (card_works_ < kCardWorks && card_looks_ < kCardLooks) {
-    return;
+  // The card is well when the drawing is stuck in its driver, and this process
+  // had better not ask that driver for anything more.
+  if (!drawing_stuck_) {
+    card_works_ = GraphicsWatch::CardWorks() ? card_works_ + 1 : 0;
+    if (card_works_ < kCardWorks && card_looks_ < kCardLooks) {
+      return;
+    }
   }
   ::KillTimer(GetHandle(), kGraphicsTimer);
   again_args_.push_back(
@@ -585,6 +634,10 @@ void FlutterWindow::AwaitCard() {
   // one that is not to close the library (main.cpp).
   ::ShowWindow(GetHandle(), SW_HIDE);
   if (start_again::Launch(again_args_)) {
+    if (drawing_stuck_) {
+      // Letting go of the graphics may wait for the stuck thread for good.
+      EndProcessAfterGrace();
+    }
     Destroy();
   } else {
     ::ShowWindow(GetHandle(), SW_SHOW);
@@ -659,6 +712,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   if (message == kGraphicsLostMessage) {
     OnGraphicsLost();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kDrawTimer) {
+    OnDrawingLooked();
     return 0;
   }
   if (message == WM_TIMER && wparam == kGraphicsTimer) {

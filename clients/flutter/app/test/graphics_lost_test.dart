@@ -85,4 +85,43 @@ void main() {
       isEmpty,
     );
   });
+
+  group('BUG-827: a built frame that does not come to the screen', () {
+    (DrawWatch, int Function()) watch() {
+      var told = 0;
+      final w = DrawWatch(() => told++)..start();
+      addTearDown(w.stop);
+      w.drawn();
+      return (w, () => told);
+    }
+
+    testWidgets('is told after ten seconds', (t) async {
+      final (w, told) = watch();
+      w.built();
+      await t.pump(const Duration(seconds: 9));
+      expect(told(), 0);
+      // More frames of the same wait do not put it off.
+      w.built();
+      await t.pump(const Duration(seconds: 1));
+      expect(told(), 1);
+      w.stop();
+    });
+
+    testWidgets('drawn in time it is nothing, and rest is not looked at', (
+      t,
+    ) async {
+      final (w, told) = watch();
+      w.built();
+      w.drawn();
+      for (var i = 0; i < 30; i++) {
+        w.built();
+        await Future<void>.value();
+        w.drawn();
+      }
+      await t.runAsync(() => Future<void>.delayed(Duration.zero));
+      w.stop();
+      await t.pump(const Duration(minutes: 5));
+      expect(told(), 0);
+    });
+  });
 }
