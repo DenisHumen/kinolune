@@ -88,7 +88,20 @@ func (m *Manager) CarryBegin(ctx context.Context, from, fromDir, to string) (las
 		if last, err = m.Create(ctx, from, samba.FoldersDir, true); err != nil {
 			return err
 		}
-		fresh, err = m.Create(ctx, to, samba.FoldersDir, true)
+		// Not earlier than the last one: a small folder moves within a second,
+		// and the version of the new pool would take the name of one to carry.
+		after, err := time.Parse(Layout, last)
+		if err != nil {
+			return err
+		}
+		later := *m
+		later.Now = func() time.Time {
+			if now := m.now(); now.After(after) {
+				return now
+			}
+			return after
+		}
+		fresh, err = later.Create(ctx, to, samba.FoldersDir, true)
 		return err
 	})
 	return last, fresh, err

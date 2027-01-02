@@ -243,6 +243,7 @@ If you don't remember the password, or the system does not see its disk, start t
 |---|---|
 | The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
 | The installer says the computer is in the old BIOS mode | the disks are untouched. Power off, turn off CSM (Legacy) in the BIOS settings and start from the stick marked UEFI. For a virtual machine, see "Virtual machine" above |
+| The power is back but the server is off | in the settings of the computer (BIOS) set "Restore on AC Power Loss", or a similar name, to "Power On". From then on it starts by itself |
 | The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
 | The installer page doesn't open | wait 2 minutes after power-on; use the IP address instead of the name; check the cable and that the phone is not on the guest network |
 | `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |

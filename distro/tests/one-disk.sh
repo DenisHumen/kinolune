@@ -95,6 +95,8 @@ kept "after an update and a rollback"
 codes() { admin GET /api/v1/notices | json "' '.join(sorted(n['code'] for n in d['notices'] or [] if n['code'] in ('stopped_hard', 'crashed')))"; }
 check "restarts in order are no news" test -z "$(codes)"
 check "the kernel restarts after a crash" vm "grep -qw panic=30 /proc/cmdline && test \"\$(cat /proc/sys/kernel/panic)\" = 30"
+check "a server does not sleep" vm "! systemctl suspend 2>/dev/null && busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager HandleSuspendKey HandleLidSwitch | grep -c ignore | grep -qx 2"
+check "the screen rests after ten minutes" vm "test \"\$(cat /sys/module/kernel/parameters/consoleblank)\" = 600"
 check "the watchdog is on" vm "systemctl show -p RuntimeWatchdogUSec | grep -qx 'RuntimeWatchdogUSec=2min' && grep -qx active /sys/class/watchdog/watchdog0/state"
 
 log "The power goes"
