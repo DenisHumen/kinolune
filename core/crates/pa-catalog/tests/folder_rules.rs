@@ -15,7 +15,7 @@ use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_sync::OpBody;
 use pa_catalog::{Catalog, ItemRef, MetadataOptions, MetadataProviders};
-use pa_library::rusqlite::Connection;
+use pa_library::rusqlite::{Connection, params};
 use pa_scanner::CancelToken;
 
 const FOLDER: &str = "Anime/Frieren";
@@ -544,20 +544,18 @@ fn a_show_that_turned_out_to_be_anime_stays_anime() {
     a.cat
         .set_work_kind(ItemRef::Show(a.work_of_path(&file)), "show")
         .unwrap();
-    // The providers answer: it is anime.
-    set(&a, "anime");
-    let op = a
+    let mut op = a
         .cat
         .pending_ops(100)
         .unwrap()
         .into_iter()
         .rfind(|op| matches!(op.body, OpBody::FolderRule { .. }))
         .unwrap();
+    // The providers answered meanwhile: to the sender it is anime by now.
     let text = serde_json::to_string(&op.body).unwrap();
-    assert!(
-        text.contains("anime") && text.contains("kind_override"),
-        "{text}"
-    );
+    let sent = text.replacen(r#"\"kind\":\"show\""#, r#"\"kind\":\"anime\""#, 1);
+    assert_ne!(sent, text);
+    op.body = serde_json::from_str(&sent).unwrap();
 
     let b = library(std::slice::from_ref(&file), true);
     synced(&b, "dev-b");
@@ -567,6 +565,13 @@ fn a_show_that_turned_out_to_be_anime_stays_anime() {
 
     // As a server before this left it.
     set(&b, "show");
+    b.db()
+        .execute_batch(
+            "UPDATE folder_rules SET kind_override = 'show';
+             UPDATE folder_rule_sync SET rule =
+                 json_set(rule, '$.kind_override', 'show', '$.work.kind', 'anime');",
+        )
+        .unwrap();
     b.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
     assert_eq!(kind(&b), "anime");
 }
