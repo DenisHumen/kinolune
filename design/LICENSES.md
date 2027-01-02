@@ -18,7 +18,7 @@
 
 | Набор | Лицензия | Источник | Задача | Статус |
 |---|---|---|---|---|
-| Lucide 1.72.0 (`lucide-static`), 103 иконки (из них 11 — глифы источников DSN-007), штрих изменён на 1.75 | ISC, © Lucide Icons and Contributors; производные от Feather — также MIT, © Cole Bemis. Текст — `icons/LICENSE-lucide.txt` | https://lucide.dev, https://github.com/lucide-icons/lucide | DSN-004 | используется: `icons/svg/`, сгенерированные `icons.g.dart`, `PaIcons.xcassets` |
+| Lucide 1.72.0 (`lucide-static`), 103 иконки (из них 11 — глифы источников DSN-007), штрих изменён на 1.75 | ISC, © Lucide Icons and Contributors; производные от Feather — также MIT, © Cole Bemis. Текст — `icons/LICENSE-lucide.txt` | https://lucide.dev, https://github.com/lucide-icons/lucide | DSN-004 | используется: `icons/svg/`, сгенерированные `icons.g.dart`, `PaIcons.xcassets`; ещё 34 иконки — `distro/welcome/assets/icons/` (DIST-061) |
 | Phosphor | MIT | https://phosphoricons.com | DSN-004 | отклонён (`decisions/0002-icons-and-fonts.md`) |
 | SF Symbols | Только Apple-платформы, **в репо не кладём** | — | — | запрещено в репо |
 
