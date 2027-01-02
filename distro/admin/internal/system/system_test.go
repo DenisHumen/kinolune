@@ -315,6 +315,13 @@ func TestDisks(t *testing.T) {
 	if _, err := ud.Mount(ctx, "nvme0n1p2"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("mounted system fs: %v", err)
 	}
+	// A storage is detached by its own page: this would take one of its mounts
+	// from under the programs and say that all is done.
+	f.SetProp(fakebus.BlockPath("sda1"), "org.freedesktop.UDisks2.Filesystem", "MountPoints",
+		[][]byte{[]byte("/var/srv/media/media\x00"), []byte("/var/srv/pools/media\x00"), []byte("/var/srv/users\x00")})
+	if err := ud.Unmount(ctx, "sda1"); !errors.Is(err, ErrForbidden) {
+		t.Errorf("storage: %v", err)
+	}
 	if err := ud.Unmount(ctx, "nvme0n1p2"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("unmount root: %v", err)
 	}

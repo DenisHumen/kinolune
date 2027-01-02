@@ -35,6 +35,8 @@
 #      ENCRYPT=1       with INSTALL=web: a TPM 2.0 (swtpm), the system disk is encrypted
 #                      from the page, and the installed system starts without a question
 #                      (DIST-022; the recovery key is tested in vm-install.sh);
+#      DISK=emmc|4k    the disk it is installed on: eMMC soldered to the board, as in cheap mini
+#                      PCs, or an NVMe with sectors of 4096 bytes (default: NVMe, 512);
 #      QMP_PORT        TCP port of the QEMU monitor on 127.0.0.1 (default 22542);
 #      WEB_PORT        TCP ports of the page on 127.0.0.1: HTTPS, and plain HTTP on the next
 #                      one (default 22543);
@@ -53,6 +55,16 @@ BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 INSTALL="${INSTALL:-0}"
 FIRMWARE="${FIRMWARE:-uefi}"
 ENCRYPT="${ENCRYPT:-0}"
+DISK="${DISK:-nvme}"
+# shellcheck disable=SC2054 # commas are QEMU's
+DISK_NAME=nvme0n1 DISK_DEVICE=(-device nvme,serial=kinolunetarget,drive=nvm) SECTOR=512
+# shellcheck disable=SC2054
+case "${DISK}" in
+    nvme) ;;
+    4k) SECTOR=4096 DISK_DEVICE=(-device nvme,serial=kinolunetarget,drive=nvm,logical_block_size=4096,physical_block_size=4096) ;;
+    emmc) DISK_NAME=mmcblk0 DISK_DEVICE=(-device sdhci-pci -device emmc,drive=nvm,boot-partition-size=1048576,rpmb-partition-size=131072) ;;
+    *) die "DISK is nvme, emmc or 4k" ;;
+esac
 [[ "${ENCRYPT}" == 0 || "${INSTALL}" == web ]] || die "ENCRYPT=1 needs INSTALL=web"
 [[ "${FIRMWARE}" == uefi || "${FIRMWARE}" == bios ]] || die "FIRMWARE is uefi or bios"
 [[ "${FIRMWARE}" == uefi || "${INSTALL}" == 0 ]] || die "FIRMWARE=bios cannot install"
@@ -85,7 +97,7 @@ trap vm_stop EXIT
 rm -f "${W}/target.raw"
 truncate -s 40G "${W}/target.raw"
 # As a mini PC is sold: the partitions of Windows (ESP, MSR, the disk C, recovery).
-PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q "${W}/target.raw" <<'EOF'
+PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q --sector-size "${SECTOR}" "${W}/target.raw" <<'EOF'
 label: gpt
 size=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE
@@ -122,7 +134,7 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd" \
     -device ide-cd,drive=cd,id=cdrom0,bootindex=0 \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
-    -device nvme,serial=kinolunetarget,drive=nvm \
+    "${DISK_DEVICE[@]}" \
     -nic "user,restrict=on,hostfwd=tcp:127.0.0.1:${WEB_PORT}-:443,hostfwd=tcp:127.0.0.1:$((WEB_PORT + 1))-:80" -display none \
     -chardev "socket,id=s0,host=127.0.0.1,port=${SERIAL_PORT},server=on,wait=off" \
     -serial chardev:s0 \
@@ -130,7 +142,8 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -daemonize -pidfile "${W}/qemu.pid"
 
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
-python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" "${ENCRYPT}" <<'EOF'
+# The name of the disk in it is that of an NVMe; DISK changes it.
+sed "s/nvme0n1/${DISK_NAME}/g" <<'EOF' | python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" "${ENCRYPT}"
 import codecs, http.client, json, re, socket, ssl, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
@@ -519,7 +532,7 @@ if [[ "${INSTALL}" == tui ]]; then
         -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
         -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
         -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
-        -device nvme,serial=kinolunetarget,drive=nvm \
+        "${DISK_DEVICE[@]}" \
         -nic none -display none \
         -chardev "socket,id=s0,host=127.0.0.1,port=${SERIAL_PORT},server=on,wait=off" \
         -serial chardev:s0 \
