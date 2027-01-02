@@ -537,6 +537,18 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.select);
       await settle(t);
       expect(at('profile-folder-entry-'), isTrue);
+      // BUG-828: the choice is one press away, and «Back» is one folder up,
+      // not out of the window.
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t);
+      expect(at('profile-folder-choose'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.arrowLeft);
+      await settle(t);
+      expect(at('profile-folder-entry-'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(_key('profile-folder-picker'), findsOneWidget);
+      expect(at('profile-folder-source-'), isTrue);
     });
 
     testWidgets('a wrong PIN shakes the dots, not with Reduce Motion', (

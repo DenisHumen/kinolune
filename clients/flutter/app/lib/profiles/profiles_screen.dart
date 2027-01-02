@@ -10,12 +10,13 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/folder_picker.dart';
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/comes_to_chosen.dart';
 import '../widgets/focusable.dart';
@@ -31,8 +32,6 @@ import 'pin_pad.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
 import 'profile_flows.dart';
-import '../widgets/k_overlays.dart';
-import '../widgets/k_window.dart';
 
 /// Rating limits offered, as minimum viewer ages; null = no limit.
 const kProfileAgeLimits = <int?>[null, 0, 6, 12, 16, 18];
