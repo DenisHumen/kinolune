@@ -148,4 +148,55 @@ void main() {
     expect(page, findsOneWidget);
     expect(on(add), isTrue);
   });
+
+  testWidgets('a library with a PIN made with a remote', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final personal = FakePersonalMedia();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.personal),
+    );
+    await settle(t, 6);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 6);
+    await t.enterText(find.byType(EditableText).last, 'Beach');
+    await settle(t, 2);
+    Focus.of(
+      t.element(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('personal-lock-ok')),
+              matching: find.byType(Text),
+            )
+            .first,
+      ),
+    ).requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 6);
+    for (var i = 0; i < 2; i++) {
+      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      for (final key in [
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.select,
+      ]) {
+        await t.sendKeyEvent(key);
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      await settle(t, 6);
+    }
+    await settle(t, 10);
+    expect(page, findsOneWidget);
+    final now = FocusManager.instance.primaryFocus;
+    debugPrint('NOW $now ${now?.ancestors.take(6).toList()}');
+    expect(on(add), isTrue);
+  });
 }
