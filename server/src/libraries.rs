@@ -1023,6 +1023,7 @@ impl Libraries {
             self.kick_metadata();
             // LIB-030: the scan runs the daily check, which may repair.
             self.absorb_repair();
+            crate::memory::give_back();
         }
     }
 
@@ -1156,6 +1157,7 @@ impl Libraries {
                         break;
                     }
                     this.metadata_run();
+                    crate::memory::give_back();
                 }
             })
             .map_err(|e| tracing::warn!(error = %e, "metadata thread"))
@@ -1349,9 +1351,13 @@ impl Libraries {
         // No activity guard: with provider rate limits a first run can take
         // hours, and it resumes where it stopped after a reboot.
         let mut summary = MetadataSummary::default();
-        match self.providers() {
-            Err(e) => summary.error = Some(e),
-            Ok(providers) => {
+        // BUG-862: the anime lists take 3 s and 350 MB to read; an empty
+        // library has nothing to look up in them.
+        let empty = matches!(self.inner.catalog.has_files(), Ok(false));
+        match if empty { None } else { Some(self.providers()) } {
+            None => {}
+            Some(Err(e)) => summary.error = Some(e),
+            Some(Ok(providers)) => {
                 let result = self.inner.catalog.fetch_metadata_with(
                     &providers,
                     &MetadataOptions::default(),

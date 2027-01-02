@@ -72,6 +72,13 @@ func TestPersonalFoldersBesideTheSystem(t *testing.T) {
 	if !exists(macs+"/copy") || !exists(m.Users+"/anna") {
 		t.Error("lost after a restart")
 	}
+	// A start without the disk made the folders of people (BUG-866).
+	btrfslab.Must(t, "umount", macs)
+	btrfslab.Must(t, "mkdir", macs+"/anna")
+	start()
+	if !exists(macs + "/copy") {
+		t.Error("the copies are not back")
+	}
 	// What an older system has in place is not covered.
 	btrfslab.Must(t, "umount", macs)
 	btrfslab.Must(t, "touch", macs+"/old")
@@ -210,6 +217,44 @@ func TestPersonalFoldersWithoutBtrfs(t *testing.T) {
 	if exists(m.System) || !exists(m.Users) {
 		t.Error("something was made")
 	}
+}
+
+// BUG-866: a start without the data disk leaves folders of people in the
+// place of the copies. That does not keep the copies on the system's part.
+func TestTimeMachineIsMountedOverEmptyFolders(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		file   string
+		mounts bool
+	}{
+		{"empty folders", "", true},
+		{"copies of an older system", "anna/mac.sparsebundle/Info.plist", false},
+	} {
+		dir := t.TempDir()
+		if err := errors.Join(os.MkdirAll(dir+"/anna/mac.sparsebundle", 0o700), os.MkdirAll(dir+"/boris", 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		if c.file != "" {
+			if err := os.WriteFile(filepath.Join(dir, c.file), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := &record{}
+		m := &Manager{Run: r, Disk: "/dev/data", Usage: func(string) (uint64, uint64, bool) { return 1, 1, false }}
+		if err := m.MountTimeMachine(context.Background(), dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(r.log, "mount -t btrfs -o noatime,compress=zstd:1,subvol=/@timemachine /dev/data "+dir); got != c.mounts {
+			t.Errorf("%s: mounted %v: %q", c.name, got, r.log)
+		}
+	}
+}
+
+type record struct{ log []string }
+
+func (r *record) Run(_ context.Context, _, name string, args ...string) (string, error) {
+	r.log = append(r.log, strings.Join(append([]string{name}, args...), " "))
+	return "", nil
 }
 
 type answers map[string]string

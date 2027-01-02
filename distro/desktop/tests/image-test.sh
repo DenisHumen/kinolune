@@ -38,6 +38,10 @@ done
 for s in http https samba ws-discovery; do
     firewall-offline-cmd --query-service="$s" >/dev/null 2>&1 && bad "the firewall is open for $s"
 done
+# What the files shared with Server call is here too (shared-files.txt).
+for p in $(cat /etc/samba/smb.conf.d/*.conf /usr/lib/systemd/system/*.service | grep -v '^ *#' | grep -oE '/usr/libexec/(alpha|kinolune)/[A-Za-z0-9._-]+' | sort -u); do
+    [ -x "$p" ] || bad "$p is named by a file of the image and is not in it"
+done
 [ -n "$(find /usr/share/licenses/kinolune-server-setup -type f ! -name SPDX 2>/dev/null)" ] || bad "no licences of the server setup"
 [ "$(systemctl is-enabled kinolune-start-sound.service)" = enabled ] || bad "the start sound is not enabled"
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"

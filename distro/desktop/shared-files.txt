@@ -97,5 +97,6 @@ usr/libexec/alpha/alpha-copy-sqlite
 usr/libexec/alpha/alpha-notify-mdadm
 usr/libexec/alpha/alpha-notify-smartd
 usr/libexec/alpha/alpha-ssh-askpass
+usr/libexec/alpha/kinolune-samba-free
 usr/share/alpha/selinux/kinolune-passwd.cil
 usr/share/polkit-1/rules.d/50-alpha-admin.rules

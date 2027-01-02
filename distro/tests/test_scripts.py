@@ -99,5 +99,19 @@ class Presets(unittest.TestCase):
         self.assertEqual(sorted(names - built), ["alpha-updated-session.socket"])
 
 
+class HelperLogs(unittest.TestCase):
+    """BUG-875: LogLevelMax drops what systemd says at each start, and also all that a program writes, unless its level is raised."""
+
+    def test_a_quiet_unit_keeps_the_words_of_its_program(self):
+        units = pathlib.Path(__file__).resolve().parents[1] / "rootfs/usr/lib/systemd/system"
+        for name in ("storage", "apps", "backup", "files"):
+            self.assertIn("LogLevelMax=notice", (units / f"alpha-admin-{name}@.service").read_text().splitlines())
+        for unit in units.glob("*.service"):
+            lines = unit.read_text().splitlines()
+            if any(l.startswith("LogLevelMax=") for l in lines):
+                self.assertIn("LogLevelMax=notice", lines, unit.name)
+                self.assertIn("SyslogLevel=notice", lines, unit.name)
+
+
 if __name__ == "__main__":
     unittest.main()

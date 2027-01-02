@@ -16,8 +16,9 @@
 //	                                       (alpha-space-check.timer, hourly)
 //	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
 //	                                       (alpha-scrub.timer, monthly)
-//	alpha-notify busy                      what the pools must not be cut off from: no
-//	                                       automatic restart meanwhile (BUG-397)
+//	alpha-notify busy                      what must not be cut off: work on the pools,
+//	                                       backups, restores; no automatic restart
+//	                                       meanwhile (BUG-397, BUG-877)
 //	alpha-notify mounts                    pools stay mounted when a disk dies (BUG-398)
 //	alpha-notify health                    the same, and pools without their full set of disks
 //	                                       (alpha-pool-health.timer, every 5 minutes;
@@ -38,6 +39,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"log/syslog"
 	"maps"
@@ -50,6 +52,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -113,7 +117,7 @@ func main() {
 	case "stopped":
 		err = stops.Stopped()
 	case "busy":
-		busy(ctx)
+		err = busy(ctx, privhelper.ExecRunner{}, os.Stdout, uptime(), heldPath)
 	case "mounts":
 		err = storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, true)
 	default:
@@ -337,26 +341,84 @@ func archives(ctx context.Context, store *notify.Store) error {
 	return errors.Join(errs...)
 }
 
+// backupWait: an update waits this long for backups, for one or for several in
+// turn. The first copy of a large archive over a slow line takes weeks, and one
+// that fails begins again; what was sent is not sent again after a restart.
+// Updates must not wait for all of it.
+const backupWait = 72 * time.Hour
+
+// heldPath remembers since when backups hold an update; a restart clears it.
+const heldPath = "/run/kinolune-update-held"
+
+// heldLong notes that backups hold an update and tells whether they have for
+// longer than backupWait. The agent asks every minute of its daily window;
+// after a longer silence another update is meant.
+func heldLong(stamp string, up time.Duration) bool {
+	var first, last time.Duration
+	data, _ := os.ReadFile(stamp)
+	if n, _ := fmt.Sscan(string(data), &first, &last); n != 2 || first > last || last > up || up-last > 36*time.Hour {
+		first = up
+	}
+	if err := os.WriteFile(stamp, fmt.Appendf(nil, "%d %d\n", first, up), 0o600); err != nil {
+		log.Error("since when backups hold an update", "err", err)
+	}
+	return up-first > backupWait
+}
+
 // busy prints the pools in which a disk is filled, both copies are compared or
-// a change is under way.
-func busy(ctx context.Context) {
+// a change is under way, and the backups and restores that run (BUG-877).
+// up is the time since the computer was started, held: see heldPath.
+func busy(ctx context.Context, run storage.Runner, w io.Writer, up time.Duration, held string) error {
 	for _, p := range storage.List(storage.DefaultPaths) {
-		switch h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil); h.State {
+		switch h := storage.Status(ctx, run, storage.DefaultPaths, p.Name, nil); h.State {
 		case storage.HealthRebuilding, storage.HealthChecking:
-			fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+			fmt.Fprintf(w, "pool %s: %s\n", p.Label(), h.State)
 		case storage.HealthChanging:
 			if h.Change.Error == "" {
-				fmt.Printf("pool %s: %s\n", p.Label(), h.State)
+				fmt.Fprintf(w, "pool %s: %s\n", p.Label(), h.State)
 			}
 		}
 	}
-	m := &archive.Manager{Run: privhelper.ExecRunner{}, Paths: archive.DefaultPaths}
+	m := &archive.Manager{Run: run, Paths: archive.DefaultPaths}
 	for _, a := range archive.List(m.Paths) {
 		// Protecting new files goes on by itself after a restart.
 		if s := m.Status(ctx, a); s.Job != "" && s.Last.Restore != "" {
-			fmt.Printf("archive %s: %s\n", a.Label(), s.State)
+			fmt.Fprintf(w, "archive %s: %s\n", a.Label(), s.State)
 		}
 	}
+	// Both are oneshot units: "activating" as long as they work.
+	out, err := run.Run(ctx, "", "systemctl", "show", "-p", "Id,ActiveState",
+		"alpha-backup@*.service", "alpha-restore@*.service")
+	if err != nil {
+		return fmt.Errorf("the backups that run are not known: %w", err)
+	}
+	var backups []string
+	for unit := range strings.SplitSeq(out, "\n\n") {
+		p := map[string]string{}
+		for line := range strings.Lines(unit) {
+			k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
+			p[k] = v
+		}
+		switch {
+		case !slices.Contains([]string{"activating", "active", "deactivating"}, p["ActiveState"]):
+		case strings.HasPrefix(p["Id"], "alpha-backup@"):
+			backups = append(backups, p["Id"])
+		default:
+			fmt.Fprintf(w, "%s: running\n", p["Id"])
+		}
+	}
+	if len(backups) > 0 && !heldLong(held, up) {
+		for _, id := range backups {
+			fmt.Fprintf(w, "%s: running\n", id)
+		}
+	}
+	return nil
+}
+
+func uptime() time.Duration {
+	var ts unix.Timespec
+	_ = unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts)
+	return time.Duration(ts.Nano())
 }
 
 // hourly is true once an hour for a stamp.

@@ -193,6 +193,9 @@ type Server struct {
 	mu      sync.Mutex
 	confirm map[string]pendingAction
 	names   map[string]string // of folders and copies by id, for the history
+	// copies: the disks of the backups as last told, see takenLately.
+	copies   []string
+	copiesAt time.Time
 
 	fileWork fileTasks
 }

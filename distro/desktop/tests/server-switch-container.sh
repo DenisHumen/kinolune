@@ -126,6 +126,10 @@ for u in $(systemctl show -p Wants --value kinolune-server.target); do
     systemctl cat "$u" >/dev/null 2>&1 || fail "the target wants $u, and there is none"
     [[ "$u" == modprobe@* ]] || ! systemctl is-active -q "$u" || fail "$u runs in a computer whose server is off"
 done
+# A program that Server got and shared-files.txt did not (alpha-updated is not built for this test).
+for p in $(cat /etc/samba/smb.conf.d/*.conf /usr/lib/systemd/system/*.{service,socket} | grep -v '^ *#' | grep -oE '/usr/libexec/(alpha|kinolune)/[A-Za-z0-9._-]+' | sort -u); do
+    [[ -x "$p" || "$p" == */alpha-updated ]] || fail "$p is named by a file of the image and is not in it"
+done
 ok "off: no process, no port, no hole in the firewall"
 
 for u in anna boris; do useradd -m "$u"; echo "$u:Pass-of-$u-1" | chpasswd; chmod 0700 "/var/home/$u"; done
