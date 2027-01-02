@@ -14,6 +14,7 @@ import 'package:pa_design/pa_design.dart'
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'settings_tiles.dart';
+import 'tv_focus.dart' show TvFocus;
 import 'whole_words.dart';
 
 /// Widest column of rows that is still read as one line.
@@ -85,7 +86,9 @@ class _SettingsPageState extends State<SettingsPage> {
       final scope = FocusScope.of(context);
       // Something of the page asked for it itself.
       if (scope.focusedChild != null) return;
-      _rows.traversalDescendants.firstOrNull?.requestFocus();
+      // By its place on the screen: in the tree the buttons inside a row come
+      // before the row (BUG-829).
+      TvFocus.firstIn(_rows)?.requestFocus();
     });
   }
 
