@@ -247,15 +247,52 @@ func (m *Manager) List(ctx context.Context) []View {
 	out := make([]View, 0, len(all))
 	for _, a := range all {
 		v := View{App: a.Hide(), Status: m.status(a, units)}
+		if v.Error == "" {
+			v.Error, v.Detail = m.held(a, v.Status.State, units[a.foldersUnit()]["ActiveState"])
+		}
 		v.Source = "" // long, and asked for every few seconds; see Load
 		out = append(out, v)
 	}
 	return out
 }
 
+// held: why an app that should run does not. Its containers wait for the unit
+// that opens the folders and know nothing of its trouble. Not in the record:
+// it is over as soon as the folder is back.
+func (m *Manager) held(a App, state, folders string) (code, detail string) {
+	if state != "stopped" || a.Stopped || a.Phase != "" || !a.HasData || folders != "failed" && !a.Autostart {
+		return "", ""
+	}
+	if code, at := m.folderGone(a); code != "" {
+		return code, at
+	}
+	if folders == "failed" {
+		return ErrStart, a.foldersUnit() + ": failed"
+	}
+	return "", ""
+}
+
+// folderGone: the first folder of the app that cannot be opened now, and
+// whether it is the folder or its whole pool that is not there.
+func (m *Manager) folderGone(a App) (code, at string) {
+	for _, f := range a.Folders() {
+		if folderThere(f) {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(f, m.Render.Pools+"/"); ok {
+			if pool, _, _ := strings.Cut(rest, "/"); !m.there(pool) {
+				return ErrPoolAway, pool
+			}
+		}
+		return ErrFolder, f
+	}
+	return "", ""
+}
+
 func (m *Manager) units(ctx context.Context, all []App) map[string]map[string]string {
 	var names []string
 	for _, a := range all {
+		names = append(names, a.foldersUnit())
 		for _, s := range a.Services {
 			names = append(names, a.ServiceUnit(s.Name))
 		}
@@ -829,8 +866,11 @@ func (m *Manager) Remove(ctx context.Context, id string, erase bool) error {
 	return err
 }
 
-// Power starts or stops an app.
+// Power starts or stops an app. Without one of its folders it does not start,
+// but the wish is kept: it starts with the computer when the folder is back,
+// and until then List says why it does not run.
 func (m *Manager) Power(ctx context.Context, id string, on bool) (App, error) {
+	var gone error
 	a, err := m.change(id, func(a *App) error {
 		if a.Phase != "" {
 			return refuse("busy", a.Phase)
@@ -842,6 +882,13 @@ func (m *Manager) Power(ctx context.Context, id string, on bool) (App, error) {
 			if err := m.pool(a.Pool); err != nil {
 				return err
 			}
+			switch code, at := m.folderGone(*a); code {
+			case "":
+			case ErrPoolAway:
+				gone = refuse("pool_away", at)
+			default:
+				gone = &Invalid{Problems: []Problem{{Where: "folders", Code: "folder_gone", Value: at, Fatal: true}}}
+			}
 			a.Error, a.Detail = "", ""
 		}
 		a.Stopped = !on
@@ -850,9 +897,15 @@ func (m *Manager) Power(ctx context.Context, id string, on bool) (App, error) {
 	if err != nil {
 		return App{}, err
 	}
-	if on {
+	switch {
+	case gone != nil:
+		if err := m.enable(ctx, a); err != nil {
+			return App{}, err
+		}
+		return App{}, gone
+	case on:
 		err = m.up(ctx, a)
-	} else {
+	default:
 		err = m.down(ctx, a, false)
 	}
 	return a.Hide(), err
@@ -1152,12 +1205,20 @@ func (m *Manager) lastWords(ctx context.Context, a App, st Status) string {
 }
 
 // Tidy goes on with jobs that a restart has cut off, and writes units that an
-// update of the system renders differently.
+// update of the system renders differently. A return to the system before also
+// brings its /etc: apps installed since have no units there, those switched on
+// or off since are as they were, and their users may have no numbers.
 func (m *Manager) Tidy(ctx context.Context) {
-	for _, a := range m.All() {
+	all := m.All()
+	if len(all) > 0 {
+		if err := m.ranges(); err != nil {
+			m.log().Error("numbers for the users of apps", "err", err)
+		}
+	}
+	for _, a := range all {
 		if a.Phase == "" {
-			if a.HasData && m.stale(a) {
-				if err := m.write(ctx, a); err != nil {
+			if a.HasData {
+				if err := m.restore(ctx, a); err != nil {
 					m.log().Error("units of an app", "app", a.ID, "err", err)
 				}
 			}
@@ -1172,6 +1233,26 @@ func (m *Manager) Tidy(ctx context.Context) {
 	for _, p := range m.Pools() {
 		m.tidyPool(ctx, p)
 	}
+}
+
+// restore the units of an app, and whether it starts with the computer, as the
+// record says.
+func (m *Manager) restore(ctx context.Context, a App) error {
+	stale := m.stale(a)
+	if stale {
+		if err := m.write(ctx, a); err != nil {
+			return err
+		}
+	}
+	out, _ := m.Run.Run(ctx, "", "systemctl", "is-enabled", a.Target()) // "disabled" is a failure for it
+	on, want := strings.TrimSpace(out) == "enabled", a.Autostart && !a.Stopped
+	switch {
+	case want && (stale || !on):
+		return m.up(ctx, a)
+	case !want && on: // it is on its way up already
+		return m.down(ctx, a, false)
+	}
+	return nil
 }
 
 func (m *Manager) stale(a App) bool {

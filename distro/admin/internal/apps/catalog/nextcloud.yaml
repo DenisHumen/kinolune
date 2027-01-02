@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: MPL-2.0
 name: Nextcloud
+x-settings: &settings
+  MYSQL_HOST: database
+  MYSQL_DATABASE: nextcloud
+  MYSQL_USER: nextcloud
+  MYSQL_PASSWORD: ${password:db}
+  REDIS_HOST: cache
+  PHP_MEMORY_LIMIT: 1G
+  PHP_UPLOAD_LIMIT: 16G
+  APACHE_BODY_LIMIT: "0"
 services:
   web:
     image: docker.io/library/nextcloud:34-apache
     ports: ["8081:80"]
-    environment: &settings
-      MYSQL_HOST: database
-      MYSQL_DATABASE: nextcloud
-      MYSQL_USER: nextcloud
-      MYSQL_PASSWORD: ${password:db}
-      REDIS_HOST: cache
-      PHP_MEMORY_LIMIT: 1G
-      PHP_UPLOAD_LIMIT: 16G
-      APACHE_BODY_LIMIT: "0"
+    # A server at home has many addresses: numbers that the router changes, and
+    # names. Nextcloud takes the list only while it installs itself, for which
+    # it needs the administrator.
+    environment:
+      <<: *settings
+      NEXTCLOUD_TRUSTED_DOMAINS: "*"
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: ${password:admin}
     volumes: &files
       - html:/var/www/html
     depends_on:
@@ -55,3 +63,7 @@ x-kinolune:
     en: Files, calendar and contacts for the family, on every device.
     ru: Файлы, календарь и контакты семьи на всех устройствах.
     uk: Файли, календар і контакти родини на всіх пристроях.
+  first:
+    en: "Name: admin. The password is under Details, Show the passwords, in the line web/NEXTCLOUD_ADMIN_PASSWORD."
+    ru: "Имя: admin. Пароль: «Подробности», «Показать пароли», строка web/NEXTCLOUD_ADMIN_PASSWORD."
+    uk: "Ім’я: admin. Пароль: «Подробиці», «Показати паролі», рядок web/NEXTCLOUD_ADMIN_PASSWORD."

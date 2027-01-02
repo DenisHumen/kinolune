@@ -9,7 +9,7 @@ source "$(dirname "$0")/../scripts/lib.sh"
 
 NAME="${NAME:-kinolune-nightly-test}" PORT="${PORT:-5077}"
 SKOPEO="${SKOPEO_IMAGE:-quay.io/skopeo/stable:latest}"
-clean() { "${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true; }
+clean() { "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true; }
 clean; trap clean EXIT
 "${ENGINE}" run -d --name "${NAME}" -p "127.0.0.1:${PORT}:5000" docker.io/library/registry:2 >/dev/null
 in_net() { "${ENGINE}" run --rm --network "container:${NAME}" -e SKOPEO_TLS_VERIFY=false -v "${DISTRO_DIR}:/src/distro:ro" --entrypoint "$1" "${SKOPEO}" "${@:2}"; }

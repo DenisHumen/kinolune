@@ -60,9 +60,12 @@ T[ru.m6]="Командная строка (exit — вернуться)"
 T[en.m7]="Reboot"; T[uk.m7]="Перезавантажити"; T[ru.m7]="Перезагрузить"
 T[en.m8]="Power off"; T[uk.m8]="Вимкнути"; T[ru.m8]="Выключить"
 T[en.m9]="Full-screen installer"; T[uk.m9]="Повноекранний інсталятор"; T[ru.m9]="Полноэкранный установщик"
-T[en.choose]="Choose an action [1-9]: "
-T[uk.choose]="Виберіть дію [1-9]: "
-T[ru.choose]="Выберите действие [1-9]: "
+T[en.m0]="Forgot the password of the installed system? Set a new one"
+T[uk.m0]="Забули пароль встановленої системи? Задати новий"
+T[ru.m0]="Забыли пароль установленной системы? Задать новый"
+T[en.choose]="Choose an action [0-9]: "
+T[uk.choose]="Виберіть дію [0-9]: "
+T[ru.choose]="Выберите действие [0-9]: "
 T[en.enter]="Press Enter to go back to the menu"
 T[uk.enter]="Натисніть Enter, щоб повернутися до меню"
 T[ru.enter]="Нажмите Enter, чтобы вернуться в меню"
@@ -241,7 +244,7 @@ while true; do
     uefi || { say bios; echo; }
     if [[ -s "${ANSWERS}" ]]; then a="${ANSWERS}"; else a="$(t none)"; fi
     printf '%s: %s\n\n' "$(t answers)" "${a}"
-    for i in 1 2 3 4 5 6 7 8 9; do printf '  %d) %s\n' "${i}" "$(t "m${i}")"; done
+    for i in 1 2 3 4 5 6 7 8 9 0; do printf '  %d) %s\n' "${i}" "$(t "m${i}")"; done
     printf '\n%s' "$(t choose)"
     read -r choice || { sleep 1; continue; }
     echo
@@ -255,6 +258,7 @@ while true; do
         6) bash -l || true ;;
         7) live_power reboot ;;
         8) live_power poweroff ;;
+        0) /usr/libexec/alpha/alpha-new-password "${UI_LANG}"; pause ;;
         9) run_tui || pause
            [[ -s "${LANG_FILE}" ]] && UI_LANG="$(cat "${LANG_FILE}")" ;;
     esac

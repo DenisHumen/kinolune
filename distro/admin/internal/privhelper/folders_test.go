@@ -363,10 +363,17 @@ func TestFolderMoveGoesOn(t *testing.T) {
 	}
 }
 
+// inAMonth: what the test puts into the trash was moved there 31 days ago.
+func inAMonth() func() time.Time {
+	now := time.Now().AddDate(0, 0, 31)
+	return func() time.Time { return now }
+}
+
 func TestTrashIsEmptied(t *testing.T) {
 	h, _, _ := folderHelper(t)
 	makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write, Trash: true})
 	docs := filepath.Join(h.Storage.Pools, "tank/shares/Docs")
+	h.Now = inAMonth()
 	for path, age := range map[string]int{"old-live": 90, ".trash/anna/in/old": 31, ".trash/anna/new": 29} {
 		at := filepath.Join(docs, path)
 		must(t, os.MkdirAll(filepath.Dir(at), 0o700))
@@ -381,11 +388,53 @@ func TestTrashIsEmptied(t *testing.T) {
 	}
 }
 
+// boris is deleted and added again: he gets another number, so what is called
+// by his name in the trash must be free for him.
+func TestTheTrashOfADeletedPersonIsPutAway(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Paths.Media = t.TempDir()
+	makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write, Trash: true})
+	var trash []string
+	for _, dir := range []string{h.Paths.Media, filepath.Join(h.Paths.Media, "tank"), filepath.Join(h.sharesDir("tank"), "Docs")} {
+		at := filepath.Join(dir, samba.Trash)
+		must(t, os.MkdirAll(filepath.Join(at, "boris"), 0o700))
+		must(t, os.MkdirAll(filepath.Join(at, "anna"), 0o700))
+		trash = append(trash, at)
+	}
+	_, err := h.Handle(ctx, Request{Op: OpUserDelete, Actor: "anna", ActorPassword: goodPW, User: "boris"})
+	must(t, err)
+	for _, at := range trash {
+		left, _ := os.ReadDir(at)
+		if len(left) != 2 || left[0].Name() != "anna" || !strings.HasPrefix(left[1].Name(), "deleted-boris-") {
+			t.Errorf("%s: %v", at, left)
+		}
+	}
+}
+
+// BUG-867: who deletes the file of somebody else cannot write the time of
+// access. The move into the trash itself says when it was deleted.
+func TestTrashKeepsWhatWasJustMovedThere(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Paths.Media = t.TempDir()
+	at := filepath.Join(h.Paths.Media, ".trash/anna/film")
+	must(t, os.MkdirAll(filepath.Dir(at), 0o700))
+	for day, stays := range map[int]bool{0: true, 29: true, 31: false} {
+		must(t, os.WriteFile(at, nil, 0o600))
+		must(t, os.Chtimes(at, time.Unix(0, 0), time.Unix(0, 0)))
+		h.Now = func() time.Time { return time.Now().AddDate(0, 0, day) }
+		h.TidyFolders(ctx)
+		if _, err := os.Stat(at); (err == nil) != stays {
+			t.Errorf("day %d: %v", day, err)
+		}
+	}
+}
+
 // Of films and of people's own folders too, and never through a link that
 // somebody put in place of the trash.
 func TestTrashOfFilmsAndPeople(t *testing.T) {
 	h, _, _ := folderHelper(t)
 	h.Paths.Media, h.Paths.Users = t.TempDir(), t.TempDir()
+	h.Now = inAMonth()
 	old := func(at string, age int) string {
 		t.Helper()
 		must(t, os.MkdirAll(filepath.Dir(at), 0o700))

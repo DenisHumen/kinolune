@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
@@ -61,7 +62,8 @@ func (h *Helper) PlaceFiles(ctx context.Context) error {
 			h.log().Error("the storage on the system disk", "pool", name, "err", err)
 		}
 		m.Disk = filepath.Join(h.Storage.ByUUID, uuid)
-		if _, e := os.Stat(m.Disk); e != nil {
+		// The disk may be opened (crypttab) while this runs already (BUG-866).
+		if e := storage.WaitForDisk(ctx, h.Run, h.Storage, uuid); e != nil {
 			// Not made anew on the system's part, or the next start would find
 			// two. What is written to /var meanwhile goes there then.
 			return errors.Join(err, e)
@@ -71,4 +73,63 @@ func (h *Helper) PlaceFiles(ctx context.Context) error {
 		err = errors.Join(err, e)
 	}
 	return errors.Join(err, m.MountTimeMachine(ctx, h.Paths.TimeMachine))
+}
+
+// macsLimit is how many GiB the copies of one person may take in dir, on a
+// disk of size bytes: a third of it, and less when more people have copies, so
+// that all of them together do not fill it (BUG-869). Samba has one limit for
+// the folders of all people. It is never below what somebody has already: a
+// Mac would erase its old copies to get under it, or make no new ones.
+func macsLimit(dir string, size uint64) uint64 {
+	if size == 0 {
+		return 0
+	}
+	var people, most uint64
+	all, _ := os.ReadDir(dir)
+	for _, e := range all {
+		at := filepath.Join(dir, e.Name())
+		in, _ := os.ReadDir(at)
+		if len(in) == 0 {
+			continue
+		}
+		people++
+		var has uint64
+		for _, c := range in {
+			if c.IsDir() {
+				has += copySize(filepath.Join(at, c.Name()))
+			}
+		}
+		most = max(most, has)
+	}
+	return max(size/(max(people, 1)+2)>>30, (most+1<<30-1)>>30, 1)
+}
+
+// copySize is the size of the copy of a Mac as Samba counts it: a disk image
+// in many files ("bands") of one size. There may be a hundred thousand, so only
+// some are looked at. Nothing is opened but the folder: the files are people's.
+func copySize(bundle string) uint64 {
+	at := filepath.Join(bundle, "bands")
+	if fi, err := os.Lstat(at); err != nil || !fi.IsDir() {
+		return 0
+	}
+	bands, _ := os.ReadDir(at)
+	var band uint64
+	for _, b := range bands[:min(len(bands), 100)] {
+		if fi, err := b.Info(); err == nil && fi.Mode().IsRegular() {
+			band = max(band, uint64(fi.Size()))
+		}
+	}
+	return band * uint64(len(bands))
+}
+
+// sambaConf renders s for this computer as it is now.
+func (h *Helper) sambaConf(ctx context.Context, s samba.Settings) string {
+	// A Mac that began a copy on the system's part would stay there for good:
+	// without the disk for files there is no share for it (BUG-866).
+	if uuid, _, _, err := h.ownDisk(); err == nil && uuid != "" && h.SnapshotManager(ctx).Unplaced(h.Paths.TimeMachine) {
+		h.log().Error("no Time Machine: the disk for files is not in its place")
+		s.TimeMachineOff = true
+	}
+	s.MacsLimit = macsLimit(h.Paths.TimeMachine, storage.Size(h.Paths.TimeMachine))
+	return samba.Render(s)
 }

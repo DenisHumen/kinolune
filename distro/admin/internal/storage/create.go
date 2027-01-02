@@ -423,6 +423,16 @@ func (c *Creator) bringIn(ctx context.Context, x Pool) error {
 	return nil
 }
 
+// WaitForDisk waits for the filesystem uuid of this computer, which may come
+// a moment after the start, and tells whether it is there.
+func WaitForDisk(ctx context.Context, run Runner, p Paths, uuid string) error {
+	link := filepath.Join(p.ByUUID, uuid)
+	c := &Creator{Run: run, Paths: p, Exists: func(string) bool { _, err := os.Stat(link); return err == nil }}
+	c.waitForUUID(ctx, uuid, []string{"--subsystem-match=block"})
+	_, err := os.Stat(link)
+	return err
+}
+
 // uuidWait is how long the link of a new filesystem may take (tests: 0).
 var uuidWait = 30 * time.Second
 

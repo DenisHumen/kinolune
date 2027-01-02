@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -140,6 +141,27 @@ func ParseWindow(s string) (Window, error) {
 		return Window{}, fmt.Errorf("window: %q is empty", s)
 	}
 	return w, nil
+}
+
+// Now is the time in the zone of the server. time.Local is read once, when a
+// program starts: a zone chosen later, in the first steps of a new server,
+// would not reach the window of the updates until the next reboot (BUG-891).
+func Now() time.Time { return here(time.Now(), "/etc/localtime") }
+
+func here(t time.Time, localtime string) time.Time {
+	if os.Getenv("TZ") != "" {
+		return t.Local()
+	}
+	link, err := os.Readlink(localtime)
+	if errors.Is(err, os.ErrNotExist) {
+		return t.UTC() // localtime(5)
+	}
+	if _, name, ok := strings.Cut(link, "zoneinfo/"); err == nil && ok {
+		if zone, err := time.LoadLocation(name); err == nil {
+			return t.In(zone)
+		}
+	}
+	return t.Local()
 }
 
 func minuteOfDay(t time.Time) int { return t.Hour()*60 + t.Minute() }

@@ -161,3 +161,24 @@ func TestStore(t *testing.T) {
 		t.Error("invalid stored channel must be reported")
 	}
 }
+
+// The zone is chosen while the agent runs: the window follows at once.
+func TestNowFollowsTheZone(t *testing.T) {
+	t.Setenv("TZ", "")
+	link := filepath.Join(t.TempDir(), "localtime")
+	at := time.Date(2027, 1, 7, 1, 30, 0, 0, time.UTC)
+	hour := func(want int) {
+		t.Helper()
+		if got := here(at, link).Hour(); got != want {
+			t.Errorf("hour %d, want %d", got, want)
+		}
+	}
+	hour(1) // no link: UTC
+	for zone, want := range map[string]int{"Europe/Kyiv": 3, "Asia/Tokyo": 10} {
+		_ = os.Remove(link)
+		if err := os.Symlink("../usr/share/zoneinfo/"+zone, link); err != nil {
+			t.Fatal(err)
+		}
+		hour(want)
+	}
+}

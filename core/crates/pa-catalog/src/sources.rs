@@ -191,6 +191,13 @@ impl Catalog {
         list(&self.lock())
     }
 
+    /// Whether the library has any file, whatever the active profile.
+    pub fn has_files(&self) -> Result<bool, Error> {
+        Ok(self
+            .lock()
+            .query_row("SELECT EXISTS(SELECT 1 FROM main.files)", [], |r| r.get(0))?)
+    }
+
     /// Sources in display order. A profile with a folder white list sees
     /// only the sources it has folders in (LIB-012).
     pub fn sources(&self) -> Result<Vec<Source>, Error> {

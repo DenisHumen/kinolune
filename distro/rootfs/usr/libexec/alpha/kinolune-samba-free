@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Size and free space of a folder of the share Media, for Samba ("dfree command").
+#
+# The top of Media is a plain folder on the system partition, the storages are mounted below it.
+# A Mac asks about the top only and uses the answer for everything inside (BUG-879), so the top
+# answers with the storage that has the most room. Any other folder answers for itself.
+#
+# Runs as the person who is connected. Prints "<total> <free>" in blocks of 1024 bytes.
+set -u
+top="${MEDIA_TOP:-/var/srv/media}"
+at="${1:-.}"
+
+# Sets total and free of folder $1.
+ask() {
+    local blocks avail size
+    read -r blocks avail size < <(stat -f -c '%b %a %S' -- "$1" 2>/dev/null) || return 1
+    total=$((blocks * size / 1024)) free=$((avail * size / 1024))
+}
+
+ask "${at}" || exit 1
+best_total="${total}" best_free="${free}"
+if [[ "${at}" -ef "${top}" ]]; then
+    for dir in "${top}"/*/; do
+        if ask "${dir}" && ((free > best_free)); then best_total="${total}" best_free="${free}"; fi
+    done
+fi
+echo "${best_total} ${best_free}"

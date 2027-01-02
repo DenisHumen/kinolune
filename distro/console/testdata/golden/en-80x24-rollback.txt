@@ -3,15 +3,15 @@ Kinolune OS 0.1.0-alpha.1  kinolune · 192.168.1.20                          ann
   Summary               │ Roll back to 0.1.0-alpha.0 (45.20261120.1)?
   Storage         ■     │
   Shared folders        │ After the reboot the previous version of the system
-  Services        ■     │ starts. Your files and settings stay as they are.
-  Network               │
-  Updates         ▲     │ This will interrupt:
-  Users                 │   ▲ Media server: playback in progress
-  Log                   │
-  Power                 │ > Cancel
-  Command line          │   Roll back and reboot
-                        │
-                        │
+  Services        ■     │ starts. Files stay. Settings will be as they were
+  Network               │ before the update: people, passwords, storages and
+  Updates         ▲     │ containers added later will be gone from the system.
+  Users                 │
+  Log                   │ This will interrupt:
+  Power                 │   ▲ Media server: playback in progress
+  Command line          │
+                        │ > Cancel
+                        │   Roll back and reboot
                         │
                         │
                         │
