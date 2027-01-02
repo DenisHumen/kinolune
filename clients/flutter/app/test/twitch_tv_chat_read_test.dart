@@ -20,7 +20,7 @@ ChatLine _line(int i) => ChatLine(
   login: 'viewer',
   userId: 'u-viewer',
   displayName: 'viewer',
-  fragments: [ChatFragment.text('line $i')],
+  fragments: [ChatFragment.text('line $i ${'and so on ' * 120}')],
 );
 
 void main() {
@@ -74,7 +74,8 @@ void main() {
     await press(LogicalKeyboardKey.arrowDown);
     expect(on('twitch-chat-read'), isTrue);
 
-    feed.add([for (var i = 0; i < 80; i++) LineAdded(_line(i))]);
+    // A TV shows eight lines a second at most: long ones.
+    feed.add([for (var i = 0; i < 8; i++) LineAdded(_line(i))]);
     await settle(t, 6);
     final position = t
         .state<ScrollableState>(
