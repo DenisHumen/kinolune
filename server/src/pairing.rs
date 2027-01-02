@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::extract::ws::{Message as WsMessage, WebSocket};
+use pa_pairing::account::is_account;
 use pa_pairing::pair::{Invitation, Inviter, Joiner, PairMessage, code};
 use pa_pairing::{Device, DeviceIdentity, DeviceKind, Family, FamilyUpdate};
 use pa_secrets::{EncryptedFileStore, SecretStore};
@@ -326,9 +327,12 @@ impl Pairing {
         Ok(invite)
     }
 
-    /// The device list, newest first.
+    /// The device list, newest first; the owner's account in the family is
+    /// none (SUB-044).
     pub fn devices(&self) -> Vec<Device> {
-        self.family().roster().devices()
+        let mut all = self.family().roster().devices();
+        all.retain(|d| !is_account(&d.device_id));
+        all
     }
 
     /// Revokes `device_id`, rotates the family key, closes the device's
@@ -671,7 +675,12 @@ impl Pairing {
 /// Whether this server may go to the family `theirs`: it has no devices, or
 /// it is in that family already.
 fn may_join(current: &Family, theirs: Option<&str>) -> bool {
-    current.roster().active().count() <= 1 || theirs == Some(current.family_id())
+    let devices = current
+        .roster()
+        .active()
+        .filter(|m| !is_account(&m.device_id))
+        .count();
+    devices <= 1 || theirs == Some(current.family_id())
 }
 
 async fn send(socket: &mut WebSocket, msg: &PairMessage) {

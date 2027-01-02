@@ -276,7 +276,8 @@ async fn a_server_that_signs_in_is_in_the_family_of_the_devices() {
     assert_eq!(now["provider"], "google");
     assert!(!now.to_string().contains("made-up"), "{now}");
 
-    // Each knows the other, and the two never met.
+    // Each knows the other, and the two never met. The account is none.
+    assert_eq!(server.devices().await.len(), 2);
     assert!(server.devices().await.contains(&phone.id()));
     let (a, id) = (Arc::clone(&api), server.id.clone());
     let phone = blocking(move || {
