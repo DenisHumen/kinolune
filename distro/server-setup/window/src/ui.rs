@@ -103,8 +103,10 @@ impl Window {
         ui.painter()
             .rect_filled(ui.max_rect(), 0, self.colours.base);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            // A wide window does not stretch the lines.
+            let side = ((ui.available_width() - 640.0) / 2.0).max(32.0) as i8;
             Frame::new()
-                .inner_margin(Margin::symmetric(32, 28))
+                .inner_margin(Margin::symmetric(side, 28))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     self.page(ui);

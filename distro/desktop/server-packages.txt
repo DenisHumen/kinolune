@@ -20,3 +20,11 @@ zimg
 libva
 libvpl
 intel-vpl-gpu-rt
+
+# The window "Server setup" draws with these (it loads them itself, so nothing else asks for them)
+libwayland-client
+libwayland-egl
+libxkbcommon
+mesa-libEGL
+mesa-libGL
+fontconfig
