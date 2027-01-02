@@ -819,7 +819,6 @@ class _Bar extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SizedBox(
-                  key: const ValueKey('tv-first-watched'),
                   width: share <= 0
                       ? 0
                       : math.max(tvPx(12), box.maxWidth * math.min(share, 1)),
