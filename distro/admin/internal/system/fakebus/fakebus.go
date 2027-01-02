@@ -29,14 +29,12 @@ type Fake struct {
 	conn *dbus.Conn
 	mu   sync.Mutex
 	// props[path][iface][name]
-	props map[dbus.ObjectPath]map[string]map[string]dbus.Variant
-	calls []string
-	deny  map[string]bool
+	props  map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	calls  []string
+	deny   map[string]bool
+	blocks string
 	// exported paths with the Properties interface.
 	exported map[dbus.ObjectPath]bool
-
-	// Blocks is the name of a program that does not let the server shut down.
-	Blocks string
 
 	fw fwState
 	nm nmState
@@ -135,6 +133,13 @@ func (f *Fake) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+// Block is a program that does not let the server shut down.
+func (f *Fake) Block(who string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blocks = who
 }
 
 // Deny makes a method answer AccessDenied, as polkit would.

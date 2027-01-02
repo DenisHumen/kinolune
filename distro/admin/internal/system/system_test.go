@@ -362,7 +362,7 @@ func TestPartitionsOfAnOldRAIDAreSeen(t *testing.T) {
 
 func TestPower(t *testing.T) {
 	f, bus := newBus(t)
-	f.Blocks = "firmware"
+	f.Block("firmware")
 	l := &Logind{Bus: bus}
 	inh, err := l.Inhibitors(ctx)
 	// Only what really stops a shutdown (BUG-969).

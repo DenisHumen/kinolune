@@ -105,7 +105,7 @@ func (f *Fake) systemd() error {
 	}, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager")
 }
 
-// Inhibitor of the fake logind: what a real server holds, and Blocks.
+// Inhibitor of the fake logind: what a real server holds, and Block.
 type inhibitor struct {
 	What, Who, Why, Mode string
 	UID, PID             uint32
@@ -118,8 +118,10 @@ func (f *Fake) logind() error {
 				{"sleep", "NetworkManager", "NetworkManager needs to turn off networks", "delay", 0, 936},
 				{"shutdown:sleep", "rsyslog", "Writing logs", "delay", 0, 937},
 			}
-			if f.Blocks != "" {
-				list = append(list, inhibitor{"idle:shutdown", f.Blocks, "Writing firmware", "block", 0, 4321})
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.blocks != "" {
+				list = append(list, inhibitor{"idle:shutdown", f.blocks, "Writing firmware", "block", 0, 4321})
 			}
 			return list, nil
 		},

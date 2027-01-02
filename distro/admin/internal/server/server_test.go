@@ -526,7 +526,7 @@ func TestNetworkFirewallDisksAPI(t *testing.T) {
 
 func TestPowerConfirmation(t *testing.T) {
 	e := newEnv(t)
-	e.bus.Blocks = "firmware"
+	e.bus.Block("firmware")
 	c := e.admin()
 	r := c.do("POST", "/api/v1/power/reboot", nil)
 	want(t, r, 409, "confirmation_required")
@@ -617,7 +617,7 @@ func TestWatchingBeforeRestart(t *testing.T) {
 func TestPoolWorkBeforeRestart(t *testing.T) {
 	e := newEnv(t)
 	demoPool(t, e)
-	e.bus.Blocks = "firmware"
+	e.bus.Block("firmware")
 	c := e.admin()
 	for state, told := range map[string]bool{storage.HealthRebuilding: true, storage.HealthChecking: true, storage.HealthOK: false, storage.HealthDegraded: false} {
 		e.srv.Storage = poolState(state)
