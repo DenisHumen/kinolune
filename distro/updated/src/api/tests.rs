@@ -43,7 +43,7 @@ struct FakeAuth {
 
 #[async_trait]
 impl Authorizer for FakeAuth {
-    async fn allowed(&self, peer: Peer) -> Result<bool, String> {
+    async fn allowed(&self, _: &CancellationToken, peer: Peer) -> Result<bool, String> {
         self.asked.lock().unwrap().push(peer);
         Ok(self.allow)
     }
@@ -400,6 +400,41 @@ async fn the_session_is_refused_without_polkit() {
             .text()
             .contains(r#""msg":"session request refused","method":"POST""#)
     );
+}
+
+/// Never answers; says when it is asked and when nobody waits any more.
+struct SilentAuth(tokio::sync::mpsc::UnboundedSender<&'static str>);
+
+#[async_trait]
+impl Authorizer for SilentAuth {
+    async fn allowed(&self, gone: &CancellationToken, _: Peer) -> Result<bool, String> {
+        self.0.send("asked").unwrap();
+        gone.cancelled().await;
+        self.0.send("gone").unwrap();
+        Err("nobody waits".into())
+    }
+}
+
+/// pkcheck and bootc that hang do not pile up behind clients that gave up.
+#[tokio::test]
+async fn a_client_that_goes_away_ends_its_question() {
+    let (said, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let f = Fixture::new(Door::Session(Arc::new(SilentAuth(said)))).await;
+    let mut client = UnixStream::connect(f.dir.path().join("sock"))
+        .await
+        .unwrap();
+    client
+        .write_all(b"POST /v1/update/check HTTP/1.1\r\nHost: x\r\n\r\n")
+        .await
+        .unwrap();
+    assert_eq!(heard.recv().await, Some("asked"));
+    // It says no more, but waits for the answer.
+    client.shutdown().await.unwrap();
+    let early = timeout(Duration::from_millis(300), heard.recv()).await;
+    assert!(early.is_err(), "{early:?}");
+    drop(client);
+    let gone = timeout(Duration::from_secs(10), heard.recv()).await;
+    assert_eq!(gone, Ok(Some("gone")));
 }
 
 /// The channel, the automatic mode and the window are the administrator's.

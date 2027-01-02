@@ -324,7 +324,7 @@ impl Env {
     }
 
     async fn status(&self) -> Status {
-        self.a.status().await
+        self.a.status(&CancellationToken::new()).await
     }
     async fn phase(&self) -> Phase {
         self.status().await.update.state

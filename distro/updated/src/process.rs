@@ -74,8 +74,10 @@ pub async fn output(
         }
     };
     let (status, read) = tokio::join!(run, read);
-    let (status, (stdout, stderr)) = (status?, read?);
-    if status.success() && cancel.is_cancelled() {
+    let ((status, stopped), (stdout, stderr)) = (status?, read?);
+    // A stop that came after the end, while the output was read, changes
+    // nothing: the restart has been asked for, for example.
+    if stopped && status.success() {
         return Err(cancelled());
     }
     Ok(Output {
@@ -86,12 +88,18 @@ pub async fn output(
 }
 
 fn cancelled() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "the agent is stopping")
+    io::Error::new(io::ErrorKind::Interrupted, "it was stopped")
 }
 
-async fn wait(child: &mut Child, cancel: &CancellationToken, stop: Stop) -> io::Result<ExitStatus> {
+/// How the program ended, and whether it was stopped.
+async fn wait(
+    child: &mut Child,
+    cancel: &CancellationToken,
+    stop: Stop,
+) -> io::Result<(ExitStatus, bool)> {
     tokio::select! {
-        status = child.wait() => return status,
+        biased;
+        status = child.wait() => return Ok((status?, false)),
         () = cancel.cancelled() => {}
     }
     if let Stop::Gently(grace) = stop {
@@ -104,11 +112,11 @@ async fn wait(child: &mut Child, cancel: &CancellationToken, stop: Stop) -> io::
             let _ = kill_process(pid, Signal::TERM);
         }
         if let Ok(status) = timeout(grace, child.wait()).await {
-            return status;
+            return Ok((status?, true));
         }
     }
     child.start_kill()?;
-    child.wait().await
+    Ok((child.wait().await?, true))
 }
 
 async fn read_all(pipe: Option<impl AsyncRead + Unpin>) -> io::Result<Vec<u8>> {
@@ -125,6 +133,8 @@ pub fn describe(status: ExitStatus) -> String {
         (Some(code), _) => format!("exit status {code}"),
         (None, Some(15)) => "signal: terminated".to_owned(),
         (None, Some(9)) => "signal: killed".to_owned(),
+        (None, Some(6)) => "signal: aborted".to_owned(),
+        (None, Some(11)) => "signal: segmentation fault".to_owned(),
         (None, signal) => format!("signal: {}", signal.unwrap_or_default()),
     }
 }
@@ -146,4 +156,36 @@ pub async fn run(name: &str, args: &[&str], cancel: &CancellationToken) -> Resul
         describe(out.status),
         out.text()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn stopped_after(ms: u64, script: &str) -> io::Result<Output> {
+        let cancel = CancellationToken::new();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script]);
+        let stop = async {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            cancel.cancel();
+        };
+        let gently = Stop::Gently(Duration::from_secs(20));
+        tokio::join!(output(cmd, &cancel, gently), stop).0
+    }
+
+    #[tokio::test]
+    async fn a_stop_after_the_end_changes_nothing() {
+        // What it started holds the output open until after the stop.
+        let out = stopped_after(500, "sleep 1 & echo done").await.unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.text(), "done");
+    }
+
+    #[tokio::test]
+    async fn a_stopped_program_has_not_succeeded() {
+        let script = "trap 'exit 0' TERM; while :; do sleep 0.1; done";
+        let e = stopped_after(500, script).await.unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+    }
 }

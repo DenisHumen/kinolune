@@ -30,7 +30,8 @@ pub struct Peer {
 /// Decides whether a peer of the session socket may change the system.
 #[async_trait]
 pub trait Authorizer: Send + Sync {
-    async fn allowed(&self, peer: Peer) -> Result<bool, String>;
+    /// `gone`: the peer went away, nobody waits for the answer any more.
+    async fn allowed(&self, gone: &CancellationToken, peer: Peer) -> Result<bool, String>;
 }
 
 /// Asks polkit with pkcheck(1). The process is named by pid, start time and
@@ -41,12 +42,11 @@ pub struct Pkcheck {
     pub path: PathBuf,
     /// /proc; tests use a folder.
     pub proc: PathBuf,
-    pub cancel: CancellationToken,
 }
 
 #[async_trait]
 impl Authorizer for Pkcheck {
-    async fn allowed(&self, peer: Peer) -> Result<bool, String> {
+    async fn allowed(&self, gone: &CancellationToken, peer: Peer) -> Result<bool, String> {
         if peer.pid <= 0 {
             return Err("peer pid unknown".into());
         }
@@ -58,7 +58,7 @@ impl Authorizer for Pkcheck {
             "--process",
             &format!("{},{start},{}", peer.pid, peer.uid),
         ]);
-        let out = process::output(cmd, &self.cancel, Stop::Kill)
+        let out = process::output(cmd, gone, Stop::Kill)
             .await
             .map_err(|e| format!("pkcheck: {e}"))?;
         match out.status.code() {
@@ -135,15 +135,15 @@ mod tests {
             let p = Pkcheck {
                 path,
                 proc: proc.path().into(),
-                cancel: CancellationToken::new(),
             };
-            assert_eq!(p.allowed(peer).await.ok(), want, "exit {code}");
+            let gone = CancellationToken::new();
+            assert_eq!(p.allowed(&gone, peer).await.ok(), want, "exit {code}");
             assert_eq!(
                 fs::read_to_string(args).unwrap(),
                 "--action-id org.kinolune.os-update.manage --process 1234,4242,1000\n"
             );
             assert!(
-                p.allowed(Peer { pid: 0, ..peer }).await.is_err(),
+                p.allowed(&gone, Peer { pid: 0, ..peer }).await.is_err(),
                 "an unknown peer is allowed"
             );
         }

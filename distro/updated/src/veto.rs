@@ -22,6 +22,7 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use crate::http::{causes, explain, read_limited};
+use crate::json;
 use crate::log;
 use crate::log::Log;
 use crate::process::{self, Stop};
@@ -255,7 +256,7 @@ impl MediaServer {
             .await
             .map_err(|e| other(&e))?;
         let bad = |e: serde_json::Error| AskError::Other(format!("media activity: {e}"));
-        let act: Activity = serde_json::from_slice(&body).map_err(bad)?;
+        let act: Activity = json::parse_first(&body).map_err(bad)?;
         if !act.busy && act.sessions <= 0 {
             return Ok(None);
         }

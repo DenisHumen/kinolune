@@ -23,6 +23,8 @@
 //! the uid, gid and pid of the peer.
 
 use std::convert::Infallible;
+use std::io;
+use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,10 +39,11 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use tokio::io::Interest;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
-use tokio_util::task::TaskTracker;
+use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 
 use crate::agent::{Agent, Error, Operation};
 use crate::log;
@@ -178,13 +181,18 @@ impl Server {
             gid: c.gid(),
             pid: c.pid().unwrap_or_default(),
         });
+        // Cancelled when the client goes away: nobody waits for the answer.
+        let gone = CancellationToken::new();
+        let _ended = gone.clone().drop_guard();
+        let _watch = hang_up(&stream, gone.clone());
         let service = service_fn(|request| {
-            let (server, door) = (self.clone(), door.clone());
+            let (server, door, gone) = (self.clone(), door.clone(), gone.clone());
             async move {
                 // On its own: a client that goes away does not leave a change
                 // half done.
                 let answer =
-                    tokio::spawn(async move { server.answer(request, &door, peer).await }).await;
+                    tokio::spawn(async move { server.answer(request, &door, peer, &gone).await })
+                        .await;
                 Ok::<_, Infallible>(answer.unwrap_or_else(|_| {
                     failed(
                         StatusCode::INTERNAL_SERVER_ERROR,
@@ -209,7 +217,13 @@ impl Server {
         let _ = connection.await;
     }
 
-    async fn answer(&self, request: Request<Incoming>, door: &Door, peer: Option<Peer>) -> Answer {
+    async fn answer(
+        &self,
+        request: Request<Incoming>,
+        door: &Door,
+        peer: Option<Peer>,
+        gone: &CancellationToken,
+    ) -> Answer {
         let path = request.uri().path();
         let route = match Route::find(door, request.method(), path) {
             Ok(route) => route,
@@ -221,7 +235,7 @@ impl Server {
                 ("path", json!(path)),
             ];
             if let Door::Session(authorizer) = door
-                && let Err(why) = authorize(authorizer.as_ref(), peer).await
+                && let Err(why) = authorize(authorizer.as_ref(), peer, gone).await
             {
                 about.push(("known_peer", json!(peer.is_some())));
                 about.extend(
@@ -243,13 +257,18 @@ impl Server {
             }));
             self.log.write(Level::Info, "api request", &about);
         }
-        self.handle(route, request.into_body())
+        self.handle(route, request.into_body(), gone)
             .await
             .unwrap_or_else(|answer| answer)
     }
 
     /// `Err` is an answer as well: what was wrong with the request.
-    async fn handle(&self, route: Route, body: Incoming) -> Result<Answer, Answer> {
+    async fn handle(
+        &self,
+        route: Route,
+        body: Incoming,
+        gone: &CancellationToken,
+    ) -> Result<Answer, Answer> {
         #[derive(Default, serde::Deserialize)]
         #[serde(default)]
         struct Apply {
@@ -267,8 +286,8 @@ impl Server {
         let ok = StatusCode::OK;
         Ok(match route {
             Route::Health => reply(ok, &json!({"service": "alpha-updated", "status": "ok"})),
-            Route::Status => reply(ok, &agent.status().await),
-            Route::Update => reply(ok, &agent.status().await.update),
+            Route::Status => reply(ok, &agent.status(gone).await),
+            Route::Update => reply(ok, &agent.status(gone).await.update),
             Route::Check => started(agent.check()),
             Route::Download => started(agent.download()),
             Route::Apply => {
@@ -300,9 +319,32 @@ impl Server {
     }
 }
 
+/// Cancels `gone` when the other end of `stream` is closed. One that only said
+/// that it sends no more still waits for its answer. `None`: cannot watch, and
+/// the questions end by themselves.
+fn hang_up(stream: &UnixStream, gone: CancellationToken) -> Option<AbortOnDropHandle<()>> {
+    let end = stream.as_fd().try_clone_to_owned().ok()?;
+    let end = UnixStream::from_std(end.into()).ok()?;
+    Some(AbortOnDropHandle::new(tokio::spawn(async move {
+        while let Ok(ready) = end.ready(Interest::WRITABLE).await {
+            if ready.is_write_closed() {
+                break;
+            }
+            // Seen; wait for the next event.
+            let seen = || Err::<(), _>(io::ErrorKind::WouldBlock.into());
+            let _ = end.try_io(Interest::WRITABLE, seen);
+        }
+        gone.cancel();
+    })))
+}
+
 /// `Err`: refused, with the reason when it is not a plain "no".
-async fn authorize(authorizer: &dyn Authorizer, peer: Option<Peer>) -> Result<(), Option<String>> {
-    match authorizer.allowed(peer.ok_or(None)?).await {
+async fn authorize(
+    authorizer: &dyn Authorizer,
+    peer: Option<Peer>,
+    gone: &CancellationToken,
+) -> Result<(), Option<String>> {
+    match authorizer.allowed(gone, peer.ok_or(None)?).await {
         Ok(true) => Ok(()),
         Ok(false) => Err(None),
         Err(e) => Err(Some(e)),

@@ -10,13 +10,28 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error};
 use serde_json::Value;
 
-/// Parses one document; fields with `null` get their defaults.
+/// Parses one object; fields with `null` get their defaults.
 pub fn parse<T: DeserializeOwned>(data: &[u8]) -> serde_json::Result<T> {
-    let mut value: Value = serde_json::from_slice(data)?;
-    drop_nulls(&mut value);
+    object(serde_json::from_slice(data)?)
+}
+
+/// The same for the first object in `data`; what follows it is not looked at.
+pub fn parse_first<T: DeserializeOwned>(data: &[u8]) -> serde_json::Result<T> {
+    let mut values = serde_json::Deserializer::from_slice(data).into_iter();
+    object(values.next().ok_or_else(|| Error::custom("EOF"))??)
+}
+
+fn object<T: DeserializeOwned>(mut value: Value) -> serde_json::Result<T> {
+    match value {
+        Value::Null => value = Value::Object(Default::default()),
+        // serde would fill the fields from the list in their order, and an
+        // empty list would be an object with nothing in it.
+        Value::Array(_) => return Err(Error::custom("a list, not an object")),
+        _ => drop_nulls(&mut value),
+    }
     serde_json::from_value(value)
 }
 

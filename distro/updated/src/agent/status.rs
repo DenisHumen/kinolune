@@ -5,6 +5,7 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::Serialize;
+use tokio_util::sync::CancellationToken;
 
 use super::state::{ApplyRecord, Inner, OpError, Phase, older_in_channel};
 use super::{Agent, Operation};
@@ -114,11 +115,12 @@ fn deployment(e: &BootEntry) -> Option<Deployment> {
 impl Agent {
     /// Asks bootc anew, unless an operation runs: bootc may hold its lock
     /// then, and the last answer is shown.
-    pub async fn status(&self) -> Status {
+    /// `gone`: nobody waits for the answer any more. A stop of the agent is no
+    /// reason: the last questions get an answer.
+    pub async fn status(&self, gone: &CancellationToken) -> Status {
         let running = self.lock().op.is_some();
         if !running {
-            // Not stopped with the agent: the last questions get an answer.
-            self.refresh(&Default::default()).await;
+            self.refresh(gone).await;
         }
         self.lock().status(&self.cfg.os_version, (self.cfg.now)())
     }

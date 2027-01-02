@@ -154,7 +154,16 @@ fn run(flags: &Flags) -> Result<()> {
     );
     log.write(Level::Info, "alpha-updated started", &attrs);
 
-    runtime()?.block_on(serve(flags, &agent, &sockets, log, cancel))
+    run_to_end(runtime()?, serve(flags, &agent, &sockets, log, cancel))
+}
+
+/// Runs `work` and leaves. Dropping the runtime would wait for its threads,
+/// and one may look up a name for half a minute when the DNS does not answer:
+/// the machine would wait as long to restart.
+fn run_to_end<T>(runtime: tokio::runtime::Runtime, work: impl Future<Output = T>) -> T {
+    let done = runtime.block_on(work);
+    runtime.shutdown_background();
+    done
 }
 
 async fn serve(
@@ -190,7 +199,6 @@ async fn serve(
         let polkit = Pkcheck {
             path: (&flags.pkcheck).into(),
             proc: "/proc".into(),
-            cancel: cancel.clone(),
         };
         connections.spawn(server.serve(session.accept()?, Door::Session(Arc::new(polkit))));
     }
@@ -336,6 +344,20 @@ async fn var_restore() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slow_lookup_does_not_hold_the_stop() {
+        let begin = std::time::Instant::now();
+        run_to_end(runtime().unwrap(), async {
+            let (started, running) = tokio::sync::oneshot::channel();
+            tokio::task::spawn_blocking(move || {
+                let _ = started.send(());
+                std::thread::sleep(Duration::from_secs(20));
+            });
+            running.await.unwrap();
+        });
+        assert!(begin.elapsed() < Duration::from_secs(10));
+    }
 
     #[test]
     fn version_file() {
