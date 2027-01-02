@@ -38,6 +38,7 @@ pub mod folder_trust;
 pub mod join;
 pub mod join_away;
 pub mod pair;
+pub mod requests;
 pub mod server;
 pub mod service;
 pub mod tls;
@@ -59,7 +60,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::chat::ChatFrame;
 use crate::input::InputFrame;
 use crate::music::MusicFrame;
-use crate::proto::{Message, PROTOCOL_VERSION, PlaybackUpdate, Takeover};
+use crate::proto::{AccountMark, Message, PROTOCOL_VERSION, PlaybackUpdate, Takeover};
 use crate::remote::RemoteFrame;
 use crate::skew::ClusterTime;
 use crate::twitch_watch::TwitchWatchFrame;
@@ -359,6 +360,12 @@ impl LanNode {
         let raw = crate::proto::encode(&Message::Remote(frame.clone()))?;
         self.shared.lock().on_remote(&raw, frame, Source::App);
         Ok(())
+    }
+
+    /// Tells the user's server `server` who is signed in here (SUB-044).
+    /// Only this server gets it; nothing happens when it is not connected.
+    pub fn tell_account(&self, server: &str, mark: AccountMark) {
+        self.shared.lock().tell_account(server, mark);
     }
 
     /// Sends an upload frame (LIB-028): progress, a subscription or a

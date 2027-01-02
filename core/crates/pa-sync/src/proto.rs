@@ -420,6 +420,24 @@ pub struct ErrorFrame {
     pub op_id: Option<OpId>,
 }
 
+/// The key by which a server of the family recognises new devices of the
+/// person signed in on the sender (SUB-044, `lan::join::AccountKey`), or
+/// `None`: nobody is signed in there. Goes to the person's own servers only,
+/// never into the journal, and is not relayed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountMark {
+    /// 32 bytes, hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+impl std::fmt::Debug for AccountMark {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let key = self.key.as_ref().map(|_| "***");
+        f.debug_struct("AccountMark").field("key", &key).finish()
+    }
+}
+
 /// One protocol message; the `t` field names it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t")]
@@ -482,6 +500,9 @@ pub enum Message {
     /// Clock offset measurement (SYNC-018). Point to point, never stored.
     #[serde(rename = "time")]
     Time(TimeFrame),
+    /// Who is signed in on the sender, for the person's own server (SUB-044).
+    #[serde(rename = "account.mark")]
+    AccountMark(AccountMark),
     /// A message of a newer version; receivers ignore it. Never encoded.
     #[serde(other)]
     Unknown,
@@ -569,6 +590,11 @@ impl Message {
             }
             Self::PullEnd(e) => e.cursor.validate(),
             Self::Auth(a) => check_auth_text(&a.sig, "auth signature"),
+            Self::AccountMark(m) => match &m.key {
+                Some(key) if key.len() != 64 => Err(Error::Invalid("account mark")),
+                Some(key) => check_auth_text(key, "account mark"),
+                None => Ok(()),
+            },
             Self::Input(f) => f.validate(),
             Self::Music(f) => f.validate(),
             Self::Upload(f) => f.validate(),

@@ -23,8 +23,8 @@ use crate::input::{InputAction, InputFrame};
 use crate::music::MusicFrame;
 use crate::nodelog::{Adoption, BasePacer, Inserted, NodeLog, Range};
 use crate::proto::{
-    Ack, Change, Cursor, DigestFrame, ErrorFrame, Hello, MAX_PULL_LIMIT, Message, OpFrame,
-    PlaybackUpdate, ProtoRange, Pull, Role, VvFrame, code, encode, negotiate,
+    AccountMark, Ack, Change, Cursor, DigestFrame, ErrorFrame, Hello, MAX_PULL_LIMIT, Message,
+    OpFrame, PlaybackUpdate, ProtoRange, Pull, Role, VvFrame, code, encode, negotiate,
 };
 use crate::remote::RemoteFrame;
 use crate::twitch_watch::TwitchWatchFrame;
@@ -628,6 +628,18 @@ impl State {
                 op_id,
             }),
         );
+    }
+
+    /// Tells the user's server `server` who is signed in here (SUB-044), if
+    /// it is connected and has let this device in.
+    pub(crate) fn tell_account(&self, server: &str, mark: AccountMark) {
+        let link = self
+            .links
+            .values()
+            .find(|l| l.accepted && matches!(&l.side, Side::Server { hub_id } if hub_id == server));
+        if let Some(link) = link {
+            Self::send(&link.tx, &Message::AccountMark(mark));
+        }
     }
 
     /// Stores an op and routes it to every other link. Returns its `seq`

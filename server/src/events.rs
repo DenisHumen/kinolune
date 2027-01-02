@@ -15,6 +15,7 @@
 //! | `playback.now` | a device reported what it plays (`pb.update` of the sync hub) | administrators |
 //! | `storage.alert` | a storage target ran short of space and its jobs were paused, or it has enough space again (`state` = `ok`; SRV-015, `storage.rs`) | administrators |
 //! | `server.discovered` | this server noticed another, not yet set up Kinolune server on the LAN (SRV-023, `notice.rs`) | administrators |
+//! | `pair.requests` | the list of new devices that ask to join changed (SUB-044, `join.rs`): the whole list | administrators |
 //! | `events.lagged` | the connection fell behind and missed events: reload the state over REST | everybody |
 //!
 //! "Administrators" means a session of an administrator (password or PIN),
@@ -293,6 +294,9 @@ pub enum ServerEvent {
     /// A new, not yet set up server on the LAN.
     #[serde(rename = "server.discovered")]
     ServerDiscovered(ServerDiscovered),
+    /// New devices ask to join the family, or do no more (SUB-044).
+    #[serde(rename = "pair.requests")]
+    PairRequests(crate::join::PairRequests),
     /// A storage target ran short of space, or recovered (SRV-015).
     #[serde(rename = "storage.alert")]
     StorageAlert(crate::storage::StorageAlert),

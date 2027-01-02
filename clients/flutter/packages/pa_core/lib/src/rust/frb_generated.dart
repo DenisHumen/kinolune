@@ -39102,12 +39102,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOwnFamily dco_decode_core_own_family(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return CoreOwnFamily(
       familyId: dco_decode_String(arr[0]),
       devices: dco_decode_list_String(arr[1]),
       away: dco_decode_bool(arr[2]),
+      serverId: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -49370,10 +49371,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_familyId = sse_decode_String(deserializer);
     var var_devices = sse_decode_list_String(deserializer);
     var var_away = sse_decode_bool(deserializer);
+    var var_serverId = sse_decode_opt_String(deserializer);
     return CoreOwnFamily(
       familyId: var_familyId,
       devices: var_devices,
       away: var_away,
+      serverId: var_serverId,
     );
   }
 
@@ -61519,6 +61522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.familyId, serializer);
     sse_encode_list_String(self.devices, serializer);
     sse_encode_bool(self.away, serializer);
+    sse_encode_opt_String(self.serverId, serializer);
   }
 
   @protected

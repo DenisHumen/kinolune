@@ -88,6 +88,18 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             ],
         ),
         (
+            "GET /api/v1/pair/requests",
+            vec![call("GET", "/api/v1/pair/requests", 200)],
+        ),
+        (
+            "POST /api/v1/pair/requests/{id}/allow",
+            vec![call("POST", "/api/v1/pair/requests/nobody/allow", 404)],
+        ),
+        (
+            "POST /api/v1/pair/requests/{id}/decline",
+            vec![call("POST", "/api/v1/pair/requests/nobody/decline", 404)],
+        ),
+        (
             "GET /api/v1/devices",
             vec![call("GET", "/api/v1/devices", 200)],
         ),

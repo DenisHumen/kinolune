@@ -180,7 +180,7 @@ pub struct JoinAck {
     pub no: bool,
 }
 
-pub(crate) fn to_hex(bytes: &[u8]) -> String {
+pub fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -305,6 +305,16 @@ impl AccountKey {
             .expand(b"mdns", &mut key)
             .ok()?;
         Some(Self(key))
+    }
+
+    /// For the person's own server (SUB-044): hex.
+    pub fn to_hex(&self) -> String {
+        to_hex(&self.0)
+    }
+
+    /// The inverse of [`to_hex`](Self::to_hex).
+    pub fn from_hex(text: &str) -> Option<Self> {
+        from_hex(text).map(Self)
     }
 
     /// The mark of `device_id`, which offers `family_id`; `member`: as an

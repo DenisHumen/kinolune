@@ -22,7 +22,7 @@
 Коротко о текущей версии (`info.version` 1.8):
 
 - **Аутентификация** (SRV-003): `POST /api/v1/auth/setup` (первый администратор), `login` (имя и пароль), `challenge` + `device` (вход привязанного устройства его ключом), `pin` и `GET profiles` (профили на привязанном устройстве), `refresh`, `logout`, `GET me`. Защищённые эндпоинты требуют `Authorization: Bearer <токен>` — PASETO v4.public, живёт 15 минут, продлевается через `/api/v1/auth/refresh`.
-- **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`.
+- **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`, новые устройства того же человека просят доступ — `/api/v1/pair/requests` (SUB-044).
 - **Медиа** (SRV-006): `/api/v1/items[/{id}]`, картинки `/api/v1/items/{id}/images/{kind}`, `/api/v1/search`, `/api/v1/libraries`, файлы и субтитры `/api/v1/files/{id}`, `/api/v1/sidecars/{id}`, прогресс `/api/v1/progress[/{key}]`, профиль `/api/v1/profile`.
 - **Воспроизведение и поток** (SRV-007, SRV-008, SRV-012): `POST /api/v1/files/{id}/stream` — короткоживущая ссылка прямого воспроизведения (`/api/v1/stream/{token}/{name}`), `POST /api/v1/files/{id}/playback` — как играть файл (прямо или HLS в fMP4 `/api/v1/hls/{token}/{name}`, конец транскода — `DELETE /api/v1/hls/{token}`), оптимизированные копии для загрузки — `/api/v1/files/{id}/optimize`, `/optimized[/{bitrate_kbps}]`.
 - **Открытые входы человека** (DIST-052, API 1.32): `sessions` в `GET /api/v1/users` — в скольких приложениях и браузерах он сейчас вошёл.
@@ -37,7 +37,7 @@
 - **Медиатеки для администратора** (SRV-005): `/api/v1/libraries` (добавить, изменить, удалить, `scan`, `status`), обзор папок `/api/v1/folders[/roots]`.
 - **Задачи** (SRV-011): `POST /api/v1/jobs` (скан библиотеки), `GET /api/v1/jobs[/{id}]`, `POST /api/v1/jobs/{id}/{pause|resume|cancel|retry}`, `DELETE /api/v1/jobs/{id}`; создавать и управлять — администратор.
 - **Семья серверов** (SRV-025): `GET|PUT|DELETE /api/v1/family`, ключ — `GET /api/v1/family/key`.
-- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `discs.changed`, `playback.now`, `server.discovered`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
+- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `discs.changed`, `playback.now`, `server.discovered`, `pair.requests`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
 - **Активность сервера** (SRV-019): `GET /api/v1/system/activity` — занят ли сервер (просмотр, запись, сканирование), чтобы агент обновлений ОС отложил перезагрузку. С самой машины сервера (loopback) — без токена, с любой другой — только администратору.
 - **Ночное обновление сервера** (SRV-035): `GET|PUT /api/v1/system/night-update` — что принесла последняя ночь и выключатель; администратор. Обновляет таймер самой машины, не сервер.
 - **Журнал сервера** (SRV-034): `GET /api/v1/system/log?after=<id>` — последние строки без паролей, ключей, имён и путей; администратор.

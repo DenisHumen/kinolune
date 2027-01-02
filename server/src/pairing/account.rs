@@ -101,6 +101,7 @@ impl AccountDevice {
     }
 
     fn changed(&self) {
+        self.pairing.forget_marks_of_strangers();
         let _ = self.pairing.inner.events.send(FamilyEvent::Changed);
     }
 
@@ -353,5 +354,32 @@ impl AccountPeer for AccountDevice {
         *lock(&self.pairing.inner.invitation) = None;
         self.changed();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::AccountMark;
+    use super::*;
+    use crate::config::SecretsConfig;
+
+    /// SUB-044: a server that left its family recognises the people of that
+    /// family no more, after a restart neither.
+    #[test]
+    fn a_server_that_left_forgets_the_accounts_of_its_people() {
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || Pairing::open(tmp.path(), "server", None, &SecretsConfig::default()).unwrap();
+        let pairing = open();
+        pairing.change_marks(|marks| {
+            let key = "ab".repeat(32);
+            let seen_ms = now_ms();
+            marks.insert("phone".into(), AccountMark { key, seen_ms });
+            true
+        });
+        assert_eq!(pairing.account_marks().len(), 1);
+        AccountDevice::new(pairing.clone()).leave().unwrap();
+        assert!(pairing.account_marks().is_empty());
+        drop(pairing);
+        assert!(open().account_marks().is_empty());
     }
 }

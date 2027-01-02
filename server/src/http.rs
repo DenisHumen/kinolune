@@ -108,11 +108,18 @@ pub(crate) struct AppState {
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
     discs: std::sync::Arc<pa_catalog::drive::DiscShelf>,
+    joins: crate::join::JoinDesk,
 }
 
 impl FromRef<AppState> for std::sync::Arc<pa_catalog::drive::DiscShelf> {
     fn from_ref(state: &AppState) -> Self {
         std::sync::Arc::clone(&state.discs)
+    }
+}
+
+impl FromRef<AppState> for crate::join::JoinDesk {
+    fn from_ref(state: &AppState) -> Self {
+        state.joins.clone()
     }
 }
 
@@ -275,6 +282,9 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(pair_socket))
         .routes(routes!(pair_join_socket))
         .routes(routes!(invite))
+        .routes(routes!(crate::join::list_requests))
+        .routes(routes!(crate::join::allow_request))
+        .routes(routes!(crate::join::decline_request))
         .routes(routes!(devices))
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
@@ -425,6 +435,9 @@ pub(crate) fn router(server: &crate::Server) -> Router {
         .route("/", get(crate::web::page))
         .route(crate::web::APP_PATH, get(crate::web::page))
         .route("/web/{*path}", get(crate::web::asset))
+        // SUB-044: where a new device that was let in dials, like it dials
+        // any device of the family.
+        .route(pa_sync::lan::pair::PATH, get(pair_socket))
         .with_state(AppState {
             library: server.library().clone(),
             media: server.media().clone(),
@@ -451,6 +464,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             remote: server.remote_control().clone(),
             web: web.clone(),
             discs: std::sync::Arc::clone(server.discs()),
+            joins: server.joins().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn_with_state(
@@ -677,14 +691,14 @@ fn machine_name() -> Option<&'static str> {
 }
 
 /// A JSON error response ([`ApiError`]).
-fn error(status: StatusCode, message: impl Into<String>) -> Response {
+pub(crate) fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(ApiError::new(message))).into_response()
 }
 
 /// Administration of the family: an administrator's password session, or
 /// the server itself (loopback) before the first administrator exists
 /// (SRV-003). Returns the refusal.
-fn admin_only(
+pub(crate) fn admin_only(
     auth: &Auth,
     who: Option<&Extension<Principal>>,
     peer: SocketAddr,
@@ -1103,6 +1117,10 @@ mod tests {
                 ("GET", "/api/v1/users"),
                 ("GET", "/api/v1/devices"),
                 ("POST", "/api/v1/pair/invite"),
+                ("GET", "/api/v1/pair/requests"),
+                ("POST", "/api/v1/pair/requests/x/allow"),
+                ("POST", "/api/v1/pair/requests/x/decline"),
+                ("GET", "/pair"),
                 ("GET", "/api/v1/pair"),
                 ("GET", "/api/v1/pair/join"),
                 ("GET", "/api/v1/sync"),
@@ -1311,6 +1329,10 @@ mod tests {
                 ("GET", "/api/v1/users"),
                 ("GET", "/api/v1/devices"),
                 ("POST", "/api/v1/pair/invite"),
+                ("GET", "/api/v1/pair/requests"),
+                ("POST", "/api/v1/pair/requests/x/allow"),
+                ("POST", "/api/v1/pair/requests/x/decline"),
+                ("GET", "/pair"),
                 ("GET", "/api/v1/system/activity"),
             ] {
                 assert_eq!(

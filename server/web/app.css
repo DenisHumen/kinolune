@@ -70,6 +70,11 @@ h1:focus-visible { outline: none; }
 .folder .grow { flex: 1; min-width: 0; padding: 8px 0; }
 .folder .muted { font: var(--pa-type-caption); }
 
+.joins { display: flex; flex-direction: column; gap: 16px; }
+.joins[hidden] { display: none; }
+.pictures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 334px; margin: 0; padding: 0; list-style: none; }
+.pictures li { aspect-ratio: 1; display: grid; place-items: center; border-radius: 28%; background: var(--pa-bg-selected); }
+.pictures svg { width: 58%; height: 58%; }
 .qr { width: 190px; height: 190px; border-radius: var(--pa-shape-card); background: var(--pa-text-primary); color: var(--pa-bg-sunken); flex: none; }
 .link { display: flex; gap: 20px; align-items: center; }
 .link > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

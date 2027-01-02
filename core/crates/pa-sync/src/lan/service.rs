@@ -34,6 +34,7 @@ use tokio::sync::Notify;
 
 use super::join::{self as join_proto, JoinAck, JoinAsk, TXT_ACK, TXT_FAMILY, TXT_FOR, TXT_JOIN};
 use super::pair::{self, Admit, HostEvent, JoinAs, JoinError, PairHost};
+use super::requests::{Member, Requests, SeenAsk, instance_name, join_request_id, tagged_instance};
 use super::{AbortOnDrop, LanConfig, LanEvent, LanNode};
 use crate::chat::{self, ChatFrame};
 use crate::handoff;
@@ -401,7 +402,7 @@ pub fn source_mark(address: &str) -> Option<String> {
 
 /// The family a `_alpha-pair._tcp` service offers to join; `None` for the
 /// steps of a join (SYNC-015).
-fn offered_family(s: &DiscoveredService) -> Option<&str> {
+pub fn offered_family(s: &DiscoveredService) -> Option<&str> {
     let step = [TXT_JOIN, TXT_FOR, TXT_ACK]
         .iter()
         .any(|k| s.txt.get(k).is_some());
@@ -704,32 +705,6 @@ struct HostState {
     _announcement: Option<Registration>,
 }
 
-/// A join request seen on mDNS (SYNC-015).
-struct SeenAsk {
-    ask: JoinAsk,
-    /// mDNS instance it came from (to drop it when it goes).
-    instance: String,
-    /// Where it came from: an address, or the request itself when unknown
-    /// (BUG-043: at most [`join_proto::MAX_PER_ORIGIN`] per origin).
-    origin: String,
-    first_ms: u64,
-    ttl_ms: u64,
-    /// This device's answer (BUG-043): the reveal must carry its nonce.
-    ack: JoinAck,
-    /// The answer as announced on mDNS.
-    _ack_announcement: Option<Registration>,
-    /// On screen: stays until it runs out, goes or is answered.
-    shown: bool,
-    /// It came through the account (SUB-043): the id there.
-    away: Option<String>,
-}
-
-impl SeenAsk {
-    fn expires_ms(&self) -> u64 {
-        self.first_ms.saturating_add(self.ttl_ms)
-    }
-}
-
 /// This new device's request to join a family (SYNC-015).
 struct Asking {
     ask: JoinAsk,
@@ -771,11 +746,8 @@ struct State {
     setup: Option<SetupRequest>,
     /// Setup invitations that refused this device's code: not tried again.
     setup_refused: HashSet<SocketAddr>,
-    /// Join requests for this device's family, by request id (SYNC-015):
-    /// shown ones and a queue (BUG-043).
-    asks: BTreeMap<String, SeenAsk>,
-    /// Declined devices (by signing key, hex) and until when.
-    declined: HashMap<String, u64>,
+    /// Join requests for this device's family (SYNC-015).
+    requests: Requests,
     /// This new device's own join request (SYNC-015).
     asking: Option<Asking>,
     /// While unpaired: this device offers itself as a family to join
@@ -790,16 +762,12 @@ struct State {
     answered: (Vec<String>, bool),
     /// The account the user is signed in to (SUB-043).
     account: Option<own::Account>,
+    /// The app has said who is signed in, or that nobody is, in this run.
+    account_told: bool,
     /// This device has sources of any kind.
     has_sources: bool,
     /// While this new device looks for the others of its account.
     finding: Option<own::Finding>,
-    /// Requests answered lately.
-    tries: own::Tries,
-    /// Announced answers «no».
-    nos: Vec<own::No>,
-    /// Signing keys (hex) of devices the family did not let in.
-    refused: HashMap<String, u64>,
     /// Requests that came through the account, by their id there.
     away_in: BTreeMap<String, join_away::AwayMember>,
 }
@@ -1441,9 +1409,13 @@ impl SyncService {
     /// without mDNS hand them to [`note_join_ack`](Self::note_join_ack)).
     pub fn join_acks_txt(&self) -> Vec<Vec<(String, String)>> {
         let state = lock(&self.inner.state);
-        let open = state.asks.values().filter(|seen| seen.away.is_none());
+        let open = state
+            .requests
+            .asks
+            .values()
+            .filter(|seen| seen.away.is_none());
         open.map(|seen| seen.ack.to_txt())
-            .chain(state.nos.iter().map(|no| no.ack.to_txt()))
+            .chain(state.requests.nos.iter().map(|no| no.ack.to_txt()))
             .collect()
     }
 
@@ -1474,16 +1446,8 @@ impl SyncService {
         let (seen, dropped) = {
             let mut state = lock(&self.inner.state);
             let now = now_ms();
-            let shown = state
-                .asks
-                .get(request_id)
-                .is_some_and(|seen| seen.shown && seen.expires_ms() > now);
-            let seen = if shown {
-                state.asks.remove(request_id)
-            } else {
-                None
-            };
-            (seen, promote_asks(&mut state, now))
+            let seen = state.requests.take_shown(request_id, now);
+            (seen, state.requests.promote(now))
         };
         drop(dropped);
         let Some(SeenAsk { ask, away, .. }) = seen else {
@@ -1509,12 +1473,8 @@ impl SyncService {
         let (seen, dropped) = {
             let mut state = lock(&self.inner.state);
             let now = now_ms();
-            let seen = state.asks.remove(request_id);
-            state.declined.insert(
-                request_id.to_owned(),
-                now.saturating_add(join_proto::DECLINE_COOLDOWN_MS),
-            );
-            (seen, promote_asks(&mut state, now))
+            let seen = state.requests.decline(request_id, now);
+            (seen, state.requests.promote(now))
         };
         drop(dropped);
         if let Some(seen) = seen {
@@ -2050,99 +2010,6 @@ fn default_route_ip() -> Option<IpAddr> {
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
     let ip = socket.local_addr().ok()?.ip();
     (!ip.is_unspecified()).then_some(ip)
-}
-
-/// Id of a join request: its signing key, hex (SYNC-015).
-fn join_request_id(key: &[u8; 32]) -> String {
-    key.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// The shown join requests and their codes (to tell a change).
-fn shown_asks(state: &State) -> Vec<(String, Option<String>)> {
-    state
-        .asks
-        .iter()
-        .filter(|(_, seen)| seen.shown)
-        .map(|(id, seen)| (id.clone(), seen.ask.short_code()))
-        .collect()
-}
-
-/// Takes the join requests that ran out out of `state` (to drop outside
-/// its lock).
-fn expire_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
-    let gone: Vec<String> = state
-        .asks
-        .iter()
-        .filter(|(_, seen)| seen.expires_ms() <= now)
-        .map(|(id, _)| id.clone())
-        .collect();
-    gone.iter().filter_map(|id| state.asks.remove(id)).collect()
-}
-
-/// BUG-043: drops requests that ran out, then fills free slots (up to
-/// [`join_proto::MAX_PENDING`]) with revealed queued requests: the origin
-/// with the fewest shown first, then the oldest. Shown requests stay.
-fn promote_asks(state: &mut State, now: u64) -> Vec<SeenAsk> {
-    let dropped = expire_asks(state, now);
-    if state.asked_too_often(now) {
-        return dropped;
-    }
-    loop {
-        let shown: Vec<&str> = state
-            .asks
-            .values()
-            .filter(|seen| seen.shown)
-            .map(|seen| seen.origin.as_str())
-            .collect();
-        if shown.len() >= join_proto::MAX_PENDING {
-            break;
-        }
-        let next = state
-            .asks
-            .iter()
-            .filter(|(_, seen)| !seen.shown && seen.ask.is_revealed())
-            .min_by_key(|(_, seen)| {
-                let busy = shown.iter().filter(|o| **o == seen.origin).count();
-                (busy, seen.first_ms)
-            })
-            .map(|(id, _)| id.clone());
-        let Some(id) = next else { break };
-        if let Some(seen) = state.asks.get_mut(&id) {
-            seen.shown = true;
-        }
-    }
-    dropped
-}
-
-/// [`instance_name`] with a tag after the short id, for this device's
-/// other announcements of the same type (SYNC-015).
-fn tagged_instance(name: &str, device_id: &str, tag: &str) -> String {
-    format!("{}-{tag}", instance_name(name, device_id))
-}
-
-/// A DNS-SD instance name: the device name and a short id, ≤ 63 bytes.
-fn instance_name(name: &str, device_id: &str) -> String {
-    let short: String = device_id
-        .chars()
-        .rev()
-        .take(6)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let mut base: String = name
-        .chars()
-        .filter(|c| !c.is_control() && *c != '.')
-        .collect();
-    while base.len() > 50 {
-        base.pop();
-    }
-    let base = base.trim();
-    if base.is_empty() {
-        format!("Kinolune {short}")
-    } else {
-        format!("{base} {short}")
-    }
 }
 
 impl Inner {
@@ -2899,7 +2766,7 @@ impl Inner {
         self.answer_lone();
         self.flush.notify_one();
         // One this device was asked about may be of the family now, too.
-        if !lock(&self.state).asks.is_empty() {
+        if !lock(&self.state).requests.is_empty() {
             self.emit(&ServiceEvent::JoinRequestsChanged);
         }
         self.emit(&ServiceEvent::DevicesChanged);
@@ -3805,6 +3672,17 @@ impl Inner {
             .map_or(*self.join_secret, |f| *f.key().expose())
     }
 
+    /// This device as the one that answers join requests.
+    fn member<'a>(&'a self, state: &State, mdns: Option<&'a Mdns>) -> Member<'a> {
+        Member {
+            name: &self.config.name,
+            device_id: self.identity.device_id(),
+            advertiser: mdns.map(|m| &m.advertiser),
+            secret: self.join_secret(state),
+            ttl_ms: self.config.ask_ttl_ms(),
+        }
+    }
+
     /// Notes a join request from a TXT record; `true` if the shown list
     /// changed. BUG-043: a new request answers with this device's member
     /// nonce and waits in a queue; it is shown once revealed and a slot is
@@ -3824,19 +3702,22 @@ impl Inner {
         let mut nos = Vec::new();
         let changed = {
             let mut state = lock(&self.state);
-            let before = shown_asks(&state);
-            self.note_ask_locked(
-                &mut state,
-                instance,
-                origin,
-                ask,
-                now,
-                mdns.as_deref(),
-                &mut dropped,
-                &mut nos,
-            );
-            dropped.extend(promote_asks(&mut state, now));
-            shown_asks(&state) != before
+            let before = state.requests.shown_codes();
+            // Only for this family (or the one this device alone offers), and
+            // not from a device already in it.
+            let for_us = match &state.family {
+                Some(f) => ask.family_id == f.family_id() && f.authorize(&ask.device_id).is_err(),
+                None => ask.family_id == self.own_family_id(&state),
+            };
+            if for_us && ask.device_id != self.identity.device_id() {
+                let me = self.member(&state, mdns.as_deref());
+                let from = (instance, origin);
+                state
+                    .requests
+                    .note(&me, from, ask, now, &mut dropped, &mut nos);
+            }
+            dropped.extend(state.requests.promote(now));
+            state.requests.shown_codes() != before
         };
         // Unannounced outside the lock (a goodbye waits for the daemon).
         drop(dropped);
@@ -3846,166 +3727,16 @@ impl Inner {
         changed
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn note_ask_locked(
-        &self,
-        state: &mut State,
-        instance: &str,
-        origin: Option<IpAddr>,
-        ask: JoinAsk,
-        now: u64,
-        mdns: Option<&Mdns>,
-        dropped: &mut Vec<SeenAsk>,
-        nos: &mut Vec<(String, JoinAck)>,
-    ) {
-        // Only for this family (or the one this device alone offers), and
-        // not from a device already in it.
-        let for_us = match &state.family {
-            Some(f) => ask.family_id == f.family_id() && f.authorize(&ask.device_id).is_err(),
-            None => ask.family_id == self.own_family_id(state),
-        };
-        if !for_us || ask.device_id == self.identity.device_id() {
-            return;
-        }
-        let id = join_request_id(&ask.key);
-        state.declined.retain(|_, until| *until > now);
-        let secret = self.join_secret(state);
-        if state.refused.contains_key(&id) || state.declined.contains_key(&id) {
-            // Told so again, within the limits, not shown (SUB-043).
-            let no = JoinAck::new(&secret, &ask).refusal();
-            if !state.nos.iter().any(|n| n.ack == no) && state.tries.take(&id, now) {
-                nos.push((id, no));
-            }
-            return;
-        }
-        dropped.extend(expire_asks(state, now));
-        let origin = origin.map_or_else(|| format!("request:{id}"), |ip| ip.to_string());
-        if let Some(seen) = state.asks.get_mut(&id) {
-            seen.instance = instance.to_owned();
-            if seen.ask.commitment != ask.commitment {
-                // SUB-043: every answer is a try at the pictures, whether
-                // the request is revealed or not; else they could be ground
-                // without a word.
-                if !state.tries.take(&origin, now) {
-                    return;
-                }
-                // A new request of the same device (a new nonce) replaces
-                // it, keeps its time and waits for its reveal again.
-                seen.ack = JoinAck::new(&secret, &ask);
-                if let Some(registration) = &seen._ack_announcement
-                    && let Some(a) = self.ack_announcement(&id, &seen.ack, mdns)
-                    && let Err(e) = registration.update(&a)
-                {
-                    tracing::warn!(error = %e, "join: answer not announced");
-                }
-                seen.ask = ask;
-                seen.shown = false;
-            } else if ask.is_revealed() && !seen.ask.is_revealed() {
-                // The reveal must carry this device's answer: another one
-                // means somebody answered for the family (a forged answer).
-                if ask.member_nonce == Some(seen.ack.member_nonce) {
-                    seen.ask = ask;
-                } else {
-                    tracing::warn!("join: a request revealed with a foreign answer");
-                }
-            }
-            return;
-        }
-        let from_origin = state.asks.values().filter(|s| s.origin == origin).count();
-        if from_origin >= join_proto::MAX_PER_ORIGIN {
-            return;
-        }
-        if state.asks.len() >= join_proto::MAX_KNOWN {
-            // Full: the newest waiting request of the origin with the most
-            // requests makes room, if that origin has more than this one
-            // would. A flood from one host cannot keep the others out.
-            let mut per_origin: HashMap<&str, usize> = HashMap::new();
-            for seen in state.asks.values() {
-                *per_origin.entry(seen.origin.as_str()).or_default() += 1;
-            }
-            let victim = state
-                .asks
-                .iter()
-                .filter(|(_, seen)| {
-                    !seen.shown && per_origin[seen.origin.as_str()] > from_origin + 1
-                })
-                .max_by_key(|(_, seen)| (per_origin[seen.origin.as_str()], seen.first_ms))
-                .map(|(id, _)| id.clone());
-            match victim.and_then(|v| state.asks.remove(&v)) {
-                Some(seen) => dropped.push(seen),
-                None => return,
-            }
-        }
-        if !state.tries.take(&origin, now) {
-            return;
-        }
-        let ack = JoinAck::new(&secret, &ask);
-        let announcement = self.ack_announcement(&id, &ack, mdns).and_then(|a| {
-            mdns?
-                .advertiser
-                .announce(&a)
-                .inspect_err(|e| tracing::warn!(error = %e, "join: answer not announced"))
-                .ok()
-        });
-        let revealed = ask.is_revealed() && ask.member_nonce == Some(ack.member_nonce);
-        let mut ask = ask;
-        if !revealed {
-            ask.nonce = None;
-            ask.member_nonce = None;
-        }
-        state.asks.insert(
-            id,
-            SeenAsk {
-                ask,
-                instance: instance.to_owned(),
-                origin,
-                first_ms: now,
-                ttl_ms: self.config.ask_ttl_ms(),
-                ack,
-                _ack_announcement: announcement,
-                shown: false,
-                away: None,
-            },
-        );
-    }
-
-    /// The mDNS announcement of this device's answer to request `id`.
-    fn ack_announcement(
-        &self,
-        id: &str,
-        ack: &JoinAck,
-        mdns: Option<&Mdns>,
-    ) -> Option<Announcement> {
-        mdns?;
-        Some(Announcement {
-            kind: ServiceKind::Pairing,
-            instance: tagged_instance(
-                &self.config.name,
-                self.identity.device_id(),
-                &format!("a{}", &id[..8.min(id.len())]),
-            ),
-            host: host_for_id(self.identity.device_id()),
-            port: join_proto::ANNOUNCE_PORT,
-            txt: ack.to_txt(),
-        })
-    }
-
     /// Drops the request announced as `instance`; `true` if the shown list
     /// changed.
     fn lost_ask(&self, instance: &str) -> bool {
         let mut dropped = Vec::new();
         let changed = {
             let mut state = lock(&self.state);
-            let before = shown_asks(&state);
-            let gone: Vec<String> = state
-                .asks
-                .iter()
-                .filter(|(_, seen)| seen.instance.eq_ignore_ascii_case(instance))
-                .map(|(id, _)| id.clone())
-                .collect();
-            dropped.extend(gone.iter().filter_map(|id| state.asks.remove(id)));
-            dropped.extend(promote_asks(&mut state, now_ms()));
-            shown_asks(&state) != before
+            let before = state.requests.shown_codes();
+            dropped.extend(state.requests.lost(instance));
+            dropped.extend(state.requests.promote(now_ms()));
+            state.requests.shown_codes() != before
         };
         drop(dropped);
         changed
@@ -4015,16 +3746,16 @@ impl Inner {
     /// `true` if the shown list changed (the watcher's tick).
     fn tick_asks(&self) -> bool {
         let mut dropped = Vec::new();
-        let nos = lock(&self.state).expire_nos(now_ms());
+        let nos = lock(&self.state).requests.expire_nos(now_ms());
         drop(nos);
         let changed = {
             let mut state = lock(&self.state);
-            if state.asks.is_empty() {
+            if state.requests.is_empty() {
                 return false;
             }
-            let before = shown_asks(&state);
-            dropped.extend(promote_asks(&mut state, now_ms()));
-            shown_asks(&state) != before
+            let before = state.requests.shown_codes();
+            dropped.extend(state.requests.promote(now_ms()));
+            state.requests.shown_codes() != before
         };
         drop(dropped);
         changed
@@ -4054,21 +3785,17 @@ impl Inner {
                     .collect()
             })
             .unwrap_or_default();
-        let joined: Vec<String> = state
-            .asks
-            .iter()
-            .filter(|(_, seen)| members.contains(&seen.ask.device_id))
-            .map(|(id, _)| id.clone())
-            .collect();
-        dropped.extend(joined.iter().filter_map(|id| state.asks.remove(id)));
-        dropped.extend(promote_asks(&mut state, now));
-        let shown: Vec<(&String, &SeenAsk)> =
-            state.asks.iter().filter(|(_, seen)| seen.shown).collect();
+        let gone = state
+            .requests
+            .remove(|ask| members.contains(&ask.device_id));
+        dropped.extend(gone);
+        dropped.extend(state.requests.promote(now));
+        let shown: Vec<(&str, &SeenAsk)> = state.requests.shown().collect();
         let mut out: Vec<JoinRequestInfo> = shown
             .iter()
             .filter_map(|(id, seen)| {
                 Some(JoinRequestInfo {
-                    request_id: (*id).clone(),
+                    request_id: (*id).to_owned(),
                     device_id: seen.ask.device_id.clone(),
                     name: seen.ask.name.clone(),
                     kind: seen.ask.kind,
@@ -4239,6 +3966,9 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                 inner.emit(&ServiceEvent::DevicesChanged);
                 // A first link: the server gets what was before it.
                 inner.flush.notify_one();
+                if up {
+                    inner.tell_server_soon(id);
+                }
             }
             LanEvent::ServerReplaced { old, new } => {
                 if let Err(e) = inner.move_server(&old, &new) {

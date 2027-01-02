@@ -21,7 +21,7 @@
 
 mod account;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -30,8 +30,9 @@ use axum::extract::ws::{Message as WsMessage, WebSocket};
 use pa_pairing::account::is_account;
 use pa_pairing::pair::{Invitation, Inviter, Joiner, PairMessage, code};
 use pa_pairing::{Device, DeviceIdentity, DeviceKind, Family, FamilyUpdate};
-use pa_secrets::{EncryptedFileStore, SecretStore};
-use serde::Serialize;
+use pa_secrets::{EncryptedFileStore, SecretKey, SecretStore, SecretString};
+use pa_sync::lan::join::{AccountKey, JoinAsk};
+use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 pub(crate) use account::AccountDevice;
@@ -76,11 +77,37 @@ pub struct Invite {
     pub expires_ms: u64,
 }
 
+/// An open invitation.
+struct Open {
+    invitation: Invitation,
+    /// The one device let in by a tap (SUB-044), with its key: the code of
+    /// such an invitation is no secret.
+    only: Option<(String, [u8; 32])>,
+}
+
+/// Name of the secret with the [`AccountMark`]s.
+const MARKS_SECRET: &str = "account-marks";
+/// A device not heard of for so long takes its key with it.
+const MARK_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+/// A key heard again is written down at most this often.
+const MARK_NOTED_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// What recognises new devices of one person: `AccountKey` in hex.
+#[derive(Clone, Serialize, Deserialize)]
+struct AccountMark {
+    key: String,
+    /// When the device last told, Unix ms.
+    seen_ms: u64,
+}
+
 struct Inner {
     store: Arc<dyn SecretStore>,
     roster_path: PathBuf,
     family: Mutex<Family>,
-    invitation: Mutex<Option<Invitation>>,
+    invitation: Mutex<Option<Open>>,
+    /// Keys of the accounts of the family's people (SUB-044), by the device
+    /// that told; in the secrets file, too.
+    marks: Mutex<BTreeMap<String, AccountMark>>,
     /// Where devices reach the server, for the QR code.
     addr: Option<String>,
     /// TLS fingerprint for the QR code (SRV-004); set once TLS is ready.
@@ -92,6 +119,10 @@ struct Inner {
 #[derive(Clone)]
 pub struct Pairing {
     inner: Arc<Inner>,
+}
+
+fn marks_secret() -> SecretKey {
+    SecretKey::new(MARKS_SECRET).expect("a valid secret name")
 }
 
 fn now_ms() -> u64 {
@@ -229,12 +260,18 @@ impl Pairing {
             }
         };
         let (events, _) = broadcast::channel(64);
+        let marks = store
+            .get(&marks_secret())
+            .map_err(|e| err(pa_pairing::Error::from(e)))?
+            .and_then(|text| serde_json::from_str(text.expose()).ok())
+            .unwrap_or_default();
         Ok(Self {
             inner: Arc::new(Inner {
                 store,
                 roster_path,
                 family: Mutex::new(family),
                 invitation: Mutex::new(None),
+                marks: Mutex::new(marks),
                 addr,
                 fingerprint: std::sync::OnceLock::new(),
                 events,
@@ -322,9 +359,110 @@ impl Pairing {
             ),
             expires_ms: invitation.expires_ms(),
         };
-        *lock(&self.inner.invitation) = Some(invitation);
+        *lock(&self.inner.invitation) = Some(Open {
+            invitation,
+            only: None,
+        });
         tracing::info!("pairing: invitation opened");
         Ok(invite)
+    }
+
+    /// Lets in the device of `ask` and no other (SUB-044): a tap allowed it.
+    /// Replaces an open invitation. `false`: nobody could have compared the
+    /// pictures yet.
+    pub(crate) fn invite_device(&self, ask: &JoinAsk) -> bool {
+        let Some(code) = ask.code() else {
+            return false;
+        };
+        *lock(&self.inner.invitation) = Some(Open {
+            invitation: Invitation::with_code(code, now_ms()),
+            only: Some((ask.device_id.clone(), ask.key)),
+        });
+        tracing::info!(device = ask.device_id, "pairing: a new device was let in");
+        true
+    }
+
+    /// Whether the invitation for `device` alone is still open.
+    pub(crate) fn invites(&self, device: &str) -> bool {
+        lock(&self.inner.invitation).as_ref().is_some_and(|open| {
+            open.only.as_ref().is_some_and(|(id, _)| id == device)
+                && open.invitation.is_open(now_ms())
+        })
+    }
+
+    /// The secret of the answers to join requests: every member of the
+    /// family answers alike.
+    pub(crate) fn join_secret(&self) -> [u8; 32] {
+        *self.family().key().expose()
+    }
+
+    /// `device` says who is signed in on it: the key of the account's marks,
+    /// or nobody (SUB-044). Blocking (saves).
+    pub(crate) fn set_account_mark(&self, device: &str, key: Option<&str>) {
+        let key = key.and_then(AccountKey::from_hex).map(|k| k.to_hex());
+        // A device removed meanwhile leaves nothing.
+        let key = key.filter(|_| self.is_active(device));
+        let now = now_ms();
+        self.change_marks(|marks| match key {
+            None => marks.remove(device).is_some(),
+            Some(key) => {
+                let old = marks.get(device);
+                let same = old
+                    .is_some_and(|m| m.key == key && m.seen_ms.saturating_add(MARK_NOTED_MS) > now);
+                if !same {
+                    marks.insert(device.to_owned(), AccountMark { key, seen_ms: now });
+                }
+                !same
+            }
+        });
+    }
+
+    /// The keys of the accounts of the family's people, each once.
+    pub(crate) fn account_marks(&self) -> Vec<AccountKey> {
+        let old = now_ms().saturating_sub(MARK_TTL_MS);
+        self.change_marks(|marks| {
+            let before = marks.len();
+            marks.retain(|_, m| m.seen_ms > old);
+            marks.len() != before
+        });
+        let marks = lock(&self.inner.marks);
+        let keys: BTreeSet<&str> = marks.values().map(|m| m.key.as_str()).collect();
+        keys.into_iter().filter_map(AccountKey::from_hex).collect()
+    }
+
+    /// Forgets the keys of devices that are in the family no more: its
+    /// people may be others now.
+    fn forget_marks_of_strangers(&self) {
+        let here: BTreeSet<String> = {
+            let family = self.family();
+            let active = family.roster().active();
+            active.map(|m| m.device_id.clone()).collect()
+        };
+        self.change_marks(|marks| {
+            let before = marks.len();
+            marks.retain(|device, _| here.contains(device));
+            marks.len() != before
+        });
+    }
+
+    /// Changes the keys and saves them if `change` says so.
+    fn change_marks(&self, change: impl FnOnce(&mut BTreeMap<String, AccountMark>) -> bool) {
+        let mut marks = lock(&self.inner.marks);
+        if !change(&mut marks) {
+            return;
+        }
+        let saved = if marks.is_empty() {
+            self.inner.store.delete(&marks_secret()).map(|_| ())
+        } else {
+            serde_json::to_string(&*marks).map_or(Ok(()), |text| {
+                self.inner
+                    .store
+                    .set(&marks_secret(), &SecretString::new(text))
+            })
+        };
+        if let Err(e) = saved {
+            tracing::warn!(error = %e, "pairing: account marks not saved");
+        }
     }
 
     /// The device list, newest first; the owner's account in the family is
@@ -348,6 +486,7 @@ impl Pairing {
             }
             self.save(&family);
         }
+        self.set_account_mark(device_id, None);
         tracing::info!(device = device_id, "pairing: device revoked");
         let _ = self
             .inner
@@ -536,6 +675,9 @@ impl Pairing {
             }
         };
         if !newly_revoked.is_empty() {
+            for device in &newly_revoked {
+                self.set_account_mark(device, None);
+            }
             tracing::info!(devices = ?newly_revoked, by = from, "pairing: devices revoked by a member");
             let _ = self.inner.events.send(FamilyEvent::Revoked(newly_revoked));
         }
@@ -557,11 +699,13 @@ impl Pairing {
         let started = {
             let mut invitation = lock(&self.inner.invitation);
             match invitation.as_mut() {
-                Some(inv) => Inviter::start(inv, now_ms()).ok(),
+                Some(open) => Inviter::start(&mut open.invitation, now_ms())
+                    .ok()
+                    .map(|started| (started, open.only.clone())),
                 None => None,
             }
         };
-        let Some((mut inviter, hello)) = started else {
+        let Some(((mut inviter, hello), only)) = started else {
             send(socket, &PairMessage::error(code::EXPIRED, None)).await;
             return Err("no open invitation");
         };
@@ -584,6 +728,10 @@ impl Pairing {
                 return Err("bad intro");
             }
         };
+        if only.is_some_and(|(id, key)| request.device_id != id || request.keys.sign != key) {
+            send(socket, &PairMessage::error(code::DENIED, None)).await;
+            return Err("not the device that was let in");
+        }
         let pairing = self.clone();
         let device = request.device_id.clone();
         let welcome = tokio::task::spawn_blocking(move || {
@@ -636,11 +784,15 @@ impl Pairing {
         }
         let code = {
             let mut invitation = lock(&self.inner.invitation);
-            invitation.as_mut().and_then(|inv| {
-                // Counts the attempt like any other.
-                Inviter::start(inv, now_ms()).ok()?;
-                Some(inv.code().clone())
-            })
+            // The code of an invitation for one device is no secret.
+            invitation
+                .as_mut()
+                .filter(|o| o.only.is_none())
+                .and_then(|open| {
+                    // Counts the attempt like any other.
+                    Inviter::start(&mut open.invitation, now_ms()).ok()?;
+                    Some(open.invitation.code().clone())
+                })
         };
         let Some(code) = code else {
             send(socket, &PairMessage::error(code::EXPIRED, None)).await;
@@ -696,6 +848,12 @@ impl Pairing {
             return Err(reason);
         }
         *lock(&self.inner.invitation) = None;
+        // Its people are not those of the family the server left.
+        self.change_marks(|marks| {
+            let any = !marks.is_empty();
+            marks.clear();
+            any
+        });
         // The device takes this server in only after this word.
         send(socket, &PairMessage::Done).await;
         let _ = self.inner.events.send(FamilyEvent::Changed);
@@ -729,5 +887,42 @@ async fn recv(socket: &mut WebSocket) -> Option<PairMessage> {
             WsMessage::Close(_) => return None,
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SUB-044: a device silent for 30 days takes its account with it, in
+    /// the file, too; one key told by two devices is one.
+    #[test]
+    fn account_marks_run_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || Pairing::open(tmp.path(), "server", None, &SecretsConfig::default()).unwrap();
+        let key = |b: &str| b.repeat(32);
+        let now = now_ms();
+        let pairing = open();
+        pairing.change_marks(|marks| {
+            for (device, key, seen_ms) in [
+                ("phone", key("ab"), now),
+                ("tablet", key("ab"), now),
+                ("lost", key("cd"), now - MARK_TTL_MS - 1),
+            ] {
+                marks.insert(device.to_owned(), AccountMark { key, seen_ms });
+            }
+            true
+        });
+        let hex = |p: &Pairing| -> Vec<String> {
+            p.account_marks().iter().map(AccountKey::to_hex).collect()
+        };
+        assert_eq!(hex(&pairing), [key("ab")]);
+        drop(pairing);
+        let pairing = open();
+        assert_eq!(lock(&pairing.inner.marks).len(), 2, "gone from the file");
+        assert_eq!(hex(&pairing), [key("ab")]);
+        // A device outside the family tells nothing.
+        pairing.set_account_mark("stranger", Some(&key("ef")));
+        assert_eq!(hex(&pairing), [key("ab")]);
     }
 }

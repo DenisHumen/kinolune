@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::own::{OwnFamily, OwnSearch, refused_device};
 use super::{
     Inner, JoinAck, JoinAsk, Result, SeenAsk, ServiceError, ServiceEvent, State, SyncService,
-    join_request_id, kind_of, lock, now_ms, promote_asks, shown_asks,
+    join_request_id, kind_of, lock, now_ms,
 };
 use crate::hlc::is_valid_device_id;
 use crate::lan::join as join_proto;
@@ -177,6 +177,7 @@ impl Inner {
                     family_id: a.family_id.clone(),
                     devices: vec![a.name.clone()],
                     away: true,
+                    server_id: None,
                 }),
             }
         }
@@ -218,6 +219,7 @@ impl Inner {
                 .map(|a| a.name.clone())
                 .collect(),
             away: true,
+            server_id: None,
         };
         if away.no {
             state.finding.as_mut()?.away = None;
@@ -394,7 +396,9 @@ impl Inner {
                 // Sent twice: the same answer, no new try.
                 known.member.answer()
             } else {
-                if state.away_in.len() >= join_proto::MAX_KNOWN || !state.tries.take(ORIGIN, now) {
+                if state.away_in.len() >= join_proto::MAX_KNOWN
+                    || !state.requests.tries.take(ORIGIN, now)
+                {
                     tracing::warn!("join: too many requests of the account");
                     return false;
                 }
@@ -446,8 +450,8 @@ impl Inner {
                 .family
                 .as_ref()
                 .is_some_and(|f| f.roster().is_active(&ask.key));
-            if state.refused.contains_key(&key)
-                || state.declined.get(&key).is_some_and(|t| *t > now)
+            if state.requests.refused.contains_key(&key)
+                || state.requests.declined.get(&key).is_some_and(|t| *t > now)
             {
                 let no = state.away_in.remove(id).and_then(|m| m.member.no());
                 (None, no, false)
@@ -456,11 +460,16 @@ impl Inner {
                 // the one the user allowed.
                 (Some(ask), None, false)
             } else {
-                let before = shown_asks(&state);
-                let waiting = state.asks.values().filter(|s| s.origin == ORIGIN).count();
-                if !state.asks.contains_key(&key)
+                let before = state.requests.shown_codes();
+                let waiting = state
+                    .requests
+                    .asks
+                    .values()
+                    .filter(|s| s.origin == ORIGIN)
+                    .count();
+                if !state.requests.asks.contains_key(&key)
                     && (waiting >= join_proto::MAX_PENDING
-                        || state.asks.len() >= join_proto::MAX_KNOWN)
+                        || state.requests.asks.len() >= join_proto::MAX_KNOWN)
                 {
                     return false;
                 }
@@ -470,7 +479,7 @@ impl Inner {
                     pictures: true,
                     no: false,
                 };
-                let old = state.asks.insert(
+                let old = state.requests.asks.insert(
                     key,
                     SeenAsk {
                         ask,
@@ -484,8 +493,8 @@ impl Inner {
                         away: Some(id.clone()),
                     },
                 );
-                let dropped = promote_asks(&mut state, now);
-                let changed = shown_asks(&state) != before;
+                let dropped = state.requests.promote(now);
+                let changed = state.requests.shown_codes() != before;
                 drop(state);
                 drop((old, dropped));
                 (None, None, changed)

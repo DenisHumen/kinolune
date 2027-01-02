@@ -43,6 +43,7 @@ pub mod fuzzing;
 mod http;
 pub mod install_count;
 pub mod jobs;
+pub mod join;
 #[cfg(unix)]
 pub mod keeper;
 pub mod landlock;
@@ -380,6 +381,8 @@ pub struct Server {
     web: web::Web,
     /// The discs in the drives of this machine (PLAY-020).
     discs: Arc<DiscShelf>,
+    /// New devices of the family's people that ask to join (SUB-044).
+    joins: join::JoinDesk,
 }
 
 impl Server {
@@ -610,10 +613,12 @@ impl Server {
         let account =
             account::Account::new(&config.account, media.catalog().clone(), hub.pairing());
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
+        let joins = join::JoinDesk::new(&hub, &name, &events);
         Ok(Self {
             name,
             night: night_update::NightUpdater::new(data_dir),
             web,
+            joins,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
             account,
@@ -754,6 +759,11 @@ impl Server {
     /// Updates of Kinolune OS, where the server runs on it (DIST-035).
     pub fn os_updater(&self) -> &os_update::OsUpdater {
         &self.os_updater
+    }
+
+    /// New devices that ask to join the family (SUB-044).
+    pub fn joins(&self) -> &join::JoinDesk {
+        &self.joins
     }
 
     /// What Kinolune OS tells its owner (DIST-073).
@@ -942,6 +952,18 @@ impl Server {
                     None
                 }
             }
+        } else {
+            None
+        };
+        // SUB-044: new devices of the same people. The pairing goes over
+        // TLS on this port.
+        let new_devices = if announcer.is_some() && self.tls.is_some() {
+            let (joins, mdns) = (self.joins.clone(), self.mdns.clone());
+            tokio::task::spawn_blocking(move || joins.watch(&mdns, addr.port()))
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+                .inspect_err(|e| tracing::warn!(error = %e, "cannot watch the LAN for new devices"))
+                .ok()
         } else {
             None
         };
@@ -1173,6 +1195,9 @@ impl Server {
         rename_watch.abort();
         host_watch.abort();
         let _ = rename_watch.await;
+        if let Some(new_devices) = new_devices {
+            let _ = tokio::task::spawn_blocking(move || new_devices.stop()).await;
+        }
         if let Some(new_servers) = new_servers {
             let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
         }
