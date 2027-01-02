@@ -60,6 +60,8 @@ export const sr = (text) => h('span.vh', text);
 /** The shell of a phone: below 900 px (the same number is in the css). */
 export const phoneQuery = matchMedia('(max-width: 899px)');
 export const isPhone = () => phoneQuery.matches;
+/** The screen in the hand of a person, of any size: a phone or a tablet, but not a narrow window on a computer. */
+export const isTouch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**

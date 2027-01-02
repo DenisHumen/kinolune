@@ -9,7 +9,7 @@ import { driveName, errText, svcTitle } from './words.js';
 import { bytes, num, percent, t, when } from './i18n.js';
 import { h } from './dom.js';
 import { hrefOf, nameOf, parse, refs } from './objects.js';
-import { store } from './store.js';
+import { poolTitle, store } from './store.js';
 
 /** The media library root of Kinolune OS (storage/create.go, samba.MediaDir). */
 const MEDIA_ROOT = '/var/srv/media';
@@ -39,10 +39,17 @@ export function noticeWords(n, s) {
     }
     case 'space_low':
     case 'space_full': {
-      const name = isMediaPath(p.path, s.data('system')) ? t('node.media_library') : h('span.mono', p.path || '—');
       const fb = Number(p.free_bytes);
       const free = p.free_bytes !== undefined && p.free_bytes !== '' && Number.isFinite(fb) ? bytes(fb, { zero: true }) : (p.free || '—');
-      return { title: fill(t('node.n_space_title'), { name }), body: t('node.n_space_text', { percent: Number.isFinite(parseFloat(p.percent)) ? percent(parseFloat(p.percent) / 100) : '—', free }) };
+      const room = { percent: Number.isFinite(parseFloat(p.percent)) ? percent(parseFloat(p.percent) / 100) : '—', free };
+      if (p.path === '/var') {
+        const apps = s.data('apps')?.apps?.length > 0; // only they can be taken out of there by a person
+        return { title: [t('node.n_system_space_title')], body: t(apps ? 'node.n_system_space_text' : 'node.n_system_space_bare', room), link: apps ? '#/apps' : null };
+      }
+      const own = /^\/var\/srv\/(?:pools|media)\/([^/]+)$/.exec(p.path || '')?.[1];
+      const title = isMediaPath(p.path, s.data('system')) ? fill(t('node.n_space_title'), { name: t('node.media_library') })
+        : own ? [t('node.n_pool_space_title', { name: poolTitle(own) })] : fill(t('node.n_space_title'), { name: h('span.mono', p.path || '—') });
+      return { title, body: t('node.n_space_text', room) };
     }
     case 'scrub_errors': {
       const units = ((s.data('services') || {}).services || []).map((u) => u.name);
@@ -167,9 +174,9 @@ export function troubleWords(x) {
 /** The button that leads to an object, by its kind. */
 const goWord = (ref) => ({
   disk: t('trouble.go_disk'), pool: t('trouble.go_pool'), archive: t('trouble.go_pool'), container: t('trouble.go_container'), service: t('trouble.go_service'), backup: t('trouble.go_backup'),
-  versions: t('trouble.go_versions'), library: t('trouble.go_library'), network: t('trouble.go_network'), group: ref === 'group/shares' ? t('trouble.go_shares') : ref === 'group/backups' ? t('trouble.go_backup') : t('trouble.go_pools'),
+  versions: t('trouble.go_versions'), library: t('trouble.go_library'), network: t('trouble.go_network'), group: ref === 'group/containers' ? t('trouble.go_containers') : ref === 'group/shares' ? t('trouble.go_shares') : ref === 'group/backups' ? t('trouble.go_backup') : t('trouble.go_pools'),
 }[parse(ref)[0]] || t('trouble.go_system'));
-const refOfLink = (link) => ({ storage: 'group/pools', backups: 'group/backups', services: 'service/' }[link.slice(2).split('/')[0]] || 'system/all');
+const refOfLink = (link) => ({ storage: 'group/pools', apps: 'group/containers', backups: 'group/backups', services: 'service/' }[link.slice(2).split('/')[0]] || 'system/all');
 
 /**
  * The action that cures a trouble, or null: taken from the one list of actions, so it asks and

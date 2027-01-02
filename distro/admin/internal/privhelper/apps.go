@@ -166,6 +166,35 @@ func appError(err error) error {
 	return fail(code, "%s", r.Code)
 }
 
+// appsOffFolder stops the apps that were given a folder that is replaced or
+// moved; back starts them again. It waits for one that is busy.
+func (h *Helper) appsOffFolder(ctx context.Context, dir string, patience time.Duration) (back func(), err error) {
+	m, err := h.Apps()
+	if err != nil {
+		h.log().Warn("apps", "err", err)
+		return func() {}, nil
+	}
+	for end := h.now().Add(patience); ; {
+		back, err = m.OffFolder(ctx, dir)
+		var r *apps.Refused
+		if !errors.As(err, &r) || h.now().After(end) {
+			return back, appError(err)
+		}
+		select {
+		case <-ctx.Done():
+			return back, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// Patience with an app that is being installed or updated: a person waits for
+// the answer, or hours of copying would be for nothing (BUG-929).
+const (
+	appPatience  = time.Minute
+	movePatience = 6 * time.Hour
+)
+
 // AppsOffPool stops the apps that use a pool which goes away; back starts
 // them again.
 func (h *Helper) appsOffPool(ctx context.Context, pool string) (back func(), err error) {

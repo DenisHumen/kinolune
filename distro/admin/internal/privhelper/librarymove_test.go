@@ -66,8 +66,10 @@ func TestLibraryMove(t *testing.T) {
 		t.Fatal(to)
 	}
 
-	// Meanwhile: a film is added and one is replaced in the old place, one is
-	// deleted and one replaced in the new one.
+	// Meanwhile: a film is added and two are replaced in the old place, one is
+	// deleted and two replaced in the new one.
+	must(t, os.WriteFile(old+"/late-cut.mkv", []byte("directors cut"), 0o640))
+	must(t, os.WriteFile(dst+"/Films-2/late-cut.mkv", []byte("cinema cut"), 0o640))
 	must(t, os.MkdirAll(old+"/new/one", 0o755))
 	must(t, os.WriteFile(old+"/new/one/late.mkv", []byte("late"), 0o640))
 	must(t, os.WriteFile(old+"/alien.mkv", []byte("a better copy"), 0o640))
@@ -90,8 +92,9 @@ func TestLibraryMove(t *testing.T) {
 	if m.Phase != PhaseDone || text(t, dst+"/Films-2/new/one/late.mkv") != "late" {
 		t.Fatalf("%+v", m)
 	}
-	// Two files differ and neither is thrown away.
-	if text(t, old+"/alien.mkv") != "a better copy" || text(t, dst+"/Films-2/alien.mkv") != "film two" || m.Left == 0 {
+	// Two files differ and neither is thrown away. Where the new place has only
+	// what was copied before, it gets the newer one (BUG-921). Heat is the other one left.
+	if text(t, old+"/late-cut.mkv") != "directors cut" || text(t, dst+"/Films-2/late-cut.mkv") != "cinema cut" || m.Left != 2 || text(t, dst+"/Films-2/alien.mkv") != "a better copy" {
 		t.Fatalf("%+v", m)
 	}
 	if text(t, dst+"/Films-2/Heat (1995)/heat.mkv") != "remastered" {
@@ -119,6 +122,106 @@ func TestLibraryMoveLeavesNothing(t *testing.T) {
 	}
 	if _, err := os.Lstat(dst + "/Films/alien.mkv"); !os.IsNotExist(err) || text(t, dst+"/Films/Heat (1995)/heat.mkv") != "remastered" {
 		t.Fatal("came back:", err)
+	}
+	if m = libraryMove(t, h, OpLibraryMove, LibraryMove{}); m.Phase != PhaseDone || m.Left != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// A folder that came into the old place by a rename after the last look: its
+// files are older than that look and were never copied (BUG-921).
+func TestLibraryMoveTakesAFolderRenamedInLate(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	side := filepath.Dir(old) + "/downloads/Dark"
+	must(t, os.MkdirAll(side+"/Season 1", 0o755))
+	must(t, os.WriteFile(side+"/Season 1/e1.mkv", []byte("the only copy"), 0o640))
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	time.Sleep(2100 * time.Millisecond) // the files are older than the look, as in life
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	must(t, os.Rename(side, old+"/Dark"))
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	if got, err := os.ReadFile(dst + "/Films/Dark/Season 1/e1.mkv"); err != nil || string(got) != "the only copy" {
+		t.Fatal("lost:", string(got), err)
+	}
+	if _, err := os.Lstat(old); !os.IsNotExist(err) {
+		t.Fatal("the old folder stayed:", err)
+	}
+}
+
+// A file that somebody is writing when the old folder is cleaned: half of it
+// must not be taken for the whole (BUG-921).
+func TestLibraryMoveWaitsForWhoWrites(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	w, err := os.Create(old + "/late.mkv")
+	must(t, err)
+	defer w.Close()
+	_, err = w.WriteString("first half, ")
+	must(t, err)
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	_ = h.MoveLibrary(ctx, m.ID)
+	_, err = w.WriteString("second half")
+	must(t, err)
+	must(t, w.Close())
+	must(t, h.MoveLibrary(ctx, m.ID)) // the hourly run
+	if got, err := os.ReadFile(dst + "/Films/late.mkv"); err != nil || string(got) != "first half, second half" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if m = libraryMove(t, h, OpLibraryMove, LibraryMove{}); m.Phase != PhaseDone || m.Left != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// A download that pauses: the copy is the same at this moment, and the program
+// still has the old file open. What it writes next must have a file (BUG-921).
+func TestLibraryMoveLeavesAFileThatIsOpen(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	w, err := os.OpenFile(old+"/alien.mkv", os.O_WRONLY|os.O_APPEND, 0)
+	must(t, err)
+	defer w.Close()
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	_ = h.MoveLibrary(ctx, m.ID)
+	_, err = w.WriteString(", the end")
+	must(t, err)
+	must(t, w.Close())
+	must(t, h.MoveLibrary(ctx, m.ID)) // the hourly run
+	if got, err := os.ReadFile(dst + "/Films/alien.mkv"); err != nil || string(got) != "film two, the end" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if m = libraryMove(t, h, OpLibraryMove, LibraryMove{}); m.Phase != PhaseDone || m.Left != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// It was copied late, and somebody writes again before the old one goes.
+func TestLibraryMoveLateFileGrowsAgain(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	must(t, os.WriteFile(old+"/late.mkv", []byte("first half, "), 0o640))
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	at := h.Run
+	h.Run = runnerFunc(func(ctx context.Context, in, name string, args ...string) (string, error) {
+		if _, err := os.Lstat(dst + "/Films/late.mkv"); err == nil && name == "btrfs" {
+			must(t, os.WriteFile(old+"/late.mkv", []byte("first half, second half"), 0o640))
+		}
+		return at.Run(ctx, in, name, args...)
+	})
+	if h.MoveLibrary(ctx, m.ID) == nil {
+		t.Error("says that it is done")
+	}
+	h.Run = at
+	must(t, h.MoveLibrary(ctx, m.ID)) // the hourly run
+	if got := text(t, dst+"/Films/late.mkv"); got != "first half, second half" {
+		t.Error(got)
 	}
 	if m = libraryMove(t, h, OpLibraryMove, LibraryMove{}); m.Phase != PhaseDone || m.Left != 0 {
 		t.Fatalf("%+v", m)

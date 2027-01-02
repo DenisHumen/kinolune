@@ -161,7 +161,7 @@ async function wizard(connect, first) {
   const free = () => (places.free || []).filter((d) => !disks().some((x) => x.device.startsWith(d.device)));
   let to = ''; // 's3', 'sftp', 'usb:<uuid>' or 'new:<id>'
   const some = disks().find((d) => !d.mounted);
-  if (some) to = `usb:${some.uuid}`; else if (!disks().length && !free().length) to = connect ? '' : 's3';
+  if (some) to = `usb:${some.uuid}`;
   const blank = () => (to.startsWith('new:') ? free().find((d) => `new:${d.id}` === to) : null);
 
   const input = (testid, value = '', attrs = {}) => h('input', { autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', value, 'data-testid': testid, ...attrs });
@@ -196,12 +196,13 @@ async function wizard(connect, first) {
     const cloud = to === 's3' ? h('div.s-own', f.endpoint, h('div.s-two', f.bucket, f.prefix), h('div.s-two', f.access_key, f.secret_key), more) : null;
     const other = to === 'sftp' ? h('div.s-own', h('div.s-two', f.host, f.port), h('div.s-two', f.user, f.path), connect ? null : h('p.caption', t('bk.sftp_advice'))) : null;
     const blanks = connect ? [] : free();
-    return [h('div.stack', { role: 'radiogroup', 'aria-label': t('bk.where') }, h('ul.picks',
+    // A disk is the simplest way: what to do for it comes before the other servers and their keys.
+    return [disks().length || (free().length && !connect) ? null : h('p.wait', { role: 'status' }, spinner(), t('bk.wait_disk')),
+      h('div.stack', { role: 'radiogroup', 'aria-label': t('bk.where') }, h('ul.picks',
       disks().map((d) => row(`usb:${d.uuid}`, d.label || d.model || d.device, [d.label ? d.model : '', bytes(d.size)].filter(Boolean).join(', '), obj('disk', 'ok', 'x24'), `backup-disk-${d.uuid}`, d.mounted ? t('bk.mounted') : '')),
       row('sftp', t('bk.kind_sftp'), t('bk.kind_sftp_hint'), obj('server', 'ok', 'x24'), 'kind-sftp'), other && h('li', other),
       row('s3', t('bk.kind_s3'), t('bk.kind_s3_hint'), obj('network', 'ok', 'x24'), 'kind-s3')), cloud,
       blanks.length ? [h('h3', t('bk.or_wipe')), h('ul.picks', blanks.map((d) => row(`new:${d.id}`, d.model || d.id, [bytes(d.size), tailOf(d), (d.labels || []).join(', '), d.copies ? t('bk.disk_has_copies') : t('bk.disk_will_wipe')].filter(Boolean).join(', '), obj('disk', 'ok', 'x24'), `backup-format-${d.id}`)))] : null),
-    disks().length || (free().length && !connect) ? null : h('p.wait', { role: 'status' }, spinner(), t('bk.wait_disk')),
     err];
   };
   const port = () => Number(val('port') || 22);
@@ -278,6 +279,8 @@ async function wizard(connect, first) {
       if (JSON.stringify(now) === JSON.stringify(places) || !w.open()) return;
       places = now;
       if (!['s3', 'sftp'].includes(to) && !disks().some((d) => `usb:${d.uuid}` === to) && !blank()) to = '';
+      const came = disks().find((d) => !d.mounted);
+      if (!to && came) to = `usb:${came.uuid}`;
       w.redraw();
     } catch { /* the next time */ }
   }, 5000);
