@@ -50,6 +50,7 @@ path = [
   "**/go.mod",
   "**/go.sum",
   "Cargo.lock",
+  "distro/welcome/Cargo.lock",
   "tools/qa/media/hdrmeta/Cargo.lock",
   "core/fuzz/Cargo.lock",
   "distro/desktop/tools/Cargo.lock",
@@ -157,7 +158,7 @@ SPDX-License-Identifier = "LicenseRef-Reference-Only"
 # UI icons based on Lucide (ISC; icons derived from Feather are also MIT) —
 # the licence is in each SVG header, the copyright is added here (DSN-004).
 [[annotations]]
-path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg"]
+path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg", "distro/welcome/assets/icons/*.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 
@@ -177,7 +178,7 @@ SPDX-License-Identifier = "MPL-2.0"
 
 # Verbatim Lucide licence file (ISC + MIT for Feather-derived icons).
 [[annotations]]
-path = "design/icons/LICENSE-lucide.txt"
+path = ["design/icons/LICENSE-lucide.txt", "distro/welcome/assets/icons/LICENSE"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"

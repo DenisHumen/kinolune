@@ -171,6 +171,24 @@ RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INST
     ctest --test-dir /tmp/build --output-on-failure && \
     DESTDIR=/out cmake --install /tmp/build --strip
 
+# Welcome program of Desktop (DIST-061), Rust, see distro/welcome/README.md.
+FROM ${BASE_IMAGE} AS welcome-build
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False \
+        rust cargo gcc flatpak-devel fontconfig google-noto-sans-vf-fonts && \
+    dnf clean all
+COPY welcome/ /src/
+ENV CARGO_HOME=/tmp/cargo CARGO_TARGET_DIR=/tmp/target CARGO_TERM_COLOR=never
+RUN --mount=type=cache,id=kinolune-welcome-cargo,target=/tmp/cargo \
+    --mount=type=cache,id=kinolune-welcome-target,target=/tmp/target \
+    cd /src && \
+    cargo test --locked --package kinolune-welcome && \
+    cargo build --locked --release --package kinolune-welcome && \
+    install -D -m 0755 /tmp/target/release/kinolune-welcome /out/usr/bin/kinolune-welcome && \
+    install -D -m 0644 -t /out/usr/share/applications desktop/org.kinolune.welcome.desktop && \
+    install -D -m 0644 -t /out/etc/xdg/autostart desktop/autostart/org.kinolune.welcome.desktop && \
+    ./licenses.sh /out/usr/share/licenses/kinolune-welcome
+
 FROM ${BASE_IMAGE} AS desktop
 
 COPY desktop/packages.txt /usr/share/alpha/packages.txt
@@ -246,6 +264,8 @@ COPY --from=desktop-decoration /out/ /
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 COPY --from=desktop-tools /out/kinolune-start-mode /usr/bin/kinolune-start-mode
 COPY --from=desktop-tools /out/kinolune-desktop-icons /usr/libexec/kinolune/kinolune-desktop-icons
+
+COPY --from=welcome-build /out/ /
 COPY keys/ /usr/share/alpha/keys/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev

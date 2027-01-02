@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Programs the welcome program offers (DIST-061). One entry per program:
+#   id         Flatpak application id in the source below
+#   licence    SPDX expression, or "closed"
+#   verified   the developer confirmed the package in the source; false: packed by volunteers
+#   for        purposes that list the program; "+" before a purpose: ticked there by default
+#   icon       our own neutral picture (assets/icons), never the logo of the program
+# Checked on 2027-01-02 against https://flathub.org/api/v2/appstream/<id> (project_license,
+# developer_name) and /verification/<id>/status. tests/check-programs.sh repeats the check.
+#
+# Not here on purpose: VLC, HandBrake and other players and converters that bring H.264 and HEVC
+# (LEGAL-010 is open), services of companies from Russia (owner's rule), programs that need
+# something the image does not have (Podman Desktop).
+
+[source]
+remote = "flathub"
+title = "Flathub"
+
+[[program]]
+id = "org.mozilla.Thunderbird"
+name = "Thunderbird"
+publisher = "MZLA (Mozilla)"
+licence = "MPL-2.0"
+verified = true
+for = ["+home", "+office"]
+icon = "mail"
+text.ru = "Почта и календарь"
+text.en = "Mail and calendar"
+text.uk = "Пошта й календар"
+
+[[program]]
+id = "org.libreoffice.LibreOffice"
+name = "LibreOffice"
+publisher = "The Document Foundation"
+licence = "MPL-2.0"
+verified = true
+for = ["+home", "+office", "+study"]
+icon = "file-text"
+text.ru = "Документы, таблицы, презентации"
+text.en = "Documents, spreadsheets, slides"
+text.uk = "Документи, таблиці, презентації"
+
+[[program]]
+id = "org.keepassxc.KeePassXC"
+name = "KeePassXC"
+publisher = "KeePassXC Team"
+licence = "GPL-3.0-or-later"
+verified = true
+for = ["+home", "+office"]
+icon = "key-round"
+text.ru = "Пароли в одном зашифрованном файле"
+text.en = "Passwords in one encrypted file"
+text.uk = "Паролі в одному зашифрованому файлі"
+
+[[program]]
+id = "org.localsend.localsend_app"
+name = "LocalSend"
+publisher = "Tien Do Nam"
+licence = "Apache-2.0"
+verified = true
+for = ["+home", "+media"]
+icon = "send"
+text.ru = "Передать файл на телефон по домашней сети"
+text.en = "Send files to a phone over the home network"
+text.uk = "Передати файл на телефон домашньою мережею"
+
+[[program]]
+id = "org.kde.digikam"
+name = "digiKam"
+publisher = "digiKam Team"
+licence = "GPL-2.0-or-later"
+verified = true
+for = ["home"]
+icon = "images"
+text.ru = "Большой архив фотографий"
+text.en = "A large photo archive"
+text.uk = "Великий архів фотографій"
+
+[[program]]
+id = "org.gimp.GIMP"
+name = "GIMP"
+publisher = "The GIMP team"
+licence = "GPL-3.0-or-later AND LGPL-3.0-or-later"
+verified = true
+for = ["home"]
+icon = "image"
+text.ru = "Обработка фото и картинок"
+text.en = "Edit photos and pictures"
+text.uk = "Обробка фото та зображень"
+
+[[program]]
+id = "org.signal.Signal"
+name = "Signal"
+publisher = "Signal Foundation"
+licence = "AGPL-3.0-only"
+verified = false
+for = ["home"]
+icon = "message-circle"
+text.ru = "Сообщения и звонки, нужен телефон"
+text.en = "Messages and calls, needs a phone"
+text.uk = "Повідомлення та дзвінки, потрібен телефон"
+
+[[program]]
+id = "de.haeckerfelix.Shortwave"
+name = "Shortwave"
+publisher = "Felix Häcker"
+licence = "GPL-3.0-or-later"
+verified = true
+for = ["+media"]
+icon = "radio"
+text.ru = "Интернет-радио"
+text.en = "Internet radio"
+text.uk = "Інтернет-радіо"
+
+[[program]]
+id = "org.bunkus.mkvtoolnix-gui"
+name = "MKVToolNix"
+publisher = "Moritz Bunkus"
+licence = "GPL-2.0-only"
+verified = true
+for = ["media"]
+icon = "layers"
+text.ru = "Дорожки и субтитры в файлах MKV"
+text.en = "Tracks and subtitles in MKV files"
+text.uk = "Доріжки й субтитри у файлах MKV"
+
+[[program]]
+id = "net.mediaarea.MediaInfo"
+name = "MediaInfo"
+publisher = "MediaArea"
+licence = "BSD-2-Clause"
+verified = true
+for = ["media"]
+icon = "info"
+text.ru = "Что внутри видео и звука"
+text.en = "What is inside a video or sound file"
+text.uk = "Що всередині відео та звуку"
+
+[[program]]
+id = "org.kde.kdenlive"
+name = "Kdenlive"
+publisher = "KDE"
+licence = "GPL-3.0-only"
+verified = true
+for = ["media"]
+icon = "clapperboard"
+text.ru = "Монтаж видео"
+text.en = "Edit videos"
+text.uk = "Монтаж відео"
+
+[[program]]
+id = "com.github.xournalpp.xournalpp"
+name = "Xournal++"
+publisher = "Xournal++ Developers"
+licence = "GPL-2.0-only"
+verified = true
+for = ["+office", "+study"]
+icon = "pen-line"
+text.ru = "Писать от руки и делать пометки в PDF"
+text.en = "Handwriting and notes in PDF files"
+text.uk = "Писати від руки й робити позначки в PDF"
+
+[[program]]
+id = "org.gnucash.GnuCash"
+name = "GnuCash"
+publisher = "The GnuCash Project"
+licence = "GPL-2.0-or-later"
+verified = true
+for = ["office"]
+icon = "wallet"
+text.ru = "Домашняя бухгалтерия и счета"
+text.en = "Accounts and bookkeeping"
+text.uk = "Домашня бухгалтерія та рахунки"
+
+[[program]]
+id = "net.ankiweb.Anki"
+name = "Anki"
+publisher = "Damien Elmes"
+licence = "AGPL-3.0-or-later"
+verified = true
+for = ["+study"]
+icon = "brain"
+text.ru = "Карточки для запоминания"
+text.en = "Flash cards to remember things"
+text.uk = "Картки для запам’ятовування"
+
+[[program]]
+id = "org.zotero.Zotero"
+name = "Zotero"
+publisher = "Digital Scholar"
+licence = "AGPL-3.0-only"
+verified = false
+for = ["study"]
+icon = "library"
+text.ru = "Источники и список литературы"
+text.en = "Sources and bibliographies"
+text.uk = "Джерела та список літератури"
+
+[[program]]
+id = "org.stellarium.Stellarium"
+name = "Stellarium"
+publisher = "Stellarium team"
+licence = "GPL-2.0-or-later"
+verified = true
+for = ["study"]
+icon = "telescope"
+text.ru = "Звёздное небо"
+text.en = "The night sky"
+text.uk = "Зоряне небо"
+
+[[program]]
+id = "org.kde.gcompris"
+name = "GCompris"
+publisher = "KDE"
+licence = "AGPL-3.0-only"
+verified = true
+for = ["study"]
+icon = "puzzle"
+text.ru = "Игры и задания для детей 2–10 лет"
+text.en = "Games and tasks for children aged 2 to 10"
+text.uk = "Ігри та завдання для дітей 2–10 років"
+
+[[program]]
+id = "org.geogebra.GeoGebra"
+name = "GeoGebra"
+publisher = "GeoGebra Institute"
+licence = "closed"
+verified = false
+for = ["study"]
+icon = "calculator"
+text.ru = "Графики и геометрия"
+text.en = "Graphs and geometry"
+text.uk = "Графіки та геометрія"
+
+[[program]]
+id = "com.valvesoftware.Steam"
+name = "Steam"
+publisher = "Valve"
+licence = "closed"
+verified = false
+for = ["+games"]
+icon = "store"
+text.ru = "Магазин и библиотека игр"
+text.en = "Game store and library"
+text.uk = "Крамниця та бібліотека ігор"
+
+[[program]]
+id = "com.heroicgameslauncher.hgl"
+name = "Heroic"
+publisher = "Heroic Games Launcher"
+licence = "GPL-3.0-only"
+verified = true
+for = ["+games"]
+icon = "gamepad-2"
+text.ru = "Игры из Epic, GOG и Amazon"
+text.en = "Games from Epic, GOG and Amazon"
+text.uk = "Ігри з Epic, GOG та Amazon"
+
+[[program]]
+id = "net.lutris.Lutris"
+name = "Lutris"
+publisher = "Lutris Team"
+licence = "GPL-3.0-or-later"
+verified = true
+for = ["games"]
+icon = "joystick"
+text.ru = "Старые игры и игры с дисков"
+text.en = "Old games and games from discs"
+text.uk = "Старі ігри та ігри з дисків"
+
+[[program]]
+id = "org.prismlauncher.PrismLauncher"
+name = "Prism Launcher"
+publisher = "Prism Launcher Contributors"
+licence = "GPL-3.0-only"
+verified = true
+for = ["games"]
+icon = "box"
+text.ru = "Minecraft с модами, нужна купленная игра"
+text.en = "Minecraft with mods, needs a bought copy"
+text.uk = "Minecraft із модами, потрібна куплена гра"
+
+[[program]]
+id = "com.discordapp.Discord"
+name = "Discord"
+publisher = "Discord Inc."
+licence = "closed"
+verified = true
+for = ["games"]
+icon = "message-square"
+text.ru = "Голос и чат во время игры"
+text.en = "Voice and chat while playing"
+text.uk = "Голос і чат під час гри"
+
+[[program]]
+id = "com.vscodium.codium"
+name = "VSCodium"
+publisher = "The VSCodium team"
+licence = "MIT"
+verified = true
+for = ["+dev"]
+icon = "code-xml"
+text.ru = "Редактор кода, свободная сборка VS Code"
+text.en = "Code editor, the free build of VS Code"
+text.uk = "Редактор коду, вільна збірка VS Code"
+
+[[program]]
+id = "com.visualstudio.code"
+name = "Visual Studio Code"
+publisher = "Microsoft"
+licence = "closed"
+verified = false
+for = ["dev"]
+icon = "square-code"
+text.ru = "Редактор кода в сборке Microsoft"
+text.en = "Code editor as built by Microsoft"
+text.uk = "Редактор коду у збірці Microsoft"
+
+[[program]]
+id = "org.gnome.meld"
+name = "Meld"
+publisher = "Kai Willadsen"
+licence = "GPL-2.0-or-later"
+verified = false
+for = ["+dev"]
+icon = "git-compare"
+text.ru = "Сравнить файлы и папки"
+text.en = "Compare files and folders"
+text.uk = "Порівняти файли та теки"
+
+[[program]]
+id = "io.dbeaver.DBeaverCommunity"
+name = "DBeaver Community"
+publisher = "DBeaver Corp"
+licence = "Apache-2.0"
+verified = false
+for = ["dev"]
+icon = "database"
+text.ru = "Работа с базами данных"
+text.en = "Work with databases"
+text.uk = "Робота з базами даних"

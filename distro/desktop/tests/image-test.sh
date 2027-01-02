@@ -29,6 +29,13 @@ done
 for p in aplay amixer flock kdialog notify-send cec-ctl cage kwin_wayland startplasma-wayland; do
     command -v "$p" >/dev/null || bad "no program $p"
 done
+# DIST-061: the welcome program starts, is in the menu and comes at the first login.
+[ -n "$(kinolune-welcome --version)" ] || bad "the welcome program does not start"
+ldd /usr/bin/kinolune-welcome | grep -q 'not found' && bad "the welcome program misses a library"
+for f in /usr/share/applications /etc/xdg/autostart; do
+    [ -s "$f/org.kinolune.welcome.desktop" ] || bad "no welcome program in $f"
+done
+[ -s /usr/share/plymouth/themes/kinolune/2x/moon-30.png ] || bad "no moon for the welcome program"
 [ "$(systemctl is-enabled kinolune-start-sound.service)" = enabled ] || bad "the start sound is not enabled"
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"
 # --- everyday programs (DIST-060) -----------------------------------------------
