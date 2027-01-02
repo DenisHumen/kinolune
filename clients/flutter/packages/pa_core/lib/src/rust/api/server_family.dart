@@ -9,19 +9,21 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'server_admin.dart';
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `assemble`, `family`, `kind_name`, `list_kind`, `members`, `own_name`, `poster_file`, `posters`
+// These functions are ignored because they are not marked as `pub`: `assemble`, `family`, `kind_name`, `list_kind`, `members`, `own_name`, `poster_file`, `posters`, `without_own`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Member`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// `movies` or `shows` of all the user's servers that answer, united.
 /// Posters go to `poster_dir` (`None`: no posters); new ones are read for
-/// `poster_wait_ms` at most.
+/// `poster_wait_ms` at most. Without what `library` has under another kind.
 Future<CoreFamilyCatalog> serverFamilyCatalog({
+  required CoreLibrary library_,
   required CoreSources sources,
   required String kind,
   String? posterDir,
   required int posterWaitMs,
 }) => RustLib.instance.api.crateApiServerFamilyServerFamilyCatalog(
+  library_: library_,
   sources: sources,
   kind: kind,
   posterDir: posterDir,
@@ -30,12 +32,14 @@ Future<CoreFamilyCatalog> serverFamilyCatalog({
 
 /// Search on all the user's servers that answer, united.
 Future<CoreFamilyCatalog> serverFamilySearch({
+  required CoreLibrary library_,
   required CoreSources sources,
   required String text,
   required int limit,
   String? posterDir,
   required int posterWaitMs,
 }) => RustLib.instance.api.crateApiServerFamilyServerFamilySearch(
+  library_: library_,
   sources: sources,
   text: text,
   limit: limit,
