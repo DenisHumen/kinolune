@@ -214,8 +214,12 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 // Resolve drops the notice with key (the problem is gone, e.g. the array
 // rebuilt or the disk has room again). Unknown keys are fine.
 func (s *Store) Resolve(key string) error {
+	gone := func(o Notice) bool { return o.Key == key }
 	return s.locked(func(list []Notice) ([]Notice, error) {
-		return slices.DeleteFunc(list, func(o Notice) bool { return o.Key == key }), nil
+		if !slices.ContainsFunc(list, gone) {
+			return nil, nil // not written: each write starts kinolune-notify.path
+		}
+		return slices.DeleteFunc(list, gone), nil
 	})
 }
 

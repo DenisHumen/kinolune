@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -344,6 +345,66 @@ func TestTrash(t *testing.T) {
 	check(f.Delete("x"))
 	if in, _, _ := f.InTrash(""); len(in) != 0 {
 		t.Error(names(in))
+	}
+}
+
+// BUG-867: the person who deletes does not own the files, so their times are
+// not theirs to set. Needs two people: as root, or
+//
+//	go test -c ./internal/files && unshare --map-auto --map-root-user ./files.test -test.run TrashOfFilesOfOthers
+func TestTrashOfFilesOfOthers(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root")
+	}
+	if dir := os.Getenv("KINOLUNE_TEST_OTHERS"); dir != "" { // the person
+		f, err := Open(Place{ID: "x", Kind: KindFolder, Write: true, Trash: true, path: dir, file: 0o660, dir: 0o770}, "anna")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Become(1001, 1001, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(f.Delete("one.mkv"), f.Delete("Films")); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	f := place(t, KindFolder)
+	files := []string{"one.mkv", "Films/two.mkv", "Films/sub/three.mkv"}
+	for _, p := range files {
+		put(t, f, p, p)
+	}
+	old := time.Now().AddDate(-1, 0, 0).Truncate(time.Second)
+	if err := filepath.WalkDir(f.path, func(p string, e fs.DirEntry, err error) error {
+		mode := fs.FileMode(0o644) // as an app leaves them: the group only reads
+		if e.IsDir() {
+			mode = 0o770
+		}
+		return errors.Join(err, os.Chown(p, 1000, 1001), os.Chmod(p, mode), os.Chtimes(p, old, old))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	before := time.Now().Add(-20 * time.Millisecond)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestTrashOfFilesOfOthers$")
+	cmd.Env = append(os.Environ(), "KINOLUNE_TEST_OTHERS="+f.path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, p := range files {
+		fi, err := os.Stat(filepath.Join(f.path, ".trash/anna", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if time.Unix(fi.Sys().(*syscall.Stat_t).Ctim.Unix()).Before(before) {
+			t.Errorf("%s: nothing says when it was deleted", p)
+		}
+		if !fi.ModTime().Equal(old) {
+			t.Errorf("%s: lost its own date: %v", p, fi.ModTime())
+		}
+	}
+	if n := len(f.names(".trash/anna/Films")); n != 2 {
+		t.Errorf("%d names in the folder", n)
 	}
 }
 

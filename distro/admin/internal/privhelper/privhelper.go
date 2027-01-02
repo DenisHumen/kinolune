@@ -1206,7 +1206,7 @@ func (h *Helper) applySharing(ctx context.Context, old, s samba.Settings) error 
 	if err := samba.SaveSettings(h.Paths.Settings, s); err != nil {
 		return err
 	}
-	err := samba.WriteAtomic(h.Paths.SambaConf, []byte(samba.Render(s)), 0o644)
+	err := samba.WriteAtomic(h.Paths.SambaConf, []byte(h.sambaConf(ctx, s)), 0o644)
 	if err == nil {
 		_, err = h.Run.Run(ctx, "", "testparm", "-s", "--suppress-prompt")
 	}
@@ -1237,7 +1237,7 @@ func (h *Helper) RenderBoot(ctx context.Context) error {
 		h.log().Error("settings unreadable, using the defaults", "err", err)
 		s = samba.Settings{}
 	}
-	if err := samba.WriteAtomic(h.Paths.SambaConf, []byte(samba.Render(s)), 0o644); err != nil {
+	if err := samba.WriteAtomic(h.Paths.SambaConf, []byte(h.sambaConf(ctx, s)), 0o644); err != nil {
 		return err
 	}
 	if _, err := os.Stat(h.Paths.Import); err == nil {

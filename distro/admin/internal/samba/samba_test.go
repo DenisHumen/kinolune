@@ -88,6 +88,16 @@ func TestGuestReadOnlyMedia(t *testing.T) {
 	}
 }
 
+func TestTimeMachineLimit(t *testing.T) {
+	const line = "fruit:time machine max size = 300G"
+	if l := section(Render(Settings{MacsLimit: 300}), "TimeMachine"); !l[line] {
+		t.Errorf("no %q in %v", line, l)
+	}
+	if strings.Contains(Render(Settings{}), "max size") {
+		t.Error("a limit of nothing")
+	}
+}
+
 func TestSettingsRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x", "settings.json")
 	if s, err := LoadSettings(p); err != nil || !reflect.DeepEqual(s, Settings{}) {

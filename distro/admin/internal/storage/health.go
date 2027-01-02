@@ -320,17 +320,22 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 // oldDisks finds disks that were replaced earlier and are still in the
 // machine: they carry the UUID of the pool, and btrfs does not count them. The
 // system never writes to them; the person is told which one can be taken out.
+// The UUIDs come from udev, as this runs every few minutes: blkid would read
+// every disk of the machine and never let one sleep (BUG-874).
 func oldDisks(ctx context.Context, run Runner, uuid string, members []Member) []OldDisk {
 	ours := map[string]bool{}
 	for _, m := range members {
 		ours[m.Device] = true
 	}
-	out, _ := run.Run(ctx, "", "blkid", "-c", "/dev/null", "-t", "UUID="+uuid, "-o", "device")
+	out, _ := run.Run(ctx, "", "lsblk", "-nP", "-o", "PATH,UUID")
 	var old []OldDisk
-	for _, dev := range strings.Fields(out) {
-		if ours[dev] {
+	for line := range strings.Lines(out) {
+		f := pairRE.FindAllStringSubmatch(line, -1)
+		if len(f) != 2 || f[1][2] != uuid || ours[f[0][2]] {
 			continue
 		}
+		dev := f[0][2]
+		ours[dev] = true // listed once under each of its parents
 		d := OldDisk{Device: dev}
 		about, _ := run.Run(ctx, "", "lsblk", "-dbnP", "-o", "MODEL,SERIAL,SIZE", Backing(dev))
 		for _, m := range pairRE.FindAllStringSubmatch(about, -1) {

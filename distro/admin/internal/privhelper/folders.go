@@ -896,9 +896,10 @@ func (h *Helper) tidyTrash(ctx context.Context, dir string) {
 	h.emptyTrash(ctx, root, samba.Trash)
 }
 
-// emptyTrash erases files deleted more than a month ago (vfs_recycle sets the
-// time of access then), uploads that nobody finishes, and folders that became
-// empty.
+// emptyTrash erases files deleted more than a month ago, uploads that nobody
+// finishes, and folders that became empty. vfs_recycle sets the time of access
+// of what it deletes; for a file of somebody else it cannot, and the ctime
+// tells when it was moved here (BUG-867).
 func (h *Helper) emptyTrash(ctx context.Context, root *os.Root, dir string) {
 	d, err := root.Open(dir)
 	if err != nil {
@@ -922,7 +923,8 @@ func (h *Helper) emptyTrash(ctx context.Context, root *os.Root, dir string) {
 			}
 			continue
 		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok && h.now().Sub(time.Unix(st.Atim.Unix())) > trashAge || files.Leftover(fi, h.now()) {
+		month := h.now().Add(-trashAge)
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && time.Unix(st.Atim.Unix()).Before(month) && time.Unix(st.Ctim.Unix()).Before(month) || files.Leftover(fi, h.now()) {
 			if err := root.Remove(at); err != nil {
 				h.log().Warn("trash", "err", err)
 			}

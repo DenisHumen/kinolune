@@ -51,6 +51,9 @@ type Settings struct {
 	MediaGuestRead bool `json:"media_guest_read"`
 	// TimeMachineOff hides the TimeMachine share.
 	TimeMachineOff bool `json:"time_machine_off,omitempty"`
+	// MacsLimit is how many GiB the copies of one person's Macs may take
+	// (0: no limit). Worked out from the disk, not kept (BUG-869).
+	MacsLimit uint64 `json:"-"`
 	// Folders people made on the pools (DIST-047).
 	Folders []Folder `json:"folders,omitempty"`
 }
@@ -177,6 +180,9 @@ func Render(s Settings) string {
 		w("    guest ok = no")
 		w("    valid users = %s", validUsers())
 		w("    fruit:time machine = yes")
+		if s.MacsLimit > 0 {
+			w("    fruit:time machine max size = %dG", s.MacsLimit)
+		}
 		w("    create mask = 0600")
 		w("    directory mask = 0700")
 	}
