@@ -120,11 +120,19 @@ void main() {
     await settle(t, 6);
     await t.enterText(find.byType(EditableText).last, 'Beach');
     await settle(t, 2);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await t.pump(const Duration(milliseconds: 30));
-    await t.tap(find.byKey(const ValueKey('personal-lock-none')));
-    await t.pump(const Duration(milliseconds: 30));
-    await t.tap(find.byKey(const ValueKey('personal-lock-ok')));
+    // As the remote does it: away from the field, «No lock», «Save».
+    for (final (key, frames) in [
+      (LogicalKeyboardKey.escape, 6),
+      (LogicalKeyboardKey.arrowDown, 1),
+      (LogicalKeyboardKey.arrowLeft, 1),
+      (LogicalKeyboardKey.arrowLeft, 1),
+      (LogicalKeyboardKey.select, 1),
+      (LogicalKeyboardKey.arrowDown, 1),
+      (LogicalKeyboardKey.select, 1),
+    ]) {
+      await t.sendKeyEvent(key);
+      await settle(t, frames);
+    }
     await settle(t, 10);
     expect(page, findsOneWidget);
     expect(on(add), isTrue);
