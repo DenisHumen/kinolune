@@ -113,8 +113,8 @@ run page --lang ru "run systemsettings kcm_kinolune_look" "sleep 8" "place syste
 for line in 's "islands"' 'i 0' KinoluneCrescent 'auto true' 'auto false' onyxlight "applets: ${want}"; do
     grep -qxF "${line}" <<< "${said}" || bad "the page of the settings: no '${line}'"
 done
-grep -A1 '^by the menu$' <<< "${said}" | grep -q islands || bad "the right button does not change the view"
-grep -A1 '^by its page$' <<< "${said}" | grep -q '"panel"' || bad "the right button does not open the page"
+[[ "$(grep -A1 '^by the menu$' <<< "${said}")" == *islands* ]] || bad "the right button does not change the view"
+[[ "$(grep -A1 '^by its page$' <<< "${said}")" == *'"panel"'* ]] || bad "the right button does not open the page"
 
 log "The menu"
 films="sh bash /tree/distro/desktop/tests/panel/films.sh ru"

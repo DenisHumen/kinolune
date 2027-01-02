@@ -15,7 +15,7 @@ fail=0
 is() { # is PLUGIN WHAT
     grep -qx "plugin=$1" "${file}" || { echo "FAIL: $2"; fail=1; }
 }
-new() { printf '[Containments][2]\nlocation=4\nplugin=org.kinolune.panel\n\n[Containments][2][Applets][3]\nplugin=org.kinolune.tvmode\n' > "${file}"; rm -f "${T}/run/"*; echo '{}' > "${T}/package"; }
+new() { printf '[Containments][2]\nlocation=4\nplugin=org.kinolune.panel\n\n[Containments][2][Applets][3]\nplugin=org.kinolune.tvmode\n' > "${file}"; rm -f "${T:?}/run/"*; echo '{}' > "${T}/package"; }
 new; "${guard}" check; is org.kinolune.panel "a panel in order was taken away"
 rm "${T}/package"; "${guard}" check; is org.kde.panel "a panel that is gone stays in the settings"
 is org.kinolune.tvmode "the applets were touched"
