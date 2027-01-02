@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# alpha-updated, the update agent of Kinolune OS (DIST-009, DIST-081).
+#
+# Its own workspace, not a member of the one in the repository root: both
+# editions of the OS image build it from distro/ alone, without the sources of
+# the core and the media server, and a change there does not rebuild it.
+# Versions follow the root Cargo.toml, the licences .cargo/deny.toml.
+
+[package]
+name = "alpha-updated"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+repository = "https://github.com/DenisHumen/kinolune"
+publish = false
+
+[workspace]
+
+[dependencies]
+async-trait = "0.1"
+bytes = "1"
+# The maintenance window is in local time: `clock` reads the zone of the device.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+minisign-verify = "0.3"
+# ring, not aws-lc, like the rest of the project; certificates of the system.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustix = { version = "1", features = ["process"] }
+rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11"
+tempfile = "3.27"
+thiserror = "2.0.21"
+tokio = { version = "1.54", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "signal", "time"] }
+tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+await_holding_lock = "deny"
+expect_used = "deny"
+panic = "deny"
+unwrap_used = "deny"
+
+# A panic ends the process and systemd starts it again, as with Go.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = "symbols"
