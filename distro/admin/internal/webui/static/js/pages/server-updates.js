@@ -5,7 +5,7 @@
 import { ApiError, del, post, put } from '../api.js';
 import { store } from '../store.js';
 import {
-  bar, buildDate, button, bytes, confirmDialog, currentLang, date, dateTime, errText, facts, failed, field, fold, ghosts, h, has, icon, keepFocus, osFullName, osVersion, panel,
+  bar, buildDate, button, bytes, confirmDialog, currentLang, date, dateTime, errText, facts, failed, field, fold, ghosts, h, has, icon, keepFocus, nextVersion, osFullName, osVersion, panel,
   percent, say, select, settingRow, spinner, t, toast, updErrText, when,
 } from '../ui.js';
 import { confirmed, shareOf, wait } from './server-power.js';
@@ -17,7 +17,7 @@ const versionOf = (d) => (d ? d.version || (d.digest || '').slice(0, 19) : '');
 /** The name inside a sentence: versions of one release differ by their build. */
 export const fullName = (d) => (d?.version ? osFullName(d.version) : versionOf(d));
 /** The short name of a version that can come. */
-export const nextName = (store) => osVersion(store.data('update')?.available?.version).release;
+export const nextName = (store) => nextVersion(store.data('system')?.os_version, store.data('update')?.available?.version);
 
 const LEVEL = { available: 'ok', downloaded: 'ok', staged: 'ok', 'rollback-queued': 'warn' };
 const stateWord = (s) => t({
@@ -152,7 +152,7 @@ function view(ctx, s, error, g) {
     ...troubles(s, u),
     error && !store.health.offline ? h('p.caption', { role: 'status' }, `${t('state.stale')}. ${errText(error)}`) : null,
     panel({ title: t('upd.versions'), testid: 'upd-panel', cls: 's-flat' }, now, line(s, u, btn), u.older ? h('p.caption', t('upd.older', { v: fullName(u.older) })) : null),
-    can ? panel({ title: t('upd.whats_new', { v: osVersion(u.available?.version || s.staged?.version).release || fullName(u.available || s.staged) }), tools: releases(), testid: 'upd-whats-new', cls: 's-flat' }, news(u),
+    can ? panel({ title: t('upd.whats_new', { v: nextVersion(s.booted?.version || s.os_version, u.available?.version || s.staged?.version) || fullName(u.available || s.staged) }), tools: releases(), testid: 'upd-whats-new', cls: 's-flat' }, news(u),
       u.pending_apply ? h('p.s-plan', icon('clock'), h('span', s.next_window ? t('upd.plan_at', { when: dateTime(s.next_window) }) : t('upd.scheduled'))) : null,
       h('div.go.s-after', btn('apply', { label: t('upd.apply_now'), kind: 'primary', testid: 'upd-apply' }),
         u.pending_apply ? btn('cancel', { label: t('upd.cancel_window'), kind: 'ghost', testid: 'upd-cancel-window' })

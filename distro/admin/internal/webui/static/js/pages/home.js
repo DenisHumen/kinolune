@@ -5,6 +5,7 @@
 import { actionsOf } from '../actions.js';
 import { troubleButtons, troubleWords, unreadWords, unreadWhy } from '../notices.js';
 import { find, hostname, hrefOf, levelOf, nameOf, parse, refs, signOf } from '../objects.js';
+import { levels, store, tight } from '../store.js';
 import {
   appWord, archiveWord, button, bytes, caseOf, driveWord, h, icon, keepFocus, linkButton, membersOf, nameCell, num, obj, osFullName, osVersion, percent, poolWord, say, t, table, tailOf, tn, when,
 } from '../ui.js';
@@ -67,7 +68,7 @@ const kindOf = (ref) => parse(ref)[0];
 /** One or two words of state for any object of the list. */
 function stateWord(ref) {
   const x = find(ref);
-  return { pool: () => poolWord(x), archive: () => archiveWord(x), disk: () => driveWord(x), container: () => appWord(x), person: () => (x.admin ? t('node.role_admin') : t('node.role_user')) }[kindOf(ref)]?.() ?? t(`level.${levelOf(ref)}`);
+  return { pool: () => (levels.pool(x) === 'ok' && tight(store.health, ref) ? t('pools.tight') : poolWord(x)), archive: () => archiveWord(x), disk: () => driveWord(x), container: () => appWord(x), person: () => (x.admin ? t('node.role_admin') : t('node.role_user')) }[kindOf(ref)]?.() ?? t(`level.${levelOf(ref)}`);
 }
 const filled = (x) => (x.size && x.free !== undefined ? t('home.of', { used: bytes(x.size - x.free, { zero: true }), total: bytes(x.size) }) : x.size ? bytes(x.size) : '');
 /** What the object takes: [number to sort by, words]. */

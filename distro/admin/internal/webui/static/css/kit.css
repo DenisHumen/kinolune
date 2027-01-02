@@ -434,7 +434,8 @@ section { min-width: 0; }
 }
 
 /* ---- tables ---- */
-.chips { display: flex; gap: 8px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+/* A scroller holds its hidden words too: without a place of its own they made the whole page wider. */
+.chips { position: relative; display: flex; gap: 8px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
 .chip {
   height: 32px;
   padding: 0 14px;
@@ -782,7 +783,7 @@ option { background: var(--tray); color: var(--ink); }
   .tbl tbody tr { position: relative; }
   .tbl .first a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
   .tbl .acts, .tbl td:not(.first) :is(a, button, input, label) { position: relative; z-index: 1; }
-  .also li:nth-child(n + 2) { display: none; }
+  .also li:nth-child(n + 2):not(.soft) { display: none; }
   .log tr { position: relative; }
   .tbl.log .when { grid-row: 3; grid-column: 1; width: auto; padding-left: 36px; font-size: 14px; line-height: 20px; }
   .tbl .log .when { padding-left: 36px; }

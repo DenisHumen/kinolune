@@ -9,8 +9,8 @@ import { store } from '../store.js';
 import { art, button, caseOf, h, icon, linkButton, live, obj, points, t, tasks, tn, toast } from '../ui.js';
 import { errText } from '../words.js';
 import { pick, uploading } from './files-upload.js';
-import { filmFolder, filmPlace } from './film-place.js';
-import { addressOf, filmPlaces, qrOf, serverAddress } from './home-jobs.js';
+import { filmFolder, filmName, filmPlace } from './film-place.js';
+import { addressOf, codeOf, filmPlaces, serverAddress } from './home-jobs.js';
 import { takeZone } from './system-machine.js';
 
 const IDS = ['storage', 'films', 'folder', 'phone'];
@@ -32,7 +32,7 @@ export function firstDay() {
   const [pool, films] = [stepOf('storage'), stepOf('films')];
   const go = linkButton({ label: d.steps.some(closedStep) ? t('setup.go_on') : t('setup.start'), href: '#/setup', kind: 'primary', testid: 'setup-open' });
   if (!closedStep(pool)) return { title: t('first.pool_title'), text: pool.state === 'none' ? t('first.no_disk') : t('first.pool_text'), main: go };
-  return films.state === 'todo' ? { title: t('first.title'), text: t('first.text'), main: go } : null;
+  return films.state === 'todo' ? { title: t('first.title'), text: t('first.text', { folder: filmName() }), main: go } : null;
 }
 /** The line under it: what is done and what is left, until everything is done or the line is put away. */
 export function firstLine() {
@@ -81,7 +81,7 @@ const VIEWS = {
     if (x.state === 'done') return { title: t('setup.phone_done'), lead: t('setup.phone_done_text') };
     const closed = net && !net.open_to_lan;
     return { title: t('setup.phone_title'), lead: closed ? t('connect.closed') : t('setup.phone_text'), body: closed ? null : [
-      net?.qr ? h('div.qrs', qrOf(net.qr), h('ol.how', h('li', h('span', t('connect.step_camera'))), h('li', h('span', t('connect.step_page'))), h('li', h('span', t('connect.step_sign'))))) : null,
+      net?.qr ? codeOf(net) : null,
       addressOf(net), waits(t('setup.phone_wait'))] };
   },
 };
