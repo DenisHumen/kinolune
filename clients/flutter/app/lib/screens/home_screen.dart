@@ -515,7 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       (d.isTv && !restricted
                           ? l.tvEmptyTitle
                           : l.homeEmptyTitle),
-            seeking: sent != null || (why?.searching ?? false),
+            seeking: sent == null && (why?.searching ?? false),
             // BUG-337: the sources are the parent's to choose.
             message: sent != null
                 ? _sentText(context, sent)
