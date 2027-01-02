@@ -289,6 +289,15 @@ fn limit(n: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
+/// A playlist of movies and episodes (TV-023).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VideoPlaylistInfo {
+    pub id: i64,
+    pub name: String,
+    /// The first of its videos that are here, in its order.
+    pub items: Vec<LibraryItem>,
+}
+
 #[uniffi::export]
 impl CoreLibraryBrowser {
     /// Opens (creating and migrating) the library database at `path`, the
@@ -348,6 +357,31 @@ impl CoreLibraryBrowser {
                 up_next: e.up_next,
             })
             .collect())
+    }
+
+    /// Playlists of videos with something to show here, most recently
+    /// changed first: at most `max_lists` of them, `max_items` of each.
+    pub fn video_playlists(
+        &self,
+        max_lists: u32,
+        max_items: u32,
+    ) -> Result<Vec<VideoPlaylistInfo>, LibraryBrowseError> {
+        let mut out = Vec::new();
+        for p in self.catalog.playlists()? {
+            if out.len() == limit(max_lists) {
+                break;
+            }
+            let mut items = self.catalog.playlist_items(p.id)?;
+            items.truncate(limit(max_items));
+            if !items.is_empty() {
+                out.push(VideoPlaylistInfo {
+                    id: p.id,
+                    name: p.name,
+                    items: list(items),
+                });
+            }
+        }
+        Ok(out)
     }
 
     /// Items of `kind`, most recently added first.
