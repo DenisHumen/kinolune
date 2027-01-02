@@ -27,6 +27,8 @@ OWN = {
     "file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8ZM14 3v5h5M9 13h6M9 17h4"/>',
     "picture": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5-5 3.5 3.500L16 12l4.5 5"/>',
     "printer": '<path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7Z"/>',
+    "done": '<circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.800 2.800L16 9.500"/>',
+    "question": '<circle cx="12" cy="12" r="9"/><path d="M9.300 9.200a2.800 2.800 0 1 1 4 2.600c-.9.500-1.300 1-1.300 2M12 17h.01"/>',
     "scanner": '<rect x="3" y="13" width="18" height="6" rx="2"/><path d="M5 13 18 5M7 16h.01M11 16h6"/>',
     "shield": '<path d="M12 3 5 5.800V12c0 4 3 7.2 7 9 4-1.8 7-5 7-9V5.800Z"/>',
     "smile": '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>',
@@ -60,6 +62,17 @@ APPS = {
     "printer": ("printer",),
     "shield": ("preferences-security-firewall",),
     "server": ("org.kinolune.server-setup",),
+}
+
+# What a message or a question of any program shows: the same tile, the drawing in
+# the colour of its meaning (the colour of the text when there is none).
+MESSAGES = {
+    "dialog-information": ("info", "text-primary"),
+    "dialog-question": ("question", "text-primary"),
+    "dialog-password": ("lock", "text-primary"),
+    "dialog-positive": ("done", "status-success"),
+    "dialog-warning": ("warning", "status-warning"),
+    "dialog-error": ("error", "status-danger"),
 }
 
 PLACES = {
@@ -119,13 +132,13 @@ def line(body: str, size: float, box: float, colour: str, width: float, dy: floa
     )
 
 
-def app_icon(name: str) -> str:
+def app_icon(name: str, colour: str = "#f4f4f5") -> str:
     body, licence = glyph(name)
     tile = (
         f'<path d="{superellipse(48, 1.5)}" fill="#141416"/>'
         f'<path d="{superellipse(48, 2)}" fill="none" stroke="#f4f4f5" stroke-opacity="0.16"/>'
     )
-    return svg(48, 48, tile + "\n" + line(body, 48, 25, "#f4f4f5", 2), licence)
+    return svg(48, 48, tile + "\n" + line(body, 48, 25, colour, 2), licence)
 
 
 def place_icon(name: str, t: dict[str, str]) -> str:
@@ -183,6 +196,9 @@ def files(dark: dict[str, str], light: dict[str, str]) -> dict[str, str]:
         for icon in icons:
             out[f"icons/kinolune-apps/apps/scalable/{icon}.svg"] = app_icon(name)
             out[f"icons/kinolune-apps/apps/small/{icon}.svg"] = small_icon(name, dark["text-primary"])
+    for icon, (name, colour) in MESSAGES.items():
+        out[f"icons/kinolune-apps/apps/scalable/{icon}.svg"] = app_icon(name, dark[colour])
+        out[f"icons/kinolune-apps/apps/small/{icon}.svg"] = small_icon(name, dark["text-primary"])
     # In the base theme of all themes: the panel keeps them after a change to Breeze.
     out["icons/hicolor/scalable/apps/kinolune-launcher.svg"] = small_icon("grid", dark["text-primary"], 12.5, 0.95)
     out["icons/hicolor/scalable/apps/kinolune-tv-mode.svg"] = small_icon("television", dark["text-primary"], 22)
