@@ -15,6 +15,7 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/library/library_queries.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/local_path.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -854,8 +855,15 @@ void main() {
       await t.tap(_poster('m-dune'), buttons: kSecondaryMouseButton);
       await settle(t, 4);
       await _tapKey(t, 'item-menu-play');
-      expect(find.textContaining('/a/Dune.mkv'), findsOneWidget);
-      expect(find.textContaining('/b/Dune.mkv'), findsOneWidget);
+      // With the slashes of this system.
+      expect(
+        find.textContaining(displayLocalPath('/a/Dune.mkv')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(displayLocalPath('/b/Dune.mkv')),
+        findsOneWidget,
+      );
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
