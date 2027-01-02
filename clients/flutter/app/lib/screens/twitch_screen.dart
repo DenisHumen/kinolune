@@ -1527,10 +1527,24 @@ class _SearchTabState extends State<_SearchTab> {
   final _controller = TextEditingController();
   final _debounce = Debouncer(const Duration(milliseconds: 250));
   Future<TwitchSearchResults>? _results;
+  final _field = FocusNode(debugLabel: 'twitch-search');
+
+  @override
+  void initState() {
+    super.initState();
+    // Whoever pressed «Search» is going to type: the focus was left on the
+    // button, or went to whatever was beside it (BUG-822).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final d = KDensity.of(context);
+      if (d.isTv || d.formFactor == FormFactor.desktop) _field.requestFocus();
+    });
+  }
 
   @override
   void dispose() {
     _debounce.dispose();
+    _field.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -1624,6 +1638,7 @@ class _SearchTabState extends State<_SearchTab> {
                   autocorrect: false,
                   key: const ValueKey('twitch-search-field'),
                   controller: _controller,
+                  focusNode: _field,
                   autofocus: !d.isPhone,
                   textInputAction: TextInputAction.search,
                   decoration: searchDecoration(

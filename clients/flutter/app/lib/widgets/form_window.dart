@@ -264,10 +264,10 @@ class _FormWindowState extends State<FormWindow> {
   /// «Left» comes back to the row.
   KeyEventResult _onPartKey(FocusNode from, KeyEvent e) {
     final on = FocusManager.instance.primaryFocus;
+    if (widget.padded) return _upToAnswers(from, on, e);
     final toActions = identical(from, _rows);
     if (e is KeyUpEvent ||
         on == null ||
-        widget.padded ||
         !KDensity.of(context).isTv ||
         e.logicalKey !=
             (toActions
@@ -286,6 +286,40 @@ class _FormWindowState extends State<FormWindow> {
     if (next == null) return KeyEventResult.ignored;
     _was[from] = on;
     next.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Up from the actions of a form comes to its last line of answers, not past
+  /// it to whatever lies straight above (BUG-821).
+  KeyEventResult _upToAnswers(FocusNode from, FocusNode? on, KeyEvent e) {
+    if (e is KeyUpEvent ||
+        on == null ||
+        !identical(from, _actions) ||
+        e.logicalKey != LogicalKeyboardKey.arrowUp ||
+        !KDensity.of(context).isTv ||
+        _actions.traversalDescendants.any(
+          (n) => n.rect.bottom <= on.rect.top + 1,
+        )) {
+      return KeyEventResult.ignored;
+    }
+    final above = [
+      for (final n in _rows.traversalDescendants)
+        if (n.rect.bottom <= on.rect.top) n,
+    ];
+    if (above.isEmpty) return KeyEventResult.ignored;
+    final low = above.reduce((a, b) => b.rect.bottom > a.rect.bottom ? b : a);
+    final x = on.rect.center.dx;
+    TvFocus.toRow(
+      above
+          .where((n) => n.rect.bottom > low.rect.center.dy)
+          .reduce(
+            (a, b) =>
+                (b.rect.center.dx - x).abs() < (a.rect.center.dx - x).abs()
+                ? b
+                : a,
+          ),
+      TraversalDirection.up,
+    );
     return KeyEventResult.handled;
   }
 
@@ -417,6 +451,7 @@ class _FormWindowState extends State<FormWindow> {
                 ),
               Focus(
                 focusNode: _rows,
+                includeSemantics: false,
                 onKeyEvent: _onPartKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -493,6 +528,7 @@ class _FormWindowState extends State<FormWindow> {
                         ),
                         child: Focus(
                           focusNode: _actions,
+                          includeSemantics: false,
                           onKeyEvent: _onPartKey,
                           child: FocusTraversalGroup(
                             child: sheet
@@ -840,7 +876,7 @@ class FormOutset extends StatelessWidget {
 }
 
 /// One of a few short answers, all in sight.
-class FormChoices<T> extends StatelessWidget {
+class FormChoices<T> extends StatefulWidget {
   const FormChoices({
     super.key,
     required this.label,
@@ -860,30 +896,63 @@ class FormChoices<T> extends StatelessWidget {
   final double gap;
 
   @override
+  State<FormChoices<T>> createState() => _FormChoicesState<T>();
+}
+
+class _FormChoicesState<T> extends State<FormChoices<T>> {
+  final _row = FocusNode(
+    debugLabel: 'form-choices',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// A remote comes to the answer that is chosen, not to the nearest one
+  /// (BUG-821).
+  void _entered(bool inside) {
+    if (!inside || !TvFocus.byRow) return;
+    final chosen = widget.options.keys.toList().indexOf(widget.value);
+    final pills = _row.traversalDescendants.toList();
+    if (chosen < 0 || pills.length != widget.options.length) return;
+    if (!pills[chosen].hasPrimaryFocus) pills[chosen].requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _row.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: gap),
+    padding: EdgeInsets.only(bottom: widget.gap),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: Theme.of(context).textTheme.titleSmall),
+        Text(widget.label, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: v, value: name) in options.entries)
-              Semantics(
-                selected: v == value,
-                inMutuallyExclusiveGroup: true,
-                child: FilterPill(
-                  key: keyOf?.call(v),
-                  label: name,
-                  selected: v == value,
-                  onTap: () => onChanged(v),
+        Focus(
+          focusNode: _row,
+          includeSemantics: false,
+          onFocusChange: _entered,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: v, value: name)
+                  in widget.options.entries)
+                Semantics(
+                  selected: v == widget.value,
+                  inMutuallyExclusiveGroup: true,
+                  child: FilterPill(
+                    key: widget.keyOf?.call(v),
+                    label: name,
+                    selected: v == widget.value,
+                    onTap: () => widget.onChanged(v),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     ),
@@ -1271,6 +1340,8 @@ class WaitingCode extends StatelessWidget {
               radius: d.controlRadius,
               light: false,
               focusScale: 1,
+              // Else a screen reader reads it as the end of the line above.
+              ownNode: true,
               semanticLabel: letters.join(' '),
               builder: (context, _) => ExcludeSemantics(
                 child: FittedBox(

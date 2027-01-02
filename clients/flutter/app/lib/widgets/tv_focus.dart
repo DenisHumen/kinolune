@@ -497,12 +497,14 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   void invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
     if (from == null) return;
+    TvFocus._moving = intent.direction;
     // A page just opened has focus on its scope, not on an element: any
     // arrow goes to its first element (Flutter's move would leave the page
     // for the one under it).
     if (from is FocusScopeNode) {
       final first = TvFocus.firstIn(from);
       if (first != null) {
+        TvFocus._moving = null;
         FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
         _tick();
         return;
@@ -516,7 +518,10 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       to = TvFocus.verticalTarget(from, intent.direction);
     } else {
       final (target, stay) = TvFocus.horizontalTarget(from, intent.direction);
-      if (stay) return;
+      if (stay) {
+        TvFocus._moving = null;
+        return;
+      }
       to = target;
     }
     final policy = switch (intent.direction) {
@@ -545,6 +550,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
     }
     // Focus changes when the frame starts: then the new element is known.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      TvFocus._moving = null;
       final now = FocusManager.instance.primaryFocus;
       if (now == null || identical(now, from)) return;
       // Flutter's move at the edge of a page goes on in the parent scope,
@@ -559,8 +565,10 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         return;
       }
       // Left and Right never leave the row: at its last card, with only the
-      // padding left to scroll, Flutter's move went to the row below.
-      final row = vertical || !(from.context?.mounted ?? false)
+      // padding left to scroll, Flutter's move went to the row below. A
+      // neighbour found on the same line is no such move: the tools beside
+      // a strip of tabs (BUG-822).
+      final row = vertical || to != null || !(from.context?.mounted ?? false)
           ? null
           : TvFocus.rowOf(from.context!);
       if (row != null &&
@@ -642,6 +650,28 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
 }
 
 abstract final class TvFocus {
+  static TraversalDirection? _moving;
+
+  /// Whether the focus moves now because of Up or Down, not because something
+  /// asked for it.
+  static bool get byRow =>
+      _moving == TraversalDirection.up || _moving == TraversalDirection.down;
+
+  /// Up or Down to [node], where a page knows better what is next.
+  static void toRow(FocusNode node, TraversalDirection direction) {
+    _moving = direction;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: direction == TraversalDirection.up
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+          : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    UiSounds.play(UiSound.focus);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _moving = null)
+      ..scheduleFrame();
+  }
+
   /// The row [context] is in: the nearest horizontal Scrollable.
   static ScrollableState? rowOf(BuildContext context) {
     for (

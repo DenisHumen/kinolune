@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
@@ -34,6 +35,7 @@ import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/tv_input_signal.dart';
 import 'key_hold.dart';
+import 'popup_route_watch.dart';
 import 'tv_idle.dart';
 
 export 'key_hold.dart' show kLongSelect;
@@ -277,6 +279,7 @@ class _KFocusableState extends State<KFocusable>
   void dispose() {
     TvIdle.idle.removeListener(_onIdle);
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
+    _uncover();
     _hold.cancel();
     _settle();
     _breath.dispose();
@@ -284,6 +287,54 @@ class _KFocusableState extends State<KFocusable>
       WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
     }
     super.dispose();
+  }
+
+  /// The routes that the navigators of this page are in, while one of them is
+  /// covered: what tells when the window or the page over it has gone.
+  Listenable? _cover;
+
+  /// Whether the element may take the focus by itself. A page under another
+  /// one, or under a window of the whole app, still reads its data: what came
+  /// first there took the focus from what is on top (BUG-820, BUG-821). It
+  /// gets its turn when the page is back.
+  bool _mayAutofocus(BuildContext context) {
+    final own = ModalRoute.of(context);
+    var covered = own != null && !own.isCurrent;
+    final outer = <Listenable>[];
+    for (var at = own?.navigator?.context; at != null && at.mounted;) {
+      final route = ModalRoute.of(at);
+      if (route == null) break;
+      if (!route.isCurrent) {
+        covered = true;
+        outer
+          ..add(PopupRouteWatch.open)
+          ..addAll([?route.secondaryAnimation]);
+      }
+      at = route.navigator?.context;
+    }
+    _uncover();
+    if (outer.isNotEmpty) {
+      _cover = Listenable.merge(outer)..addListener(_coverChanged);
+    }
+    return !covered;
+  }
+
+  void _uncover() {
+    _cover?.removeListener(_coverChanged);
+    _cover = null;
+  }
+
+  void _coverChanged() {
+    if (!mounted) return;
+    // A page that goes tells of it while the app is being built.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   void _openContextMenuAtCentre() {
@@ -511,11 +562,7 @@ class _KFocusableState extends State<KFocusable>
           onKeyEvent: _onKey,
           child: FocusableActionDetector(
             focusNode: widget.focusNode,
-            // A page under another one still reads its data: what came first
-            // there took the focus from the page on top (BUG-820). It gets
-            // its turn when the page is back.
-            autofocus:
-                widget.autofocus && (ModalRoute.of(context)?.isCurrent ?? true),
+            autofocus: widget.autofocus && _mayAutofocus(context),
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,
