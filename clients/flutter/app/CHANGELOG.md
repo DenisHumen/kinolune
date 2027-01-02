@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.0-alpha.36](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.35...app-v0.1.0-alpha.36) (2027-01-02)
+
+
+### Новое · Features
+
+* **dsn:** the panel of Kinolune OS Desktop is its own, with two views that flow into each other [DSN-078] [DSN-079] ([#1817](https://github.com/DenisHumen/kinolune/issues/1817)) ([0f6932d](https://github.com/DenisHumen/kinolune/commit/0f6932ddecec65f85cad0ff2009f50add44d0591))
+* **play:** the TV player in the glass drops of the computer [DSN-082] ([#1864](https://github.com/DenisHumen/kinolune/issues/1864)) ([b8f986b](https://github.com/DenisHumen/kinolune/commit/b8f986b0b2be21c4ca9ccd326a242a3669d26740))
+* **ui:** the banner grows up into the room of an overscroll [DSN-083] ([#1863](https://github.com/DenisHumen/kinolune/issues/1863)) ([1e34005](https://github.com/DenisHumen/kinolune/commit/1e340056bd91cc03ac7f65dd7a10f4d3dc8a232c))
+
+
+### Исправления · Bug Fixes
+
+* **twi:** a tap on the sign-in code opens the page [BUG-943] ([#1856](https://github.com/DenisHumen/kinolune/issues/1856)) ([75309ae](https://github.com/DenisHumen/kinolune/commit/75309aec17e1dd867e8977d35ead9d00d71172ae))
+
 ## [0.1.0-alpha.35](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.34...app-v0.1.0-alpha.35) (2027-01-02)
 
 
