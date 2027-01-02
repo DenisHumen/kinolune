@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (name) => readFileSync(new URL(`./static/js/${name}`, import.meta.url), 'utf8');
-const { leftOf } = await import(`data:text/javascript,${encodeURIComponent(read('left.js'))}`);
+const { appsIn, leftOf } = await import(`data:text/javascript,${encodeURIComponent(read('left.js'))}`);
 const l = (id, catalog, created) => ({ id, catalog, created });
 
 test('data of the same app is found, the newest first', () => {
@@ -26,3 +26,13 @@ test('the window "Install" asks about it first', () => {
   const install = read('pages/catalog.js').split('export async function install(e)')[1];
   assert.ok(install.indexOf('leftOf(') > 0 && install.indexOf('leftOf(') < install.indexOf("t('cat.install_q'"));
 });
+
+test('the containers that work in a folder are named before it goes', () => {
+  const app = (title, folder) => ({ id: title, title, services: [{ mounts: [{ target: '/config' }, { folder, target: '/data' }] }] });
+  const apps = [app('Immich', '/p/shares/photos'), app('Kavita', '/p/shares/photos/books'), app('Files', '/p/shares'), app('Other', '/p/shares/photos2')];
+  assert.deepEqual(appsIn('/p/shares/photos', { apps }), ['Immich', 'Kavita', 'Files']);
+  assert.deepEqual(appsIn(undefined, { apps }), []);
+  assert.deepEqual(appsIn('/p/shares/photos', {}), []);
+});
+
+test('the window "Remove the folder" says it', () => assert.match(read('pages/folders.js').split('async function removeFolder')[1].split('\n}\n')[0], /appsIn\(/));

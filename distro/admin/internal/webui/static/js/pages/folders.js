@@ -4,6 +4,7 @@
 
 import { register, registerCreate } from '../actions.js';
 import { ApiError, del, post, put } from '../api.js';
+import { appsIn } from '../left.js';
 import { poolTitle, store } from '../store.js';
 import { art, bytes, button, closeMenus, confirmDialog, copyText, dialog, errText, facts, field, fold, formDialog, h, icon, obj, t, tn, toast, uid } from '../ui.js';
 import { placeOf } from './files-api.js';
@@ -215,9 +216,11 @@ async function renameFolder(ctx, f) {
 
 async function removeFolder(ctx, f) {
   let files = 'keep';
+  // A container with the folder open loses its files, or writes where nobody sees them.
+  const busy = appsIn((store.data('sharing')?.shares || []).find((s) => s.folder?.id === f.id)?.path, store.data('apps') || {});
   const go = await dialog({
     title: t('folder.remove_title', { name: f.name }), testid: 'folder-remove-form',
-    body: h('div.stack', h('p', t('folder.remove_text')), picks({
+    body: h('div.stack', h('p', t('folder.remove_text')), busy.length ? h('p.st-note', { 'data-testid': 'folder-apps' }, icon('warning'), h('span', t('folder.remove_apps', { names: busy.join(', ') }))) : null, picks({
       label: t('folder.remove_files'), value: files, testid: 'folder-files', onChange: (v) => { files = v; },
       options: [{ value: 'keep', label: t('folder.files_keep'), note: t('folder.remove_hint', { pool: poolTitle(f.pool) }) }, { value: 'erase', label: t('folder.files_erase'), note: t('folder.erase_note') }],
     })),
