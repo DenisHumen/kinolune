@@ -5,7 +5,8 @@
 // computer and the way back to the television.
 var panel = new Panel;
 panel.location = "bottom";
-panel.height = 52;
+// From 52 on the tray would stand in two rows.
+panel.height = 50;
 panel.floating = true;
 
 var menu = panel.addWidget("org.kde.plasma.kickoff");
@@ -16,7 +17,7 @@ panel.addWidget("org.kde.plasma.panelspacer");
 
 var tasks = panel.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
-tasks.writeConfig("iconSpacing", 1);
+tasks.writeConfig("iconSpacing", 0);
 tasks.writeConfig("launchers", [
     "applications:app.kinolune.desktop",
     "applications:org.mozilla.firefox.desktop",
@@ -32,7 +33,12 @@ panel.addWidget("org.kde.plasma.panelspacer");
 panel.addWidget("org.kde.plasma.systemtray");
 var clock = panel.addWidget("org.kde.plasma.digitalclock");
 clock.currentConfigGroup = ["Appearance"];
+clock.writeConfig("autoFontAndSize", false);
+clock.writeConfig("fontFamily", "Inter Variable");
+clock.writeConfig("fontSize", 10);
 clock.writeConfig("fontWeight", 500);
+clock.writeConfig("dateFormat", "custom");
+clock.writeConfig("customDateFormat", "ddd, d MMM");
 panel.addWidget("org.kinolune.tvmode");
 
 var all = desktops();

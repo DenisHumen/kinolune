@@ -32,6 +32,7 @@ OWN = {
     "smile": '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>',
     "stick": '<path d="M9 7V3h6v4M7 7h10v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z"/>',
     "template": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M10 8v13"/>',
+    "trash-full": '<path d="M5 6v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6Z" fill="currentColor"/><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     "terminal": '<path d="m5 7 5 5-5 5M12.5 17H19"/>',
 }
 
@@ -39,6 +40,7 @@ OWN = {
 APPS = {
     "settings": ("preferences-system", "systemsettings"),
     "folder": ("org.kde.dolphin", "system-file-manager"),
+    "trash-full": '<path d="M5 6v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6Z" fill="currentColor"/><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     "terminal": ("utilities-terminal", "org.kde.konsole"),
     "bag": ("plasmadiscover", "system-software-install"),
     "archive": ("ark", "utilities-file-archiver"),
@@ -73,7 +75,8 @@ PLACES = {
     "template": ("folder-templates",),
     "server": ("network-server", "folder-remote"),
     "network-share": ("network-workgroup", "folder-network"),
-    "delete": ("user-trash", "user-trash-full"),
+    "delete": ("user-trash",),
+    "trash-full": ("user-trash-full",),
     "hard-drive": ("drive-harddisk", "drive-harddisk-root"),
     "stick": ("drive-removable-media", "drive-removable-media-usb"),
 }
@@ -107,7 +110,7 @@ def line(body: str, size: float, box: float, colour: str, width: float, dy: floa
     at = (size - box) / 2
     return (
         f'<g transform="translate({n(at)} {n(at + dy)}) scale({n(k)})" fill="none" stroke="{colour}" '
-        f'stroke-width="{n(width / k)}" stroke-linecap="round" stroke-linejoin="round">{body}</g>'
+        f'stroke-width="{n(width / k)}" stroke-linecap="round" stroke-linejoin="round">{body.replace("currentColor", colour)}</g>'
     )
 
 
@@ -132,11 +135,11 @@ def place_icon(name: str, t: dict[str, str]) -> str:
     return svg(48, 48, tile + "\n" + line(body, 48, 21, mix(plate, ink, 0.86), 1.75), licence)
 
 
-def small_icon(name: str, ink: str, box: float = 20) -> str:
+def small_icon(name: str, ink: str, box: float = 20, width: float = 1.6) -> str:
     """Lines only, for 16 to 24 pixels; Plasma gives them the colour of the text."""
     body, licence = glyph(name)
     style = f'<style type="text/css" id="current-color-scheme">.ColorScheme-Text{{color:{ink}}}</style>\n'
-    drawing = line(body, 24, box, "currentColor", 1.6).replace("<g ", '<g class="ColorScheme-Text" ', 1)
+    drawing = line(body, 24, box, "currentColor", width).replace("<g ", '<g class="ColorScheme-Text" ', 1)
     return svg(24, 24, style + drawing, licence)
 
 
@@ -172,7 +175,7 @@ def files(dark: dict[str, str], light: dict[str, str]) -> dict[str, str]:
             out[f"icons/kinolune-apps/apps/scalable/{icon}.svg"] = app_icon(name)
             out[f"icons/kinolune-apps/apps/small/{icon}.svg"] = small_icon(name, dark["text-primary"])
     for size in ("small", "scalable"):
-        out[f"icons/kinolune-apps/apps/{size}/kinolune-launcher.svg"] = small_icon("grid", dark["text-primary"], 22)
+        out[f"icons/kinolune-apps/apps/{size}/kinolune-launcher.svg"] = small_icon("grid", dark["text-primary"], 12.5, 0.95)
         out[f"icons/kinolune-apps/apps/{size}/kinolune-tv-mode.svg"] = small_icon("television", dark["text-primary"], 22)
     for ident, title, parent, t in (
         ("kinolune", "Kinolune", "breeze-dark", dark),

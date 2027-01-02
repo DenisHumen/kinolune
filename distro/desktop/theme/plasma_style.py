@@ -60,21 +60,27 @@ def frame(
     edge: float = 0,
     side: float | None = None,
     mark: tuple[str, float] | None = None,
+    inset: float = 0,
 ) -> None:
     """Nine pieces of a round plate. `side` makes the left and right pieces wider,
-    so a `mark` (colour, width) stays in the middle of the lower piece."""
-    r, s = radius, side or radius
+    so a `mark` (colour, width) stays in the middle of the lower piece; `inset`
+    leaves a clear edge around the plate."""
+    r, s = radius, side or radius + inset
     mid = mark[1] if mark else 8
     gap = 6  # between the pieces, so that one never shows in another
-    y = sheet.row(2 * r + 8 + 2 * gap)
+    b = r + inset
+    y = sheet.row(2 * b + 8 + 2 * gap)
     xs = (0, s + gap, s + gap + mid + gap)
-    ys = (y, y + r + gap, y + r + gap + 8 + gap)
-    ws, hs = (s, mid, s), (r, 8, r)
+    ys = (y, y + b + gap, y + b + gap + 8 + gap)
+    ws, hs = (s, mid, s), (b, 8, b)
     names = (("topleft", "top", "topright"), ("left", "center", "right"), ("bottomleft", "bottom", "bottomright"))
     for i in range(3):
         for j in range(3):
             x0, y0, w, h = xs[j], ys[i], ws[j], hs[i]
             x1, y1 = x0 + w, y0 + h
+            full = (x0, y0, w, h)
+            x0, x1 = x0 + inset * (j == 0), x1 - inset * (j == 2)
+            y0, y1 = y0 + inset * (i == 0), y1 - inset * (i == 2)
             corner, top, left = i != 1 and j != 1, i == 0, j == 0
             if corner:
                 # Start on the outer vertical side, round the corner, close the piece.
@@ -109,10 +115,10 @@ def frame(
             if mark and i == 2 and j == 1:
                 colour, width = mark
                 body += (
-                    f'<rect x="{n(x0)}" y="{n(y1 - 3)}" width="{n(width)}" height="3" rx="1.5" '
+                    f'<rect x="{n(x0)}" y="{n(full[1] + full[3] - 3.5)}" width="{n(width)}" height="3" rx="1.5" '
                     f'class="ColorScheme-{colour}" fill="currentColor"/>'
                 )
-            sheet.parts.append(cell(prefix + names[i][j], x0, y0, w, h, body))
+            sheet.parts.append(cell(prefix + names[i][j], *full, body))
 
 
 def shadow(sheet: Sheet, radius: float, reach: float, opacity: float) -> None:
@@ -189,8 +195,9 @@ def tasks() -> str:
         ("attention-", [("NeutralText", 0.22)], ("NeutralText", 14)),
         ("progress-", [("Text", 0.20)], None),
     ):
-        side = (44 - mark[1]) / 2 if mark else 15
-        frame(s, prefix, 12, fills, side=side, mark=mark)
+        # A button is as wide as the panel is high, 50; the plate in it is 44.
+        side = (50 - mark[1]) / 2 if mark else 18
+        frame(s, prefix, 12, fills, side=side, mark=mark, inset=3)
         s.margins(prefix, 6, 6)
     s.hint("hint-stretch-borders")
     return s.text()
