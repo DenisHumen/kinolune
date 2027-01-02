@@ -773,6 +773,7 @@ async fn devices(
     }
     Json(Devices {
         family: pairing.family_id(),
+        server_id: pairing.device_id(),
         devices: pairing
             .devices()
             .into_iter()

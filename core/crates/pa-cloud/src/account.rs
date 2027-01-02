@@ -196,7 +196,7 @@ impl AccountClient {
         }
         Ok(Self {
             base: base.trim_end_matches('/').to_owned(),
-            http: Http::new(Duration::from_secs(10), Duration::from_secs(30)),
+            http: Http::one_host(Duration::from_secs(10), Duration::from_secs(30)),
         })
     }
 
@@ -254,7 +254,9 @@ impl AccountClient {
         let r = self.send(self.post(&path, &serde_json::json!({})))?;
         let b: StartBody = r.json("sign-in page")?;
         let bad = |what: &str| AccountError::Unexpected(what.to_owned());
-        if b.request_id.is_empty() || !safe(&b.url) {
+        // Plain http only for a test backend on this machine.
+        let plain = b.url.starts_with("http:") && !self.base.starts_with("http:");
+        if b.request_id.is_empty() || !safe(&b.url) || plain {
             return Err(bad("bad sign-in page"));
         }
         let user_code = b

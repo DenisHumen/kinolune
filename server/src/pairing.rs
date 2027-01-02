@@ -336,11 +336,16 @@ impl Pairing {
     }
 
     /// Revokes `device_id`, rotates the family key, closes the device's
-    /// connections and sends the others the new key. Blocking (saves).
+    /// connections and sends the others the new key. The device may have kept
+    /// the keys of the account (SUB-044): they let nobody in any more, and a
+    /// device that is signed in leaves new ones. Blocking (saves).
     pub fn revoke(&self, device_id: &str) -> Result<(), pa_pairing::Error> {
         {
             let mut family = self.family();
             family.revoke(device_id, now_ms())?;
+            if let Err(e) = family.drop_account(now_ms()) {
+                tracing::error!(error = %e, "pairing: the account stays in the family");
+            }
             self.save(&family);
         }
         tracing::info!(device = device_id, "pairing: device revoked");
@@ -348,6 +353,27 @@ impl Pairing {
             .inner
             .events
             .send(FamilyEvent::Revoked(vec![device_id.to_owned()]));
+        let _ = self.inner.events.send(FamilyEvent::Changed);
+        Ok(())
+    }
+
+    /// Whether a new device that signs in to the account of the family gets
+    /// in by itself: also when this server is not signed in (SUB-044).
+    pub(crate) fn account_lets_in(&self) -> bool {
+        self.family().account().is_some()
+    }
+
+    /// The account lets nobody in any more; the devices stay. A device that
+    /// is still signed in opens the family to it again. Blocking (saves).
+    pub(crate) fn close_account(&self) -> Result<(), pa_pairing::Error> {
+        {
+            let mut family = self.family();
+            if !family.drop_account(now_ms())? {
+                return Ok(());
+            }
+            self.save(&family);
+        }
+        tracing::info!("pairing: the account lets nobody in any more");
         let _ = self.inner.events.send(FamilyEvent::Changed);
         Ok(())
     }
@@ -410,8 +436,10 @@ impl Pairing {
     /// `family` is the family's device list as the device knows it (JSON of
     /// [`pa_pairing::Roster`]). Every record in it is signed by a member, so
     /// the device proves that the family let it in; a device revoked here
-    /// stays revoked. The list is taken over only when the proof holds.
-    /// Blocking (saves).
+    /// stays revoked. The list is taken over only when the proof holds and
+    /// `allowed` says that this account lets devices in: whoever cannot sign
+    /// in changes nothing here. Blocking (saves).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn verify_account(
         &self,
         device: &str,
@@ -420,6 +448,7 @@ impl Pairing {
         sig: &str,
         user: &str,
         family: Option<&str>,
+        allowed: bool,
     ) -> Result<(), pa_pairing::Error> {
         let fingerprint = self
             .tls_fingerprint()
@@ -444,7 +473,9 @@ impl Pairing {
         let mut copy = self.family().duplicate();
         copy.apply_update(&update)?;
         sign_in.verify(copy.roster(), sig)?;
-        self.take_update(device, &update);
+        if allowed {
+            self.take_update(device, &update);
+        }
         Ok(())
     }
 

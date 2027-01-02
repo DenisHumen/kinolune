@@ -21,6 +21,9 @@ export const cover = (x, { width = 240, alt = '', lazy = true } = {}) => (x.has_
 /** Why a page could not be read: the media server itself answers in English. */
 export const mediaError = (e) => (e instanceof ApiError && e.status && !has(`err.${e.code}`) ? t('library.err_failed') : errText(e));
 
+/** Who is connected: the devices of the answer but those that were removed and this server itself (another one is a device as any other). */
+export const devicesOf = (all) => (all?.devices || []).filter((d) => !d.revoked_ms && (all.server_id ? d.device_id !== all.server_id : d.kind !== 'server'));
+
 /* ---- the films that were shown: a page opens with what is known, a right click knows its film ---- */
 
 const films = new Map();

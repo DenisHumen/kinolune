@@ -18,6 +18,7 @@
 # VM_SOUND=file.wav records what the sound card plays (DIST-045); without it nobody hears it.
 # VM_DISC=disc.iso puts a disc into a DVD drive (/dev/sr0); the monitor takes it out
 #   ("eject -f disc0") and puts it in again ("change disc0 FILE") (PLAY-020).
+# VM_UPS=path is a second serial line (/dev/ttyS1) on a unix socket: a made-up UPS sits there (DIST-076).
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
 set -euo pipefail
@@ -82,6 +83,11 @@ if [[ -n "${VM_MONITOR:-}" ]]; then
     monitor=(-monitor "unix:${VM_MONITOR},server=on,wait=off")
 fi
 
+ups=()
+if [[ -n "${VM_UPS:-}" ]]; then
+    ups=(-chardev "socket,id=ups,path=${VM_UPS},server=on,wait=off" -serial chardev:ups)
+fi
+
 screen=()
 sound=none,id=a0
 if [[ -n "${VM_SOUND:-}" ]]; then
@@ -108,7 +114,7 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     "${extra[@]}" "${disc[@]}" \
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \
-    -display none -serial "file:${SERIAL}" \
+    -display none -serial "file:${SERIAL}" "${ups[@]}" \
     "${monitor[@]}" "${screen[@]}" \
     -daemonize -pidfile "${PIDFILE}"
 log "VM pid $("${qemu_exec[@]}" cat "${PIDFILE}"), serial log: ${SERIAL}"

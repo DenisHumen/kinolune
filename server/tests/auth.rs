@@ -836,11 +836,12 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     );
     assert!(!server.pairing.is_active("laptop"), "nothing taken over");
 
-    // The owner has not allowed it: known now, but not as the owner.
-    let r = sign_in(&laptop, Some(&list), "Admin").await;
-    assert_eq!(r.status, 403, "{}", r.body);
-    assert!(server.pairing.is_active("laptop"));
-    assert_eq!(sign_in(&laptop, None, "Nobody").await.status, 403);
+    // The owner has not allowed it: whoever cannot sign in changes nothing.
+    for user in ["Admin", "Nobody"] {
+        let r = sign_in(&laptop, Some(&list), user).await;
+        assert_eq!(r.status, 403, "{}", r.body);
+        assert!(!server.pairing.is_active("laptop"));
+    }
 
     assert_eq!(allow(&bearer, true).await, 200);
     let me = server
@@ -851,11 +852,12 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     // challenge on, or for another account: of no use here.
     let foreign_cert = format!("sha256:{}", "ab".repeat(32));
     for (as_signed, seen) in [("Admin", foreign_cert.as_str()), ("Kid", own.as_str())] {
-        let r = signed(&laptop, None, "Admin", as_signed, seen).await;
+        let r = signed(&laptop, Some(&list), "Admin", as_signed, seen).await;
         assert_eq!(r.status, 401, "{}", r.body);
     }
-    let r = sign_in(&laptop, None, "admin").await;
+    let r = sign_in(&laptop, Some(&list), "admin").await;
     assert_eq!(r.status, 200, "{}", r.body);
+    assert!(server.pairing.is_active("laptop"));
     let tokens = r.json();
     assert_eq!(tokens["scope"], "member");
     let device = token(&tokens, "access_token").to_owned();

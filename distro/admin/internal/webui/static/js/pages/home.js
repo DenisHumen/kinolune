@@ -12,6 +12,7 @@ import { connectDialog, filmsDialog, jobs, noFilms } from './home-jobs.js';
 import { firstDay, firstLine } from './setup.js';
 import { placesPage } from './files.js';
 import { poster } from './library.js';
+import { devicesOf } from './library-parts.js';
 
 const HEALTH = ['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'backups', 'snapshots', 'apps', 'libraryStatus', 'users', 'places'];
 
@@ -38,9 +39,9 @@ function phrase(ctx) {
 const fact = (name, value, testid) => h('span', name ? `${name} ` : null, h('b', { 'data-testid': testid }, value));
 /** "5 devices, 2 watching", from the media server; nothing when it does not say. */
 function around(store) {
-  const list = store.data('devices')?.devices;
+  const list = store.data('devices');
   if (!list) return null;
-  const n = list.filter((d) => !d.revoked_ms && d.kind !== 'server').length;
+  const n = devicesOf(list).length;
   const on = store.data('activity')?.sessions || 0;
   return h('span.seen', [n ? tn('home.devices', n) : on ? '' : t('home.no_devices'), on ? tn('home.watching', on) : ''].filter(Boolean).join(', '));
 }

@@ -722,7 +722,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
         ),
         (
             "DELETE /api/v1/system/account",
-            vec![call("DELETE", "/api/v1/system/account", 200)],
+            vec![
+                call("DELETE", "/api/v1/system/account", 200),
+                call("DELETE", "/api/v1/system/account?close=true", 200),
+            ],
         ),
         (
             "POST /api/v1/system/account/sign-in",

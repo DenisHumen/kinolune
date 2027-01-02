@@ -3917,6 +3917,7 @@
   "library.language_text": "Films found already are updated by themselves. Where there is no description in this language, another one stays.",
   "library.language_set": "Language chosen, descriptions are being updated",
   "library.task_language": "Language of descriptions",
+  "library.dev_server": "Server",
   "account.title": "Kinolune account",
   "account.text": "Sign in the same way as in the app. Phones and TVs of this account find the server by themselves, without an address or a code.",
   "account.needs": "Needs Kinolune+. Without it, devices connect with a code as before.",
@@ -3933,7 +3934,6 @@
   "account.out_x": "Sign out of {name}",
   "account.out_title": "Sign the server out of the account?",
   "account.out_keeps": "Devices that are connected already stay",
-  "account.out_new": "New devices will need a code",
   "account.task_out": "Signing out of {name}",
   "account.task_join": "Connecting the server to the account",
   "account.no_answer": "That did not work. Try again.",
@@ -3960,5 +3960,13 @@
   "account.off": "One of the devices has turned off keeping the key in the account. Turn it on there, or connect devices with a code.",
   "account.removed": "The server was removed from the account on another device. To bring it back, sign out and sign in again.",
   "account.unsupported": "This account cannot connect a server yet.",
-  "account.unreachable": "The sign-in service does not answer. The server tries again by itself."
+  "account.unreachable": "The sign-in service does not answer. The server tries again by itself.",
+  "account.out_open": "New devices of this account can still connect by themselves. You can stop that here after you sign out",
+  "account.price": "For devices to connect by themselves, the account keeps the key of your library. With it Kinolune could technically read what you sync: history, profiles and passwords of network folders.",
+  "account.lets_in": "Whoever signs in to the Kinolune account of your devices connects to the server without a code.",
+  "account.close": "Close this way in",
+  "account.close_title": "Close the way in through the account?",
+  "account.close_new": "New devices will need a code",
+  "account.close_again": "A device that is still signed in to the account opens it again. Sign out there first",
+  "account.task_close": "Closing the way in through the account"
 }

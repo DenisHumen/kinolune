@@ -47,6 +47,9 @@ impl std::fmt::Debug for CloudAccess {
     }
 }
 
+/// All letters read at once: a cloud that gives out more gets no more memory.
+const MAX_MAILS: u64 = 64 * 1024 * 1024;
+
 fn storage(access: CloudAccess, cache: SyncCache) -> KinoluneSyncFs {
     let auth = CloudAuth {
         store: access.store,
@@ -131,10 +134,16 @@ fn write_letter(fs: &KinoluneSyncFs, letter: &AccountLetter) -> Result<(), VfsEr
 /// What the devices left for the account, the texts of their letters.
 fn letters(fs: &KinoluneSyncFs) -> Result<Vec<String>, Error> {
     let mut out = Vec::new();
+    let mut room = MAX_MAILS;
     for e in listed(fs)? {
         if !e.name.ends_with(MAIL_EXT) || e.metadata.size > MAX_MAIL {
             continue;
         }
+        let Some(left) = room.checked_sub(e.metadata.size) else {
+            tracing::warn!(target: "pa_catalog::cloud_sync", "too many letters");
+            break;
+        };
+        room = left;
         let file = fs.open(&e.path).map_err(refused)?;
         let mut text = vec![0; usize::try_from(file.size()).unwrap_or_default()];
         file.read_exact_at(0, &mut text).map_err(refused)?;

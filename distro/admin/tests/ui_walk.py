@@ -6,7 +6,8 @@
 Goes from the first page to whatever is linked, in each language on a computer, then on a phone.
 A page is bad when it does not end loading, throws, asks the server something it refuses, shows
 an error, is wider than the screen, or shows a key, "undefined" or a sentence of another language.
-It only looks: nothing is pressed but links. CHROME=path takes another browser.
+It only looks: nothing is pressed but links. CHROME=path takes another browser,
+UI_BROWSER=firefox or webkit (Safari) another engine.
 
 UI_PRESS=1, for the demo server only (ALPHA_ADMIN_DEMO): on every page it also presses each
 button and each item of each menu, and judges what opens in the same way.
@@ -24,6 +25,7 @@ from playwright.sync_api import Error, expect, sync_playwright
 URL = os.environ["UI_URL"].rstrip("/") + "/"
 OUT = os.path.join(os.environ.get("UI_OUT", "."), "walk")
 LANGS = os.environ.get("UI_LANGS", "uk,ru,en").split(",")
+ENGINE = os.environ.get("UI_BROWSER", "chromium")
 LIMIT = int(os.environ.get("UI_LIMIT", "150"))
 # Pages of one sort: a few tell as much as all of them.
 MANY = re.compile(r"^#/(catalog|backups/versions|services|files|shares/[^/]+/files|library)/[^/]+")
@@ -68,7 +70,7 @@ class Walk:
     def __init__(self, browser, lang, size, phone):
         self.name = f"{lang}-{'phone' if phone else 'computer'}"
         self.ctx = browser.new_context(ignore_https_errors=True, locale={"uk": "uk-UA", "ru": "ru-RU", "en": "en-GB"}[lang],
-                                       viewport={"width": size[0], "height": size[1]}, has_touch=phone, is_mobile=phone)
+                                       viewport={"width": size[0], "height": size[1]}, has_touch=phone, **({} if ENGINE == "firefox" else {"is_mobile": phone}))
         self.ctx.add_init_script(f"localStorage.setItem('kinolune-admin-lang', '{lang}')")
         self.page = self.ctx.new_page()
         self.page.set_default_timeout(30_000)
@@ -77,7 +79,7 @@ class Walk:
         self.page.on("console", lambda m: self.heard.append("console: " + m.text.split("\n    at ")[0]) if m.type == "error" and "Failed to load resource" not in m.text else None)
         self.page.on("response", lambda r: self.heard.append(f"{r.status} {r.request.method} {r.url.split('/', 3)[-1]}") if r.status >= 400 else None)
         # Aborted: the page was left. Changed: a container started or stopped on the computer of the test.
-        self.page.on("requestfailed", lambda r: self.heard.append(f"lost: {r.url} {r.failure}") if not re.search("ERR_ABORTED|ERR_NETWORK_CHANGED", str(r.failure)) else None)
+        self.page.on("requestfailed", lambda r: self.heard.append(f"lost: {r.url} {r.failure}") if not re.search("ERR_ABORTED|ERR_NETWORK_CHANGED|NS_BINDING_ABORTED|cancelled|Load request cancelled", str(r.failure)) else None)
         self.lang, self.bad, self.seen = lang, {}, []
 
     def sign_in(self):
@@ -106,6 +108,7 @@ class Walk:
         r = p.evaluate(READ, self.words)
         wrong += sorted(set(self.heard))
         wrong += ["empty"] if r["empty"] else []
+        wrong += ["signed out"] if p.get_by_test_id("login-user").count() else []
         for k in ("keys", "broken", "foreign", "alerts", "wide"):
             wrong += [f"{k}: {x[:160]}" for x in dict.fromkeys(r[k])]
         self.seen.append((href, r["head"]))
@@ -200,7 +203,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     total = 0
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        browser = getattr(p, ENGINE).launch(executable_path=os.environ.get("CHROME") or None)
         for lang, size, phone in [(x, (1366, 900), False) for x in LANGS] + [(LANGS[0], (390, 844), True)]:
             w = Walk(browser, lang, size, phone)
             w.sign_in()

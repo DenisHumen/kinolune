@@ -398,3 +398,102 @@ async fn a_cancelled_sign_in_signs_nobody_in() {
     assert_eq!(server.status().await["state"], "signed_out");
     server.stop().await;
 }
+
+/// Whoever had a device may have kept the keys of the account.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_device_leaves_no_way_in() {
+    let api = Arc::new(api());
+    let a = Arc::clone(&api);
+    let phone = blocking(move || {
+        let phone = Phone::new(ACCOUNT);
+        assert_eq!(phone.sign_in(&a), AccountStep::Created);
+        phone
+    })
+    .await;
+    let server = Running::start(&api, tempfile::tempdir().unwrap()).await;
+    server.sign_in(&api, ACCOUNT).await;
+    server.until("ready").await;
+    let (before, _) = api.account_key().unwrap();
+
+    let path = format!("/api/v1/devices/{}", phone.id());
+    assert_eq!(server.ask("DELETE", &path, None).await.0, 204);
+    // At once, not with the next letters.
+    let end = Instant::now() + Duration::from_secs(20);
+    while api.account_key().unwrap().0 == before {
+        assert!(Instant::now() < end, "the old keys still open the family");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(server.until("ready").await["lets_in"], true);
+    assert_eq!(server.devices().await, std::slice::from_ref(&server.id));
+
+    // With the new ones a device gets in as before.
+    let a = Arc::clone(&api);
+    let tablet = blocking(move || {
+        let tablet = Phone::new(ACCOUNT);
+        assert_eq!(tablet.sign_in(&a), AccountStep::Joined);
+        tablet
+    })
+    .await;
+    server
+        .ask("PUT", "/api/v1/system/account", Some(json!({})))
+        .await;
+    assert!(server.devices().await.contains(&tablet.id()));
+    server.stop().await;
+    blocking(move || drop((phone, tablet))).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_account_lets_in_until_it_is_told_not_to() {
+    let api = Arc::new(api());
+    let server = Running::start(&api, tempfile::tempdir().unwrap()).await;
+    assert_eq!(server.status().await["lets_in"], false);
+    server.sign_in(&api, ACCOUNT).await;
+    server.until("ready").await;
+    let a = Arc::clone(&api);
+    let phone = blocking(move || {
+        let phone = Phone::new(ACCOUNT);
+        assert_eq!(phone.sign_in(&a), AccountStep::Joined);
+        phone
+    })
+    .await;
+    server
+        .ask("PUT", "/api/v1/system/account", Some(json!({})))
+        .await;
+
+    let path = "/api/v1/system/account";
+    let (_, now) = server.ask("DELETE", path, None).await;
+    assert_eq!(
+        (&now["state"], &now["lets_in"]),
+        (&json!("signed_out"), &json!(true))
+    );
+    let close = format!("{path}?close=true");
+    let (_, now) = server.ask("DELETE", &close, None).await;
+    assert_eq!(now["lets_in"], false);
+    assert!(server.devices().await.contains(&phone.id()));
+    server.stop().await;
+    blocking(move || drop(phone)).await;
+}
+
+/// The backend was away when the administrator signed out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_could_not_be_ended_ends_later() {
+    let api = api();
+    let server = Running::start(&api, tempfile::tempdir().unwrap()).await;
+    server.sign_in(&api, ACCOUNT).await;
+    server.until("ready").await;
+    api.logout(false);
+    let (_, now) = server.ask("DELETE", "/api/v1/system/account", None).await;
+    assert_eq!(now["state"], "signed_out");
+    let dir = server.stop().await;
+
+    api.logout(true);
+    api.take_log();
+    let server = Running::start(&api, dir).await;
+    let end = Instant::now() + Duration::from_secs(20);
+    let ended = |log: &[String]| log.iter().any(|l| l.contains("/v1/auth/logout"));
+    while !ended(&api.take_log()) {
+        assert!(Instant::now() < end, "the session lives on");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    server.stop().await;
+}

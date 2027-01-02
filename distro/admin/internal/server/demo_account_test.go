@@ -21,11 +21,12 @@ type demoAccount struct {
 	provider string
 	asked    time.Time
 	in       bool
+	open     bool
 }
 
 func (a *demoAccount) status() map[string]any {
 	if a.end == "none" {
-		return map[string]any{"available": false, "state": "signed_out", "providers": []string{}}
+		return map[string]any{"available": false, "state": "signed_out", "providers": []string{}, "lets_in": false}
 	}
 	out := map[string]any{"available": true, "state": "signed_out", "providers": []string{"apple", "google"}}
 	waited := time.Since(a.asked)
@@ -40,6 +41,8 @@ func (a *demoAccount) status() map[string]any {
 		out["state"] = "signing_in"
 		out["page"] = map[string]any{"url": "https://example.org/signin/demo", "user_code": "BCDF-GHJK", "expires_in_secs": int((10*time.Minute - waited).Seconds())}
 	}
+	a.open = a.open || out["state"] == "ready"
+	out["lets_in"] = a.open
 	return out
 }
 
@@ -66,7 +69,10 @@ func (a *demoAccount) serve(on func(string, func(http.ResponseWriter, *http.Requ
 			a.end = "ready"
 		}
 	}))
-	on("DELETE /api/v1/system/account", answer(forget))
+	on("DELETE /api/v1/system/account", answer(func(r *http.Request) {
+		forget(r)
+		a.open = a.open && r.URL.Query().Get("close") != "true"
+	}))
 	on("POST /api/v1/system/account/sign-in", answer(func(r *http.Request) {
 		var v struct{ Provider string }
 		_ = json.NewDecoder(r.Body).Decode(&v)
