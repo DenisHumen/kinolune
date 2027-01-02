@@ -161,7 +161,7 @@ void main() {
     await settle(t);
     final above = FocusNode(debugLabel: 'above');
     addTearDown(above.dispose);
-    var value = 2;
+    var value = 0;
     unawaited(
       showKForm<void>(
         context: t.element(find.byType(AppShell)),
@@ -195,9 +195,9 @@ void main() {
     await settle(t, 2);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await settle(t, 2);
-    expect(on(2), isTrue);
+    expect(on(0), isTrue);
     // Inside the row the arrows go one by one.
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await settle(t, 2);
     expect(on(1), isTrue);
   });
