@@ -237,6 +237,30 @@ def people(v, _state):
     ok("a folder moved to another storage with its versions")
 
 
+def degraded(v, state):
+    v.login()
+    for _ in range(60):
+        if v.pool()["health"]["state"] == "degraded":
+            break
+        time.sleep(5)
+    need(v.pool()["health"]["state"] == "degraded", f"the pool does not see the loss: {v.pool()['health']}")
+    film(v, state)
+    ok("the other disk is gone, the film is there")
+
+
+def replaced(v, state):
+    v.login()
+    pool = v.pool()
+    got = sorted(m.get("device") or "" for m in pool["health"]["members"])
+    want = sorted(v.drive(s)["device"] for s in ("spare", "fresh"))
+    need(pool["health"]["state"] == "ok" and got == want, f"{pool['health']}, want {want}")
+    out = v.sh("btrfs scrub start -B /var/srv/pools/tank; btrfs filesystem df /var/srv/pools/tank")
+    need("no errors found" in out, out)
+    need(all(", RAID1: " in x or "GlobalReserve" in x or "total=0.00B" in x for x in out.splitlines() if "total=" in x), f"one copy: {out}")
+    film(v, state)
+    ok("the disk chosen on the page took its place, both copies are there")
+
+
 def refused(v, _state):
     need(v.sh("getenforce") == "Enforcing", "SELinux is not enforcing")
     out = v.sh("journalctl --no-pager -o cat _TRANSPORT=audit | grep 'avc: *denied' | grep 'permissive=0' | grep -v '{ mac_admin } .*comm=\"chcon\"' | sort -u | head", False)
@@ -248,13 +272,13 @@ def main():
     p = argparse.ArgumentParser()
     for a in ("--admin", "--state", "--ssh"):
         p.add_argument(a, required=True)
-    p.add_argument("step", choices=("first", "second", "lost", "people", "refused"))
+    p.add_argument("step", choices=("first", "second", "lost", "people", "degraded", "replaced", "refused"))
     a = p.parse_args()
     state = {}
     if a.step != "first":
         with open(a.state, encoding="utf-8") as f:
             state = json.load(f)
-    {"first": first, "second": second, "lost": lost, "people": people, "refused": refused}[a.step](VM(a), state)
+    {"first": first, "second": second, "lost": lost, "people": people, "degraded": degraded, "replaced": replaced, "refused": refused}[a.step](VM(a), state)
     with open(a.state, "w", encoding="utf-8") as f:
         json.dump(state, f)
 

@@ -80,7 +80,13 @@ func (s *Server) addFilms(ctx context.Context, user, name, at, language string) 
 // ever opening these pages would otherwise be asked for a folder of films on
 // a server that has none. It ends when that is settled, or with ctx.
 func (s *Server) FirstFilms(ctx context.Context, language string) {
-	for wait := 2 * time.Second; ; wait = min(2*wait, 5*time.Minute) {
+	// The phone may be at the door in the first minute, and the media server
+	// needs a part of it to start: two seconds for that long, rarer afterwards.
+	wait := 2 * time.Second
+	for try := 0; ; try++ {
+		if try > 30 {
+			wait = min(2*wait, 5*time.Minute)
+		}
 		once, cancel := context.WithTimeout(ctx, 30*time.Second)
 		settled, err := s.firstFilms(once, language)
 		cancel()

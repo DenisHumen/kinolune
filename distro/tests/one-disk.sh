@@ -91,6 +91,12 @@ wait_ssh
 check "the first version is back" test "$(vm 'sed -n s/^ALPHA_OS_VERSION=//p /usr/share/alpha/version')" = "${UI_V1}"
 kept "after an update and a rollback"
 
+# BUG-852: how the system went down the last time.
+codes() { admin GET /api/v1/notices | json "' '.join(sorted(n['code'] for n in d['notices'] or [] if n['code'] in ('stopped_hard', 'crashed')))"; }
+check "restarts in order are no news" test -z "$(codes)"
+check "the kernel restarts after a crash" vm "grep -qw panic=30 /proc/cmdline && test \"\$(cat /proc/sys/kernel/panic)\" = 30"
+check "the watchdog is on" vm "systemctl show -p RuntimeWatchdogUSec | grep -qx 'RuntimeWatchdogUSec=2min' && grep -qx active /sys/class/watchdog/watchdog0/state"
+
 log "The power goes"
 "${QEMU_EXEC_ARR[@]}" sh -c "kill -9 \$(cat '${W}/qemu.pid')"
 sleep 3
@@ -101,6 +107,20 @@ vm_start power-cut \
 wait_ssh
 vm systemctl is-system-running --wait >/dev/null || true
 kept "after a power cut"
+check "the power cut is told" test "$(codes)" = stopped_hard
+
+log "The kernel crashes"
+boot_id() { vm cat /proc/sys/kernel/random/boot_id; }
+before="$(boot_id)"
+vm "echo 1 > /proc/sys/kernel/sysrq; (sleep 1; echo c > /proc/sysrq-trigger) >/dev/null 2>&1 &" || true
+sleep 40
+wait_ssh
+check "it restarted by itself" test "$(boot_id)" != "${before}"
+vm systemctl is-system-running --wait >/dev/null || true
+kept "after a crash"
+check "the crash is told" test "$(codes)" = "crashed stopped_hard"
+reason="$(admin GET /api/v1/notices | json "next(n['params']['reason'] for n in d['notices'] if n['code'] == 'crashed')")"
+check "with its reason: ${reason}" grep -qi sysrq <<< "${reason}"
 # loadkeys: of Fedora itself, the keyboard is set all the same.
 DENIED="$(vm "journalctl -o cat --no-pager _TRANSPORT=audit | grep 'avc: *denied' | grep 'permissive=0' | grep -v -e '{ mac_admin } .*comm=\"chcon\"' -e '{ dac_override } .*comm=\"loadkeys\"' | sort -u | head -20" || true)"
 check "SELinux refused nothing: ${DENIED}" test -z "${DENIED}"

@@ -165,7 +165,7 @@ func About(code string) string {
 	switch {
 	case code == CodeSpaceLow || code == "space_full" || code == "pool_full_of_files" || code == "snapshots_pruned" || code == "snapshots_floor":
 		return AboutSpace
-	case strings.HasPrefix(code, "ups_"):
+	case strings.HasPrefix(code, "ups_") || code == CodeStoppedHard:
 		return AboutPower
 	case strings.HasPrefix(code, "backup_") || strings.HasPrefix(code, "restore_") || code == "snapshot_failed" || code == "clock_wrong":
 		return AboutCopies

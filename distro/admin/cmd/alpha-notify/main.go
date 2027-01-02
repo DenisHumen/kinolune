@@ -23,6 +23,8 @@
 //	                                       (alpha-pool-health.timer, every 5 minutes;
 //	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
+//	alpha-notify started | stopped         how the computer went down the last time
+//	                                       (kinolune-last-stop.service, BUG-852)
 //	alpha-notify send                      what is new goes out by mail and ntfy, as
 //	                                       /etc/alpha/notify.json says (kinolune-notify.path
 //	                                       and .timer, DIST-073)
@@ -60,7 +62,7 @@ var log = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub …")
+		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub|started|stopped …")
 		os.Exit(2)
 	}
 	limit := 12 * time.Hour
@@ -70,6 +72,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	store := &notify.Store{Dir: notify.DefaultDir}
+	stops := notify.Stops{Root: "/", Dir: notify.DefaultDir}
 	var err error
 	switch os.Args[1] {
 	case "mdadm":
@@ -101,6 +104,14 @@ func main() {
 	case "send":
 		host, _ := os.Hostname()
 		err = (&notify.Sender{Store: store, Settings: notify.SettingsPath, Sent: notify.SentPath, Language: notify.Language(), Host: host, Now: time.Now, Log: log}).Send(ctx)
+	case "started":
+		var n notify.Notice
+		var ok bool
+		if n, ok, err = stops.Started(); ok {
+			err = errors.Join(err, add(ctx, store, n))
+		}
+	case "stopped":
+		err = stops.Stopped()
 	case "busy":
 		busy(ctx)
 	case "mounts":

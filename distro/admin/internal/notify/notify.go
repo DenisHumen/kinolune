@@ -77,6 +77,10 @@ const (
 	CodeUPSShutdown = "ups_shutdown"
 	CodeUPSOld      = "ups_battery_old"
 	CodeUPSLost     = "ups_lost"
+
+	// How the computer went down the last time (BUG-852).
+	CodeStoppedHard = "stopped_hard"
+	CodeCrashed     = "crashed"
 )
 
 // Notice is one problem.

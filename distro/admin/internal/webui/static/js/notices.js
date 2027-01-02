@@ -60,6 +60,10 @@ export function noticeWords(n, s) {
       return { title: [t('notice.raid_rebuilt.title', { array: p.array || '—' })], body: t('notice.raid_rebuilt.text') };
     case 'ups_on_battery': case 'ups_power_back': case 'ups_shutdown': case 'ups_battery_old': case 'ups_lost':
       return { title: [t(`notice.${n.code}.title`)], body: t(`notice.${n.code}.text`, { charge: p.charge || '—', minutes: p.minutes || '—' }), link: '#/services/settings' };
+    case 'stopped_hard':
+      return { title: [t('notice.stopped_hard.title')], body: t('notice.stopped_hard.text') };
+    case 'crashed':
+      return { title: [t('notice.crashed.title')], body: t('notice.crashed.text'), details: p.reason, link: '#/services/settings' };
     case 'disk_check_failed':
       return { title: [t('notice.disk_check_failed.title', { disk: p.disk || '—' })], body: t('notice.disk_check_failed.text'), link: '#/storage' };
     case 'spare_used': case 'spare_failed':

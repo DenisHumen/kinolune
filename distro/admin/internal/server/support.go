@@ -15,6 +15,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/hardware"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
@@ -82,6 +83,8 @@ type supportNotice struct {
 	Level string    `json:"level"`
 	Count int       `json:"count"`
 	Last  time.Time `json:"last"`
+	// Reason of a crash: the last words of the kernel.
+	Reason string `json:"reason,omitempty"`
 }
 
 type supportTask struct {
@@ -231,7 +234,11 @@ func (s *Server) support(ctx context.Context) supportFile {
 	if s.Notices != nil {
 		if list, err := s.Notices.List(); err == nil {
 			for _, n := range list {
-				f.Notices = append(f.Notices, supportNotice{n.Code, n.Level, n.Count, n.Last})
+				reason := ""
+				if n.Code == notify.CodeCrashed {
+					reason = scrubKernel(n.Params["reason"], nil)
+				}
+				f.Notices = append(f.Notices, supportNotice{n.Code, n.Level, n.Count, n.Last, reason})
 			}
 		} else {
 			f.Missing = append(f.Missing, "notices")
