@@ -283,6 +283,15 @@ func (failing) Journal(context.Context, string, int) ([]system.JournalEntry, err
 	return out, nil
 }
 
+func (f failing) Kernel(ctx context.Context) ([]system.JournalEntry, error) {
+	out, err := f.Journal(ctx, "", 0)
+	for range 3 {
+		out = append(out, system.JournalEntry{Time: time.Now(), Priority: 4,
+			Message: "mt7921e 0000:02:00.0: Direct firmware load for mediatek/WIFI_RAM_CODE_MT7922_1.bin failed with error -2"})
+	}
+	return out, err
+}
+
 const journalLines = `cannot open /var/srv/media/attic/Anna/Паспорт.pdf: No such file or directory
 login of maksym from 192.168.1.23 and fe80::1c2b:3aff:fe4d:5e6f refused
 password=hunter2-mail user=Максим token: "S3KEYsecret" {"api_key":"AKIAEXAMPLE","n":5}
@@ -306,14 +315,15 @@ func TestSupportFileHasNothingPersonal(t *testing.T) {
 			t.Errorf("%q is in the file: %s", s, r.raw)
 		}
 	}
-	for _, s := range []string{"alpha-media.service", "exit code 101", "No such file or directory", `"people": 3`} {
+	for _, s := range []string{"alpha-media.service", "exit code 101", "No such file or directory", `"people": 3`,
+		"0000:02:00.0: Direct firmware load for mediatek/WIFI_RAM_CODE_MT7922_1.bin failed", `"count": 3`, `"hardware"`} {
 		if !strings.Contains(r.raw, s) {
 			t.Errorf("%q is not in the file: %s", s, r.raw)
 		}
 	}
 	// Who lives here is not known: no journal.
 	h.fail = privhelper.OpUsers
-	if r = c.do("GET", "/api/v1/support-file", nil); strings.Contains(r.raw, "exit code") || !strings.Contains(r.raw, `"missing": [`) {
+	if r = c.do("GET", "/api/v1/support-file", nil); strings.Contains(r.raw, "exit code") || strings.Contains(r.raw, "kernel_warnings") || !strings.Contains(r.raw, `"missing": [`) {
 		t.Error(r.raw)
 	}
 }

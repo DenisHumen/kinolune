@@ -105,6 +105,9 @@ echo '{"__REALTIME_TIMESTAMP":"1795593601000000","PRIORITY":"3","MESSAGE":[104,1
 	if _, err := sd.Journal(ctx, "../../etc/passwd", 10); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign unit journal: %v", err)
 	}
+	if _, err := sd.Kernel(ctx); err == nil || !strings.Contains(err.Error(), "bad unit --dmesg") {
+		t.Fatalf("the journal of the kernel: %v", err)
+	}
 	if _, err := sd.Journal(ctx, "smb.service", 10); err == nil {
 		t.Fatal("journalctl failure must be reported")
 	}
