@@ -198,7 +198,7 @@ vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = t
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
 # HEALTH_WAIT: alpha-health-lib.sh reads the file after it has used ALPHA_HEALTH_WAIT.
 vm "mkdir -p /etc/alpha && echo HEALTH_WAIT=90 > /etc/alpha/health.conf"
-if [[ -n "${INSTALLED}" ]] && ! vm "bootc status --format json" | grep -qF "${VM_REPO}:e2e"; then
+if [[ -n "${INSTALLED}" ]] && ! grep -qF "${VM_REPO}:e2e" <<< "$(vm "bootc status --format json")"; then
     # It follows the public channel and wants a signature; the registry of the test has none.
     push v1
     vm "python3 -c 'import json
