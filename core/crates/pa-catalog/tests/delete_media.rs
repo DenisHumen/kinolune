@@ -644,6 +644,7 @@ impl Vfs for Remembers {
     }
 }
 
+#[derive(Debug)]
 struct Same(Arc<Remembers>);
 
 impl Connector for Same {
