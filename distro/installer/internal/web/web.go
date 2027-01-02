@@ -404,7 +404,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		keyboards = append(keyboards, choice{def.Keyboard, tui.KeyboardText(def.Keyboard)})
 	}
 	reply(w, http.StatusOK, map[string]any{
-		"keyboards": keyboards, "zones": answers.Timezones,
+		"keyboards": keyboards, "zones": answers.Timezones, "old_zones": answers.OldTimezones,
 		"disks": list, "blocked": others, "ports": ports, "tpm": s.env.TPM(),
 		"system_bytes": install.ESPSize + install.BootSize,
 		"min_size":     tui.Units(lang, disks.FormatDecimal(disks.DefaultMinSize)),

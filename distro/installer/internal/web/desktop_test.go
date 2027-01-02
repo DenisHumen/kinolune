@@ -34,6 +34,11 @@ func TestDesktop(t *testing.T) {
 	if code != 422 || out["errors"].(map[string]any)["desk"] == nil {
 		t.Errorf("a time zone that is not there: %d %v", code, out)
 	}
+	// What Chrome calls the zone of Kyiv.
+	_, m := c.do("GET", "/api/machine?lang=uk", nil)
+	if now := m["old_zones"].(map[string]any)["Europe/Kiev"]; now != "Europe/Kyiv" {
+		t.Errorf("old_zones: %v", now)
+	}
 	f["timezone"] = "Europe/Warsaw"
 	code, out = c.do("POST", "/api/install", f)
 	ok(t, "install", code, 202, out)

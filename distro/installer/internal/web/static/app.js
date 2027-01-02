@@ -152,13 +152,17 @@ function drawBios() {
 // --- the steps ---------------------------------------------------------------
 
 async function load() {
+  const suggested = machine?.defaults.keyboard;
   machine = await api(`/api/machine?lang=${hello.lang}`);
+  // Another language: its keyboard, unless the person has chosen one.
+  if (hello.desktop && form && form.keyboard === suggested) form.keyboard = machine.defaults.keyboard;
   if (!form) {
     let kept = {};
     try { kept = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { /* nothing kept */ }
     form = { ...machine.defaults, ...kept };
     // The phone is in the same place as the computer.
     if (hello.desktop && !form.timezone) form.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    if (hello.desktop) form.timezone = machine.old_zones[form.timezone] ?? form.timezone;
     form = { ...form, password: '', again: '', confirm: '' };
   }
   form.lang = hello.lang;
@@ -511,7 +515,7 @@ function drawFailed(s) {
 async function greet(lang) {
   hello = await api(`/api/hello?lang=${encodeURIComponent(lang)}`);
   document.documentElement.lang = hello.lang;
-  document.getElementById('version').textContent = hello.version;
+  document.getElementById('version').textContent = (hello.desktop ? 'Desktop ' : '') + hello.version;
   const pick = document.getElementById('lang');
   pick.setAttribute('aria-label', t('web.language'));
   pick.replaceChildren(...hello.languages.map((l) => el('option', { value: l.code, selected: l.code === hello.lang }, l.name)));

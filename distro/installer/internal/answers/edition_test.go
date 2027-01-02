@@ -53,6 +53,7 @@ func TestDesktopRules(t *testing.T) {
 		"timezone":       {change(lang, `"timezone":"Europe/Atlantis"`), "timezone:"},
 		"timezone path":  {change(lang, `"timezone":"../../etc/shadow"`), "timezone:"},
 		"local timezone": {change(lang, `"timezone":"Local"`), "timezone:"},
+		"server digest":  {change(lang, `"image":{"target":"ghcr.io/denishumen/alpha-os@sha256:`+strings.Repeat("a", 64)+`"}`), "image.target:"},
 		"server updates": {change(lang, `"image":{"target":"ghcr.io/denishumen/alpha-os:stable"}`), "image.target:"},
 	} {
 		if _, err := LoadFor(strings.NewReader(c.js), EditionDesktop); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -63,6 +64,21 @@ func TestDesktopRules(t *testing.T) {
 		js := strings.Replace(change(`"edition":"desktop",`, ""), lang, extra, 1)
 		if _, err := LoadFor(strings.NewReader(js), EditionServer); err == nil {
 			t.Errorf("Server takes %s", extra)
+		}
+	}
+}
+
+// A language with a region has the same suggestions; the names browsers keep
+// for a zone become those of today.
+func TestDesktopSuggestions(t *testing.T) {
+	for lang, want := range map[string][2]string{
+		`"language":"uk_UA"`:                            {"us,ua", "Europe/Kyiv"},
+		`"language":"uk","timezone":"Europe/Kiev"`:      {"us,ua", "Europe/Kyiv"},
+		`"language":"en_GB","timezone":"Asia/Calcutta"`: {"us", "Asia/Kolkata"},
+	} {
+		a, err := LoadFor(strings.NewReader(strings.Replace(desktopAnswers, `"language":"uk"`, lang, 1)), EditionDesktop)
+		if err != nil || a.Keyboard != want[0] || a.Timezone != want[1] {
+			t.Errorf("%s: %+v %v", lang, a, err)
 		}
 	}
 }

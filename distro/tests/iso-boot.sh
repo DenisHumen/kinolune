@@ -268,10 +268,10 @@ def desktop_installed():
          "/$(sed -n s/^LayoutList=//p ~/.config/kxkbrc)/$(readlink /etc/localtime)/$(sed -n s/^LANG=//p /etc/locale.conf); "
          "echo VIE\"\"WER=$(getent passwd viewer | wc -l); "
          "echo UPD\"\"ATES=$(echo smoke-test-pw | sudo -S bootc status 2>/dev/null | grep -c alpha-os-desktop:stable)\r")
-    groups = wait(r"GROUPS=(.*)\r?\n", 30, "Desktop: groups read").group(1).split()
+    groups = wait(r"GROUPS=([^\r\n]*)\r?\n", 30, "Desktop: groups read").group(1).split()
     if not {"wheel", "kinolune"} <= set(groups):
         bad.append(f"groups: {groups}")
-    m = wait(r"CHOICES=(.*)\r?\n", 30, "Desktop: choices read")
+    m = wait(r"CHOICES=([^\r\n]*)\r?\n", 30, "Desktop: choices read")
     if m.group(1) != "desktop/us,ua/../usr/share/zoneinfo/Europe/Kyiv/en_US.UTF-8":
         bad.append(f"choices: {m.group(1)!r}")
     if wait(r"VIEWER=(\d+)\r?\n", 30, "Desktop: users read").group(1) != "0":

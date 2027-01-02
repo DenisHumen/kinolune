@@ -69,8 +69,9 @@ func (a *Answers) SetEdition(medium string) error {
 // first everywhere: the password was typed in it in the installer.
 var Keyboards = []string{"us", "us,ua", "us,ru", "us,ua,ru", "us,de", "us,pl", "us,fr", "us,es", "us,it"}
 
-// KeyboardOf is the suggestion for a language of the installer.
+// KeyboardOf is the suggestion for a language of the installer (uk, uk_UA).
 func KeyboardOf(lang string) string {
+	lang, _, _ = strings.Cut(lang, "_")
 	switch lang {
 	case "uk":
 		return "us,ua"
@@ -92,8 +93,15 @@ var Timezones = []string{
 	"Asia/Bangkok", "Asia/Singapore", "Asia/Shanghai", "Asia/Tokyo", "Asia/Seoul", "Australia/Sydney", "Pacific/Auckland",
 }
 
-// TimezoneOf is the suggestion for a language of the installer.
+// OldTimezones: names that browsers still give a zone (Chrome says
+// Europe/Kiev), and the one it has now.
+var OldTimezones = map[string]string{
+	"Europe/Kiev": "Europe/Kyiv", "Asia/Calcutta": "Asia/Kolkata", "Etc/UTC": "UTC",
+}
+
+// TimezoneOf is the suggestion for a language of the installer (uk, uk_UA).
 func TimezoneOf(lang string) string {
+	lang, _, _ = strings.Cut(lang, "_")
 	if lang == "uk" || lang == "ru" {
 		return "Europe/Kyiv"
 	}
@@ -134,11 +142,14 @@ func (a *Answers) editionDefaults() {
 	if a.Timezone == "" {
 		a.Timezone = TimezoneOf(a.Language)
 	}
+	if now, ok := OldTimezones[a.Timezone]; ok {
+		a.Timezone = now
+	}
 }
 
 func (a *Answers) checkEdition(bad func(string, ...any)) {
 	for _, other := range []string{EditionServer, EditionDesktop} {
-		if rest, ok := strings.CutPrefix(a.Image.Target, ImageRepo(other)); ok && other != a.Edition && strings.HasPrefix(rest, ":") {
+		if rest, ok := strings.CutPrefix(a.Image.Target, ImageRepo(other)); ok && other != a.Edition && (strings.HasPrefix(rest, ":") || strings.HasPrefix(rest, "@")) {
 			bad("image.target: %s is the edition %q, the first update would replace the system with it", a.Image.Target, other)
 		}
 	}

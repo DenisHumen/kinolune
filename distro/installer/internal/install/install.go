@@ -448,13 +448,24 @@ const PayloadVersionFile = "/usr/share/alpha/version"
 // the project key is committed); an image built without the key gets the
 // plain registry transport. Devices move to the signed transport later with
 // `bootc switch --enforce-container-sigpolicy` (distro/README.md).
+//
+// With the policy given it reads the build record of the payload all the same:
+// the image has to be of the edition that was asked for. Without a readable
+// record it is then taken as it is.
 func (in *Installer) resolveSignaturePolicy(ctx context.Context) error {
 	img := &in.Answers.Image
-	if !img.SignaturePolicyAuto() {
+	given := !img.SignaturePolicyAuto()
+	if given && img.Runner == answers.RunnerHost { // works without podman
 		return nil
 	}
 	out, err := in.run(ctx, "podman", "run", "--rm", "--pull=never", "--entrypoint", "cat",
 		img.SourceRef(), PayloadVersionFile)
+	if given {
+		if err != nil {
+			return ctx.Err()
+		}
+		return in.checkPayload(string(out))
+	}
 	if err != nil {
 		return fmt.Errorf("reading %s of the payload %s: %w", PayloadVersionFile, img.SourceRef(), err)
 	}

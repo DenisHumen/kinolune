@@ -108,7 +108,12 @@ func TestPayloadOfAnotherEdition(t *testing.T) {
 	desktop.fake.payload = "" // the Server image
 	server := newSetup(t, "04-qemu-ci", qemuAnswers)
 	server.fake.payload = desktopPayload
-	for name, s := range map[string]setup{"desktop": desktop, "server": server} {
+	// The signature policy given in the answer file does not turn this off.
+	given := newSetup(t, "04-qemu-ci", qemuAnswers)
+	given.fake.payload = desktopPayload
+	off := false
+	given.in.Answers.Image.EnforceSignaturePolicy = &off
+	for name, s := range map[string]setup{"desktop": desktop, "server": server, "policy given": given} {
 		err := s.in.Run(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "the image on this medium is the edition") {
 			t.Errorf("%s: %v", name, err)
