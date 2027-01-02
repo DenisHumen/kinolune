@@ -364,8 +364,13 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       maxWidth: 520,
       builder: (c) => FolderPicker(
         title: c.l10n.profilesFolderAdd,
-        prefix: 'profile-folder',
-        okKey: const ValueKey('profile-folder-choose'),
+        keys: (
+          window: const ValueKey('profile-folder-picker'),
+          ok: const ValueKey('profile-folder-choose'),
+          error: const ValueKey('profile-folder-error'),
+          source: (id) => ValueKey('profile-folder-source-$id'),
+          entry: (path) => ValueKey('profile-folder-entry-$path'),
+        ),
       ),
     );
     if (chosen == null) return;

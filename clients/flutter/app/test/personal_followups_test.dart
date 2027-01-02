@@ -486,8 +486,13 @@ void main() {
             builder: (_) => Material(
               child: FolderPicker(
                 title: 'Folder',
-                prefix: 'personal-folder',
-                okKey: const ValueKey('personal-folder-ok'),
+                keys: (
+                  window: const ValueKey('personal-folder-picker'),
+                  ok: const ValueKey('personal-folder-ok'),
+                  error: const ValueKey('personal-folder-error'),
+                  source: (id) => ValueKey('personal-folder-source-$id'),
+                  entry: (path) => ValueKey('personal-folder-entry-$path'),
+                ),
                 sources: [
                   source(1, SourceType.smb, 'media', 'smb://nas/media'),
                   source(2, SourceType.local, 'On this device', '/data'),

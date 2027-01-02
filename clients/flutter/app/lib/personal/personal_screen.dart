@@ -2137,8 +2137,13 @@ Future<void> showAddPersonalFolderDialog(
       maxWidth: 520,
       builder: (c) => FolderPicker(
         title: c.l10n.personalAddFolder,
-        prefix: 'personal-folder',
-        okKey: const ValueKey('personal-folder-ok'),
+        keys: (
+          window: const ValueKey('personal-folder-picker'),
+          ok: const ValueKey('personal-folder-ok'),
+          error: const ValueKey('personal-folder-error'),
+          source: (id) => ValueKey('personal-folder-source-$id'),
+          entry: (path) => ValueKey('personal-folder-entry-$path'),
+        ),
         sources: sources(),
       ),
     );

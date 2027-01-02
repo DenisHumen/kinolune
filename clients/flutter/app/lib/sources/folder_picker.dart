@@ -15,6 +15,16 @@ import 'source_text.dart' show sourceTwinPlace;
 /// A folder of a source, relative to its root; `''` is the whole source.
 typedef FolderOfSource = ({String sourceId, String dir});
 
+/// What the tests and the catalog call the window and its rows: each place has
+/// names of its own.
+typedef FolderPickerKeys = ({
+  Key window,
+  Key ok,
+  Key error,
+  Key Function(String id) source,
+  Key Function(String path) entry,
+});
+
 /// Picks a source, then a folder in it, by browsing (UI-034): the source's
 /// folders as the file browser reads them (live, else what the library
 /// knows). Pops a [FolderOfSource]. For a personal library and for the folders
@@ -23,16 +33,13 @@ class FolderPicker extends StatefulWidget {
   const FolderPicker({
     super.key,
     required this.title,
-    required this.prefix,
-    required this.okKey,
+    required this.keys,
     this.sources,
   });
 
   final String title;
 
-  /// Of the keys of the window and its rows.
-  final String prefix;
-  final Key okKey;
+  final FolderPickerKeys keys;
 
   /// Null: all of the app, as they come.
   final List<ManagedSource>? sources;
@@ -146,7 +153,7 @@ class _FolderPickerState extends State<FolderPicker> {
               : const WorkWaiting(rows: 3),
         for (final s in sources)
           row(
-            ValueKey('${widget.prefix}-source-${s.id}'),
+            widget.keys.source(s.id),
             Icons.storage_rounded,
             l.placeName(s.name),
             () => _open(s, ''),
@@ -158,7 +165,7 @@ class _FolderPickerState extends State<FolderPicker> {
         WorkNotice(
           icon: Icons.cloud_off_outlined,
           text: l.personalFolderListFailed,
-          textKey: ValueKey('${widget.prefix}-error'),
+          textKey: widget.keys.error,
         ),
       ];
     } else if (entries == null) {
@@ -177,7 +184,7 @@ class _FolderPickerState extends State<FolderPicker> {
       rows = [
         for (final e in entries)
           row(
-            ValueKey('${widget.prefix}-entry-${e.relPath}'),
+            widget.keys.entry(e.relPath),
             Icons.folder_outlined,
             e.name,
             () => _open(source, e.relPath),
@@ -186,7 +193,7 @@ class _FolderPickerState extends State<FolderPicker> {
     }
     final canGoUp = source != null && (_dir.isNotEmpty || sources.length > 1);
     return FormWindow(
-      key: ValueKey('${widget.prefix}-picker'),
+      key: widget.keys.window,
       place: (source?.id, _dir),
       padded: false,
       title: source == null
@@ -204,7 +211,7 @@ class _FolderPickerState extends State<FolderPicker> {
       main: source == null
           ? null
           : FormAction(
-              key: widget.okKey,
+              key: widget.keys.ok,
               icon: Icons.check_rounded,
               label: l.personalFolderChoose,
               onPressed: () =>
