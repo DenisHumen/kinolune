@@ -22,13 +22,8 @@ const PORTS: [u16; 4] = [80, 443, 445, 8487];
 
 /// What the firewall lets in, and only while the server is on. mDNS is open on
 /// Desktop anyway.
-const OPENINGS: [&str; 5] = [
-    "-service=http",
-    "-service=https",
-    "-service=ws-discovery",
-    "-port=445/tcp",
-    "-port=8487/tcp",
-];
+const SERVICES: [&str; 3] = ["http", "https", "ws-discovery"];
+const OPEN_PORTS: [&str; 2] = ["445/tcp", "8487/tcp"];
 
 /// Services the sockets and timers of the server start: not in the target, and
 /// to be stopped with it.
@@ -237,15 +232,35 @@ impl Switch<'_> {
     /// Opens or closes the server in the zone this computer uses, now and for
     /// later starts.
     fn firewall(&self, open: bool) -> Result<(), Failure> {
-        let verb = if open { "--add" } else { "--remove" };
-        let rules: Vec<String> = OPENINGS.iter().map(|o| format!("{verb}{o}")).collect();
-        let mut args: Vec<&str> = rules.iter().map(String::as_str).collect();
+        let verb = if open { "add" } else { "remove" };
+        // firewall-cmd takes services or ports, not both at once.
+        let args = |service: &str| {
+            [
+                SERVICES.map(|s| format!("--{service}={s}")).to_vec(),
+                OPEN_PORTS.map(|p| format!("--{verb}-port={p}")).to_vec(),
+            ]
+        };
+        let call = |program, first: &[&str], rules: Vec<String>| {
+            let rules = rules.iter().map(String::as_str);
+            let all: Vec<&str> = first.iter().copied().chain(rules).collect();
+            self.run.run(program, &all).map(drop)
+        };
         if status::active(self.run, &["firewalld.service"])?[0] == "active" {
-            self.run.run("firewall-cmd", &args)?;
-            args.insert(0, "--permanent");
-            self.run.run("firewall-cmd", &args)?;
+            for first in [&[][..], &["--permanent"]] {
+                for rules in args(&format!("{verb}-service")) {
+                    call("firewall-cmd", first, rules)?;
+                }
+            }
         } else {
-            self.run.run("firewall-offline-cmd", &args)?;
+            // Its --remove-service means something else.
+            let service = if open {
+                "add-service"
+            } else {
+                "remove-service-from-zone"
+            };
+            for rules in args(service) {
+                call("firewall-offline-cmd", &[], rules)?;
+            }
         }
         Ok(())
     }
@@ -414,23 +429,31 @@ mod tests {
                 .filter(|l| !l.contains("ActiveState"))
                 .collect()
         };
-        let open = "--add-service=http --add-service=https --add-service=ws-discovery --add-port=445/tcp --add-port=8487/tcp";
+        let wall = |verb: &str| {
+            let services = format!(
+                "--{verb}-service=http --{verb}-service=https --{verb}-service=ws-discovery"
+            );
+            let ports = format!("--{verb}-port=445/tcp --{verb}-port=8487/tcp");
+            [
+                format!("firewall-cmd {services}"),
+                format!("firewall-cmd {ports}"),
+                format!("firewall-cmd --permanent {services}"),
+                format!("firewall-cmd --permanent {ports}"),
+            ]
+        };
         assert_eq!(
             did(&fake),
             [
-                "systemctl start kinolune-server.target".to_string(),
-                format!("firewall-cmd {open}"),
-                format!("firewall-cmd --permanent {open}"),
-                "systemctl enable kinolune-server.target".into(),
+                &["systemctl start kinolune-server.target".to_string()],
+                &wall("add")[..],
+                &["systemctl enable kinolune-server.target".into()],
             ]
+            .concat()
         );
         s.off().unwrap();
-        let close = open.replace("--add", "--remove");
         assert_eq!(
             did(&fake),
-            [
-                format!("firewall-cmd {close}"),
-                format!("firewall-cmd --permanent {close}"),
+            [&wall("remove")[..], &[
                 "systemctl disable kinolune-server.target".into(),
                 "systemctl show --property=Wants --value kinolune-server.target".into(),
                 "systemctl stop alpha-admin-auth.socket".into(),
@@ -438,7 +461,7 @@ mod tests {
                 format!("systemctl list-units --all --plain --no-legend {}", CHILDREN.join(" ")),
                 "systemctl stop alpha-admin-auth@1-2.service".into(),
                 "systemctl reset-failed kinolune-server.target alpha-media.service alpha-admin-auth.socket smb.service alpha-admin-auth@1-2.service".into(),
-            ]
+            ]].concat()
         );
         assert!(!paths.pending.exists());
         // The folder is remembered for the next time.

@@ -62,7 +62,8 @@ RUN chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* && chmod -R go-w /et
  && sed -i 's/^VARIANT_ID=.*/VARIANT_ID=desktop/; \$a VARIANT_ID=desktop' /usr/lib/os-release \
  && firewall-offline-cmd --set-default-zone=home >/dev/null \
  && for s in samba-client ssh; do firewall-offline-cmd --zone=home --remove-service-from-zone=\$s; done >/dev/null \
- && systemctl preset smb.service wsdd.service smartd.service mdmonitor.service firewalld.service kinolune-server-finish.service kinolune-server.target \
+ && systemctl preset firewalld.service && cd /usr/lib/systemd/system \
+ && systemctl preset \$(ls -d \$(sed -n 's/^[a-z]*able //p' ../system-preset/41-kinolune-server.preset) 2>/dev/null | grep -v @) \
  && systemctl set-default multi-user.target
 CMD ["/usr/lib/systemd/systemd"]
 EOD
@@ -79,11 +80,17 @@ log "Starting it"
 part() {
     "${ENGINE}" exec -i "${NAME}" bash -c "$(cat <<'EOS'
 set -Eeuo pipefail
-trap 'echo "FAIL: line $LINENO: $BASH_COMMAND"' ERR
+trap 'echo "FAIL: line $LINENO: $BASH_COMMAND" >&2' ERR
 S=/usr/libexec/kinolune/kinolune-server-switch
 fail() { echo "FAIL: $*"; systemctl --failed --no-pager; journalctl -u 'alpha-*' -u 'kinolune-server*' -u smb --no-pager -n 60; exit 1; }
 ok() { echo "OK $*"; }
-booted() { timeout 90 systemctl is-system-running --wait >/dev/null || true; }
+booted() {
+    for _ in $(seq 180); do
+        case "$(systemctl is-system-running 2>/dev/null || true)" in running | degraded) return ;; esac
+        sleep 0.5
+    done
+    fail "the computer did not start: $(systemctl list-jobs --no-pager)"
+}
 state() { "$S" status | python3 -Ic 'import json,sys; print(json.load(sys.stdin)["state"])'; }
 until_state() { for _ in $(seq 120); do [[ "$(state)" == "$1" ]] && return; sleep 0.5; done; fail "state $(state), not $1"; }
 # What a computer without the server has: ports, firewall, processes.
@@ -99,9 +106,9 @@ nothing() {
     ! grep -q ' /var/srv/media/' /proc/self/mountinfo || fail "a folder is still mounted"
     [[ "$(systemctl is-enabled kinolune-server.target)" == disabled ]] || fail "on again after a restart"
     [[ ! -e /var/lib/kinolune-server/pending ]] || fail "something is unfinished"
-    [[ -z "$(systemctl --failed --no-legend 'alpha-*' 'kinolune-server*' 'smb*')" ]] || fail "failed units"
+    [[ -z "$(systemctl list-units --failed --no-legend 'alpha-*' 'kinolune-server*' 'smb*')" ]] || fail "failed units"
 }
-why() { set +e; out="$("$@" 2>/dev/null)"; set -e; python3 -Ic 'import json,sys; print(json.loads(sys.argv[1].splitlines()[-1])["error"])' "$out"; }
+why() { local out; out="$("$@" 2>/dev/null || true)"; python3 -Ic 'import json,sys; print(json.loads(sys.argv[1].splitlines()[-1])["error"])' "$out"; }
 c() { curl -sk --max-time 20 "$@"; }
 EOS
 )
@@ -162,7 +169,7 @@ c -c /tmp/jar -H 'Origin: http://localhost' -H 'Content-Type: application/json' 
 csrf="$(python3 -Ic 'import json; print(json.load(open("/tmp/body"))["csrf_token"])')" || fail "sign-in: $(cat /tmp/body)"
 # curl does not send a Secure cookie over http, browsers do so for localhost: https here.
 get() { c -b /tmp/jar "https://localhost$1"; }
-for _ in $(seq 60); do get /api/v1/media/libraries > /tmp/body; grep -q Видео /tmp/body && break; sleep 0.5; done
+for _ in $(seq 60); do get /api/v1/media/libraries/status > /tmp/body; grep -q Видео /tmp/body && break; sleep 0.5; done
 grep -q '"path": *"/var/srv/media/Видео"' /tmp/body || fail "no library of the folder: $(cat /tmp/body)"
 for _ in $(seq 60); do c -b /tmp/jar 'https://localhost/api/v1/media/items?limit=5' > /tmp/body; grep -q Stalker /tmp/body && break; sleep 1; done
 grep -q Stalker /tmp/body || fail "the film was not found: $(cat /tmp/body)"
@@ -181,8 +188,8 @@ ok "nothing else of the home is in reach, no reset"
 for _ in $(seq 20); do systemd-inhibit --list --no-legend 2>/dev/null | grep -q Kinolune || break; sleep 0.5; done
 systemd-inhibit --list --no-legend 2>/dev/null | grep -q Kinolune && fail "still kept awake"
 "$S" awake yes
-smbd="$(ours)"; ok "running: $smbd"
-echo "   memory: $(systemctl show -p MemoryCurrent --value alpha-media alpha-admin smb | awk 'NF {s+=$1} END {printf "%d MB", s/1048576}')"
+ok "running: $(ours)"
+echo "   memory: $(ps -eo rss=,comm= | awk '$2 ~ /^(alpha-|smbd|wsdd|smartd|kinolune-serv)/ {s += $1} END {printf "%d MB", s / 1024}')"
 EOS
 
 part <<'EOS'
@@ -193,7 +200,7 @@ ok "off again: as before the first time, the files are where they were"
 
 "$S" on || fail "a second time"
 c -c /tmp/jar -H 'Content-Type: application/json' -d '{"username":"anna","password":"Pass-of-anna-1"}' https://localhost/api/v1/session >/dev/null
-libs() { c -b /tmp/jar https://localhost/api/v1/media/libraries | grep -o '"path": *"[^"]*"' | sort | tr '\n' ' '; }
+libs() { c -b /tmp/jar https://localhost/api/v1/media/libraries/status | grep -o '"path": *"[^"]*"' | sort | tr '\n' ' '; }
 [[ "$(libs)" == *Видео* ]] || fail "the library is gone: $(libs)"
 "$S" folder-remove Видео
 for _ in $(seq 40); do [[ "$(libs)" != *Видео* ]] && break; sleep 0.5; done

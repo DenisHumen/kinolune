@@ -263,9 +263,9 @@ RUN set -eux; \
     semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; \
     # Samba shares a folder of a home (bind mount) and of a media archive (mergerfs).
     setsebool -P -N samba_share_fusefs=on samba_enable_home_dirs=on; \
-    systemctl preset $(sed -n 's/^\(enable\|disable\) \([^*]*\)$/\2/p' \
-        /usr/lib/systemd/system-preset/41-kinolune-server.preset) \
-        $(cd /usr/lib/systemd/system && ls alpha-admin.service alpha-admin-*.socket alpha-media.service alpha-media-*.socket kinolune-notify.path kinolune-notify.timer); \
+    # The patterns of the preset file, as far as there are such units.
+    cd /usr/lib/systemd/system; \
+    systemctl preset $(ls -d $(sed -n 's/^[a-z]*able //p' ../system-preset/41-kinolune-server.preset) 2>/dev/null | grep -v @); \
     rm -rf /var/log/* /var/cache/* /tmp/*
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 COPY keys/ /usr/share/alpha/keys/
