@@ -548,6 +548,8 @@ impl Agent {
             let before = (inner.st.clone(), inner.locked(staged));
             inner.forget_request();
             inner.st.downloaded.clear();
+            // From here on a way back is not the button of last time (BUG-937).
+            inner.st.left_by_hand.clear();
             inner.st.last_apply = Some(ApplyRecord {
                 digest: staged.digest().into(),
                 version: staged.version().into(),

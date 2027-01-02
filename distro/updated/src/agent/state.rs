@@ -217,6 +217,7 @@ impl Inner {
         self.st.pending_digest = before.pending_digest;
         self.st.downloaded = before.downloaded;
         self.st.last_apply = before.last_apply;
+        self.st.left_by_hand = before.left_by_hand;
         self.save();
     }
 

@@ -219,7 +219,23 @@ async fn a_failure_after_a_rollback_by_hand_is_a_failure() {
         (last.digest.as_str(), last.result),
         (V2.digest, Outcome::NotBooted)
     );
-    assert_eq!(e.a.lock().st.left_by_hand, V3.digest, "the note is read");
+    assert_eq!(e.a.lock().st.left_by_hand, "", "the note is over");
+}
+
+/// Left by hand once, offered again (after another channel, for example), and
+/// then it does not start: a failure, not the button of last time (BUG-937).
+#[tokio::test]
+async fn the_same_version_fails_after_a_rollback_by_hand() {
+    let mut e = Env::new().await;
+    e.a.lock().st.left_by_hand = V2.digest.into();
+    e.at_restart(Restart::ComesBack);
+    e.fb.publish(REF, V2);
+    e.nights(1).await;
+    e.restart().await;
+    assert_eq!(
+        e.status().await.last_apply.unwrap().result,
+        Outcome::NotBooted
+    );
 }
 
 /// The power went away before the update was written: nothing failed, the next
