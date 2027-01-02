@@ -396,6 +396,47 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('TV: the chapters open on the one that plays, and the remote '
+      'stays where it chose (BUG-815)', (t) async {
+    final (s, _, _) = await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      section: Section.audiobooks,
+      dpr: 2,
+    );
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 4);
+    openBookPlayer(t.element(find.byType(Navigator).last));
+    await settle(t, 20);
+    String? on() {
+      String? key;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        final k = e.widget.key;
+        if (k is ValueKey<String> && k.value.startsWith('book-chapter')) {
+          key = k.value;
+        }
+        return key == null;
+      });
+      return key;
+    }
+
+    final player = s.audiobooks.player;
+    await _tapKey(t, 'book-chapters');
+    await settle(t, 20);
+    expect(on(), 'book-chapter-${player.chapterIndex}');
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    final chosen = on();
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 6);
+    expect('book-chapter-${player.chapterIndex}', chosen);
+    expect(on(), chosen, reason: 'not the next one');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(on(), 'book-chapters', reason: 'the button that opened it');
+    await _close(t);
+  });
+
   testWidgets('the speed is remembered', (t) async {
     final (s, _, _) = await _open(t);
     await s.audiobooks.setSpeed(1.75);

@@ -32,6 +32,7 @@ import '../../widgets/waiting.dart';
 import '../detail_actions.dart' show DetailActionRow;
 import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
 import '../../widgets/local_pictures.dart';
+import '../../widgets/tv_focus.dart';
 
 /// Album title, or "Unknown album".
 String albumTitle(AppLocalizations l, MusicAlbum a) =>
@@ -1337,7 +1338,8 @@ class MusicPage extends StatelessWidget {
 
 /// The page of a list on a TV: [aside] stands still, [list] goes by beside it.
 /// The buttons are at the foot of the left column, so «Down» has nothing
-/// under it there and goes to the list, as «Right» does.
+/// under it there and goes to the list, as «Right» does; «Left» comes back
+/// (BUG-815). Each column keeps the place the remote had in it.
 class _Beside extends StatefulWidget {
   const _Beside({required this.aside, required this.list});
 
@@ -1348,25 +1350,40 @@ class _Beside extends StatefulWidget {
 }
 
 class _BesideState extends State<_Beside> {
-  final _list = FocusNode(
-    debugLabel: 'music-list',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
+  final _aside = _column('music-aside'), _list = _column('music-list');
+  final _was = <FocusNode, FocusNode?>{};
+
+  static FocusNode _column(String name) =>
+      FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
 
   @override
   void dispose() {
+    _aside.dispose();
     _list.dispose();
     super.dispose();
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowDown) {
-      return KeyEventResult.ignored;
-    }
-    final first = _list.traversalDescendants.firstOrNull;
-    if (first == null) return KeyEventResult.ignored;
-    first.requestFocus();
+  /// From column [from] to the other one. Inside its line an arrow is an
+  /// arrow: [TvFocus] says when it ends.
+  KeyEventResult _onKey(FocusNode from, KeyEvent e) {
+    final on = FocusManager.instance.primaryFocus;
+    if (e is KeyUpEvent || on == null) return KeyEventResult.ignored;
+    final toList = identical(from, _aside);
+    final side = toList ? TraversalDirection.right : TraversalDirection.left;
+    final leaves = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowDown => toList,
+      LogicalKeyboardKey.arrowRight when toList => TvFocus.endsHere(on, side),
+      LogicalKeyboardKey.arrowLeft when !toList => TvFocus.endsHere(on, side),
+      _ => false,
+    };
+    if (!leaves) return KeyEventResult.ignored;
+    final to = toList ? _list : _aside;
+    final there = to.traversalDescendants;
+    final was = _was[to];
+    final next = there.contains(was) ? was : there.firstOrNull;
+    if (next == null) return KeyEventResult.ignored;
+    _was[from] = on;
+    next.requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -1375,14 +1392,14 @@ class _BesideState extends State<_Beside> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
+        focusNode: _aside,
         onKeyEvent: _onKey,
         child: FocusTraversalGroup(child: widget.aside),
       ),
       Expanded(
         child: Focus(
           focusNode: _list,
+          onKeyEvent: _onKey,
           child: FocusTraversalGroup(child: widget.list),
         ),
       ),
