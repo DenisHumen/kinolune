@@ -181,6 +181,13 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
 
+# The same licence file beside the icons of the desktop image (DSN-023), a copy by generate.py.
+[[annotations]]
+path = "distro/desktop/rootfs/usr/share/licenses/kinolune-icons/LICENSE-lucide.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
+SPDX-License-Identifier = "ISC AND MIT"
+
 # Kinolune brand exports and placeholder PNGs: logo v3 (DSN-058) from
 # design/brand/v3 by design/scripts/brand-build-v3.mjs into design/brand/export and
 # its copies in the app trees (design/scripts/brand-apply.mjs); logo v1 (DSN-006, legacy)
@@ -204,6 +211,8 @@ path = [
   # DIST-045: start-sound.wav is our own synthesis, distro/desktop/sound/generate.py.
   "distro/desktop/rootfs/usr/share/kinolune-os/**",
   "distro/branding/plymouth/**/*.png",
+  # DSN-023: pictures of our own desktop on the cards of System Settings.
+  "distro/desktop/rootfs/usr/share/plasma/look-and-feel/org.kinolune.*/contents/previews/*",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"

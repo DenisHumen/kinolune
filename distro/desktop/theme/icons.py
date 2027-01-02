@@ -38,9 +38,9 @@ OWN = {
 
 # Glyph: the icon names that programs use for it.
 APPS = {
-    "settings": ("preferences-system", "systemsettings"),
+    # Not "preferences-system": its children (Bluetooth, network) would all get this gear.
+    "settings": ("systemsettings", "org.kde.systemsettings"),
     "folder": ("org.kde.dolphin", "system-file-manager"),
-    "trash-full": '<path d="M5 6v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6Z" fill="currentColor"/><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     "terminal": ("utilities-terminal", "org.kde.konsole"),
     "bag": ("plasmadiscover", "system-software-install"),
     "archive": ("ark", "utilities-file-archiver"),
@@ -82,14 +82,18 @@ PLACES = {
 }
 
 
+# REUSE-IgnoreStart
 def glyph(name: str) -> tuple[str, str]:
     """The inside of a drawing and its licence."""
     if name in OWN:
         return OWN[name], "MPL-2.0"
     text = (GLYPHS / f"{name}.svg").read_text(encoding="utf-8")
-    licence = re.search(r"SPDX-License-Identifier: ([\w.-]+)", text).group(1)
+    licence = re.search(r"SPDX-License-Identifier: ([\w.-]+(?: AND [\w.-]+)*)", text).group(1)
     body = re.search(r"<svg[^>]*>(.*)</svg>", text, re.S).group(1).strip()
     return body, "MPL-2.0" if licence == "MPL-2.0" else f"MPL-2.0 AND {licence}"
+
+
+# REUSE-IgnoreEnd
 
 
 def superellipse(size: float, inset: float, power: float = 5) -> str:
@@ -143,6 +147,7 @@ def small_icon(name: str, ink: str, box: float = 20, width: float = 1.6) -> str:
     return svg(24, 24, style + drawing, licence)
 
 
+# REUSE-IgnoreStart
 def index(name: str, comment: str, parents: str, dirs: dict[str, tuple[str, int, int, int]], hidden: bool = False) -> str:
     lines = [
         "# SPDX-License-Identifier: MPL-2.0",
@@ -158,6 +163,9 @@ def index(name: str, comment: str, parents: str, dirs: dict[str, tuple[str, int,
     for path, (context, size, low, high) in dirs.items():
         lines += ["", f"[{path}]", f"Context={context}", f"Size={size}", "Type=Scalable", f"MinSize={low}", f"MaxSize={high}"]
     return "\n".join(lines) + "\n"
+
+
+# REUSE-IgnoreEnd
 
 
 def files(dark: dict[str, str], light: dict[str, str]) -> dict[str, str]:
@@ -191,4 +199,7 @@ def files(dark: dict[str, str], light: dict[str, str]) -> dict[str, str]:
             for icon in icons:
                 out[f"icons/{ident}/places/scalable/{icon}.svg"] = place_icon(name, t)
                 out[f"icons/{ident}/places/small/{icon}.svg"] = small_icon(name, t["text-primary"])
+    # A name with other characters makes the icon cache of the image invalid.
+    bad = [path for path in out if not re.fullmatch(r"[\w./-]+", path, re.ASCII)]
+    assert not bad, bad
     return out

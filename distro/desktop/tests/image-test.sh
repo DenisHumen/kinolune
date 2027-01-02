@@ -50,6 +50,7 @@ ldd /usr/lib64/qt6/plugins/org.kde.kdecoration3/org.kinolune.decoration.so | gre
 for id in org.kde.breeze org.kde.breezedark; do
     [ -d "${lnf}/${id}.desktop" ] || bad "no ${id}: nothing to go back to"
 done
+grep -q '^Icon=systemsettings$' /usr/share/applications/systemsettings.desktop || bad "System Settings has not our icon"
 grep -rqs '^blurEnabled=' /etc/xdg/kwinrc && bad "blur is forced, also where there is no 3D"
 # The login, lock and leave screens: the parts Plasma asks for are all in our module.
 q=/usr/share/kinolune-os/qml/org/kde/breeze/components

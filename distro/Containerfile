@@ -278,6 +278,9 @@ RUN set -eux; \
     # Every file of the image has the same time, so programs would trust the old
     # cache of icons and not find ours.
     for t in hicolor kinolune kinolune-light kinolune-apps; do gtk-update-icon-cache -f "/usr/share/icons/${t}"; done; \
+    # Its stock icon name is the parent of those of Bluetooth, network and others: a theme
+    # that draws it would give them all the same picture (DSN-023).
+    sed -i 's/^Icon=preferences-system$/Icon=systemsettings/' /usr/share/applications/systemsettings.desktop; \
     # The splash of Plasma shows its logo and makes the switch slower.
     systemctl --global mask plasma-ksplash.service; \
     systemctl --global preset kinolune-keyring.service; \
