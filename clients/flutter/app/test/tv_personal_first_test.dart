@@ -6,6 +6,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -13,6 +14,22 @@ import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
+
+/// The core makes the key of a PIN for a second, and tells of the library
+/// before it is given back.
+class _SlowKey extends FakePersonalMedia {
+  @override
+  Future<PersonalLibrary> createLibrary(
+    String name, {
+    PersonalLock lock = PersonalLock.none,
+    String? secret,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final made = await super.createLibrary(name, lock: lock, secret: secret);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return made;
+  }
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -145,6 +162,59 @@ void main() {
       await t.pump();
     }
     await settle(t, 10);
+    expect(page, findsOneWidget);
+    expect(on(add), isTrue);
+  });
+
+  testWidgets('a library with a PIN made with a remote', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final personal = _SlowKey();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.personal),
+    );
+    await settle(t, 6);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 6);
+    await t.enterText(find.byType(EditableText).last, 'Beach');
+    await settle(t, 2);
+    Focus.of(
+      t.element(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('personal-lock-ok')),
+              matching: find.byType(Text),
+            )
+            .first,
+      ),
+    ).requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(t, 6);
+    for (var i = 0; i < 2; i++) {
+      expect(
+        find.byKey(const ValueKey('pin-dots')),
+        findsOneWidget,
+        reason: 'question $i',
+      );
+      for (final key in [
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.select,
+      ]) {
+        await t.sendKeyEvent(key);
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      await settle(t, 6);
+    }
+    await settle(t, 40);
     expect(page, findsOneWidget);
     expect(on(add), isTrue);
   });
