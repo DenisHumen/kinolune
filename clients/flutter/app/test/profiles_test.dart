@@ -728,8 +728,7 @@ void main() {
       'not open what comes under it', (t) async {
     final s = await _services(kid: true, picker: true);
     await _open(t, s);
-    final kid = s.profileControl.profiles.firstWhere((p) => p.kid);
-    await t.tap(find.byKey(ValueKey('profile-pick-${kid.id}')));
+    await t.tap(find.byKey(const ValueKey('profile-pick-3')));
     // The page under it has just come.
     for (var i = 0; i < 40 && find.byType(AppShell).evaluate().isEmpty; i++) {
       await t.pump(const Duration(milliseconds: 20));
