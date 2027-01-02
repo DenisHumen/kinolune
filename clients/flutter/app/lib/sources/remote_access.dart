@@ -246,6 +246,29 @@ class ServerRemote {
 typedef FamilyAccess = ({bool allowed, bool canChange});
 
 /// Remote access of the user's own servers.
+/// Something Kinolune OS wants its owner to know (DIST-073), in the language
+/// that was asked for.
+class ServerSystemNotice {
+  const ServerSystemNotice({
+    required this.id,
+    required this.atMs,
+    required this.title,
+    this.body = '',
+    this.grave = false,
+  });
+
+  /// The same problem keeps its id.
+  final String id;
+
+  /// Grows when it got worse.
+  final int atMs;
+  final String title;
+  final String body;
+
+  /// The files are in danger.
+  final bool grave;
+}
+
 abstract class RemoteAccessLink {
   /// The state of source [sourceId] now (no network).
   Future<RemoteAccessState> state(String sourceId);
@@ -278,6 +301,13 @@ abstract class RemoteAccessLink {
   /// What the server itself has; null when this person does not own it, it
   /// is out of reach or too old.
   Future<ServerRemote?> server(String sourceId) async => null;
+
+  /// What the system of the server wants its owner to know, the newest first.
+  /// Empty for somebody else's server, one on another system and an old one.
+  Future<List<ServerSystemNotice>> systemNotices(
+    String sourceId, {
+    required String language,
+  }) async => const [];
 
   /// Changes it there, for everybody who uses the server; null as [server].
   /// [relayUrl] goes with [RemoteRelay.custom].
@@ -333,6 +363,33 @@ class CoreRemoteAccessLink extends RemoteAccessLink {
       );
     } on SourcesError catch (e) {
       throw PlusRelayException(e.code, e.message);
+    }
+  }
+
+  @override
+  Future<List<ServerSystemNotice>> systemNotices(
+    String sourceId, {
+    required String language,
+  }) async {
+    try {
+      final list = await _core.kinoluneSystemNotices(
+        id: int.parse(sourceId),
+        language: language,
+      );
+      return [
+        for (final n in list)
+          ServerSystemNotice(
+            id: n.id,
+            atMs: n.atMs.toInt(),
+            title: n.title,
+            body: n.body,
+            grave: n.level == 'critical',
+          ),
+      ];
+    } on SourcesError catch (e) {
+      // For its administrators only.
+      if (e.code == 'forbidden') return const [];
+      throw SourceException.fromCore(e.code, e.message);
     }
   }
 

@@ -338,3 +338,43 @@ func TestSender(t *testing.T) {
 		t.Error(fi.Mode())
 	}
 }
+
+func TestForApp(t *testing.T) {
+	at := time.Date(2027, 1, 2, 2, 0, 0, 0, time.Local)
+	alarm := at.Add(-time.Hour)
+	list := []Notice{
+		{ID: "read", Code: CodeRAIDFailed, Level: Critical, Alarm: alarm, Read: true, Params: map[string]string{"array": "media"}},
+		{ID: "disk", Code: CodeRAIDDegraded, Level: Critical, Alarm: alarm, Params: map[string]string{"array": "media"}},
+		{ID: "old", Code: CodeRAIDDegraded, Level: Warning, First: alarm},
+		{ID: "space", Code: CodeSpaceLow, Level: Warning, Alarm: alarm, Params: map[string]string{"path": "/", "percent": "91", "free": "1000"}},
+		{ID: "power", Code: CodeUPSBack, Level: Info, Alarm: alarm},
+	}
+	ids := func(s Settings, at time.Time) (out string) {
+		for _, n := range s.App(list, at) {
+			out += n.ID + " "
+		}
+		return out
+	}
+	night := Settings{Off: []string{AboutPower}, Quiet: &Quiet{From: "23:00", To: "08:00"}}
+	if got := ids(Settings{}, at); got != "disk old space power " {
+		t.Error(got)
+	}
+	if got := ids(night, at); got != "disk old " {
+		t.Error("at night:", got)
+	}
+	if got := ids(night, at.Add(8*time.Hour)); got != "disk old space " {
+		t.Error("in the morning:", got)
+	}
+	n := Settings{}.App(list, at)[0]
+	if n.At != alarm.UnixMilli() || n.Level != Critical || len(n.Texts) != len(texts) {
+		t.Errorf("%+v", n)
+	}
+	for lang, w := range n.Texts {
+		if w.Title == "" || strings.Contains(w.Title+w.Body, "{") {
+			t.Errorf("%s: %+v", lang, w)
+		}
+	}
+	if (Settings{}).App(nil, at) == nil {
+		t.Error("no notices are an empty list, not null")
+	}
+}

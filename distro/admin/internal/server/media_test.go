@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 )
 
 // fakeMedia is the door of a media server that remembers what came in.
@@ -180,4 +182,31 @@ func TestMediaHearsAboutPeople(t *testing.T) {
 	f.wait(t, `PUT /system/users as  {"users":[{"name":"anna","admin":true},{"name":"boris","admin":false}]}`)
 	want(t, c.do("DELETE", "/api/v1/users/boris", map[string]any{"admin_password": "correct horse"}), 204, "")
 	f.wait(t, `PUT /system/users as  {"users":[{"name":"anna","admin":true}]}`)
+}
+
+// DIST-073: the app at home asks the media server for the notices.
+func TestNoticesReachTheMediaServer(t *testing.T) {
+	e := newEnv(t)
+	f, _ := withMedia(t, e)
+	e.srv.Notices = &notify.Store{Dir: t.TempDir()}
+	if _, _, err := e.srv.Notices.Add(notify.Notice{Key: "k", Code: notify.CodeRAIDDegraded, Level: notify.Critical, Params: map[string]string{"pool": "media"}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { e.srv.KeepNotices(ctx); close(done) }()
+	for range 200 {
+		if len(f.requests()) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stop()
+	<-done
+	got := strings.Join(f.requests(), "\n")
+	for _, part := range []string{"PUT /system/notices as  ", `"level":"critical"`, `"at_ms":`, `"uk":{"title":`} {
+		if !strings.Contains(got, part) {
+			t.Errorf("no %q in %s", part, got)
+		}
+	}
 }
