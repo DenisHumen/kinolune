@@ -5,7 +5,11 @@ package notify
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -18,6 +22,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +56,48 @@ func Reason(err error) string {
 	return "failed"
 }
 
+// tls speaks with no server that alpha-notify would refuse. It is written in
+// Rust (distro/notify) and sends the notices, this here only the test: a test
+// that arrives must not promise what then does not come (DIST-081).
+func (o Out) tls() *tls.Config {
+	return &tls.Config{
+		RootCAs:          o.Roots,
+		MinVersion:       tls.VersionTLS12,
+		CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384},
+		CipherSuites: []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+		},
+		// Besides all checks of crypto/tls.
+		VerifyConnection: func(s tls.ConnectionState) error {
+			if slices.ContainsFunc(s.VerifiedChains, accepted) {
+				return nil
+			}
+			return &tls.CertificateVerificationError{UnverifiedCertificates: s.PeerCertificates, Err: errors.New("alpha-notify would refuse this certificate")}
+		},
+	}
+}
+
+// accepted: the server is no authority, unless its own certificate is a trusted
+// one, and alpha-notify can check every signature.
+func accepted(chain []*x509.Certificate) bool {
+	if len(chain) > 1 && chain[0].IsCA {
+		return false
+	}
+	return !slices.ContainsFunc(chain, func(c *x509.Certificate) bool {
+		switch key := c.PublicKey.(type) {
+		case *rsa.PublicKey:
+			return key.N.BitLen() < 2048 || key.N.BitLen() > 8192
+		case *ecdsa.PublicKey:
+			return key.Curve != elliptic.P256() && key.Curve != elliptic.P384()
+		case ed25519.PublicKey:
+			return false
+		}
+		return true
+	})
+}
+
 var errPlain = errors.New("the mail server does not encrypt the connection")
 
 // Letter sends text from the box m. The connection is always encrypted: port
@@ -62,7 +109,8 @@ func (o Out) Letter(ctx context.Context, m Mail, subject, text, host string) err
 func (o Out) deliver(ctx context.Context, m Mail, atOnce bool, subject, text, host string) error {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	conf := &tls.Config{ServerName: m.Host, RootCAs: o.Roots, MinVersion: tls.VersionTLS12}
+	conf := o.tls()
+	conf.ServerName = m.Host
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(m.Host, strconv.Itoa(m.Port)))
 	if err != nil {
 		return err
@@ -184,7 +232,7 @@ func (o Out) Ntfy(ctx context.Context, url string, n Notice, lang string) error 
 	prio := map[string]string{Critical: "urgent", Warning: "high", Info: "default"}[n.Level]
 	req.Header.Set("Priority", prio)
 	req.Header.Set("Tags", "kinolune,"+n.Level)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: o.Roots, MinVersion: tls.VersionTLS12}, Proxy: http.ProxyFromEnvironment}}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: o.tls(), Proxy: http.ProxyFromEnvironment}}
 	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
