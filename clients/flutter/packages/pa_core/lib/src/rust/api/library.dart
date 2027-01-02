@@ -1014,6 +1014,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// album and artist, and Open Library for every audiobook.
   Future<void> resetMusicMetadata();
 
+  /// Brings back a playlist of videos or music deleted in this run, whole.
+  /// Returns its id; null if it is not kept any more.
+  Future<PlatformInt64?> restorePlaylist({required PlatformInt64 id});
+
   /// «Отменить» of [`CoreLibrary::set_watched_many`]: puts back the
   /// watched mark and the position of each item, in one transaction.
   Future<void> restoreWatchMarks({

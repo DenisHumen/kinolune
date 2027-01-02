@@ -555,6 +555,72 @@ pub fn delete_playlist(conn: &Connection, id: i64) -> Result<bool, Error> {
         > 0)
 }
 
+/// A playlist taken out with [`take_playlist`], whole: with the items this
+/// device does not have, too.
+#[derive(Debug, Clone)]
+pub struct DeletedPlaylist {
+    pub playlist: Playlist,
+    created_at_ms: i64,
+    sync_id: Option<String>,
+    items: Vec<PlaylistItem>,
+}
+
+/// Deletes a playlist and returns what [`put_back_playlist`] needs; `None`
+/// if it did not exist.
+pub fn take_playlist(conn: &Connection, id: i64) -> Result<Option<DeletedPlaylist>, Error> {
+    let Some(playlist) = playlist(conn, id)? else {
+        return Ok(None);
+    };
+    let (created_at_ms, sync_id) = conn
+        .prepare_cached("SELECT created_at_ms, sync_id FROM playlists WHERE id = ?1")?
+        .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let items = playlist_items(conn, id)?;
+    delete_playlist(conn, id)?;
+    Ok(Some(DeletedPlaylist {
+        playlist,
+        created_at_ms,
+        sync_id,
+        items,
+    }))
+}
+
+/// Puts a deleted playlist back as it was, for the other devices the same
+/// one. Returns its id: the old one unless a new playlist has it. Call it
+/// inside a transaction.
+pub fn put_back_playlist(conn: &Connection, gone: &DeletedPlaylist) -> Result<i64, Error> {
+    let p = &gone.playlist;
+    if let Some(sync_id) = &gone.sync_id
+        && let Some(back) = playlist_by_sync_id(conn, sync_id)?
+    {
+        // Another device brought it back already.
+        return Ok(back.id);
+    }
+    let free = playlist(conn, p.id)?.is_none();
+    conn.prepare_cached(
+        "INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms, sync_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?
+    .execute(params![
+        free.then_some(p.id),
+        p.profile_id,
+        p.name,
+        p.kind.as_str(),
+        gone.created_at_ms,
+        p.updated_at_ms,
+        gone.sync_id
+    ])?;
+    let id = conn.last_insert_rowid();
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO playlist_items (playlist_id, position, media_key, also, added_at_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (pos, i) in gone.items.iter().enumerate() {
+        let pos = i64::try_from(pos).unwrap_or(i64::MAX);
+        insert.execute(params![id, pos, i.media_key, i.also, i.added_at_ms])?;
+    }
+    Ok(id)
+}
+
 /// Items of a playlist in order.
 pub fn playlist_items(conn: &Connection, id: i64) -> Result<Vec<PlaylistItem>, Error> {
     let mut stmt = conn.prepare_cached(

@@ -218,6 +218,10 @@ abstract interface class LibraryLists {
   Future<void> renamePlaylist(String id, String name);
   Future<void> deletePlaylist(String id);
 
+  /// Undoes [deletePlaylist] of this run: the playlist comes back whole,
+  /// with the videos this device does not have.
+  Future<void> restorePlaylist(String id);
+
   /// Items of a playlist in order.
   Future<List<LibraryItem>> playlistItems(String id);
 

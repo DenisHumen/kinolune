@@ -163,7 +163,11 @@ Future<void> showLibraryItemMenu(
   final locale = Localizations.localeOf(context);
   final language = locale.toLanguageTag();
   final episode = item.kind == ItemKind.episode;
-  final watched = badge?.state == WatchState.watched;
+  // A card without the mark does not know: a page of a playlist (BUG-809).
+  final watched = badge == null && item.kind != ItemKind.show
+      ? (await services.library.progress(item.id))?.watched ?? false
+      : badge?.state == WatchState.watched;
+  if (!context.mounted) return;
   final lists = libraryListsOf(context);
   // LIB-029: deleting files needs a writable source. Asked first and
   // awaited last, so it runs alongside the other lookups (it is cached
