@@ -495,7 +495,7 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	f, err = h.copyFolder(ctx, f, func() (err error) {
 		// Containers write past Samba: what they add after the last round would
 		// be erased with the old files (BUG-925).
-		appsBack, err = h.appsOffFolder(ctx, filepath.Join(h.sharesDir(oldPool), oldDir))
+		appsBack, err = h.appsOffFolder(ctx, filepath.Join(h.sharesDir(oldPool), oldDir), movePatience)
 		return err
 	})
 	stopped := errors.Is(context.Cause(ctx), tasks.ErrStopped)
@@ -514,10 +514,8 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 		why = "failed"
 	}
 	e := h.locked(func() error { return h.finishMove(late, id, why) })
-	if s, i, err := h.folderByID(id); err == nil && i >= 0 && s.Folders[i].Pool != oldPool {
-		if m, err := h.Apps(); err == nil {
-			m.FolderMoved(late, filepath.Join(h.sharesDir(oldPool), oldDir), s.Folders[i].Path(h.Storage.Pools))
-		}
+	if s, i, err := h.folderByID(id); err == nil && i >= 0 {
+		h.tellApps(late, s.Folders[i])
 	}
 	appsBack()
 	if e != nil {
@@ -531,6 +529,23 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 		return err
 	}
 	return h.carryVersions(ctx, s.Folders[i])
+}
+
+// tellApps where a moved folder is now. They are stopped.
+func (h *Helper) tellApps(ctx context.Context, f samba.Folder) {
+	pool, dir, ok := strings.Cut(f.Was, "/")
+	if !ok {
+		return
+	}
+	m, err := h.Apps()
+	if err != nil {
+		h.log().Error("apps of a moved folder", "folder", f.Name, "err", err)
+		return
+	}
+	m.FolderMoved(ctx, filepath.Join(h.sharesDir(pool), dir), f.Path(h.Storage.Pools))
+	if _, err := h.editFolder(f.ID, func(x *samba.Folder) { x.Was = "" }); err != nil {
+		h.log().Error("apps of a moved folder", "folder", f.Name, "err", err)
+	}
 }
 
 // moveStopped by a person.
@@ -704,7 +719,15 @@ func (h *Helper) copyRounds(ctx context.Context, from, to *os.Root, f *samba.Fol
 	if _, err := to.Lstat(f.MoveDir); !errors.Is(err, fs.ErrNotExist) {
 		return errors.Join(errors.New("somebody took the place of the folder"), err)
 	}
-	return to.Rename(tmp, f.MoveDir)
+	if err := to.Rename(tmp, f.MoveDir); err != nil {
+		return err
+	}
+	// Its name too: after a power cut the old files could be gone, and the copy
+	// under a name that is erased (BUG-926).
+	if _, err := h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, f.MoveTo)); err != nil {
+		return errors.Join(err, to.Rename(f.MoveDir, tmp))
+	}
+	return nil
 }
 
 // closeForMove: from now on nobody writes, and the new place is chosen: a name
@@ -760,7 +783,7 @@ func (h *Helper) finishMove(ctx context.Context, id, why string) error {
 	defer from.Close()
 	oldPool, oldDir, newPool, newDir := f.Pool, f.Dir, f.MoveTo, f.MoveDir
 	f = f.Settled()
-	f.Pool, f.Dir = newPool, newDir
+	f.Pool, f.Dir, f.Was = newPool, newDir, oldPool+"/"+oldDir
 	if f.Versions {
 		m := h.SnapshotManager(ctx)
 		if last, fresh, err := m.CarryBegin(ctx, oldPool, oldDir, newPool); err != nil {
@@ -818,10 +841,21 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 		return
 	}
 	for _, f := range s.Folders {
-		if !f.Busy() {
+		if !f.Busy() && f.Was == "" {
 			continue
 		}
 		if out, _ := h.Run.Run(ctx, "", "systemctl", "show", "--property=ActiveState", "--value", folderUnit(f.ID)); strings.TrimSpace(out) == "inactive" {
+			if pool, dir, ok := strings.Cut(f.Was, "/"); ok { // cut off right after the switch
+				if back, err := h.appsOffFolder(ctx, filepath.Join(h.sharesDir(pool), dir), appPatience); err != nil {
+					h.log().Warn("apps of a moved folder", "folder", f.Name, "err", err)
+				} else {
+					h.tellApps(ctx, f)
+					back()
+				}
+			}
+			if !f.Busy() {
+				continue
+			}
 			if err := h.startMove(ctx, f.ID); err != nil {
 				h.log().Error("a move does not go on", "folder", f.Name, "err", err)
 			}

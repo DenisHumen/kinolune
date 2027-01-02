@@ -653,3 +653,88 @@ func TestPrepare(t *testing.T) {
 func accessed(fi fs.FileInfo) time.Time {
 	return time.Unix(fi.Sys().(*syscall.Stat_t).Atim.Unix())
 }
+
+// twoDisks: a and b are on different ones, and every copy is a real one.
+func twoDisks(t *testing.T) (a, b *FS) {
+	t.Helper()
+	oldRename, oldClone := renameAt, clone
+	t.Cleanup(func() { renameAt, clone = oldRename, oldClone })
+	renameAt = func(from *FS, p string, to *FS, q string) error {
+		if from.ID != to.ID {
+			return unix.EXDEV
+		}
+		return oldRename(from, p, to, q)
+	}
+	clone = func(w, r *os.File) error { return unix.EXDEV }
+	return place(t, KindFolder), place(t, KindHome)
+}
+
+// Two names of one file: erasing the first changes the ctime of the second,
+// which nobody touched (BUG-923).
+func TestMoveToAnotherDiskTakesHardLinks(t *testing.T) {
+	a, b := twoDisks(t)
+	put(t, a, "d/one", "film")
+	if err := os.Link(filepath.Join(a.path, "d/one"), filepath.Join(a.path, "d/two")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := a.Move(t.Context(), "d", b, "", "", false, Ask, quiet); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(filepath.Join(a.path, "d")); err == nil {
+		t.Error("a part of it stayed")
+	}
+	if text(t, b, "d/one")+text(t, b, "d/two") != "filmfilm" {
+		t.Error("content")
+	}
+}
+
+// "Replace" from another disk: no room for the new one, and the old one was
+// gone already; for good, where a folder has no trash (BUG-927).
+func TestReplaceKeepsTheOldOneUntilTheNewOneIsThere(t *testing.T) {
+	a, b := twoDisks(t)
+	b.Place.Trash = false
+	put(t, a, "big", "")
+	if err := os.Truncate(filepath.Join(a.path, "big"), 1<<43); err != nil {
+		t.Skip(err)
+	}
+	for _, cp := range []bool{true, false} {
+		put(t, b, "big", "the old one")
+		if _, err := a.Move(t.Context(), "big", b, "", "", cp, Replace, quiet); !errors.Is(err, ErrNoRoom) {
+			t.Fatal(err)
+		}
+		if text(t, b, "big") != "the old one" {
+			t.Error("lost")
+		}
+	}
+	// With room it is replaced, on one disk too.
+	put(t, a, "x", "new")
+	put(t, b, "x", "old")
+	if p, err := a.Move(t.Context(), "x", b, "", "", false, Replace, quiet); p != "x" || err != nil || text(t, b, "x") != "new" {
+		t.Error(p, err)
+	}
+	put(t, b, "d/x", "newer")
+	if p, err := b.Move(t.Context(), "d/x", b, "", "", false, Replace, quiet); p != "x" || err != nil || text(t, b, "x") != "newer" {
+		t.Error(p, err)
+	}
+}
+
+// Nothing of the old place is erased before the new one is on its disk (BUG-926).
+func TestMoveToAnotherDiskOutlivesAPowerCut(t *testing.T) {
+	a, b := twoDisks(t)
+	old := flush
+	t.Cleanup(func() { flush = old })
+	broken := errors.New("the disk is broken")
+	flush = func(f *FS, dir string) error {
+		if text(t, b, "d/x") != "x" || text(t, a, "d/x") != "x" {
+			t.Error("too late or too early")
+		}
+		return broken
+	}
+	put(t, a, "d/x", "x")
+	if _, err := a.Move(t.Context(), "d", b, "", "", false, Ask, quiet); !errors.Is(err, broken) {
+		t.Error(err)
+	}
+	if text(t, a, "d/x") != "x" {
+		t.Error("erased")
+	}
+}

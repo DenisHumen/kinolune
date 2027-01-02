@@ -482,6 +482,7 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 		return "", err
 	}
 	dst := path.Join(dir, name)
+	replace := false
 	if src.IsDir() && f.inside(src, to, dir) {
 		return "", ErrInside
 	}
@@ -500,15 +501,35 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 			if f.inside(fi, f, path.Dir(p)) {
 				return "", ErrHolds
 			}
-			if err := to.Delete(dst); err != nil {
-				return "", err
-			}
+			replace = true
 		default:
 			return "", ErrExists
 		}
 	}
+	// The old one goes only when the new one is there to take its place: a copy
+	// may find no room, or be cut off (BUG-927).
+	clear := func() error {
+		if !replace {
+			return nil
+		}
+		replace = false
+		if err := to.Delete(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
 	if !cp {
 		err := renameAt(f, p, to, dst)
+		if replace && (errors.Is(err, fs.ErrExist) || errors.Is(err, ErrExists)) {
+			// The name is looked at before the disks are.
+			if at, e := to.root.Stat(dir); e != nil {
+				return "", e
+			} else if device(at) != device(src) {
+				err = unix.EXDEV
+			} else if err = clear(); err == nil {
+				err = renameAt(f, p, to, dst)
+			}
+		}
 		if err == nil {
 			to.fixModes(ctx, dst, f)
 			return dst, nil
@@ -527,14 +548,33 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 		_ = to.root.RemoveAll(tmp)
 		return "", err
 	}
+	if err := clear(); err != nil {
+		_ = to.root.RemoveAll(tmp)
+		return "", err
+	}
 	if err := renameAt(to, tmp, to, dst); err != nil {
 		_ = to.root.RemoveAll(tmp)
 		return "", err
 	}
 	if !cp {
+		// Two disks, each with its own time of writing: after a power cut the old
+		// files could be gone and the new ones still have no name (BUG-926).
+		if err := flush(to, path.Dir(dst)); err != nil {
+			return dst, err
+		}
 		return dst, f.eraseCopied(made)
 	}
 	return dst, nil
+}
+
+// flush brings everything written to the disk of dir down to it.
+var flush = func(f *FS, dir string) error {
+	d, err := f.openDir(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return unix.Syncfs(int(d.Fd()))
 }
 
 // copied is one file or folder of the source as it was before its copy.
@@ -547,6 +587,9 @@ type copied struct {
 // take hours: what came or changed meanwhile, and links, stay (BUG-923).
 func (f *FS) eraseCopied(made []copied) error {
 	left := false
+	// Another name of a file erased here: the erasing changed its ctime.
+	type inode struct{ dev, ino uint64 }
+	gone := map[inode]bool{}
 	for _, m := range slices.Backward(made) {
 		fi, err := f.root.Lstat(m.p)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -555,7 +598,12 @@ func (f *FS) eraseCopied(made []copied) error {
 		if err != nil {
 			return err
 		}
-		if !fi.IsDir() && !unchanged(m.fi, fi) {
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok {
+			return ErrLeft
+		}
+		id := inode{uint64(st.Dev), st.Ino} //nolint:unconvert // differs between systems
+		if !fi.IsDir() && !unchanged(m.fi, fi, gone[id]) {
 			left = true
 			continue
 		}
@@ -564,6 +612,9 @@ func (f *FS) eraseCopied(made []copied) error {
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+		if !fi.IsDir() && st.Nlink > 1 {
+			gone[id] = true
+		}
 	}
 	if left {
 		return ErrLeft
@@ -571,10 +622,11 @@ func (f *FS) eraseCopied(made []copied) error {
 	return nil
 }
 
-func unchanged(a, b fs.FileInfo) bool {
+// unchanged since a; linked: only its ctime may differ.
+func unchanged(a, b fs.FileInfo, linked bool) bool {
 	x, ok1 := a.Sys().(*syscall.Stat_t)
 	y, ok2 := b.Sys().(*syscall.Stat_t)
-	return ok1 && ok2 && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && x.Ctim == y.Ctim
+	return ok1 && ok2 && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && (linked || x.Ctim == y.Ctim)
 }
 
 // inside: dir of to is src or below it.

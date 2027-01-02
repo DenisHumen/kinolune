@@ -56,7 +56,11 @@ for p in one two; do
     printf '[Mount]\nWhat=%s\nWhere=/var/srv/pools/%s\nOptions=subvolid=5,noatime\n' "${dev}" "${p}" > "/etc/systemd/system/var-srv-pools-${p}.mount"
 done
 systemctl daemon-reload
-systemctl start var-srv-pools-one.mount var-srv-pools-two.mount
+# By hand, not by the units: on a busy host udev may miss a device, and they would wait for it.
+for p in one two; do
+    mkdir -p "/var/srv/pools/${p}"
+    mount -o subvolid=5,noatime "$(cat "/var/lab/${p}.dev")" "/var/srv/pools/${p}"
+done
 for p in one two; do # pools as made before DIST-047: no subvolume "shares"
     for sv in media photos; do btrfs -q subvolume create "/var/srv/pools/${p}/${sv}"; done
 done

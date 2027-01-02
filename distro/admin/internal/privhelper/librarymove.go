@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
@@ -72,6 +74,8 @@ type LibraryMove struct {
 	Moved float64 `json:"moved,omitempty"`
 	// Checked: when the last look at the old folder before the switch began.
 	Checked time.Time `json:"checked,omitzero"`
+	// Copied: when the copy was whole. A file there that is older is still ours.
+	Copied time.Time `json:"copied,omitzero"`
 }
 
 // Active: files are on their way.
@@ -400,12 +404,17 @@ func (h *Helper) copyLibrary(ctx context.Context, root *os.Root, m *LibraryMove)
 		if now, err := h.loadLibraryMove(); err != nil || now == nil || now.ID != m.ID || now.Phase != PhaseCopying {
 			return errors.Join(err, errors.New("given up meanwhile"))
 		}
+		m.Copied = time.Now()
 		// Known before it happens: a cut right after the rename finds it.
 		if err := h.saveLibraryMove(*m); err != nil {
 			return err
 		}
 		if err := root.Rename(m.tmp(), m.To); err != nil {
 			return err
+		}
+		// The name too: the old files must not go before it is on the disk (BUG-926).
+		if _, err := h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, m.Pool)); err != nil {
+			return errors.Join(err, root.Rename(m.To, m.tmp()))
 		}
 		m.Phase = PhaseCopied
 		return nil
@@ -426,42 +435,88 @@ func (h *Helper) cleanLibrary(ctx context.Context, root *os.Root, m *LibraryMove
 		return err
 	}
 	defer held.Close()
+	// Containers that were given the library go with it (BUG-928).
+	from := h.libraryPlace(m.From)
+	back, err := h.appsOffFolder(ctx, from, appPatience)
+	if err != nil {
+		return err
+	}
+	defer back()
+	if a, err := h.Apps(); err == nil {
+		a.FolderMoved(ctx, from, h.libraryPlace(m.To))
+	}
 	c := &snapshots.Copier{From: root, To: root}
 	m.Left = 0
+	// What goes here has to be on the disk there first (BUG-926).
+	flush := func() error {
+		_, err := h.Run.Run(ctx, "", "btrfs", "filesystem", "sync", filepath.Join(h.Storage.Pools, m.Pool))
+		return err
+	}
+	if err := flush(); err != nil {
+		return err
+	}
 	writing := 0
+	var took [][2]string // from, to
 	if err := eachFile(ctx, root, m.From, m.To, m.Checked, func(src, dst string, fi fs.FileInfo, same, late bool) error {
-		if !same && late {
-			if _, err := root.Lstat(dst); err == nil {
-				m.Left++
-				return nil
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			if beingWritten(root, src) {
-				writing++ // half of a file is none
+		if same || !late {
+			if same && beingWritten(root, src) {
+				writing++ // it pauses, and goes on in a moment
 				return nil
 			}
-			if err := makeDirs(c, path.Dir(src), path.Dir(dst), m.From); err != nil {
-				return err
-			}
-			if err := c.Copy(ctx, src, dst); err != nil {
-				return err
-			}
-			now, err := root.Lstat(src)
-			if err != nil {
-				return err
-			}
-			if whole, err := sameFile(root, root, src, dst, now); err != nil {
-				return err
-			} else if !whole || beingWritten(root, src) {
-				writing++
-				return root.Remove(dst)
-			}
+			// The same, or the new place has gone on: changed or deleted there.
+			return root.Remove(src)
 		}
-		// The same, or the new place has gone on: changed or deleted there.
-		return root.Remove(src)
+		if there, err := root.Lstat(dst); err == nil && !m.ours(there) {
+			m.Left++
+			return nil
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if beingWritten(root, src) {
+			writing++ // half of a file is none
+			return nil
+		}
+		if err := makeDirs(c, path.Dir(src), path.Dir(dst), m.From); err != nil {
+			return err
+		}
+		// Beside the library until it is whole.
+		if err := root.RemoveAll(m.tmp()); err != nil {
+			return err
+		}
+		if err := c.Copy(ctx, src, m.tmp()); err != nil {
+			return err
+		}
+		if err := root.Rename(m.tmp(), dst); err != nil {
+			return err
+		}
+		took = append(took, [2]string{src, dst})
+		return nil
 	}); err != nil {
 		return err
+	}
+	if len(took) > 0 {
+		if err := flush(); err != nil {
+			return err
+		}
+	}
+	for _, t := range took {
+		fi, err := root.Lstat(t[0])
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if whole, err := sameFile(root, root, t[0], t[1], fi); err != nil {
+			return err
+		} else if !whole || beingWritten(root, t[0]) {
+			writing++ // half of a file is none
+			if err := root.Remove(t[1]); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		} else if err := root.Remove(t[0]); err != nil {
+			return err
+		}
 	}
 	if err := removeEmpty(ctx, root, m.From); err != nil {
 		return err
@@ -472,6 +527,23 @@ func (h *Helper) cleanLibrary(ctx context.Context, root *os.Root, m *LibraryMove
 	m.Phase = PhaseDone
 	h.log().Info("library moved", "library", m.Library, "to", m.To, "left", m.Left)
 	return nil
+}
+
+// libraryPlace is the path containers are given for a folder of the library:
+// the films of a pool are mounted in the media folder from the pool itself.
+func (h *Helper) libraryPlace(p string) string {
+	top, rest, _ := strings.Cut(p, "/")
+	if slices.ContainsFunc(storage.List(h.Storage), func(x storage.Pool) bool { return x.Name == top }) {
+		return filepath.Join(h.Storage.Pools, top, "media", rest)
+	}
+	return filepath.Join(h.Storage.Media, p)
+}
+
+// ours: a file of the new place as the copying left it. Nobody works there
+// before the switch.
+func (m LibraryMove) ours(fi fs.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && time.Unix(st.Ctim.Unix()).Before(m.Copied)
 }
 
 func changedSince(fi fs.FileInfo, t time.Time) bool {

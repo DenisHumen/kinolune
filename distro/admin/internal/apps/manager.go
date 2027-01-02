@@ -1367,21 +1367,22 @@ func (m *Manager) off(ctx context.Context, concerned func(App) bool) (back func(
 			}
 		}
 	}
-	for _, a := range m.All() {
-		if !concerned(a) {
-			continue
-		}
+	all := slices.DeleteFunc(m.All(), func(a App) bool { return !concerned(a) })
+	// Before any is stopped: who waits for a busy one asks again and again, and
+	// the others would stop and start each time (BUG-929).
+	for _, a := range all {
 		if a.Phase != "" {
-			back()
 			return func() {}, refuse("app_busy", a.Title)
+		}
+	}
+	for _, a := range all {
+		if !a.Stopped {
+			stopped = append(stopped, a) // also when it stops only half
 		}
 		// Not through the record: it is on, and starts when the pool is back.
 		if err := m.stop(ctx, a, true); err != nil {
 			back()
 			return func() {}, err
-		}
-		if !a.Stopped {
-			stopped = append(stopped, a)
 		}
 	}
 	return back, nil

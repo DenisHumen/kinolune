@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
@@ -143,5 +144,137 @@ func TestRollbackStopsContainersOfTheFolder(t *testing.T) {
 		if err == nil || !seen || c.stops != x.stops || !c.running {
 			t.Errorf("%s: %v, seen %v, %+v", x.sub, err, seen, c)
 		}
+	}
+}
+
+// busy is a second app with the same folder that is being updated.
+func busy(t *testing.T, h *Helper, folder string) (done func()) {
+	t.Helper()
+	p := h.AppManager.Render.State + "/music.json"
+	a := apps.App{ID: "music", Title: "Music", Pool: "other", HasData: true, State: apps.State{Phase: apps.PhaseUpdating},
+		Services: []apps.Service{{Name: "main", Image: "nginx", Mounts: []apps.Mount{{Folder: folder, Target: "/files", Write: true}}}}}
+	write := func() {
+		b, err := json.Marshal(a)
+		must(t, err)
+		must(t, samba.WriteAtomic(p, b, 0o600))
+	}
+	write()
+	return func() { a.Phase = ""; write() }
+}
+
+// Who waits for a busy app asks every second: the others must not stop and
+// start each time, and a move of hours waits longer than a minute (BUG-929).
+func TestFolderMoveWaitsForABusyApp(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	old := f.Path(h.Storage.Pools)
+	c := withContainer(t, h, old)
+	done := busy(t, h, old)
+	startMove(t, h, f)
+	at, asked := time.Now(), 0
+	h.Now = func() time.Time { // two minutes each time somebody looks
+		if asked++; asked == 4 {
+			if c.stops != 0 {
+				t.Errorf("stopped %d times while waiting", c.stops)
+			}
+			done()
+		}
+		at = at.Add(2 * time.Minute)
+		return at
+	}
+	must(t, h.MoveFolder(ctx, f.ID))
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	must(t, err)
+	if s.Folders[0].Pool != "new" || s.Folders[0].Was != "" || c.stops != 1 || !c.running {
+		t.Errorf("%+v %+v", s.Folders[0], c)
+	}
+}
+
+// Cut off after the share was switched over and before the containers were
+// told: the next run tells them (BUG-925).
+func TestFolderMoveCutOffBeforeTheContainerKnows(t *testing.T) {
+	h, r, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	old := f.Path(h.Storage.Pools)
+	c := withContainer(t, h, old)
+	startMove(t, h, f)
+	all := h.AppManager
+	h.AppManager = &apps.Manager{Render: apps.RenderConfig{State: t.TempDir()}} // nobody is told
+	must(t, h.MoveFolder(ctx, f.ID))
+	h.AppManager = all
+	f, err := h.editFolder(f.ID, func(x *samba.Folder) { x.Was = "tank/Docs" })
+	must(t, err)
+	r.out["systemctl show"] = "inactive\n"
+	h.TidyFolders(ctx)
+	a, err := all.Load("cloud")
+	s, _ := samba.LoadSettings(h.Paths.Settings)
+	if err != nil || !slices.Equal(a.Folders(), []string{f.Path(h.Storage.Pools)}) || !c.running || s.Folders[0].Was != "" {
+		t.Errorf("%v %v %+v %+v", a.Folders(), err, c, s.Folders[0])
+	}
+}
+
+// The copy has its name on the disk before the old files go (BUG-926).
+func TestMovesOutliveAPowerCut(t *testing.T) {
+	named := func(h *Helper, old, now string) *bool {
+		at, ok := h.Run, false
+		h.Run = runnerFunc(func(ctx context.Context, in, name string, args ...string) (string, error) {
+			if name == "btrfs" && slices.Equal(args[:2], []string{"filesystem", "sync"}) && filepath.Base(args[2]) == "new" {
+				_, e1 := os.Lstat(old)
+				_, e2 := os.Lstat(now)
+				ok = e1 == nil && e2 == nil
+			}
+			return at.Run(ctx, in, name, args...)
+		})
+		return &ok
+	}
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	startMove(t, h, f)
+	ok := named(h, f.Path(h.Storage.Pools), filepath.Join(h.Storage.Pools, "new/shares/Docs"))
+	must(t, h.MoveFolder(ctx, f.ID))
+	if !*ok {
+		t.Error("a shared folder")
+	}
+	h, _, _, old, dst := libraryHelper(t)
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	ok = named(h, old, dst+"/Films")
+	must(t, h.MoveLibrary(ctx, m.ID))
+	if !*ok {
+		t.Error("a library")
+	}
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	must(t, os.WriteFile(old+"/late.mkv", []byte("late"), 0o640))
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	ok = named(h, old+"/late.mkv", dst+"/Films/late.mkv")
+	must(t, h.MoveLibrary(ctx, m.ID))
+	if !*ok {
+		t.Error("a late file of a library")
+	}
+}
+
+// A container that was given the library goes on with it in the new place, and
+// what it writes until then is not lost (BUG-928).
+func TestLibraryMoveTakesTheContainerAlong(t *testing.T) {
+	h, _, _, _, dst := libraryHelper(t)
+	old := filepath.Join(h.Storage.Media, "Shows") // on the system disk
+	must(t, os.MkdirAll(old, 0o755))
+	must(t, os.WriteFile(old+"/e1.mkv", []byte("one"), 0o640))
+	c := withContainer(t, h, old)
+	from := films
+	from.From = "Shows"
+	m := libraryMove(t, h, OpLibraryMoveStart, from)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	for _, n := range append([]string{"e1.mkv"}, c.wrote...) {
+		if _, err := os.Stat(dst + "/Shows/" + n); err != nil {
+			t.Error("lost:", err)
+		}
+	}
+	a, err := h.AppManager.Load("cloud")
+	// The films of a pool are given from the pool, not from where they are mounted.
+	if err != nil || !c.running || c.stops != 1 || !slices.Equal(a.Folders(), []string{filepath.Join(h.Storage.Pools, "new/media/Shows")}) {
+		t.Errorf("%+v %v %v", c, a.Folders(), err)
 	}
 }
