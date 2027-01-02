@@ -126,9 +126,11 @@ Future<void> expectNoTraps(
       await settle(t, 3);
       await pressKey(t, came.$2);
       final again = FocusManager.instance.primaryFocus;
-      if (again == null || !top.isCurrent || routeOfNode(again) != top)
+      if (again == null || !top.isCurrent || routeOfNode(again) != top) {
         continue;
+      }
       seen.add(again);
+      cards.add(card(again));
       from = again;
     }
     for (final key in _arrows) {

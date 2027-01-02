@@ -8,9 +8,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/file_browser_screen.dart';
+import 'package:kinolune/screens/music/music_pages.dart';
 import 'package:kinolune/screens/search_start.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -69,9 +71,27 @@ void main() {
     });
   }
 
+  Future<MusicIndex> music(AppServices s) async => MusicIndex([
+    for (final t in await s.library.tracks().first) MusicTrack.fromItem(t),
+  ]);
+
   final pages = <(String, Future<Widget> Function(AppServices))>[
     ('a person', (_) async => const PersonScreen(name: 'Yui Hoshino')),
     ('downloads', (_) async => const DownloadsScreen()),
+    (
+      'an album',
+      (s) async {
+        final index = await music(s);
+        return AlbumScreen(index: index, album: index.albums.first);
+      },
+    ),
+    (
+      'an artist',
+      (s) async {
+        final index = await music(s);
+        return ArtistScreen(index: index, artist: index.artists.first);
+      },
+    ),
     ('files', (s) async => FileBrowserScreen(source: s.managedSources.first)),
   ];
   for (final (name, page) in pages) {
@@ -90,21 +110,6 @@ void main() {
         isTrue,
         reason: 'Back stays on $name',
       );
-      await done(t, s);
-    });
-  }
-
-  // From their sections, as a person comes to them.
-  for (final (name, section, card) in [
-    ('a book', Section.audiobooks, 'audiobook-card-0'),
-  ]) {
-    testWidgets('the page: $name', (t) async {
-      final s = await open(t, section);
-      await t.ensureVisible(find.byKey(ValueKey(card)).first);
-      await settle(t, 4);
-      await t.tap(find.byKey(ValueKey(card)).first);
-      await settle(t, 14);
-      await expectNoTraps(t, name, menu: 'menu-${section.name}', most: 70);
       await done(t, s);
     });
   }

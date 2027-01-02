@@ -51,7 +51,6 @@ import 'routes.dart';
 import 'search_start.dart' show searchCardMenu;
 import '../widgets/thing_row.dart';
 import '../widgets/long_press_menu.dart';
-import '../widgets/tv_focus.dart' show TvFocus;
 import '../widgets/work_page.dart';
 
 /// View key of the sort and "folders first" of [sourceId] (LIB-009).
@@ -115,7 +114,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   /// hundreds (BUG-831).
   String? _cameFrom;
   final _cameRow = FocusNode(debugLabel: 'file-browser-back');
-  bool _toCame = false;
+
+  /// Another folder is shown: the remote goes to a row of it, once.
+  bool _toRow = false;
 
   /// The row may lie below what is built: the rows are of one height, so the
   /// page goes to where it must be, and looks again.
@@ -132,12 +133,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
         final page = rows.isEmpty
             ? null
             : Scrollable.maybeOf(rows.first.context!, axis: Axis.vertical);
-        // Gone meanwhile, or out of reach of a few looks: the first row.
-        if (page == null || index < 0 || looks == 0) {
-          TvFocus.firstIn(_focus)?.requestFocus();
-          return;
-        }
+        if (page == null) return;
         rows.sort((a, b) => a.rect.top.compareTo(b.rect.top));
+        // A folder just opened; or that row is gone, or out of reach of a few
+        // looks.
+        if (index < 0 || looks == 0) return rows.first.requestFocus();
         final step = rows.length < 2
             ? rows.first.rect.height
             : (rows.last.rect.top - rows.first.rect.top) / (rows.length - 1);
@@ -275,8 +275,8 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
         // (Backspace) working. On TV the new first row autofocuses.
         if (!KDensity.of(context).isTv) {
           if (!_focus.hasFocus) _focus.requestFocus();
-        } else if (_toCame) {
-          _toCame = false;
+        } else if (_toRow) {
+          _toRow = false;
           _toCameRow(_shownEntries().indexWhere((e) => e.relPath == _cameFrom));
         }
       }
@@ -370,7 +370,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   void _go(String dir) {
     if (dir == _dir) return;
     _cameFrom = null;
-    _toCame = false;
+    _toRow = true;
     setState(() => _dir = dir);
     unawaited(_load());
   }
@@ -382,7 +382,6 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     final from = _dir;
     _go(i < 0 ? '' : _dir.substring(0, i));
     _cameFrom = from;
-    _toCame = true;
     return true;
   }
 
