@@ -15,6 +15,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/i18n"
 )
 
@@ -75,6 +76,11 @@ func (s *Server) addFilms(ctx context.Context, user, name, at, language string) 
 		map[string]string{"name": name, "path": path.Join(samba.MediaDir, at), "content": "video"}, nil)
 }
 
+// filmsWait is how long the first library waits for a storage of the empty
+// disks beside the system disk (BUG-856). Whoever never makes one still gets
+// a folder of films.
+const filmsWait = 15 * time.Minute
+
 // FirstFilms makes the first library of a server whose storage came with the
 // installation (BUG-850), once in its life: whoever signs in on a phone before
 // ever opening these pages would otherwise be asked for a folder of films on
@@ -82,13 +88,13 @@ func (s *Server) addFilms(ctx context.Context, user, name, at, language string) 
 func (s *Server) FirstFilms(ctx context.Context, language string) {
 	// The phone may be at the door in the first minute, and the media server
 	// needs a part of it to start: two seconds for that long, rarer afterwards.
-	wait := 2 * time.Second
+	wait, start := 2*time.Second, time.Now()
 	for try := 0; ; try++ {
 		if try > 30 {
 			wait = min(2*wait, 5*time.Minute)
 		}
 		once, cancel := context.WithTimeout(ctx, 30*time.Second)
-		settled, err := s.firstFilms(once, language)
+		settled, err := s.firstFilms(once, language, time.Since(start) < filmsWait)
 		cancel()
 		if settled {
 			return
@@ -104,8 +110,9 @@ func (s *Server) FirstFilms(ctx context.Context, language string) {
 	}
 }
 
-// firstFilms: true when there is nothing left to do, now and later.
-func (s *Server) firstFilms(ctx context.Context, language string) (bool, error) {
+// firstFilms: true when there is nothing left to do, now and later. patient:
+// empty disks may still become a storage.
+func (s *Server) firstFilms(ctx context.Context, language string, patient bool) (bool, error) {
 	if s.Media == nil || s.Accounts == nil || s.Storage == nil {
 		return true, nil
 	}
@@ -117,6 +124,9 @@ func (s *Server) firstFilms(ctx context.Context, language string) (bool, error) 
 	}
 	if s.filmsStorage() == "" {
 		return false, nil // Comes with the first storage, or from the pages.
+	}
+	if patient && s.emptyDisksWait(ctx) {
+		return false, nil
 	}
 	people, err := s.Accounts.Do(ctx, privhelper.Request{Op: privhelper.OpUsers})
 	if err != nil {
@@ -182,15 +192,37 @@ func (s *Server) filmLibrary(ctx context.Context, user string) (string, error) {
 }
 
 // filmsStorage is where the first films go: a media archive is made for them,
-// then a pool; "" is the system disk.
+// then a pool, one of disks of its own before the rest of the system disk
+// (BUG-856); "" is the system disk.
 func (s *Server) filmsStorage() string {
 	for _, a := range s.knownArchives() {
 		return a.Name
 	}
-	for _, p := range s.poolList() {
+	pools := s.poolList()
+	for _, p := range pools {
+		if !p.System {
+			return p.Name
+		}
+	}
+	for _, p := range pools {
 		return p.Name
 	}
 	return ""
+}
+
+// emptyDisksWait: the only storage is the rest of the system disk, and an
+// empty disk beside it waits to be one.
+func (s *Server) emptyDisksWait(ctx context.Context) bool {
+	pools := s.poolList()
+	if len(s.knownArchives()) > 0 || slices.ContainsFunc(pools, func(p storage.Pool) bool { return !p.System }) {
+		return false
+	}
+	rep, err := s.listDisks(ctx)
+	if err != nil {
+		s.log().Debug("disks for the first library", "err", err)
+		return false
+	}
+	return slices.ContainsFunc(candidates(rep, nil), func(c StorageCandidate) bool { return !c.HasData })
 }
 
 func (s *Server) mediaFailed(w http.ResponseWriter, err error) {
