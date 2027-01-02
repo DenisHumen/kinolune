@@ -740,7 +740,7 @@ fn the_next_device_with_the_anime_database_asks_anilist_nothing() {
     assert!(asked.by_id.load(Ordering::SeqCst) > 0);
     phone.round(&cloud, &key(1));
 
-    for (name, database) in [("tv", true), ("old", false)] {
+    for (name, database) in [("tv", true), ("laptop", false)] {
         let tv = device(name, dir.path());
         tv.round(&cloud, &key(1));
         tv.scan();
