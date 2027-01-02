@@ -383,7 +383,8 @@ pub struct UpdatesConfig {
     /// Read the channel's signed `releases.json` from GitHub Pages: a plain
     /// `GET` of a public file, nothing about the server is sent.
     pub compat_check: bool,
-    /// `stable` or `beta`: whose apps the server compares itself with.
+    /// Whose apps the server compares itself with: `stable`, `beta` or
+    /// `auto`, the stable ones and, while there are none, the beta ones.
     pub channel: String,
     /// Hours between two checks (at least one).
     pub check_hours: u64,
@@ -398,7 +399,7 @@ impl Default for UpdatesConfig {
     fn default() -> Self {
         Self {
             compat_check: true,
-            channel: "stable".to_owned(),
+            channel: "auto".to_owned(),
             check_hours: 12,
             manifest_url: None,
             os_agent: PathBuf::from(crate::os_update::DEFAULT_SOCKET),
