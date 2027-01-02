@@ -206,6 +206,9 @@ var (
 	}
 )
 
+// ReservedUser: a name the system itself uses.
+func ReservedUser(name string) bool { return reservedUsers[name] }
+
 // Validate checks every field and returns all problems at once.
 func (a *Answers) Validate() error {
 	var errs []error

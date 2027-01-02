@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -316,6 +317,7 @@ func (m *Model) langKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scr = scrDisk
 	default:
 		m.langIdx = kit.Move(m.langIdx, len(Languages), k.String())
+		m.lang = m.langIdx // the header and the keys speak it at once
 	}
 	return m, nil
 }
@@ -486,8 +488,12 @@ func (m *Model) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.focusForm()
 			return m, nil
 		}
-		if msg := m.checkScreen(m.scr); msg != "" {
+		if field, msg := m.checkScreen(m.scr); msg != "" {
 			m.msg = msg
+			if i := slices.IndexFunc(f.Visible(), func(x *kit.Field) bool { return x.ID == field }); i >= 0 {
+				f.Focus = i
+				m.focusForm()
+			}
 			return m, nil
 		}
 		m.scr = nextScreen[m.scr]
@@ -543,28 +549,37 @@ func (m *Model) buildAnswers() *answers.Answers {
 	return &a
 }
 
-// fieldRules map a prefix of answers.Validate errors to a localised message.
-var fieldRules = map[screen][]struct{ prefix, key string }{
-	scrLayout: {{"disk.root_size_gib", "err.root_size"}, {"disk.data_pool", "err.data_pool"}},
-	scrHost:   {{"hostname", "err.hostname"}},
-	scrUser:   {{"user.name", "err.user"}, {"user.full_name", "err.full"}},
-	scrNet: {{"network.address", "err.address"}, {"network.gateway", "err.gateway"},
-		{"network.dns", "err.dns"}, {"network", "err.network"}},
+// fieldRules map a prefix of answers.Validate errors to a localised message
+// and to the field it is about.
+var fieldRules = map[screen][]struct{ prefix, key, field string }{
+	scrLayout: {{"disk.root_size_gib", "err.root_size", "root"}, {"disk.data_pool", "err.data_pool", "pool"}},
+	scrHost:   {{"hostname", "err.hostname", "hostname"}},
+	scrUser:   {{"user.name", "err.user", "name"}, {"user.full_name", "err.full", "full"}},
+	scrNet: {{"network.address", "err.address", "address"}, {"network.gateway", "err.gateway", "gateway"},
+		{"network.dns", "err.dns", "dns"}, {"network", "err.network", "mode"}},
 }
 
 // checkScreen validates what screen s asks, with the rules of the answer
-// file (answers.Validate) plus the TUI's own (password twice).
-func (m *Model) checkScreen(s screen) string {
+// file (answers.Validate) plus the TUI's own (password twice). It names the
+// field that is wrong too: the cursor goes there.
+func (m *Model) checkScreen(s screen) (field, msg string) {
 	a := m.buildAnswers()
+	if field, msg := checkAnswers(m.lang, s, a, m.target); msg != "" {
+		return field, msg
+	}
 	if s == scrUser {
-		if msg := passwordError(m.lang, a, m.forms[s].Get("pw").In.Value(), m.forms[s].Get("pw2").In.Value()); msg != "" {
-			return msg
+		pw := m.forms[s].Get("pw").In.Value()
+		if msg := passwordError(m.lang, a, pw, m.forms[s].Get("pw2").In.Value()); msg != "" {
+			if len([]rune(pw)) < MinPasswordLen {
+				return "pw", msg
+			}
+			return "pw2", msg
 		}
 	}
 	if s == scrLayout && a.Disk.Encrypt && !m.tpm {
-		return tr(m.lang, "layout.notpm")
+		return "crypt", tr(m.lang, "layout.notpm")
 	}
-	return checkAnswers(m.lang, s, a, m.target)
+	return "", ""
 }
 
 // --- summary -------------------------------------------------------------
@@ -664,9 +679,9 @@ func (m *Model) finish(d doneMsg) {
 	m.menuIdx = 0
 	switch {
 	case d.err != nil:
-		m.menu = []string{"back", ActionMenu, ActionReboot, ActionPowerOff}
+		m.menu = []string{"back", ActionReboot, ActionPowerOff, ActionMenu}
 	case m.opt.DryRun:
-		m.menu = []string{"save", ActionMenu, ActionReboot, ActionPowerOff}
+		m.menu = []string{"save", ActionReboot, ActionPowerOff, ActionMenu}
 	default:
 		m.menu = []string{ActionReboot, "save", ActionPowerOff, ActionMenu}
 		if m.recovery != "" {
@@ -753,7 +768,7 @@ func (m *Model) saveKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-var quitMenu = []string{"continue", ActionMenu, ActionReboot, ActionPowerOff}
+var quitMenu = []string{"continue", ActionReboot, ActionPowerOff, ActionMenu}
 
 // biosMenu has no way on: UEFI is turned on while the computer is off.
 var biosMenu = []string{ActionPowerOff, ActionReboot, ActionMenu}

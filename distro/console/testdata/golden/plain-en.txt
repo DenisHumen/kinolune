@@ -50,7 +50,7 @@ Used  2.8 of 4.0 TB (70 %)
 Free  1.2 TB
 
 Disks in the pool
-[ok] sdb1  Healthy  errors: 0
+[ok] sdb  Healthy  errors: 0
 [XX] disk 2  Missing
 
 1) Replace disk...

@@ -4,7 +4,7 @@ Kinolune OS 0.1.0-alpha.1  kinolune · 192.168.1.20                          ann
   Storage         ■     │
   Shared folders        │ ▲ New address: 192.168.1.30
   Services        ■     │
-  Network         ■     │ 45 s left, then the previous settings come back.
+  Network         ▲     │ 45 s left, then the previous settings come back.
   Updates         ▲     │
   Users                 │ Check that the server opens at the new address:
   Log                   │ https://192.168.1.30. Log in and confirm there, or

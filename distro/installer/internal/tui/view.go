@@ -30,7 +30,7 @@ func (m *Model) View() string {
 	keys := ""
 	switch {
 	case m.quitOpen:
-		body, keys = m.viewQuit(cw), tr(m.lang, "keys.menu")
+		body, keys = m.viewQuit(cw), tr(m.lang, "keys.quit")
 	case m.scr == scrLang:
 		body, keys = m.viewLang(cw), tr(m.lang, "keys.list")
 		if m.opt.BIOS {
@@ -39,7 +39,7 @@ func (m *Model) View() string {
 	case m.scr == scrDisk:
 		body, keys = m.viewDisk(cw), tr(m.lang, "keys.disk")
 	case m.scr == scrLayout || m.scr == scrHost || m.scr == scrUser || m.scr == scrNet:
-		body, keys = m.viewForm(cw), tr(m.lang, "keys.form")
+		body, keys = m.viewForm(cw), m.formKeys()
 	case m.scr == scrSummary:
 		body, keys = m.viewSummary(cw), tr(m.lang, "keys.confirm")
 	case m.scr == scrProgress:
@@ -64,15 +64,27 @@ func (m *Model) View() string {
 		right = tr(m.lang, "step", int(m.scr)+1, wizardSteps)
 	}
 	lines := []string{kit.Title.Render(kit.Fit(left, right, cw)), ""}
-	lines = append(lines, body[:min(len(body), m.room())]...)
-	for len(lines) < m.h-3 {
+	var msg []string
+	if m.msg != "" {
+		msg = warning(m.msg, cw)
+		msg = msg[:min(len(msg), 3)]
+		if m.scr == scrSummary && !m.quitOpen {
+			// The line to type in stays on the screen.
+			msg = msg[:min(len(msg), max(1, m.room()+1-len(body)))]
+		}
+	}
+	// A message of one line has a line of its own, a longer one takes the end
+	// of the body.
+	free := m.h - 2 - max(1, len(msg))
+	lines = append(lines, body[:min(len(body), free-2)]...)
+	for len(lines) < free {
 		lines = append(lines, "")
 	}
-	msg := ""
-	if m.msg != "" {
-		msg = attention(kit.Wrap(m.msg, cw-2)[0])
+	if len(msg) == 0 {
+		msg = []string{""}
 	}
-	lines = append(lines, msg, strings.Repeat("─", cw), kit.Truncate(keys, cw))
+	lines = append(lines, msg...)
+	lines = append(lines, strings.Repeat("─", cw), kit.Truncate(keys, cw))
 	margin := strings.Repeat(" ", (m.w-cw)/2)
 	for i, l := range lines {
 		if l = kit.Truncate(l, cw); l != "" {
@@ -200,12 +212,12 @@ func (m *Model) viewDisk(cw int) []string {
 		out = append(out, bad(tr(m.lang, "disk.error", m.diskErr.Error())))
 	}
 	if len(m.cands) == 0 {
-		out = append(out, kit.Wrap(tr(m.lang, "disk.none", disks.FormatDecimal(disks.DefaultMinSize)), cw)...)
+		out = append(out, kit.Wrap(tr(m.lang, "disk.none", m.units(disks.FormatDecimal(disks.DefaultMinSize))), cw)...)
 	}
 	var wModel, wSize, wKind, wPath int
 	for _, d := range m.cands {
 		wModel = max(wModel, min(lipgloss.Width(d.Model), 28))
-		wSize = max(wSize, lipgloss.Width(d.SizeString()))
+		wSize = max(wSize, lipgloss.Width(m.units(d.SizeString())))
 		wKind = max(wKind, lipgloss.Width(d.KindLabel()))
 		wPath = max(wPath, lipgloss.Width(d.Path))
 	}
@@ -221,7 +233,7 @@ func (m *Model) viewDisk(cw int) []string {
 			mark = "▲"
 		}
 		text := mark + " " + kit.Pad(kit.Truncate(d.Model, 28), wModel) + "  " +
-			strings.Repeat(" ", wSize-lipgloss.Width(d.SizeString())) + d.SizeString() + "  " +
+			strings.Repeat(" ", wSize-lipgloss.Width(m.units(d.SizeString()))) + m.units(d.SizeString()) + "  " +
 			kit.Pad(d.KindLabel(), wKind) + "  " + kit.Pad(d.Path, wPath)
 		if s := serial(d); s != "" {
 			text += "  " + s
@@ -250,7 +262,7 @@ func (m *Model) viewDisk(cw int) []string {
 				virtual++
 				continue
 			}
-			out = append(out, kit.Dim.Render("  "+b.disk.Model+" "+b.disk.SizeString()+" "+b.disk.Path+": "+b.reason))
+			out = append(out, kit.Dim.Render("  "+b.disk.Model+" "+m.units(b.disk.SizeString())+" "+b.disk.Path+": "+b.reason))
 		}
 		if virtual > 0 {
 			out = append(out, kit.Dim.Render("  "+tr(m.lang, "disk.virtual", virtual)))
@@ -304,16 +316,36 @@ func (m *Model) viewForm(cw int) []string {
 		if m.tpm {
 			out = append(out, kit.Wrap(tr(m.lang, "layout.crypt_help"), cw)...)
 		} else {
-			for _, l := range kit.Wrap(tr(m.lang, "layout.notpm"), cw) {
-				out = append(out, kit.Dim.Render(l))
-			}
+			out = append(out, kit.Wrap(tr(m.lang, "layout.notpm"), cw)...)
 		}
 	case scrUser:
 		if m.base().User.PasswordHash != "" {
 			out = append(out, kit.Wrap(tr(m.lang, "user.keep"), cw)...)
 		}
+		out = append(out, kit.Wrap(tr(m.lang, "user.rules", MinPasswordLen), cw)...)
+		if m.opt.Console {
+			out = append(out, kit.Wrap(tr(m.lang, "user.layout"), cw)...)
+		}
+	case scrNet:
+		if slices.ContainsFunc(m.ifaces, func(x Iface) bool { return x.Carrier }) {
+			out = append(out, kit.Wrap(tr(m.lang, "net.cable_help"), cw)...)
+		} else {
+			out = append(out, warning(tr(m.lang, "net.cable_help"), cw)...)
+		}
 	}
 	return out
+}
+
+// formKeys are the keys of the field in focus.
+func (m *Model) formKeys() string {
+	f := m.forms[m.scr]
+	switch f.Visible()[f.Focus].Kind {
+	case kit.Toggle:
+		return tr(m.lang, "keys.form_toggle")
+	case kit.Choice:
+		return tr(m.lang, "keys.form_choice")
+	}
+	return tr(m.lang, "keys.form_text")
 }
 
 func (m *Model) layoutText() string {
@@ -322,13 +354,13 @@ func (m *Model) layoutText() string {
 	}
 	a := m.buildAnswers()
 	if !a.Disk.DataPartition {
-		return tr(m.lang, "layout.whole", m.target.SizeString())
+		return tr(m.lang, "layout.whole", m.units(m.target.SizeString()))
 	}
 	rest := uint64(0)
 	if used := install.ESPSize + install.BootSize + uint64(max(a.Disk.RootSizeGiB, 0))*install.GiB; m.target.Size > used {
 		rest = m.target.Size - used
 	}
-	return tr(m.lang, "layout.split", a.Disk.RootSizeGiB, disks.FormatDecimal(rest), a.Disk.DataPool)
+	return tr(m.lang, "layout.split", a.Disk.RootSizeGiB, m.units(disks.FormatDecimal(rest)), a.Disk.DataPool)
 }
 
 func (m *Model) netText(a *answers.Answers) string {
@@ -341,18 +373,30 @@ func (m *Model) netText(a *answers.Answers) string {
 	if n.Interface != "" {
 		iface = tr(m.lang, "sum.on", n.Interface)
 	}
-	return s + "; " + iface
+	return s + ", " + iface
+}
+
+// channelText: where the updates come from. The address of the image is there
+// only when it is not the usual one.
+func (m *Model) channelText(a *answers.Answers) string {
+	switch {
+	case a.Image.Target != answers.DefaultImageRepo+":"+a.Image.Channel:
+		return tr(m.lang, "sum.channel", a.Image.Channel, a.Image.Target)
+	case a.Image.Channel == "stable":
+		return tr(m.lang, "sum.channel_stable")
+	}
+	return tr(m.lang, "sum.channel_default", a.Image.Channel)
 }
 
 func (m *Model) viewSummary(cw int) []string {
 	a, d := m.final, m.target
 	rows := [][2]string{
-		{"sum.disk", strings.TrimSuffix(d.Model+", "+d.SizeString()+", "+d.Path+", "+serial(*d), ", ")},
+		{"sum.disk", strings.TrimSuffix(d.Model+", "+m.units(d.SizeString())+", "+d.Path+", "+serial(*d), ", ")},
 		{"sum.layout", m.layoutText()},
 		{"sum.host", a.Hostname},
 		{"sum.user", strings.TrimSpace(a.User.Name + " " + paren(a.User.FullName))},
 		{"sum.net", m.netText(a)},
-		{"sum.updates", tr(m.lang, "sum.channel", a.Image.Channel, a.Image.Target)},
+		{"sum.updates", m.channelText(a)},
 		{"sum.lang", Languages[m.lang].Name},
 	}
 	if a.Disk.Encrypt {
@@ -392,7 +436,7 @@ func paren(s string) string {
 }
 
 func (m *Model) elapsed() string {
-	return m.now.Sub(m.started).Round(time.Second).String()
+	return dur(m.now.Sub(m.started))
 }
 
 func (m *Model) viewProgress(cw int) []string {
@@ -481,9 +525,9 @@ func (m *Model) taskDetail(k *install.Task) string {
 		return ""
 	case k.Total > 0 && k.Speed > 0:
 		eta, _ := k.ETA()
-		return tr(m.lang, "prog.copy", size(k.Done), size(k.Total), speed(k.Speed), dur(eta))
+		return tr(m.lang, "prog.copy", m.units(size(k.Done)), m.units(size(k.Total)), m.units(speed(k.Speed)), dur(eta))
 	case k.Done > 0:
-		return tr(m.lang, "prog.written", size(k.Done), speed(k.Speed))
+		return tr(m.lang, "prog.written", m.units(size(k.Done)), m.units(speed(k.Speed)))
 	}
 	return ""
 }
@@ -507,10 +551,26 @@ func percent(f float64) string {
 	return fmt.Sprintf("%3d %%", int(f*100))
 }
 
-// dur rounds to seconds: 3m05s.
+// dur is 3:05, from an hour on 1:03:05: the same in all languages.
 func dur(d time.Duration) string {
-	return d.Round(time.Second).String()
+	s := int(d.Round(time.Second) / time.Second)
+	if s >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
+	}
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
+
+var unitNames = strings.NewReplacer(".", ",", "kB", "КБ", "MB", "МБ", "GB", "ГБ", "TB", "ТБ", "B", "Б")
+
+// units writes a size ("1.4 GB") the way the management does: "1,4 ГБ".
+func units(lang int, s string) string {
+	if Languages[lang].Code == "en" {
+		return s
+	}
+	return unitNames.Replace(s)
+}
+
+func (m *Model) units(s string) string { return units(m.lang, s) }
 
 // speed is a write speed: 8.5 MB, 120 MB (the "/s" is in the text).
 func speed(v float64) string {
@@ -566,19 +626,17 @@ func (m *Model) viewDone(cw int) []string {
 	switch {
 	case m.err != nil:
 		out = append(out, bad(tr(m.lang, "fail.title")), "")
+		out = append(out, kit.Wrap(tr(m.lang, "fail.advice"), cw)...)
+		out = append(out, "")
 		if m.tasks != nil {
 			if k := m.tasks.Failed(); k != nil {
-				out = append(out, tr(m.lang, "fail.task", tr(m.lang, "task."+string(k.ID))), "")
+				out = append(out, tr(m.lang, "fail.task", tr(m.lang, "task."+string(k.ID))))
 			}
 		}
-		for _, l := range kit.Wrap(m.err.Error(), cw) {
-			out = append(out, l)
-			if len(out) > 5 {
-				break
-			}
-		}
+		raw := kit.Wrap(m.err.Error(), cw)
+		out = append(out, raw[:min(len(raw), 3)]...)
 		out = append(out, "", tr(m.lang, "fail.partial"))
-		out = append(out, m.tail(5, cw)...)
+		out = append(out, m.tail(2, cw)...)
 		if m.opt.LogPath != "" {
 			out = append(out, tr(m.lang, "prog.log", m.opt.LogPath))
 		}
@@ -621,7 +679,7 @@ func (m *Model) viewSave(cw int) []string {
 		} else {
 			usb++
 			text = strings.Join(strings.Fields(fmt.Sprintf("%s %s %s %s (%s)", t.Device, quote(t.Label), t.FSType,
-				disks.FormatDecimal(t.Size), t.Disk)), " ")
+				m.units(disks.FormatDecimal(t.Size)), t.Disk)), " ")
 		}
 		out = append(out, row(i == m.saveIdx, text, cw))
 	}

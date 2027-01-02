@@ -101,10 +101,12 @@ function keep() {
 
 // The amounts are written as on the box of a disk: 1 GB is 10^9.
 function size(n) {
-  const units = ['B', 'kB', 'MB', 'GB', 'TB'];
+  const en = hello.lang === 'en';
+  const units = en ? ['B', 'kB', 'MB', 'GB', 'TB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
   let i = 0;
   while (n >= 1000 && i < units.length - 1) { n /= 1000; i += 1; }
-  return `${i > 2 && n < 100 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+  const text = i > 2 && n < 100 ? n.toFixed(1) : String(Math.round(n));
+  return `${en ? text : text.replace('.', ',')} ${units[i]}`;
 }
 
 const chosen = () => machine.disks.find((d) => d.id === form.disk);
@@ -289,7 +291,7 @@ function drawSummary() {
       form.encrypt ? row('sum.crypt', t('sum.crypt_on')) : null,
       row('sum.host', form.hostname),
       row('sum.user', form.full_name ? `${form.user} (${form.full_name})` : form.user),
-      row('sum.net', `${net}; ${form.port ? t('sum.on', form.port) : t('net.any')}`)),
+      row('sum.net', `${net}, ${form.port ? t('sum.on', form.port) : t('net.any')}`)),
     el('div', { className: 'box' },
       hello.dry_run ? el('p', {}, t('sum.dryrun')) : el('p', { className: 'bad' }, t('sum.wipe', d.path)),
       d.findings.length ? el('ul', { className: 'plain small' }, d.findings.map((f) => el('li', {}, f))) : null),
@@ -327,7 +329,7 @@ function left(seconds) {
 function taskText(k) {
   if (k.state === 'pending' || k.state === 'done') return k.state === 'done' ? '100%' : '';
   if (k.state === 'failed') return '';
-  if (k.bytes && k.total) return `${size(k.done || 0)} / ${size(k.total)}${k.speed ? `, ${size(k.speed)}/s` : ''}`;
+  if (k.bytes && k.total) return `${size(k.done || 0)} / ${size(k.total)}${k.speed ? `, ${size(k.speed)}/${hello.lang === 'en' ? 's' : 'с'}` : ''}`;
   return k.fraction >= 0 ? `${Math.floor(k.fraction * 100)}%` : '';
 }
 
@@ -446,6 +448,7 @@ function drawFailed(s) {
   const failed = (s.tasks || []).find((k) => k.state === 'failed');
   show(t('fail.title'),
     el('h1', {}, t('fail.title')),
+    s.busy ? null : el('p', {}, t('fail.advice')),
     failed ? el('p', {}, t('fail.task', t(`task.${failed.id}`))) : null,
     el('p', { className: 'box' }, s.busy ? t('web.busy') : s.text),
     s.busy ? null : el('p', {}, t('fail.partial')),

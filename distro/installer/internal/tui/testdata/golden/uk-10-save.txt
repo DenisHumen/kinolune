@@ -5,8 +5,8 @@ Kinolune OS 0.1.0  Встановлення
 його на флешці.
 Пароль зберігається лише як хеш yescrypt.
 
-> /dev/sdb1 "Backup" exfat 4.0 TB (WD Elements 2621)
-  /dev/sdd1 "MUSIC" vfat 16 GB (SanDisk Cruzer Blade)
+> /dev/sdb1 "Backup" exfat 4,0 ТБ (WD Elements 2621)
+  /dev/sdd1 "MUSIC" vfat 16 ГБ (SanDisk Cruzer Blade)
   У live-системі: /root/kinolune-answers.json (зникне після перезавантаження)
 
 
