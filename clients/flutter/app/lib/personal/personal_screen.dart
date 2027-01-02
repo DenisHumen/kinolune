@@ -780,13 +780,18 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     _toFirst = false;
     final on = FocusManager.instance.primaryFocus;
     final at = on?.context;
-    // Somebody is at the menu of the app, or types: it stays there.
+    // Somebody is at the menu of the app, or types: it stays there. A
+    // navigator that holds the focus for its pages after a window has closed,
+    // or what is left on the page under this one, is nobody.
     if (on != null &&
         on is! FocusScopeNode &&
-        at != null &&
-        (ModalRoute.of(at) != route ||
-            at.findAncestorStateOfType<EditableTextState>() != null)) {
-      return;
+        on.children.isEmpty &&
+        at != null) {
+      final there = ModalRoute.of(at);
+      if (there != route && (there?.isCurrent ?? true) ||
+          at.findAncestorStateOfType<EditableTextState>() != null) {
+        return;
+      }
     }
     if (_first.context != null) _first.requestFocus();
   }

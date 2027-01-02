@@ -96,6 +96,15 @@ void main() {
     expect(on(tiles.first), isTrue);
   });
 
+  testWidgets('the navigator holds the focus after a window', (t) async {
+    final personal = await open(t);
+    Navigator.of(t.element(page)).focusNode.requestFocus();
+    await settle(t, 2);
+    expect(on(page), isFalse);
+    await fill(t, personal);
+    expect(on(tiles.first), isTrue);
+  });
+
   testWidgets('somebody at the menu of the app stays there', (t) async {
     final personal = await open(t);
     for (var i = 0; i < 3; i++) {
