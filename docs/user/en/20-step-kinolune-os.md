@@ -100,7 +100,7 @@ Choose "Reboot" and take the stick out when the screen goes dark.
 
 ![The last page of the installer](../../screenshots/steps/en/os-done.svg)
 
-**What appears:** “Server management” on the server's screen. You don't need the monitor any more.
+**What appears:** “Server management” on the server's screen. You don't need the monitor any more. The screen goes dark after 10 minutes and any key brings it back; the server keeps working.
 
 **If it didn't work.** The installer again? The stick is still in. Take it out and switch the computer off and on.
 
