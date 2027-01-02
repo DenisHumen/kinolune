@@ -72,6 +72,7 @@ import '../profiles/profile_locks.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../tv_mode/entry/tv_mode_row.dart';
+import '../tv_mode/home/tv_first_row.dart' show TvFirstRow;
 import '../tv_mode/shell/tv_layout.dart';
 import '../tv_mode/quick_menu/quick_menu.dart';
 import '../tv_mode/tv_root.dart';
@@ -921,8 +922,6 @@ class AppShellState extends State<AppShell> with FirstFramePart {
     _modeFocus?.cancel();
     _modeFocus = Timer(const Duration(milliseconds: 500), () {
       if (!mounted || !KDensity.of(context).isTv) return;
-      // Home lights its wide card itself, when it knows what is on it.
-      if (_section == Section.home) return;
       final page = _observers[_section]!.top;
       final at = page is ModalRoute && page.isCurrent
           ? page.subtreeContext
@@ -937,6 +936,12 @@ class AppShellState extends State<AppShell> with FirstFramePart {
           identical(now, scope) ||
           (scope?.ancestors.contains(now) ?? false);
       if (!nowhere) return;
+      // Home reads what is in its first row, then the remote is on a card of
+      // it (BUG-816).
+      if (_section == Section.home) {
+        if (looks > 1) return _focusOfMode(looks - 1);
+        if (TvFirstRow.light case final light?) return light();
+      }
       final first = scope == null ? null : TvFocus.firstIn(scope);
       if (first != null) return first.requestFocus();
       if (looks > 1) _focusOfMode(looks - 1);

@@ -99,6 +99,7 @@ pub(crate) struct AppState {
     storage: crate::storage::Storage,
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
+    account: crate::account::Account,
     install_count: crate::install_count::InstallCount,
     name: crate::name::ServerName,
     night: crate::night_update::NightUpdater,
@@ -141,6 +142,12 @@ impl FromRef<AppState> for crate::name::ServerName {
 impl FromRef<AppState> for crate::night_update::NightUpdater {
     fn from_ref(state: &AppState) -> Self {
         state.night.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::account::Account {
+    fn from_ref(state: &AppState) -> Self {
+        state.account.clone()
     }
 }
 
@@ -275,6 +282,15 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(
             crate::install_count::status,
             crate::install_count::set
+        ))
+        .routes(routes!(
+            crate::account::status,
+            crate::account::answer,
+            crate::account::sign_out
+        ))
+        .routes(routes!(
+            crate::account::sign_in,
+            crate::account::sign_in_cancel
         ))
         .routes(routes!(crate::web::info))
         .routes(routes!(crate::web::network))
@@ -413,6 +429,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             previews: server.previews().clone(),
             storage: server.storage().clone(),
             compat: server.compat().clone(),
+            account: server.account().clone(),
             install_count: server.install_count().clone(),
             name: server.name().clone(),
             night: server.night().clone(),

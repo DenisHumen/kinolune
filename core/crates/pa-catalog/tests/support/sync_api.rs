@@ -29,6 +29,12 @@ struct State {
     read_only: bool,
     /// Answer 429 with this `Retry-After`.
     busy: Option<String>,
+    /// The person finished on the sign-in page (SUB-044).
+    person: Option<String>,
+    /// The account has no Kinolune+.
+    no_plus: bool,
+    /// The session ended at the backend.
+    session_over: bool,
 }
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
@@ -128,6 +134,27 @@ impl FakeApi {
         self.state.lock().unwrap().read_only = on;
     }
 
+    /// The person signs in on the page with `account`.
+    pub fn person_done(&self, account: &str) {
+        self.state.lock().unwrap().person = Some(account.to_owned());
+    }
+
+    /// Whether the account has Kinolune+ (it does at first).
+    pub fn plus(&self, on: bool) {
+        self.state.lock().unwrap().no_plus = !on;
+    }
+
+    pub fn end_session(&self) {
+        self.state.lock().unwrap().session_over = true;
+    }
+
+    /// The cloud of another account, where nobody was yet.
+    pub fn empty(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.files.clear();
+        state.key = None;
+    }
+
     pub fn forget_files(&self) {
         self.state.lock().unwrap().files.clear();
     }
@@ -156,7 +183,9 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>, hook: &Mutex<Hook>) {
         .map_or(0, |v| v.parse().unwrap());
     let mut body = vec![0; len];
     reader.read_exact(&mut body).unwrap();
-    let device = headers["authorization"].replace("Bearer ", "");
+    let device = headers
+        .get("authorization")
+        .map_or_else(String::new, |v| v.replace("Bearer ", ""));
     if method == "PUT" {
         let hook = Arc::clone(&hook.lock().unwrap());
         hook();
@@ -193,6 +222,28 @@ fn answer(
         return plain(403, "{}");
     }
     match (method, path) {
+        ("GET", "/v1/auth/providers") => plain(200, r#"{"providers": ["apple", "google"]}"#),
+        ("POST", "/v1/auth/google/browser") => plain(
+            200,
+            r#"{"request_id": "made-up-request", "url": "https://example.org/signin/1",
+                "user_code": "BCDF-GHJK", "interval_s": 1, "expires_in_s": 600}"#,
+        ),
+        ("POST", "/v1/auth/browser/poll") => match state.person.take() {
+            None => plain(202, "{}"),
+            Some(account) => {
+                let session = serde_json::json!({"account_id": account, "session": "made-up"});
+                plain(200, &session.to_string())
+            }
+        },
+        ("POST", "/v1/auth/logout") => plain(204, ""),
+        (_, "/v1/devices" | "/v1/service-token") if state.session_over => {
+            plain(401, r#"{"error": "unauthorized"}"#)
+        }
+        ("POST", "/v1/devices") => plain(200, r#"{"device_id": "made-up-device"}"#),
+        ("POST", "/v1/service-token") if state.no_plus => {
+            plain(403, r#"{"error": "plus_required"}"#)
+        }
+        ("POST", "/v1/service-token") => plain(200, r#"{"token": "server", "exp_ms": 1}"#),
         ("GET", "/v1/sync/key") if state.knows_keys => {
             let all = match &state.key {
                 None => serde_json::json!({"state": "none"}),

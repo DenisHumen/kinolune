@@ -165,6 +165,7 @@ func (d *demoLibrary) serve(mux *http.ServeMux) {
 	done := func(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 
 	language := "ru-RU"
+	new(demoAccount).serve(on)
 	on("GET /api/v1/system/language", func(w http.ResponseWriter, _ *http.Request) { d.out(w, map[string]string{"language": language}) })
 	on("PUT /api/v1/system/language", func(w http.ResponseWriter, r *http.Request) {
 		var v struct{ Language string }

@@ -707,6 +707,36 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 json("PUT", "/api/v1/system/install-count", "[]", 400),
             ],
         ),
+        // SUB-044: a build without the account service; the sign-in itself is
+        // tests/account.rs.
+        (
+            "GET /api/v1/system/account",
+            vec![call("GET", "/api/v1/system/account", 200)],
+        ),
+        (
+            "PUT /api/v1/system/account",
+            vec![
+                json("PUT", "/api/v1/system/account", r#"{"moves":true}"#, 200),
+                json("PUT", "/api/v1/system/account", r#"{"stays":true}"#, 400),
+            ],
+        ),
+        (
+            "DELETE /api/v1/system/account",
+            vec![call("DELETE", "/api/v1/system/account", 200)],
+        ),
+        (
+            "POST /api/v1/system/account/sign-in",
+            vec![json(
+                "POST",
+                "/api/v1/system/account/sign-in",
+                r#"{"provider":"google"}"#,
+                400,
+            )],
+        ),
+        (
+            "DELETE /api/v1/system/account/sign-in",
+            vec![call("DELETE", "/api/v1/system/account/sign-in", 200)],
+        ),
         ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
         // Hardware transcoding (SRV-009): read and test again; the runs
         // themselves are tests/hwaccel.rs.
