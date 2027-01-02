@@ -51,7 +51,8 @@ impl Veto for All {
 }
 
 /// A disk of a pool is being replaced, its copies are compared or made anew
-/// (BUG-397): that may take hours, and btrfs begins again after a restart.
+/// (BUG-397): that may take hours, and btrfs begins again after a restart. Also
+/// while a backup or a restore runs (BUG-877).
 pub struct Pools {
     /// Prints what the pools are busy with, or nothing. The Desktop edition
     /// has no pools and no such program.

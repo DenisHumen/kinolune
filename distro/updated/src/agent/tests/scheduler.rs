@@ -60,15 +60,16 @@ async fn never_restarts_while_someone_watches() {
 }
 
 #[tokio::test]
-async fn a_film_starts_while_the_update_is_unlocked() {
+async fn a_film_starts_while_the_update_is_prepared() {
     let e = Env::new().await;
     e.fb.publish(REF, V2);
     e.tick().await;
-    // Free before the unlocking, busy right before the restart.
+    // Free at first, busy right before the snapshot.
     e.veto.set(&[FREE, WATCHING]);
     e.tick_at(next_day(3, 0)).await;
-    assert!(e.reboots() == 0 && e.fb.called(UNLOCK));
-    assert_eq!(e.phase().await, Phase::Staged);
+    assert!(e.reboots() == 0 && !e.fb.called(UNLOCK));
+    // Locked: a restart does not install it.
+    assert_eq!(e.phase().await, Phase::Downloaded);
     e.veto.set(&[FREE]);
     e.tick_at(next_day(3, 5)).await;
     assert_eq!((e.reboots(), e.fb.count(UNLOCK)), (1, 1));

@@ -53,6 +53,9 @@ pub struct State {
     /// versions that do not report downloadOnly).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub downloaded: String,
+    /// The version a person left with the rollback button.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub left_by_hand: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_apply: Option<ApplyRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,7 +86,9 @@ pub enum Outcome {
     /// The machine is restarting.
     Pending,
     Booted,
-    /// The old deployment came back: greenboot, or a choice of the person.
+    /// It worked, and a person asked for the version before it.
+    RolledBack,
+    /// The old deployment came back: greenboot, or a choice in the boot menu.
     #[default]
     #[serde(other)]
     NotBooted,
@@ -205,6 +210,16 @@ impl Inner {
         self.st.pending_digest.clear();
     }
 
+    /// The restart into an update does not happen after all: what was known
+    /// `before` it was prepared counts again.
+    pub fn not_applied(&mut self, before: State) {
+        self.st.pending_apply = before.pending_apply;
+        self.st.pending_digest = before.pending_digest;
+        self.st.downloaded = before.downloaded;
+        self.st.last_apply = before.last_apply;
+        self.save();
+    }
+
     /// A fresh device follows the channel it was installed from.
     pub fn follow_installed_channel(&mut self, h: &Host) {
         let (_, tag) = split_reference(&h.tracking);
@@ -266,7 +281,11 @@ impl Inner {
                     "version" = la.version,
                     "booted" = booted
                 );
-                la.result = Outcome::NotBooted;
+                la.result = if self.st.left_by_hand == la.digest {
+                    Outcome::RolledBack // it did start (BUG-893)
+                } else {
+                    Outcome::NotBooted
+                };
                 // Found again at every start: named once.
                 self.st.failed.retain(|d| *d != la.digest);
                 self.st.failed.push(la.digest.clone());
@@ -366,7 +385,7 @@ impl Inner {
     }
 
     /// Downloaded, and a restart does not install it.
-    fn locked(&self, staged: &BootEntry) -> bool {
+    pub fn locked(&self, staged: &BootEntry) -> bool {
         staged.download_only
             || (!self.st.downloaded.is_empty() && self.st.downloaded == staged.digest())
     }

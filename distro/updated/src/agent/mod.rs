@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -213,6 +212,23 @@ impl Agent {
             "version" = pending.to_version,
             "snapshot" = pending.snapshot
         );
+        self.load_var().await;
+    }
+
+    /// The snapshot is taken and the update is not: this start of the machine
+    /// is not a try of it.
+    async fn take_mark_back(&self) {
+        let Some(snaps) = &self.cfg.var_snap else {
+            return;
+        };
+        if let Err(e) = snaps.confirm(&self.cfg.cancel).await {
+            log!(
+                self.cfg.log,
+                Warn,
+                "the mark of the update stays",
+                "err" = e.to_string()
+            );
+        }
         self.load_var().await;
     }
 
@@ -488,20 +504,14 @@ impl Agent {
         Ok(h.staged)
     }
 
-    /// Lets the next restart install the downloaded version.
-    async fn unlock(&self) -> Result<(), Error> {
-        self.bootc.unlock(&self.cfg.cancel).await?;
-        self.lock().st.downloaded.clear(); // from now on a normal staged deployment
-        Ok(())
-    }
-
     /// Makes the update the next boot and restarts the machine.
     async fn do_apply(&self, auto: bool) -> Result<(), Error> {
         let h = self.host().await?;
         let phase = self.lock().phase(&h);
         match phase {
-            Phase::Downloaded => self.unlock().await?,
-            Phase::Staged => {} // boots next as it is
+            // It is here. A downloaded one stays locked until there is a
+            // snapshot.
+            Phase::Downloaded | Phase::Staged => {}
             Phase::Available => self.fetch_chosen(&h, auto).await?,
             Phase::UpToDate => {
                 self.do_check().await?;
@@ -518,7 +528,7 @@ impl Agent {
             return Err(Error::Failed("bootc did not stage a deployment".into()));
         };
         // The last look right before the restart: a film may have started
-        // while the deployment was unlocked.
+        // during the download.
         if auto && let Some(reason) = self.in_use().await {
             log!(
                 self.cfg.log,
@@ -526,16 +536,16 @@ impl Agent {
                 "reboot postponed: the machine is in use",
                 "reason" = reason
             );
-            return Ok(()); // staged and unlocked; the next step in the window restarts
+            return Ok(()); // the next step in the window tries again
         }
         // Written before the snapshot, so that it is in it. When the update
         // does not hold, /var goes back to that snapshot and state.json with
         // it: a note made later would be gone, and the same version, or a
         // request «in the window», would be installed again and again
         // (BUG-392).
-        let before = {
+        let (before, locked) = {
             let mut inner = self.lock();
-            let before = inner.st.clone();
+            let before = (inner.st.clone(), inner.locked(staged));
             inner.forget_request();
             inner.st.downloaded.clear();
             inner.st.last_apply = Some(ApplyRecord {
@@ -549,25 +559,28 @@ impl Agent {
             inner.save();
             before
         };
-        let snapshot = self.snapshot_var(&h, staged).await;
+        let snapshot = match self.snapshot_var(&h, staged).await {
+            Ok(name) => name,
+            Err(e) => {
+                self.lock().not_applied(before);
+                return Err(e); // nothing restarts without the snapshot
+            }
+        };
         {
             let mut inner = self.lock();
-            match snapshot {
-                Ok(name) => {
-                    if let Some(record) = &mut inner.st.last_apply {
-                        record.var_snapshot = name;
-                    }
-                    inner.save();
-                }
-                Err(e) => {
-                    // It stays staged; nothing restarts without the snapshot.
-                    inner.st.pending_apply = before.pending_apply;
-                    inner.st.pending_digest = before.pending_digest;
-                    inner.st.last_apply = before.last_apply;
-                    inner.save();
-                    return Err(e);
-                }
+            if let Some(record) = &mut inner.st.last_apply {
+                record.var_snapshot.clone_from(&snapshot);
             }
+            inner.save();
+        }
+        // The last step: any restart installs an unlocked version, also one
+        // that somebody asks for while there is no snapshot yet (BUG-892).
+        if locked && let Err(e) = self.bootc.unlock(&self.cfg.cancel).await {
+            if !snapshot.is_empty() {
+                self.take_mark_back().await;
+            }
+            self.lock().not_applied(before);
+            return Err(e.into());
         }
         log!(
             self.cfg.log,
@@ -584,7 +597,7 @@ impl Agent {
             .map_err(Error::Failed)
     }
 
-    /// Downloads and unlocks the version an apply is about, and only that one.
+    /// Downloads the version an apply is about, and only that one.
     ///
     /// Not a plain `bootc upgrade`: when the registry has nothing newer than
     /// the version that waits here, that unlocks it, and the next restart
@@ -610,7 +623,7 @@ impl Agent {
             }
         };
         if got.digest() == want.image_digest {
-            self.unlock().await
+            Ok(())
         } else if got.digest() == h.staged_digest() {
             Err(Error::Version(Other::Withdrawn, want.version))
         } else {
@@ -724,6 +737,7 @@ impl Agent {
                 let mut inner = a.lock();
                 inner.forget_request();
                 inner.st.downloaded.clear();
+                inner.st.left_by_hand = h.booted.digest().into();
                 inner.save();
             }
             if reboot {
@@ -926,7 +940,7 @@ impl Agent {
             return;
         }
         if !Window::parse(&settings.window)
-            .is_ok_and(|w| w.contains(&now.to_zoned_datetime(TimeZone::system())))
+            .is_ok_and(|w| w.contains(&now.to_zoned_datetime(time::zone())))
         {
             return;
         }

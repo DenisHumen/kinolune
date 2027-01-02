@@ -22,6 +22,7 @@
 //! (boot-complete.target, reached after the required checks of greenboot), so
 //! a later rollback by hand never throws away weeks of state: the old version
 //! opens the database then thanks to expand→contract migrations (LIB-002).
+//! The older snapshots go with the marker.
 //!
 //! On the root btrfs (top level, subvolid=5):
 //!
@@ -41,7 +42,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize, Serializer};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -77,7 +78,10 @@ pub trait VarSnap: Send + Sync {
     /// Takes a snapshot of /var and marks `update` as being tried; returns the
     /// name of the snapshot.
     async fn prepare(&self, cancel: &CancellationToken, update: Update) -> Result<String, Error>;
-    /// Drops the marker: the update is healthy, /var stays as it is.
+    /// Drops the marker: the update is healthy, /var stays as it is. The older
+    /// snapshots go: each holds the space of everything removed from /var
+    /// since, images of programs too (BUG-870). Without a marker nothing
+    /// changes.
     async fn confirm(&self, cancel: &CancellationToken) -> Result<(), Error>;
     async fn state(&self, cancel: &CancellationToken) -> Result<State, Error>;
 }
@@ -264,6 +268,10 @@ impl Btrfs for Tools {
         process::run("btrfs", &["subvolume", "delete", arg(path)?], cancel).await
     }
 }
+
+/// /var as a failed update left it is the only copy of what was written then; a
+/// person has this long to take something out of it.
+const REPLACED_STAYS: SignedDuration = SignedDuration::from_hours(30 * 24);
 
 /// Works on the root btrfs; every call mounts the top level for its time.
 pub struct Manager {
@@ -533,44 +541,68 @@ impl Manager {
         Ok(())
     }
 
+    /// The snapshots, the oldest first; none when they cannot be listed.
+    fn listed(&self, top: &Top) -> Vec<Snapshot> {
+        top.list().unwrap_or_else(|e| {
+            log!(
+                self.log,
+                Warn,
+                "cannot list /var snapshots",
+                "err" = e.to_string()
+            );
+            Vec::new()
+        })
+    }
+
     /// Deletes the oldest snapshots beyond `keep`, never `needed`.
     async fn prune(&self, cancel: &CancellationToken, top: &Top, needed: &str) {
-        let list = match top.list() {
-            Ok(list) => list,
-            Err(e) => {
-                log!(
-                    self.log,
-                    Warn,
-                    "cannot list /var snapshots",
-                    "err" = e.to_string()
-                );
-                return;
-            }
-        };
+        let list = self.listed(top);
         let mut extra = list.len().saturating_sub(self.keep);
-        for name in list.into_iter().map(|s| s.name).filter(|n| n != needed) {
+        for s in list.iter().filter(|s| s.name != needed) {
             if extra == 0 {
                 break;
             }
-            if let Err(e) = self.tools.delete(cancel, &top.snapshot(&name)).await {
-                log!(
-                    self.log,
-                    Warn,
-                    "cannot delete old /var snapshot",
-                    "snapshot" = name,
-                    "err" = e
-                );
-                continue;
+            if self.delete(cancel, top, &s.name).await {
+                extra -= 1;
             }
-            let _ = fs::remove_file(top.about(&name));
-            extra -= 1;
+        }
+    }
+
+    /// Deletes every snapshot but `needed` and the recent replaced ones.
+    async fn drop_old(&self, cancel: &CancellationToken, top: &Top, needed: &str) {
+        let now = (self.now)();
+        for s in self.listed(top) {
+            // By its name as well: the description may not have been written.
+            let replaced = s.kind == SnapshotKind::Replaced || s.name.contains("-replaced");
+            // Without a date its age is not known: `prune` counts it.
+            let recent = s.created <= Timestamp::UNIX_EPOCH
+                || now.duration_since(s.created) < REPLACED_STAYS;
+            if s.name != needed && !(replaced && recent) {
+                self.delete(cancel, top, &s.name).await;
+            }
+        }
+    }
+
+    /// Deletes one snapshot with its description; whether it is gone.
+    async fn delete(&self, cancel: &CancellationToken, top: &Top, name: &str) -> bool {
+        if let Err(e) = self.tools.delete(cancel, &top.snapshot(name)).await {
             log!(
                 self.log,
-                Info,
-                "old /var snapshot deleted",
-                "snapshot" = name
+                Warn,
+                "cannot delete old /var snapshot",
+                "snapshot" = name,
+                "err" = e
             );
+            return false;
         }
+        let _ = fs::remove_file(top.about(name));
+        log!(
+            self.log,
+            Info,
+            "old /var snapshot deleted",
+            "snapshot" = name
+        );
+        true
     }
 }
 
@@ -616,7 +648,16 @@ impl VarSnap for Manager {
 
     async fn confirm(&self, cancel: &CancellationToken) -> Result<(), Error> {
         self.with_top(cancel, async |top| {
-            exists(fs::remove_file(top.pending()))?;
+            let marker = exists(json::read::<Pending>(&top.pending()));
+            if matches!(marker, Ok(None)) {
+                return Ok(());
+            }
+            fs::remove_file(top.pending())?;
+            if let Ok(Some(p)) = marker
+                && !p.snapshot.is_empty()
+            {
+                self.drop_old(cancel, top, &p.snapshot).await;
+            }
             Ok(())
         })
         .await

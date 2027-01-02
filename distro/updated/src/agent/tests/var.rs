@@ -53,12 +53,51 @@ async fn no_restart_without_the_snapshot() {
     e.fb.publish(REF, V2);
     e.install_now().await;
     let st = e.status().await.update;
-    assert_eq!((e.reboots(), st.state), (0, Phase::Staged));
+    assert_eq!((e.reboots(), st.state), (0, Phase::Downloaded));
     let text = st.last_error.unwrap().message;
     assert_eq!(
         text,
         "snapshot of /var before the update: no space left on device"
     );
+    // Still locked: a restart asked for elsewhere does not install it
+    // (BUG-892).
+    e.fb.boot();
+    assert_eq!(e.fb.booted(), V1.digest);
+}
+
+/// bootc before downloadOnly: only the note of the agent says that the version
+/// is locked. It must outlive a failed snapshot, or the version is never
+/// unlocked.
+#[tokio::test]
+async fn old_bootc_unlocks_after_a_failed_snapshot() {
+    let e = Env::with_var().await;
+    e.fb.be_old();
+    *e.var().fails.lock().unwrap() = Some(|| varsnap::Error::Failed("no space".into()));
+    e.fb.publish(REF, V2);
+    e.install_now().await;
+    assert_eq!((e.reboots(), e.phase().await), (0, Phase::Downloaded));
+    *e.var().fails.lock().unwrap() = None;
+    e.install_now().await;
+    assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));
+}
+
+/// The version could not be unlocked: this start is not a try of it.
+#[tokio::test]
+async fn a_failed_unlock_takes_the_mark_back() {
+    let e = Env::with_var().await;
+    e.fb.publish(REF, V2);
+    e.fb.set_fail(UNLOCK, "no");
+    e.check().await;
+    e.install_in_the_window().await;
+    e.install_now().await;
+    let st = e.status().await;
+    assert_eq!(
+        (e.reboots(), st.update.state, st.update.pending_apply),
+        (0, Phase::Downloaded, true)
+    );
+    assert!(st.last_apply.is_none() && st.update.last_error.is_some());
+    assert_eq!(e.var().confirms.load(SeqCst), 1);
+    assert!(st.var_snapshots.unwrap().pending.is_none());
 }
 
 #[tokio::test]

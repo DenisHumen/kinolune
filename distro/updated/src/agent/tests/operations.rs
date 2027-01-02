@@ -293,6 +293,7 @@ async fn the_state_keeps_its_form() {
     "sha256:f"
   ],
   "older_asked": "sha256:o",
+  "left_by_hand": "sha256:l",
   "last_apply": {
     "digest": "sha256:v9",
     "version": "45.9",

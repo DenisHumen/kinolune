@@ -196,8 +196,13 @@ async fn a_rollback_by_hand_holds() {
     e.a.rollback(true).unwrap();
     e.a.wait().await;
     e.restart().await;
+    let result = async |e: &Env| e.status().await.last_apply.unwrap().result;
+    assert_eq!(result(&e).await, Outcome::RolledBack, "it did start");
     e.nights(2).await;
     assert_eq!(e.fb.booted(), V1.digest);
+    // state.json says the same at the next start.
+    e.restart().await;
+    assert_eq!(result(&e).await, Outcome::RolledBack);
 }
 
 /// The power went away before the update was written: nothing failed, the next

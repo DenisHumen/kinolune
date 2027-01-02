@@ -129,9 +129,11 @@ async fn a_request_is_not_filled_with_another_version() {
 #[tokio::test]
 async fn a_staged_version_is_not_replaced() {
     let e = waiting("install").await;
-    e.veto.set(&[FREE, WATCHING]); // a film starts
+    // As an agent before this one left it.
+    e.a.bootc.unlock(&CancellationToken::new()).await.unwrap();
+    e.a.lock().st.downloaded.clear();
     e.fb.publish(REF, V2); // nothing new yet
-    e.tick_at(night()).await;
+    e.tick().await;
     assert_eq!(e.phase().await, Phase::Staged);
     e.fb.publish(REF, V3);
     e.check().await;

@@ -42,7 +42,7 @@ thread_local!(static NOW: Cell<Timestamp> = Cell::new(day(14, 0)));
 
 fn on(day: jiff::civil::Date, h: i8, m: i8) -> Timestamp {
     day.at(h, m, 0, 0)
-        .to_zoned_datetime(TimeZone::system())
+        .to_zoned_datetime(time::zone())
         .unwrap()
         .timestamp()
 }
@@ -383,11 +383,7 @@ impl Env {
     /// the machine starts the agent anew.
     async fn nights(&mut self, n: usize) {
         for _ in 0..n {
-            let evening = on(
-                NOW.get().to_zoned_datetime(TimeZone::system()).date(),
-                21,
-                0,
-            );
+            let evening = on(NOW.get().to_zoned_datetime(time::zone()).date(), 21, 0);
             let night = (0..120).map(|m| evening + minutes(6 * 60 + m));
             for t in std::iter::once(evening).chain(night) {
                 let before = self.reboots();

@@ -3,7 +3,6 @@
 //! The status as the API shows it (distro/updated/README.md).
 
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
@@ -172,7 +171,7 @@ impl Inner {
                 .ok()
                 .filter(|_| window_counts)
                 .map(|w| {
-                    w.next_start(&now.to_zoned_datetime(TimeZone::system()))
+                    w.next_start(&now.to_zoned_datetime(time::zone()))
                         .timestamp()
                 }),
             bootc_error: self.host_error.clone(),

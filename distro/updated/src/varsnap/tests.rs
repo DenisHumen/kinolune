@@ -165,6 +165,24 @@ impl Env {
     async fn state(&self) -> State {
         self.m.state(&self.never).await.unwrap()
     }
+    async fn names(&self) -> Vec<String> {
+        let list = self.state().await.snapshots.into_iter();
+        list.map(|s| s.name).collect()
+    }
+    /// An update that is healthy; returns its snapshot.
+    async fn update(&self) -> String {
+        let name = self.prepare().await.unwrap();
+        self.m.confirm(&self.never).await.unwrap();
+        name
+    }
+    /// An update that did not hold; returns the /var it left.
+    async fn failed_update(&self) -> String {
+        self.prepare().await.unwrap();
+        self.boot("new").await;
+        self.boot("old").await;
+        HOUR.set(HOUR.get() + 1);
+        self.state().await.last_restore.unwrap().replaced
+    }
 }
 
 #[tokio::test]
@@ -234,21 +252,61 @@ async fn three_snapshots_stay() {
     for _ in 0..5 {
         e.prepare().await.unwrap();
     }
-    let names: Vec<String> = e
-        .state()
-        .await
-        .snapshots
-        .into_iter()
-        .map(|s| s.name)
-        .collect();
     assert_eq!(
-        names,
+        e.names().await,
         ["20261126T050000Z", "20261126T060000Z", "20261126T070000Z"]
     );
     assert!(
         !e.top("@var-snapshots/20261126T030000Z.json").exists(),
         "its description stays"
     );
+}
+
+/// BUG-870: a snapshot holds the images of programs that were removed since, so
+/// a healthy update leaves only its own one.
+#[tokio::test]
+async fn a_healthy_update_leaves_one_snapshot() {
+    let e = Env::new();
+    let first = e.prepare().await.unwrap();
+    let own = e.update().await;
+    assert_eq!(e.names().await, [own.as_str()]);
+    let about = format!("@var-snapshots/{first}.json");
+    assert!(!e.top(&about).exists(), "its description stays");
+    // Without an update being tried nothing is deleted.
+    e.m.confirm(&e.never).await.unwrap();
+    assert_eq!(e.names().await, [own]);
+
+    // An update that did not hold: what was in /var then stays for a month.
+    let replaced = e.failed_update().await;
+    let own = e.update().await;
+    assert_eq!(e.names().await, [replaced, own]);
+    HOUR.set(HOUR.get() + 31 * 24);
+    let own = e.update().await;
+    assert_eq!(e.names().await, [own]);
+}
+
+/// Without its description nobody knows how old it is: it is not deleted.
+#[tokio::test]
+async fn a_replaced_var_without_a_description_stays() {
+    let e = Env::new();
+    let replaced = e.failed_update().await;
+    fs::remove_file(e.top(&format!("@var-snapshots/{replaced}.json"))).unwrap();
+    HOUR.set(HOUR.get() + 31 * 24);
+    let own = e.update().await;
+    assert_eq!(e.names().await, [replaced, own]);
+}
+
+/// A marker that cannot be read goes, and nothing with it.
+#[tokio::test]
+async fn a_broken_marker_deletes_no_snapshots() {
+    let e = Env::new();
+    for _ in 0..2 {
+        e.prepare().await.unwrap();
+    }
+    fs::write(e.top("@var-snapshots/pending.json"), "{broken").unwrap();
+    e.m.confirm(&e.never).await.unwrap();
+    assert_eq!(e.names().await.len(), 2);
+    assert!(e.state().await.pending.is_none());
 }
 
 #[tokio::test]
