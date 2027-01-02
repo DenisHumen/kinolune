@@ -9825,6 +9825,14 @@
   "settingsAutoCheckNotYet": "Automatic check: at start, when you come back to the app and every 15 minutes",
   "settingsContinuousPlayback": "Continuous playback",
   "settingsContinuousPlaybackSubtitle": "The next episode starts by itself",
+  "settingsDesktopPanel": "Unfinished films on the desktop panel",
+  "@settingsDesktopPanel": {
+    "description": "Settings → Appearance switch, only on Kinolune OS Desktop: the film that was not finished stands on the bottom panel of the desktop (DSN-078)."
+  },
+  "settingsDesktopPanelSubtitle": "At the bottom of the desktop, also while Kinolune is closed",
+  "@settingsDesktopPanelSubtitle": {
+    "description": "Explanation under the «Unfinished films on the desktop panel» switch."
+  },
   "settingsDevicesCount": "{count, plural, =0{No paired devices} =1{1 paired device} other{{count} paired devices}}",
   "@settingsDevicesCount": {
     "placeholders": {

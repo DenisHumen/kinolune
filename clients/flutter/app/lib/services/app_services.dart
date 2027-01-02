@@ -873,6 +873,14 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.remotePanel, value ? null : 'false');
   }
 
+  /// DSN-078: unfinished films on the panel of Kinolune OS Desktop.
+  final ValueNotifier<bool> desktopPanel = ValueNotifier(true);
+
+  Future<void> setDesktopPanel(bool value) async {
+    desktopPanel.value = value;
+    await preferences.write(Preferences.desktopPanel, value ? null : 'false');
+  }
+
   /// UI-050: other devices may control the player here.
   final ValueNotifier<bool> remoteAllowed = ValueNotifier(true);
 
@@ -1784,6 +1792,8 @@ class AppServices extends ChangeNotifier {
     await _loadAdvancedSettingsGroups();
     remoteIsland.enabled = remotePanel.value =
         await preferences.read(Preferences.remotePanel) != 'false';
+    desktopPanel.value =
+        await preferences.read(Preferences.desktopPanel) != 'false';
     remoteAllowed.value =
         await preferences.read(Preferences.remoteAllowed) != 'false';
     handoff.pauseOnTakeover.value =
@@ -4038,6 +4048,7 @@ class AppServices extends ChangeNotifier {
     remote.dispose();
     remoteAllowed.dispose();
     remotePanel.dispose();
+    desktopPanel.dispose();
     network?.dispose();
     osUpdates?.dispose();
     unawaited(library.stopWatching());
