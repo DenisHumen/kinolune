@@ -1500,7 +1500,13 @@ Future<void> askRemoveSource(BuildContext context, ManagedSource source) async {
     context,
     title: l.settingsRemoveSourceTitle,
     message: [
-      l.settingsRemoveSourceBody(l.placeName(source.name)),
+      // The one of two with the same name that goes (BUG-817).
+      l.settingsRemoveSourceBody(
+        [
+          l.placeName(source.name),
+          ?sourceTwinPlace(l, source, services.managedSources),
+        ].join(' · '),
+      ),
       // BUG-234: only network sources have downloads.
       if (source.type != SourceType.local) l.sourcesRemoveDownloads,
       // A synced source goes from every device of the family.

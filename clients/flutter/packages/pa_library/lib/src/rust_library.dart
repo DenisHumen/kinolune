@@ -1963,6 +1963,7 @@ class RustLibrary
         MediaWay(
           id: '${w.fileId}',
           sourceName: w.sourceName,
+          sourceId: '${w.sourceId}',
           filePath: _displayPath(w.localPath, w.sourceId, w.relPath),
           streamUri: _fileStreamUri(w.localPath, w.sourceId, w.relPath),
         ),
