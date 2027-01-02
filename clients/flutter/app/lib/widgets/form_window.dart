@@ -840,7 +840,7 @@ class FormOutset extends StatelessWidget {
 }
 
 /// One of a few short answers, all in sight.
-class FormChoices<T> extends StatelessWidget {
+class FormChoices<T> extends StatefulWidget {
   const FormChoices({
     super.key,
     required this.label,
@@ -860,30 +860,62 @@ class FormChoices<T> extends StatelessWidget {
   final double gap;
 
   @override
+  State<FormChoices<T>> createState() => _FormChoicesState<T>();
+}
+
+class _FormChoicesState<T> extends State<FormChoices<T>> {
+  final _row = FocusNode(
+    debugLabel: 'form-choices',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// A remote comes to the answer that is chosen, not to the nearest one
+  /// (BUG-821).
+  void _entered(bool inside) {
+    if (!inside || !KDensity.of(context).isTv) return;
+    final chosen = widget.options.keys.toList().indexOf(widget.value);
+    final pills = _row.traversalDescendants.toList();
+    if (chosen < 0 || pills.length != widget.options.length) return;
+    if (!pills[chosen].hasPrimaryFocus) pills[chosen].requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _row.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: gap),
+    padding: EdgeInsets.only(bottom: widget.gap),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: Theme.of(context).textTheme.titleSmall),
+        Text(widget.label, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: v, value: name) in options.entries)
-              Semantics(
-                selected: v == value,
-                inMutuallyExclusiveGroup: true,
-                child: FilterPill(
-                  key: keyOf?.call(v),
-                  label: name,
-                  selected: v == value,
-                  onTap: () => onChanged(v),
+        Focus(
+          focusNode: _row,
+          onFocusChange: _entered,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: v, value: name)
+                  in widget.options.entries)
+                Semantics(
+                  selected: v == widget.value,
+                  inMutuallyExclusiveGroup: true,
+                  child: FilterPill(
+                    key: widget.keyOf?.call(v),
+                    label: name,
+                    selected: v == widget.value,
+                    onTap: () => widget.onChanged(v),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     ),

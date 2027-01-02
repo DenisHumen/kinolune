@@ -6,10 +6,13 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/form_window.dart';
+import 'package:kinolune/widgets/k_overlays.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -76,5 +79,126 @@ void main() {
     navigator.pop();
     await settle(t, 8);
     expect(on(), 'first');
+  });
+
+  for (final over in ['window', 'page']) {
+    testWidgets('BUG-821: nor a section under a $over of the whole app', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      final s = await demoServices();
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t);
+      final read = ValueNotifier(false);
+      addTearDown(read.dispose);
+      final first = FocusNode(debugLabel: 'first');
+      addTearDown(first.dispose);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      final root = Navigator.of(t.element(find.byType(AppShell)));
+      unawaited(
+        shell
+            .navigatorOf(shell.section)!
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  body: ValueListenableBuilder(
+                    valueListenable: read,
+                    builder: (_, done, _) => done
+                        ? Center(
+                            child: KButton(
+                              focusNode: first,
+                              autofocus: true,
+                              label: 'first',
+                              onPressed: () {},
+                            ),
+                          )
+                        : const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+      );
+      await settle(t, 8);
+
+      final top = FocusNode(debugLabel: 'top');
+      addTearDown(top.dispose);
+      Widget button(BuildContext _) => Center(
+        child: KButton(
+          focusNode: top,
+          autofocus: true,
+          label: 'top',
+          onPressed: () {},
+        ),
+      );
+      unawaited(
+        over == 'window'
+            ? showKDialog<void>(
+                context: t.element(find.byType(AppShell)),
+                builder: button,
+              )
+            : root.push(
+                MaterialPageRoute<void>(
+                  builder: (c) => Scaffold(body: button(c)),
+                ),
+              ),
+      );
+      await settle(t, 8);
+      expect(top.hasPrimaryFocus, isTrue);
+      read.value = true;
+      await settle(t, 8);
+      expect(top.hasPrimaryFocus, isTrue, reason: 'the $over is on top');
+
+      root.pop();
+      await settle(t, 12);
+      expect(first.hasPrimaryFocus, isTrue, reason: 'its turn');
+    });
+  }
+
+  testWidgets('BUG-821: down comes to the answer that is chosen', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    final above = FocusNode(debugLabel: 'above');
+    addTearDown(above.dispose);
+    var value = 2;
+    unawaited(
+      showKForm<void>(
+        context: t.element(find.byType(AppShell)),
+        builder: (_) => StatefulBuilder(
+          builder: (_, set) => FormWindow(
+            title: 'Lock',
+            children: [
+              KButton(focusNode: above, label: 'above', onPressed: () {}),
+              FormChoices<int>(
+                label: 'Which',
+                value: value,
+                keyOf: (v) => ValueKey('answer-$v'),
+                options: const {0: 'None', 1: 'PIN', 2: 'Password'},
+                onChanged: (v) => set(() => value = v),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await settle(t, 8);
+    bool on(int v) => Focus.of(
+      t.element(
+        find.descendant(
+          of: find.byKey(ValueKey('answer-$v')),
+          matching: find.byType(Text),
+        ),
+      ),
+    ).hasPrimaryFocus;
+    above.requestFocus();
+    await settle(t, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 2);
+    expect(on(2), isTrue);
+    // Inside the row the arrows go one by one.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(t, 2);
+    expect(on(1), isTrue);
   });
 }
