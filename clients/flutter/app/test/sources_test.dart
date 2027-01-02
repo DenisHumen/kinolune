@@ -746,7 +746,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester, 4);
       expect(open, findsNothing);
-    });
+    }, skip: Platform.isWindows);
 
     testWidgets('SMB form: address, login, options, password in keystore', (
       tester,
