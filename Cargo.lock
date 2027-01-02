@@ -144,6 +144,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "url",
+ "x509-parser",
 ]
 
 [[package]]

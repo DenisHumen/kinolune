@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, time::Duration};
 use rustls::pki_types::CertificateDer;
 use serde::{Deserialize, Serialize};
 
-use super::{CRITICAL, INFO, Notice, Store, mail, mail::Trouble, ntfy, text};
+use super::{CRITICAL, INFO, Notice, Store, mail, mail::Trouble, ntfy, text, tls};
 use crate::{
     error::Result,
     files::{self, Temp},
@@ -155,7 +155,7 @@ impl<'a> Sender<'a> {
             sent: "/var/lib/alpha/notify-sent.json".into(),
             language,
             host,
-            roots: mail::system_roots,
+            roots: tls::system_roots,
         }
     }
 
@@ -249,7 +249,7 @@ impl<'a> Sender<'a> {
             }
             Way::Mail(m) => {
                 let (subject, body) = self.one_letter(list);
-                match mail::deliver(roots, m, m.port == 465, &subject, &body, &self.host) {
+                match mail::deliver(&roots, m, m.port == 465, &subject, &body, &self.host) {
                     Ok(()) => (list.len(), None),
                     Err(e) => (0, Some(e)),
                 }

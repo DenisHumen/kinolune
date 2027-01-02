@@ -343,7 +343,8 @@ pub mod tests {
 
     use MemberState::{Failed, Missing, Rebuilding, Spare};
 
-    use super::*;
+    use super::{super::tests::paths, *};
+    use crate::run::tests::Fake;
 
     fn states(h: &Health) -> Vec<MemberState> {
         h.members.iter().map(|m| m.state).collect()
@@ -444,6 +445,30 @@ pub mod tests {
         assert_eq!(look(SHOW_TWO, "", replace).0, State::Rebuilding);
         let finished = "Started on 18.Dec 20:00:00, finished on 18.Dec 20:05:00, 0 write errs, 0 uncorr. read errs";
         assert_eq!(look(SHOW_TWO, "", finished), whole);
+    }
+
+    /// BUG-874: this is asked every 5 minutes and must let the disks sleep.
+    /// Only btrfs is asked, which knows; `blkid` reads every disk there is.
+    #[test]
+    fn disks_may_sleep() {
+        let run = Fake::new(&[("btrfs filesystem show", SHOW_TWO)]);
+        let (_dir, mut paths) = paths();
+        paths.pools = String::new(); // so that /proc is a pool that is mounted
+        let ctx = Ctx {
+            run: &run,
+            paths: &paths,
+        };
+        let pool = Pool {
+            name: "proc".into(),
+            layout: "btrfs raid1/raid1".into(),
+            uuid: "1a2b".into(),
+            mounted: true,
+            ..Pool::default()
+        };
+        assert_eq!(status(ctx, &pool).state, State::Ok);
+        let ran = run.ran.borrow();
+        assert!(ran.iter().any(|l| l.starts_with("btrfs device stats")));
+        assert!(ran.iter().all(|l| l.starts_with("btrfs ")), "{ran:?}");
     }
 
     /// BUG-396: "rebuilding" only while something rebuilds. The texts are those

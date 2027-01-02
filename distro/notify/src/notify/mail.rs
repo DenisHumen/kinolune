@@ -7,7 +7,6 @@ use std::{
     fmt::{self, Write as _},
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpStream, ToSocketAddrs},
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -17,12 +16,11 @@ use base64::{
     prelude::BASE64_STANDARD,
 };
 use rustls::{
-    ClientConfig, ClientConnection, RootCertStore, StreamOwned,
-    crypto::CryptoProvider,
+    ClientConnection, StreamOwned,
     pki_types::{CertificateDer, ServerName},
 };
 
-use super::{mime, outside::Mail};
+use super::{mime, outside::Mail, tls};
 use crate::{error::said, files, time::Time};
 
 /// The whole letter, from the first connection on.
@@ -99,29 +97,6 @@ impl From<rustls::Error> for Trouble {
 }
 
 type Result<T> = std::result::Result<T, Trouble>;
-
-/// BUG-116: rustls deprecated its ring provider; the whole workspace keeps it
-/// until aws-lc-rs builds on every platform.
-#[allow(deprecated)]
-fn ring() -> CryptoProvider {
-    rustls::crypto::ring::default_provider()
-}
-
-/// The certificates the system trusts.
-pub fn system_roots() -> Vec<CertificateDer<'static>> {
-    rustls_native_certs::load_native_certs().certs
-}
-
-fn tls_config(roots: Vec<CertificateDer<'static>>) -> Result<Arc<ClientConfig>> {
-    let mut store = RootCertStore::empty();
-    store.add_parsable_certificates(roots);
-    let provider = Arc::new(ring());
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .with_root_certificates(store)
-        .with_no_client_auth();
-    Ok(Arc::new(config))
-}
 
 /// A connection that ends at a moment, however slowly the other side speaks.
 struct Timed {
@@ -336,14 +311,14 @@ impl<S: Read + Write> Talk<S> {
 
 /// Sends `text` from the box `m`. `at_once`: encrypted from the first byte.
 pub fn deliver(
-    roots: Vec<CertificateDer<'static>>,
+    roots: &[CertificateDer<'static>],
     m: &Mail,
     at_once: bool,
     subject: &str,
     text: &str,
     host: &str,
 ) -> Result<()> {
-    let config = tls_config(roots)?;
+    let config = tls::config(roots)?;
     let mut tcp = connect(&m.host, m.port)?;
     let secure = |mut tcp: Timed| -> Result<_> {
         let name = ServerName::try_from(m.host.clone())
@@ -418,13 +393,16 @@ fn letter(
 pub mod tests {
     use std::{
         net::TcpListener,
-        sync::{Mutex, MutexGuard},
+        sync::{Arc, Mutex, MutexGuard},
         thread,
     };
 
-    use rustls::{ServerConfig, ServerConnection, pki_types::PrivatePkcs8KeyDer};
+    use rustls::{ServerConfig, ServerConnection};
 
-    use super::*;
+    use super::{
+        super::tls::tests::{params, server},
+        *,
+    };
 
     /// How the service behaves, and what came.
     #[derive(Default)]
@@ -454,26 +432,19 @@ pub mod tests {
         port: u16,
     }
 
-    trait Stream: Read + Write {}
+    pub trait Stream: Read + Write {}
     impl<T: Read + Write> Stream for T {}
 
     impl Post {
         pub fn new() -> Self {
-            let cert = rcgen::generate_simple_self_signed(["127.0.0.1".to_string()]).unwrap();
-            let der = cert.cert.der().clone();
-            let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
-            let provider = Arc::new(ring());
-            let config = ServerConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_no_client_auth()
-                .with_single_cert(vec![der.clone()], key.into())
-                .unwrap();
-            let config = Arc::new(config);
+            Self::with(server(&params(false)))
+        }
+
+        fn with((config, cert): (Arc<ServerConfig>, CertificateDer<'static>)) -> Self {
             let ln = TcpListener::bind("127.0.0.1:0").unwrap();
             let post = Self {
                 state: Arc::default(),
-                roots: vec![der],
+                roots: vec![cert],
                 port: ln.local_addr().unwrap().port(),
             };
             post.state().auth = "PLAIN LOGIN";
@@ -628,7 +599,7 @@ pub mod tests {
 
     fn send(p: &Post, m: &Mail, at_once: bool) -> &'static str {
         reason(deliver(
-            p.roots.clone(),
+            &p.roots,
             m,
             at_once,
             "Проверочное уведомление",
@@ -683,6 +654,29 @@ pub mod tests {
         let mut m = p.mail();
         m.port = 1;
         assert_eq!(send(&p, &m, false), "connect");
+    }
+
+    /// The certificate of a server at home that the owner added to the trusted
+    /// ones: the test letter of the page goes there, so letters have to.
+    #[test]
+    fn its_own_authority() {
+        let p = Post::with(server(&params(true)));
+        assert_eq!(send(&p, &p.mail(), false), "");
+        p.at_once();
+        assert_eq!(send(&p, &p.mail(), true), "");
+        {
+            let s = p.state();
+            assert_eq!((s.letters.len(), s.open), (2, false));
+        }
+        let stranger = Post {
+            roots: Post::with(server(&params(true))).roots,
+            ..p.clone()
+        };
+        assert_eq!(send(&stranger, &p.mail(), true), "tls");
+        let mut m = p.mail();
+        m.host = "localhost".into();
+        assert_eq!(send(&p, &m, true), "tls", "another name");
+        assert_eq!(p.state().tries, 2);
     }
 
     /// What services do that do not keep to the rules.

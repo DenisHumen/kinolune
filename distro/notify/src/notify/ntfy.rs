@@ -12,11 +12,14 @@ use rustls::pki_types::CertificateDer;
 use ureq::{
     Agent, Error as HttpError, Proxy,
     http::{Response, Uri},
-    tls::{Certificate, RootCerts, TlsConfig},
+    unversioned::{
+        resolver::DefaultResolver,
+        transport::{ConnectProxyConnector, Connector, TcpConnector},
+    },
 };
 use url::{ParseError, Url};
 
-use super::{CRITICAL, INFO, Notice, WARNING, mail::Trouble, mime, text};
+use super::{CRITICAL, INFO, Notice, WARNING, mail::Trouble, mime, text, tls};
 use crate::error::said;
 
 /// All of it, with every redirect.
@@ -43,20 +46,16 @@ pub fn post(
         ("Priority", priority.into()),
         ("Tags", format!("kinolune,{}", n.level)),
     ];
-    let roots: Vec<_> = roots
-        .iter()
-        .map(|c| Certificate::from_der(c).to_owned())
-        .collect();
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::from(roots))
-        .build();
     let config = Agent::config_builder()
         .http_status_as_error(false)
         // Here, because ureq does not send a body a second time.
         .max_redirects(0)
-        .tls_config(tls)
         .build();
-    let agent = Agent::new_with_config(config);
+    let ways =
+        ().chain(ConnectProxyConnector::default())
+            .chain(TcpConnector::default())
+            .chain(tls::Https(tls::config(roots)?));
+    let agent = Agent::with_parts(config, ways, DefaultResolver::default());
     // A topic may have spaces or Cyrillic letters in it: they go encoded.
     let parsed = Url::parse(url).map_err(|e| {
         let text = format!("Post {url:?}: {e}");
@@ -153,7 +152,7 @@ fn trouble(url: &str, err: HttpError) -> Trouble {
     match err {
         HttpError::Io(e) => {
             if let Some(e) = e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
-                return tls(&text(format!("tls: {e}")), e);
+                return untrusted(&text(format!("tls: {e}")), e);
             }
             let ended = matches!(
                 e.kind(),
@@ -166,7 +165,7 @@ fn trouble(url: &str, err: HttpError) -> Trouble {
                 Trouble::Connect(what)
             }
         }
-        HttpError::Rustls(e) => tls(&text(format!("tls: {e}")), &e),
+        HttpError::Rustls(e) => untrusted(&text(format!("tls: {e}")), &e),
         e @ (HttpError::Timeout(_) | HttpError::HostNotFound | HttpError::ConnectionFailed) => {
             Trouble::Connect(text(e.to_string()))
         }
@@ -175,7 +174,7 @@ fn trouble(url: &str, err: HttpError) -> Trouble {
 }
 
 /// Not `InvalidMessage` as in a letter: that is a server without TLS here.
-fn tls(text: &str, e: &rustls::Error) -> Trouble {
+fn untrusted(text: &str, e: &rustls::Error) -> Trouble {
     match e {
         rustls::Error::InvalidCertificate(_) => Trouble::Tls(text.into()),
         rustls::Error::AlertReceived(_) => Trouble::Connect(text.into()),
@@ -192,7 +191,15 @@ pub mod tests {
         thread,
     };
 
-    use super::*;
+    use rustls::{ServerConfig, ServerConnection, StreamOwned};
+
+    use super::{
+        super::{
+            mail::tests::{Post, Stream},
+            tls::tests::{params, server},
+        },
+        *,
+    };
 
     /// What came: the first line, the headers as they are and the body.
     pub type Posts = Arc<Mutex<Vec<(String, String, String)>>>;
@@ -200,12 +207,24 @@ pub mod tests {
     /// A server that answers `answer` to the path `/t` and 200 to others, or
     /// the other way round when `answer` is empty.
     pub fn web(answer: &'static str) -> (String, Posts) {
+        serve(answer, None)
+    }
+
+    fn serve(answer: &'static str, safe: Option<Arc<ServerConfig>>) -> (String, Posts) {
         let ln = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", ln.local_addr().unwrap());
+        let s = if safe.is_some() { "s" } else { "" };
+        let url = format!("http{s}://{}", ln.local_addr().unwrap());
         let posts = Posts::default();
         let p = Arc::clone(&posts);
         thread::spawn(move || {
             for c in ln.incoming().flatten() {
+                let c: Box<dyn Stream> = match &safe {
+                    None => Box::new(c),
+                    Some(config) => {
+                        let tls = ServerConnection::new(Arc::clone(config)).unwrap();
+                        Box::new(StreamOwned::new(tls, c))
+                    }
+                };
                 let mut r = BufReader::new(c);
                 let mut lines = Vec::new();
                 while let Some(Ok(l)) = (&mut r).lines().next() {
@@ -225,6 +244,9 @@ pub mod tests {
                     .unwrap_or(0);
                 let mut body = vec![0; long];
                 r.read_exact(&mut body).unwrap();
+                if lines.is_empty() {
+                    continue; // it did not like the certificate
+                }
                 let first = lines.remove(0);
                 let say = if first.contains(" /t ") && !answer.is_empty() {
                     answer
@@ -311,10 +333,30 @@ pub mod tests {
 
     #[test]
     fn strange_certificate() {
-        let p = super::super::mail::tests::Post::new();
+        let p = Post::new();
         p.at_once();
         let url = format!("https://127.0.0.1:{}/t", p.mail().port);
         let e = post(&[], &url, &notice(), "en").unwrap_err();
         assert_eq!(e.reason(), "tls", "{e}");
+    }
+
+    /// The certificate of a server at home that the owner added to the trusted
+    /// ones: the test notice of the page goes there, so notices have to.
+    #[test]
+    fn its_own_authority() {
+        for ca in [true, false] {
+            let (config, cert) = server(&params(ca));
+            let (url, posts) = serve("307 X\r\nLocation: /new", Some(config));
+            post(&[cert], &format!("{url}/t"), &notice(), "en").unwrap();
+            let (_, other) = server(&params(ca));
+            for roots in [vec![], vec![other]] {
+                let e = post(&roots, &url, &notice(), "en").unwrap_err();
+                assert_eq!(e.reason(), "tls", "{e}");
+            }
+            let p = posts.lock().unwrap();
+            let came: Vec<_> = p.iter().map(|p| p.0.as_str()).collect();
+            assert_eq!(came, ["POST /t HTTP/1.1", "POST /new HTTP/1.1"]);
+            assert!(p[1].2.contains("/dev/sdb"));
+        }
     }
 }
