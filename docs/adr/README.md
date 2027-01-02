@@ -344,3 +344,4 @@
 | [NNNN](NNNN-dsd-as-a-wav-made-while-read.md) | DSD — файл WAV, который ядро делает во время чтения: PCM 176,4 кГц или DoP для libmpv; тишину DoP держит наш патч | Предложен | MUS-010 |
 | [NNNN](NNNN-server-signs-in-to-the-account.md) | Сервер входит в аккаунт владельца коротким кодом и становится одним из его устройств | Предложен | SUB-044 |
 | [NNNN](NNNN-welcome-program-toolkit.md) | Приветствие Kinolune OS Desktop: Rust и egui, программы ставит libflatpak в установку самого человека | Предложен | DIST-061 |
+| [NNNN](NNNN-personal-vault.md) | «Личное» на сервере держит отдельная программа: серверу она не верит, замки и права проверяет сама, файлы зашифрованы | Принято | SRV-039 |
