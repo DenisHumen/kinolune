@@ -181,18 +181,22 @@ void main() {
       testWidgets('failed check (${hasDb ? 'with' : 'without'} a database, '
           '$lang): accurate text, code and message in the log', (t) async {
         setSurface(t, const Size(1280, 800));
-        final services = await demoServices(
-          advancedSettings: true,
-          library: _FailingAnimeDb(
-            hasDb
-                ? const AnimeDbStatus(
-                    origin: AnimeDbOrigin.bundled,
-                    tag: '2026-45',
-                    lastUpdate: '2026-11-08',
-                  )
-                : null,
+        // Real time: a tree that built a release has the real database in its
+        // assets, and reading it never ends in the time of a test (BUG-826).
+        final services = (await t.runAsync(
+          () => demoServices(
+            advancedSettings: true,
+            library: _FailingAnimeDb(
+              hasDb
+                  ? const AnimeDbStatus(
+                      origin: AnimeDbOrigin.bundled,
+                      tag: '2026-45',
+                      lastUpdate: '2026-11-08',
+                    )
+                  : null,
+            ),
           ),
-        );
+        ))!;
         services.locale.value = Locale(lang);
         final logs = <String>[];
         final print = debugPrint;
