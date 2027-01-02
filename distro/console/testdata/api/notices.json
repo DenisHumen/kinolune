@@ -11,6 +11,7 @@
       "level": "warning",
       "params": {
         "free": "512 GB",
+        "free_bytes": "512000000000",
         "path": "/srv/media",
         "percent": "87"
       },

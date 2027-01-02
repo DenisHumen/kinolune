@@ -263,8 +263,11 @@ func (h *Helper) DiskJob(ctx context.Context, job, ref string) error {
 	}
 	title := h.diskTitle(ctx, dev)
 	t := tasks.Task{Kind: "disk_check", Object: title, Disk: ref, CanStop: true}
-	if job == JobDiskErase {
+	switch job {
+	case JobDiskErase:
 		t.Kind = "disk_erase"
+	case JobDiskRead:
+		t.Kind = "disk_check_full"
 	}
 	done := make(chan float64, 1)
 	say := func(p float64) {

@@ -5,6 +5,7 @@ package notify
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -82,6 +83,20 @@ func humanBytes(n uint64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
+}
+
+var (
+	units = strings.NewReplacer(" kB", " КБ", " MB", " МБ", " GB", " ГБ", " TB", " ТБ", " PB", " ПБ", " EB", " ЕБ", " B", " Б", ".", ",")
+	whole = regexp.MustCompile(`\.0\b`)
+)
+
+// roomIn is a size of humanBytes as people write it in lang: «500 ГБ», «1,5 ТБ».
+func roomIn(size, lang string) string {
+	size = whole.ReplaceAllString(size, "")
+	if lang == "ru" || lang == "uk" {
+		return units.Replace(size)
+	}
+	return size
 }
 
 var texts = map[string]map[string][2]string{
@@ -210,6 +225,9 @@ func Text(n Notice, lang string) (title, body string) {
 	}
 	fill := func(s string) string {
 		for k, v := range n.Params {
+			if k == "free" {
+				v = roomIn(v, lang)
+			}
 			s = strings.ReplaceAll(s, "{"+k+"}", v)
 		}
 		return s

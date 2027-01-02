@@ -90,6 +90,16 @@ func TestSpace(t *testing.T) {
 	if n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 5e11); n.Code != CodeSpaceLow || n.Params["percent"] != "90" || n.Params["free"] != "500.0 GB" || n.Params["free_bytes"] != "500000000000" {
 		t.Fatalf("%+v", n)
 	}
+	for lang, want := range map[string]string{"ru": "свободно 1,5 ТБ.", "uk": "вільно 1,5 ТБ.", "en": "1.5 TB free."} {
+		n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 15e11)
+		if _, body := Text(n, lang); !strings.Contains(body, want) {
+			t.Errorf("%s: %q", lang, body)
+		}
+	}
+	n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 5e11)
+	if _, body := Text(n, "ru"); !strings.Contains(body, "свободно 500 ГБ.") {
+		t.Errorf("%q", body)
+	}
 	if n, _, _ := FromSpace("/", 0.97, 1e9); n.Level != Critical {
 		t.Fatalf("%+v", n)
 	}

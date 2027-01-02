@@ -41,15 +41,15 @@ func (s *Server) describeDisks(rep *system.DiskReport) {
 		}
 		// One that somebody uses now waits for nothing.
 		d.Spare = slices.Contains(set.Spares, ref) && !slices.ContainsFunc(d.Blocks, func(b system.Block) bool { return b.FSType != "" })
-		last := func(kind string) *tasks.Task {
+		last := func(kinds ...string) *tasks.Task {
 			for _, t := range all { // newest first
-				if t.Kind == kind && t.Disk == ref {
+				if slices.Contains(kinds, t.Kind) && t.Disk == ref {
 					return &t
 				}
 			}
 			return nil
 		}
-		d.Check, d.Erase = last("disk_check"), last("disk_erase")
+		d.Check, d.Erase = last("disk_check", "disk_check_full"), last("disk_erase")
 	}
 }
 
