@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pa_remote_config::{ConfigFetcher, UreqFetcher};
-use pa_update::compat::{ServerAdvice, fetch_latest, server_advice};
+use pa_update::compat::{LatestError, ServerAdvice, fetch_latest, server_advice};
 use pa_update::manifest::Channel;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -86,10 +86,15 @@ impl CompatWatch {
             .clone()
     }
 
-    fn channel(&self) -> Channel {
+    /// The channels to ask, in order. By itself the server asks for the stable
+    /// apps; before the first of them everybody has a beta one (BUG-834).
+    fn channels(&self) -> &'static [Channel] {
         match self.config.channel.trim() {
-            "beta" => Channel::Beta,
-            _ => Channel::Stable,
+            "beta" => &[Channel::Beta],
+            "stable" => &[Channel::Stable],
+            // A mirror is one file, of the channel it was made for.
+            _ if self.config.manifest_url.is_some() => &[Channel::Stable],
+            _ => &[Channel::Stable, Channel::Beta],
         }
     }
 
@@ -100,17 +105,22 @@ impl CompatWatch {
         fetcher: &dyn ConfigFetcher,
         release_key: &str,
     ) -> Option<ServerCompat> {
-        let channel = self.channel();
-        let latest = match fetch_latest(
-            fetcher,
-            self.config.manifest_url.as_deref(),
-            release_key,
-            channel,
-        ) {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::info!(error = %e, "release manifest not read; compatibility unchanged");
-                return self.current();
+        let mut channels = self.channels().iter().copied().peekable();
+        let (channel, latest) = loop {
+            let channel = channels.next()?;
+            match fetch_latest(
+                fetcher,
+                self.config.manifest_url.as_deref(),
+                release_key,
+                channel,
+            ) {
+                Ok(m) => break (channel, m),
+                // Not published yet; any other failure says nothing of it.
+                Err(LatestError::Status(404)) if channels.peek().is_some() => {}
+                Err(e) => {
+                    tracing::info!(error = %e, "release manifest not read; compatibility unchanged");
+                    return self.current();
+                }
             }
         };
         let advice = server_advice(API_MAJOR, &latest);
@@ -200,13 +210,47 @@ mod tests {
         assert_eq!(watch.check_with(&Offline, "unused"), Some(known));
     }
 
+    /// Answers every address with `status` and remembers what was asked.
+    struct Always(u16, Mutex<Vec<String>>);
+
+    impl ConfigFetcher for Always {
+        fn get(&self, url: &str, _: Option<&str>) -> Result<Fetched, FetchError> {
+            self.1.lock().unwrap().push(url.to_owned());
+            Ok(Fetched {
+                status: self.0,
+                body: Vec::new(),
+                etag: None,
+            })
+        }
+    }
+
+    /// BUG-834: no stable app was published, so the beta list is asked; a
+    /// stable list that only fails to answer is not taken for a missing one.
+    #[test]
+    fn the_beta_list_is_read_only_while_there_is_no_stable_one() {
+        let asked = |status| {
+            let web = Always(status, Mutex::default());
+            CompatWatch::new(&UpdatesConfig::default()).check_with(&web, "unused");
+            web.1.into_inner().unwrap()
+        };
+        let missing = asked(404);
+        assert_eq!(missing.len(), 2, "{missing:?}");
+        assert!(missing[0].contains("/stable/") && missing[1].contains("/beta/"));
+        assert_eq!(asked(503).len(), 1);
+    }
+
     #[test]
     fn channel_and_switch() {
         let mut config = UpdatesConfig::default();
         assert!(config.compat_check);
-        assert_eq!(CompatWatch::new(&config).channel(), Channel::Stable);
+        assert_eq!(
+            CompatWatch::new(&config).channels(),
+            [Channel::Stable, Channel::Beta]
+        );
+        config.channel = "stable".into();
+        assert_eq!(CompatWatch::new(&config).channels(), [Channel::Stable]);
         config.channel = "beta".into();
-        assert_eq!(CompatWatch::new(&config).channel(), Channel::Beta);
+        assert_eq!(CompatWatch::new(&config).channels(), [Channel::Beta]);
         config.compat_check = false;
         assert!(CompatWatch::new(&config).start().is_none());
     }
