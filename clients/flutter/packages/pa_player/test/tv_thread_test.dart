@@ -159,7 +159,8 @@ void main() {
     await close(t);
   });
 
-  testWidgets('the panel: «OK» pauses, «Right» goes to what to choose, '
+  // DSN-082: the buttons of the computer, one row for the arrows.
+  testWidgets('the panel: «OK» pauses, the arrows walk the buttons, '
       '«Down» to the line and to the choices', (t) async {
     final state = await open(t);
     Finder key(String k) => find.byKey(ValueKey(k));
@@ -182,19 +183,36 @@ void main() {
     expect(state.osd.visible, isTrue);
     expect(engine.calls, isNot(contains('pause')), reason: '«Up» only looks');
     expect(key('tv-panel'), findsOneWidget);
-    // What a remote has keys for is not there.
-    for (final k in ['osd-back10', 'osd-fwd10', 'osd-fullscreen']) {
+    // A TV is full screen and has a volume of its own.
+    for (final k in ['osd-fullscreen', 'osd-volume']) {
       expect(key(k), findsNothing);
     }
-    final panel = t.getRect(key('osd-bar'));
-    expect(panel.height, lessThan(540 * .3));
+    final panel = t.getRect(key('tv-panel'));
+    // No plate any more: the picture is seen between the drops.
+    expect(panel.height, lessThan(540 / 3));
+    // The ring stands in the middle of the picture.
+    expect(t.getCenter(key('osd-play')).dx, closeTo(480, 1));
     expect(on('osd-play'), isTrue);
+    // Only the button in focus says its word.
+    final word = find.text('Subtitles');
+    expect(word, findsNothing);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('osd-fwd10'), isTrue);
     await press(LogicalKeyboardKey.arrowRight);
     expect(on('osd-subtitles'), isTrue);
+    expect(word, findsOneWidget);
     await press(LogicalKeyboardKey.arrowRight);
     expect(on('osd-audio'), isTrue);
+    expect(word, findsNothing);
+    for (final k in ['osd-subtitles', 'osd-fwd10', 'osd-play', 'osd-back10']) {
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(on(k), isTrue, reason: k);
+    }
     await press(LogicalKeyboardKey.arrowLeft);
     await press(LogicalKeyboardKey.arrowLeft);
+    expect(on('osd-previous'), isTrue, reason: 'the end of the row');
+    await press(LogicalKeyboardKey.arrowRight);
+    await press(LogicalKeyboardKey.arrowRight);
     expect(on('osd-play'), isTrue);
     await press(LogicalKeyboardKey.select);
     expect(engine.calls, contains('pause'));

@@ -799,6 +799,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The first thing to choose on it, right of the ring.
   final _tvActions = FocusNode(debugLabel: 'osd-tv-actions');
 
+  /// The last button of the transport, before them.
+  final _tvEdge = FocusNode(debugLabel: 'osd-tv-edge');
+
   /// «Skip» before them, while the playhead is in something to skip.
   final _tvSkip = FocusNode(debugLabel: 'osd-tv-skip');
 
@@ -2314,6 +2317,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _askFocus.dispose();
     if (widget.tvLayout) thread?.dispose();
     _tvActions.dispose();
+    _tvEdge.dispose();
     _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
@@ -2383,6 +2387,7 @@ class PlayerScreenState extends State<PlayerScreen>
     upNext.dispose();
     if (widget.tvLayout) thread?.dispose();
     _tvActions.dispose();
+    _tvEdge.dispose();
     _tvSkip.dispose();
     osd.dispose();
     _rootFocus.dispose();
@@ -3244,12 +3249,14 @@ class PlayerScreenState extends State<PlayerScreen>
       final p = FocusManager.instance.primaryFocus;
       if (_tvPanel && osd.panel == OsdPanel.none) {
         final right = k == LogicalKeyboardKey.arrowRight;
-        if (right && p == _playFocus) {
+        // A broadcast may have nothing but the ring.
+        final edge = _tvEdge.context == null ? _playFocus : _tvEdge;
+        if (right && p == edge) {
           _tvFirst.requestFocus();
           return KeyEventResult.handled;
         }
         if (!right && p == _tvFirst) {
-          _playFocus.requestFocus();
+          edge.requestFocus();
           return KeyEventResult.handled;
         }
       }
@@ -3680,9 +3687,8 @@ class PlayerScreenState extends State<PlayerScreen>
         showFeedback(
           OsdFeedback(
             icon: Icons.zoom_in_rounded,
-            label: PaPlayerStrings.of(
-              context,
-            ).times((pinchScale.value * 10).round() / 10),
+            label: PaPlayerStrings.of(context)
+                .times((pinchScale.value * 10).round() / 10),
           ),
         );
         return;
@@ -4230,9 +4236,8 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -5008,7 +5013,7 @@ class _BottomBar extends StatelessWidget {
     );
   }
 
-  /// DSN-068: what a remote needs, on one low piece of glass.
+  /// DSN-082: the drops of the computer's player, led by a remote.
   Widget _tvPanel(
     BuildContext context,
     EngineState s,
@@ -5020,7 +5025,10 @@ class _BottomBar extends StatelessWidget {
     final chapter = chapterIndexAt(chapters, s.position);
     final liveBar = state.widget.liveBar;
     final own = state.widget.tvActions;
-    // The arrow goes from the ring to the first of them.
+    final step = state.widget.seekStep.inSeconds;
+    // A broadcast with a DVR window goes back and forth too.
+    final skips = liveBar == null || (state.widget.liveSkips?.call() ?? false);
+    // The arrow goes from the transport to the first of them.
     var first = own != null;
     FocusNode? firstNode() {
       if (!first) return null;
@@ -5044,6 +5052,7 @@ class _BottomBar extends StatelessWidget {
         tooltip: word,
         active: active,
         focusNode: node,
+        scale: TvPlayerPanel.scale,
         onPressed: onPressed,
       ),
     );
@@ -5068,7 +5077,7 @@ class _BottomBar extends StatelessWidget {
           : Stack(
               children: [
                 choice,
-                PositionedDirectional(end: 8, top: 0, child: badge),
+                PositionedDirectional(end: 0, top: 0, child: badge),
               ],
             );
     }
@@ -5090,20 +5099,75 @@ class _BottomBar extends StatelessWidget {
           if (liveBar == null && endIsAhead(s))
             bar.endsAt(endsAtLabel(context, state.now.value, s)),
         ].join(' · '),
-        ring: transportButton(
-          layout,
-          s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
-          key: const ValueKey('osd-play'),
-          focusNode: state._playFocus,
-          // On air there is always all of it.
-          progress: liveBar != null
-              ? 1
-              : s.duration <= Duration.zero
-              ? null
-              : s.position.inMilliseconds / s.duration.inMilliseconds,
-          tooltip: s.playing ? l.pause : l.play,
-          onPressed: state.togglePlay,
-        ),
+        transport: [
+          if (liveBar == null)
+            transportButton(
+              layout,
+              PlayerGlyph.previous,
+              key: const ValueKey('osd-previous'),
+              scale: TvPlayerPanel.scale,
+              tooltip: chapters.length > 1
+                  ? bar.previousChapter
+                  : bar.fromStart,
+              onPressed: state.previous,
+            ),
+          if (skips)
+            transportButton(
+              layout,
+              PlayerGlyph.back,
+              key: const ValueKey('osd-back10'),
+              scale: TvPlayerPanel.scale,
+              label: '$step',
+              tooltip: l.skipBackBy(step),
+              onPressed: () => state.seekBy(-state.widget.seekStep),
+            ),
+          transportButton(
+            layout,
+            s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+            key: const ValueKey('osd-play'),
+            focusNode: state._playFocus,
+            // On air there is always all of it.
+            progress: liveBar != null
+                ? 1
+                : s.duration <= Duration.zero
+                ? null
+                : s.position.inMilliseconds / s.duration.inMilliseconds,
+            tooltip: s.playing ? l.pause : l.play,
+            scale: TvPlayerPanel.scale,
+            onPressed: state.togglePlay,
+          ),
+          if (skips)
+            transportButton(
+              layout,
+              PlayerGlyph.forward,
+              key: const ValueKey('osd-fwd10'),
+              focusNode: next == null ? state._tvEdge : null,
+              scale: TvPlayerPanel.scale,
+              label: '$step',
+              tooltip: l.skipForwardBy(step),
+              onPressed: () => state.seekBy(state.widget.seekStep),
+            ),
+          if (next != null)
+            transportButton(
+              layout,
+              PlayerGlyph.next,
+              key: const ValueKey('osd-next'),
+              focusNode: state._tvEdge,
+              scale: TvPlayerPanel.scale,
+              tooltip: next.tooltip,
+              onPressed: next.run,
+            )
+          // The ring stays in the middle.
+          else if (liveBar == null)
+            transportButton(
+              layout,
+              PlayerGlyph.next,
+              key: const ValueKey('osd-next'),
+              scale: TvPlayerPanel.scale,
+              tooltip: l.nextEpisode,
+              onPressed: null,
+            ),
+        ],
         actions: [
           if (state.skipSegmentOf(s) != null)
             choose(
@@ -5137,14 +5201,6 @@ class _BottomBar extends StatelessWidget {
               Icons.video_library_outlined,
               l.chapters,
               () => open(OsdPanel.chapters),
-              node: firstNode(),
-            ),
-          if (next != null)
-            choose(
-              const ValueKey('osd-next'),
-              Icons.skip_next_rounded,
-              next.tooltip,
-              next.run,
               node: firstNode(),
             ),
           choose(
@@ -5255,9 +5311,8 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(
-                  context,
-                ).endsAt(endsAtLabel(context, state.now.value, s)),
+                PlayerBarStrings.of(context)
+                    .endsAt(endsAtLabel(context, state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

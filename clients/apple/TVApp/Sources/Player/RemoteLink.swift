@@ -269,7 +269,8 @@ final class RemoteLink {
         case .right: player.move(.right)
         // Down opens the panel with the Siri Remote; its list moves with the
         // system's focus, so here it only shows the bar.
-        case .up, .down: player.move(.up)
+        case .up: player.move(.up)
+        case .down: player.move(player.bar == nil ? .up : .down)
         case .ok: player.select()
         case .back: if !player.menu() { player.onClose?() }
         case .home: player.onClose?()

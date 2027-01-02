@@ -33,6 +33,8 @@ import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart' show TvQuickMenu;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
+// ignore: implementation_imports
+import 'package:pa_player/src/video/tv/tv_panel.dart';
 
 import 'support/test_app.dart';
 
@@ -879,9 +881,12 @@ void main() {
       return h;
     }
 
+    // The word itself stands over the button the remote is on.
     Finder word(String text) => find.descendant(
       of: find.byKey(const ValueKey('tv-panel')),
-      matching: find.text(text),
+      matching: find.byWidgetPredicate(
+        (w) => w is TvPanelAction && w.word == text,
+      ),
     );
     Finder key(String k) => find.byKey(ValueKey(k));
 
@@ -931,6 +936,7 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       await settle(t, 4);
       expect(Focus.of(inside('twitch-chat-toggle')).hasFocus, isTrue);
+      expect(find.text('Чат'), findsOneWidget);
       await pressKey(t, LogicalKeyboardKey.enter);
       await settle(t, 6);
       expect(key('twitch-player-chat'), findsOneWidget);

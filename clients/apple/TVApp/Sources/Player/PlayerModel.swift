@@ -69,6 +69,16 @@ final class PlayerModel: ObservableObject {
 
     enum Direction { case left, right, up, down }
 
+    /// The buttons over the line of time (DSN-082), from left to right. The
+    /// remote walks along them here, not with the system's focus: the keys
+    /// of a phone do the same.
+    enum BarItem: String {
+        case start, back, play, forward, next
+        case subtitles, audio, info, video
+
+        static let side: [BarItem] = [.subtitles, .audio, .info, .video]
+    }
+
     /// When the quality away from home is looked at (tests make it quick).
     struct QualityPace {
         /// A file that did not open for this long is too much for a relay.
@@ -130,6 +140,8 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var subtitleDelayMs: Int64 = 0
     @Published private(set) var osdVisible = true
     @Published var panel: Panel?
+    /// The button the remote stands on; nil is the line of time.
+    @Published private(set) var bar: BarItem?
     /// Where the scrub head is while scrubbing (nil otherwise).
     @Published private(set) var scrubMs: UInt64?
     @Published private(set) var upNextVisible = false
@@ -890,6 +902,7 @@ final class PlayerModel: ObservableObject {
 
     func hideOSD() {
         hideTask?.cancel()
+        bar = nil
         withAnimation(.easeIn(duration: 0.25)) { osdVisible = false }
     }
 
@@ -913,6 +926,8 @@ final class PlayerModel: ObservableObject {
         guard phase == .playing else { return }
         if let scrub = scrubMs {
             commitScrub(scrub)
+        } else if let bar {
+            press(bar)
         } else if upNextVisible {
             playNext()
         } else if let skip = activeSkip, playing {
@@ -933,8 +948,38 @@ final class PlayerModel: ObservableObject {
         showOSD(autoHide: !pausing)
     }
 
+    var transport: [BarItem] { [.start, .back, .play, .forward] + (hasNext ? [.next] : []) }
+
+    private func press(_ item: BarItem) {
+        switch item {
+        case .start: jump(to: 0)
+        case .back: skip(forward: false)
+        case .play: playPause()
+        case .forward: skip(forward: true)
+        case .next: playNext()
+        case .subtitles: openPanel(.subtitles)
+        case .audio: openPanel(.audio)
+        case .info: openPanel(.info)
+        case .video: openPanel(.video)
+        }
+    }
+
+    /// Along the buttons; down is the line of time again.
+    private func walk(_ direction: Direction, from item: BarItem) {
+        let all = transport + BarItem.side
+        let at = all.firstIndex(of: item) ?? 2
+        switch direction {
+        case .left: bar = all[max(at - 1, 0)]
+        case .right: bar = all[min(at + 1, all.count - 1)]
+        case .down: bar = nil
+        case .up: break
+        }
+        showOSD(autoHide: playing)
+    }
+
     func move(_ direction: Direction) {
         guard phase == .playing else { return }
+        if let bar, scrubMs == nil { return walk(direction, from: bar) }
         switch direction {
         case .left, .right:
             let forward = direction == .right
@@ -946,6 +991,7 @@ final class PlayerModel: ObservableObject {
         case .down:
             openPanel(.info)
         case .up:
+            if osdVisible, scrubMs == nil { bar = .play }
             showOSD(autoHide: playing)
         }
     }
@@ -983,6 +1029,10 @@ final class PlayerModel: ObservableObject {
         }
         if osdVisible, playing {
             hideOSD()
+            return true
+        }
+        if bar != nil {
+            bar = nil
             return true
         }
         return false

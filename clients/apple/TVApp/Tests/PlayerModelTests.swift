@@ -397,6 +397,47 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(backend.seeks.last, 610_000)
     }
 
+    /// DSN-082: up goes to the buttons, where the arrows walk and OK presses;
+    /// down is the line of time again, where they seek.
+    func testTheRemoteWalksAlongTheButtons() async {
+        let model = await started("e1")
+        model.move(.up)
+        XCTAssertEqual(model.bar, .play)
+        let seeks = backend.seeks.count
+        model.move(.right)
+        XCTAssertEqual(model.bar, .forward)
+        XCTAssertEqual(backend.seeks.count, seeks, "walking does not seek")
+        model.select()
+        XCTAssertEqual(backend.seeks.count, seeks + 1)
+        model.move(.right)
+        XCTAssertEqual(model.bar, .next)
+        model.move(.right)
+        model.select()
+        XCTAssertEqual(model.panel, .subtitles)
+        XCTAssertTrue(model.menu())
+        XCTAssertEqual(model.bar, .subtitles, "back where the panel was opened")
+        for _ in 0 ..< 12 { model.move(.left) }
+        XCTAssertEqual(model.bar, .start)
+        model.move(.down)
+        XCTAssertNil(model.bar)
+        model.move(.right)
+        XCTAssertEqual(backend.seeks.count, seeks + 2, "the line seeks")
+        // Back with a button in focus hides the controls at once.
+        model.move(.up)
+        XCTAssertTrue(model.menu())
+        XCTAssertFalse(model.osdVisible)
+        XCTAssertNil(model.bar)
+        // Hidden: the first «up» only shows them.
+        model.move(.up)
+        XCTAssertTrue(model.osdVisible)
+        XCTAssertNil(model.bar)
+    }
+
+    func testAFilmWithoutANextOneHasNoButtonForIt() async {
+        let model = await started()
+        XCTAssertFalse(model.transport.contains(.next))
+    }
+
     func testDownOpensThePanelAndMenuClosesLayersThenLeaves() async {
         let m = await started()
         m.move(.down)

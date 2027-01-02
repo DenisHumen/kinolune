@@ -1,75 +1,97 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The panel of the player of a TV (DSN-068, docs/design/tv-mode.md 10.5): one
-// low piece of glass, a fifth of the screen, so that faces stay in sight. The
-// ring is the pause and the watched part, beside it what plays and when it
-// ends, on the right what to choose, each with its word, below the line of
-// time. What a remote has other keys for (ten seconds, back, full screen) is
-// not here.
+// The controls of the player of a TV (DSN-082): the drops of glass of the
+// computer's player over the picture, the transport in the middle, what to
+// choose on the right, and under them the line of time. Left and right on the
+// line seek; «Up» goes to the buttons, «Down» comes back. The button in focus
+// says its word: one at a time, or they cover the picture.
 //
 // It takes everything from outside and knows nothing of the app.
 
 import 'package:flutter/material.dart';
 
 import '../../ui/tokens.dart';
-import '../player_bar.dart' show PlayerBarSurface;
+import '../player_bar.dart' show PlayerBarLayout, PlayerBarRow;
 
 double _px(double pixels) => pixels / 2;
 
 /// Makes one of the choices of the panel; [badge] lies over its button.
-typedef TvChoose =
-    Widget Function(
-      Key key,
-      IconData icon,
-      String word,
-      VoidCallback onPressed, {
-      bool active,
-      Widget? badge,
-    });
+typedef TvChoose = Widget Function(
+  Key key,
+  IconData icon,
+  String word,
+  VoidCallback onPressed, {
+  bool active,
+  Widget? badge,
+});
 
-/// One of the things to choose: a round button and its word.
-class TvPanelAction extends StatelessWidget {
+/// One of the things to choose: a round button, and its word over it while the
+/// remote stands on it.
+class TvPanelAction extends StatefulWidget {
   const TvPanelAction({super.key, required this.button, required this.word});
 
   final Widget button;
   final String word;
 
   @override
-  Widget build(BuildContext context) => Container(
-    // «Следующая серия» whole, in large letters too (BUG-813).
-    constraints: BoxConstraints(
-      minWidth: _px(120),
-      maxWidth: MediaQuery.textScalerOf(context).scale(_px(250)) + _px(24),
-    ),
-    padding: EdgeInsets.symmetric(horizontal: _px(12)),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        button,
-        SizedBox(height: _px(4)),
-        // The button says it to a screen reader.
-        ExcludeSemantics(
-          child: Text(
-            word,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: _px(25),
-              height: 1.2,
-              color: PaTokens.textSecondary,
+  State<TvPanelAction> createState() => _TvPanelActionState();
+}
+
+class _TvPanelActionState extends State<TvPanelAction> {
+  bool _on = false;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.topCenter,
+    children: [
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (on) => setState(() => _on = on),
+        child: widget.button,
+      ),
+      if (_on)
+        Positioned(
+          top: -_px(18),
+          // «Следующая серия» whole, in large letters too (BUG-813).
+          left: -_px(400),
+          right: -_px(400),
+          child: FractionalTranslation(
+            translation: const Offset(0, -1),
+            // The button says it to a screen reader.
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Text(
+                  widget.word,
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: _px(25),
+                    height: 1.2,
+                    fontWeight: FontWeight.w500,
+                    color: PaTokens.text,
+                    shadows: _overPicture,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-      ],
-    ),
+    ],
   );
 }
+
+const _overPicture = [
+  Shadow(color: Color(0xB3000000), blurRadius: 6), // color-ignore: shadow
+];
 
 class TvPlayerPanel extends StatelessWidget {
   const TvPlayerPanel({
     super.key,
     required this.visible,
-    required this.ring,
+    required this.transport,
     required this.title,
     required this.facts,
     required this.actions,
@@ -83,7 +105,9 @@ class TvPlayerPanel extends StatelessWidget {
   final String time;
 
   final bool visible;
-  final Widget ring;
+
+  /// From the start, back, the ring, forward, next; the ring is in the middle.
+  final List<Widget> transport;
   final String title;
   final String facts;
 
@@ -91,106 +115,99 @@ class TvPlayerPanel extends StatelessWidget {
   final List<Widget> actions;
 
   /// Room under [line], for what stands over the panel.
-  static double get under => _px(20);
+  static double get under => 0;
+
+  /// The buttons of a TV against those of a computer.
+  static const scale = .84;
 
   /// The line of time with its times.
   final Widget line;
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _shown(
+        context,
+        Stack(
+          alignment: AlignmentDirectional.bottomStart,
+          children: [
+            if (resting)
+              Text(
+                time,
+                key: const ValueKey('tv-panel-time'),
+                style: TextStyle(
+                  fontSize: _px(44),
+                  fontWeight: FontWeight.w700,
+                  color: PaTokens.text,
+                  shadows: _overPicture,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            _rest(
+              context,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      key: const ValueKey('osd-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: _px(44),
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.2,
+                        color: PaTokens.text,
+                        shadows: _overPicture,
+                      ),
+                    ),
+                  ),
+                  if (facts.isNotEmpty) ...[
+                    SizedBox(width: _px(24)),
+                    Text(
+                      facts,
+                      key: const ValueKey('osd-ends-at'),
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: _px(27),
+                        height: 1.35,
+                        color: PaTokens.textSecondary,
+                        shadows: _overPicture,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      // Room for the word of the button in focus.
+      SizedBox(height: _px(44)),
+      // Not inside the fade: glass in a fading layer has nothing to look
+      // through (DSN-053).
+      PlayerBarRow(
+        layout: PlayerBarLayout.tv,
+        visible: visible,
+        bare: resting,
+        transport: transport,
+        trailing: actions,
+      ),
+      SizedBox(height: _px(20)),
+      _shown(context, _rest(context, line)),
+    ],
+  );
+
+  Widget _shown(BuildContext context, Widget child) => AnimatedOpacity(
     opacity: visible ? 1 : 0,
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : PaTokens.osdFade,
-    child: Stack(
-      key: const ValueKey('osd-bar'),
-      children: [
-        Positioned.fill(
-          child: _rest(context, PlayerBarSurface(radius: _px(32))),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(_px(36), _px(24), _px(40), under),
-          child: Row(
-            children: [
-              ring,
-              SizedBox(width: _px(36)),
-              Expanded(
-                child: Stack(
-                  alignment: AlignmentDirectional.centerStart,
-                  children: [
-                    if (resting)
-                      Text(
-                        time,
-                        key: const ValueKey('tv-panel-time'),
-                        style: TextStyle(
-                          fontSize: _px(38),
-                          fontWeight: FontWeight.w700,
-                          color: PaTokens.text,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    _rest(
-                      context,
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.only(top: _px(8)),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        title,
-                                        key: const ValueKey('osd-title'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: _px(38),
-                                          height: 1.2,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -.2,
-                                          color: PaTokens.text,
-                                        ),
-                                      ),
-                                      if (facts.isNotEmpty)
-                                        Text(
-                                          facts,
-                                          key: const ValueKey('osd-ends-at'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: _px(25),
-                                            height: 1.35,
-                                            color: PaTokens.textSecondary,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: _px(24)),
-                              ...actions,
-                            ],
-                          ),
-                          SizedBox(height: _px(4)),
-                          line,
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
+    child: child,
   );
 
   /// What a long pause does not need.

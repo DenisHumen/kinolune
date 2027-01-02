@@ -122,9 +122,13 @@ class PlayerBarRow extends StatefulWidget {
     this.leading = const [],
     this.trailing = const [],
     this.visible = true,
+    this.bare = false,
   });
 
   final PlayerBarLayout layout;
+
+  /// Play alone, without its glass: a long pause on a TV (DSN-068).
+  final bool bare;
 
   /// Previous, back, play, forward, next.
   final List<Widget> transport;
@@ -263,7 +267,7 @@ class _PlayerBarRowState extends State<PlayerBarRow>
           // A button is pressed where it will stand.
           transformHitTests: false,
           child: Opacity(
-            opacity: sideSigns,
+            opacity: widget.bare ? 0 : sideSigns,
             child: fitted(
               group([
                 ?widget.volume,
@@ -279,7 +283,7 @@ class _PlayerBarRowState extends State<PlayerBarRow>
               Opacity(opacity: (t * 3).clamp(0.0, 1.0), child: w)
             else
               Opacity(
-                opacity: signs,
+                opacity: widget.bare ? 0 : signs,
                 child: Transform.translate(
                   offset: Offset((mid - i) * 22 * (1 - wide), 0),
                   child: w,
@@ -292,7 +296,7 @@ class _PlayerBarRowState extends State<PlayerBarRow>
           offset: ride(2),
           transformHitTests: false,
           child: Opacity(
-            opacity: sideSigns,
+            opacity: widget.bare ? 0 : sideSigns,
             child: fitted(
               group(spaced(widget.trailing), padding: phone ? 0 : null),
             ),
@@ -335,7 +339,7 @@ class _PlayerBarRowState extends State<PlayerBarRow>
                 key: const ValueKey('osd-bar'),
                 // The necks are long while the drops part, gone at rest.
                 blend: 5 + 38 * layout.scale * (1 - sides),
-                presence: (t * 2.6).clamp(0.0, 1.0),
+                presence: widget.bare ? 0 : (t * 2.6).clamp(0.0, 1.0),
                 drops: drops,
               ),
             ),
@@ -392,6 +396,7 @@ FocusIconButton transportButton(
   String? label,
   FocusNode? focusNode,
   double? progress,
+  double scale = 1,
 }) {
   final main = glyph == PlayerGlyph.play || glyph == PlayerGlyph.pause;
   final skip = glyph == PlayerGlyph.back || glyph == PlayerGlyph.forward;
@@ -404,8 +409,8 @@ FocusIconButton transportButton(
     focusNode: focusNode,
     ring: main,
     progress: progress,
-    size: (main ? 56 : 48) * layout.scale,
-    iconSize: (main ? 30 : (skip ? 30 : 23)) * layout.scale,
+    size: (main ? 56 : 48) * layout.scale * scale,
+    iconSize: (main ? 30 : (skip ? 30 : 23)) * layout.scale * scale,
   );
 }
 
@@ -419,6 +424,7 @@ FocusIconButton sideButton(
   required VoidCallback? onPressed,
   bool active = false,
   FocusNode? focusNode,
+  double scale = 1,
 }) => FocusIconButton(
   key: key,
   icon: icon,
@@ -427,8 +433,8 @@ FocusIconButton sideButton(
   onPressed: onPressed,
   active: active,
   focusNode: focusNode,
-  size: 44 * layout.scale,
-  iconSize: 24 * layout.scale,
+  size: 44 * layout.scale * scale,
+  iconSize: 24 * layout.scale * scale,
 );
 
 /// Volume on the bar of a computer: the speaker mutes, the line sets.
