@@ -41,7 +41,11 @@ void main() {
     // From the menu into the page.
     for (var i = 0; i < 2; i++) {
       final on = FocusManager.instance.primaryFocus;
-      if (on != null && !(on.debugLabel?.startsWith('menu-') ?? false)) break;
+      if (on != null &&
+          on is! FocusScopeNode &&
+          !(on.debugLabel?.startsWith('menu-') ?? false)) {
+        break;
+      }
       await pressKey(t, LogicalKeyboardKey.arrowDown);
       await settle(t, 4);
     }
@@ -131,7 +135,11 @@ void main() {
     await settle(t, 12);
     for (var i = 0; i < 2; i++) {
       final on = FocusManager.instance.primaryFocus;
-      if (on != null && !(on.debugLabel?.startsWith('menu-') ?? false)) break;
+      if (on != null &&
+          on is! FocusScopeNode &&
+          !(on.debugLabel?.startsWith('menu-') ?? false)) {
+        break;
+      }
       await pressKey(t, LogicalKeyboardKey.arrowDown);
       await settle(t, 4);
     }
@@ -140,13 +148,13 @@ void main() {
 
   testWidgets('the books, a book and its player', (t) async {
     final s = await books(t);
-    await expectNoTraps(t, 'books', menu: 'menu-audiobooks', most: 70);
+    await expectNoTraps(t, 'books', menu: 'menu-music', most: 70);
     final card = find.byKey(const ValueKey('audiobook-card-0')).first;
     await t.ensureVisible(card);
     await settle(t, 4);
     await t.tap(card);
     await settle(t, 14);
-    await expectNoTraps(t, 'a book', menu: 'menu-audiobooks', most: 70);
+    await expectNoTraps(t, 'a book', menu: 'menu-music', most: 70);
     await t.tap(find.byKey(const ValueKey('audiobook-listen')));
     await settle(t, 8);
     if (find.byType(BookPlayerScreen).evaluate().isEmpty) {
