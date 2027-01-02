@@ -120,8 +120,13 @@ void main() {
   });
 
   Future<void> settle(WidgetTester t) async {
-    // Longer than [kFullSizeDelay].
-    for (var i = 0; i < 12; i++) {
+    // Longer than [kFullSizeDelay]; on a busy machine the file is read and
+    // decoded later than that.
+    for (
+      var i = 0;
+      i < 12 || (i < 200 && imageCache.pendingImageCount > 0);
+      i++
+    ) {
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );

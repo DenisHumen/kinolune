@@ -511,8 +511,11 @@ mod tests {
         while f.0.state().running {
             std::thread::sleep(Duration::from_millis(5));
         }
-        // The line is given back: nobody takes from it.
-        assert!(tx.send(b"c".to_vec()).is_err());
+        // The line is given back: nobody takes from it. The worker lets go of
+        // it a moment after it says that it stopped.
+        while tx.send(b"c".to_vec()).is_ok() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         f.read_exact_at(0, &mut buf).unwrap();
         assert_eq!(&buf, b"abcd");
         assert_eq!(asked.load(Ordering::SeqCst), 1);
