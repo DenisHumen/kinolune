@@ -419,7 +419,7 @@ impl Window {
         ui.add_space(28.0);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let (gap, height) = (12.0, 92.0);
-            let columns = if ui.available_width() >= 420.0 { 2 } else { 1 };
+            let columns = if ui.available_width() >= 540.0 { 2 } else { 1 };
             let width = (ui.available_width() - gap * (columns - 1) as f32) / columns as f32;
             let rows = Purpose::ALL.len().div_ceil(columns);
             let (area, _) = ui.allocate_exact_size(

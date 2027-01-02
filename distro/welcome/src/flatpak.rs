@@ -89,12 +89,15 @@ impl Flatpak {
     fn run(&self, id: &str, report: Rc<dyn Fn(f32)>) -> Result<(), glib::Error> {
         let user = Installation::new_user(NO)?;
         self.connect(&user)?;
+        let arch =
+            libflatpak::functions::default_arch().unwrap_or_else(|| std::env::consts::ARCH.into());
+        // Asked first: for the transaction a server that does not answer has "no such program".
+        let (kind, branch) = (RefKind::App, Some("stable"));
+        user.fetch_remote_ref_sync(&self.remote, kind, id, Some(&arch), branch, NO)?;
         let tx = Transaction::for_installation(&user, NO)?;
         // What the system already has is not downloaded again.
         tx.add_default_dependency_sources();
         tx.set_no_interaction(true);
-        let arch =
-            libflatpak::functions::default_arch().unwrap_or_else(|| std::env::consts::ARCH.into());
         tx.add_install(&self.remote, &format!("app/{id}/{arch}/stable"), &[])?;
 
         // A program brings its runtime: one bar for all of it, by the bytes to download.
