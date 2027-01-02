@@ -655,6 +655,21 @@ abstract final class TvFocus {
   static bool get byRow =>
       _moving == TraversalDirection.up || _moving == TraversalDirection.down;
 
+  /// Up or Down to [node], where a page knows better what is next.
+  static void toRow(FocusNode node, TraversalDirection direction) {
+    _moving = direction;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: direction == TraversalDirection.up
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+          : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    UiSounds.play(UiSound.focus);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _moving = null)
+      ..scheduleFrame();
+  }
+
   /// The row [context] is in: the nearest horizontal Scrollable.
   static ScrollableState? rowOf(BuildContext context) {
     for (

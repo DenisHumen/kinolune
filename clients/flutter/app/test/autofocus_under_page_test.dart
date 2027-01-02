@@ -168,6 +168,12 @@ void main() {
         builder: (_) => StatefulBuilder(
           builder: (_, set) => FormWindow(
             title: 'Lock',
+            main: FormAction(
+              key: const ValueKey('save'),
+              icon: Icons.check_rounded,
+              label: 'Save',
+              onPressed: () {},
+            ),
             children: [
               KButton(focusNode: above, label: 'above', onPressed: () {}),
               FormChoices<int>(
@@ -200,5 +206,19 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await settle(t, 2);
     expect(on(1), isTrue);
+    // From «Save» the answers are next, the chosen one first.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 2);
+    expect(on(1), isFalse);
+    expect(above.hasPrimaryFocus, isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(on(0), isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(above.hasPrimaryFocus, isTrue);
+    // The name of the row is not read as a part of what is over it.
+    expect(find.bySemanticsLabel('above'), findsOneWidget);
+    expect(find.bySemanticsLabel('Which'), findsOneWidget);
   });
 }
