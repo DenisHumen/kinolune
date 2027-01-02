@@ -1,0 +1,178 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+# Bottom panel of Kinolune OS Desktop: final design
+
+Base: concept A (one whole panel). From B: the ring as play button and progress, graphite plates with solid silver signs, the order in which things leave a narrow screen, the question before TV mode. From C: the solid panel under a maximised window, the slot that is never empty, the home server row, library links in the launcher.
+
+Pictures: `docs/screenshots/progress/dsn-078/concept-*.png`. From the mockup here: `panel.css` (every size), `panel.js` (parts, icon finishes `FIN`, `fit()`, `place()`), `icons.js`.
+Sizes are logical px at 100 %. The Plasma scale does the rest: 150 % for a 1080p television, 300 % for a 4K one.
+**Checked only as HTML in Chrome.** Everything marked (T) is an assumption about Plasma and needs a trial in the VM.
+
+## 1. Order
+`[menu][film slot]  ...  [programs]  ...  [state][clock][TV mode]`
+Left corner = programs, right corner = cinema. Programs stand in the middle of the screen; if a side zone is in the way they move just enough to keep 16 px.
+
+## 2. Plate
+| | Floating | Under a maximised window |
+|---|---|---|
+| height / margin / radius | 56 / 8 / 20 | 64 / 0 / 0 |
+| padding | 4 | 4 top, 12 sides, 12 bottom: no icon moves |
+| fill dark / light | `#141416` / `#FDFDFF` at **82 %**, blur 30 px (KWin strength 10) | the same colour, **solid**, no blur |
+| edge | 1 px inside: text 26 % top, 12 % from 40 % of the height, 7 % bottom. Light: `#FFFFFF`, 12 %, 18 %, and 1 px outside 10 % | one line on top, 12 % |
+| shadow | `0 12 32` black 45 %; light `#040406` 16 % | none |
+
+Without blur or 3D: 94 %, same geometry; popups 100 %. "Less transparency": solid. "More contrast": solid, edge 2 px. Cells 48 high, radius 16 (20 minus 4), gap 4. Pictures inside a cell: inset 6, radius 10.
+Both lower corners and the lowest row of pixels press the cell above them (T).
+
+## 3. Colours and type
+| Role | Token | Dark | Light |
+|---|---|---|---|
+| text, signs | `text.primary` | `#F4F4F5` | `#1A1A1B` |
+| second line | `text.link` / light glass second label | `#C7C7CC` | `#3A3A40` |
+| filled control, mark in use, ring, badge | `focus.fill`, ink `focus.label` | `#F4F4F5` on it `#08080A` | `#1A1A1B` on it `#F3F3F7` |
+| well at rest / pointer / in use / open / pressed | text 8 / 10 / 14 (light 11) / 16 / 20 % | | |
+| marks of other windows | text 64 % | | |
+| track of the ring | text 26 % | | |
+
+No colour anywhere; the spectral ring stays in the app. On an open or pressed cell the second line takes the first colour.
+Contrast, computed, worst case (82 % over pure white / black): text 9.7 / 11.2; second line 6.3 / 7.3, on a well 5.0 / 6.3; text on an open cell 6.1 / 8.3; marks 5.0 / 4.4. The track (2.1 / 1.7) carries no meaning alone: the minutes are written beside it.
+
+Inter Variable, tabular figures: titles 13/18 w600, second line 12/16 w400, popup headings 15/20 w600, clock 26/32 w600 tracking -0.02 em, badge 11 w600.
+
+## 4. Icons
+- **Kinolune**: black plate, solid crescent (`design/brand/v3/icon-24.svg`) up to 48 px, inner line 22 %. Only this program has the crescent.
+- **System programs, dark**: app outline, plate `#5A5A62` to `#2C2C31`, edge white 42 / 14 / 10 %, filled sign `#FFFFFF` to `#C2C2CB`, holes `#34343A`. **Light**: plate `#FFFFFF` to `#D3D3DA`, edge `#1A1A1B` 14 / 17 / 30 %, sign `#45454B` to `#19191C`, holes `#EDEDF1`. Sign = 82 % of the plate; second tone 55 to 62 %. Sign on plate is at least 6.8:1.
+- **Programs of other people**: their own icon, no plate, same 34 px box.
+- Icon box 34 in the panel (`roundToIconSize: false`, otherwise Kirigami draws 32), 48 in the menu, 32 in notices, 24 in rows.
+- Signs of state: one set, `design/icons`, grid 24; stroke on screen 1.5 at 16, 1.6 at 20, 1.75 at 24. New ones: launcher, wired, brightness, bluetooth, night, dnd, sleep, power, speed.
+- **The twin icon.** `org.kinolune.welcome.desktop` and its autostart copy say `Icon=app.kinolune`. They get `org.kinolune.welcome` (list with a tick) and their own `StartupWMClass`. Server setup already has its own. Test: no two desktop files of the image have the same `Icon`.
+
+## 5. Menu button
+48x48, sign 24: three cells and a filled play triangle.
+
+## 6. Film slot
+Well 48, radius 16, padding 6, gap 10. Picture 64x36 (16:9) or 36x36 (music). Text 132 wide, one line each, ellipsis, whole text in the tooltip. Ring 36, line 2.5, sign 18: **the ring is both the button and the progress**, as in the player of the app; there is no second progress line on the picture.
+
+| State | Width | Content |
+|---|---|---|
+| film plays / paused | 340 | picture, title, "9 min left", back 10, ring, forward 10 |
+| music | 312 | cover, track, artist, previous, ring, next |
+| nothing plays, something unfinished | 264 | picture, title, minutes left, ring with play |
+| all watched | 226 | library sign in a 36 well, "Library" |
+| library empty (new computer) | 226 | plus sign, "Add films" |
+| switched off in settings, or a children's profile | absent | |
+
+- Ring: play or pause. Rest of the slot: player popup; when nothing plays, opens that film in Kinolune. Wheel: volume of that program. Middle: pause.
+- Source: the MPRIS program that started last; five minutes after a pause back to "unfinished".
+- Redraw once a minute, only while playing and visible. Seconds only in the open popup. No equaliser, no moving text.
+- Settings: "Show unfinished films", "Show what is playing". Private titles must be left out of `continue.json` **and** of MPRIS.
+
+Popup 400 wide, padding 16: picture 16:9 radius 12; title 15, chapter and end time; full screen 36; chapters line 4 px with a 14 px handle (press area 44); previous, back 10, ring 52, forward 10, next.
+
+## 7. Programs
+Cell 48, step 52. Icon 34: top 4, left 7. Marks 4 high, 3 from the cell edge, radius 2, gap 3. **One mark is one window**, up to three; 8 wide, the one in use 18 wide and silver.
+
+| State | Look |
+|---|---|
+| pinned | icon only |
+| pointer / pressed | plate 10 / 20 %; pressed: icon x0.94 |
+| keyboard | ring 2 px outside the plate |
+| starting | icon 50 %, one mark, still; ends with the window or after 10 s |
+| open | marks 64 % |
+| in use | plate 14 %, long mark |
+| copying, downloading | line 34x4 in place of the marks |
+| calls | badge 18 high, top right, number, "99+" at most |
+| needs an answer | the same badge with "!" |
+
+Press: open, raise, hide; several windows: list. Pointer 400 ms: window pictures 240 wide. Right button or finger 500 ms: menu. Drag: move; a file onto it: open. Middle: new window.
+First set: Kinolune, Firefox, Dolphin, Discover, System Settings. Konsole moves to the menu.
+
+## 8. State
+One button, padding 14, gap 14, signs 20. Order: microphone / camera / screen in use, layout letters (only with two layouts), number of people watching, sound, network, battery with per cent. Things without cause are absent. Wheel: volume by 5. Middle: mute.
+
+Popup 392 wide, padding 16, about 570 high:
+1. Home server: who is watching. Absent if this computer is no server.
+2. Sound, brightness: line 36 high, radius 12, handle 4x20, value right; device at the right of the heading. Brightness absent when the screen has no control of it.
+3. Network, Bluetooth, night light, do not disturb: 176x56, disc 36 (filled = on). Disc switches, the rest opens the list inside the same popup.
+4. Running in the background: tray programs of other people, rows 40.
+5. Power profile; settings, sleep, shut down 36x36 drawn, 44 pressed.
+Less height than that: the background rows go under one line with their icons, then the popup scrolls.
+
+## 9. Clock
+Badge 20 with the number of unread notices (absent at zero; do-not-disturb sign 18 in its place), two lines of date, time 26. Width is reserved for the longest weekday of the language. 12-hour countries: "8:47 PM", letters 13.
+Popup 732 wide, padding 20: notices 400 (four, then scrolling), do not disturb; month 252, cells 36. Under 760 px of width the two stand one under the other.
+
+## 10. TV mode
+Well 48, radius 16, sign 22, word 13 w600. Pointer: filled silver. Keyboard: ring. Popup open: 16 %.
+If windows are open, a card 372 wide asks first (picture 9); with no windows it goes at once. Escape and a press outside = stay. Repeat of a held Enter is ignored.
+
+## 11. Menu popup
+776 wide, 648 high, padding 16, left edge of the panel. Field 44 with the focus; "Continue watching" with three cards 240x135 and links to Films, Shows, Music (drawn 32, pressed 40); programs 7x2, cell 107x110, icon 48; person, lock, shut down (existing leave screen).
+- Height of the screen under 728: one row of programs, 538 high (picture 9b); under 620: no cards.
+- Typing turns the body into results: films, programs, files, settings; rows 56; Enter acts on the first and says what it does.
+- Nothing unfinished: no section, the links stay in the heading of programs.
+
+All popups: radius 20, inner parts 12, 8 above the panel, same glass and edge. Each stands centred over its button, at least 8 from the sides of the screen.
+
+## 12. Three screens
+Things leave in one fixed order as soon as the three zones and two gaps of 16 do not fit, and come back in reverse with 24 px to spare: **date, back / forward, word of TV mode, text of the film slot, then the last programs go into "+N"**.
+
+| Screen | Logical | Programs | Result (measured in the mockup) |
+|---|---|---|---|
+| 1920x1080, 100 % | 1920 | 7 | everything; programs 360 wide, exactly in the middle |
+| 1366x768, 100 % | 1366 | 11 | date and the word of TV mode gone (picture 8) |
+| 1366x768, 100 % | 1366 | 13 | also the text of the film (8b); no program lost |
+| 3840x2160 TV, 300 % | 1280x720 | 7 | everything; programs 60 px left of the middle (9) or exactly in it (9b: nobody watching) |
+| 3840x2160 monitor, 150 to 200 % | 2560 to 1920 | | as 1080p |
+
+On the 4K television: clock 78 real px, icons 102, second line 36.
+
+## 13. Keyboard, touch, reader
+Super: menu. Super+1..9: programs. `Meta+Alt+P` (stock) puts the focus on the panel, Tab goes left to right, arrows inside a zone, Enter opens, Escape returns. Super+A state, Super+N clock: to be compared with the stock shortcuts (T).
+Every cell is at least 48x48. Names: "Firefox, 2 windows, 3 notices"; "Pause, Tears of Steel, 9 minutes left"; "State: 2 people watching, volume 65, wired network". A change of film is announced politely, the minutes are not.
+
+## 14. Motion and cost
+Popup 200 ms, fade and 8 px up, `motion.curve.standard`; closes in 100. Plates 100 ms. Floating to solid: Plasma's own 180 ms. "Less motion": fade only. At rest no animation and one timer a minute, in step with the clock.
+
+## 15. Texts
+| | ru | uk | en |
+|---|---|---|---|
+| minutes left | осталось 8 мин | залишилося 8 хв | 8 min left |
+| all watched | Медиатека / Фильмы, сериалы, музыка | Медіатека / Фільми, серіали, музика | Library / Films, shows, music |
+| new computer | Добавить фильмы / С диска или из сети | Додати фільми / З диска або з мережі | Add films / From a disk or the network |
+| field | Фильм, программа, файл или настройка | Фільм, програма, файл або налаштування | Film, program, file or setting |
+| heading | Продолжить просмотр | Продовжити перегляд | Continue watching |
+| links | Фильмы, Сериалы, Музыка | Фільми, Серіали, Музика | Films, Shows, Music |
+| programs | Программы: Закреплённые, Все | Програми: Закріплені, Усі | Programs: Pinned, All |
+| foot | Заблокировать, Завершение работы | Заблокувати, Завершення роботи | Lock, Shut down |
+| search foot | Enter — смотреть / открыть | Enter — дивитися / відкрити | Enter to watch / to open |
+| server | Домашний сервер / Смотрят двое: … / Никто не смотрит | Домашній сервер / Дивляться двоє: … / Ніхто не дивиться | Home server / 2 watching: … / Nobody is watching |
+| state | Звук, Яркость, Сеть, Ночной свет, Не беспокоить | Звук, Яскравість, Мережа, Нічне світло, Не турбувати | Sound, Brightness, Network, Night light, Do not disturb |
+| background | Работают в фоне | Працюють у фоні | Running in the background |
+| power | Питание: обычное | Живлення: звичайне | Power: balanced |
+| notices | Уведомления, Очистить, Новых уведомлений нет | Сповіщення, Очистити, Нових сповіщень немає | Notices, Clear, No new notices |
+| do not disturb | Само включается во время фильма | Саме вмикається під час фільму | Turns on by itself during a film |
+| TV mode | Кинорежим | Кінорежим | TV mode |
+| question | Перейти в кинорежим? | Перейти в кінорежим? | Switch to TV mode? |
+| its text | Закроются 5 программ. Если есть несохранённые документы, система спросит о каждом. | Закриються 5 програм. Якщо є незбережені документи, система запитає про кожен. | 5 programs will close. If there are unsaved documents, the system asks about each one. |
+| buttons | Остаться, Перейти | Залишитися, Перейти | Stay, Switch |
+
+Counts use plural forms of each language ("смотрит один", "смотрят двое", "смотрят 5"). "The system asks about each one" has to be true: check with LibreOffice and Kate before the text ships (T).
+
+## 16. Order of building
+Each step can ship alone.
+1. **No new applets, the owner sees the difference at once.** `theme/icons.py`: filled signs in both finishes; own icon of the welcome program; `theme/plasma_style.py`: plate 56, radius 20, 82 %, gradient edge, solid version, popups radius 20; clock of 20 px or more; `org.kinolune.tvmode` in the new shape. In the layout script the tray stands in two rows from 52 up: set `scaleIconsToFit`, otherwise keep 50 until step 4 (T).
+2. **`org.kinolune.film`.** MPRIS first (the app already publishes it, `clients/flutter/packages/pa_media_session/lib/src/mpris.dart`) plus "Library" / "Add films". Then `continue.json`: the app writes up to three titles (id, title, line, part, minutes, picture, link) to `$XDG_STATE_HOME/kinolune/`; the applet watches the file. Needs a link that opens a title.
+3. **`org.kinolune.tasks`** on `org.kde.taskmanager`. The stock list cannot draw one mark per window from a theme. Until then stock icontasks with our `tasks.svg`.
+4. **`org.kinolune.status` and `org.kinolune.clock`** on the modules of plasma-pa, plasma-nm, bluedevil, powerdevil and `org.kde.notificationmanager`. Background programs need a StatusNotifier host; until then the stock tray with only foreign items, as one arrow beside the state.
+5. **`org.kinolune.launcher`**: kicker models and KRunner, a D-Bus runner for films.
+6. Question before TV mode and the server row (local server API, read when the popup opens; the number on the panel every 30 s).
+
+Rules: one `Backend*.qml` file per private Plasma module; an applet whose module does not load hides and the layout script puts the stock one there; colours from `Kirigami.Theme`, so the way back to Breeze works; `image-test.sh` loads every applet.
+
+Trial before step 1 ends, in the VM: icons stay still between floating and solid; corners press; blur at 82 % on the mini PC; 300 % scale; no 3D; layout script leaves existing users' panels alone or offers the new one.
+
+## 17. What changes in the documents
+DECISION section 6: height 52 to 56, radius 16 to 20, capsule "Режим ТВ" to a well "Кинорежим", veil of the panel 76 to 82 %. IMPLEMENTATION, KDE part: five applets of our own. Token `accent` of `onyx-light` is `#6E6E6F`, DECISION 2.1 says `#1A1A1B`; the pictures use the latter through `focus.fill`.
+
+## 18. What the pictures are not
+Chrome draws the glass, not KWin. Frames, Dolphin and Writer are drawings; the Kinolune windows are its real screenshots; films are open films of Blender Studio from the repository.
