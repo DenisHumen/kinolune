@@ -17,6 +17,7 @@ if [[ "$(id -u)" == 0 ]]; then
         case "${id}" in
             module) rm -rf /usr/lib64/qt6/qml/org/kinolune/glass ;;
             qml) rm -rf /usr/lib64/qt6/qml/org/kinolune ;;
+            kicker) rm -rf /usr/lib64/qt6/qml/org/kde/plasma/private/kicker ;;
             glass) rm -f /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ;;
             *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
         esac

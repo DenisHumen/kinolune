@@ -13,6 +13,8 @@ Rectangle {
     // Its popup is open. Plasma itself puts a plate behind such an applet, in our style 16 %
     // (theme/plasma_style.py, tabbar), so this one steps back.
     property bool open: false
+    // A popup of ours is open that Plasma does not know of (the windows of a program).
+    property bool lit: false
     property bool hovered: false
     property bool pressed: false
     property bool focused: false
@@ -20,6 +22,7 @@ Rectangle {
 
     readonly property real part: pressed ? Look.pressed
         : open ? 0
+        : lit ? Look.open
         : inUse ? Look.inUse(Kirigami.Theme.textColor) + (hovered ? 0.04 : 0)
         : hovered ? (raised ? 0.14 : Look.hover)
         : raised ? Look.rest : 0

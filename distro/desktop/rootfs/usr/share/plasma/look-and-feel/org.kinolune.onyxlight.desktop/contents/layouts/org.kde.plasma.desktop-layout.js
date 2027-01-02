@@ -8,7 +8,7 @@
 // Applets of ours that are finished. One that is not here, or not in the image, leaves its place
 // to the stock one.
 var finished = [
-    // "org.kinolune.launcher",
+    "org.kinolune.launcher",
     // "org.kinolune.film",
     // "org.kinolune.tasks",
     // "org.kinolune.status",

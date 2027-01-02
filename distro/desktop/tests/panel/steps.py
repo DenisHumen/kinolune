@@ -156,6 +156,39 @@ def shot(name: str, part: str | None) -> None:
     print("picture", name, image.size)
 
 
+def quick(args: list[str]) -> None:
+    """KEY X,Y [TIMES]: milliseconds from the key to the first picture that is another one there"""
+    pointer, (x, y), took = Input(), place(args[1]), []
+    box = tuple(round(v) for v in (x, y)) + (8, 8)
+
+    def patch() -> bytes:
+        with tempfile.TemporaryFile() as file:
+            fds = Gio.UnixFDList.new()
+            reply, _ = bus.call_with_unix_fd_list_sync(
+                "org.kde.KWin", "/org/kde/KWin/ScreenShot2", "org.kde.KWin.ScreenShot2", "CaptureArea",
+                GLib.Variant("(iiuua{sv}h)", (*box, {}, fds.append(file.fileno()))), None, Gio.DBusCallFlags.NONE, 20000, fds, None,
+            )  # fmt: skip
+            size = reply.unpack()[0]["stride"] * reply.unpack()[0]["height"]
+            while os.fstat(file.fileno()).st_size < size:
+                time.sleep(0.001)
+            file.seek(0)
+            return file.read(size)
+
+    for _ in range(int(args[2]) if len(args) > 2 else 5):
+        still()
+        before, code, started = patch(), KEYS[args[0].lower()], time.monotonic()
+        pointer.key(code, True)
+        pointer.key(code, False)
+        while patch() == before and time.monotonic() - started < 5:
+            pass
+        took.append(round(1000 * (time.monotonic() - started)))
+        time.sleep(0.6)
+        pointer.key(KEYS["escape"], True)
+        pointer.key(KEYS["escape"], False)
+        time.sleep(1.2)
+    print("quick", args[0], *took, "ms")
+
+
 def film(args: list[str]) -> None:
     """NAME SECONDS [X,Y,WxH]: pictures one after another as fast as they come, NAME-000.png ...
 
@@ -270,6 +303,15 @@ def press(name: str) -> None:
     sys.exit(f"nothing on the screen is called {name}")
 
 
+def fill(text: str) -> None:
+    """Text in any language into the field with the focus, as an input method or a screen reader puts it."""
+    for node, _ in accessible():
+        if node.get_state_set().contains(Atspi.StateType.FOCUSED) and node.get_state_set().contains(Atspi.StateType.EDITABLE):
+            Atspi.EditableText.set_text_contents(node, text)
+            return
+    sys.exit("no field has the focus")
+
+
 def names(filter_: str) -> None:
     still()
     for node, depth in accessible():
@@ -283,7 +325,7 @@ def names(filter_: str) -> None:
 
 def step(line: str, pointer: Input) -> None:
     what, _, rest = line.partition(" ")
-    args = shlex.split(rest) if what not in ("type", "run", "press", "names") else []
+    args = shlex.split(rest) if what not in ("type", "fill", "run", "press", "names") else []
     if what == "shot":
         shot(args[0], args[1] if len(args) > 1 else None)
     elif what == "pixel":
@@ -329,6 +371,8 @@ def step(line: str, pointer: Input) -> None:
             pointer.key(code, True)
             pointer.key(code, False)
             time.sleep(0.04)
+    elif what == "fill":
+        fill(rest)
     elif what == "view":
         # panel, islands ...: what the settings do
         call("org.kinolune.Panel", "/Panel", "org.kinolune.Panel", "setView", GLib.Variant("(s)", (args[0],)))
@@ -343,6 +387,8 @@ def step(line: str, pointer: Input) -> None:
         cost(args)
     elif what == "film":
         film(args)
+    elif what == "quick":
+        quick(args)
     elif what == "press":
         press(rest)
     elif what == "names":

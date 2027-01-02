@@ -14,7 +14,8 @@
 #   --blur on          on, off (off is a computer without 3D)
 #   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them
 #   --without ID,...   without these applets of ours, to see what the layout puts there; also
-#                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module)
+#                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module),
+#                      "kicker" (the module of Plasma with the programs)
 #   --glass auto       auto, clear, matte, solid      --view panel    the view to begin with
 #   --film             a film slot that only stands there, until the real block is built
 #   --pace 1           0.1: the motion ten times slower, for "film"
@@ -26,8 +27,9 @@
 #
 # Steps (tests/panel/steps.py has them all):
 #   "window org.mozilla.firefox max"  "window app.kinolune 96,72,1120x736 /tree/x.png"
-#   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"
+#   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "fill любой текст"  "press Kickoff"
 #   "view islands"  "glass matte"  "wall KinoluneCrescent"  "film NAME SECONDS"  "cost NAME SECONDS [go]"  "pixel X,Y"
+#   "quick Meta 400,-300 5"  time from a key to the first change at that place, five times
 #   "names"  "script FILE.js"  "sleep 2"  "shot NAME [panel|X,Y,WxH]"  "run COMMAND"
 # A coordinate is logical; a negative one counts from the right or the lower side.
 # KWin draws without a graphics card through /dev/udmabuf (the module udmabuf of the kernel).

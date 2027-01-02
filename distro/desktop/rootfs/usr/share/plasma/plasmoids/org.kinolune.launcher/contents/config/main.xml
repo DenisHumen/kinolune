@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="seeded" type="Bool">
+            <label>The first pinned programs were put into the menu</label>
+            <default>false</default>
+        </entry>
+        <entry name="first" type="StringList">
+            <label>Programs pinned in the menu of a new person; those that are not installed are left out</label>
+            <default>app.kinolune.desktop,org.mozilla.firefox.desktop,org.kde.dolphin.desktop,org.kde.discover.desktop,systemsettings.desktop,org.kde.konsole.desktop,org.kde.gwenview.desktop,org.kde.okular.desktop,org.kde.kcalc.desktop,org.kde.kwrite.desktop,org.kde.plasma-systemmonitor.desktop,org.kde.spectacle.desktop,org.kinolune.server-setup.desktop,org.kinolune.welcome.desktop</default>
+        </entry>
+    </group>
+</kcfg>
