@@ -20,6 +20,15 @@ func statOwner(fi os.FileInfo) (owner, bool) {
 	return owner{int(st.Uid), int(st.Gid)}, true
 }
 
+// Size of the filesystem that holds dir, 0 when it is not known.
+func Size(dir string) uint64 {
+	var fs syscall.Statfs_t
+	if syscall.Statfs(dir, &fs) != nil {
+		return 0
+	}
+	return fs.Blocks * uint64(fs.Bsize)
+}
+
 // Usage: size and free bytes of the filesystem mounted at dir, and whether
 // something is mounted there (its device differs from its parent's).
 func Usage(dir string) (size, free uint64, mounted bool) {

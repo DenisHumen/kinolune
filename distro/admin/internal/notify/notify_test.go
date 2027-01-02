@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,42 @@ func TestStoreAddsCountsResolves(t *testing.T) {
 	}
 	if s.MarkRead("nope") == nil {
 		t.Fatal("unknown id accepted")
+	}
+}
+
+// BUG-876: the checks resolve what is not there every few minutes. The file
+// must stay as it is: a path unit starts a program at every write.
+func TestResolveWritesOnlyWhenSomethingGoes(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	if _, _, err := s.Add(Notice{Key: "raid:media", Code: CodeRAIDDegraded}); err != nil {
+		t.Fatal(err)
+	}
+	stat := func() os.FileInfo {
+		fi, err := os.Stat(s.path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi
+	}
+	before := stat() // every write makes a new file
+	if err := s.Resolve("change:media"); err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, stat()) {
+		t.Fatal("written although nothing was resolved")
+	}
+	if err := s.Resolve("raid:media"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.List(); len(l) != 0 {
+		t.Fatalf("the last notice stays: %+v", l)
+	}
+	before = stat()
+	if err := s.Resolve("raid:media"); err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, stat()) {
+		t.Fatal("an empty list is written again")
 	}
 }
 

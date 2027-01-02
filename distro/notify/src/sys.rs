@@ -10,6 +10,7 @@ use std::{
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 /// Seconds east of UTC at the moment `secs`, by the time zone of the server.
@@ -23,6 +24,18 @@ pub fn utc_offset(secs: i64) -> i32 {
         }
         tm.assume_init().tm_gmtoff as i32
     }
+}
+
+/// Time since the computer was started, without the time it slept.
+pub fn uptime() -> Duration {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: the pointer is valid for the call; this clock is always there,
+    // and a failure leaves the zeros.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
 }
 
 /// Room of the filesystem at a path, in bytes.

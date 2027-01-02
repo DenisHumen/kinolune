@@ -18,9 +18,14 @@ const newest = async () => {
   return { items: [...films.items, ...shows.items].sort((a, b) => (b.added_ms || 0) - (a.added_ms || 0)).slice(0, 7) };
 };
 
+/** A storage is being filled or changed: its progress is on every page (dock.js). */
+const working = (d) => [...(d?.pools || []), ...(d?.archives || [])].some((p) => p.health?.rebuild >= 0 || (p.health?.change && !p.health.change.error) || (p.job && p.last?.restore));
+
 /**
  * Sources. `every` is ms or a function of the current data (faster while an
  * operation runs). `lazy` sources are polled only while someone subscribes.
+ * `calm`: the shortest wait while nothing runs and no page shows the source, only
+ * the frame around the pages (BUG-875), ms or a function as well: each answer starts a helper on the server.
  * `load` asks itself instead of `path`. `feature` gates a source on the API parts detected from openapi.yaml.
  */
 const SOURCES = {
@@ -28,16 +33,16 @@ const SOURCES = {
   notices: { path: '/api/v1/notices', every: 10000 },
   services: { path: '/api/v1/services', every: 10000 },
   disks: { path: '/api/v1/disks', every: (d) => (d && (d.drives || []).some((x) => [x.check, x.erase].some((y) => y && y.state === 'running')) ? 5000 : 10000) },
-  storage: { path: '/api/v1/storage', every: 10000 },
+  storage: { path: '/api/v1/storage', every: 10000, calm: (d) => (working(d) ? 10000 : 30000) },
   network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
-  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && (x.folder.move_to || x.folder.carry)) ? 3000 : 10000), feature: 'sharing' },
-  backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },
-  snapshots: { path: '/api/v1/snapshots', every: 30000, feature: 'backups' },
+  sharing: { path: '/api/v1/sharing', every: (d) => (d && (d.shares || []).some((x) => x.folder && (x.folder.move_to || x.folder.carry)) ? 3000 : 10000), calm: 30000, feature: 'sharing' },
+  backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), calm: 30000, feature: 'backups' },
+  snapshots: { path: '/api/v1/snapshots', every: 30000, calm: 60000, feature: 'backups' },
   update: { path: '/api/v1/system/update', every: (d) => (d && d.operation ? 2000 : 10000) },
-  users: { path: '/api/v1/users', every: 30000, feature: 'users' },
-  apps: { path: '/api/v1/apps', every: (d) => (d && (d.apps || []).some((a) => a.phase || (a.status && ['starting', 'restarting'].includes(a.status.state))) ? 3000 : 10000), feature: 'apps' },
-  places: { path: '/api/v1/files', every: 30000, feature: 'files', off: (e) => e.status === 503 },
+  users: { path: '/api/v1/users', every: 30000, calm: 60000, feature: 'users' },
+  apps: { path: '/api/v1/apps', every: (d) => (d && (d.apps || []).some((a) => a.phase || (a.status && ['starting', 'restarting'].includes(a.status.state))) ? 3000 : 10000), calm: 30000, feature: 'apps' },
+  places: { path: '/api/v1/files', every: 30000, calm: 60000, feature: 'files', off: (e) => e.status === 503 },
   // The media server answers through the admin; the same rights as the app.
   libraryStatus: { path: '/api/v1/media/libraries/status', every: (d) => (d && (d.scan || d.metadata) ? 3000 : 15000), feature: 'media' },
   tasks: { path: '/api/v1/tasks', every: (d) => (d && d.tasks.some((x) => x.state === 'running') ? 3000 : 15000), feature: 'tasks' },
@@ -69,6 +74,7 @@ let version = 0;
 let healthCache = null;
 let lost = 0; // answers in a row that did not come: from LOST on there is no connection
 const LOST = 3;
+const IDLE = 10000; // asked more often than this: something runs, and it is being watched
 let healthVersion = -1;
 const forgets = new Set();
 /** fn() runs when a person signs out or the session ends: a module drops what it keeps of theirs, the next one to sign in may be somebody else. */
@@ -81,7 +87,7 @@ function slot(key) {
   if (!s) {
     const def = SOURCES[key];
     if (!def) throw new Error(`store: unknown source ${key}`);
-    s = { def, data: null, error: null, at: 0, loading: false, seq: 0, applied: 0, timer: 0, subs: 0, json: '', promise: null };
+    s = { def, data: null, error: null, at: 0, loading: false, seq: 0, applied: 0, timer: 0, subs: 0, pages: 0, json: '', promise: null };
     state.set(key, s);
   }
   return s;
@@ -99,7 +105,8 @@ function schedule(key) {
   clearTimeout(s.timer);
   s.timer = 0;
   if (!active(s) || document.hidden) return;
-  const ms = lost >= LOST && key === 'system' ? 3000 : s.error && absent(s, s.error) ? 60000 : typeof s.def.every === 'function' ? s.def.every(s.data) : s.def.every;
+  let ms = lost >= LOST && key === 'system' ? 3000 : s.error && absent(s, s.error) ? 60000 : typeof s.def.every === 'function' ? s.def.every(s.data) : s.def.every;
+  if (s.def.calm && !s.pages && ms >= IDLE) ms = Math.max(ms, typeof s.def.calm === 'function' ? s.def.calm(s.data) : s.def.calm);
   s.timer = setTimeout(() => { fetchOne(key).catch(() => {}); }, ms);
 }
 
@@ -215,17 +222,20 @@ export const store = {
   /**
    * Calls fn(store) now and whenever one of `keys` changes (data or error).
    * Subscribing to a lazy source starts its polling; a source never loaded is
-   * fetched. Returns the unsubscribe function.
+   * fetched. `frame`: what is there on every page, it does not hurry a calm
+   * source. Returns the unsubscribe function.
    */
-  subscribe(keys, fn, { now = true } = {}) {
+  subscribe(keys, fn, { now = true, frame = false } = {}) {
     keys = [].concat(keys);
     const l = { keys: new Set(keys), fn };
     listeners.add(l);
     for (const k of keys) {
       const s = slot(k);
       s.subs++;
+      if (!frame) s.pages++;
       if (running && enabled(s) && !s.at && !s.promise) fetchOne(k).catch(() => {});
       else if (s.def.lazy && s.subs === 1 && running && !s.promise) fetchOne(k).catch(() => {});
+      else if (s.def.calm && !frame && s.pages === 1 && running && !s.promise) { if (Date.now() - s.at >= IDLE) fetchOne(k).catch(() => {}); else schedule(k); }
     }
     if (now) { try { fn(store); } catch (e) { console.error(e); } }
     let done = false;
@@ -237,6 +247,7 @@ export const store = {
         const s = state.get(k);
         if (!s) continue;
         s.subs = Math.max(0, s.subs - 1);
+        if (!frame) s.pages = Math.max(0, s.pages - 1);
         if (s.def.lazy && !s.subs) { clearTimeout(s.timer); s.timer = 0; }
       }
     };

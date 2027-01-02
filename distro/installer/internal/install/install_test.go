@@ -34,6 +34,8 @@ type fakeRunner struct {
 	// payload is /usr/share/alpha/version of the payload image; "" means
 	// an image built with the project key (ALPHA_SIGNATURE_POLICY=enforce).
 	payload string
+	// lsblk and pvs are what these programs print.
+	lsblk, pvs string
 }
 
 func (f *fakeRunner) LookPath(name string) bool { return !f.missing[name] }
@@ -53,6 +55,10 @@ func (f *fakeRunner) Run(_ context.Context, c Cmd) ([]byte, error) {
 		return nil, errors.New("boom")
 	}
 	switch c.Name {
+	case "lsblk":
+		return []byte(f.lsblk), nil
+	case "pvs":
+		return []byte(f.pvs), nil
 	case "blkid":
 		dev := c.Args[len(c.Args)-1]
 		return []byte("uuid-" + filepath.Base(dev) + "\n"), nil
@@ -369,7 +375,7 @@ func TestRunFullInstall(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	got := strings.Join(names, " ")
-	want := "podman wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs udevadm mount mount mount podman " +
+	want := "podman lsblk wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs udevadm mount mount mount podman " +
 		"blkid blkid blkid btrfs cp mount chpasswd setfiles umount umount umount umount sync"
 	if got != want {
 		t.Errorf("command order:\n got %s\nwant %s", got, want)
@@ -379,7 +385,7 @@ func TestRunFullInstall(t *testing.T) {
 	if probe != "podman run --rm --pull=never --entrypoint cat ghcr.io/denishumen/alpha-os:stable /usr/share/alpha/version" {
 		t.Errorf("payload probe: %s", probe)
 	}
-	bootc := s.fake.cmds[14]
+	bootc := s.fake.cmds[15]
 	line := bootc.String()
 	for _, w := range []string{"--pull=never", "--target-imgref ghcr.io/denishumen/alpha-os:stable",
 		"--enforce-container-sigpolicy", "--skip-finalize", "--karg console=ttyS0,115200", "--root-ssh-authorized-keys"} {
@@ -486,7 +492,7 @@ func TestRunFullInstall(t *testing.T) {
 	}
 
 	// SELinux relabel covers what we wrote.
-	sf := s.fake.cmds[22]
+	sf := s.fake.cmds[23]
 	if sf.Name != "setfiles" || sf.Args[2] != dep || !strings.Contains(strings.Join(sf.Args, " "), "etc/shadow") ||
 		sf.Args[len(sf.Args)-1] != filepath.Join(dep, "var") {
 		t.Errorf("setfiles: %s", sf)
@@ -550,9 +556,42 @@ func TestRunDataPartitionHostRunnerHashedPassword(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(s.in.Root, "@var/lib/alpha/ssh-keys-at-install")); !os.IsNotExist(err) {
 		t.Errorf("SSH keys marker without keys: %v", err)
 	}
-	sfdisk := s.fake.cmds[1]
+	sfdisk := s.fake.cmds[2]
 	if !strings.Contains(sfdisk.Stdin, "/dev/sda3 : size=16384MiB") || !strings.Contains(sfdisk.Stdin, `/dev/sda4 : type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="kinolune-data"`) {
 		t.Errorf("sfdisk:\n%s", sfdisk.Stdin)
+	}
+}
+
+// BUG-864: LVM and RAID of an older Linux start by themselves and hold the disk.
+func TestOldVolumesAreReleasedFirst(t *testing.T) {
+	s := newSetup(t, "04-qemu-ci", qemuAnswers)
+	disk := s.in.Disk.Path
+	s.fake.lsblk = disk + " disk\n" + disk + "p1 part\n/dev/md127 raid1\n/dev/mapper/pve-root lvm\n/dev/mapper/pve-data lvm\n/dev/mapper/pve-data lvm\n"
+	s.fake.pvs = "  /dev/md127 pve\n  /dev/sdz1 other\n"
+	before := func(stop string) string {
+		var cmds []string
+		for _, c := range s.fake.cmds {
+			if c.Name == stop {
+				break
+			}
+			cmds = append(cmds, c.String())
+		}
+		return strings.Join(cmds[1:], "; ")
+	}
+	if err := s.in.Run(context.Background()); err != nil {
+		t.Fatalf("%v\n%s", err, s.log)
+	}
+	want := "lsblk -nrpo NAME,TYPE " + disk + "; pvs --noheadings -o pv_name,vg_name; vgchange -an pve; mdadm --stop /dev/md127; udevadm settle --timeout=30"
+	if got := before("wipefs"); got != want {
+		t.Errorf("before wipefs:\n got %s\nwant %s", got, want)
+	}
+
+	s.fake.cmds, s.fake.failOn = nil, "vgchange"
+	if err := s.in.Run(context.Background()); err == nil || !strings.Contains(err.Error(), "nothing was erased") {
+		t.Errorf("got %v", err)
+	}
+	if strings.Contains(before("none"), "wipefs") {
+		t.Error("the disk was erased although it could not be released")
 	}
 }
 

@@ -57,7 +57,7 @@ stop_vm() {
 cleanup() {
     [[ "${KEEP:-0}" != 1 ]] || return 0
     stop_vm
-    "${ENGINE}" rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+    "${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
     rm -f "${DISK}"
 }
 trap cleanup EXIT
@@ -116,7 +116,7 @@ if [[ -z "${IMAGE:-}" ]]; then
     IMAGE="${LOCAL_REPO}:start-sound"
     ALPHA_SIGNATURE_POLICY=off "${DISTRO_DIR}/scripts/build-image.sh" "${build[@]}" "${IMAGE}" 0.0.6-test.1
 fi
-"${ENGINE}" rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+"${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
 "${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" docker.io/library/registry:3 >/dev/null
 push() { "${ENGINE}" tag "$1" "${LOCAL_REPO}:sound"; "${ENGINE}" push -q "${LOCAL_REPO}:sound" >/dev/null; }
 push "${IMAGE}"

@@ -4,6 +4,7 @@
 
 use std::{
     fs,
+    io::Write,
     time::{Duration, SystemTime},
 };
 
@@ -19,12 +20,18 @@ use crate::{
     sys, tasks,
 };
 
+/// An update waits this long for backups, for one or for several in turn. The
+/// first copy of a large archive over a slow line takes weeks, and one that
+/// fails begins again; what was sent is not sent again after a restart. Updates
+/// must not wait for all of it.
+const BACKUP_WAIT: Duration = Duration::from_hours(72);
+
 pub struct Checks<'a> {
     ctx: Ctx<'a>,
     store: &'a Store,
     archives: archive::Paths,
-    /// For stamps of what is done once an hour.
-    stamps: &'static str,
+    /// For stamps that a restart clears.
+    stamps: String,
 }
 
 impl<'a> Checks<'a> {
@@ -33,7 +40,7 @@ impl<'a> Checks<'a> {
             ctx,
             store,
             archives: archive::Paths::default(),
-            stamps: "/run",
+            stamps: "/run".into(),
         }
     }
 
@@ -253,26 +260,192 @@ impl<'a> Checks<'a> {
         errs.done()
     }
 
-    /// The pools in which a disk is filled, both copies are compared or a
-    /// change is under way, and archives whose files come back.
-    pub fn busy(&self) -> Vec<String> {
-        let mut out = Vec::new();
+    /// Says what a restart would cut off: the pools in which a disk is filled,
+    /// both copies are compared or a change is under way, archives whose files
+    /// come back, and the backups and restores that run (BUG-877). `up` is the
+    /// time since the computer was started.
+    pub fn busy(&self, out: &mut impl Write, up: Duration) -> Result<()> {
         for pool in self.ctx.paths.list() {
             let h = status(self.ctx, &pool);
             let waits = h.change.as_ref().is_some_and(|c| !c.error.is_empty());
             if matches!(h.state, State::Rebuilding | State::Checking)
                 || h.state == State::Changing && !waits
             {
-                out.push(format!("pool {}: {}", pool.label(), h.state));
+                writeln!(out, "pool {}: {}", pool.label(), h.state)?;
             }
         }
         for a in self.archives.list() {
             // Protecting new files goes on by itself after a restart.
             let s = self.archives.status(self.ctx.run, &a);
             if s.job && !s.last.restore.is_empty() {
-                out.push(format!("archive {}: {}", a.label(), s.state));
+                writeln!(out, "archive {}: {}", a.label(), s.state)?;
             }
         }
-        out
+        // Both are oneshot units: "activating" as long as they work.
+        let show = ["show", "-p", "Id,ActiveState"];
+        let units = ["alpha-backup@*.service", "alpha-restore@*.service"];
+        let units = self
+            .ctx
+            .run
+            .run("systemctl", &[&show[..], &units].concat())
+            .ok()
+            .map_err(|e| e.after("the backups that run are not known"))?;
+        let mut backups = Vec::new();
+        for unit in units.split("\n\n") {
+            let value = |key: &str| {
+                let mut all = unit.lines().filter_map(|l| l.trim().split_once('='));
+                all.rfind(|(k, _)| *k == key).map_or("", |(_, v)| v)
+            };
+            if !matches!(
+                value("ActiveState"),
+                "activating" | "active" | "deactivating"
+            ) {
+                continue;
+            }
+            let id = value("Id");
+            if id.starts_with("alpha-backup@") {
+                backups.push(id);
+            } else {
+                writeln!(out, "{id}: running")?;
+            }
+        }
+        if !backups.is_empty() && !self.held_long(up) {
+            for id in backups {
+                writeln!(out, "{id}: running")?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Notes that backups hold an update and tells whether they have for longer
+    /// than [`BACKUP_WAIT`]. The agent asks every minute of its daily window;
+    /// after a longer silence another update is meant. A restart clears the
+    /// note.
+    fn held_long(&self, up: Duration) -> bool {
+        let stamp = format!("{}/kinolune-update-held", self.stamps);
+        let note = files::text(&stamp).unwrap_or_default();
+        let mut times = note
+            .split_whitespace()
+            .map_while(|t| t.parse().ok().map(Duration::from_nanos));
+        let first = match (times.next(), times.next()) {
+            (Some(first), Some(last))
+                if first <= last && last <= up && up - last <= Duration::from_hours(36) =>
+            {
+                first
+            }
+            _ => up,
+        };
+        let note = format!("{} {}\n", first.as_nanos(), up.as_nanos());
+        if let Err(e) = files::write(&stamp, note.as_bytes(), 0o600) {
+            log::error("since when backups hold an update", &[log::err(&e)]);
+        }
+        up - first > BACKUP_WAIT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::{run::tests::Fake, storage};
+
+    const SHOW: &str = "systemctl show -p Id,ActiveState alpha-backup@*.service";
+
+    /// What `busy` says when systemd answers `units`; stamps are in `dir`.
+    fn busy(dir: &TempDir, units: Option<&str>, up: Duration) -> Result<String> {
+        let at = |name: &str| format!("{}/{name}", dir.path().display());
+        let fake = Fake::default();
+        match units {
+            Some(units) => fake.say(SHOW, units),
+            None => fake.fail(SHOW),
+        }
+        let (_pools, paths) = storage::tests::paths();
+        let (_archives, archives) = archive::tests::paths();
+        let store = Store::new(at("notices"));
+        let checks = Checks {
+            archives,
+            stamps: dir.path().display().to_string(),
+            ..Checks::new(
+                Ctx {
+                    run: &fake,
+                    paths: &paths,
+                },
+                &store,
+            )
+        };
+        let mut out = Vec::new();
+        checks.busy(&mut out, up)?;
+        Ok(String::from_utf8(out).unwrap())
+    }
+
+    fn unit(id: &str, state: &str) -> String {
+        format!("Id={id}\nActiveState={state}\n\n")
+    }
+
+    const HOUR: Duration = Duration::from_hours(1);
+    const BACKUP: &str = "alpha-backup@ab12.service";
+    const RESTORE: &str = "alpha-restore@cd34.service";
+
+    /// BUG-877: the nightly update must not restart the server in the middle of
+    /// a backup or of a restore.
+    #[test]
+    fn busy_with_copies() {
+        let says = |id: &str| format!("{id}: running\n");
+        for (name, units, want) in [
+            ("nothing runs", String::new(), String::new()),
+            ("a backup", unit(BACKUP, "activating"), says(BACKUP)),
+            (
+                "it is being stopped",
+                unit(BACKUP, "deactivating"),
+                says(BACKUP),
+            ),
+            (
+                "over, or failed",
+                unit(BACKUP, "failed") + &unit(RESTORE, "inactive"),
+                String::new(),
+            ),
+            (
+                "two at once",
+                unit(BACKUP, "activating") + &unit(RESTORE, "activating"),
+                says(RESTORE) + &says(BACKUP),
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let units = units.strip_suffix('\n').unwrap_or_default();
+            assert_eq!(busy(&dir, Some(units), HOUR).unwrap(), want, "{name}");
+        }
+        // Not known: the agent is told so and waits.
+        assert!(busy(&tempfile::tempdir().unwrap(), None, HOUR).is_err());
+    }
+
+    /// A backup in every window, a new one each night or the same for weeks,
+    /// must not keep the updates away for ever.
+    #[test]
+    fn backups_hold_an_update_three_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let waits = |up: Duration, id: &str| {
+            let units = unit(id, "activating");
+            !busy(&dir, Some(&units), up).unwrap().is_empty()
+        };
+        let (day, minute) = (24 * HOUR, HOUR / 60);
+        for night in 10..14 {
+            assert!(waits(night * day, BACKUP), "night {night}: cut off");
+        }
+        // The agent looks a second time right before the restart.
+        for minutes in [1, 2] {
+            let up = 13 * day + minutes * minute;
+            assert!(!waits(up, BACKUP), "after three days it still waits");
+        }
+        assert!(
+            waits(13 * day + 3 * minute, RESTORE),
+            "a restore is cut off"
+        );
+        assert!(waits(40 * day, BACKUP), "the next update does not wait");
+        // Left from before a restart, or damaged: it counts from now.
+        for old in ["999999999999999999 999999999999999999", "x"] {
+            fs::write(dir.path().join("kinolune-update-held"), old).unwrap();
+            assert!(waits(HOUR, BACKUP), "note {old:?}");
+        }
     }
 }

@@ -12,8 +12,9 @@
 //!                                        (alpha-space-check.timer, hourly)
 //! alpha-notify scrub                     btrfs scrub of every pool, errors noticed
 //!                                        (alpha-scrub.timer, monthly)
-//! alpha-notify busy                      what the pools must not be cut off from: no
-//!                                        automatic restart meanwhile (BUG-397)
+//! alpha-notify busy                      what must not be cut off: work on the pools,
+//!                                        backups, restores; no automatic restart
+//!                                        meanwhile (BUG-397, BUG-877)
 //! alpha-notify mounts                    pools stay mounted when a disk dies (BUG-398)
 //! alpha-notify health                    the same, and pools without their full set of
 //!                                        disks (alpha-pool-health.timer, every 5 minutes;
@@ -47,7 +48,7 @@ mod sys;
 mod tasks;
 mod time;
 
-use std::{env, process::exit, thread, time::Duration};
+use std::{env, io, process::exit, thread, time::Duration};
 
 use crate::{
     checks::Checks,
@@ -134,10 +135,7 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
             errs.done()
         }
         "stopped" => stops.stopped(),
-        "busy" => {
-            checks.busy().iter().for_each(|l| println!("{l}"));
-            Ok(())
-        }
+        "busy" => checks.busy(&mut io::stdout(), sys::uptime()),
         "mounts" => keep_mounted(ctx, true),
         _ => Err(Error::new(format!("unknown command {cmd:?}"))),
     }

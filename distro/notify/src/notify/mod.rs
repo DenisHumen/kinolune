@@ -100,24 +100,21 @@ impl Store {
         format!("{}/notices.json", self.dir)
     }
 
-    /// Changes the notices under an exclusive lock.
+    /// Changes the notices under an exclusive lock. What stays the same is not
+    /// written.
     fn change<T>(&self, f: impl FnOnce(&mut Vec<Notice>) -> Result<T>) -> Result<T> {
         files::make_dir(&self.dir, 0o770)?;
         let lock = files::open_lock(&format!("{}/notices.lock", self.dir), 0o660, false)?;
         // Shared by root producers and the admin (group): whatever the umask.
         let _ = lock.set_permissions(Permissions::from_mode(0o660));
         lock.lock()?;
-        let Some(mut list) = self.read()? else {
-            // Nothing to change in no file, except that a first one comes.
-            let mut list = Vec::new();
-            let out = f(&mut list)?;
-            if !list.is_empty() {
-                self.write(&list)?;
-            }
-            return Ok(out);
-        };
+        let mut list = self.read()?.unwrap_or_default();
+        let before = list.clone();
         let out = f(&mut list)?;
-        self.write(&list)?;
+        // Each write starts kinolune-notify.path (BUG-876).
+        if list != before {
+            self.write(&list)?;
+        }
         Ok(out)
     }
 
@@ -291,6 +288,31 @@ pub mod tests {
         s.resolve("raid:md127").unwrap();
         assert!(s.list().unwrap().is_empty());
         assert!(s.add(Notice::new("", "x", "", &[])).is_err());
+    }
+
+    /// BUG-876: the checks resolve what is not there every few minutes. The
+    /// file must stay as it is: a path unit starts a program at every write.
+    #[test]
+    fn resolve_writes_only_when_something_goes() {
+        use std::os::unix::fs::MetadataExt;
+        let (_dir, s, _) = store();
+        s.add(Notice::new("raid:media", "raid_degraded", "", &[]))
+            .unwrap();
+        // Every write makes a new file, and this link keeps the old number busy.
+        let kept = |name: &str| {
+            let link = format!("{}/{name}", s.dir);
+            fs::hard_link(s.path(), &link).unwrap();
+            move || fs::metadata(link).unwrap().ino()
+        };
+        let file = || fs::metadata(s.path()).unwrap().ino();
+        let before = kept("1");
+        s.resolve("change:media").unwrap();
+        assert_eq!(file(), before(), "written although nothing was resolved");
+        s.resolve("raid:media").unwrap();
+        assert!(s.list().unwrap().is_empty());
+        let before = kept("2");
+        s.resolve("raid:media").unwrap();
+        assert_eq!(file(), before(), "an empty list is written again");
     }
 
     #[test]

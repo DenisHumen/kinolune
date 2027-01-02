@@ -170,8 +170,10 @@ func TestRequestIsNotFilledWithAnotherVersion(t *testing.T) {
 // An update that is on its way (unlocked: any restart installs it) stays.
 func TestStagedVersionIsNotReplaced(t *testing.T) {
 	e := waiting(t, settings.AutoInstall)
-	e.veto.set(vetoAnswer{}, vetoAnswer{busy: true}) // free, then a film starts
-	night(e)
+	if err := e.a.bootc.Unlock(context.Background()); err != nil { // as an older agent left it
+		t.Fatal(err)
+	}
+	e.a.st.Downloaded = ""
 	e.fb.Publish(ref, v2) // nothing new yet
 	e.tick()
 	if got := e.state(); got != PhaseStaged {
