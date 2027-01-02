@@ -40,6 +40,20 @@ export function freeDisks() {
   const used = taken();
   return (store.data('disks')?.drives || []).filter((d) => !d.system && !used.has(`disk/${d.id}`)).map((d) => `disk/${d.id}`);
 }
+/**
+ * What a disk outside the storages is (BUG-972): free, old (part of a RAID or LVM of another computer), stick
+ * (the installer is on it) or other. Free is what the server says; until it answers, every one of them.
+ */
+export function looseKind(d) {
+  const st = store.data('storage');
+  if (!st || d.erase?.state === 'running' || (st.disks || []).some((c) => c.id === d.id)) return 'free';
+  if ((d.blocks || []).some((b) => b.fs_type === 'iso9660')) return 'stick';
+  return (d.blocks || []).some((b) => b.usage === 'raid') ? 'old' : 'other';
+}
+/** The same in a few words: short for a row, long for a title. */
+export const looseWord = (d, short = false) => ({
+  free: t(short ? 'case.free_short' : 'case.free'), old: t(short ? 'case.old_short' : 'case.old'), stick: t(short ? 'case.stick_short' : 'case.stick'), other: t(short ? 'case.other_short' : 'case.other'),
+}[looseKind(d)]);
 /** The disks of the system; one that keeps a storage too stands there (DIST-077). */
 export function systemDisks() {
   const used = taken();
@@ -110,14 +124,15 @@ function noDisks() {
 export function caseOf({ header, stale = false } = {}) {
   const pools = [...refs('pool'), ...refs('archive')];
   const free = freeDisks();
+  const spare = (r) => looseKind(find(r)) === 'free';
   const sys = systemDisks();
   const count = pools.reduce((n, r) => n + Math.max(1, membersOf(r).length), 0) + free.length + sys.length;
   const small = count > 8;
   const bays = count > 24
     ? [...pools.map((r) => h('a.cap.line', { href: hrefOf(r) }, obj('pool', levelOf(r), 'x24'), h('b', nameOf(r)), h('span', `${tn('case.disks', membersOf(r).length)}, ${sizeWords(find(r))}`)))]
     : [...pools.map((r) => niche(r, { small })), ...(small
-      ? [looseAll(free, t('case.free'), t('case.free_all')), looseAll(sys, t('case.system'), t('case.system_all'))]
-      : [...free.map((r) => loose(r, t('case.free'))), ...sys.map((r) => loose(r, t('case.system')))])];
+      ? [looseAll(free.filter(spare), t('case.free'), t('case.free_all')), looseAll(free.filter((r) => !spare(r)), t('case.other'), t('case.other_all')), looseAll(sys, t('case.system'), t('case.system_all'))]
+      : [...free.map((r) => loose(r, looseWord(find(r)))), ...sys.map((r) => loose(r, t('case.system')))])];
   // Too wide to stand beside the containers: then they go under the disks.
   const wide = count > 24 || count > 6 || pools.length + free.length + sys.length > 4;
   const nothing = !pools.length && !free.length;

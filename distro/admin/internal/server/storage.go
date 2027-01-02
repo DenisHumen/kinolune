@@ -117,7 +117,7 @@ func candidates(rep system.DiskReport, taken map[string]bool) []StorageCandidate
 
 // freeDrives with removable ones too, for backups.
 func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []StorageCandidate {
-	var out []StorageCandidate
+	out := []StorageCandidate{}
 	for _, d := range rep.Drives {
 		if d.System || d.Removable && !removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue

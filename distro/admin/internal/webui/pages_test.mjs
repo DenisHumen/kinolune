@@ -91,3 +91,21 @@ test('a failed copy says why in words, and the programs speak only in the detail
     for (const [k, v] of Object.entries(words)) if (k.startsWith('notice.')) assert.ok(!v.includes('{error}'), `${lang} ${k}`);
   }
 });
+
+test('only a disk that can be used is called free, and one of an old RAID can be erased', () => {
+  const at = read('js/case.js').indexOf('export function looseKind');
+  assert.ok(at > 0);
+  const store = { data: () => ({ disks: [{ id: 'new' }] }) };
+  const looseKind = alone('js/case.js', 'looseKind', { store });
+  const old = { id: 'old', blocks: [{ usage: 'raid', fs_type: 'linux_raid_member' }] };
+  const stick = { id: 'stick', removable: true, blocks: [{ fs_type: 'iso9660' }, { fs_type: 'vfat' }] };
+  const usb = { id: 'usb', removable: true, blocks: [{ fs_type: 'exfat' }] };
+  assert.deepEqual([{ id: 'new' }, old, stick, usb].map(looseKind), ['free', 'old', 'stick', 'other']);
+  const other = (data) => alone('js/case.js', 'looseKind', { store: { data: () => data } })(old);
+  assert.deepEqual([other(undefined), other({ disks: null }), other({ disks: [] })], ['free', 'old', 'old']); // not read yet; none is free
+  const why = alone('js/pages/disk-actions.js', 'keptWhy', { t: said, looseKind, listed: (d) => d.id === 'new' });
+  assert.deepEqual([{ id: 'new' }, old, stick, usb].map((d) => why(d)), [undefined, undefined, 'disk.no_stick', 'disk.no_removable']);
+  assert.equal(why(old, true), 'disk.no_used');
+  assert.equal(why({ id: 'sys', system: true, blocks: [] }), 'disk.no_used');
+  for (const page of ['js/tree.js', 'js/pages/home.js']) assert.ok(!read(page).includes("t('case.free_short')"), page);
+});

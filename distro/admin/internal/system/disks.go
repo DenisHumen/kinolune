@@ -221,7 +221,9 @@ func (u *UDisks) blocks(m managed) []Block {
 	var out []Block
 	for p, ifaces := range m {
 		bp, ok := ifaces[udIface+".Block"]
-		if !ok || boolean(bp, "HintIgnore") {
+		// UDisks hides the partitions of an old RAID. The disk would look empty, be
+		// offered for a storage and then refused (BUG-972).
+		if !ok || boolean(bp, "HintIgnore") && str(bp, "IdUsage") != "raid" {
 			continue
 		}
 		raw, _ := bp["Device"].Value().([]byte)

@@ -341,6 +341,25 @@ func TestDisks(t *testing.T) {
 	}
 }
 
+// UDisks hides the partitions of a RAID of another computer; the disk is not
+// free because of that (BUG-972).
+func TestPartitionsOfAnOldRAIDAreSeen(t *testing.T) {
+	f, bus := newBus(t)
+	sda1, block := fakebus.BlockPath("sda1"), "org.freedesktop.UDisks2.Block"
+	f.SetProp(sda1, block, "IdUsage", "raid")
+	f.SetProp(sda1, block, "IdType", "linux_raid_member")
+	f.SetProp(sda1, block, "HintIgnore", true)
+	rep, err := (&UDisks{Bus: bus}).List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range rep.Drives {
+		if d.Model == "WD40EFRX" && !slices.ContainsFunc(d.Blocks, func(b Block) bool { return b.Device == "/dev/sda1" && b.Usage == "raid" }) {
+			t.Errorf("%+v", d.Blocks)
+		}
+	}
+}
+
 func TestPower(t *testing.T) {
 	f, bus := newBus(t)
 	f.Blocks = "firmware"
