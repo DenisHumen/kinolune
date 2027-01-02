@@ -2099,6 +2099,12 @@ class RustLibrary
   }
 
   @override
+  Future<void> restorePlaylist(String id) async {
+    await _core.restorePlaylist(id: _listId(id, 'playlist'));
+    _notify();
+  }
+
+  @override
   Future<List<LibraryItem>> playlistItems(String id) =>
       _items(_core.playlistItems(id: _listId(id, 'playlist')));
 
@@ -2363,6 +2369,12 @@ class RustLibrary
   @override
   Future<void> deleteMusicPlaylist(String id) async {
     await _core.deleteMusicPlaylist(id: _listId(id, 'playlist'));
+    _notifyMusic();
+  }
+
+  @override
+  Future<void> restoreMusicPlaylist(String id) async {
+    await _core.restorePlaylist(id: _listId(id, 'playlist'));
     _notifyMusic();
   }
 

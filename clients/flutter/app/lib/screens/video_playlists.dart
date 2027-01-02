@@ -105,8 +105,9 @@ class VideoPlaylistsRow extends StatefulWidget {
 
 class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
     with _PlaylistReload, FirstFramePart {
-  /// With the video whose still the card shows.
-  List<(VideoPlaylist, LibraryItem?)> _playlists = const [];
+  /// With the video whose still the card shows and how many of them are
+  /// here: another device may have put in more (BUG-809).
+  List<(VideoPlaylist, LibraryItem?, int)> _playlists = const [];
   int _load = 0;
 
   @override
@@ -120,10 +121,11 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
     final load = ++_load;
     try {
       final all = await lists.playlists();
-      final found = [
-        for (final p in all.take(VideoPlaylistsRow.limit))
-          (p, (await lists.playlistItems(p.id)).firstOrNull),
-      ];
+      final found = <(VideoPlaylist, LibraryItem?, int)>[];
+      for (final p in all.take(VideoPlaylistsRow.limit)) {
+        final items = await lists.playlistItems(p.id);
+        found.add((p, items.firstOrNull, items.length));
+      }
       if (mounted && load == _load) setState(() => _playlists = found);
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
@@ -147,17 +149,14 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
             cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
             (d.isTv ? 12 : 6),
         itemBuilder: (context, i) {
-          final (p, first) = _playlists[i];
+          final (p, first, count) = _playlists[i];
           return LandscapeCard(
             key: ValueKey('video-playlist-${p.id}'),
             width: d.landscapeWidth,
             seed: first?.id ?? 'playlist:${p.id}',
             imageUrl: first?.backdropUrl ?? posterOf(context, first),
             title: p.name,
-            subtitle: [
-              l.libraryPlaylistCount(p.itemCount),
-              ?p.server,
-            ].join(' · '),
+            subtitle: [l.libraryPlaylistCount(count), ?p.server].join(' · '),
             onTap: () => openVideoPlaylist(context, p),
           );
         },
@@ -287,20 +286,15 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     final l = context.l10n;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final name = _playlist.name;
-    final ids = [for (final i in await lists.playlistItems(_playlist.id)) i.id];
-    await lists.deletePlaylist(_playlist.id);
+    final VideoPlaylist(:id, :name) = _playlist;
+    await lists.deletePlaylist(id);
     unawaited(nav.maybePop());
     final undone = await showUndoSnack(
       messenger,
       message: l.musicPlaylistDeleted(name),
       undoLabel: l.commonUndo,
     );
-    if (!undone) return;
-    final back = await lists.createPlaylist(name);
-    for (final id in ids) {
-      await lists.addToPlaylist(back.id, id);
-    }
+    if (undone) await lists.restorePlaylist(id);
   }
 
   Future<void> _remove(LibraryItem item, {bool focused = false}) async {

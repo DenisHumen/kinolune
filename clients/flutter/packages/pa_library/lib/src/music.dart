@@ -342,6 +342,10 @@ abstract interface class LibraryMusic {
   Future<void> renameMusicPlaylist(String id, String name);
   Future<void> deleteMusicPlaylist(String id);
 
+  /// Undoes [deleteMusicPlaylist] of this run: the playlist comes back
+  /// whole, with the tracks this device does not have.
+  Future<void> restoreMusicPlaylist(String id);
+
   /// Tracks of a playlist in order.
   Future<List<LibraryItem>> musicPlaylistItems(String id);
 
@@ -423,6 +427,10 @@ class TracksOnlyMusic implements LibraryMusic {
 
   @override
   Future<void> deleteMusicPlaylist(String id) =>
+      throw UnsupportedError('no playlists in this library');
+
+  @override
+  Future<void> restoreMusicPlaylist(String id) =>
       throw UnsupportedError('no playlists in this library');
 
   @override

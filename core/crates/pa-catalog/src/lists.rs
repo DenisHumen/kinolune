@@ -759,10 +759,54 @@ impl Catalog {
             let conn = self.lock();
             require_playlist(&conn, id)?;
             crate::server_playlists::require_own(&conn, id)?;
-            lists::delete_playlist(&conn, id)?;
+            self.take_playlist(&conn, id)?;
         }
         self.playlists_changed();
         Ok(())
+    }
+
+    /// Deletes a playlist and keeps it for [`Catalog::restore_playlist`].
+    pub(crate) fn take_playlist(&self, conn: &Connection, id: i64) -> Result<(), Error> {
+        /// «Undo» stands for a few seconds: the last ones are enough.
+        const KEPT: usize = 8;
+        if let Some(gone) = lists::take_playlist(conn, id)? {
+            let mut kept = self
+                .deleted_playlists
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if kept.len() == KEPT {
+                kept.remove(0);
+            }
+            kept.push(gone);
+        }
+        Ok(())
+    }
+
+    /// Brings back a playlist of videos or music deleted in this run, whole:
+    /// with the items this device does not have, and as the same one for
+    /// the other devices. Returns its id, `None` if it is not kept any more.
+    pub fn restore_playlist(&self, id: i64) -> Result<Option<i64>, Error> {
+        let back = {
+            let mut conn = self.lock();
+            let me = profile(&conn)?;
+            let mut kept = self
+                .deleted_playlists
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(at) = kept
+                .iter()
+                .rposition(|g| g.playlist.id == id && g.playlist.profile_id == me)
+            else {
+                return Ok(None);
+            };
+            let tx = conn.transaction()?;
+            let back = lists::put_back_playlist(&tx, &kept[at])?;
+            tx.commit()?;
+            kept.remove(at);
+            back
+        };
+        self.playlists_changed();
+        Ok(Some(back))
     }
 
     /// Present items of a playlist in order.

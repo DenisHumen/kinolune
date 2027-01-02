@@ -552,7 +552,10 @@ class PlaylistCovers extends StatefulWidget {
 
   final LibraryMusic music;
   final MusicPlaylist playlist;
-  final Widget Function(List<CoverArt>? covers) builder;
+
+  /// With the covers, when read, and how many tracks are here: another
+  /// device may have put in more (BUG-809).
+  final Widget Function(List<CoverArt>? covers, int tracks) builder;
 
   @override
   State<PlaylistCovers> createState() => _PlaylistCoversState();
@@ -560,6 +563,7 @@ class PlaylistCovers extends StatefulWidget {
 
 class _PlaylistCoversState extends State<PlaylistCovers> {
   List<LibraryItem>? _items;
+  int? _tracks;
   int _asked = 0;
 
   @override
@@ -581,20 +585,26 @@ class _PlaylistCoversState extends State<PlaylistCovers> {
   Future<void> _read() async {
     final asked = ++_asked;
     var items = const <LibraryItem>[];
+    int? tracks;
     try {
       items = await widget.music.musicPlaylistItems(widget.playlist.id);
+      tracks = items.length;
     } catch (e) {
       // The drawn cover does as well.
       debugPrint('Covers of a playlist not read: ${e.runtimeType}');
     }
-    if (mounted && asked == _asked) setState(() => _items = items);
+    if (!mounted || asked != _asked) return;
+    setState(() {
+      _items = items;
+      _tracks = tracks;
+    });
   }
 
   @override
   Widget build(BuildContext context) => widget.builder(switch (_items) {
     final items? => playlistCovers(items, context),
     null => null,
-  });
+  }, _tracks ?? widget.playlist.trackCount);
 }
 
 /// Marks of the pictures pages open out of ([FilmOrigin]).

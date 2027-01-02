@@ -868,6 +868,29 @@ fn a_new_order_leaves_unseen_films_in_place() {
     );
 }
 
+/// «Undo» brings the whole playlist back to every device, with the film
+/// this one does not have (BUG-809).
+#[test]
+fn a_deleted_playlist_comes_back_whole() {
+    let pc = Device::new("pc", true);
+    let tv = Device::new("tv", false);
+    std::fs::remove_dir_all(tv._dir.path().join("media/Movies/Dune (2021)")).unwrap();
+    tv.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let id = pc.cat.create_playlist("Friday").unwrap().id;
+    add(&pc, id, "Dune");
+    add(&pc, id, "Arrival");
+    exchange(&pc, &tv);
+    let here = playlist(&tv, "Friday");
+    tv.cat.delete_playlist(here).unwrap();
+    exchange(&pc, &tv);
+    assert!(playlists(&pc).is_empty());
+    assert_eq!(tv.cat.restore_playlist(here).unwrap(), Some(here));
+    assert_eq!(tv.cat.restore_playlist(here).unwrap(), None);
+    exchange(&pc, &tv);
+    assert_eq!(titles(&tv, "Friday"), names(&["Arrival"]));
+    assert_eq!(titles(&pc, "Friday"), names(&["Dune", "Arrival"]));
+}
+
 /// Two episodes of one file share its key and stay two items.
 #[test]
 fn two_episodes_of_one_file() {

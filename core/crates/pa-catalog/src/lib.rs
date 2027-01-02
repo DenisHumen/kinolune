@@ -353,6 +353,9 @@ pub struct Catalog {
     /// When the database was last checked for damage and last repaired
     /// while open (BUG-076, [`Catalog::check_integrity`]).
     integrity: Mutex<Integrity>,
+    /// Playlists deleted in this run, for «Undo»
+    /// ([`Catalog::restore_playlist`]). Locked after `conn`, never before.
+    deleted_playlists: Mutex<Vec<pa_library::lists::DeletedPlaylist>>,
     /// The definitions of achievements in use (SUB-020).
     achievement_defs: RwLock<achievements::Definitions>,
     /// Recording for «Для вас сейчас» (DSN-018). Locked after `conn`, never
@@ -416,6 +419,7 @@ impl Catalog {
             connector: RwLock::new(Arc::new(LocalConnector)),
             index: Mutex::new(None),
             sync: Mutex::new(None),
+            deleted_playlists: Mutex::new(Vec::new()),
             on_record: Mutex::new(None),
             chat,
             ready: ready::ReadyShared::default(),
