@@ -173,7 +173,7 @@ func TestExpiredConfirmation(t *testing.T) {
 		d["inhibitors"] = []any{map[string]any{"who": "alpha-media", "why": "x", "mode": "block"}}
 	})
 	a.press1("ok")
-	a.has("Перезагрузить сервер?", "Медиасервер: идёт воспроизведение", "Подтверждение устарело")
+	a.has("Перезагрузить сервер?", "Кто-то сейчас смотрит фильм", "Подтверждение устарело")
 	if a.page().focus != "cancel" {
 		t.Error("focus", a.page().focus)
 	}

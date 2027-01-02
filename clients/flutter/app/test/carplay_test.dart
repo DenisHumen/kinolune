@@ -360,7 +360,7 @@ void main() {
       expect(await carPlayCover('/covers/a.jpg', width: 90), '/covers/a.jpg');
       expect(
         await carPlayCover('file:///covers/a%20b.jpg', width: 90),
-        '/covers/a b.jpg',
+        Uri.parse('file:///covers/a%20b.jpg').toFilePath(),
       );
       expect(await carPlayCover('demo:anything', width: 90), isNull);
     });

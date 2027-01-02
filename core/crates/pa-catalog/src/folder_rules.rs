@@ -547,6 +547,25 @@ fn work_folders(tx: &Transaction<'_>, work: i64) -> Result<Vec<(i64, String, i64
     Ok(out)
 }
 
+/// The files of a film in `source`, each as the place of a rule.
+fn film_files(
+    tx: &Transaction<'_>,
+    source: i64,
+    work: i64,
+) -> Result<Vec<(i64, String, i64)>, Error> {
+    let mut stmt = tx.prepare(
+        "SELECT trim(f.path, '/'), m.id FROM matches m JOIN files f ON f.id = m.file_id
+         WHERE m.work_id = ?1 AND f.source_id = ?2 AND m.state <> 'rejected'
+           AND f.missing_since_ms IS NULL
+         ORDER BY f.path LIMIT ?3",
+    )?;
+    let limit = i64::try_from(MAX_FILES).unwrap_or(i64::MAX);
+    let rows = stmt.query_map(params![work, source, limit], |r| {
+        Ok((source, r.get(0)?, r.get(1)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// What the fixed files of `work` under `prefix` of `source` say: one
 /// template per naming, with the place its number lands most often.
 fn learn_templates(
@@ -653,6 +672,7 @@ pub(crate) fn teach(
         return Ok(Vec::new());
     };
     let mut ids = Vec::new();
+    let mut places = Vec::new();
     for (source, prefix, match_id) in work_folders(tx, work)? {
         let other: Option<i64> = tx
             .query_row(
@@ -662,17 +682,24 @@ pub(crate) fn teach(
                 |r| r.get(0),
             )
             .optional()?;
-        if other.is_some_and(|w| w != work) {
-            // The folder already teaches another work (loose files of two
-            // fixed shows in one folder): the first rule stays; this
-            // work's files keep their decisions and new ones join it by
-            // title.
+        if other.is_none_or(|w| w == work) {
+            places.push((source, prefix, match_id));
+        } else if kind == "movie" {
+            // BUG-940: loose films in one folder, and it has the rule of
+            // another: each file of this one gets a rule of its own, or the
+            // other devices never hear of the fix.
+            places.extend(film_files(tx, source, work)?);
+        } else {
+            // Loose files of two fixed shows in one folder: the first rule
+            // stays; this work's files keep their decisions and new ones
+            // join it by title.
             tracing::info!(
                 target: "pa_catalog::folder_rules",
                 work, source, "folder already has a rule of another work"
             );
-            continue;
         }
+    }
+    for (source, prefix, match_id) in places {
         let templates = if kind == "movie" {
             Vec::new()
         } else {
@@ -993,7 +1020,7 @@ impl Catalog {
         Ok(n)
     }
 
-    pub(crate) fn work_of_item(&self, item: ItemRef) -> Result<i64, Error> {
+    pub fn work_of_item(&self, item: ItemRef) -> Result<i64, Error> {
         let conn = self.lock();
         match item {
             ItemRef::Movie(w) | ItemRef::Show(w) => conn

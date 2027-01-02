@@ -8,13 +8,13 @@ import { h } from './dom.js';
 import { currentLang, osVersion, percent, t } from './i18n.js';
 import { icon, obj, worst } from './icons.js';
 import { seek } from './kit.js';
-import { freeDisks, membersOf, systemDisks } from './case.js';
+import { freeDisks, looseWord, membersOf, systemDisks } from './case.js';
 import { find, hrefOf, levelOf, nameOf, refAt, refs, signOf } from './objects.js';
 import { store } from './store.js';
 
 const KEY = 'tree.open';
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } })();
-const ofFree = (d) => (d?.erase?.state === 'running' ? t('disk.erasing_short') : d?.spare ? t('disk.is_spare') : t('case.free_short'));
+const ofFree = (d) => (d?.erase?.state === 'running' ? t('disk.erasing_short') : d?.spare ? t('disk.is_spare') : looseWord(d, true));
 const LONG = 30; // rows after which the tree gets its own filter
 
 /** More nodes from page modules: branch('server/all', () => [node, …]). A node is { ref, end?, kids?, soft? }. */

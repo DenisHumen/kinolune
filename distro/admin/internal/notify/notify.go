@@ -17,9 +17,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -182,6 +184,13 @@ func (s *Store) Add(n Notice) (Notice, bool, error) {
 	}
 	if n.Level == "" {
 		n.Level = Warning
+	}
+	if strings.Contains(texts["en"][n.Code][1], "{why}") && n.Params["reason"] == "" {
+		// The web control has its own words for the reason (BUG-970).
+		p := map[string]string{}
+		maps.Copy(p, n.Params)
+		p["reason"] = why(n.Params)
+		n.Params = p
 	}
 	var out Notice
 	var fresh bool

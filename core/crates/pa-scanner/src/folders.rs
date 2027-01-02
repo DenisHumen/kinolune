@@ -321,6 +321,34 @@ pub fn analyze_folders(
     Ok(report)
 }
 
+/// [`analyze_folders`] of the files the library knows, for a source that was
+/// not listed yet: nothing is opened, and what the library has no row for
+/// (sidecars, NFO) is missing until the listing comes.
+///
+/// # Errors
+///
+/// Database errors.
+pub fn analyze_known(conn: &mut Connection, source_id: i64) -> Result<(), ScanError> {
+    let files: Vec<ListedFile> = conn
+        .prepare(
+            "SELECT path, size_bytes, duration_ms FROM files
+             WHERE source_id = ?1 AND missing_since_ms IS NULL",
+        )?
+        .query_map([source_id], |r| {
+            Ok(ListedFile {
+                path: r.get(0)?,
+                size: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                duration_ms: r
+                    .get::<_, Option<i64>>(2)?
+                    .and_then(|d| u64::try_from(d).ok()),
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    let groups = analyze_with(&files, &StructureOptions::default(), &Playlists::new());
+    save_groups(conn, source_id, &groups, &[], system_now_ms())?;
+    Ok(())
+}
+
 /// Roots of the stored groups of a source.
 fn group_roots(conn: &Connection, source_id: i64) -> Result<Vec<String>, ScanError> {
     let mut stmt = conn.prepare("SELECT root_path FROM file_groups WHERE source_id = ?1")?;

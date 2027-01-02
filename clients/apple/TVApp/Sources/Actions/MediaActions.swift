@@ -33,11 +33,14 @@ final class MediaActions: ObservableObject {
 
     @Published private(set) var question: Question?
     @Published private(set) var owner: Owner?
+    /// «Fix Match» is open (TV-026).
+    @Published private(set) var fixing: FixQuestion?
     /// Grows with every change made here: open pages read their title again.
     @Published private(set) var changes = 0
     /// Deleted here: a page about one of them closes.
     private var removed: Set<String> = []
     private var working: Task<Void, Never>?
+    private var looking: Task<Void, Never>?
 
     private weak var browse: BrowseModel?
     private var home: AnyCancellable?
@@ -164,6 +167,82 @@ final class MediaActions: ObservableObject {
     /// BUG-905: a film came or went on another device.
     func changedElsewhere() { changes += 1 }
 
+    // MARK: Fix the match (TV-026)
+
+    /// What the last search weighed comes at once; the name itself is asked
+    /// for when that leaves no choice.
+    func fix(_ item: TVItem) {
+        guard canDelete else { return }
+        fixing = FixQuestion(item: item)
+        look(for: nil)
+    }
+
+    func searchFix(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard fixing != nil, !text.isEmpty else { return }
+        look(for: text)
+    }
+
+    func closeFix() {
+        looking?.cancel()
+        fixing = nil
+    }
+
+    private func look(for text: String?) {
+        guard let acting, let item = fixing?.item else { return }
+        looking?.cancel()
+        fixing?.options = []
+        fixing?.state = .looking
+        looking = Task {
+            if text == nil {
+                let known = await Task.detached(priority: .userInitiated) {
+                    (try? acting.fixOptions(item.id)) ?? []
+                }.value
+                guard !Task.isCancelled else { return }
+                if known.contains(where: { !$0.current }) {
+                    fixing?.options = known
+                    fixing?.state = .done
+                    return
+                }
+            }
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try acting.searchFix(item.id, text ?? item.cardTitle) }
+            }.value
+            guard !Task.isCancelled else { return }
+            switch result {
+            case let .success(found):
+                fixing?.options = found
+                fixing?.state = .done
+            case let .failure(error):
+                print("Not searched: \(error)")
+                fixing?.state = .failed
+            }
+        }
+    }
+
+    func choose(_ option: FixOption) {
+        guard canDelete, let acting, let item = fixing?.item else { return }
+        closeFix()
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try acting.fix(item.id, option) }
+            }.value
+            switch result {
+            case let .success(id):
+                // A film that became a show has another page.
+                if id != item.id { removed.insert(item.id) }
+                await reload()
+                tell(.check, String(localized: "Match fixed"), item, named: option.title)
+                // The poster and the description come from the network.
+                await Task.detached { acting.describeFixed() }.value
+                await reload()
+            case let .failure(error):
+                print("Not fixed: \(error)")
+                tell(.error, String(localized: "That did not work. Try again."), item)
+            }
+        }
+    }
+
     // MARK: Delete
 
     /// Asks the source first, then the person.
@@ -245,6 +324,7 @@ final class MediaActions: ObservableObject {
         working?.cancel()
         question = nil
         owner = nil
+        closeFix()
     }
 
     private func ask<T: Sendable>(
@@ -313,8 +393,10 @@ final class MediaActions: ObservableObject {
         [item.cardTitle, item.episodeLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func tell(_ icon: PaIcon, _ title: String, _ item: TVItem) {
-        notices?.post(Notice(id: "media-action", icon: icon, title: title, detail: Self.name(item), brief: true))
+    private func tell(_ icon: PaIcon, _ title: String, _ item: TVItem, named: String? = nil) {
+        notices?.post(Notice(
+            id: "media-action", icon: icon, title: title, detail: named ?? Self.name(item), brief: true
+        ))
     }
 }
 

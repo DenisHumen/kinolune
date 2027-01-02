@@ -2,6 +2,9 @@
 //
 // BUG-294: without a file window in the desktop portal the window of GTK
 // opens; with one it never does.
+@TestOn('!windows')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

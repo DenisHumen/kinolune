@@ -480,7 +480,7 @@ impl Catalog {
                 // reported and the pipeline goes on.
                 on_update(ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found));
                 let named = crate::recognize::nfo_ids(&conn, src.id)?;
-                if let Err(e) = pa_scanner::analyze_folders(
+                let analyzed = pa_scanner::analyze_folders(
                     &mut conn,
                     src.id,
                     vfs,
@@ -490,13 +490,18 @@ impl Catalog {
                     },
                     cancel,
                     &mut |_| {},
-                ) {
+                );
+                if let Err(e) = &analyzed {
                     let mut u = ScanUpdate::new(ScanPhase::Analyzing, Some(src.id), *found);
                     u.fail("io", format!("{}: folder analysis: {e}", src.name));
                     on_update(u);
                 }
                 crate::recognize::replan_named(&mut conn, src.id, &named)?;
-                self.ready_listed(&mut conn, src.id)?;
+                // BUG-906: a scan that was stopped here has not seen the
+                // folders; the next one puts right what was laid out.
+                if analyzed.is_ok_and(|r| !r.cancelled) {
+                    self.ready_listed(&mut conn, src.id)?;
+                }
                 // BUG-415: what the user's own server has recognized is in
                 // the library before the first file is opened over the
                 // network.

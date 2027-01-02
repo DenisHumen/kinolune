@@ -44,11 +44,14 @@ use crate::sequels::{Place, Sequels};
 /// SQL condition (on `matches AS m`) of a match a newer scorer or the
 /// renumbering may decide again: automatic and not confirmed (`auto`,
 /// `auto_review`; never `user_confirmed` or `user_set`), and not under a
-/// user folder rule of its source (`folder_rules`, META-017).
+/// user folder rule of its source (`folder_rules`, META-017). The rule of a
+/// film is about its own files, which are `user_set`: the films and shows
+/// beside it in the folder are decided as ever (BUG-940).
 macro_rules! recomputable {
     () => {
         "(m.state IN ('auto', 'auto_review') AND NOT EXISTS (
             SELECT 1 FROM files rf JOIN folder_rules fr ON fr.source_id = rf.source_id
+                JOIN works rw ON rw.id = fr.work_id AND rw.kind <> 'movie'
             WHERE rf.id = m.file_id
               AND (trim(fr.path_prefix, '/') = ''
                    OR ltrim(rf.path, '/') = trim(fr.path_prefix, '/')

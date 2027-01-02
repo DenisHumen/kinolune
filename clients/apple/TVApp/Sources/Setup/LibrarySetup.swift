@@ -66,6 +66,9 @@ protocol LibrarySetup: Sendable {
     func fill(source: Int64?, listener: FillListener) throws -> FillReport
     /// Only the titles, posters and descriptions of what was read (BUG-806).
     func describe(listener: FillListener) throws -> FillReport
+    /// The last run of details left something out, also one that the core
+    /// began by itself (BUG-909).
+    var detailsOwed: Bool { get }
     func stopFilling()
     /// Sources never read to the end here, as one of another device.
     func sourcesToFill() -> [Int64]
@@ -79,6 +82,10 @@ protocol LibrarySetup: Sendable {
     /// Lists the files of one source anew; titles and posters come later.
     /// Waits for a scan that runs.
     func refresh(source: Int64) throws -> SourceChange
+}
+
+extension LibrarySetup {
+    var detailsOwed: Bool { false }
 }
 
 final class CoreSetup: LibrarySetup, @unchecked Sendable {
@@ -186,6 +193,7 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         )
     }
 
+    var detailsOwed: Bool { browser.detailsOwed() }
     func describe(listener: FillListener) throws -> FillReport {
         try browser.describeLibrary(cacheDir: cache.path, language: Self.language, listener: listener)
     }

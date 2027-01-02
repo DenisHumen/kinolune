@@ -38,9 +38,10 @@
 //!   foreground and when the network returns (LIB-024, ADR-0097).
 //!
 //! Each rescan is reported as a [`WatchEvent`]; the app refreshes its views
-//! on it. Rescans are serialized with [`Catalog::scan`]. Dropping the
-//! watcher (or [`LibraryWatcher::stop`]) cancels a running rescan and
-//! stops the thread.
+//! on it. Rescans are serialized with [`Catalog::scan`].
+//! [`LibraryWatcher::stop`] cancels a running rescan and waits for the
+//! thread. Dropping the watcher cancels it too, but does not wait for a
+//! server that does not answer (BUG-975).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -338,22 +339,40 @@ impl LibraryWatcher {
 
     /// Cancels a running rescan and stops the watcher thread.
     pub fn stop(mut self) {
-        self.shutdown();
-    }
-
-    fn shutdown(&mut self) {
-        self.cancel.cancel();
-        self.deaf.store(true, Ordering::Relaxed);
-        let _ = self.tx.send(Msg::Stop);
+        self.cancel_all();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
     }
+
+    fn cancel_all(&self) {
+        self.cancel.cancel();
+        self.deaf.store(true, Ordering::Relaxed);
+        let _ = self.tx.send(Msg::Stop);
+    }
 }
 
+/// How long a dropped watcher waits for its thread.
+const PARTING: Duration = Duration::from_millis(300);
+
 impl Drop for LibraryWatcher {
+    /// Runs on the main thread when Android closes the app: a call to a
+    /// server that is switched off ends only after its own timeout, half a
+    /// minute later, and the system says that the app hangs (BUG-975). The
+    /// thread is left to end by itself: everything after the call sees the
+    /// cancel.
     fn drop(&mut self) {
-        self.shutdown();
+        let Some(t) = self.thread.take() else {
+            return;
+        };
+        self.cancel_all();
+        let until = Instant::now() + PARTING;
+        while !t.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if t.is_finished() {
+            let _ = t.join();
+        }
     }
 }
 

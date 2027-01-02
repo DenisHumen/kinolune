@@ -32,6 +32,9 @@ final class TwitchModel: ObservableObject {
     private(set) var service: TwitchBrowsing?
     private let open: @Sendable () throws -> TwitchBrowsing
     private var loginTask: Task<Void, Never>?
+    private var shares = false
+    private var taking = false
+    private var takeAgain = false
 
     init(open: @escaping @Sendable () throws -> TwitchBrowsing = TwitchModel.defaultService) {
         self.open = open
@@ -151,6 +154,45 @@ final class TwitchModel: ObservableObject {
         loginTask?.cancel()
         login = .idle
         Task { try? await call { $0.cancelLogin() } }
+    }
+
+    // MARK: The other devices of the family (BUG-908)
+
+    /// The library is open and its sync runs: the sign-in of the phone is
+    /// good here, and the one made here on the phone.
+    func share(with library: LibraryBrowsing) async {
+        do {
+            try await call { try $0.shareSignIn(with: library) }
+            shares = true
+        } catch {
+            // The words of the core carry no token.
+            print("Twitch is not shared: \(error)")
+        }
+        await takeShared()
+    }
+
+    /// After a change of the family's sync, and every now and then: what
+    /// failed is tried again.
+    func takeShared() async {
+        guard shares else { return }
+        guard !taking else {
+            takeAgain = true
+            return
+        }
+        taking = true
+        defer { taking = false }
+        repeat {
+            takeAgain = false
+            do {
+                let now = try await call { try $0.takeSharedSignIn() }
+                guard now != account else { continue }
+                // The code on the screen is not needed any more.
+                if now != nil, login != .idle { cancelLogin() }
+                await refresh()
+            } catch {
+                print("Twitch of the family: \(error)")
+            }
+        } while takeAgain
     }
 
     func signOut() async {

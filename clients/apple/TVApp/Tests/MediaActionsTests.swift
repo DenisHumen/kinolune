@@ -70,6 +70,33 @@ final class MediaActionsTests: XCTestCase {
         XCTAssertTrue(MediaActions.together(.previous, of: special, in: seasons).isEmpty)
     }
 
+    /// TV-026: a wrong film, its other readings and a search by hand.
+    func testAWrongMatchIsFixed() async throws {
+        let s = await scene()
+        let film = try XCTUnwrap(s.browse.known("m5"))
+        s.media.fix(film)
+        try await until("what the search weighed") { s.media.fixing?.options.count == 2 }
+        s.media.searchFix("nothing")
+        try await until("nothing found") { s.media.fixing?.state == .done }
+        XCTAssertEqual(s.media.fixing?.options, [])
+        s.media.searchFix("offline")
+        try await until("no network") { s.media.fixing?.state == .failed }
+        s.media.searchFix("  ")
+        XCTAssertEqual(s.media.fixing?.state, .failed, "no words, no search")
+        s.media.searchFix("Quiet Harbor")
+        try await until("found") { s.media.fixing?.options.first?.title == "Quiet Harbor" }
+        let before = s.media.changes
+        try s.media.choose(XCTUnwrap(s.media.fixing?.options.first))
+        XCTAssertNil(s.media.fixing)
+        try await until("taken") { s.changes.chosen("m5") == "3" }
+        try await until("read again, and once more with its poster") { s.media.changes >= before + 2 }
+        XCTAssertEqual(s.notices.current?.detail, "Quiet Harbor")
+
+        profile = TVProfile(id: 2, name: "Kid", isKid: true)
+        s.media.fix(film)
+        XCTAssertNil(s.media.fixing)
+    }
+
     func testAHiddenTitleLeavesTheRow() async throws {
         let s = await scene()
         let film = try XCTUnwrap(s.browse.home.continueWatching.first)

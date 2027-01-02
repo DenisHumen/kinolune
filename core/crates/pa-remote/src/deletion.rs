@@ -133,23 +133,21 @@ impl Client {
         }
     }
 
-    /// Whether this session is one of somebody who manages the server: only
-    /// they delete there.
+    /// Whether this session may manage the server: only such one deletes
+    /// there. The device of an owner that came in without the password may
+    /// not, though its user is the owner (BUG-907).
     ///
     /// # Errors
     ///
     /// The server does not answer or the session ended.
     pub fn manages(&self) -> Result<bool> {
         #[derive(Deserialize)]
-        struct User {
-            role: String,
-        }
-        #[derive(Deserialize)]
         struct Me {
-            user: Option<User>,
+            scope: String,
+            method: String,
         }
         let me: Me = self.get_json("/api/v1/auth/me")?;
-        Ok(me.user.is_some_and(|u| u.role == "admin"))
+        Ok(me.scope == "admin" && me.method == "password")
     }
 
     /// Whether an owner signed in at this server already ([`keep_owner`]),
@@ -419,6 +417,17 @@ mod tests {
                         "ended" => (401, "{}".to_owned()),
                         _ => (403, "{}".to_owned()),
                     }
+                } else if first.starts_with("GET /api/v1/auth/me") {
+                    let (scope, method) = match who.as_str() {
+                        "owner" => ("admin", "password"),
+                        "pin" => ("admin", "pin"),
+                        _ => ("member", "device"),
+                    };
+                    let user = serde_json::json!({ "role": "admin" });
+                    let me = serde_json::json!({
+                        "scope": scope, "method": method, "user": user,
+                    });
+                    (200, me.to_string())
                 } else {
                     (401, "{}".to_owned())
                 };
@@ -470,6 +479,21 @@ mod tests {
         // BUG-904: the source's own session may have ended too.
         let old = signed_in(&address, "ended");
         assert!(old.plan_deletion(&[1]).is_ok());
+    }
+
+    /// BUG-907: the device of the owner came in without the password. It may
+    /// not delete, so the password is asked for, and taken.
+    #[test]
+    fn a_device_of_the_owner_is_not_the_owner() {
+        let address = server();
+        let (device, pin) = (signed_in(&address, "tv"), signed_in(&address, "pin"));
+        assert!(!device.manages().unwrap());
+        assert!(!pin.manages().unwrap());
+        assert!(!device.has_owner());
+        let owner = signed_in(&address, "owner");
+        assert!(owner.manages().unwrap());
+        keep_owner(&owner);
+        assert!(device.has_owner());
     }
 
     /// A deletion without an answer may have been carried out: it is not

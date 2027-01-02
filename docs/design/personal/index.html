@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет «Личное»</title>
+<meta name="claude:search" content="Живой макет раздела «Личное» в Kinolune: личное облако на своём сервере, похожее на Nextcloud. Папки, теги, сортировка, плитка и список на телефоне и компьютере, разблокировка на телевизоре через телефон, доступ для людей и схема защиты. Тёмный, почти чёрный.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#08080a;--s1:#141416;--s2:#1f1f21;--s3:#2a2a2d;--ink:#f4f4f5;--mut:#96969c;--ac2:#c7c7cc;--line:rgba(244,244,245,.09);--ok:#7fbf8e;--warn:#d9b36a;--err:#e07a7a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.wrap{max-width:1240px;margin:auto;padding:0 20px}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:700}
+h2{font-size:clamp(25px,3.2vw,34px);line-height:1.12;letter-spacing:-.015em;margin:0 0 8px;font-weight:700}
+p{margin:0;color:var(--ac2);max-width:64ch}
+header{padding:44px 0 30px}
+section{padding:52px 0;border-top:1px solid var(--line)}
+.hd{margin-bottom:26px}
+.duo{display:flex;gap:36px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+
+/* рамки */
+.phone{width:390px;max-width:100%;height:790px;border-radius:46px;background:var(--bg);box-shadow:0 0 0 1px #3a3a3e,0 0 0 9px #161618,0 0 0 10px #3a3a3e;overflow:hidden;position:relative;display:flex;flex-direction:column;flex:none;margin:10px 0}
+@media(max-width:440px){.phone{box-shadow:0 0 0 1px #3a3a3e;border-radius:34px;margin:0}}
+.sb{display:flex;justify-content:space-between;padding:15px 30px 4px;font-size:15px;font-weight:600;flex:none}
+.sb span+span{display:flex;gap:6px;align-items:center}.bat{width:24px;height:11px;border:1px solid var(--mut);border-radius:3px;padding:1px}.bat::after{content:"";display:block;height:100%;width:78%;background:var(--ink);border-radius:1px}
+.deskbox{overflow-x:auto;border-radius:16px;box-shadow:0 0 0 1px #2e2e32}
+.desk{width:1200px;height:740px;display:grid;grid-template-columns:232px minmax(0,1fr) auto;grid-template-rows:740px;background:var(--bg);position:relative;overflow:hidden}
+
+/* файлы */
+.app{display:flex;flex-direction:column;min-height:0;flex:1;position:relative}
+.top{padding:8px 20px 0;flex:none}
+.tl{display:flex;align-items:center;gap:6px;min-height:46px}
+.tl b{font-size:29px;letter-spacing:-.02em;line-height:1.15;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;flex:none;color:var(--ac2)}
+.ib:hover{background:var(--s1);color:var(--ink)}
+.find{display:flex;gap:10px;align-items:center;background:var(--s1);border-radius:13px;padding:0 13px;height:44px;color:var(--mut)}
+.find input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;height:100%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 20px;scrollbar-width:none;flex:none;margin:0 -20px}
+.chips::-webkit-scrollbar{display:none}
+.chip{height:36px;padding:0 14px;border-radius:18px;background:var(--s1);color:var(--ac2);font-size:14px;font-weight:500;white-space:nowrap;flex:none;display:flex;align-items:center;gap:7px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.bar{display:flex;align-items:center;gap:4px;min-height:44px}
+.sort{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:500;color:var(--ac2);height:44px;flex:1}
+.sort svg{width:17px;height:17px}
+.seg{display:flex;background:var(--s1);border-radius:11px;padding:3px}
+.seg button{width:40px;height:34px;border-radius:8px;display:grid;place-items:center;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--ink)}
+.seg svg{width:19px;height:19px}
+.crumb{display:flex;gap:4px;align-items:center;font-size:14px;color:var(--mut);overflow:hidden;white-space:nowrap}
+.crumb button{padding:6px 0;color:var(--mut)}.crumb button:hover{color:var(--ink)}
+.crumb svg{width:15px;height:15px}
+.body{flex:1;overflow-y:auto;padding:4px 20px 110px;scrollbar-width:thin;scrollbar-color:#333 transparent}
+.grid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:18px 12px}
+.cell{display:block;width:100%;position:relative}
+.th{aspect-ratio:1;border-radius:14px;background:var(--s1);display:grid;place-items:center;overflow:hidden;position:relative;color:var(--ac2)}
+.th>svg.pic{width:100%;height:100%;display:block}
+.th>svg.i{width:34px;height:34px}.th>.fo{fill:var(--s3);stroke:#8d8d93;width:46%!important;height:46%!important;stroke-width:1.1}.row .th>.fo{width:25px!important;height:25px!important}
+.cell:hover .th{background:var(--s2)}
+.cell.sel .th,div.row.sel{box-shadow:0 0 0 2px var(--ink)}
+.nm{font-size:14px;font-weight:500;line-height:1.3;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.mt{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.len{position:absolute;right:7px;bottom:7px;background:rgba(8,8,10,.72);border-radius:6px;font-size:12px;padding:1px 6px;font-weight:500;color:var(--ink)}
+.row{display:flex;gap:13px;align-items:center;width:100%;padding:8px 0;min-height:60px;border-radius:12px}
+.row .th{width:44px;height:44px;border-radius:10px;flex:none}.row .th>svg.i{width:23px;height:23px}.row .len{display:none}
+.row .g{flex:1}.row .nm{margin:0;font-size:16px}
+.more{width:44px;height:44px;display:grid;place-items:center;color:var(--mut);flex:none;margin-right:-12px}
+.none{text-align:center;padding:70px 20px;color:var(--mut)}
+.fab{position:absolute;right:18px;bottom:96px;width:56px;height:56px;border-radius:28px;background:var(--ink);color:var(--bg);display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.tabs{display:flex;position:absolute;left:14px;right:14px;bottom:16px;height:64px;border-radius:32px;background:rgba(31,31,33,.86);backdrop-filter:blur(22px);box-shadow:0 0 0 1px var(--line)}
+.tabs span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mut);font-weight:500}
+.tabs .on{color:var(--ink)}
+.up{display:flex;gap:12px;align-items:center;background:var(--s1);border-radius:14px;padding:11px 14px;margin:2px 0 14px;font-size:14px}
+.up .g{flex:1}.pr{height:3px;border-radius:2px;background:var(--s3);margin-top:7px;overflow:hidden}.pr i{display:block;height:100%;width:0;background:var(--ink)}
+/* листы */
+.shade{position:absolute;inset:0;background:rgba(0,0,0,.58);z-index:5;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--s1);width:100%;border-radius:26px 26px 0 0;padding:10px 20px 26px;max-height:88%;overflow:auto}
+.sheet::before{content:"";display:block;width:38px;height:4px;border-radius:2px;background:#48484c;margin:0 auto 14px}
+.desk .shade{align-items:center}.desk .sheet{width:440px;border-radius:20px;padding-top:22px}.desk .sheet::before{display:none}
+.sheet h3{margin:0 0 4px;font-size:20px;line-height:1.25}
+.it{display:flex;align-items:center;gap:15px;width:100%;min-height:50px;font-size:16px}
+.it .g{flex:1}.it small{display:block;color:var(--mut);font-size:13px}
+.it.bad{color:var(--err)}.it svg{color:var(--ac2)}.it.bad svg{color:inherit}
+.btn{height:48px;border-radius:24px;padding:0 22px;font-weight:600;background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.btn.two{background:var(--s2);color:var(--ink)}
+.face{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;font-weight:600;flex:none;color:#08080a;font-size:16px}
+.tri{display:flex;background:var(--bg);border-radius:12px;padding:3px;margin:2px 0 14px}
+.tri button{flex:1;text-align:center;height:40px;border-radius:9px;font-size:14px;font-weight:500;color:var(--mut)}
+.tri button[aria-pressed=true]{background:var(--s3);color:var(--ink)}
+/* компьютер */
+.side{padding:20px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto}
+.side>b{font-size:20px;padding:0 10px 14px}
+.nav{display:flex;align-items:center;gap:11px;height:38px;border-radius:10px;padding:0 10px;font-size:14px;font-weight:500;color:var(--ac2);width:100%}
+.nav svg{width:19px;height:19px}.nav:hover{background:var(--s1)}.nav[aria-pressed=true]{background:var(--s2);color:var(--ink)}
+.cap{font-size:13px;color:var(--mut);padding:18px 10px 6px}
+.room{margin-top:auto;padding:16px 10px 0;font-size:13px;color:var(--mut)}
+.desk .top{padding:14px 24px 0}.desk .body{padding:6px 24px 24px;--n:5}.desk .chips{padding:10px 24px;margin:0 -24px}
+.desk .tl b{font-size:25px}.desk .find{width:270px;height:40px;flex:none}
+.desk .row{min-height:52px;padding:4px 8px}button.row.sel{box-shadow:none}.desk .row .mt{width:130px;flex:none}.desk .row .tg{width:150px}.desk:has(.info:not([hidden])) .tg{display:none}.ov{position:absolute;height:0;width:0}.ov .shade{position:fixed}.phone .ov,.desk .ov{position:static;display:contents}.ov .shade{position:absolute}
+.info{width:264px;border-left:1px solid var(--line);padding:20px;overflow:auto}
+.info .th{aspect-ratio:4/3;margin-bottom:14px}.info dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:14px;margin:14px 0}.info dt{color:var(--mut)}.info dd{margin:0}
+.info .nav{padding:0}
+
+/* телевизор */
+.tvbox{flex:1 1 560px;max-width:780px}
+.tv{container-type:inline-size;aspect-ratio:16/9;background:#08080a;border-radius:10px;box-shadow:0 0 0 1px #3a3a3e,0 0 0 7px #121214;overflow:hidden;position:relative}
+.tvin{position:absolute;inset:0;padding:4.6cqw 5.4cqw;display:flex;flex-direction:column;font-size:max(1.9cqw,9px);line-height:1.35}
+.tv h3{font-size:3.5cqw;line-height:1.15;margin:0;letter-spacing:-.015em}
+.lockv{display:grid;grid-template-columns:1.15fr 1fr;gap:5cqw;align-items:center;flex:1}
+.lockv .i{width:5cqw;height:5cqw;margin-bottom:2cqw}
+.ask{display:flex;gap:1.4cqw;align-items:center;margin-top:2.6cqw;color:var(--ac2)}
+.ask .i{width:2.8cqw;height:2.8cqw;margin:0}
+.dots{display:flex;gap:1.5cqw;justify-content:center;margin-bottom:2cqw;height:1.6cqw}
+.dots i{width:1.5cqw;height:1.5cqw;border-radius:50%;background:var(--s3)}.dots i.f{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,7cqw);gap:1.1cqw 1.5cqw;justify-content:center}
+.pad button{height:6.4cqw;border-radius:1.5cqw;background:var(--s1);text-align:center;font-size:2.7cqw;font-weight:600}
+.pad button:hover,.pad button:focus-visible{background:var(--ink);color:var(--bg);outline:0;transform:scale(1.05)}
+.tvg{display:grid;grid-template-columns:repeat(5,1fr);gap:2cqw;margin-top:2.6cqw}
+.tvg .th{aspect-ratio:4/3;border-radius:1.3cqw}.tvg .th>svg.i{width:5cqw;height:5cqw}
+.tvg div:first-child>.th{box-shadow:0 0 0 .35cqw var(--ink);transform:scale(1.05)}
+.tvg .len{font-size:max(1.4cqw,8px);right:.6cqw;bottom:.6cqw;padding:0 .6cqw}.tvg .th{display:grid}.tvg div>span:last-child{display:block;margin-top:1cqw;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lockscr{flex:1;display:flex;flex-direction:column;align-items:center;background:linear-gradient(#17181c,#08080a);padding:38px 12px 20px;position:relative;margin-top:-40px;padding-top:86px}
+.clock{font-size:82px;line-height:1;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.push{background:rgba(48,48,52,.9);border-radius:22px;padding:13px 15px;width:100%;display:flex;gap:12px;align-items:center;margin-top:auto;margin-bottom:88px;transition:opacity .25s,transform .25s}
+.push .g{flex:1}.push b{display:block;font-size:15px}.push span{font-size:15px;line-height:1.35;color:var(--ac2)}
+.logo{width:38px;height:38px;border-radius:10px;background:#08080a;display:grid;place-items:center;flex:none}
+.logo::before{content:"";width:20px;height:20px;border-radius:50%;box-shadow:inset 6px -2px 0 #dcdce0;transform:rotate(-12deg)}
+.quiet{margin-top:auto;margin-bottom:96px;color:var(--mut);font-size:15px;text-align:center}
+.conf{flex:1;display:flex;flex-direction:column;padding:26px 24px 34px;text-align:center;align-items:center}
+.conf .ring{width:104px;height:104px;border-radius:30px;background:var(--s1);display:grid;place-items:center;margin:88px 0 26px}
+.conf .ring svg{width:56px;height:56px}
+.conf h3{font-size:25px;line-height:1.2;margin:0 0 8px}
+.conf .btn{width:100%}
+.hint{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;align-items:center;color:var(--mut);font-size:15px}
+@keyframes scan{50%{opacity:.35}}.scan{animation:scan .6s 2}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* защита */
+.path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;border-radius:18px;overflow:hidden}
+.path div{background:var(--s1);padding:22px 20px 24px}.path .key{background:var(--ink);color:var(--bg)}
+.path svg{width:28px;height:28px;margin-bottom:16px}.path b{display:block;font-size:17px;margin-bottom:5px;line-height:1.25}.path span{font-size:15px;color:var(--mut);line-height:1.45;display:block}.path .key span{color:#48484c}
+table{border-collapse:collapse;width:100%;margin-top:34px;font-size:15px}
+th{font-weight:600;text-align:left;padding:10px 12px 10px 0;font-size:15px;vertical-align:bottom}
+td{padding:12px 12px 12px 0;border-top:1px solid var(--line);vertical-align:top;color:var(--ac2)}td:first-child{color:var(--ink);font-weight:500}
+.y{color:var(--ok)}.n{color:var(--mut)}
+.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px}
+.q{padding:18px 0;border-top:1px solid var(--line)}.q b{display:block;margin-bottom:3px}
+.note{font-size:14px;color:var(--mut);margin-top:16px}
+.card{background:var(--s1);border-radius:20px;padding:22px 24px;flex:1 1 420px;max-width:620px}
+@media(max-width:760px){.path{grid-template-columns:1fr}.pairs{grid-template-columns:1fr}table{font-size:13px}th{font-size:13px}section{padding:40px 0}.wrap{padding:0 16px}.card{padding:18px 16px}}
+</style></head><body>
+<div class="wrap">
+<header><h1>Личное</h1><p>Своё облако на вашем сервере: одни и те же файлы на всех устройствах. Макет живой, нажимайте.</p></header>
+
+<section style="border:0;padding-top:0"><div class="duo"><div class="phone" id="ph"></div>
+<div style="flex:1 1 300px;max-width:420px;padding-top:24px"><h2>Папки, теги, порядок</h2>
+<p>Откройте «Поездки», затем папку внутри. Справа над файлами переключаются плитка и список, слева порядок.</p>
+<div class="q" style="margin-top:22px"><b>«+» добавляет</b><p>Фото, файлы с телефона или новую папку. Загрузка продолжится после обрыва связи.</p></div>
+<div class="q"><b>«…» у файла</b><p>Поделиться, теги, переместить, переименовать, скачать, удалить. Удалённое лежит в корзине 30 дней.</p></div>
+<div class="q"><b>Не попадает в фильмы</b><p>Папка закрыта от поиска и распознавания. Названия файлов никуда не отправляются.</p></div></div></div></section>
+
+<section><div class="hd"><h2>На компьютере</h2><p>Тот же раздел шире: разделы и теги слева, сведения о выбранном справа. Файлы можно перетащить в окно.</p></div>
+<div class="deskbox" tabindex="0" aria-label="Макет окна на компьютере"><div class="desk" id="dk"></div></div></section>
+
+<section><div class="hd"><h2>Открыть на телевизоре</h2><p>Нажмите на уведомление в телефоне или наберите на телевизоре любой PIN из четырёх цифр. Что случится раньше, то и откроет.</p></div>
+<div class="duo"><div class="tvbox"><div class="tv" id="tv"></div><div class="hint"><button class="btn two" id="again">Начать заново</button><span id="tvsay" aria-live="polite"></span></div></div>
+<div class="phone" id="lk" style="height:700px"></div></div></section>
+
+<section><div class="hd"><h2>Кто видит</h2><p>Новый человек на сервере не видит «Личное», пока вы сами не откроете. Можно открыть всё или одну папку.</p></div>
+<div class="duo" style="justify-content:flex-start"><div class="card" id="acc"></div>
+<div style="flex:1 1 300px;max-width:480px"><div class="q" style="border:0;padding-top:4px"><b>Смотреть</b><p>Открывать и скачивать. Ничего не меняется.</p></div><div class="q"><b>Менять</b><p>Ещё и добавлять, переименовывать, перемещать и удалять в корзину.</p></div><div class="q"><b>Тот же Google или Apple</b><p>Второй пользователь под тем же аккаунтом тоже начинает без доступа. Доступ принадлежит человеку, не аккаунту.</p></div></div></div></section>
+
+<section><div class="hd"><h2>Как это защищено</h2><p>Так будет устроено: файлы держит отдельная программа, «хранитель». У неё свой системный пользователь и нет выхода в сеть.</p></div>
+<div class="path"><div><svg class="i"><use href="#phone"/></svg><b>Устройство</b><span>Лицо, палец или PIN открывают ключ. Лицо и отпечаток не покидают телефон.</span></div>
+<div><svg class="i"><use href="#server"/></svg><b>Сервер Kinolune</b><span>Передаёт запрос. Сам открыть папку не может.</span></div>
+<div class="key"><svg class="i"><use href="#shield"/></svg><b>Хранитель</b><span>Сам проверяет ключ устройства и права человека. Только потом отдаёт файл.</span></div>
+<div><svg class="i"><use href="#lock"/></svg><b>Папка на диске</b><span>Файлы зашифрованы. Права только у хранителя.</span></div></div>
+<table><thead><tr><th>Где стоит сервер</th><th>Kinolune OS, Fedora</th><th>Ubuntu, Debian</th><th>Docker</th></tr></thead><tbody>
+<tr><td>Отдельный пользователь и права</td><td class="y">Да</td><td class="y">Да</td><td class="y">Да, внутри контейнера</td></tr>
+<tr><td>Шифрование файлов</td><td class="y">Да</td><td class="y">Да</td><td class="y">Да, свой том</td></tr>
+<tr><td>Запрет ядра на чужие папки</td><td class="y">SELinux и Landlock</td><td class="y">Landlock, AppArmor где он есть</td><td class="y">Landlock</td></tr>
+<tr><td>Хранитель без сети</td><td class="y">Да</td><td class="y">Да</td><td class="y">Да</td></tr></tbody></table>
+<p class="note">Честная граница: тот, у кого полный доступ администратора к самому компьютеру, может подсмотреть файлы, пока «Личное» открыто.</p></section>
+
+<section><div class="hd"><h2>Что я решил за вас</h2><p>Если что-то не так, напишите, поменяю до начала кода.</p></div><div class="pairs">
+<div class="q"><b>Хранятся любые файлы</b><p>Фото, видео, музыка, документы. Фото, видео, музыка и PDF открываются прямо в приложении.</p></div>
+<div class="q"><b>Забытый PIN</b><p>Новый ставится с вашего устройства, где «Личное» открывается лицом или пальцем. Ещё при настройке даётся запасной код.</p></div>
+<div class="q"><b>Телевизор закрывается сам</b><p>При выходе из раздела или через 10 минут без просмотра.</p></div>
+<div class="q"><b>Без своего сервера</b><p>Раздел предлагает подключить сервер. То, что уже лежит в «Личном», остаётся и переносится одной кнопкой.</p></div>
+<div class="q"><b>Дома бесплатно</b><p>Вне дома и уведомление на закрытый телефон идут через Kinolune+, как вы решили раньше. Без подписки запрос виден в открытом приложении дома.</p></div>
+<div class="q"><b>Без сети</b><p>Файл можно отметить «Держать на устройстве». Он закрыт тем же замком.</p></div></div>
+<p class="note" style="padding-bottom:30px">Имена, файлы и размеры в макете придуманы.</p></section>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="sym"></defs></svg>
+<script>{
+const P={folder:'<path d="M3 7.5A2.5 2.5 0 0 1 5.500 5h3.800l2.200 2.500h7A2.500 2.500 0 0 1 21 10v7a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17z"/>',film:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.500v5l4.200-2.500z"/>',image:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><circle cx="9" cy="9.500" r="1.600"/><path d="m4 17 5-4.500 3.500 3 3-2.500L20.500 17"/>',doc:'<path d="M6 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" transform="translate(1)"/><path d="M15 3v4h4M9 12h6M9 16h4"/>',music:'<path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/>',search:'<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.300-4.300"/>',lock:'<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',grid:'<rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/>',list:'<path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/>',sort:'<path d="M7 5v14m0 0-3-3m3 3 3-3M14 7h6M14 12h5M14 17h3"/>',plus:'<path d="M12 5v14M5 12h14"/>',more:'<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.600"/>',back:'<path d="m14.500 5-7 7 7 7"/>',next:'<path d="m9.500 6 6 6-6 6"/>',star:'<path d="m12 4 2.500 5.100 5.500.8-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.500-.8z"/>',tag:'<path d="M12.500 4H5a1 1 0 0 0-1 1v7.500l7.800 7.800a1.500 1.500 0 0 0 2.100 0l6.400-6.400a1.500 1.500 0 0 0 0-2.100z"/><path d="M8.500 8.500h.01" stroke-width="2.400"/>',people:'<circle cx="9" cy="8.500" r="3.500"/><path d="M3 19.500c.4-3.200 2.900-5 6-5s5.600 1.800 6 5M16 5.300a3.500 3.500 0 0 1 0 6.400M18 15c1.700.8 2.800 2.300 3 4.500"/>',trash:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12a1.500 1.500 0 0 0 1.500 1.500h6.400a1.500 1.500 0 0 0 1.500-1.500l.8-12"/>',move:'<path d="M3 7.500A2.500 2.500 0 0 1 5.500 5h3.800l2.200 2.500h7A2.500 2.500 0 0 1 21 10v7a2.500 2.500 0 0 1-2.500 2.500h-13"/><path d="M3 14h9m0 0-3-3m3 3-3 3"/>',pen:'<path d="m5 19 1-4L16.500 4.500l3 3L9 18z"/>',down:'<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.500h14"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>',home:'<path d="M4 11.500 12 5l8 6.500V19a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19z"/>',lib:'<rect x="4" y="4" width="6" height="16" rx="1.500"/><rect x="14" y="4" width="6" height="16" rx="1.500"/>',phone:'<rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M11 18h2"/>',server:'<rect x="4" y="4.500" width="16" height="6" rx="1.800"/><rect x="4" y="13.500" width="16" height="6" rx="1.800"/><path d="M8 7.500h.01M8 16.500h.01" stroke-width="2.400"/>',shield:'<path d="M12 3.500 5 6v5.500c0 4.300 2.900 7.300 7 9 4.100-1.700 7-4.700 7-9V6z"/><path d="m9 12 2.200 2.200L15.200 10"/>',face:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1.500M15 9v1.500M12 9v3.500h-.800M9 15.500c1.700 1.300 4.300 1.300 6 0"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',del:'<path d="M8.500 6H19a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 18H8.500L3 12zM11.500 9.500l5 5M16.500 9.500l-5 5"/>'};
+document.getElementById('sym').innerHTML=Object.entries(P).map(([k,v])=>`<symbol id="${k}" viewBox="0 0 24 24">${v}</symbol>`).join('');
+const I=n=>`<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+// придуманные снимки
+const SK=[['#33465c','#c98f6c','#1c2733','#101821'],['#6f93a8','#d9d3c3','#4d6a5c','#2c4239'],['#232a45','#8a6a8f','#1a1c2e','#0e1020'],['#8fb0bd','#e5dfd2','#8c7a5f','#54493a'],['#4b5d52','#c9c39a','#33443a','#1c2922'],['#a8917a','#ead9bf','#6d4f3c','#3d2c23']];
+const pic=n=>{const c=SK[n%6],r=k=>((Math.sin(n*12.9+k*78.2)*43758.5)%1+1)%1,y=52+r(1)*14,z=70+r(2)*8;return `<svg class="pic" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g${n}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c[0]}"/><stop offset=".7" stop-color="${c[1]}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g${n})"/><circle cx="${20+r(3)*60}" cy="${26+r(4)*18}" r="${4+r(5)*5}" fill="#fff" opacity=".75"/><path d="M0 ${y}C18 ${y-16*r(6)-6} 30 ${y+4} 46 ${y-10*r(7)}S78 ${y-20*r(8)} 100 ${y-3}V100H0z" fill="${c[2]}"/><path d="M0 ${z}C25 ${z-12*r(9)} 50 ${z+9} 100 ${z-10*r(3)}V100H0z" fill="${c[3]}"/></svg>`};
+const TAG={'Отпуск':'#8fb0bd','Ремонт':'#d9b36a','Семья':'#c98f8f','Важное':'#7fbf8e'};
+let id=0;const F=(n,t,mb,d,tags=[],x={})=>({id:++id,n,t,mb,d,tags,...x}),D=(n,d,kids,tags=[])=>F(n,'folder',0,d,tags,{kids});
+const root=D('Личное',0,[
+ D('Поездки',20270102,[D('Карпаты',20261228,[F('Перевал утром.jpg','image',6.2,20261226,['Отпуск'],{star:1}),F('Спуск.mp4','film',842,20261226,['Отпуск'],{len:'3:12'}),F('Озеро.jpg','image',5.1,20261225,['Отпуск']),F('Вечер у костра.mp4','film',1320,20261225,['Отпуск','Семья'],{len:'7:48'}),F('Маршрут.pdf','doc',1.4,20261220,['Отпуск'])]),D('Море',20260819,[F('Бухта.jpg','image',4.8,20260816,['Отпуск']),F('Закат.jpg','image',5.5,20260817,['Отпуск']),F('Лодка.mp4','film',610,20260818,['Отпуск'],{len:'2:05'})]),F('Список вещей.txt','doc',.01,20260810)],['Отпуск']),
+ D('Дом',20261230,[D('Ремонт кухни',20261230,[F('План.pdf','doc',3.1,20261112,['Ремонт']),F('Плитка.jpg','image',3.9,20261118,['Ремонт']),F('До и после.mp4','film',480,20261230,['Ремонт'],{len:'1:36'})]),F('Договор аренды.pdf','doc',2.2,20260903,['Важное'],{star:1})],['Ремонт']),
+ D('Документы',20261204,[F('Страховка.pdf','doc',.8,20261204,['Важное']),F('Гарантия.pdf','doc',.5,20261015)],['Важное']),
+ D('Записи',20261111,[F('Концерт во дворе.flac','music',214,20261111)]),
+ F('Новогодний вечер.mp4','film',2150,20270101,['Семья'],{len:'14:20',star:1}),F('Ёлка.jpg','image',4.4,20261231,['Семья']),F('Первый снег.jpg','image',5.9,20261206,['Семья']),F('Рецепт пирога.pdf','doc',.3,20261118),F('Двор.jpg','image',3.7,20261009),F('Колыбельная.m4a','music',7,20260922,['Семья'])]);
+const MON='янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ');
+const day=d=>{const s=''+d;return +s.slice(6)+' '+MON[s.slice(4,6)-1]+(s.slice(0,4)=='2027'?'':' '+s.slice(0,4))};
+const size=f=>f.kids?pl(f.kids.length):f.mb>=1000?(f.mb/1000).toFixed(1).replace('.',',')+' ГБ':f.mb>=1?Math.round(f.mb)+' МБ':Math.max(1,Math.round(f.mb*1000))+' КБ';
+const pl=n=>{const a=n%10,b=n%100;return n+(a==1&&b!=11?' объект':a>1&&a<5&&(b<12||b>14)?' объекта':' объектов')};
+const all=f=>f.kids.flatMap(k=>k.kids?[k,...all(k)]:[k]);
+const SORT={date:'Сначала новые',old:'Сначала старые',name:'По имени',size:'По размеру',type:'По типу'};
+const KIND={image:'Фото',film:'Видео',doc:'Документы',music:'Музыка'};
+const thumb=f=>`<span class="th">${f.t=='image'||f.t=='film'?pic(f.id):f.kids?I('folder').replace('"i"','"i fo"'):I(f.t)}${f.len?`<span class="len">${f.len}</span>`:''}</span>`;
+const dots=f=>f.tags.map(t=>`<i class="dot" style="background:${TAG[t]}" title="${t}"></i>`).join('');
+
+function files(el,desk){
+ const s={path:[root],q:'',kind:'',tag:'',view:'grid',sort:'date',sec:'all',sheet:null,sel:null,up:null};
+ const here=()=>s.path.at(-1);
+ const shown=()=>{let a=s.q||s.kind||s.tag||s.sec=='star'||s.sec=='recent'?all(here()).filter(f=>s.tag||s.q||!f.kids):[...here().kids];
+  if(s.q)a=a.filter(f=>f.n.toLowerCase().includes(s.q.toLowerCase()));if(s.kind)a=a.filter(f=>f.t==s.kind);if(s.tag)a=a.filter(f=>f.tags.includes(s.tag));if(s.sec=='star')a=a.filter(f=>f.star);
+  const c={date:(x,y)=>y.d-x.d,old:(x,y)=>x.d-y.d,name:(x,y)=>x.n.localeCompare(y.n,'ru'),size:(x,y)=>y.mb-x.mb,type:(x,y)=>x.t.localeCompare(y.t)}[s.sort];
+  return a.sort((x,y)=>(!!y.kids-!!x.kids)||c(x,y))};
+ const item=f=>s.view=='grid'?`<button class="cell ${s.sel==f?'sel':''}" data-a="open" data-id="${f.id}">${thumb(f)}<span class="nm">${esc(f.n)}</span><span class="mt">${dots(f)}${size(f)}</span></button>`
+  :`<div class="row ${s.sel==f?'sel':''}"><button class="row g" style="padding:0;min-height:0" data-a="open" data-id="${f.id}">${thumb(f)}<span class="g"><span class="nm">${esc(f.n)}</span>${desk?'':`<span class="mt">${dots(f)}${size(f)}, ${day(f.d)}</span>`}</span>${desk?`<span class="mt tg">${dots(f)}${f.tags.join(', ')}</span><span class="mt">${size(f)}</span><span class="mt">${day(f.d)}</span>`:''}</button><button class="more" data-a="menu" data-id="${f.id}" aria-label="Действия: ${esc(f.n)}">${I('more')}</button></div>`;
+ const chips=()=>`<div class="chips">${[['','Все'],...Object.entries(KIND)].map(([k,v])=>`<button class="chip" data-a="kind" data-v="${k}" aria-pressed="${s.kind==k&&(k||!s.tag)?'true':'false'}">${v}</button>`).join('')}${desk?'':Object.keys(TAG).map(t=>`<button class="chip" data-a="tag" data-v="${t}" aria-pressed="${s.tag==t}"><i class="dot" style="background:${TAG[t]}"></i>${t}</button>`).join('')}</div>`;
+ const list=()=>{const a=shown();return (s.up?`<div class="up">${I('image')}<div class="g">${s.up=='done'?'Загружено: 12 фото':'Загружается: 12 фото'}<div class="pr"><i style="width:${s.up=='done'?100:s.up}%"></i></div></div>${s.up=='done'?I('check'):''}</div>`:'')+(a.length?`<div class="${s.view=='grid'?'grid':''}">${a.map(item).join('')}</div>`:`<div class="none">${s.sec=='trash'?'Корзина пуста':'Ничего не найдено'}</div>`)};
+ const A=(a,i,t,sub='',c='')=>`<button class="it ${c}" data-a="${a}">${I(i)}<span class="g">${t}${sub?`<small>${sub}</small>`:''}</span></button>`;
+ const sheet=()=>{const k=s.sheet,f=s.file;if(!k)return'';let h='';
+  if(k=='add')h=`<h3>Добавить</h3>${A('load','image','Фото и видео')}${A('load','doc','Файлы')}${A('mk','folder','Новая папка')}`;
+  if(k=='sort')h=`<h3>Порядок</h3>${Object.entries(SORT).map(([v,t])=>`<button class="it" data-a="sorted" data-v="${v}"><span class="g">${t}</span>${s.sort==v?I('check'):''}</button>`).join('')}`;
+  if(k=='menu')h=`<h3>${esc(f.n)}</h3><p style="font-size:14px;color:var(--mut);margin-bottom:8px">${size(f)}, ${day(f.d)}</p>${A('share','people','Поделиться')}${A('tags','tag','Теги',f.tags.join(', '))}${A('star','star',f.star?'Убрать из избранного':'В избранное')}${A('no','move','Переместить')}${A('no','pen','Переименовать')}${A('no','down','Держать на устройстве')}${A('rm','trash','В корзину','','bad')}`;
+  if(k=='tags')h=`<h3>Теги</h3>${Object.keys(TAG).map(t=>`<button class="it" data-a="tagit" data-v="${t}"><i class="dot" style="width:12px;height:12px;border-radius:6px;background:${TAG[t]}"></i><span class="g">${t}</span>${f.tags.includes(t)?I('check'):''}</button>`).join('')}${A('no','plus','Новый тег')}`;
+  if(k=='share')h=`<h3>Кто видит «${esc(f.n)}»</h3><div style="height:10px"></div>${people(f.acc??=[0,0,0])}`;
+  if(k=='view')h=`<div class="th" style="aspect-ratio:${f.t=='image'||f.t=='film'?'4/3':'16/9'};margin-bottom:16px">${f.t=='image'||f.t=='film'?pic(f.id):I(f.t)}${f.len?`<span class="len">${f.len}</span>`:''}</div><h3>${esc(f.n)}</h3><p style="font-size:14px;color:var(--mut);margin-bottom:16px">${size(f)}, ${day(f.d)}</p><div style="display:flex;gap:10px"><button class="btn" style="flex:1" data-a="no">${f.t=='film'||f.t=='music'?'Смотреть'.replace('Смотреть',f.t=='film'?'Смотреть':'Слушать'):'Открыть'}</button><button class="btn two" data-a="menu2" aria-label="Действия">${I('more')}</button></div>`;
+  return `<div class="shade" data-a="shade"><div class="sheet" role="dialog">${h}</div></div>`};
+ const crumb=()=>s.path.length>1?`<div class="crumb">${s.path.map((p,i)=>`${i?I('next'):''}<button data-a="to" data-v="${i}">${esc(p.n)}</button>`).join('')}</div>`:'';
+ const barr=()=>`<div class="bar"><button class="sort" data-a="sort">${I('sort')}${SORT[s.sort]}</button><div class="seg"><button data-a="view" data-v="grid" aria-pressed="${s.view=='grid'}" aria-label="Плитка">${I('grid')}</button><button data-a="view" data-v="list" aria-pressed="${s.view=='list'}" aria-label="Список">${I('list')}</button></div></div>`;
+ const find=`<label class="find">${I('search')}<input id="${desk?'dq':'pq'}" type="search" placeholder="Поиск" aria-label="Поиск в «Личном»"></label>`;
+ const title=()=>s.sec=='star'?'Избранное':s.sec=='recent'?'Недавние':s.sec=='trash'?'Корзина':esc(here().n);
+ const nav=(k,i,t)=>`<button class="nav" data-a="sec" data-v="${k}" aria-pressed="${s.sec==k&&!s.tag}">${I(i)}${t}</button>`;
+ el.innerHTML=desk?`<aside class="side"></aside><div class="app"><div class="top"></div><div class="body"></div></div><aside class="info" hidden></aside><div class="ov"></div>`:`<div class="sb"><span>20:41</span><span><i class="bat"></i></span></div><div class="app"><div class="top"><div class="tt"></div>${find}<div class="cc"></div></div><div class="body"></div><button class="fab" data-a="add" aria-label="Добавить">${I('plus')}</button><nav class="tabs">${[['home','Главная'],['lib','Медиатека'],['music','Музыка'],['lock','Личное'],['search','Поиск']].map(([i,t])=>`<span class="${i=='lock'?'on':''}">${I(i)}${t}</span>`).join('')}</nav></div><div class="ov"></div>`;
+ const $=q=>el.querySelector(q);
+ if(desk)$('.top').innerHTML=`<div class="tl"><div class="tt g" style="flex:1"></div>${find}<button class="btn" style="height:40px;margin-left:10px" data-a="add">${I('plus')}Добавить</button></div><div class="cc"></div>`;
+ const draw=()=>{const b=s.path.length>1;
+  $('.tt').innerHTML=`<div class="tl">${b?`<button class="ib" style="margin-left:-12px" data-a="up" aria-label="Назад">${I('back')}</button>`:''}<b>${title()}</b>${desk?'':`<button class="ib" style="margin-right:-10px" data-a="lock" aria-label="Закрыть «Личное»">${I('lock')}</button>`}</div>${desk?crumb():''}`;
+  $('.cc').innerHTML=(desk?'':'')+chips()+(desk?'':crumb())+barr();
+  $('.body').innerHTML=s.sec=='trash'?'<div class="none">Корзина пуста</div>':list();$('.ov').innerHTML=s.locked?`<div class="shade" style="background:var(--bg);align-items:center"><div style="text-align:center;padding:30px"><div style="display:grid;place-items:center;margin-bottom:20px">${I('face').replace('class="i"','class="i" style="width:64px;height:64px"')}</div><h3 style="font-size:24px;margin:0 0 18px">«Личное» закрыто</h3><button class="btn" data-a="unlock">Открыть с Face ID</button><br><button class="it" style="justify-content:center;margin-top:8px" data-a="unlock">Ввести PIN</button></div></div>`:sheet();
+  if(desk){$('.side').innerHTML=`<b>Личное</b>${nav('all','folder','Все файлы')}${nav('recent','clock','Недавние')}${nav('star','star','Избранное')}${nav('trash','trash','Корзина')}<div class="cap">Теги</div>${Object.keys(TAG).map(t=>`<button class="nav" data-a="tag" data-v="${t}" aria-pressed="${s.tag==t}"><i class="dot" style="margin:0 6px;background:${TAG[t]}"></i>${t}</button>`).join('')}<div class="room">Занято 6 ГБ, свободно 1,8 ТБ<div class="pr" style="margin:8px 0 14px"><i style="width:3%"></i></div><button class="nav" style="padding:0" data-a="lock">${I('lock')}Закрыть «Личное»</button></div>`;
+   const f=s.sel,o=$('.info');o.hidden=!f;if(f)o.innerHTML=`${thumb(f)}<b>${esc(f.n)}</b><dl><dt>Размер</dt><dd>${size(f)}</dd><dt>Изменён</dt><dd>${day(f.d)}</dd><dt>Теги</dt><dd>${f.tags.join(', ')||'Нет'}</dd><dt>Видят</dt><dd>${(f.acc||[]).some(Boolean)?'Вы и другие':'Только вы'}</dd></dl><button class="btn" style="width:100%;height:42px;margin-bottom:10px" data-a="no">Открыть</button><button class="nav" data-a="menu" data-id="${f.id}">${I('more')}Все действия</button>`}};
+ el.addEventListener('input',e=>{if(e.target.type=='search'){s.q=e.target.value;draw()}});
+ el.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v,f=b.dataset.id&&all(root).find(x=>x.id==b.dataset.id);
+  if(a=='shade'&&e.target!=b)return;if(a=='shade'||a=='no')s.sheet=null;
+  if(a=='open'){if(f.kids){const p=[];let w=x=>{if(x==f)return 1;for(const k of x.kids||[])if(w(k)){p.unshift(k);return 1}};w(root);s.path=[root,...p];s.sel=null;s.kind=s.tag='';s.sec='all';$('.body').scrollTop=0}else if(desk)s.sel=s.sel==f?null:f;else{s.file=f;s.sheet='view'}}
+  if(a=='up'){s.path.pop();s.sel=null}if(a=='to'){s.path.length=+v+1;s.sel=null}
+  if(a=='kind'){s.kind=v;if(!v)s.tag=''}if(a=='tag'){s.tag=s.tag==v?'':v;s.sec='all';s.path=[root]}
+  if(a=='sec'){s.sec=v;s.tag=s.kind='';s.path=[root];s.sel=null}
+  if(a=='view')s.view=v;if(a=='sort'||a=='add')s.sheet=a;if(a=='sorted'){s.sort=v;s.sheet=null}
+  if(a=='menu'){s.file=f;s.sheet='menu'}if(a=='menu2')s.sheet='menu';if(a=='tags'||a=='share')s.sheet=a;
+  if(a=='star'){s.file.star=!s.file.star;s.sheet=null}
+  if(a=='tagit'){const t=s.file.tags;t.includes(v)?t.splice(t.indexOf(v),1):t.push(v)}
+  if(a=='acc'){s.file.acc[b.dataset.p]=+v}
+  if(a=='rm'){const w=x=>{if(!x.kids)return;x.kids=x.kids.filter(k=>k!=s.file);x.kids.forEach(w)};w(root);s.sheet=s.sel=null}
+  if(a=='mk'){here().kids.unshift(D('Новая папка',20270102,[]));s.sheet=null}
+  if(a=='load'){s.sheet=null;s.up=8;const t=setInterval(()=>{s.up+=12;if(s.up>=100){s.up='done';clearInterval(t);setTimeout(()=>{s.up=null;draw()},2200)}draw()},320)}
+  if(a=='lock'){s.locked=1;s.sheet=null}if(a=='unlock')s.locked=0;
+  draw()});
+ draw()}
+const WHO=[['Елена','#c9a0a0'],['Максим','#9db7c4'],['Гость','#a8a8ae']],ROLE=['Нет','Смотреть','Менять'];
+const people=r=>WHO.map(([n,c],p)=>`<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><span class="face" style="background:${c}">${n[0]}</span><b style="font-weight:600">${n}</b></div><div class="tri">${ROLE.map((t,v)=>`<button data-a="acc" data-p="${p}" data-v="${v}" aria-pressed="${r[p]==v}">${t}</button>`).join('')}</div>`).join('');
+files(document.getElementById('ph'),false);files(document.getElementById('dk'),true);
+const acc=document.getElementById('acc'),R=[1,0,0],da=()=>acc.innerHTML=`<h3 style="margin:0 0 16px;font-size:20px">Доступ ко всему «Личному»</h3><div style="display:flex;gap:12px;align-items:center;margin-bottom:20px"><span class="face" style="background:#f4f4f5">В</span><span><b style="font-weight:600;display:block;line-height:1.3">Вы</b><span style="color:var(--mut);font-size:14px">Владелец</span></span></div>${people(R)}`;
+acc.addEventListener('click',e=>{const b=e.target.closest('[data-a=acc]');if(b){R[b.dataset.p]=+b.dataset.v;da()}});da();
+
+// телевизор и телефон
+const tv=document.getElementById('tv'),lk=document.getElementById('lk'),say=document.getElementById('tvsay');let st,pin,run=0;
+const show=()=>{const open=st=='face'||st=='pin';
+ say.textContent={wait:'Ждёт PIN или телефон',ask:'Ждёт PIN или телефон',scan:'Проверяется лицо',face:'Открыто с телефона',pin:'Открыто по PIN, уведомление исчезло',no:'На телефоне нажали «Это не я»'}[st];
+ tv.innerHTML=`<div class="tvin">${open?`<h3>Личное</h3><div class="tvg">${root.kids.slice(0,10).map(f=>`<div>${thumb(f)}<span>${esc(f.n.replace(/\.\w+$/,''))}</span></div>`).join('')}</div>`:`<div class="lockv"><div>${I('lock')}<h3>${st=='no'?'Запрос отклонён':'«Личное» закрыто'}</h3><div class="ask">${I('phone')}<span>${st=='no'?'Можно открыть по PIN':'Подтвердите на телефоне<br>или введите PIN'}</span></div></div><div><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<pin?'f':''}"></i>`).join('')}</div><div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-n>${n}</button>`).join('')}<span></span><button data-n>0</button><button data-d aria-label="Стереть" style="display:grid;place-items:center">${I('del').replace('class="i"','class="i" style="width:3cqw;height:3cqw;margin:0"')}</button></div></div></div>`}</div>`;
+ const sb='<div class="sb" style="position:relative;z-index:1"><span></span><span><i class="bat"></i></span></div>';
+ lk.innerHTML=st=='ask'||st=='scan'?`${sb}<div class="conf"><div class="ring ${st=='scan'?'scan':''}">${I('face')}</div><h3>Открыть «Личное» на Apple TV?</h3><p>Гостиная, сейчас</p><div style="margin-top:auto;width:100%;display:grid;gap:10px"><button class="btn" data-k="yes">Открыть с Face ID</button><button class="btn two" data-k="no">Это не я</button></div></div>`
+ :st=='face'||st=='no'?`${sb}<div class="conf"><div class="ring">${I(st=='no'?'x':'check')}</div><h3>${st=='no'?'Не открыто':'Открыто на Apple TV'}</h3><p>${st=='no'?'Телевизор остался закрытым':'Гостиная'}</p>${st=='face'?'<div style="margin-top:auto;width:100%"><button class="btn two" data-k="close">Закрыть на телевизоре</button></div>':''}</div>`
+ :`${sb}<div class="lockscr"><div style="color:var(--ac2);font-weight:500">суббота, 2 января</div><div class="clock">20:41</div>${st=='pin'?'<div class="quiet">Уведомление исчезло само:<br>PIN уже ввели на телевизоре</div>':`<button class="push" data-k="push"><span class="logo"></span><span class="g"><b>Kinolune</b><span>Apple TV просит открыть «Личное»</span></span></button>`}</div>`};
+const reset=()=>{run++;st='wait';pin=0;show()};
+tv.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if('d'in b.dataset)pin=Math.max(0,pin-1);else if(pin<4)pin++;show();if(pin==4){st='pin';run++;const r=run;setTimeout(()=>r==run&&show(),220)}});
+lk.addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;if(k=='push')st='ask';if(k=='no')st='no';if(k=='close')return reset();if(k=='yes'){st='scan';const r=++run;setTimeout(()=>{if(r==run){st='face';show()}},1200)}show()});
+document.getElementById('again').onclick=reset;reset();
+}</script></body></html>

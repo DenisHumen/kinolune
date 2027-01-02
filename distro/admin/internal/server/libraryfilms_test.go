@@ -115,7 +115,14 @@ func TestFilmsPlace(t *testing.T) {
 	e.srv.Media = mediaproxy.New(dir + "/none")
 	first(false, 0, "the media server is not up yet")
 	e.srv.Media = media
+	// The note that it is made is written only when the library is on the disk (BUG-973).
+	synced := false
+	defer func(f func()) { syncDisks = f }(syncDisks)
+	syncDisks = func() { synced = len(list) == 1 && !e.srv.loadSteps().Library }
 	first(true, 1, "a fresh system")
+	if !synced || !e.srv.loadSteps().Library {
+		t.Error("the library could be lost in a power cut, and not made again")
+	}
 	if list[0]["path"] != "/var/srv/media/media/Фільми" || list[0]["name"] != "Фільми" || language != `{"language":"uk-UA"}` {
 		t.Errorf("%v %s", list, language)
 	}

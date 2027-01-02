@@ -50,7 +50,7 @@ func TestDemoServer(t *testing.T) {
 		// Only here: the fixtures of the console and its screens are made without them.
 		store := e.srv.Notices
 		_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
-			Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+			Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "reason": "full", "error": "restic: write data/3f: no space left on device (exit 1)"}})
 		_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
 			Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
 		_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,

@@ -118,7 +118,7 @@ func (m *Manager) finish(t Target, st *Status, err error) {
 		}
 		if code == FailDamaged || code == FailMismatch {
 			st.CheckError = text
-			m.raise("check:"+t.ID, notify.CodeBackupCheckFailed, notify.Critical, map[string]string{"name": t.Name, "id": t.ID, "error": text})
+			m.raise("check:"+t.ID, notify.CodeBackupCheckFailed, notify.Critical, map[string]string{"name": t.Name, "id": t.ID, "reason": code, "error": text})
 		} else {
 			m.raise("backup:"+t.ID, notify.CodeBackupFailed, notify.Critical, map[string]string{"name": t.Name, "id": t.ID, "reason": code, "error": text})
 		}

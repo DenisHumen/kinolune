@@ -122,6 +122,66 @@ func TestDiskOps(t *testing.T) {
 	do(CodeConflict, admin)
 }
 
+// A disk of an old RAID is let go and erased; one of our own storage, or with
+// something open on it, is not touched (BUG-972).
+func TestEraseOldRAID(t *testing.T) {
+	const tree = `{"blockdevices":[{"name":"null","path":"/dev/null","type":"disk","size":4000000000000,"children":[
+		{"name":"null1","path":"/dev/null1","type":"part","uuid":"11111111-aaaa-bbbb-cccc-222222222222","label":"oldnas:0","children":[{"name":"md127","path":"/dev/md127","type":"raid1","uuid":"fs","mountpoints":["OPEN"]}]},
+		{"name":"null2","path":"/dev/null2","type":"part","uuid":"33333333-aaaa-bbbb-cccc-444444444444","label":"oldnas:1","children":[{"name":"md126","path":"/dev/md126","type":"raid1","children":[{"name":"oldvg-vol","path":"/dev/mapper/oldvg-vol","type":"lvm","mountpoints":[null]}]}]},
+		{"name":"null3","path":"/dev/null3","type":"part","uuid":"55555555-aaaa-bbbb-cccc-666666666666","children":[{"name":"md125","path":"/dev/md125","type":"md"}]}]}]}`
+	const bare = `{"blockdevices":[{"name":"null","path":"/dev/null","type":"disk","size":4000000000000,"children":[{"name":"null1","path":"/dev/null1","type":"part"}]}]}`
+	for name, x := range map[string]struct {
+		open, conf string
+		erased     bool
+	}{
+		"foreign":  {"", "ARRAY /dev/md/media metadata=1.2 UUID=aaaaaaaa:bbbbbbbb:cccccccc:dddddddd\n", true},
+		"no conf":  {"", "", true},
+		"ours":     {"", "ARRAY /dev/md/media metadata=1.2 UUID=33333333:aaaabbbb:cccc4444:44444444\n", false},
+		"has open": {"/mnt", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, r, _ := diskHelper(t)
+			h.Storage.MDConf = filepath.Join(t.TempDir(), "mdadm.conf")
+			if x.conf != "" {
+				must(t, os.WriteFile(h.Storage.MDConf, []byte(x.conf), 0o644))
+			}
+			h.Run = &untilStopped{fakeRunner: r, held: strings.Replace(tree, "OPEN", x.open, 1), bare: bare}
+			_, err := h.Handle(t.Context(), Request{Op: OpDiskErase, Actor: "anna", ActorPassword: goodPW, Disks: []string{"/dev/null"}})
+			if x.erased {
+				must(t, err)
+				var got []string
+				for _, a := range r.argvs() {
+					if strings.HasPrefix(a, "mdadm") || strings.HasPrefix(a, "dmsetup") || strings.HasPrefix(a, "wipefs") {
+						got = append(got, a)
+					}
+				}
+				if want := "mdadm --stop /dev/md127; dmsetup remove --retry oldvg-vol; mdadm --stop /dev/md126; mdadm --stop /dev/md125; wipefs -a /dev/null"; strings.Join(got, "; ") != want {
+					t.Errorf("%q", got)
+				}
+			} else if e, ok := err.(*opError); !ok || e.code != CodeConflict || r.ran("wipefs") || r.ran("--stop") || r.ran("dmsetup") {
+				t.Errorf("%v: %v", err, r.argvs())
+			}
+		})
+	}
+}
+
+// untilStopped: lsblk shows the arrays on /dev/null until all of them are stopped.
+type untilStopped struct {
+	*fakeRunner
+	held, bare string
+}
+
+func (u *untilStopped) Run(ctx context.Context, stdin, name string, args ...string) (string, error) {
+	out, err := u.fakeRunner.Run(ctx, stdin, name, args...)
+	if name == "lsblk" && args[0] == "-J" && args[1] == "-b" && args[2] == "-o" {
+		if u.ran("--stop /dev/md125") {
+			return u.bare, nil
+		}
+		return u.held, nil
+	}
+	return out, err
+}
+
 // The spare disk waits ten minutes, and is not taken when it is too small or
 // has anything on it.
 func TestRepairWaits(t *testing.T) {

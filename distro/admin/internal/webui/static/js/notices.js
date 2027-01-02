@@ -5,7 +5,7 @@
 
 import { actionsOf } from './actions.js';
 import { button, linkButton } from './controls.js';
-import { driveName, errText, svcTitle } from './words.js';
+import { driveName, errText, reasonWord, svcTitle } from './words.js';
 import { bytes, num, percent, t, when } from './i18n.js';
 import { h } from './dom.js';
 import { hrefOf, nameOf, parse, refs } from './objects.js';
@@ -21,6 +21,11 @@ const fill = (text, vars) => String(text).split(/(\{\w+\})/).filter(Boolean).map
   return m && m[1] in vars ? vars[m[1]] : part;
 });
 const plain = (parts) => h('span', parts).textContent;
+
+/** The reason of a failed copy after its text; the words of the programs stay in the details (BUG-970). */
+const withReason = (text, p, word = reasonWord) => (p.reason && p.reason !== 'other' ? `${text} ${word(p.reason)}` : text);
+/** For a storage of this server: "the place for backups" is not what is full there. */
+const ownReason = (code) => (code === 'full' ? t('notice.no_room') : reasonWord(code));
 
 /** The drive of a kernel device name ("/dev/sdb", "sdb1"), from /disks. */
 export function driveByDevice(disks, dev) {
@@ -84,11 +89,11 @@ export function noticeWords(n, s) {
     case 'archive_lost':
       return { title: [t('notice.archive_lost.title', { pool: p.pool || '—', files: num(Number(p.files) || 0) })], body: t('notice.archive_lost.text', { files: num(Number(p.files) || 0) }), link: '#/storage' };
     case 'archive_failed':
-      return { title: [t('notice.archive_failed.title', { pool: p.pool || '—' })], body: t('notice.archive_failed.text', { error: p.error || '—' }), link: '#/storage' };
+      return { title: [t('notice.archive_failed.title', { pool: p.pool || '—' })], body: withReason(t('notice.archive_failed.text'), p, ownReason), details: p.error, link: '#/storage' };
     case 'no_reserve':
       return { title: [t('notice.no_reserve.title', { pool: p.pool || '—' })], body: t('notice.no_reserve.text'), link: '#/backups' };
     case 'snapshot_failed':
-      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: t('notice.snapshot_failed.text'), details: p.error, link: '#/backups' };
+      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: withReason(t('notice.snapshot_failed.text'), p, ownReason), details: p.error, link: '#/backups' };
     case 'snapshots_pruned':
       return { title: [t('notice.snapshots_pruned.title', { pool: p.pool || '—' })], body: t('notice.snapshots_pruned.text', { count: p.count || '—' }), link: '#/backups' };
     case 'snapshots_floor':
@@ -102,17 +107,17 @@ export function noticeWords(n, s) {
     case 'backup_key_waits':
       return { title: [t('notice.backup_key_waits.title', { name: p.name || '—' })], body: t('notice.backup_key_waits.text'), link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_failed':
-      return { title: [t('notice.backup_failed.title', { name: p.name || '—' })], body: t('notice.backup_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+      return { title: [t('notice.backup_failed.title', { name: p.name || '—' })], body: withReason(t('notice.backup_failed.text'), p), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_stale':
       return { title: [t('notice.backup_stale.title', { name: p.name || '—' })], body: t('notice.backup_stale.text', { last: p.last || '—' }), link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_check_failed':
-      return { title: [t('notice.backup_check_failed.title', { name: p.name || '—' })], body: t('notice.backup_check_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+      return { title: [t('notice.backup_check_failed.title', { name: p.name || '—' })], body: withReason(t('notice.backup_check_failed.text'), p), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_disk_done':
       return { title: [t('notice.backup_disk_done.title', { name: p.name || '—' })], body: t('notice.backup_disk_done.text') };
     case 'restore_done':
       return { title: [t('notice.restore_done.title', { name: p.name || '—' })], body: t('notice.restore_done.text', { files: p.files || '—', where: p.where || '—' }) };
     case 'restore_failed':
-      return { title: [t('notice.restore_failed.title', { name: p.name || '—' })], body: t('notice.restore_failed.text'), details: p.error, link: '#/backups' };
+      return { title: [t('notice.restore_failed.title', { name: p.name || '—' })], body: withReason(t('notice.restore_failed.text'), p), details: p.error, link: '#/backups' };
     default:
       return { title: [t('node.n_other')], body: '' };
   }
@@ -145,8 +150,8 @@ function own(x) {
     archive_held: () => [t('trouble.archive_held', { name }), t('notice.archive_held.text')],
     archive_failed: () => [t('notice.archive_failed.title', { pool: name }), t('trouble.archive_failed_text')],
     service_failed: () => [t('trouble.service', { name: svcTitle(x.item.name) }), x.ref === 'library/all' ? t('trouble.service_media') : x.ref === 'group/shares' ? t('trouble.service_smb') : t('trouble.service_text')],
-    backup_failed: () => [t('notice.backup_failed.title', { name }), t('notice.backup_failed.text')],
-    backup_damaged: () => [t('notice.backup_check_failed.title', { name }), t('notice.backup_check_failed.text')],
+    backup_failed: () => [t('notice.backup_failed.title', { name }), withReason(t('notice.backup_failed.text'), { reason: x.item?.status?.error })],
+    backup_damaged: () => [t('notice.backup_check_failed.title', { name }), withReason(t('notice.backup_check_failed.text'), { reason: x.item?.status?.error })],
     backup_key: () => [t('notice.backup_key_waits.title', { name }), t('notice.backup_key_waits.text')],
     backup_stopped: () => [t('trouble.backup_stopped', { name }), t('notice.backup_failed.text')],
     versions_paused: () => [t('trouble.versions_paused', { name }), t('trouble.versions_paused_text')],
