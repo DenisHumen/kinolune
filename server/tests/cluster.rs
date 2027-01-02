@@ -297,3 +297,90 @@ async fn libraries_show_the_same_in_any_order() {
     a.stop().await;
     b.stop().await;
 }
+
+/// BUG-789: B is killed soon after it met C. It must still know C when it
+/// starts again: a deletion that C has not seen stays until C has it, or
+/// C's older mark would come back on B and not on A, which still holds the
+/// deletion.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_killed_server_remembers_the_members_it_met() {
+    const T: u64 = 1_760_000_000_000;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut a = Node::new(tmp.path(), "a", &[]);
+    let mut b = Node::new(tmp.path(), "b", &[&a]);
+    let mut c = Node::new(tmp.path(), "c", &[&b]);
+    let key: MediaKey = "tmdb:movie:1".parse().unwrap();
+    let profile = || "default".to_owned();
+    let op = |n: &Node, at: u64, body: OpBody| Op {
+        aliases: Vec::new(),
+        op_id: OpId::new_v7(),
+        hlc: Hlc {
+            wall_ms: T + at,
+            counter: 0,
+            device: n.id(),
+        },
+        body,
+    };
+
+    // B meets C. The name comes in B's own words, which it says only to a
+    // member it has written down.
+    b.start().await;
+    c.start().await;
+    wait("B greets C", || {
+        let rows = c.hub().cluster_rows();
+        rows.iter().any(|r| !r.name.is_empty())
+    })
+    .await;
+    // What a kill -9 leaves of B: a stop in order would save everything.
+    let (db, killed) = (b.data.join("sync.sqlite3"), tmp.path().join("killed"));
+    Connection::open(&db)
+        .unwrap()
+        .execute("VACUUM INTO ?1", [killed.to_str().unwrap()])
+        .unwrap();
+    c.stop().await;
+    b.stop().await;
+    for left in ["sync.sqlite3-wal", "sync.sqlite3-shm"] {
+        let _ = std::fs::remove_file(b.data.join(left));
+    }
+    std::fs::rename(&killed, &db).unwrap();
+
+    // C alone: watched. Then, without C, A and B: unmarked later.
+    c.start().await;
+    let watched = OpBody::Watched {
+        profile: profile(),
+        key: key.clone(),
+    };
+    c.hub().originate(vec![op(&c, 10, watched)]).await;
+    c.stop().await;
+    a.start().await;
+    b.start().await;
+    b.play(1, 5..=5).await;
+    let unmarked = OpBody::Unwatch {
+        profile: profile(),
+        key,
+    };
+    b.hub().originate(vec![op(&b, 20, unmarked)]).await;
+    let a_id = a.id();
+    wait("A has it all and B knows the time", || {
+        let rows = b.hub().cluster_rows();
+        rows.iter().any(|r| r.node == a_id && r.lag_ops == 0)
+            && a.hub().vector() == b.hub().vector()
+            && pa_sync::skew::ClusterTime::global().is_measured()
+    })
+    .await;
+    // Two rounds are enough to drop a deletion that everybody has.
+    b.compact().await;
+    b.compact().await;
+
+    c.start().await;
+    wait("all have C's mark", || {
+        let all = a.hub().vector();
+        all.0.len() == 2 && all == b.hub().vector() && all == c.hub().vector()
+    })
+    .await;
+    let marks = [&a, &b, &c].map(|n| shown(n, 1).map(|(_, watched, _)| watched));
+    assert_eq!(marks, [Some(false); 3]);
+    for n in [&mut a, &mut b, &mut c] {
+        n.stop().await;
+    }
+}
