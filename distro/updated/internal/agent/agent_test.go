@@ -502,14 +502,14 @@ func TestPlaybackStartsWhileApplying(t *testing.T) {
 	e.fb.Publish(ref, v2)
 	ctx := context.Background()
 	e.a.Tick(ctx, e.clk.Now()) // download at 14:00
-	// First answer (before unlock) free, second (right before reboot) busy.
+	// First answer free, second (right before the snapshot) busy.
 	e.veto.set(vetoAnswer{}, vetoAnswer{busy: true})
 	e.clk.Set(day(3, 0).AddDate(0, 0, 1))
 	e.a.Tick(ctx, e.clk.Now())
-	if e.reboots.Load() != 0 || !e.called("upgrade --from-downloaded") {
+	if e.reboots.Load() != 0 || e.called("upgrade --from-downloaded") {
 		t.Fatalf("reboots %d calls %v", e.reboots.Load(), e.fb.CallList())
 	}
-	if got := e.state(); got != PhaseStaged {
+	if got := e.state(); got != PhaseDownloaded { // locked, a restart does not install it
 		t.Fatalf("state = %s", got)
 	}
 	e.veto.set(vetoAnswer{})
@@ -787,8 +787,27 @@ func TestSnapshotFailureBlocksReboot(t *testing.T) {
 	if e.reboots.Load() != 0 || st.Update.LastError == nil || !strings.Contains(st.Update.LastError.Message, "snapshot of /var") {
 		t.Fatalf("reboots=%d last_error=%+v", e.reboots.Load(), st.Update.LastError)
 	}
-	if st.Update.State != PhaseStaged {
+	// Still locked: a restart asked for elsewhere does not install it (BUG-892).
+	if st.Update.State != PhaseDownloaded {
 		t.Fatalf("state = %s", st.Update.State)
+	}
+	e.fb.Boot()
+	if e.fb.Booted() != v1.Digest {
+		t.Fatalf("booted %s without a snapshot", e.fb.Booted())
+	}
+}
+
+// The version could not be unlocked: this start is not a try of it.
+func TestAFailedUnlockTakesTheMarkBack(t *testing.T) {
+	e, vs, _ := newVarEnv(t)
+	e.fb.Publish(ref, v2)
+	e.fb.SetFail("upgrade --from-downloaded", "no")
+	before := vs.confirms
+	e.a.Apply("now")
+	e.a.Wait()
+	st := e.a.Status(context.Background())
+	if e.reboots.Load() != 0 || st.Update.State != PhaseDownloaded || st.LastApply != nil || vs.confirms != before+1 {
+		t.Fatalf("reboots=%d state=%s last=%+v confirms=%d", e.reboots.Load(), st.Update.State, st.LastApply, vs.confirms)
 	}
 }
 

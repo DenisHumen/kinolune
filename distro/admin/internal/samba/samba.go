@@ -28,6 +28,7 @@ const (
 	SettingsPath = "/var/lib/alpha/samba/settings.json"
 	ImportPath   = "/var/lib/alpha/samba/import.smbpasswd"
 	MediaDir     = "/var/srv/media"
+	FreeCommand  = "/usr/libexec/alpha/kinolune-samba-free"
 	UsersDir     = "/var/srv/users"
 	// UsersSnapshots: the versions of the personal folders (DIST-027).
 	UsersSnapshots = "/var/srv/system/snapshots/users"
@@ -120,6 +121,9 @@ func Render(s Settings) string {
 	w("[Media]")
 	w("    comment = %s", mediaComment)
 	w("    path = %s", MediaDir)
+	// The storages are mounted one level lower: without this a Mac is told
+	// the free space of the system partition and refuses a large folder.
+	w("    dfree command = %s", FreeCommand)
 	w("    browseable = yes")
 	w("    read only = no")
 	if s.MediaGuestRead {

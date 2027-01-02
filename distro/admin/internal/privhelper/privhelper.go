@@ -1144,6 +1144,7 @@ func (h *Helper) deleteUser(ctx context.Context, req Request) error {
 			return err
 		}
 	}
+	h.keepTrash(req.User, "deleted-"+req.User+"-"+stamp)
 	if _, err := h.Run.Run(ctx, "", "userdel", "-r", "--", req.User); err != nil {
 		return err
 	}
