@@ -1,19 +1,32 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
 import '../l10n/l10n.dart';
+import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
+import 'focusable.dart';
 
 /// A QR code of [data], dark modules on white with a quiet zone (UI-019): a
 /// soft plate of light in the dark room (DSN-054), the corners as round as
 /// its quiet zone allows.
 class QrCodeView extends StatelessWidget {
-  const QrCodeView({super.key, required this.data, this.size = 220});
+  const QrCodeView({
+    super.key,
+    required this.data,
+    this.size = 220,
+    this.opens = false,
+  });
 
   final String data;
   final double size;
+
+  /// [data] is a page this device can open itself: a tap does it (BUG-943),
+  /// nobody can scan the screen they hold. Never on a TV.
+  final bool opens;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +38,7 @@ class QrCodeView extends StatelessWidget {
     );
     // Named for screen readers (QA-009); the code it carries is shown as
     // text or a link next to it wherever it is used.
-    return Semantics(
+    final code = Semantics(
       image: true,
       label: context.l10n.commonQrCode,
       child: Container(
@@ -44,6 +57,16 @@ class QrCodeView extends StatelessWidget {
         padding: EdgeInsets.all(size / 12),
         child: CustomPaint(painter: _QrPainter(image)),
       ),
+    );
+    if (!opens || KDensity.of(context).isTv) return code;
+    return KFocusable(
+      key: const ValueKey('qr-open'),
+      radius: size * .1,
+      shadow: false,
+      ownNode: true,
+      semanticLabel: context.l10n.serverTwitchOpenPage,
+      onActivate: () => unawaited(openExternalLink(Uri.parse(data))),
+      builder: (_, _) => code,
     );
   }
 }
