@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,12 +35,15 @@ type Machine struct {
 	// NetworkTime: the clock is set from the network; Synced: it has been.
 	NetworkTime *bool `json:"network_time,omitempty"`
 	Synced      bool  `json:"synced,omitempty"`
+	// Clock, in a change only: the right time, for a server without internet
+	// whose clock is wrong.
+	Clock *time.Time `json:"clock,omitempty"`
 }
 
 // One name without dots: the address at home is <name>.local.
 var hostnameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Check refuses with one of the words name, timezone, language.
+// Check refuses with one of the words name, timezone, language, clock.
 func (m Machine) Check() error {
 	if m.Hostname != "" && (!hostnameRE.MatchString(m.Hostname) || m.Hostname == "localhost") {
 		return errors.New("name")
@@ -51,6 +55,9 @@ func (m Machine) Check() error {
 	}
 	if m.Language != "" && !slices.Contains(Languages, m.Language) {
 		return errors.New("language")
+	}
+	if c := m.Clock; c != nil && (c.Year() < 2026 || c.Year() > 2099) {
+		return errors.New("clock")
 	}
 	return nil
 }
@@ -99,6 +106,14 @@ func (h *Helper) setMachine(ctx context.Context, want Machine) error {
 			return err
 		}
 	}
+	if want.Clock != nil {
+		if have.Synced {
+			return fail(CodeConflict, "the clock is set from the network")
+		}
+		if err := h.setClock(ctx, *want.Clock, have.NetworkTime != nil && *have.NetworkTime); err != nil {
+			return err
+		}
+	}
 	if on := want.NetworkTime; on != nil && (have.NetworkTime == nil || *on != *have.NetworkTime) {
 		word := "false"
 		if *on {
@@ -141,6 +156,36 @@ func (h *Helper) setMachine(ctx context.Context, want Machine) error {
 		h.log().Info("renamed", "from", have.Hostname, "to", want.Hostname)
 	}
 	return nil
+}
+
+var clockWait = 250 * time.Millisecond
+
+// setClock sets the clock by hand. timedated refuses while the network may set
+// it, so that rests meanwhile: once there is internet, it corrects the rest.
+func (h *Helper) setClock(ctx context.Context, to time.Time, network bool) error {
+	asked := time.Now()
+	if network {
+		if _, err := h.Run.Run(ctx, "", "timedatectl", "set-ntp", "false"); err != nil {
+			return err
+		}
+	}
+	var err error
+	// Stopping takes a moment, and until then the answer is no.
+	for try := range 20 {
+		if try > 0 {
+			time.Sleep(clockWait)
+		}
+		at := to.Add(time.Since(asked)) // monotonic
+		if _, err = h.Run.Run(ctx, "", "timedatectl", "set-time", "@"+strconv.FormatInt(at.Unix(), 10)); err == nil {
+			h.log().Info("the clock is set by hand", "to", at.UTC())
+			break
+		}
+	}
+	if network {
+		_, on := h.Run.Run(ctx, "", "timedatectl", "set-ntp", "true")
+		err = errors.Join(err, on)
+	}
+	return err
 }
 
 // installInfo is install.json as it is: what this program does not know stays.

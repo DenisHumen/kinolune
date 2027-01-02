@@ -5,7 +5,7 @@ import { put } from '../api.js';
 import { LANGS, currentLang } from '../i18n.js';
 import { hostname } from '../objects.js';
 import { store } from '../store.js';
-import { button, dialog, duration, facts, field, h, linkButton, live, panel, points, say, select, settingRow, t, toast } from '../ui.js';
+import { button, dialog, duration, errText, facts, field, h, linkButton, live, panel, points, say, select, settingRow, t, toast } from '../ui.js';
 import { windowForm } from './system-form.js';
 
 const DRIFT = 2 * 60 * 1000;
@@ -56,8 +56,13 @@ async function timeForm(m) {
   const net = settingRow({ title: t('mach.net'), description: t('mach.net_text'), checked: m.network_time !== false, testid: 'net-time' });
   const ok = await windowForm({
     title: t('mach.time_title'), testid: 'time-form', ok: t('common.save'), body: [field({ label: t('mach.zone'), control: list }), shows, net],
+    // No internet, and the clock is off: the right time is at hand.
+    also: !m.synced && Math.abs(drift()) > DRIFT ? [{ label: t('mach.take_time'), kind: 'ghost', value: 'take', testid: 'take-time' }] : [],
     onOk: () => change({ timezone: list.value, network_time: net.querySelector('input').checked }),
   });
+  if (ok === 'take') {
+    try { await change({ timezone: list.value, clock: new Date().toISOString() }); } catch (e) { toast(errText(e), 'bad'); return; }
+  }
   if (ok) toast(t('common.saved'), 'ok');
 }
 
