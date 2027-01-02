@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Local};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -25,6 +26,7 @@ use crate::log;
 use crate::log::Log;
 use crate::rollout::{Reason, Rollout};
 use crate::settings::{AutoMode, Patch, Settings, Store, Window};
+use crate::time;
 use crate::varsnap::{self, VarSnap};
 use crate::veto::Veto;
 
@@ -54,7 +56,8 @@ impl Kind {
 #[derive(Clone, Debug, Serialize)]
 pub struct Operation {
     pub kind: Kind,
-    pub started_at: DateTime<Local>,
+    #[serde(with = "time::local")]
+    pub started_at: Timestamp,
     /// Started by the scheduler.
     pub auto: bool,
 }
@@ -88,7 +91,7 @@ pub struct Config {
     pub rollout: Option<Box<dyn Rollout>>,
     pub veto: Box<dyn Veto>,
     pub machine: Box<dyn Machine>,
-    pub now: fn() -> DateTime<Local>,
+    pub now: fn() -> Timestamp,
     /// Ends the background operations.
     pub cancel: CancellationToken,
 }
@@ -157,7 +160,7 @@ impl Agent {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn now(&self) -> DateTime<Local> {
+    fn now(&self) -> Timestamp {
         (self.cfg.now)()
     }
 
@@ -317,7 +320,8 @@ impl Agent {
         let result = work.await;
         self.refresh(&self.cfg.cancel).await;
         let now = self.now();
-        let duration = (now - op.started_at).num_nanoseconds().unwrap_or_default();
+        let duration =
+            i64::try_from(now.duration_since(op.started_at).as_nanos()).unwrap_or_default();
         let mut inner = self.lock();
         inner.op = None;
         match &result {
@@ -836,7 +840,7 @@ impl Agent {
 
     /// One step: the periodic check, the download in the background, the
     /// installation in the maintenance window.
-    async fn tick(&self, now: DateTime<Local>) {
+    async fn tick(&self, now: Timestamp) {
         let (settings, last_check, last_attempt) = {
             let inner = self.lock();
             if inner.op.is_some() {
@@ -921,7 +925,9 @@ impl Agent {
         {
             return;
         }
-        if !Window::parse(&settings.window).is_ok_and(|w| w.contains(&now)) {
+        if !Window::parse(&settings.window)
+            .is_ok_and(|w| w.contains(&now.to_zoned_datetime(TimeZone::system())))
+        {
             return;
         }
         if let Some(reason) = self.in_use().await {
@@ -942,7 +948,7 @@ impl Agent {
         }
     }
 
-    fn may_retry(&self, kind: Kind, now: DateTime<Local>) -> bool {
+    fn may_retry(&self, kind: Kind, now: Timestamp) -> bool {
         passed(now, self.lock().failed_at.get(&kind).copied(), RETRY_AFTER)
     }
 
@@ -1034,8 +1040,10 @@ impl Wanted {
 
 /// Whether `pause` has passed since `since`. Yes as well when that lies in the
 /// future: the clock was set back, and nobody knows how long ago it was.
-fn passed(now: DateTime<Local>, since: Option<DateTime<Local>>, pause: Duration) -> bool {
-    since.is_none_or(|since| (now - since).to_std().is_ok_and(|d| d >= pause) || since > now)
+fn passed(now: Timestamp, since: Option<Timestamp>, pause: Duration) -> bool {
+    since.is_none_or(|since| {
+        Duration::try_from(now.duration_since(since)).is_ok_and(|d| d >= pause) || since > now
+    })
 }
 
 #[cfg(test)]

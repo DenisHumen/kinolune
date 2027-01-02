@@ -322,8 +322,8 @@ async fn the_state_keeps_its_form() {
             "/last_error/at",
         ] {
             let t = v.pointer_mut(at).unwrap();
-            let read: DateTime<chrono::Utc> = t.as_str().unwrap().parse().unwrap();
-            *t = read.to_rfc3339().into();
+            let read: Timestamp = t.as_str().unwrap().parse().unwrap();
+            *t = read.to_string().into();
         }
         v
     };

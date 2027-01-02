@@ -4,9 +4,8 @@
 
 pub mod fakebootc;
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -16,11 +15,18 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 
-/// Writes a shell script and returns its path.
+/// Writes a shell script and returns its path. Another process writes it: a
+/// program that a test beside this one starts would inherit the open file, and
+/// the kernel does not run a file that somebody writes ("text file busy").
 pub fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let write = r#"printf '#!/bin/sh\n%s' "$2" > "$1" && chmod 755 "$1""#;
+    let status = Command::new("sh")
+        .args(["-c", write, "sh"])
+        .arg(&path)
+        .arg(body)
+        .status();
+    assert!(status.unwrap().success());
     path
 }
 

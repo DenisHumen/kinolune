@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::task::JoinHandle;
 
 use super::*;
 use crate::agent::{Config, Machine};
@@ -54,6 +55,8 @@ struct Fixture {
     agent: Arc<Agent>,
     logs: Buffer,
     stop: CancellationToken,
+    /// The loop that accepts connections.
+    accepts: JoinHandle<()>,
 }
 
 impl Fixture {
@@ -80,7 +83,7 @@ impl Fixture {
             rollout: None,
             veto: Box::new(veto::All(Vec::new())),
             machine: Box::new(Restarts(fb.clone())),
-            now: chrono::Local::now,
+            now: jiff::Timestamp::now,
             cancel: stop.clone(),
         };
         let client = bootc::Client {
@@ -96,13 +99,14 @@ impl Fixture {
             connections: TaskTracker::new(),
         };
         let listener = UnixListener::bind(dir.path().join("sock")).unwrap();
-        tokio::spawn(Arc::new(server).serve(listener, door));
+        let accepts = tokio::spawn(Arc::new(server).serve(listener, door));
         Fixture {
             dir,
             fb,
             agent,
             logs,
             stop,
+            accepts,
         }
     }
 
@@ -318,7 +322,7 @@ async fn methods_and_bodies() {
 /// A stop answers the request that is there and takes no more.
 #[tokio::test]
 async fn stop() {
-    let f = Fixture::admin().await;
+    let mut f = Fixture::admin().await;
     let sock = f.dir.path().join("sock");
     let mut idle = UnixStream::connect(&sock).await.unwrap();
     idle.write_all(b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -330,7 +334,7 @@ async fn stop() {
     f.stop.cancel();
     let mut rest = String::new();
     idle.read_to_string(&mut rest).await.unwrap(); // the connection is closed
-    assert!(UnixStream::connect(&sock).await.is_err());
+    (&mut f.accepts).await.unwrap(); // and no other is taken
 }
 
 #[tokio::test]

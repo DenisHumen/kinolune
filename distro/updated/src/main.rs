@@ -21,6 +21,7 @@ mod settings;
 mod sockets;
 #[cfg(test)]
 mod testing;
+mod time;
 mod varsnap;
 mod veto;
 
@@ -33,7 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Local;
+use jiff::Timestamp;
 use tokio::process::Command;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
@@ -119,7 +120,7 @@ fn run(flags: &Flags) -> Result<()> {
         rollout: rollout(flags, &log),
         veto: veto(flags, &log),
         machine: Box::new(Systemd { reboot }),
-        now: Local::now,
+        now: Timestamp::now,
         cancel: cancel.clone(),
         log: log.clone(),
     };

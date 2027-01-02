@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, FixedOffset};
+use jiff::Timestamp;
 use serde::Deserialize;
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
@@ -99,10 +99,11 @@ pub struct ImageStatus {
 
 impl ImageStatus {
     /// When the image was built; `None` when it does not say.
-    pub fn built(&self) -> Option<DateTime<FixedOffset>> {
-        DateTime::parse_from_rfc3339(&self.timestamp)
+    pub fn built(&self) -> Option<Timestamp> {
+        self.timestamp
+            .parse::<Timestamp>()
             .ok()
-            .filter(|t| t.timestamp() > 0)
+            .filter(|t| t.as_second() > 0)
     }
 }
 

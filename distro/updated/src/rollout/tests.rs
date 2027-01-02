@@ -22,7 +22,7 @@ pub fn manifest(digest: &str, percent: i64, halt: bool) -> Manifest {
         digest: digest.into(),
         percent,
         halt,
-        issued_at: DateTime::from_timestamp(1, 0),
+        issued_at: Some(Timestamp::from_second(1).unwrap()),
         ..Default::default()
     }
 }
@@ -170,7 +170,7 @@ fn source(url: String) -> Source {
         url,
         keys: vec![key(TEST_PUB)],
         machine_id: "m".into(),
-        now: || DateTime::from_timestamp(NOW.get(), 0).unwrap(),
+        now: || Timestamp::from_second(NOW.get()).unwrap(),
         seen: Mutex::default(),
     }
 }
@@ -205,7 +205,7 @@ async fn source_keeps_the_newest() {
     let s = source(format!("{}/channels/{{channel}}.json", srv.url));
     let mut halted = manifest("sha256:1", 100, true);
     halted.issued_at = Some("2026-12-19T10:00:00Z".parse().unwrap());
-    let long_ago = DateTime::from_timestamp(0, 0).unwrap();
+    let long_ago = Timestamp::UNIX_EPOCH;
     s.seen.lock().unwrap().insert(
         "stable".into(),
         Seen {

@@ -41,7 +41,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize, Serializer};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -101,7 +101,7 @@ pub struct Update {
 #[serde(default)]
 pub struct Pending {
     pub snapshot: String,
-    pub created: DateTime<Utc>,
+    pub created: Timestamp,
     #[serde(flatten)]
     pub update: Update,
     /// The new deployment has booted at least once since the snapshot.
@@ -130,7 +130,7 @@ pub enum SnapshotKind {
 pub struct Snapshot {
     pub name: String,
     pub kind: SnapshotKind,
-    pub created: DateTime<Utc>,
+    pub created: Timestamp,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub from_version: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -141,7 +141,7 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Restore {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub snapshot: String,
     pub replaced: String,
     /// The version that did not hold.
@@ -277,7 +277,7 @@ pub struct Manager {
     /// How many snapshots stay.
     pub keep: usize,
     pub tools: Box<dyn Btrfs>,
-    pub now: fn() -> DateTime<Utc>,
+    pub now: fn() -> Timestamp,
     pub log: Log,
     /// One call at a time: there is one folder to mount at.
     pub busy: Mutex<()>,
@@ -344,7 +344,7 @@ impl Top {
                 None => Snapshot {
                     name,
                     kind: SnapshotKind::PreUpdate,
-                    created: DateTime::UNIX_EPOCH,
+                    created: Timestamp::UNIX_EPOCH,
                     from_version: String::new(),
                     to_version: String::new(),
                 },
@@ -371,8 +371,8 @@ fn exists<T>(read: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
-fn stamp(t: DateTime<Utc>) -> String {
-    t.format("%Y%m%dT%H%M%SZ").to_string()
+fn stamp(t: Timestamp) -> String {
+    t.strftime("%Y%m%dT%H%M%SZ").to_string()
 }
 
 impl Manager {
@@ -384,7 +384,7 @@ impl Manager {
             mount_dir: "/run/alpha-varsnap".into(),
             keep,
             tools: Box::new(Tools),
-            now: Utc::now,
+            now: Timestamp::now,
             log,
             busy: Mutex::new(()),
         }
@@ -713,13 +713,16 @@ fn unescape(s: &str) -> OsString {
 /// `ostree=/ostree/boot.N/<stateroot>/<bootcsum>/<i>` is a chain of links into
 /// `<sysroot>/ostree/deploy/<stateroot>/deploy/<checksum>.<serial>`.
 pub fn booted_checksum(cmdline: &Path, sysroot: &Path) -> io::Result<String> {
-    let text = fs::read(cmdline)?;
+    let about =
+        |path: &Path, e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
+    let text = fs::read(cmdline).map_err(|e| about(cmdline, e))?;
     let text = String::from_utf8_lossy(&text);
     let link = text
         .split_whitespace()
         .find_map(|f| f.strip_prefix("ostree="))
         .ok_or_else(|| io::Error::other("no ostree= on the kernel command line"))?;
-    let path = fs::canonicalize(sysroot.join(link.trim_start_matches('/')))?;
+    let link = sysroot.join(link.trim_start_matches('/'));
+    let path = fs::canonicalize(&link).map_err(|e| about(&link, e))?;
     match path
         .file_name()
         .and_then(|n| n.to_str())

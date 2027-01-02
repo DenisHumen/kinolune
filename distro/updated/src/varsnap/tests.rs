@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::symlink;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use chrono::TimeZone;
+use jiff::SignedDuration;
 use tempfile::TempDir;
 
 use super::*;
@@ -108,8 +108,8 @@ impl Env {
             mount_dir: at("top"),
             tools: Box::new(fs.clone()),
             now: || {
-                Utc.with_ymd_and_hms(2026, 11, 26, 3, 0, 0).unwrap()
-                    + chrono::Duration::hours(HOUR.get())
+                "2026-11-26T03:00:00Z".parse::<Timestamp>().unwrap()
+                    + SignedDuration::from_hours(HOUR.get())
             },
             ..Manager::new(3, Buffer::default().log(Format::Text))
         };

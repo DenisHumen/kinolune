@@ -17,7 +17,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -40,7 +40,7 @@ pub struct Manifest {
     halt: bool,
     /// Orders manifests: an older one never replaces a newer one, so a
     /// replayed manifest cannot lift a halt.
-    issued_at: Option<DateTime<Utc>>,
+    issued_at: Option<Timestamp>,
     /// Why, for the log and the web control.
     note: String,
     /// Release notes by language (DIST-036).
@@ -198,14 +198,14 @@ pub struct Source {
     url: String,
     keys: Vec<PublicKey>,
     machine_id: String,
-    now: fn() -> DateTime<Utc>,
+    now: fn() -> Timestamp,
     seen: Mutex<HashMap<String, Seen>>,
 }
 
 /// The newest manifest of a channel and when it was fetched.
 struct Seen {
     manifest: Manifest,
-    at: DateTime<Utc>,
+    at: Timestamp,
 }
 
 /// A manifest is fetched again after this long.
@@ -246,7 +246,7 @@ impl Source {
             url: url.to_owned(),
             keys,
             machine_id,
-            now: Utc::now,
+            now: Timestamp::now,
             seen: Mutex::default(),
         })
     }
@@ -256,7 +256,7 @@ impl Source {
         let now = (self.now)();
         if let Some(seen) = self.seen.lock().unwrap_or_else(PoisonError::into_inner).get(channel)
             // A clock that was set back does not keep an old manifest.
-            && (now - seen.at).to_std().is_ok_and(|age| age < MAX_AGE)
+            && Duration::try_from(now.duration_since(seen.at)).is_ok_and(|age| age < MAX_AGE)
         {
             return Ok(seen.manifest.clone());
         }

@@ -15,7 +15,8 @@ use std::collections::VecDeque;
 use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
-use chrono::TimeZone;
+use jiff::SignedDuration;
+use jiff::civil::date;
 use tempfile::TempDir;
 
 use super::status::Status;
@@ -37,19 +38,26 @@ const CHECK: &str = "upgrade --check";
 const DOWNLOAD: &str = "upgrade --download-only";
 const UNLOCK: &str = "upgrade --from-downloaded";
 
-thread_local!(static NOW: Cell<DateTime<Local>> = Cell::new(day(14, 0)));
+thread_local!(static NOW: Cell<Timestamp> = Cell::new(day(14, 0)));
+
+fn on(day: jiff::civil::Date, h: i8, m: i8) -> Timestamp {
+    day.at(h, m, 0, 0)
+        .to_zoned_datetime(TimeZone::system())
+        .unwrap()
+        .timestamp()
+}
 
 /// 2026-11-25 hh:mm, and the same time of the days after it.
-fn day(h: u32, m: u32) -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 11, 25, h, m, 0).unwrap()
+fn day(h: i8, m: i8) -> Timestamp {
+    on(date(2026, 11, 25), h, m)
 }
 
-fn next_day(h: u32, m: u32) -> DateTime<Local> {
-    day(h, m) + chrono::Duration::days(1)
+fn next_day(h: i8, m: i8) -> Timestamp {
+    on(date(2026, 11, 26), h, m)
 }
 
-fn minutes(n: i64) -> chrono::Duration {
-    chrono::Duration::minutes(n)
+fn minutes(n: i64) -> SignedDuration {
+    SignedDuration::from_mins(n)
 }
 
 /// What the machine does when it restarts.
@@ -170,7 +178,7 @@ impl VarSnap for Arc<FakeVar> {
         *self.saved.lock().unwrap() = fs::read(&self.state_file).unwrap();
         self.st.lock().unwrap().pending = Some(varsnap::Pending {
             snapshot: snapshot.clone(),
-            created: chrono::Utc::now(),
+            created: Timestamp::now(),
             update,
             to_booted: false,
         });
@@ -199,7 +207,7 @@ impl FakeVar {
         let mut st = self.st.lock().unwrap();
         let p = st.pending.take().unwrap();
         st.last_restore = Some(varsnap::Restore {
-            at: chrono::Utc::now(),
+            at: Timestamp::now(),
             snapshot: p.snapshot,
             replaced: String::new(),
             version: p.update.to_version,
@@ -365,7 +373,7 @@ impl Env {
     async fn tick(&self) {
         self.a.tick(NOW.get()).await;
     }
-    async fn tick_at(&self, t: DateTime<Local>) {
+    async fn tick_at(&self, t: Timestamp) {
         NOW.set(t);
         self.tick().await;
     }
@@ -375,8 +383,11 @@ impl Env {
     /// the machine starts the agent anew.
     async fn nights(&mut self, n: usize) {
         for _ in 0..n {
-            let today = NOW.get().date_naive().and_hms_opt(21, 0, 0).unwrap();
-            let evening = today.and_local_timezone(Local).unwrap();
+            let evening = on(
+                NOW.get().to_zoned_datetime(TimeZone::system()).date(),
+                21,
+                0,
+            );
             let night = (0..120).map(|m| evening + minutes(6 * 60 + m));
             for t in std::iter::once(evening).chain(night) {
                 let before = self.reboots();

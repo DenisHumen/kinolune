@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::{DateTime, Local};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{Error, Kind, Operation, Other};
@@ -18,7 +18,7 @@ use crate::log;
 use crate::log::Log;
 use crate::rollout::Decision;
 use crate::settings::{CHANNELS, Settings, Store};
-use crate::{json, varsnap};
+use crate::{json, time, varsnap};
 
 /// state.json. Its form is shared with the versions of the agent before and
 /// after this one: an update and a rollback read each other's file. A field
@@ -26,10 +26,10 @@ use crate::{json, varsnap};
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_check: Option<DateTime<Local>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_attempt: Option<DateTime<Local>>,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::maybe_local")]
+    pub last_check: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::maybe_local")]
+    pub last_attempt: Option<Timestamp>,
     /// The person asked to install in the next maintenance window.
     pub pending_apply: bool,
     /// The version that request was made for: another one is not installed in
@@ -66,7 +66,8 @@ pub struct ApplyRecord {
     pub digest: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
-    pub at: DateTime<Local>,
+    #[serde(with = "time::local")]
+    pub at: Timestamp,
     /// The digest that ran before.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub from: String,
@@ -99,11 +100,12 @@ pub struct OpError {
     pub code: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
-    pub at: DateTime<Local>,
+    #[serde(with = "time::local")]
+    pub at: Timestamp,
 }
 
 impl OpError {
-    pub fn new(op: Kind, e: &Error, at: DateTime<Local>) -> Self {
+    pub fn new(op: Kind, e: &Error, at: Timestamp) -> Self {
         let (code, version) = e.code();
         OpError {
             op: op.name().into(),
@@ -141,14 +143,14 @@ pub struct Inner {
     pub host: Option<Arc<Host>>,
     pub host_error: String,
     /// When an automatic operation failed last.
-    pub failed_at: HashMap<Kind, DateTime<Local>>,
+    pub failed_at: HashMap<Kind, Timestamp>,
     /// A check found this digest, but the registry no longer serves it (the
     /// tag moved back). bootc keeps naming it; the next check asks again.
     pub gone: String,
     /// This newer digest could not be downloaded; what is downloaded already
     /// is offered meanwhile.
     pub undelivered: String,
-    pub last_postpone: Option<DateTime<Local>>,
+    pub last_postpone: Option<Timestamp>,
     pub var: Option<varsnap::State>,
     pub last_rollout: Option<Decision>,
 }
@@ -386,7 +388,7 @@ impl Inner {
     /// before the download, or it was halted and a newer one is out), the
     /// request is dropped and the person is told: another version is not
     /// installed in its name.
-    pub fn bind_request(&mut self, h: &Host, now: DateTime<Local>) {
+    pub fn bind_request(&mut self, h: &Host, now: Timestamp) {
         let Some(offered) = self.offered(h) else {
             return;
         };
@@ -420,7 +422,7 @@ impl Inner {
     }
 }
 
-fn running_built(h: &Host) -> Option<DateTime<chrono::FixedOffset>> {
+fn running_built(h: &Host) -> Option<Timestamp> {
     h.booted.image.as_ref()?.built()
 }
 

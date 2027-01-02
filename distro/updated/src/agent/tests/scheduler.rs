@@ -138,7 +138,8 @@ async fn waits_after_errors() {
 #[tokio::test]
 async fn a_clock_that_was_ahead_does_not_stop_the_checks() {
     let e = Env::new().await;
-    e.tick_at(day(14, 0) + chrono::Duration::days(3000)).await;
+    e.tick_at(day(14, 0) + SignedDuration::from_hours(3000 * 24))
+        .await;
     e.tick_at(day(14, 0)).await;
     assert_eq!(e.fb.count(CHECK), 2);
     e.tick_at(day(14, 1)).await;

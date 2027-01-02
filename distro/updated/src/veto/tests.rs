@@ -30,10 +30,9 @@ fn media(url: String, cert_file: &Path) -> MediaServer {
     }
 }
 
-fn nobody_listens() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().to_string()
-}
+/// Port 1 was never open here. One that was just closed is not sure to be: a
+/// program that a test beside this one starts may still hold it.
+const NOBODY: &str = "127.0.0.1:1";
 
 fn pem(der: &[u8]) -> String {
     let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -103,7 +102,7 @@ async fn answers_of_the_media_server() {
 
 #[tokio::test]
 async fn a_server_that_does_not_run_is_not_busy() {
-    let addr = nobody_listens();
+    let addr = NOBODY;
     assert_eq!(
         ask(&media(format!("http://{addr}{PATH}"), &no_cert())).await,
         "free"

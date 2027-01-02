@@ -2,7 +2,8 @@
 
 //! The status as the API shows it (distro/updated/README.md).
 
-use chrono::{DateTime, Local};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use super::state::{ApplyRecord, Inner, OpError, Phase, older_in_channel};
@@ -10,7 +11,7 @@ use super::{Agent, Operation};
 use crate::bootc::{BootEntry, ImageStatus};
 use crate::rollout::Decision;
 use crate::settings::{AutoMode, Settings, Window};
-use crate::varsnap;
+use crate::{time, varsnap};
 
 /// GET /v1/status.
 #[derive(Clone, Debug, Serialize)]
@@ -30,8 +31,8 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_apply: Option<ApplyRecord>,
     pub settings: Settings,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_window: Option<DateTime<Local>>,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::maybe_local")]
+    pub next_window: Option<Timestamp>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub bootc_error: String,
     /// The snapshots of /var, the marker of an update being tried and the
@@ -58,8 +59,8 @@ pub struct Update {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub older: Option<Deployment>,
     pub pending_apply: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_check: Option<DateTime<Local>>,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::maybe_local")]
+    pub last_check: Option<Timestamp>,
     pub operation: Option<Operation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<OpError>,
@@ -124,7 +125,7 @@ impl Agent {
 }
 
 impl Inner {
-    fn status(&self, os_version: &str, now: DateTime<Local>) -> Status {
+    fn status(&self, os_version: &str, now: Timestamp) -> Status {
         let h = self.host.as_deref();
         let state = h.map_or(Phase::Unknown, |h| self.phase(h));
         let booted = h.and_then(|h| deployment(&h.booted));
@@ -168,7 +169,10 @@ impl Inner {
             next_window: Window::parse(&self.settings.window)
                 .ok()
                 .filter(|_| window_counts)
-                .map(|w| w.next_start(&now)),
+                .map(|w| {
+                    w.next_start(&now.to_zoned_datetime(TimeZone::system()))
+                        .timestamp()
+                }),
             bootc_error: self.host_error.clone(),
             var_snapshots: self.var.clone(),
         }

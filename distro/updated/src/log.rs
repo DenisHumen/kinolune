@@ -8,8 +8,10 @@ use std::io::Write;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use chrono::{Local, SecondsFormat};
+use jiff::Timestamp;
 use serde_json::Value;
+
+use crate::time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -83,7 +85,7 @@ impl Log {
 }
 
 fn json_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
-    let now = Local::now().to_rfc3339_opts(SecondsFormat::Nanos, true);
+    let now = time::text(Timestamp::now(), None);
     let mut line = format!(
         "{{\"time\":\"{now}\",\"level\":\"{}\",\"msg\":{}",
         level.name(),
@@ -97,7 +99,7 @@ fn json_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
 }
 
 fn text_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
-    let now = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+    let now = time::text(Timestamp::now(), Some(3));
     let mut line = format!("time={now} level={} msg={}", level.name(), quoted(msg));
     for (key, value) in attrs {
         let text = value

@@ -6,7 +6,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Days, Duration, NaiveTime, TimeZone, Timelike};
+use jiff::{SignedDuration, ZonedDateTime};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::json;
@@ -111,8 +111,9 @@ impl Settings {
 /// A daily range of time, in minutes since midnight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Window {
-    start: u32,
-    end: u32,
+    /// Minutes of the day.
+    start: i64,
+    end: i64,
 }
 
 impl Window {
@@ -124,7 +125,7 @@ impl Window {
         };
         let num = |a: u8, b: u8| {
             (a.is_ascii_digit() && b.is_ascii_digit())
-                .then(|| u32::from(a - b'0') * 10 + u32::from(b - b'0'))
+                .then(|| i64::from(a - b'0') * 10 + i64::from(b - b'0'))
         };
         let (Some(sh), Some(sm), Some(eh), Some(em)) =
             (num(h1, h2), num(m1, m2), num(h3, h4), num(m3, m4))
@@ -146,8 +147,8 @@ impl Window {
 
     /// Whether `t` is inside, by the clock of its own zone. The last minute
     /// is not.
-    pub fn contains<Tz: TimeZone>(self, t: &DateTime<Tz>) -> bool {
-        let m = t.hour() * 60 + t.minute();
+    pub fn contains(self, t: &ZonedDateTime) -> bool {
+        let m = (i64::from(t.hour()) * 60) + i64::from(t.minute());
         if self.start < self.end {
             m >= self.start && m < self.end
         } else {
@@ -156,38 +157,22 @@ impl Window {
     }
 
     /// The next moment the window opens; `t` itself when it is open.
-    pub fn next_start<Tz: TimeZone>(self, t: &DateTime<Tz>) -> DateTime<Tz> {
+    pub fn next_start(self, t: &ZonedDateTime) -> ZonedDateTime {
         if self.contains(t) {
             return t.clone();
         }
-        let today = midnight(t, 0) + Duration::minutes(i64::from(self.start));
+        let opens = |day: Result<ZonedDateTime, jiff::Error>| {
+            day.and_then(|d| d.start_of_day())
+                .and_then(|d| d.checked_add(SignedDuration::from_mins(self.start)))
+                .unwrap_or_else(|_| t.clone()) // the end of all time
+        };
+        let today = opens(Ok(t.clone()));
         if today > *t {
             today
         } else {
-            midnight(t, 1) + Duration::minutes(i64::from(self.start))
+            opens(t.tomorrow())
         }
     }
-}
-
-/// The start of the day `days` after the one of `t`.
-fn midnight<Tz: TimeZone>(t: &DateTime<Tz>, days: u64) -> DateTime<Tz> {
-    let day = t
-        .date_naive()
-        .checked_add_days(Days::new(days))
-        .unwrap_or(t.date_naive())
-        .and_time(NaiveTime::MIN);
-    let zone = t.timezone();
-    zone.from_local_datetime(&day)
-        .earliest()
-        // Clocks go forward at midnight: an hour before it exists.
-        .or_else(|| {
-            Some(
-                zone.from_local_datetime(&(day - Duration::hours(1)))
-                    .earliest()?
-                    + Duration::hours(1),
-            )
-        })
-        .unwrap_or_else(|| t.clone())
 }
 
 /// settings.json.
@@ -226,12 +211,16 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    use chrono::Utc;
+    use jiff::civil::date;
+    use jiff::tz::TimeZone;
 
     use super::*;
 
-    fn at(h: u32, m: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 11, 25, h, m, 0).unwrap()
+    fn at(h: i8, m: i8) -> ZonedDateTime {
+        date(2026, 11, 25)
+            .at(h, m, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap()
     }
 
     fn patch(body: &str) -> Patch {
@@ -291,7 +280,7 @@ mod tests {
         let w = Window::parse("03:00-05:00").unwrap();
         assert_eq!(w.next_start(&at(1, 0)), at(3, 0));
         assert_eq!(w.next_start(&at(4, 0)), at(4, 0));
-        assert_eq!(w.next_start(&at(6, 0)), at(3, 0) + Duration::days(1));
+        assert_eq!(w.next_start(&at(6, 0)), at(3, 0).tomorrow().unwrap());
         assert_eq!(
             Window::parse("23:30-01:00").unwrap().next_start(&at(12, 0)),
             at(23, 30)

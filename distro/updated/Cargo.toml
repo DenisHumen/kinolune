@@ -21,11 +21,12 @@ publish = false
 [dependencies]
 async-trait = "0.1"
 bytes = "1"
-# The maintenance window is in local time: `clock` reads the zone of the device.
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+# The maintenance window is in the time of the device: its zone comes from
+# /etc/localtime, its rules from /usr/share/zoneinfo.
+jiff = { version = "1", default-features = false, features = ["serde", "std", "tz-system", "tzdb-zoneinfo"] }
 minisign-verify = "0.3"
 # ring, not aws-lc, like the rest of the project; certificates of the system.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }

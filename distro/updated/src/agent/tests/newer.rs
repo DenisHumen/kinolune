@@ -6,12 +6,12 @@
 use super::*;
 
 /// The maintenance window of the day after the test starts.
-fn night() -> DateTime<Local> {
+fn night() -> Timestamp {
     next_day(3, 10)
 }
 
 /// Seven hours after the start: time for the next check, no window yet.
-fn evening() -> DateTime<Local> {
+fn evening() -> Timestamp {
     day(21, 0)
 }
 
