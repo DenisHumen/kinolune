@@ -540,8 +540,9 @@ func freeBytes(path string) int64 {
 	return int64(st.Bavail) * st.Bsize
 }
 
-// tmpOnTarget puts /var/tmp on the disk that is installed to, while bootc works. bootc takes the /var/tmp of the live system, not that of
-// its container, and wants an empty target: only mount points may be in it, hence the first mount.
+// tmpOnTarget puts /var/tmp on the disk that is installed to, while bootc works.
+// bootc takes the /var/tmp of the live system, not that of its container, and
+// wants an empty target: only mount points may be in it, hence the first mount.
 // The function it returns undoes what was done, also after an error.
 func (in *Installer) tmpOnTarget(ctx context.Context) (func() error, error) {
 	dir := filepath.Join(in.Root, ".install-tmp")
