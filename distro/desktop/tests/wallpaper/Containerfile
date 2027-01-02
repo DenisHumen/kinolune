@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+# The image of tests/live-wallpaper-test.sh: a built Desktop, the compiler for the C++ part and
+# what the test needs. KWin gives up its right to real-time priority: a container has none to give.
+ARG DESKTOP=localhost/alpha-os-desktop:dev
+FROM ${DESKTOP}
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --exclude=openh264 \
+        gcc-c++ cmake ninja-build qt6-qtmultimedia-devel qt6-qtdeclarative-devel libva-devel libkscreen-devel \
+        dbus-daemon python3-gobject python3-numpy python3-pillow python3-dbusmock procps-ng && dnf clean all && \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/* && { id viewer 2>/dev/null || useradd -m -u 1000 viewer; } && \
+    { setcap -r /usr/bin/kwin_wayland || true; }
+CMD ["bash"]

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+singleton Machine 1.0 Machine.qml
+singleton Films 1.0 Films.qml
+singleton Players 1.0 Players.qml
+singleton Texts 1.0 Texts.qml

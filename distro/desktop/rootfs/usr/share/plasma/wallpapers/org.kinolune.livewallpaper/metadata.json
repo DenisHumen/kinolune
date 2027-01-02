@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
+        "Description": "The glass moon, slowly moving",
+        "Description[ru]": "Стеклянная луна, медленное движение",
+        "Description[uk]": "Скляний місяць, повільний рух",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "org.kinolune.livewallpaper",
+        "License": "MPL-2.0",
+        "Name": "Live Moon",
+        "Name[ru]": "Живая луна",
+        "Name[uk]": "Живий місяць"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}
