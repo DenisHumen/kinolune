@@ -18,7 +18,7 @@ ListView {
     required property var films
     readonly property var programs: menu.programs
     readonly property var chosen: rows[currentIndex] ?? null
-    readonly property bool canMenu: chosen !== null && chosen.kind !== "look" && chosen.kind !== "sum"
+    readonly property bool canMenu: chosen?.actions !== undefined && chosen.kind !== "sum"
     property var rows: []
     property string shownFor // the text these rows are for
     property bool waiting: false // Enter came before the answer
@@ -37,6 +37,7 @@ ListView {
         target: results.programs
         function onChanged() { Qt.callLater(results.gather); }
         function onBusyChanged() { Qt.callLater(results.gather); }
+        function onFirstKnownChanged() { Qt.callLater(results.gather); }
     }
     readonly property string text: menu.text
     onTextChanged: {
@@ -55,7 +56,7 @@ ListView {
         }
         const busy = programs?.busy ?? false;
         const found = programs?.found() ?? { programs: [], files: [], settings: [], sum: [] };
-        found.films = films.filter(f => Search.holds(f.title + " " + f.line, text)).map(f => ({
+        found.films = films.filter(f => Search.starts(f.title, text)).map(f => ({
             kind: "film", title: f.title, picture: f.picture, run: () => { menu.open(f.link); return true; },
             sub: [f.line, f.minutes > 0 ? menu.say("left", f.minutes) : ""].filter(t => t !== "").join(" · ")
         }));
@@ -77,11 +78,9 @@ ListView {
             currentIndex = moved ? Math.min(last, next.length - 1) : 0;
             positionViewAtBeginning();
         }
-        if (!busy) {
-            if (waiting) {
-                waiting = false;
-                act();
-            }
+        if (waiting && sure()) {
+            waiting = false;
+            act();
         }
     }
     function step(by) {
@@ -92,8 +91,13 @@ ListView {
         }
         currentItem?.Accessible.announce(currentItem.Accessible.name);
     }
+    // The chosen row is the answer to what is typed and stays where it is. A slow search for files
+    // does not hold up a film or a program.
+    function sure() {
+        return shownFor === text && (!programs?.busy || programs.firstKnown && ["film", "programs"].includes(chosen?.kind));
+    }
     function act(row) {
-        if (row === undefined && (programs?.busy || shownFor !== text)) {
+        if (row === undefined && !sure()) {
             waiting = true;
             return;
         }

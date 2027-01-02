@@ -1,7 +1,13 @@
-#!/bin/bash
-# a stand-in for the app that writes down its links
-mkdir -p ~/.local/share/applications
-printf '#!/bin/sh\necho "$(date +%%s.%%N) $@" >> /out/opened.log\n' > ~/opened; chmod +x ~/opened
-sed "s|^Exec=.*|Exec=$HOME/opened %U|" /usr/share/applications/app.kinolune.desktop > ~/.local/share/applications/app.kinolune.desktop
-for i in org.kde.kcalc systemsettings; do sed "s|^Exec=.*|Exec=$HOME/opened $i|; /^DBusActivatable/d" /usr/share/applications/$i.desktop > ~/.local/share/applications/$i.desktop; done
-kbuildsycoca6 >/dev/null 2>&1; xdg-mime query default x-scheme-handler/kinolune
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# In place of Kinolune, KCalc and System Settings a script that writes down what it was opened
+# with, into /out/opened.log. A step of panel-shots.sh: "sh bash /tree/distro/desktop/tests/panel/opened.sh".
+set -euo pipefail
+own="${HOME}/.local/share/applications"
+mkdir -p "${own}"
+printf '#!/bin/sh\necho "$@" >> /out/opened.log\n' > "${HOME}/opened"
+chmod +x "${HOME}/opened"
+for id in app.kinolune:%U org.kde.kcalc:org.kde.kcalc systemsettings:systemsettings; do
+    sed "s|^Exec=.*|Exec=${HOME}/opened ${id#*:}|; /^DBusActivatable/d" "/usr/share/applications/${id%%:*}.desktop" > "${own}/${id%%:*}.desktop"
+done
+kbuildsycoca6 > /dev/null 2>&1

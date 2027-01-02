@@ -13,6 +13,8 @@ Item {
     readonly property var pinned: root.favoritesModel
     property var all: null
     readonly property bool busy: finders.some(f => f.source.querying)
+    // What stands above the other groups has come: nothing slower can take its place.
+    readonly property bool firstKnown: !programsFinder.source.querying && !sumFinder.source.querying
     signal changed // other results
 
     visible: false
@@ -85,8 +87,6 @@ Item {
             pinned.moveRow(from, to);
         }
     }
-    function edit() { menuEditor.runMenuEditor(); }
-    Kicker.ProcessRunner { id: menuEditor }
 
     // One model for each runner: then a group never has rows of another one, and a runner that a
     // person switched off in the settings of search is simply empty.

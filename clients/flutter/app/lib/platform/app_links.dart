@@ -16,6 +16,8 @@
 // * `kinolune://search?q=<text>` — Search with the query;
 // * `kinolune://downloads` — «Downloads» (the menu of the app's icon,
 //   UI-078; a notification, EXT-003);
+// * `kinolune://library`, `…/films`, `…/shows`, `…/music` — the library or one
+//   section of it (the menu of Kinolune OS Desktop, DSN-078);
 // * `kinolune://remote/<device>` — the remote of a device that plays
 //   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
@@ -89,6 +91,12 @@ const _audioExtensions = {
   'm4b', 'mka', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'wma', 'wv',
 };
 
+const _librarySections = {
+  'films': Section.movies,
+  'shows': Section.shows,
+  'music': Section.music,
+};
+
 /// A link or argument the app was opened with.
 sealed class AppLink {
   const AppLink();
@@ -130,6 +138,10 @@ sealed class AppLink {
         return q.isEmpty ? null : SearchLink(q);
       case 'downloads' when seg.isEmpty:
         return const DownloadsLink();
+      // DSN-078: the menu of Kinolune OS Desktop.
+      case 'library' when seg.length <= 1:
+        final section = seg.isEmpty ? null : _librarySections[seg.first];
+        return seg.isNotEmpty && section == null ? null : LibraryLink(section);
       case 'remote' when seg.length == 1:
         return RemoteLink(seg.first);
       // BUG-072: «Найдено ваше устройство» told while the app was closed.
@@ -283,6 +295,12 @@ class RemoteLink extends AppLink {
 /// «Downloads» (UI-078, EXT-003).
 class DownloadsLink extends AppLink {
   const DownloadsLink();
+}
+
+/// The library, or one [section] of it (DSN-078).
+class LibraryLink extends AppLink {
+  const LibraryLink(this.section);
+  final Section? section;
 }
 
 /// Home, where the card joins this device with the others (BUG-072).
@@ -519,6 +537,15 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (!await start.uncover(shell.context)) return;
       final ctx = homeNav()?.context;
       if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
+    case LibraryLink(:final section):
+      if (!await start.uncover(shell.context) || !shell.mounted) return;
+      if (section == null) {
+        shell.openLibrary();
+      } else {
+        shell.openSection(section);
+        // Its first page, not a film that was left open in it.
+        shell.navigatorOf(shell.section)?.popUntil((r) => r.isFirst);
+      }
     case FamilyJoinLink():
       if (await start.uncover(shell.context)) homeNav();
     case SearchLink(query: ''):

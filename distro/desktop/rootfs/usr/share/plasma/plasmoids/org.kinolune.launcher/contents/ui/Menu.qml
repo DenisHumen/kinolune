@@ -18,9 +18,10 @@ import "words.js" as Words
 FocusScope {
     id: menu
 
-    required property PlasmoidItem applet
-    required property real screenHeight
-    required property real screenWidth
+    // "root" is main.qml, which makes this from its file to live on when it does not load.
+    readonly property PlasmoidItem applet: root
+    readonly property real screenHeight: applet.screenHeight
+    readonly property real screenWidth: applet.screenWidth
 
     readonly property var programs: programsLoader.item // null: the module of Plasma did not load
     readonly property var session: sessionLoader.item

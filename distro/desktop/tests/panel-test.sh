@@ -65,14 +65,35 @@ near "${seen[0]}" "${seen[3]}" || bad "turned back half way the panel is not who
 near "${seen[1]}" "${seen[4]}" || bad "with less motion the view does not change: ${seen[4]}"
 near "${seen[0]}" "${seen[5]}" || bad "the settings file does not change the view: ${seen[5]}"
 
-for part in glass module qml; do
+log "The menu"
+films="sh bash /tree/distro/desktop/tests/panel/films.sh ru"
+run menu --lang ru "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/search_test.qml 2>&1" \
+    "sh bash /tree/distro/desktop/tests/panel/opened.sh" "${films} 3" "sleep 3" "key Meta" "sleep 1" "sh echo open" "names" \
+    "key Down Return" "sleep 3" "key Meta" "sleep 2" "type kcalc" "key Return" "sleep 5" \
+    "key Meta" "sleep 2" "fill Нет такого" "sleep 3" "sh echo typed" "names" "key Return" "sleep 1" "${films} 3 child" "sleep 1" \
+    "key Meta" "sleep 1" "sh echo child" "names" "key Escape" "sleep 1" "sh echo closed" "names" "sh cat /out/opened.log"
+grep -q "the search is right" <<< "${said}" || bad "the rows of the search: $(grep FAIL <<< "${said}")"
+part() { sed -n "/^$1\$/,/^$2\$/p" <<< "${said}"; }
+for name in 'text: Фильм, программа, файл или настройка' 'button: Caminandes | С1 · Э2 · осталось 1 мин' 'button: Сериалы' \
+    'radio button: Закреплённые' 'list item: Dolphin' 'button: Заблокировать' 'button: Завершение работы'; do
+    grep -qF "${name}" <<< "$(part open typed)" || bad "the Super key shows no '${name}'"
+done
+grep -q 'list item: Искать «Нет такого» в Kinolune' <<< "$(part typed child)" || bad "nothing offers to look in Kinolune"
+! grep -q 'Sintel' <<< "$(part child closed)" || bad "a children's profile shows unfinished films"
+! grep -q 'Закреплённые' <<< "$(part closed never)" || bad "Escape does not close the menu"
+for link in 'kinolune://play/a1' 'org.kde.kcalc' 'kinolune://search?q='; do
+    grep -qF "${link}" "${OUT}/menu/opened.log" || bad "the menu does not open ${link}"
+done
+
+for part in glass module qml kicker; do
     log "Without our ${part}"
     rm -rf "${OUT:?}/no-${part}"
     said="$("${SHOTS}" --out "${OUT}/no-${part}" --lang en --without "${part}" --layout "${LAYOUT}" "pixel 400,-36" "pixel 400,-90" \
-        "click 1,-1" "sleep 1" "names" "key Escape" "shot panel panel" 2>&1)" || bad "no-${part}: the desktop did not do what was asked"
+        "click 1,-1" "sleep 1" "names" "shot menu" "key Escape" "shot panel panel" 2>&1)" || bad "no-${part}: the desktop did not do what was asked"
     mapfile -t seen < <(sed -n 's/^pixel [^ ]* //p' <<< "${said}")
     ! near "${seen[0]}" "${seen[1]}" || bad "without our ${part} there is no plate"
-    grep -qi 'text.*search\|search' <<< "${said}" || bad "without our ${part} the menu does not open"
+    [[ "${part}" != qml ]] || grep -q 'list item: Konsole\|button: Konsole' <<< "${said}" || bad "the spare menu has no programs"
+    grep -qi 'text: \(film, program\|programs\|.*search\)' <<< "${said}" || bad "without our ${part} the menu does not open"
 done
 "${DISTRO_DIR}/desktop/tests/panel-guard-test.sh" || bad "the guard of the panel"
 

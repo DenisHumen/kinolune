@@ -37,8 +37,7 @@ var words = {
     pinPanel: { en: "Pin to the panel", ru: "Закрепить на панели", uk: "Закріпити на панелі" },
     unpinPanel: { en: "Unpin from the panel", ru: "Открепить от панели", uk: "Відкріпити від панелі" },
     earlier: { en: "Move back", ru: "Переместить назад", uk: "Перемістити назад" },
-    later: { en: "Move forward", ru: "Переместить вперёд", uk: "Перемістити вперед" },
-    edit: { en: "Edit the list of programs…", ru: "Изменить список программ…", uk: "Змінити список програм…" }
+    later: { en: "Move forward", ru: "Переместить вперёд", uk: "Перемістити вперед" }
 };
 
 function say(key, language, value) {

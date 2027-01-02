@@ -15,7 +15,13 @@ function pieces(title, text) {
     const on = new Array(title.length).fill(false);
     if (low.length === title.length) { // a letter that grows in lower case would shift the rest
         for (const part of parts(text)) {
-            const at = low.indexOf(part);
+            let at = low.indexOf(part);
+            for (let i = at; i >= 0; i = low.indexOf(part, i + 1)) { // rather where a word begins
+                if (i === 0 || /[\s.,:;()<>\[\]«»"'_/-]/.test(low[i - 1])) {
+                    at = i;
+                    break;
+                }
+            }
             for (let i = at; at >= 0 && i < at + part.length; i++) {
                 on[i] = true;
             }
@@ -43,8 +49,18 @@ function sign(icon) {
     return /^video/.test(icon) ? "movie" : /^audio/.test(icon) ? "music" : /^image/.test(icon) ? "picture"
         : /folder|directory/.test(icon) ? "folder" : /zip|tar|archive|compress|package/.test(icon) ? "archive" : "file";
 }
-// A runner also finds programs by words nobody sees. They count when nothing else was found.
+// Every part begins a word: "f" is Firefox, not Tears of Steel.
+function starts(title, text) {
+    const words = String(title).toLocaleLowerCase().split(/[\s.,:;()<>\[\]«»"'_/-]+/), all = parts(text);
+    return all.length > 0 && all.every(p => words.some(w => w.startsWith(p)) || p.length > 2 && begins(title, p));
+}
+// A runner also finds programs by words nobody sees. What is in the name counts first, then the
+// second line, and the rest only when there is nothing else.
 function named(rows, text) {
+    const name = rows.filter(r => holds(r.title, text));
+    if (name.length) {
+        return [...name.filter(r => starts(r.title, text)), ...name.filter(r => !starts(r.title, text))];
+    }
     const good = rows.filter(r => holds(r.title + " " + (r.sub ?? ""), text));
     return good.length ? good : rows;
 }
