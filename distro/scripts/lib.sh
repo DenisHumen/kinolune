@@ -34,7 +34,7 @@ stage_media_src() {
     rm -rf "${MEDIA_SRC}"
     mkdir -p "${MEDIA_SRC}"
     git -C "${repo}" ls-files -z --cached --others --exclude-standard -- \
-            Cargo.toml Cargo.lock rust-toolchain.toml core server tools \
+            Cargo.toml Cargo.lock rust-toolchain.toml core distro/notify server tools \
         | grep -zv -e '^tools/recognition-eval/external/' -e '/target/' -e '^tools/ffmpeg/\(\.cache\|build\|out\)/' \
         | (cd "${repo}" && tar --null -T - -cf -) | tar -xf - -C "${MEDIA_SRC}"
     [[ -f "${MEDIA_SRC}/server/Cargo.toml" ]] || die "media server sources were not staged"

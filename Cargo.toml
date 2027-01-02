@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Single Cargo workspace for the Rust core, the media server and Rust tools.
+# Single Cargo workspace for the Rust core, the media server, the Rust programs
+# of Kinolune OS and Rust tools.
 # Hot-file rules: docs/ROADMAP.md §0.5.
 #
 # Members are globs, so adding a crate under `core/crates/` or `tools/crates/`
@@ -12,6 +13,7 @@
 resolver = "3"
 members = [
     "core/crates/*",
+    "distro/notify",
     "server",
     "tools/crates/*",
     "tools/recognition-eval",
@@ -104,6 +106,9 @@ russh-sftp = "3.0"
 # pure-Rust port (MIT), no linked LGPL code.
 rusty-chromaprint = "0.3"
 rustls = { version = "0.23", default-features = false }
+# The certificates of the system, for mail (distro/notify); already in the lock
+# through other crates.
+rustls-native-certs = "0.8"
 # Lock check of the default keyring without an unlock prompt (pa-secrets); same
 # version and features as zbus-secret-service-keyring-store uses.
 secret-service = { version = "5.2", default-features = false, features = ["rt-async-io-crypto-rust"] }

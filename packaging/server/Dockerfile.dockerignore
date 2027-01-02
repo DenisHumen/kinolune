@@ -6,6 +6,7 @@
 !Cargo.lock
 !rust-toolchain.toml
 !core/
+!distro/notify/
 !server/
 !tools/
 !packaging/server/licenses/

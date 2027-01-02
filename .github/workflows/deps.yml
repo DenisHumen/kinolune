@@ -99,7 +99,7 @@ jobs:
         run: |
           work="$RUNNER_TEMP/canary"
           mkdir -p "$work"
-          cp -r Cargo.toml Cargo.lock .cargo rust-toolchain.toml core server tools "$work/"
+          cp -r --parents Cargo.toml Cargo.lock .cargo rust-toolchain.toml core distro/notify server tools "$work/"
           cd "$work"
           mkdir -p core/crates/gpl-canary/src
           : > core/crates/gpl-canary/src/lib.rs
