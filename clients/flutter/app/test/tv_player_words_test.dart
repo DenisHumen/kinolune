@@ -25,6 +25,7 @@ void main() {
     '../../../design/flutter/pa_design/fonts/InterVariable.ttf',
   ).existsSync();
 
+  // DSN-082: the word stands over the button the remote is on.
   for (final scale in [1.0, 1.3]) {
     testWidgets('«Next episode» and its neighbours are whole, x$scale', (
       t,
@@ -39,9 +40,14 @@ void main() {
                 data: MediaQueryData(textScaler: TextScaler.linear(scale)),
                 child: Scaffold(
                   body: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       TvPanelAction(
-                        button: const SizedBox.square(dimension: 44),
+                        key: ValueKey(word),
+                        button: const Focus(
+                          autofocus: true,
+                          child: SizedBox.square(dimension: 44),
+                        ),
                         word: word,
                       ),
                     ],
@@ -50,6 +56,7 @@ void main() {
               ),
             ),
           );
+          await t.pump();
           final p = t.renderObject<RenderParagraph>(find.byType(RichText));
           expect(p.didExceedMaxLines, isFalse, reason: '$lang: $word');
           expect(

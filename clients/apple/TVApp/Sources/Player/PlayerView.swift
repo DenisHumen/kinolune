@@ -235,12 +235,20 @@ private struct BottomBar: View {
     var body: some View {
         let at = model.scrubMs ?? model.positionMs
         VStack(spacing: 26) {
-            VStack(spacing: 30) {
+            // Room for the name of the button in focus.
+            VStack(spacing: 48) {
                 heading
                 ZStack {
                     drop(height: 104) {
                         ForEach(model.transport, id: \.self) { item in
                             if item == .play { play } else { button(item, size: 80, glyph: 38) }
+                        }
+                        // Nothing after this film: its place stays, pause is in
+                        // the middle of the screen.
+                        if !model.hasNext {
+                            button(.next, size: 80, glyph: 38)
+                                .opacity(0.3)
+                                .accessibilityHidden(true)
                         }
                     }
                     HStack {

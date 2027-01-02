@@ -63,10 +63,9 @@ void main() {
       expect(t.takeException(), isNull);
       final play = t.getRect(find.byKey(const ValueKey('osd-play')));
       if (tv) {
-        // DSN-068: the ring opens the low panel, inside the safe area.
+        // DSN-082: the drops of the computer, inside the safe area.
         final panel = t.getRect(find.byKey(const ValueKey('tv-panel')));
-        expect(play.left, greaterThan(panel.left));
-        expect(play.right, lessThan(size.width / 4));
+        expect(play.center.dx, closeTo(size.width / 2, 1));
         expect(panel.left, greaterThanOrEqualTo(size.width * .05));
         expect(panel.right, lessThanOrEqualTo(size.width * .95));
         expect(panel.bottom, lessThanOrEqualTo(size.height * .97));

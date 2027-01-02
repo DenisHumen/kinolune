@@ -25,6 +25,8 @@ import 'package:kinolune/widgets/artwork.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' hide Artwork;
 import 'package:pa_player/testing.dart';
+// ignore: implementation_imports
+import 'package:pa_player/src/video/tv/tv_panel.dart';
 
 import 'support/test_app.dart';
 
@@ -220,7 +222,13 @@ void main() {
     t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
     await settle(t, 6);
     final panel = find.byKey(const ValueKey('tv-panel'));
-    Finder word(String w) => find.descendant(of: panel, matching: find.text(w));
+    // The word itself stands over the button the remote is on.
+    Finder word(String text) => find.descendant(
+      of: panel,
+      matching: find.byWidgetPredicate(
+        (w) => w is TvPanelAction && w.word == text,
+      ),
+    );
     expect(panel, findsOneWidget);
     expect(word('Чат'), full ? findsOneWidget : findsNothing);
     expect(word('Главы'), findsOneWidget);
