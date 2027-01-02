@@ -123,6 +123,8 @@ const ANIME_PATIENCE: Duration = Duration::from_secs(20);
 /// questions a minute.
 #[derive(Default)]
 pub(crate) struct AnimeData {
+    /// The cache folder of the app, for «Fix match» (TV-026).
+    cache: Mutex<Option<String>>,
     /// The database shipped with the app.
     bundled: Mutex<Option<PathBuf>>,
     state: Mutex<AnimeState>,
@@ -547,6 +549,11 @@ impl CoreLibraryBrowser {
             .bundled
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = bundled.map(PathBuf::from);
+        *self
+            .anime
+            .cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(cache_dir.clone());
         self.anime.state().wanted = true;
         self.anime.refresh(Path::new(&cache_dir));
     }
@@ -562,7 +569,39 @@ impl CoreLibraryBrowser {
 }
 
 impl CoreLibraryBrowser {
-    fn details(
+    /// The cache folder «Fix match» works with (TV-026).
+    pub(crate) fn match_dir(&self) -> Result<String, LibraryBrowseError> {
+        let dir = self.anime.cache.lock();
+        dir.unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .ok_or_else(|| LibraryBrowseError::Unavailable {
+                details: "no cache folder yet".into(),
+            })
+    }
+
+    /// The providers of a search by hand: what the device has, nothing is
+    /// downloaded for it.
+    pub(crate) fn match_providers(
+        &self,
+        language: &str,
+    ) -> Result<c::MetadataProviders, LibraryBrowseError> {
+        let dir = PathBuf::from(self.match_dir()?);
+        self.providers(&dir, language)
+            .map_err(|details| LibraryBrowseError::Failed { details })
+    }
+
+    fn providers(&self, dir: &Path, language: &str) -> Result<c::MetadataProviders, String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
+            .map_err(|e| e.to_string())?;
+        // SRV-032: the own server knows most of it already.
+        let cache = self.catalog.shared_answers(Arc::new(cache));
+        let mut providers = c::MetadataProviders::live(cache, None, language);
+        self.anime.give(dir, &mut providers);
+        Ok(providers)
+    }
+
+    pub(crate) fn details(
         &self,
         cache_dir: &str,
         language: &str,
@@ -589,18 +628,12 @@ impl CoreLibraryBrowser {
         on_progress: &mut dyn FnMut(usize, usize),
     ) -> Result<(), String> {
         let dir = PathBuf::from(cache_dir);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
-            .map_err(|e| e.to_string())?;
-        // SRV-032: the own server knows most of it already.
-        let cache = self.catalog.shared_answers(Arc::new(cache));
-        let mut providers = c::MetadataProviders::live(cache, None, language);
         // Once a day at most; again at once after the cache was cleared.
         self.anime.refresh(&dir);
         if !c::anime_run::has_lists(&c::anime_run::updates_dir(&dir)) {
             self.anime.wait(ANIME_PATIENCE, token);
         }
-        self.anime.give(&dir, &mut providers);
+        let providers = self.providers(&dir, language)?;
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();

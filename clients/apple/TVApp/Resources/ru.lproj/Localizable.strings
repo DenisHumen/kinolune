@@ -447,3 +447,10 @@
 "Could not delete. Check that the source is on." = "Не удалось удалить. Проверьте, включён ли источник.";
 "Username" = "Имя пользователя";
 "Continue" = "Продолжить";
+"Fix Match" = "Исправить распознавание";
+"What is it really?" = "Что это на самом деле?";
+"Title, year or link" = "Название, год или ссылка";
+"Match fixed" = "Распознавание исправлено";
+"Could not search" = "Не удалось найти";
+"Check the connection and try again." = "Проверьте связь и попробуйте ещё раз.";
+"Try another title, or add the year." = "Попробуйте другое название или добавьте год.";

@@ -20,6 +20,7 @@ mod discovery;
 mod events;
 mod family;
 mod fill;
+mod fix_match;
 mod library;
 mod media;
 mod music;
