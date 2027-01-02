@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn the_key_is_no_path() {
         let film = place("Dune.mkv").unwrap();
-        let key = "0123456789abcdef0123456789abcdef";
+        let key = &"0123456789abcdef".repeat(2);
         assert_eq!(
             part(key, &VfsPath::root(), &film).unwrap().as_str(),
             format!("/.kinolune-uploads/{key}.mkv.part")
