@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MPL-2.0
+// The lights, far away around the mark: the studio of glass.frag, each with its own colour.
+#include "stdosl.h"
+#include "spectrum.h"
+
+float box(vector d, vector at, float w, float h, float soft)
+{
+  vector l = normalize(at);
+  float f = dot(d, l);
+  if (f <= 0.02)
+    return 0.0;
+  vector t = normalize(cross(l, vector(0.0, 1.0, 0.13)));
+  float x = abs(dot(d, t)) / f - w, y = abs(dot(d, cross(t, l))) / f - h;
+  // To the power of 2: the slopes stay soft on a screen, whose curve lifts the dark.
+  float s = (1.0 - smoothstep(-soft, soft, x)) * (1.0 - smoothstep(-soft * 3.0, soft * 3.0, y));
+  return s * s;
+}
+
+shader studio(color Key = 1, color Accent = 1, color Fill = 1, float Ring = 1.3, float RingTurn = 0,
+              float Top = 1.2, vector TopAt = vector(-0.66, 0.66, 0.36), float Arc = 1.1,
+              vector ArcAt = vector(0.83, 0.28, -0.48), float Low = 1, vector LowAt = vector(-0.80, -0.42, -0.42),
+              float Beam = 3, float BeamTurn = -0.42, float Sweep = 0, float SweepTurn = 0, float Gain = 1,
+              output closure color BSDF = 0)
+{
+  vector d = normalize(vector(P)); // painted on a huge ball: a world shader of this kind stays black with OptiX
+  color s = 0;
+  float ring = 1.0 - abs(d[2] + 0.30) * 3.2;
+  if (ring > 0.0) {
+    vector flat = normalize(vector(d[0], d[1], 0.0));
+    s += Key * Ring * ring * ring * (0.5 + 2.6 * pow(abs(dot(flat, vector(-sin(0.849 + RingTurn), cos(0.849 + RingTurn), 0.0))), 3.0));
+  }
+  s += Key * Top * 2.4 * box(d, TopAt, 0.12, 0.9, 0.07);
+  s += Fill * 0.20 * box(d, vector(-0.62, 0.35, -0.70), 0.35, 0.9, 0.4);
+  s += Accent * Arc * 4.0 * box(d, ArcAt, 0.07, 1.3, 0.05);
+  s += Key * Low * 2.0 * box(d, LowAt, 0.08, 0.8, 0.06);
+  s += Fill * 0.30 * box(d, vector(0.1, -0.97, 0.2), 1.1, 0.25, 0.2);
+  s += Accent * Beam * box(d, vector(sin(BeamTurn) * 0.97, 0.24, -cos(BeamTurn) * 0.97), 0.05, 1.6, 0.05);
+  s += Fill * Sweep * box(d, vector(sin(SweepTurn), 0.35, cos(SweepTurn)), 0.16, 1.1, 0.16);
+  BSDF = s * Gain * band(time) * emission();
+}

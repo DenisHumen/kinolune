@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MPL-2.0
+// The dark ground behind the mark as the glass sees it; the lights shine through it.
+// The picture of the ground itself is drawn in finish.py with the same numbers.
+#include "stdosl.h"
+#include "spectrum.h"
+
+shader ground(color Base = 0.003, color Glow = 0.01, vector GlowAt = 0, float GlowSize = 1, output closure color BSDF = 0)
+{
+  float r = distance(P, GlowAt) / GlowSize;
+  BSDF = (Base + Glow * exp(-r * r)) * band(time) * emission() + transparent();
+}

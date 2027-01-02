@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MPL-2.0
+// The lamp of the rays on the ground. It shines only on what has come through the glass,
+// so the pass holds nothing but the light that the mark has bent.
+#include "stdosl.h"
+#include "spectrum.h"
+
+shader lamp(vector At = vector(0.7, 0.4, 0.6), float Width = 0.05, float Height = 0.3, output closure color BSDF = 0)
+{
+  int through = 0;
+  getattribute("path:transmission_depth", through);
+  if (through > 0) {
+    vector d = normalize(vector(P)), l = normalize(At);
+    float f = dot(d, l);
+    if (f > 0.02) {
+      vector t = normalize(cross(l, vector(0.0, 1.0, 0.13)));
+      float x = dot(d, t) / f / Width, y = dot(d, cross(t, l)) / f / Height;
+      BSDF = 10.0 * exp(-x * x - y * y) * band(time) * emission();
+    }
+  }
+}
