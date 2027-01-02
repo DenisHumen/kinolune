@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "flutter_window.h"
+#include "graphics_threads.h"
 #include "launch_links.h"
 #include "start_again.h"
 #include "utils.h"
@@ -123,6 +124,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  // BUG-830.
+  graphics_threads::KeepDriverOnOneThread(
+      ::GetModuleHandleW(L"flutter_windows.dll"));
 
   flutter::DartProject project(L"data");
 

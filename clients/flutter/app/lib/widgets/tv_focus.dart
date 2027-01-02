@@ -1010,9 +1010,9 @@ abstract final class TvFocus {
     return true;
   }
 
-  /// The first element of [scope] in reading order (top, then start of
+  /// The first element under [scope] in reading order (top, then start of
   /// the line), or null when it has none.
-  static FocusNode? firstIn(FocusScopeNode scope) {
+  static FocusNode? firstIn(FocusNode scope) {
     final nodes = [
       for (final n in scope.traversalDescendants)
         if (n is! FocusScopeNode &&

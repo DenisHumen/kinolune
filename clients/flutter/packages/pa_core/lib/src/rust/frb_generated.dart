@@ -4079,6 +4079,7 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<CoreFamilyCatalog> crateApiServerFamilyServerFamilyCatalog({
+    required CoreLibrary library_,
     required CoreSources sources,
     required String kind,
     String? posterDir,
@@ -4095,6 +4096,7 @@ abstract class RustLibApi extends BaseApi {
   String crateApiServerFamilyServerFamilyNewKey();
 
   Future<CoreFamilyCatalog> crateApiServerFamilyServerFamilySearch({
+    required CoreLibrary library_,
     required CoreSources sources,
     required String text,
     required int limit,
@@ -33950,6 +33952,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<CoreFamilyCatalog> crateApiServerFamilyServerFamilyCatalog({
+    required CoreLibrary library_,
     required CoreSources sources,
     required String kind,
     String? posterDir,
@@ -33959,6 +33962,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLibrary(
+            library_,
+            serializer,
+          );
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSources(
             sources,
             serializer,
@@ -33978,7 +33985,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_server_admin_error,
         ),
         constMeta: kCrateApiServerFamilyServerFamilyCatalogConstMeta,
-        argValues: [sources, kind, posterDir, posterWaitMs],
+        argValues: [library_, sources, kind, posterDir, posterWaitMs],
         apiImpl: this,
       ),
     );
@@ -33987,7 +33994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiServerFamilyServerFamilyCatalogConstMeta =>
       const TaskConstMeta(
         debugName: "server_family_catalog",
-        argNames: ["sources", "kind", "posterDir", "posterWaitMs"],
+        argNames: ["library_", "sources", "kind", "posterDir", "posterWaitMs"],
       );
 
   @override
@@ -34060,6 +34067,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<CoreFamilyCatalog> crateApiServerFamilyServerFamilySearch({
+    required CoreLibrary library_,
     required CoreSources sources,
     required String text,
     required int limit,
@@ -34070,6 +34078,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLibrary(
+            library_,
+            serializer,
+          );
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSources(
             sources,
             serializer,
@@ -34090,7 +34102,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_server_admin_error,
         ),
         constMeta: kCrateApiServerFamilyServerFamilySearchConstMeta,
-        argValues: [sources, text, limit, posterDir, posterWaitMs],
+        argValues: [library_, sources, text, limit, posterDir, posterWaitMs],
         apiImpl: this,
       ),
     );
@@ -34099,7 +34111,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiServerFamilyServerFamilySearchConstMeta =>
       const TaskConstMeta(
         debugName: "server_family_search",
-        argNames: ["sources", "text", "limit", "posterDir", "posterWaitMs"],
+        argNames: [
+          "library_",
+          "sources",
+          "text",
+          "limit",
+          "posterDir",
+          "posterWaitMs",
+        ],
       );
 
   @override
