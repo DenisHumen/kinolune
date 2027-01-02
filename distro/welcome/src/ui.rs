@@ -27,7 +27,7 @@ const SOURCE: &str = "https://github.com/DenisHumen/kinolune";
 
 const BUTTON: f32 = 44.0;
 /// Narrower than this the moon makes room for the words.
-const WIDE: f32 = 860.0;
+const WIDE: f32 = 960.0;
 
 pub fn icon_exists(name: &str) -> bool {
     ICONS.iter().any(|(n, _)| *n == name)
@@ -121,7 +121,7 @@ impl Window {
         ui.painter().rect_filled(all, 0, self.colours.base);
         let wide = all.width() >= WIDE;
         let pane = if wide {
-            (all.width() * 0.38).min(440.0)
+            (all.width() * 0.36).min(440.0)
         } else {
             0.0
         };
@@ -418,7 +418,7 @@ impl Window {
         self.lead(ui, self.words.get("purpose.text"));
         ui.add_space(28.0);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            let (gap, height) = (12.0, 84.0);
+            let (gap, height) = (12.0, 92.0);
             let columns = if ui.available_width() >= 420.0 { 2 } else { 1 };
             let width = (ui.available_width() - gap * (columns - 1) as f32) / columns as f32;
             let rows = Purpose::ALL.len().div_ceil(columns);
@@ -471,29 +471,21 @@ impl Window {
         icon(
             ui,
             purpose.icon(),
-            pos2(rect.left() + 28.0, rect.center().y),
+            pos2(rect.left() + 27.0, rect.center().y),
             22.0,
             c.ink,
         );
-        let words = rect.left() + 56.0;
-        let room = rect.width() - 56.0 - 44.0;
-        one_line(
-            ui,
-            pos2(words, rect.center().y - 11.0),
-            &name,
-            medium(15.0),
-            c.ink,
-            room,
-        );
-        one_line(
-            ui,
-            pos2(words, rect.center().y + 11.0),
-            &about,
-            text(13.0),
-            if on { c.ink_on } else { c.ink_2 },
-            room,
-        );
-        check_box(ui, pos2(rect.right() - 26.0, rect.center().y), on, c);
+        // The name on one line, what it means on one or two.
+        let room = rect.width() - 52.0 - 42.0;
+        let second = if on { c.ink_on } else { c.ink_2 };
+        let name = cut(ui, &name, medium(15.0), c.ink, room);
+        let about = ui.painter().layout(about, text(13.0), second, room);
+        let top = rect.center().y - (name.size().y + 3.0 + about.size().y) / 2.0;
+        let at = pos2(rect.left() + 52.0, top);
+        let below = at + vec2(0.0, name.size().y + 3.0);
+        ui.painter().galley(at, name, c.ink);
+        ui.painter().galley(below, about, second);
+        check_box(ui, pos2(rect.right() - 24.0, rect.center().y), on, c);
         ring(ui, &response, rect, 16, c);
         if response.clicked() {
             self.model.toggle_purpose(purpose);
@@ -585,7 +577,7 @@ impl Window {
         // At the right who makes it and on what terms, at the left what it is.
         let right = rect.right() - 16.0;
         let terms = if present { there } else { terms.as_str() };
-        let side = (rect.width() * 0.34).max(140.0);
+        let side = (rect.width() * 0.42).max(140.0);
         let a = right_line(
             ui,
             pos2(right, middle - 10.0),
@@ -647,6 +639,7 @@ impl Window {
             .corner_radius(16)
             .inner_margin(Margin::symmetric(16, 14))
             .show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.horizontal_top(|ui| {
                     let (at, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                     icon(ui, "wifi-off", at.center(), 20.0, c.warn);
@@ -809,7 +802,12 @@ impl Window {
         let frame = Frame::new()
             .fill(c.raised)
             .corner_radius(20)
-            .inner_margin(28)
+            .inner_margin(Margin {
+                left: 28,
+                right: 28,
+                top: 24,
+                bottom: 16,
+            })
             .stroke(Stroke::new(1.0, c.edge));
         let veil = Color32::from_rgba_unmultiplied(4, 4, 6, 163);
         let shown = egui::Modal::new(Id::unique("stop"))
@@ -1036,7 +1034,11 @@ fn check_box(ui: &Ui, centre: Pos2, on: bool, c: Palette) {
 fn lamp(ui: &Ui, at: Pos2, state: JobState, c: Palette) {
     let p = ui.painter();
     let square = Rect::from_center_size(at, vec2(8.0, 8.0));
-    let triangle = vec![at + vec2(0.0, -4.5), at + vec2(4.5, 4.0), at + vec2(-4.5, 4.0)];
+    let triangle = vec![
+        at + vec2(0.0, -4.5),
+        at + vec2(4.5, 4.0),
+        at + vec2(-4.5, 4.0),
+    ];
     let _ = match state {
         JobState::Waiting => p.circle_stroke(at, 4.0, Stroke::new(1.5, c.control)),
         JobState::Going(_) => p.circle_filled(at, 4.0, c.ink),
