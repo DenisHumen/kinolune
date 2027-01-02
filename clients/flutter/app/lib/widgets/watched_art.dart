@@ -56,7 +56,11 @@ String watchedSemantics(
 }) {
   final parts = [
     switch (state) {
-      WatchArt.started => l.watchedPercent((fraction * 100).round()),
+      // «Watched 0 %» says nothing.
+      WatchArt.started =>
+        fraction < .005
+            ? l.watchedStarted
+            : l.watchedPercent((fraction * 100).round()),
       WatchArt.watched => l.watchedDone,
       WatchArt.unwatched => l.watchedNotYet,
     },
@@ -523,7 +527,7 @@ class PosterWatchMarks extends StatelessWidget {
     } else if (left != null) {
       label = l.watchedEpisodesLeft(left);
     } else if (state == WatchArt.started) {
-      label = f == null
+      label = f == null || f < .005
           ? l.watchedStarted
           : l.watchedPercent((f * 100).round());
     } else {

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-819: the page of a personal library always shows a remote where it is:
+// «Add a folder» while it is empty, its first video once it has some.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/focusable.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart';
+
+void main() {
+  setUpAll(loadAppFonts);
+  final l = lookupAppLocalizations(const Locale('en'));
+
+  bool on(Finder f) {
+    final at = FocusManager.instance.primaryFocus?.context;
+    final want = f.evaluate().firstOrNull;
+    if (at == null || want == null) return false;
+    var inside = identical(at, want);
+    at.visitAncestorElements((e) {
+      inside = inside || identical(e, want);
+      return !inside;
+    });
+    return inside;
+  }
+
+  Future<FakePersonalMedia> open(WidgetTester t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final personal = FakePersonalMedia();
+    final library = await personal.createLibrary('Beach');
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.personal),
+    );
+    await settle(t, 6);
+    await t.tap(find.byKey(ValueKey('personal-library-${library.id}')));
+    await settle(t, 8);
+    expect(
+      find.byKey(ValueKey('personal-library-page-${library.id}')),
+      findsOneWidget,
+    );
+    return personal;
+  }
+
+  Future<void> fill(WidgetTester t, FakePersonalMedia personal) async {
+    final id = (await personal.libraries()).single.id;
+    await personal.addFolder(id, 7, 'Beach');
+    for (var i = 0; i < 6; i++) {
+      personal.addFile(7, 'Beach/day $i.mp4');
+    }
+    await settle(t, 8);
+  }
+
+  final add = find.widgetWithText(KButton, l.personalAddFolder);
+  final tiles = find.byWidgetPredicate((w) {
+    final k = w.key;
+    return w is KFocusable &&
+        k is ValueKey<String> &&
+        k.value.startsWith('personal-video-');
+  });
+
+  testWidgets('the first video, when the videos have come', (t) async {
+    final personal = await open(t);
+    expect(on(add), isTrue, reason: 'an empty library');
+    await fill(t, personal);
+    expect(add, findsNothing);
+    expect(on(tiles.first), isTrue);
+  });
+
+  testWidgets('nothing highlighted at all: the page takes the focus', (
+    t,
+  ) async {
+    final personal = await open(t);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await settle(t, 2);
+    await fill(t, personal);
+    expect(on(tiles.first), isTrue);
+  });
+
+  testWidgets('somebody at the menu of the app stays there', (t) async {
+    final personal = await open(t);
+    final menu = find.byKey(const ValueKey('nav-settings'));
+    Focus.of(
+      t.element(find.descendant(of: menu, matching: find.byType(Icon)).first),
+    ).requestFocus();
+    await settle(t, 2);
+    expect(on(menu), isTrue);
+    await fill(t, personal);
+    expect(on(menu), isTrue);
+  });
+}

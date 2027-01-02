@@ -2280,7 +2280,8 @@ class _ListRow extends StatelessWidget {
           semanticLabel: [
             item.title,
             if (off) l.outOfReachMark,
-            if (b?.progress case final p?) l.watchedPercent((p * 100).round()),
+            if (b?.progress case final p? when p >= .005)
+              l.watchedPercent((p * 100).round()),
           ].join(', '),
           builder: (context, focused) => AnimatedContainer(
             duration: KMotion.focus,
