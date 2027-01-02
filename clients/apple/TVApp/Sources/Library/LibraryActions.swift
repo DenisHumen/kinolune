@@ -39,6 +39,14 @@ protocol LibraryActing: Sendable {
     /// Signs in as the owner of the server with this title; false: a wrong
     /// name or password.
     func deleteAsOwner(_ id: String, name: String, password: String) throws -> Bool
+    /// What the last search weighed for the title (TV-026).
+    func fixOptions(_ id: String) throws -> [FixOption]
+    /// By title, id or page link; asks the network.
+    func searchFix(_ id: String, _ text: String) throws -> [FixOption]
+    /// The id of the title after it.
+    func fix(_ id: String, _ option: FixOption) throws -> String
+    /// The poster and the description of what was fixed.
+    func describeFixed()
 }
 
 /// «Hide from Continue Watching», the rule of the phone (UI-063): a movie,
@@ -92,6 +100,34 @@ extension CoreLibrary: LibraryActing {
     func deleteAsOwner(_ id: String, name: String, password: String) throws -> Bool {
         try DeleteRefusal.told { try browser.deleteAsOwner(itemId: id, name: name, password: password) }
     }
+
+    func fixOptions(_ id: String) throws -> [FixOption] { try browser.matchOptions(itemId: id).map(FixOption.init) }
+
+    func searchFix(_ id: String, _ text: String) throws -> [FixOption] {
+        try browser.findMatch(itemId: id, text: text, language: CoreSetup.language).map(FixOption.init)
+    }
+
+    func fix(_ id: String, _ option: FixOption) throws -> String {
+        try browser.applyMatch(itemId: id, option: MatchOption(
+            provider: option.provider, extKind: option.kind, extId: option.code, title: option.title,
+            originalTitle: nil, year: option.year.map { Int32(clamping: $0) }, posterUrl: nil, overview: nil,
+            series: option.series, current: option.current
+        ))
+    }
+
+    func describeFixed() {
+        do { _ = try browser.describeMatch(language: CoreSetup.language) } catch { print("Not described: \(error)") }
+    }
+}
+
+extension FixOption {
+    init(_ option: MatchOption) {
+        self.init(
+            provider: option.provider, kind: option.extKind, code: option.extId, title: option.title,
+            year: option.year.map { Int($0) }, poster: option.posterUrl.flatMap { URL(string: $0) },
+            series: option.series, current: option.current
+        )
+    }
 }
 
 extension DeleteRefusal {
@@ -127,6 +163,9 @@ final class FixtureChanges: LibraryActing, @unchecked Sendable {
     private var hidden: Set<String> = []
     private var deleted: Set<String> = []
     private var ownerNeeded: Bool
+    private var fixed: [String: String] = [:]
+    /// What was chosen for a title in «Fix Match».
+    func chosen(_ id: String) -> String? { lock.withLock { fixed[id] } }
     /// What the next «Delete» answers (tests).
     private var answer: DeleteRefusal?
 
@@ -183,5 +222,32 @@ final class FixtureChanges: LibraryActing, @unchecked Sendable {
         guard name == "owner", password == "right" else { return false }
         lock.withLock { ownerNeeded = false }
         return true
+    }
+
+    func fixOptions(_ id: String) throws -> [FixOption] {
+        [Self.option("1", "Night Teacher Mori", 2003, series: false, current: true),
+         Self.option("2", "Night Teacher Mori", 1999, series: true)]
+    }
+
+    /// «nothing» finds nothing, «offline» fails.
+    func searchFix(_: String, _ text: String) throws -> [FixOption] {
+        if text == "offline" { throw URLError(.notConnectedToInternet) }
+        return text == "nothing" ? [] : [Self.option("3", text, 2016, series: false)]
+    }
+
+    func fix(_ id: String, _ option: FixOption) throws -> String {
+        lock.withLock { fixed[id] = option.code }
+        return id
+    }
+
+    func describeFixed() {}
+
+    private static func option(
+        _ code: String, _ title: String, _ year: Int, series: Bool, current: Bool = false
+    ) -> FixOption {
+        FixOption(
+            provider: "tmdb", kind: series ? "tv" : "movie", code: code, title: title, year: year, poster: nil,
+            series: series, current: current
+        )
     }
 }
