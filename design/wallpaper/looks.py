@@ -9,6 +9,8 @@ import math
 
 SECONDS, FPS = 24, 30
 FRAMES = SECONDS * FPS
+# The film begins here: its first picture is also the still one.
+FIRST = 390
 
 # Centre of the mark as parts of the picture, moon radius as a part of its height. To the
 # right and low: icons stand at the left, windows in the middle, and the clock of the lock

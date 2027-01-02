@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """From the rendered light to the picture: ground, soft glow, shoulder, dither.
 
-python finish.py DIR --look graphite --still 120 --png out.png      one picture, 8 bit
-python finish.py DIR --look graphite --frames 0:720 | ffmpeg …      raw 16 bit RGB (rgb48le)
+python finish.py DIR --look graphite --still 390 --png out.png      one picture, 8 bit
+python finish.py DIR --look graphite --frames 390:1110 | ffmpeg …      raw 16 bit RGB (rgb48le)
 
 Runs in the Python of Blender (numpy and OpenImageIO are in it).
 """
@@ -103,7 +103,7 @@ def main():
     ap.add_argument("--look", required=True, choices=looks.LOOKS)
     ap.add_argument("--still", type=int)
     ap.add_argument("--png")
-    ap.add_argument("--frames")
+    ap.add_argument("--frames", help="first:end, past the last frame it goes on from 0")
     ap.add_argument("--bits", type=int, default=8, help="depth of the screen the noise is made for; the film has 10 all the same")
     ap.add_argument("--rays", help="directory of the pass of the rays")
     ap.add_argument("--rays-step", type=int, default=1)
@@ -127,6 +127,7 @@ def main():
         f.close()
         return
     for f in range(*map(int, a.frames.split(":"))):
+        f %= looks.FRAMES
         # Most screens show 8 bits, so the noise is one step of 8 (219 steps in limited range).
         levels = 219 * 2 ** (a.bits - 8)
         out = dither(frame(f), levels) * (65535 / levels)
