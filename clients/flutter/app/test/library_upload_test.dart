@@ -227,6 +227,35 @@ void main() {
       expect(touched, isNot(contains(const TouchedDir(''))));
     });
 
+    // SRV-037: the folders at the root of an own server are its libraries.
+    test('an own server: its libraries, never a new one', () async {
+      const picked = [
+        UploadRequest('/phone/Dune.2021.mkv'),
+        UploadRequest('/phone/Severance.S02E05.mkv'),
+      ];
+      Future<List<String>> dirs(List<String> folders) async {
+        final files = FakeSourceFiles(now: () => DateTime(2026, 11, 24, 12));
+        for (final f in folders) {
+          files.addFolder(7, f);
+        }
+        final plan = await LibraryPlanner(
+          files,
+          7,
+          fs: _Fs(),
+          libraries: true,
+        ).plan(picked);
+        return [for (final u in plan.uploads) u.dir];
+      }
+
+      expect(await dirs(['Films', 'Shows']), ['Films', 'Shows/Severance']);
+      // Kinolune OS starts with films alone.
+      expect(await dirs(['Фильмы']), ['Фильмы', 'Фильмы/TV Shows/Severance']);
+      expect(await dirs(['Media', 'Media/Кино', 'Media/Сериалы']), [
+        'Media/Кино',
+        'Media/Сериалы/Severance',
+      ]);
+    });
+
     test('a taken name keeps both', () async {
       final files = _nas()..addFolder(7, 'Фильмы/Наш отпуск');
       final plan =
@@ -428,6 +457,30 @@ void main() {
       );
       final to = await librarySources(s.filesControl!, personal: s.personal);
       expect([for (final x in to) x.id], ['$nas']);
+    });
+
+    testWidgets('an own server is offered when it takes films (SRV-037)', (
+      t,
+    ) async {
+      await open(t);
+      final server = await s.createSource(
+        const SourceDraft(
+          type: SourceType.kinolune,
+          name: 'kinolune',
+          address: 'https://kinolune.local:8487',
+        ),
+      );
+      Future<List<String>> offered() async => [
+        for (final x in await librarySources(
+          s.filesControl!,
+          personal: s.personal,
+        ))
+          x.id,
+      ];
+      // Signed in there without the right to add.
+      expect(await offered(), ['$nas']);
+      files.receiving.add(int.parse(server.id));
+      expect(await offered(), unorderedEquals(['$nas', server.id]));
     });
 
     testWidgets('desktop: a drop asks the source once and shows progress', (

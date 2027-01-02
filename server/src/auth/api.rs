@@ -33,6 +33,7 @@ impl IntoResponse for AuthError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Locked(_) => StatusCode::TOO_MANY_REQUESTS,
+            Self::Full => StatusCode::INSUFFICIENT_STORAGE,
             Self::Internal(e) => {
                 tracing::error!(error = %e, "auth: internal error");
                 StatusCode::INTERNAL_SERVER_ERROR

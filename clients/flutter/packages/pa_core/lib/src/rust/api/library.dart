@@ -403,6 +403,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// that cannot be written has no trash: `0`.
   Future<int> filesPurgeTrash({required PlatformInt64 sourceId});
 
+  /// Whether source `source_id` is the user's own server and takes films
+  /// from this app now (SRV-037): [`files_upload`](Self::files_upload)
+  /// sends them there. Fails only when it cannot be reached.
+  Future<bool> filesReceives({required PlatformInt64 sourceId});
+
   /// Updates the library after a write: re-lists only the `touched`
   /// folders of source `source_id` and recognizes what is new there
   /// (files in a folder of a personal library are never recognized).

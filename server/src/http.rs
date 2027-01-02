@@ -328,6 +328,11 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(crate::deletion::restore))
         .routes(routes!(crate::deletion::purge))
+        .routes(routes!(
+            crate::upload::state,
+            crate::upload::piece,
+            crate::upload::cancel
+        ))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))

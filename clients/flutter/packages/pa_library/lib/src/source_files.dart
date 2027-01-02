@@ -176,6 +176,11 @@ abstract interface class SourceFiles {
   /// Whether [sourceId] can be written now (protocol and permissions).
   Future<bool> writable(int sourceId);
 
+  /// Whether [sourceId] is the user's own server and takes films from this
+  /// app now (SRV-037): [upload] sends them into its libraries, the folders
+  /// at its root. Nothing else of it can be written.
+  Future<bool> receives(int sourceId);
+
   /// The visible entries of folder [dir], in no particular order.
   Future<List<FileEntry>> list(int sourceId, String dir);
 
@@ -316,6 +321,10 @@ class RustSourceFiles implements SourceFiles {
   @override
   Future<bool> writable(int sourceId) =>
       _call(() => _core.filesWritable(sourceId: sourceId));
+
+  @override
+  Future<bool> receives(int sourceId) =>
+      _call(() => _core.filesReceives(sourceId: sourceId));
 
   @override
   Future<List<FileEntry>> list(int sourceId, String dir) => _call(

@@ -4,12 +4,13 @@
     python3 film_api.py add | scan | films | trash
     python3 film_api.py delete <title> <true: for good>
     python3 film_api.py restore|purge <path of an entry of the trash>
+    python3 film_api.py send <path in the library> <file>    # SRV-037, in two pieces
 
 The owner is made at the first use, unless FILM_NAME and FILM_PASSWORD are an
 administrator of Kinolune OS (DIST-048). For film-keeper.sh and vm-install.sh.
 """
 
-import json, os, ssl, sys, time, urllib.error, urllib.request as u
+import json, os, ssl, sys, time, urllib.error, urllib.parse as up, urllib.request as u
 tls = ssl._create_unverified_context()
 def call(method, path, body=None, key=None):
     r = u.Request("https://127.0.0.1:8487" + path, method=method, data=None if body is None else json.dumps(body).encode())
@@ -43,6 +44,16 @@ elif what == "films":
     print(*sorted(films()))
 elif what == "delete":
     print(*call("POST", "/api/v1/deletions", {"items": [films()[args[0]]], "permanent": args[1] == "true"}, key))
+elif what == "send":
+    data = open(args[1], "rb").read()
+    lib = call("GET", "/api/v1/libraries", key=key)[1][0]["id"]
+    url = f"https://127.0.0.1:8487/api/v1/libraries/{lib}/uploads/{'a' * 32}?path={up.quote(args[0], safe='')}&size={len(data)}"
+    half = len(data) // 2
+    for at, piece in ((0, data[:half]), (half, data[half:])):
+        r = u.Request(f"{url}&offset={at}", method="PUT", data=piece, headers={"Authorization": "Bearer " + key, "Content-Type": "application/octet-stream"})
+        try:
+            with u.urlopen(r, context=tls, timeout=60) as a: print(a.status, a.read().decode())
+        except urllib.error.HTTPError as e: sys.exit(f"{e.code} {e.read().decode()}")
 elif what == "trash":
     print(*sorted(i["path"] for i in call("GET", "/api/v1/deletions", key=key)[1]), sep="|")
 else:

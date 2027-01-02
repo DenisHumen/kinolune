@@ -18,6 +18,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../account/start_sign_in.dart';
 import '../diagnostics/install_count_notice.dart';
+import '../files/library_upload.dart' show WhereFilmsGo, chooseForLibrary;
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/while_seen.dart';
@@ -368,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // on the network already (UI-042). SRV-021: a Kinolune server
     // without an owner, to set up. [signIn]: Apple and Google first, the
     // ways without an account below (BUG-488).
-    Widget? action(bool signIn) => restricted
+    Widget? action(bool signIn, {bool send = false}) => restricted
         ? null
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -409,16 +410,32 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
+                  // SRV-037: the folder is there and empty: films go into it
+                  // right from here.
+                  if (send)
+                    Builder(
+                      builder: (context) => KButton(
+                        key: const ValueKey('home-send-films'),
+                        label: l.homeAddSource,
+                        icon: Icons.add_rounded,
+                        lens: true,
+                        focusNode: _mainAction,
+                        onPressed: () => unawaited(chooseForLibrary(context)),
+                      ),
+                    ),
                   KButton(
                     key: const ValueKey('home-add-source'),
-                    label: l.homeAddSource,
-                    icon: Icons.add_rounded,
+                    label: send ? l.homeAddOther : l.homeAddSource,
+                    icon: send ? Icons.folder_open_rounded : Icons.add_rounded,
                     lens:
+                        !send &&
                         !signIn &&
                         !(why?.trouble ?? false) &&
                         !(why?.searching ?? false),
                     tall: signIn || (why?.trouble ?? false),
-                    focusNode: (why?.trouble ?? false) ? null : _mainAction,
+                    focusNode: send || (why?.trouble ?? false)
+                        ? null
+                        : _mainAction,
                     onPressed: () => showAddSourceDialog(context),
                   ),
                   if (!d.isTv)
@@ -465,8 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final empty = SignInFirst(
       builder: (context, offered) {
         final signIn = offered && !restricted && why == null;
-        final actions = action(signIn);
-        return HomeOwnVideosOrEmpty(
+        Widget page(Widget? actions) => HomeOwnVideosOrEmpty(
           below: actions,
           // DSN-054: the glass moon is the lamp of a Home without films.
           empty: MoonPage(
@@ -494,6 +510,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 : l.homeEmptyMessage,
             action: actions,
           ),
+        );
+        // Only where the folders were read and hold nothing.
+        final nothing = why != null && !why.trouble && !why.searching;
+        if (!nothing) return page(action(signIn));
+        return WhereFilmsGo(
+          builder: (context, send) => page(action(signIn, send: send)),
         );
       },
     );

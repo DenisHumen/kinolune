@@ -4280,6 +4280,10 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
+  "homeAddOther": "Another folder or server",
+  "@homeAddOther": {
+    "description": "Button on the empty home page, next to \"Add movies\" which sends files to the user's own server: shows another place with movies."
+  },
   "homeAddSource": "Add movies",
   "@homeAddSource": {
     "description": "Empty Home: the main button that opens the add-source dialog."

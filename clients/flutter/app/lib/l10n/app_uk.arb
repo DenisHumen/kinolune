@@ -1013,6 +1013,7 @@
   "healthUpdatesNever": "Ще не перевіряли",
   "healthUpdatesOk": "Остання версія ({version})",
   "healthUpdatesStore": "Оновлюється через магазин застосунків",
+  "homeAddOther": "Інша папка чи сервер",
   "homeAddSource": "Додати фільми",
   "homeBadgeEpisode": "Серія",
   "homeBadgeFranchise": "Далі за франшизою",

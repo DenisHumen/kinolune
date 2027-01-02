@@ -740,6 +740,18 @@ class FilesController extends ChangeNotifier {
     return out;
   }
 
+  /// Whether [s] is an own server that takes films now (SRV-037). Asked
+  /// every time: who is signed in there changes.
+  Future<bool> receives(ManagedSource s) async {
+    final id = int.tryParse(s.id);
+    if (id == null || s.type != SourceType.kinolune || !s.enabled) return false;
+    try {
+      return await files.receives(id).timeout(const Duration(seconds: 15));
+    } catch (_) {
+      return false;
+    }
+  }
+
   // --- personal storage --------------------------------------------------
 
   Future<StorageChoice> storageChoice() async =>

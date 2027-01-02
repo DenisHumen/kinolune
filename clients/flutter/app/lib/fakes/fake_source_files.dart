@@ -215,6 +215,17 @@ class FakeSourceFiles implements SourceFiles {
     return !readOnly.contains(sourceId);
   }
 
+  /// Own servers that take films (SRV-037).
+  final receiving = <int>{};
+
+  @override
+  Future<bool> receives(int sourceId) async {
+    if (unreachable.contains(sourceId)) {
+      throw const FilesException(FilesError.unavailable, 'timed out');
+    }
+    return receiving.contains(sourceId);
+  }
+
   @override
   Future<List<FileEntry>> list(int sourceId, String dir) async {
     final s = _src(sourceId);

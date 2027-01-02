@@ -635,6 +635,166 @@ async fn the_app_deletes_films_at_the_server() {
     task.await.unwrap().unwrap();
 }
 
+/// SRV-037: a film sent from the app is in the library of the server, also
+/// when the connection broke in the middle.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_app_sends_films_to_the_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(&root).unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    };
+    let server = Server::bind(&config, &data).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let catalog = server.media().catalog().clone();
+    let films = root.clone();
+    blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", films.to_str().unwrap(), None)
+            .unwrap();
+    })
+    .await;
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    setup_accounts(addr, pin).await;
+
+    blocking(move || {
+        let address = format!("https://{addr}");
+        let config = ClientConfig::new(&address, Trust::Pinned(pin)).unwrap();
+        let sign_in = |name: &str, password: &str| {
+            let c = Client::new(&config).unwrap();
+            c.login(name, password).unwrap();
+            Arc::new(c)
+        };
+        let p = |path: &str| VfsPath::parse(path).unwrap();
+        // Bytes that differ from place to place: a piece put twice shows.
+        let film: Vec<u8> = (0..1_500_000u32).flat_map(u32::to_le_bytes).collect();
+        let send = |fs: &ServerFs, dir: &str, name: &str, bytes: &[u8], stop_at: u64| {
+            let mut seen = Vec::new();
+            let r = fs.as_media_receiver().unwrap().receive(
+                &p(dir),
+                name,
+                &mut std::io::Cursor::new(bytes),
+                &mut |done, _| {
+                    seen.push(done);
+                    done < stop_at
+                },
+            );
+            (r, seen)
+        };
+
+        // A member may watch, not fill the disk.
+        let kira = ServerFs::new(sign_in("Kira", "kira's own password"));
+        assert!(!kira.as_media_receiver().unwrap().receives().unwrap());
+        let (refused, _) = send(&kira, "/Films", "Dune.mkv", &film, u64::MAX);
+        assert_eq!(refused.unwrap_err().kind(), ErrorKind::PermissionDenied);
+
+        let owner = sign_in("Admin", "correct horse battery");
+        let fs = ServerFs::new(Arc::clone(&owner));
+        assert!(fs.as_media_receiver().unwrap().receives().unwrap());
+
+        // The app was closed in the middle (the data ends with an error), and
+        // another start goes on from what the server has.
+        struct Broken<'a>(std::io::Cursor<&'a [u8]>, bool);
+        impl std::io::Read for Broken<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.1 && self.0.position() == 1 << 20 {
+                    return Err(std::io::ErrorKind::ConnectionReset.into());
+                }
+                self.0.read(buf)
+            }
+        }
+        impl std::io::Seek for Broken<'_> {
+            fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+                // The key reads the start first; the second piece breaks.
+                self.1 = to == std::io::SeekFrom::Start(1 << 20);
+                self.0.seek(to)
+            }
+        }
+        let mut broken = Broken(std::io::Cursor::new(&film), false);
+        fs.as_media_receiver()
+            .unwrap()
+            .receive(
+                &p("/Films/Dune (2021)"),
+                "Dune.mkv",
+                &mut broken,
+                &mut |_, _| true,
+            )
+            .unwrap_err();
+        assert!(!root.join("Dune (2021)").exists(), "no half of a film");
+        let (at, seen) = send(&fs, "/Films/Dune (2021)", "Dune.mkv", &film, u64::MAX);
+        assert_eq!(at.unwrap().as_str(), "/Films/Dune (2021)/Dune.mkv");
+        assert_eq!(seen[0], 1 << 20, "goes on: {seen:?}");
+        assert_eq!(seen.last(), Some(&(film.len() as u64)));
+        let there = root.join("Dune (2021)/Dune.mkv");
+        assert!(std::fs::read(&there).unwrap() == film);
+        let uploads = || {
+            std::fs::read_dir(root.join(".kinolune-uploads"))
+                .unwrap()
+                .count()
+        };
+        assert_eq!(uploads(), 0);
+
+        // The answer was lost: once more sends nothing and makes no copy.
+        let (at, seen) = send(&fs, "/Films/Dune (2021)", "Dune.mkv", &film, u64::MAX);
+        assert_eq!(at.unwrap().as_str(), "/Films/Dune (2021)/Dune.mkv");
+        assert_eq!(seen, [film.len() as u64]);
+        // Another film of that name keeps both.
+        let (at, _) = send(&fs, "/Films/Dune (2021)", "Dune.mkv", b"other", u64::MAX);
+        assert_eq!(at.unwrap().as_str(), "/Films/Dune (2021)/Dune (2).mkv");
+        assert!(std::fs::read(&there).unwrap() == film);
+
+        // Cancelled: nothing stays.
+        let (gone, _) = send(&fs, "/Films", "Heat.mkv", &film, 1);
+        assert_eq!(gone.unwrap_err().kind(), ErrorKind::Cancelled);
+        assert_eq!(uploads(), 0);
+        for (dir, name) in [
+            ("/Films", "run.sh"),
+            ("/Films/.ssh", "a.mkv"),
+            ("/Nowhere", "a.mkv"),
+        ] {
+            send(&fs, dir, name, b"x", u64::MAX).0.expect_err(name);
+        }
+
+        // In the library by itself, nobody asked for a scan.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let list = owner
+                .items(ItemQuery {
+                    kind: ListKind::Movies,
+                    ..ItemQuery::default()
+                })
+                .unwrap();
+            if list.items.iter().any(|i| i.title == "Dune") {
+                break;
+            }
+            assert!(std::time::Instant::now() < until, "{list:?}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+
+        // The owner typed the password on this device: it sends too.
+        pa_remote::keep_owner(&owner);
+        assert!(kira.as_media_receiver().unwrap().receives().unwrap());
+        let (at, _) = send(&kira, "/Films", "Heat.1995.mkv", b"heat", u64::MAX);
+        at.unwrap();
+        assert!(root.join("Heat.1995.mkv").exists());
+    })
+    .await;
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}
+
 /// Answers like TMDB for one film and counts what it is asked.
 #[derive(Default)]
 struct OneFilm {

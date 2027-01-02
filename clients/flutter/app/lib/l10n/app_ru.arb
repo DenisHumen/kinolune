@@ -1013,6 +1013,7 @@
   "healthUpdatesNever": "Ещё не проверяли",
   "healthUpdatesOk": "Последняя версия ({version})",
   "healthUpdatesStore": "Обновляется через магазин приложений",
+  "homeAddOther": "Другая папка или сервер",
   "homeAddSource": "Добавить фильмы",
   "homeBadgeEpisode": "Серия",
   "homeBadgeFranchise": "Дальше по франшизе",
