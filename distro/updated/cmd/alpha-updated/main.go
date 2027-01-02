@@ -378,6 +378,12 @@ func varRestore() error {
 	if err != nil {
 		return err
 	}
+	if act == varsnap.BootRestored {
+		// For alpha-notify: this /var is from a running system (BUG-852).
+		if err := os.WriteFile("/run/kinolune-var-restored", nil, 0o644); err != nil {
+			log.Warn("say that /var came back", "err", err)
+		}
+	}
 	log.Info("var-restore done", "booted", booted, "action", string(act))
 	return nil
 }

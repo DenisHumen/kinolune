@@ -29,6 +29,8 @@ enable alpha-scrub.timer
 enable raid-check.timer
 enable mdmonitor.service
 enable alpha-notify.service
+# BUG-852: a power cut or a crash is told after the start.
+enable kinolune-last-stop.service
 enable alpha-pool-health.timer
 # DIST-027: versions of files and backups.
 enable alpha-admin-backup.socket

@@ -2316,7 +2316,7 @@ paths:
                       properties:
                         id: {type: string}
                         key: {type: string}
-                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, disk_check_failed, spare_used, spare_failed, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost]}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors, no_reserve, pool_change, disk_check_failed, spare_used, spare_failed, ups_on_battery, ups_power_back, ups_shutdown, ups_battery_old, ups_lost, stopped_hard, crashed]}
                         level: {type: string, enum: [info, warning, critical]}
                         params: {type: object, additionalProperties: {type: string}}
                         first: {type: string, format: date-time}

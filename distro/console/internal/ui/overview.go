@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strconv"
@@ -228,7 +229,7 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 		return m.t("notice."+n.Code+".title", "array", p("array")), m.t("notice."+n.Code+".text", "disk", shortDev(p("disk")))
 	case "snapshot_failed", "snapshots_pruned", "snapshots_floor", "mass_change", "pool_full_of_files", "clock_wrong", "backup_key_waits", "no_reserve", "pool_change",
 		"disk_check_failed", "spare_used", "spare_failed",
-		"ups_on_battery", "ups_power_back", "ups_shutdown", "ups_battery_old", "ups_lost",
+		"ups_on_battery", "ups_power_back", "ups_shutdown", "ups_battery_old", "ups_lost", "stopped_hard", "crashed",
 		"archive_degraded", "archive_held", "archive_failed", "archive_lost",
 		"backup_failed", "backup_stale", "backup_check_failed", "backup_disk_done", "restore_done", "restore_failed":
 		// Versions of files and backups (DIST-027).
@@ -237,7 +238,7 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 			vals = append(vals, k, p(k))
 		}
 		text := m.t("notice."+n.Code+".text", vals...)
-		if e := n.Params["error"]; e != "" {
+		if e := cmp.Or(n.Params["error"], n.Params["reason"]); e != "" {
 			text += "\n" + e
 		}
 		return m.t("notice."+n.Code+".title", vals...), text
