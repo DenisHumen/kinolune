@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.1.0-alpha.34](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.33...app-v0.1.0-alpha.34) (2027-01-02)
+
+
+### Новое · Features
+
+* **app:** series next to a long film, discs with names and files, and a live pass on Windows [BUG-755] [BUG-754] [PLAY-020] [DOC-010] [BUG-756] [BUG-757] [BUG-707] [BUG-704] [BUG-706] [BUG-410] ([#1713](https://github.com/DenisHumen/kinolune/issues/1713)) ([494a38a](https://github.com/DenisHumen/kinolune/commit/494a38af00b3874b778acebf8ea0643dcc1f63c7))
+* **ci:** Our pull requests are checked on our own server [CI-023] ([#1689](https://github.com/DenisHumen/kinolune/issues/1689)) ([7157575](https://github.com/DenisHumen/kinolune/commit/715757590b9e9e5040a37f2a86c022b57b39c8fa))
+* **mus:** the queue on a TV is edited with the remote [BUG-769] ([#1739](https://github.com/DenisHumen/kinolune/issues/1739)) ([c418558](https://github.com/DenisHumen/kinolune/commit/c4185586fc41d57dac0ea2652c8919e3fa5c5907))
+* **mus:** the words of a song on the own server, and the remote back on its button [BUG-811] [BUG-810] ([#1742](https://github.com/DenisHumen/kinolune/issues/1742)) ([ba3301c](https://github.com/DenisHumen/kinolune/commit/ba3301c8bda6e1ef725f4fee06e9d6e6ac1b8572))
+* **pkg:** the store builds answer Apple's encryption question themselves [PKG-013] ([#1729](https://github.com/DenisHumen/kinolune/issues/1729)) ([1beaadb](https://github.com/DenisHumen/kinolune/commit/1beaadb1f758ab91be2256d4de7dd800061eb313))
+* **srv:** a server is called the same on every device [BUG-761] [LIB-034] [BUG-415] ([#1723](https://github.com/DenisHumen/kinolune/issues/1723)) ([9eba99c](https://github.com/DenisHumen/kinolune/commit/9eba99c451750eba169bcf1a257c5ce8071d8525))
+* **srv:** the app at home says what Kinolune OS noticed [DIST-073] [BUG-858] ([#1796](https://github.com/DenisHumen/kinolune/issues/1796)) ([c64e4af](https://github.com/DenisHumen/kinolune/commit/c64e4af874c7b9baa5db7aacf724ed7b03f3fd1c))
+* **srv:** Загрузка с продолжением после обрыва, сразу видна всем; кнопка на пустой главной [SRV-037] ([#1777](https://github.com/DenisHumen/kinolune/issues/1777)) ([fde2d9a](https://github.com/DenisHumen/kinolune/commit/fde2d9a19f1f87750dfc907d5787cd5920abcb51))
+* **sync:** own playlists are the same on every device [SYNC-029] ([#1764](https://github.com/DenisHumen/kinolune/issues/1764)) ([f4210c6](https://github.com/DenisHumen/kinolune/commit/f4210c6058679d6c886668758547043657e3e80d))
+* **tv:** a menu on every title, deletions seen at once [TV-024] [BUG-905] [BUG-904] [BUG-903] ([#1820](https://github.com/DenisHumen/kinolune/issues/1820)) ([74c1caf](https://github.com/DenisHumen/kinolune/commit/74c1caff9414673a0da1085d1ba65d5d16d8079c))
+
+
+### Исправления · Bug Fixes
+
+* an empty home names the real reason at once, Fedora's Docker sees the films; Linux checks [BUG-683] [SRV-033] [PKG-002] [PKG-004] [BUG-394] [PLAY-DSK-004] [PKG-026] [MUS-010] [BUG-960] [BUG-961] [BUG-962] ([#1834](https://github.com/DenisHumen/kinolune/issues/1834)) ([7216d17](https://github.com/DenisHumen/kinolune/commit/7216d17b67ef910c928e1adc38f6be76992217d3))
+* **app:** a window that stopped drawing starts again [BUG-827] [BUG-826] ([#1788](https://github.com/DenisHumen/kinolune/issues/1788)) ([b907e22](https://github.com/DenisHumen/kinolune/commit/b907e22c3921b8ba4349673a0554af66d278b2ec))
+* **app:** an own server that is off, deleted films and second versions [BUG-760] [BUG-759] [BUG-758] [BUG-703] [BUG-419] [BUG-422] [BUG-484] ([#1719](https://github.com/DenisHumen/kinolune/issues/1719)) ([c9b6efb](https://github.com/DenisHumen/kinolune/commit/c9b6efb777acf101ca66992bc5934bff2fbef3dd))
+* **app:** back out of a folder of files is where one was [BUG-831] ([#1797](https://github.com/DenisHumen/kinolune/issues/1797)) ([54f102d](https://github.com/DenisHumen/kinolune/commit/54f102da12e21cbf482666da1614fa90d3cd5e1c))
+* **app:** first days, menus on every card, plain words, no work under the player [BUG-739] [BUG-743] [BUG-744] [BUG-745] [BUG-746] ([#1716](https://github.com/DenisHumen/kinolune/issues/1716)) ([96950e7](https://github.com/DenisHumen/kinolune/commit/96950e7403c6532555c5f230abad18625e548bce))
+* **app:** first sign-in, shared sources and the way home hold up [BUG-790] ([#1734](https://github.com/DenisHumen/kinolune/issues/1734)) ([00e009b](https://github.com/DenisHumen/kinolune/commit/00e009b5c3851e7b7b8828b7a97d07e9cbc00b3b))
+* **app:** music, films, sync and posters survive a bad network [BUG-803] [BUG-804] [BUG-805] [BUG-806] [BUG-807] [BUG-808] ([#1753](https://github.com/DenisHumen/kinolune/issues/1753)) ([7030aa4](https://github.com/DenisHumen/kinolune/commit/7030aa48cb9a8379e248ab0dd3a01b432270ce82))
+* **app:** the NVIDIA driver draws without a thread of its own [BUG-830] ([#1792](https://github.com/DenisHumen/kinolune/issues/1792)) ([9ffd054](https://github.com/DenisHumen/kinolune/commit/9ffd054d1e296ed54e3b0b3591f75ede24c09f13))
+* **app:** the sign-in code is its own item for screen readers [BUG-900] ([#1781](https://github.com/DenisHumen/kinolune/issues/1781)) ([a221cd8](https://github.com/DenisHumen/kinolune/commit/a221cd882e77a0ed7eb665f7a6728fc2a839f080))
+* **app:** the words about Kinolune OS are what a person finds there [BUG-812] ([#1743](https://github.com/DenisHumen/kinolune/issues/1743)) ([039d3fb](https://github.com/DenisHumen/kinolune/commit/039d3fbf86030e9337d429a7d94bd7352acef1ee))
+* **app:** titles of closed profiles stay inside the app, the desktop panel gets unfinished films [BUG-939] ([#1830](https://github.com/DenisHumen/kinolune/issues/1830)) ([8c3ba49](https://github.com/DenisHumen/kinolune/commit/8c3ba49a7dbaa919ad64704c05915fabd4b7dbb0))
+* **app:** undoing the removal of a playlist brings it back whole [BUG-809] ([#1772](https://github.com/DenisHumen/kinolune/issues/1772)) ([ef87478](https://github.com/DenisHumen/kinolune/commit/ef874781b258fd2207d580ae174f3999a8b3babc))
+* **mus:** a button that lost the focus is not lit any more [BUG-810] [BUG-811] ([#1747](https://github.com/DenisHumen/kinolune/issues/1747)) ([c762766](https://github.com/DenisHumen/kinolune/commit/c762766db90364fa5e732c0912fc6b81a53555e1))
+* **mus:** the remote stays on its song, and a screen reader hears where it is [BUG-767] [BUG-768] ([#1737](https://github.com/DenisHumen/kinolune/issues/1737)) ([21c35e4](https://github.com/DenisHumen/kinolune/commit/21c35e432a8a8b919307e08b4b6162eb0d04c334))
+* **pkg:** Google Play shows the app to TVs without a camera, and the whole bundle is checked [BUG-662] [PKG-027] ([#1609](https://github.com/DenisHumen/kinolune/issues/1609)) ([f27e594](https://github.com/DenisHumen/kinolune/commit/f27e594e3025f3822670c9bd78fa4fb10afbd877))
+* **play:** the words in the player of a TV are whole [BUG-813] ([#1746](https://github.com/DenisHumen/kinolune/issues/1746)) ([d921434](https://github.com/DenisHumen/kinolune/commit/d921434f354ad10d2067eb4f12f17e9356ae968c))
+* **prof:** the second click on a profile does not open what comes under it [BUG-680] ([#1761](https://github.com/DenisHumen/kinolune/issues/1761)) ([3878ec7](https://github.com/DenisHumen/kinolune/commit/3878ec7ecb83f8c06cccdf3e9cb9718d0c4106c2))
+* **qa:** a key nobody asks for leaves the first row [BUG-816] ([#1757](https://github.com/DenisHumen/kinolune/issues/1757)) ([73c7acd](https://github.com/DenisHumen/kinolune/commit/73c7acd41ccd87aa5fa0c5ef46b47603a854c763))
+* **server:** say why a film was not deleted [BUG-833] [SRV-030] ([#1825](https://github.com/DenisHumen/kinolune/issues/1825)) ([8731711](https://github.com/DenisHumen/kinolune/commit/8731711dc31900c6b5d01cb9dbe37b85d168f001))
+* **src:** two servers of one name are told apart where a film lies [BUG-817] [UI-086] ([#1759](https://github.com/DenisHumen/kinolune/issues/1759)) ([ae474df](https://github.com/DenisHumen/kinolune/commit/ae474df8fd5724253b6fa5e9559463ba1f3e29a4))
+* **srv:** a card of the server opens the page the library has under another kind [BUG-901] ([#1793](https://github.com/DenisHumen/kinolune/issues/1793)) ([557ac90](https://github.com/DenisHumen/kinolune/commit/557ac908789e360c188cc99a196b3569f322d717))
+* **srv:** room on a small disk, a server that changed its address, unreadable folders [BUG-872] [BUG-873] [BUG-887] [BUG-888] [BUG-889] [BUG-897] [BUG-911] ([#1812](https://github.com/DenisHumen/kinolune/issues/1812)) ([2d6e80b](https://github.com/DenisHumen/kinolune/commit/2d6e80b9b78c75c18f9587eca90f24095898fc58))
+* **tv:** a folder is chosen without walking the whole list [BUG-818] ([#1766](https://github.com/DenisHumen/kinolune/issues/1766)) ([c9b34a6](https://github.com/DenisHumen/kinolune/commit/c9b34a634f2da2f2bac609c3afee1a3d138866b6))
+* **tv:** a page of Settings opens at its first row [BUG-829] ([#1794](https://github.com/DenisHumen/kinolune/issues/1794)) ([93a76fd](https://github.com/DenisHumen/kinolune/commit/93a76fda689ee67ccdd7718129c7dfcac28727f6))
+* **tv:** a page under another one does not take its focus [BUG-820] ([#1775](https://github.com/DenisHumen/kinolune/issues/1775)) ([6abc6f5](https://github.com/DenisHumen/kinolune/commit/6abc6f50a7598acb8ebf55ff23d4043c47e14230))
+* **tv:** a personal library shows where the remote is [BUG-819] ([#1771](https://github.com/DenisHumen/kinolune/issues/1771)) ([5de66d0](https://github.com/DenisHumen/kinolune/commit/5de66d061e6d04496aa98eb321b11acb9bcaf2f9))
+* **tv:** a screen reader hears every name once [BUG-814] ([#1749](https://github.com/DenisHumen/kinolune/issues/1749)) ([0c2dfe3](https://github.com/DenisHumen/kinolune/commit/0c2dfe3112a1601cd721d58e8ebf382f9bf70f1d))
+* **tv:** a section under a window does not take its focus [BUG-821] ([#1779](https://github.com/DenisHumen/kinolune/issues/1779)) ([268bb4d](https://github.com/DenisHumen/kinolune/commit/268bb4d728e35e72392d8159273d9a4909f66cb5))
+* **tv:** a wall opened before the TV mode has its marks, and nothing is over the menu [BUG-764] [BUG-765] ([#1732](https://github.com/DenisHumen/kinolune/issues/1732)) ([adddf96](https://github.com/DenisHumen/kinolune/commit/adddf96f008edbcc9169e0f7880ccd186a0e40d0))
+* **tv:** from the songs of an album back to its buttons, the chapters keep the remote [BUG-815] ([#1754](https://github.com/DenisHumen/kinolune/issues/1754)) ([ba25b84](https://github.com/DenisHumen/kinolune/commit/ba25b84d151c215b445aa089c3a8fc426e39868f))
+* **tv:** Home of the TV mode is lit as it opens [BUG-816] ([#1756](https://github.com/DenisHumen/kinolune/issues/1756)) ([89908ce](https://github.com/DenisHumen/kinolune/commit/89908cef1a3c754693dc0117862b6f2a9ccf39b5))
+* **tv:** one window of folders for a kid and for personal media [BUG-828] ([#1789](https://github.com/DenisHumen/kinolune/issues/1789)) ([7a1cbfc](https://github.com/DenisHumen/kinolune/commit/7a1cbfc03703b6646ce9c7d61a0ec5f33a6b1e6c))
+* **tv:** right goes over air, not over a row [BUG-824] ([#1784](https://github.com/DenisHumen/kinolune/issues/1784)) ([af15387](https://github.com/DenisHumen/kinolune/commit/af15387c26b6f1d4672d9ea6d247046a2d8ac3eb))
+* **tv:** the page of a chat is read with a remote [BUG-823] ([#1783](https://github.com/DenisHumen/kinolune/issues/1783)) ([3fcf9e2](https://github.com/DenisHumen/kinolune/commit/3fcf9e219d4c796b547bfc7c93cde6e3ec52e763))
+* **tv:** the remote always has a place to start from, and never jumps over a row [BUG-762] [BUG-763] ([#1730](https://github.com/DenisHumen/kinolune/issues/1730)) ([b6cd15f](https://github.com/DenisHumen/kinolune/commit/b6cd15fd55fe6f478fa4f6a77473bd8c3fdad751))
+* **tv:** the tools beside the tabs of Streams are reached [BUG-822] ([#1780](https://github.com/DenisHumen/kinolune/issues/1780)) ([20d6c8b](https://github.com/DenisHumen/kinolune/commit/20d6c8b4a528b6ef8350f9e3acc33ee30f4ed3a1))
+* **tv:** up comes to the tab that is open [BUG-825] [DSN-074] ([#1787](https://github.com/DenisHumen/kinolune/issues/1787)) ([a8856fd](https://github.com/DenisHumen/kinolune/commit/a8856fd78c3cb66ce7d1941c384aad75003bdc4b))
+* **ui:** a note of a row that comes back while it fades is there once [BUG-770] ([#1733](https://github.com/DenisHumen/kinolune/issues/1733)) ([7706794](https://github.com/DenisHumen/kinolune/commit/7706794e71175af98b26bee8af4ed87ca942d9d9))
+* **ui:** settings sell nothing to a blocked account [BUG-498] [BUG-445] ([#1831](https://github.com/DenisHumen/kinolune/issues/1831)) ([3424bc3](https://github.com/DenisHumen/kinolune/commit/3424bc3f7d86c8e880f8f9eb0462c9d2bb899758))
+* **ui:** the Apple button gives way to every window; thirteen iPhone cards closed [BUG-499] [BUG-454] [BUG-436] [BUG-437] [BUG-441] [BUG-443] [BUG-444] [BUG-448] [BUG-449] [BUG-450] [BUG-452] [BUG-453] [BUG-497] ([#1829](https://github.com/DenisHumen/kinolune/issues/1829)) ([ac0bf30](https://github.com/DenisHumen/kinolune/commit/ac0bf303bb2d93360b7b1f19f213d375a499bba6))
+* **ui:** the menu on Home knows what is watched, the setup ends on Home [BUG-747] [BUG-748] ([#1718](https://github.com/DenisHumen/kinolune/issues/1718)) ([9a75554](https://github.com/DenisHumen/kinolune/commit/9a75554d5af3370532f36c127519e6c53968a043))
+
 ## [0.1.0-alpha.33](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.32...app-v0.1.0-alpha.33) (2027-01-01)
 
 
