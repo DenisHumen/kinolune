@@ -91,6 +91,16 @@ void main() {
       expect(AppLink.parse('kinolune://downloads/x'), isNull);
     });
 
+    test('links of the library (DSN-078)', () {
+      Section? of(String link) => (AppLink.parse(link)! as LibraryLink).section;
+      expect(of('kinolune://library'), isNull);
+      expect(of('kinolune://library/films'), Section.movies);
+      expect(of('kinolune://library/shows'), Section.shows);
+      expect(of('kinolune://library/music'), Section.music);
+      expect(AppLink.parse('kinolune://library/else'), isNull);
+      expect(AppLink.parse('kinolune://library/films/1'), isNull);
+    });
+
     test('a live stream link names a checked login (BUG-028)', () {
       final live = AppLink.parse('kinolune://twitch/live/Dariya_Willis');
       expect((live! as TwitchLiveLink).login, 'dariya_willis');
@@ -393,6 +403,22 @@ void main() {
       await settle(t);
       expect(_shell(t).section, Section.home);
       expect(find.byType(DownloadsScreen), findsOneWidget);
+    });
+
+    testWidgets('links of the library open its sections (DSN-078)', (t) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      for (final (link, section) in [
+        ('kinolune://library/shows', Section.shows),
+        ('kinolune://library/films', Section.movies),
+        ('kinolune://library/music', Section.music),
+        ('kinolune://library', Section.movies),
+      ]) {
+        openAppLink(_shell(t), AppLink.parse(link)!).ignore();
+        await settle(t);
+        expect(_shell(t).section, section, reason: link);
+      }
     });
 
     testWidgets('Search and Downloads do not open under the player (UI-078)', (

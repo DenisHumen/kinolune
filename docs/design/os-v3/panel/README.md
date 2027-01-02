@@ -236,7 +236,6 @@ Plasma 6.8.4, KWin and plasmashell in a container without a graphics card. Pictu
 
 Not measured: any real graphics card, the mini PC, a film under the panel, energy on a laptop.
 
-Not as in the pictures yet (the programs and the film came after, part 21): state, clock and menu are stock applets; the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.
 
 ## 21. What came of the film slot and the programs (2027-01-02)
 Plasma 6.8.4 in a container, pictures `docs/screenshots/progress/dsn-078/step3-*`. Sizes, states and the order of leaving are as in sections 6, 7 and 12.
@@ -274,3 +273,30 @@ Plasma 6.8.4 in a container; sound, powerdevil, the notification manager and KWr
 
 Not tried: real Wi-Fi and Bluetooth, a refused password, a battery that charges, a finger, a screen reader that speaks, a program with a real tray menu, several screens.
 
+
+## 23. What came of the menu (block `org.kinolune.launcher`, 2027-01-02)
+Plasma 6.8.4, in the same container. Pictures: `docs/screenshots/progress/dsn-078/step3-*`. Files of the block: `distro/desktop/README.md`.
+
+| Design | Built |
+|---|---|
+| Popup 776x648, one row 538, no cards on low screens | As drawn. Without cards there is room for two rows again, also at 1024x600: the popup takes the first of "cards and two rows, cards and one, no cards and two, one row" that fits |
+| Results make the popup lower (4b) | **No.** It keeps its height while one types: otherwise the field would move at every letter |
+| "All" | Takes the place of the cards too, or sixty programs would scroll in two rows. The links move into the heading of programs |
+| Three cards | One to three, as many as the app gives. None for a children's profile or with the switch off |
+| Films in the search | Only the unfinished ones from `continue.json`, by the beginning of a word. The last row always offers to look in Kinolune (`kinolune://search`). A runner over the whole library is not built: it would need a door into the library of a locked profile |
+| Films, programs, files, settings | In this order. A setting that begins with the text goes before files that only contain it; a sum stands first |
+| Links to Films, Shows, Music | `kinolune://library/films`, `/shows`, `/music`, new in the app. An older app just opens its window |
+| Escape closes | Yes, also while something is typed, as the foot says |
+| Writer, Telegram, qBittorrent among the pinned | They are not in the system. Pinned at first: our programs that are in the image |
+| New programs | A silver dot on the icon for three days |
+| Tab in the search | The menu of the chosen row: pin, actions of the program, open the folder of a file |
+
+Found on the way:
+- `Qt.openUrlExternally` goes through the desktop portal, which asks every time which program shall open a `kinolune://` link. The menu starts the app with the link itself.
+- Plasma puts a popup 8 above the window of the panel, and ours has 8 more for the shadow. The menu corrects it for itself; the other blocks need the same.
+- Plasma draws the plate of an open applet in one shape, its corners stand out of a round island. The menu hides it and draws its own.
+- A popup whose size changes while it is coming to the screen can keep the old size in Wayland. The menu looks after it for half a second.
+
+**Time and memory**, drawn by the processor on a shared server, three runs of the menu and three of the stock Kickoff in turn, eight openings each. From the Super key to the first changed picture in the place of the popup: the first opening 322 to 387 ms (Kickoff 299 to 410), the second 34 to 50 (50 to 66), the next ones 13 to 29 (27 to 61). Plasma at rest 267 to 308 MB (259 to 278), after the openings 327 to 341 (323 to 344), after a search 341 to 404 (336 to 361): the spread between runs is as large as the difference. At rest 0.0 % and no frames.
+
+Not tried: a real screen reader, a finger on a real screen, a real graphics card, hundreds of programs, several screens, a person who comes from Kickoff with pinned programs of their own (they are kept by its database, as read in the code).

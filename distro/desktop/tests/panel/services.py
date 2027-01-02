@@ -51,6 +51,8 @@ def main() -> None:
     power = start("upower", "org.freedesktop.UPower", "/org/freedesktop/UPower")
     if power and not home:
         power.AddDischargingBattery("BAT0", "Battery", 62.0, 7200)
+    # Without it the session has nothing that could turn the computer off, and no leave screen.
+    start("logind", "org.freedesktop.login1", "/org/freedesktop/login1")
     nm = "org.freedesktop.NetworkManager"
     top = "/org/freedesktop/NetworkManager"
     net = start("networkmanager", nm, top)

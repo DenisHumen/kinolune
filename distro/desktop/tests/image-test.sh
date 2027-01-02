@@ -133,8 +133,9 @@ done | sort -u | cut -d' ' -f1 | uniq -d)"
 # The panel and the desktop name programs that exist.
 layout=/usr/share/plasma/look-and-feel/org.kinolune.onyx.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 for a in $(grep -o 'applications:[^"]*' "${layout}" | cut -d: -f2) \
-        $(cat /usr/share/kinolune-os/desktop-icons.d/* | grep -v '^#'); do
-    [ -f "${apps}/${a}" ] || bad "${a} on the panel or the desktop is not here"
+        $(cat /usr/share/kinolune-os/desktop-icons.d/* | grep -v '^#') \
+        $(sed -n 's|.*<default>\(app.kinolune.desktop,.*\)</default>.*|\1|p' /usr/share/plasma/plasmoids/org.kinolune.launcher/contents/config/main.xml | tr , ' '); do
+    [ -f "${apps}/${a}" ] || bad "${a} on the panel, in the menu or on the desktop is not here"
 done
 # The applets of the panel (DSN-078): every one that the layout may take is here, ours and stock.
 # Whether they load is asked by tests/panel-test.sh, there is no session bus here.

@@ -17,6 +17,7 @@ if [[ "$(id -u)" == 0 ]]; then
         case "${id}" in
             module) rm -rf /usr/lib64/qt6/qml/org/kinolune/glass ;;
             qml) rm -rf /usr/lib64/qt6/qml/org/kinolune ;;
+            kicker) rm -rf /usr/lib64/qt6/qml/org/kde/plasma/private/kicker ;;
             glass) rm -f /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ;;
             qml:*) rm -rf "/usr/lib64/qt6/qml/${id#qml:}" ;;
             *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
@@ -108,6 +109,8 @@ for _ in $(seq 100); do [[ -S "${XDG_RUNTIME_DIR}/wayland-9" ]] && break; sleep 
 [[ "${SCALE}" == 1 ]] || kscreen-doctor "output.1.scale.${SCALE}" > ${log}/screen.log 2>&1
 /usr/libexec/at-spi-bus-launcher --launch-immediately > /dev/null 2>&1 &
 [[ "${SERVICES}" == off ]] || for _ in $(seq 50); do [[ "$(pactl get-default-sink 2>/dev/null)" == tv ]] && break; sleep 0.1; done
+# "--env OPENED=1": what is started only writes down its name, before Plasma reads the programs.
+[[ "${OPENED:-}" != 1 ]] || bash "${here}/opened.sh"
 kbuildsycoca6 > ${log}/sycoca.log 2>&1
 # As at a login: the theme puts its colours, icons, style and frame.
 plasma-apply-lookandfeel -a "${id}" > ${log}/look.log 2>&1
