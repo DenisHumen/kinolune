@@ -16,7 +16,7 @@ arch="$(flatpak --default-arch)"
 runtime="${work}/runtime" app="${work}/app"
 mkdir -p "${runtime}/files/bin" "${runtime}/usr" "${app}/files/bin" "${app}/export"
 head -c 3000000 /dev/urandom > "${runtime}/files/data"
-cp -r "${runtime}/files/." "${runtime}/usr/"
+cp -R "${runtime}/files/." "${runtime}/usr/"
 cat > "${runtime}/metadata" <<META
 [Runtime]
 name=org.kinolune.Base

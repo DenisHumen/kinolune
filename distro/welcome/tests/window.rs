@@ -24,29 +24,45 @@ fn fonts() -> FontDefinitions {
         let (name, data) = fonts.font_data.iter().next().expect("egui brings fonts");
         let (name, _): (String, std::sync::Arc<FontData>) = (name.clone(), data.clone());
         for family in ["text", "medium", "title"] {
-            fonts.families.insert(FontFamily::Name(family.into()), vec![name.clone()]);
+            fonts
+                .families
+                .insert(FontFamily::Name(family.into()), vec![name.clone()]);
         }
         fonts
     })
 }
 
 fn open(demo: Demo, store: Store, lang: Lang) -> Harness<'static, Option<Window>> {
-    let mut harness = Harness::builder().with_size(vec2(1040.0, 700.0)).with_max_steps(60).build_ui_state(
-        move |ui, window: &mut Option<Window>| {
-            let window = window.get_or_insert_with(|| {
-                let (demo, look) = (demo.clone(), Some(Duration::from_millis(2)));
-                let worker = Worker::start(move || demo, look, || {});
-                let wishes = Wishes { still: true, ..Default::default() };
-                let model = Model::new(Catalogue::built_in(), store.clone());
-                let moon = Moon::new("/nonexistent".into());
-                Window::new(ui.ctx(), fonts(), model, Text::new(lang), wishes, moon, Some(worker))
-            });
-            if ui.ctx().cumulative_pass_nr() > 0 {
-                window.show(ui);
-            }
-        },
-        None,
-    );
+    let mut harness = Harness::builder()
+        .with_size(vec2(1040.0, 700.0))
+        .with_max_steps(60)
+        .build_ui_state(
+            move |ui, window: &mut Option<Window>| {
+                let window = window.get_or_insert_with(|| {
+                    let (demo, look) = (demo.clone(), Some(Duration::from_millis(2)));
+                    let worker = Worker::start(move || demo, look, || {});
+                    let wishes = Wishes {
+                        still: true,
+                        ..Default::default()
+                    };
+                    let model = Model::new(Catalogue::built_in(), store.clone());
+                    let moon = Moon::new("/nonexistent".into());
+                    Window::new(
+                        ui.ctx(),
+                        fonts(),
+                        model,
+                        Text::new(lang),
+                        wishes,
+                        moon,
+                        Some(worker),
+                    )
+                });
+                if ui.ctx().cumulative_pass_nr() > 0 {
+                    window.show(ui);
+                }
+            },
+            None,
+        );
     harness.step();
     harness.step();
     until(&mut harness, |m| m.source.is_some());
@@ -77,7 +93,10 @@ fn press(harness: &mut Harness<'static, Option<Window>>, key: Key) {
 #[test]
 fn from_start_to_end_with_enter_alone_after_a_choice() {
     let mut h = open(Demo::default(), Store::default(), Lang::En);
-    assert!(h.get_by_role(Role::Heading).is_focused(), "the heading is read first");
+    assert!(
+        h.get_by_role(Role::Heading).is_focused(),
+        "the heading is read first"
+    );
     press(&mut h, Key::Enter);
     assert_eq!(page(&h), Page::Purpose);
     assert!(h.get_by_role(Role::Heading).is_focused());
@@ -87,7 +106,10 @@ fn from_start_to_end_with_enter_alone_after_a_choice() {
     press(&mut h, Key::Space);
     let ticked = h.get_by_label_contains("Home computer");
     assert!(ticked.is_focused());
-    assert_eq!(ticked.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert_eq!(
+        ticked.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
     h.get_by_label("Continue").click();
     h.step();
     h.step();
@@ -119,7 +141,11 @@ fn every_control_has_a_name_in_every_language() {
                 for node in h.query_all_by_role(role) {
                     controls += 1;
                     let name = node.accesskit_node().label().unwrap_or_default();
-                    assert!(!name.trim().is_empty(), "{role:?} without a name in {}", lang.code());
+                    assert!(
+                        !name.trim().is_empty(),
+                        "{role:?} without a name in {}",
+                        lang.code()
+                    );
                 }
             }
             assert!(controls >= 3);
@@ -134,12 +160,21 @@ fn closed_programs_are_named_so_aloud() {
     press(&mut h, Key::Enter);
     press(&mut h, Key::Enter);
     let steam = h.get_by_label_contains("Steam.");
-    assert!(steam.accesskit_node().label().unwrap().contains("closed source"));
+    assert!(
+        steam
+            .accesskit_node()
+            .label()
+            .unwrap()
+            .contains("closed source")
+    );
 }
 
 #[test]
 fn stopping_asks_and_the_safe_answer_has_the_focus() {
-    let demo = Demo { step: Duration::from_millis(100), ..Default::default() };
+    let demo = Demo {
+        step: Duration::from_millis(100),
+        ..Default::default()
+    };
     let mut h = open(demo, Store::default(), Lang::En);
     press(&mut h, Key::Enter);
     h.get_by_label_contains("Games").click();
@@ -155,7 +190,11 @@ fn stopping_asks_and_the_safe_answer_has_the_focus() {
     h.step();
     assert!(h.get_by_label("Go on installing").is_focused());
     let asked = h.get_by_label("Stop installing?");
-    assert_eq!(asked.accesskit_node().live(), egui::accesskit::Live::Assertive, "it is read out");
+    assert_eq!(
+        asked.accesskit_node().live(),
+        egui::accesskit::Live::Assertive,
+        "it is read out"
+    );
     press(&mut h, Key::Enter);
     assert!(!h.state().as_ref().unwrap().model.asks_stop);
     assert_eq!(page(&h), Page::Install);
@@ -163,9 +202,16 @@ fn stopping_asks_and_the_safe_answer_has_the_focus() {
 
 #[test]
 fn many_failures_leave_room_for_what_to_do() {
-    let ids: Vec<_> = Catalogue::built_in().programs.into_iter().map(|p| p.id).collect();
+    let ids: Vec<_> = Catalogue::built_in()
+        .programs
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
     let demo = Demo {
-        failures: ids.iter().map(|id| (id.clone(), vec![Failure::Space])).collect(),
+        failures: ids
+            .iter()
+            .map(|id| (id.clone(), vec![Failure::Space]))
+            .collect(),
         ..Default::default()
     };
     let mut h = open(demo, Store::default(), Lang::En);
@@ -177,16 +223,25 @@ fn many_failures_leave_room_for_what_to_do() {
         press(&mut h, Key::Enter);
     }
     until(&mut h, |m| m.page == Page::Done);
-    let (words, finish) = (h.get_by_label_contains("You can try again"), h.get_by_label("Finish"));
+    let (words, finish) = (
+        h.get_by_label_contains("You can try again"),
+        h.get_by_label("Finish"),
+    );
     assert!(words.rect().bottom() < finish.rect().top());
 }
 
 #[test]
 fn without_a_source_two_presses_end_it() {
-    let demo = Demo { source: false, ..Default::default() };
+    let demo = Demo {
+        source: false,
+        ..Default::default()
+    };
     let mut h = open(demo, Store::default(), Lang::Uk);
     press(&mut h, Key::Enter);
-    assert!(h.query_by_label("Каталог програм ще не підключено").is_some());
+    assert!(
+        h.query_by_label("Каталог програм ще не підключено")
+            .is_some()
+    );
     press(&mut h, Key::Enter);
     assert!(h.state().as_ref().unwrap().model.saved.finished);
 }
