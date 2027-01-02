@@ -1336,6 +1336,7 @@
   "bk.make_new": "Create a new copy",
   "bk.or_wipe": "Or erase a disk and give it to copies",
   "bk.quoted": "“{name}”",
+  "bk.src_server": "Media server",
   "notice.pool_full_of_files.title": "Pool {pool} is {percent} % full of files",
   "notice.pool_full_of_files.text": "Old versions take almost no space, so they are kept. Delete files you do not need or add a disk. When almost no space is left, versions will be deleted after all.",
   "notice.clock_wrong.title": "The clock of the server looks wrong: {now}",

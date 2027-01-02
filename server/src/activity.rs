@@ -26,18 +26,21 @@
 //! has no user token, so the endpoint needs none — and answers only
 //! requests from the machine itself: a peer address other than loopback,
 //! or a request relayed by a local reverse proxy (`Forwarded`,
-//! `X-Forwarded-For`, `X-Real-IP`), gets 403. With user accounts (SRV-003)
-//! the check stays in the handler: the auth middleware lets requests
-//! without a token through to the handler, which decides.
+//! `X-Forwarded-For`, `X-Real-IP`), gets 403. A signed-in administrator may
+//! ask from anywhere: the web administration of Kinolune OS says how many
+//! people are watching (BUG-779). The check stays in the handler: the auth
+//! middleware lets requests without a token through to it.
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
+use axum::Extension;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 
 use crate::api::{ActivityReport, ApiError};
+use crate::auth::Principal;
 use crate::http::PeerAddr;
 use crate::sync::Hub;
 
@@ -190,8 +193,9 @@ fn from_this_machine(peer: IpAddr, headers: &HeaderMap) -> bool {
 ///
 /// Playback (devices playing through the sync hub, streams served by the
 /// server), recordings and scans make the server busy; the OS update agent
-/// postpones updates and reboots until it is not. Allowed from the server
-/// machine itself only (loopback, not through a proxy); needs no token.
+/// postpones updates and reboots until it is not. The server machine itself
+/// (loopback, not through a proxy) needs no token; anybody else has to be
+/// an administrator.
 #[utoipa::path(
     get,
     path = "/api/v1/system/activity",
@@ -199,19 +203,23 @@ fn from_this_machine(peer: IpAddr, headers: &HeaderMap) -> bool {
     operation_id = "systemActivity",
     responses(
         (status = 200, description = "What the server is doing", body = ActivityReport),
-        (status = 403, description = "Not from the server machine itself", body = ApiError),
+        (status = 403, description = "Neither the server machine itself nor an administrator", body = ApiError),
     )
 )]
 pub(crate) async fn system_activity(
     ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
     State(activity): State<Activity>,
     State(hub): State<Hub>,
+    who: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Response {
-    if !from_this_machine(peer.ip(), &headers) {
+    let admin = who.is_some_and(|Extension(p)| p.is_admin());
+    if !admin && !from_this_machine(peer.ip(), &headers) {
         return (
             StatusCode::FORBIDDEN,
-            Json(ApiError::new("allowed from the server itself only")),
+            Json(ApiError::new(
+                "only the server itself or an administrator may ask",
+            )),
         )
             .into_response();
     }
