@@ -93,6 +93,7 @@ import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
+import 'widgets/second_click.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/ambient/tv_ambient.dart';
 import 'tv_mode/entry/tv_curtain.dart';
@@ -165,6 +166,13 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// Where the focus was when App Lock covered the app (BUG-742).
   FocusNode? _beforeLock;
   bool _wasLocked = false;
+
+  /// «Who is watching?» was on the screen: the page that takes its place does
+  /// not hear the second click of a double click (BUG-680).
+  bool _picked = false;
+
+  Widget _inPlaceOfPicker(Widget page) =>
+      _picked ? AfterClick(key: page.key, child: page) : page;
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
@@ -1067,20 +1075,23 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         final profiles = _services.profileControl;
         // UI-015: "who is watching?" at start (two or more profiles).
         if (profiles.pickerPending) {
+          _picked = true;
           return const ProfilePickerScreen(atStart: true);
         }
         // UI-047: a "just watch" profile sees only its screen of large
         // cards, never the shell (no navigation, settings or menus).
         if (profiles.justWatchActive) {
-          return JustWatchScreen(
-            key: ValueKey(('just-watch', profiles.active?.id)),
+          return _inPlaceOfPicker(
+            JustWatchScreen(key: ValueKey(('just-watch', profiles.active?.id))),
           );
         }
         // A new profile starts with fresh navigation: nothing the previous
         // one had open stays on screen.
-        return AppShell(
-          key: ValueKey((_services, profiles.active?.id)),
-          initialSection: widget.initialSection,
+        return _inPlaceOfPicker(
+          AppShell(
+            key: ValueKey((_services, profiles.active?.id)),
+            initialSection: widget.initialSection,
+          ),
         );
       },
     ),
