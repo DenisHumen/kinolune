@@ -764,6 +764,38 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   PersonalSort _sort = PersonalSort.added;
   final _search = TextEditingController();
 
+  /// What a remote starts from: «Add a folder» of an empty library, or the
+  /// first video.
+  final _first = FocusNode(debugLabel: 'personal-first');
+
+  /// The page has become another one (read, got its first videos, lost the
+  /// last): what the focus was on may be gone (BUG-819).
+  bool _toFirst = false;
+
+  void _focusFirst() {
+    if (!mounted || !_toFirst) return;
+    final route = ModalRoute.of(context);
+    // A window still over the page: when it has closed.
+    if (route == null || !route.isCurrent) return;
+    _toFirst = false;
+    final on = FocusManager.instance.primaryFocus;
+    final at = on?.context;
+    // Somebody is at the menu of the app, or types: it stays there. A
+    // navigator that holds the focus for its pages after a window has closed,
+    // or what is left on the page under this one, is nobody.
+    if (on != null &&
+        on is! FocusScopeNode &&
+        on.children.isEmpty &&
+        at != null) {
+      final there = ModalRoute.of(at);
+      if (there != route && (there?.isCurrent ?? true) ||
+          at.findAncestorStateOfType<EditableTextState>() != null) {
+        return;
+      }
+    }
+    if (_first.context != null) _first.requestFocus();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -784,6 +816,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     _sub?.cancel();
     _filesSub?.cancel();
     _search.dispose();
+    _first.dispose();
     super.dispose();
   }
 
@@ -816,6 +849,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       if (!mounted) return;
       setState(() {
         _library = current;
+        if (all && (_videos == null || _bare != videos.isEmpty)) {
+          _toFirst = true;
+        }
         _videos = videos;
         if (all) _bare = videos.isEmpty;
         _continue = resume;
@@ -1138,13 +1174,14 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     ];
   }
 
-  Widget _tile(PersonalVideo v, {String? prefix, bool autofocus = false}) =>
+  Widget _tile(PersonalVideo v, {String? prefix, bool first = false}) =>
       _VideoTile(
         video: v,
         frame: () => _frame(v),
         keyPrefix: prefix ?? 'personal-video',
         loose: prefix != null,
-        autofocus: autofocus,
+        autofocus: first,
+        focusNode: first ? _first : null,
         onPlay: () => _play(v),
         onMore: () => _videoSheet(v),
       );
@@ -1154,6 +1191,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final l = context.l10n;
     final d = KDensity.of(context);
     final videos = _videos;
+    // Rebuilt as well when a window over the page closes.
+    ModalRoute.isCurrentOf(context);
+    if (_toFirst && d.isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusFirst());
+    }
     final f = _filter;
     final files = Services.of(context).filesControl;
     final compact = d.isCompact(context);
@@ -1194,6 +1236,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                 ? KButton(
                     lens: files == null,
                     autofocus: d.isTv,
+                    focusNode: _first,
                     onPressed: () => _menu('folder'),
                     icon: Icons.create_new_folder_outlined,
                     label: l.personalAddFolder,
@@ -1261,7 +1304,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                       child: _tile(
                         resume[i],
                         prefix: 'personal-continue',
-                        autofocus: d.isTv && i == 0,
+                        first: d.isTv && i == 0,
                       ),
                     ),
                   ),
@@ -1308,7 +1351,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
               itemCount: part.length,
               itemBuilder: (_, j) => _tile(
                 part[j],
-                autofocus: d.isTv && resume.isEmpty && i == 0 && j == 0,
+                first: d.isTv && resume.isEmpty && i == 0 && j == 0,
               ),
             ),
           ),
@@ -1745,6 +1788,7 @@ class _VideoTile extends StatelessWidget {
     this.keyPrefix = 'personal-video',
     this.loose = false,
     this.autofocus = false,
+    this.focusNode,
   });
 
   final PersonalVideo video;
@@ -1762,6 +1806,7 @@ class _VideoTile extends StatelessWidget {
   /// A card of its own with round corners, not a piece of the sheet.
   final bool loose;
   final bool autofocus;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -1780,6 +1825,7 @@ class _VideoTile extends StatelessWidget {
     return KFocusable(
       key: ValueKey('$keyPrefix-$id'),
       autofocus: autofocus,
+      focusNode: focusNode,
       onActivate: onPlay,
       onContextMenu: (_) => onMore(),
       radius: radius,
@@ -1791,7 +1837,7 @@ class _VideoTile extends StatelessWidget {
         // BUG-312: and where it was left.
         if (progress != null && progress.watched)
           l.watchedDone
-        else if (progress?.fraction case final f?)
+        else if (progress?.fraction case final f? when f >= .005)
           l.watchedPercent((f * 100).round()),
       ].join(', '),
       builder: (context, active) => ClipRRect(
