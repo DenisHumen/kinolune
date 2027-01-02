@@ -84,12 +84,16 @@ final class SetupModel: ObservableObject {
     private var news: Set<Int64> = []
     private var lookingAtNews = false
     private var lining: Task<Void, Never>?
+    private var relisting: Set<Int64> = []
+    private var relistAgain: Set<Int64> = []
     private var undescribed: Set<Int64> = []
     private let newsPause: Duration
     /// A video or another page is over the tabs: nothing is read by itself.
     var isCovered: @MainActor () -> Bool = { false }
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
+    /// Films came or went on another device: open pages read theirs again.
+    var onNews: (@MainActor () -> Void)?
     /// SYNC-023: own changes wait for the cloud.
     var onCloudPending: (() -> Void)?
     /// The devices of the family, or its key, changed.
@@ -370,13 +374,13 @@ final class SetupModel: ObservableObject {
 
     /// A film did not open: its file is gone from `source`, whatever kind of
     /// source it is.
-    func fileGone(source: Int64) { heard(source: source, opened: false) }
+    func fileGone(source: Int64) { heard(source: source) }
 
     /// Also again: the lines that are open stay.
     private func listenToServers() {
         guard let service, front else { return }
-        let listener = News { [weak self] source, opened in
-            Task { @MainActor in self?.heard(source: source, opened: opened) }
+        let listener = News { [weak self] source, _ in
+            Task { @MainActor in self?.heard(source: source) }
         }
         line { service.listenToServers(listener) }
     }
@@ -391,12 +395,11 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    /// A film deleted or added on another device. `opened`: nothing was said,
-    /// but something may have been missed while nobody listened.
-    private func heard(source: Int64, opened: Bool) {
-        guard front, !stoppedByHand else { return }
-        // The scan that runs reads it anyway.
-        if opened, filling, current == nil || current == source { return }
+    /// A film deleted or added on another device, or something may have been
+    /// missed while nobody listened. Also after «Stop»: this is not the scan
+    /// that was stopped.
+    private func heard(source: Int64) {
+        guard front else { return }
         news.insert(source)
         guard !lookingAtNews else { return }
         lookingAtNews = true
@@ -406,6 +409,7 @@ final class SetupModel: ObservableObject {
         }
     }
 
+    /// What went, at once; what came, when the scan that runs lets it.
     private func lookAtNews() async {
         // A server says it several times in a row.
         try? await Task.sleep(for: newsPause)
@@ -416,11 +420,31 @@ final class SetupModel: ObservableObject {
                 continue
             }
             news.remove(source)
-            let change = await Task.detached(priority: .userInitiated) { try? service.refresh(source: source) }.value
-            guard let change, change.found || change.gone else { continue }
-            await onLibraryChanged?()
+            let gone = await Task.detached(priority: .userInitiated) { try? service.forgetGone(source: source) }.value
+            if gone == true { await show() }
+            relist(source, service)
+        }
+    }
+
+    private func relist(_ source: Int64, _ service: LibrarySetup) {
+        // One that waits for its turn sees this change too.
+        guard relisting.insert(source).inserted else {
+            relistAgain.insert(source)
+            return
+        }
+        Task {
+            let change = await Task.detached(priority: .utility) { try? service.refresh(source: source) }.value
+            relisting.remove(source)
+            if relistAgain.remove(source) != nil, front { relist(source, service) }
+            guard let change, change.found || change.gone else { return }
+            await show()
             if change.found { describe(newOf: source) }
         }
+    }
+
+    private func show() async {
+        await onLibraryChanged?()
+        onNews?()
     }
 
     /// Titles and posters of the new files, after the run that goes on.
@@ -539,7 +563,7 @@ final class SetupModel: ObservableObject {
     private func fill(source: Int64?, quiet: Bool, retrying: Bool = false) {
         guard let service else { return }
         guard !filling else {
-            if self.quiet, source == nil, !stopping, !self.retrying {
+            if self.quiet, source == nil, current == nil, !stopping, !self.retrying {
                 // The same scan, now asked for: it is shown.
                 self.quiet = false
                 report = nil

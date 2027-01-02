@@ -97,9 +97,16 @@ impl CoreLibraryBrowser {
         Ok(())
     }
 
-    /// Lists the files of one source anew, without titles and posters: quick,
-    /// and also while [`fill_library`](Self::fill_library) fetches those.
-    /// Blocks on the network.
+    /// What was deleted at the own server of `source_id` leaves the library,
+    /// also while [`fill_library`](Self::fill_library) goes on. `true`:
+    /// something left. Blocks on the network for one listing.
+    pub fn forget_gone(&self, source_id: i64) -> Result<bool, LibraryBrowseError> {
+        Ok(self.catalog.forget_gone(source_id)? > 0)
+    }
+
+    /// Lists the files of one source anew, without titles and posters. Waits
+    /// for a scan or for the titles that are fetched now, which may take
+    /// minutes, and blocks on the network.
     pub fn refresh_source(&self, source_id: i64) -> Result<SourceChange, LibraryBrowseError> {
         let report = self.catalog.rescan_folders(
             source_id,

@@ -73,7 +73,11 @@ protocol LibrarySetup: Sendable {
     /// after the sources changed.
     func listenToServers(_ listener: ServerNewsListener)
     func leaveServers()
+    /// What was deleted at an own server leaves the library; true: something
+    /// did. Waits for nothing but the server.
+    func forgetGone(source: Int64) throws -> Bool
     /// Lists the files of one source anew; titles and posters come later.
+    /// Waits for a scan that runs.
     func refresh(source: Int64) throws -> SourceChange
 }
 
@@ -192,6 +196,7 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     }
 
     func leaveServers() { browser.leaveServers() }
+    func forgetGone(source: Int64) throws -> Bool { try browser.forgetGone(sourceId: source) }
     func refresh(source: Int64) throws -> SourceChange { try browser.refreshSource(sourceId: source) }
     func sourcesToFill() -> [Int64] { (try? browser.sourcesToFill()) ?? [] }
 
@@ -418,6 +423,16 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     /// The server has something new (tests).
     func news(source: Int64, opened: Bool = false) {
         lock.withLock { servers }?.onNews(sourceId: source, opened: opened)
+    }
+
+    private var went = false
+    /// A film was deleted at the server (tests).
+    func deleteAtServer() { lock.withLock { went = true } }
+    func forgetGone(source _: Int64) throws -> Bool {
+        lock.withLock {
+            defer { went = false }
+            return went
+        }
     }
 
     func refresh(source: Int64) throws -> SourceChange {

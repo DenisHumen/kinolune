@@ -133,6 +133,33 @@ impl Client {
         }
     }
 
+    /// Whether this session is one of somebody who manages the server: only
+    /// they delete there.
+    ///
+    /// # Errors
+    ///
+    /// The server does not answer or the session ended.
+    pub fn manages(&self) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct User {
+            role: String,
+        }
+        #[derive(Deserialize)]
+        struct Me {
+            user: Option<User>,
+        }
+        let me: Me = self.get_json("/api/v1/auth/me")?;
+        Ok(me.user.is_some_and(|u| u.role == "admin"))
+    }
+
+    /// Whether an owner signed in at this server already ([`keep_owner`]),
+    /// or this session is theirs.
+    #[must_use]
+    pub fn has_owner(&self) -> bool {
+        self.manages().unwrap_or(false)
+            || owners_of(self).iter().any(|o| o.manages().unwrap_or(false))
+    }
+
     pub(crate) fn plan_deletion(&self, files: &[i64]) -> Result<Plan> {
         self.as_owner(PLAN, &serde_json::json!({ "files": files }), None)
     }

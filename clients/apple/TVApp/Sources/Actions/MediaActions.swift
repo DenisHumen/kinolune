@@ -155,6 +155,9 @@ final class MediaActions: ObservableObject {
     /// A film started from a menu ended: the page under it has a new place.
     func played() { changes += 1 }
 
+    /// BUG-905: a film came or went on another device.
+    func changedElsewhere() { changes += 1 }
+
     // MARK: Delete
 
     /// Asks the source first, then the person.
@@ -170,16 +173,33 @@ final class MediaActions: ObservableObject {
         guard let asked = question else { return }
         question = nil
         let item = asked.item
-        ask(item, waiting: String(localized: "Deleting…")) { acting in
-            try acting.delete(item.id, permanent: permanent)
-        } then: { [weak self] in
-            guard let self else { return }
-            removed.insert(item.id)
-            Task {
-                await self.reload()
-                self.tell(.delete, asked.kind == .forget ? String(localized: "Removed from the library")
+        guard canDelete, let acting else { return }
+        let who = profile()?.id
+        // Nothing cancels it: the files go whatever is asked meanwhile.
+        Task {
+            let slow = waiting(String(localized: "Deleting…"), item)
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try acting.delete(item.id, permanent: permanent) }
+            }.value
+            slow.cancel()
+            if case .success = result { removed.insert(item.id) }
+            // Also after a failure: a part of it may be gone.
+            await reload()
+            // Another profile is not told about it.
+            guard profile()?.id == who else { return }
+            switch result {
+            case .success:
+                tell(.delete, asked.kind == .forget ? String(localized: "Removed from the library")
                     : permanent ? String(localized: "Deleted") : String(localized: "Moved to the trash"), item)
+            case let .failure(error): refused(item, error)
             }
+        }
+    }
+
+    private func waiting(_ text: String, _ item: TVItem) -> Task<Void, Error> {
+        Task {
+            try await Task.sleep(for: patience)
+            tell(.clock, text, item)
         }
     }
 
@@ -229,10 +249,7 @@ final class MediaActions: ObservableObject {
         working?.cancel()
         let who = profile()?.id
         working = Task {
-            let slow = Task {
-                try await Task.sleep(for: patience)
-                tell(.clock, waiting, item)
-            }
+            let slow = self.waiting(waiting, item)
             let result = await Task.detached(priority: .userInitiated) { Result { try work(acting) } }.value
             slow.cancel()
             guard !Task.isCancelled, profile()?.id == who else { return }

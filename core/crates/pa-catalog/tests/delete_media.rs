@@ -579,3 +579,110 @@ fn the_reason_of_a_server_that_keeps_its_files() {
     assert!(root.join("Movies/Alpha Film (2001)").is_dir());
     assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
 }
+
+/// An own server whose listing is as old as the last `look_again`.
+struct Remembers {
+    root: std::path::PathBuf,
+    seen: Mutex<std::collections::BTreeSet<String>>,
+    off: std::sync::atomic::AtomicBool,
+}
+
+impl std::fmt::Debug for Remembers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Remembers")
+    }
+}
+
+impl Remembers {
+    fn of(root: &std::path::Path) -> Self {
+        let new = Self {
+            root: root.to_path_buf(),
+            seen: Mutex::default(),
+            off: false.into(),
+        };
+        new.look_again();
+        new
+    }
+}
+
+impl Vfs for Remembers {
+    fn look_again(&self) {
+        let fs = LocalFs::new(&self.root).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut left = vec![VfsPath::root()];
+        while let Some(dir) = left.pop() {
+            for e in fs.list(&dir).unwrap() {
+                seen.insert(e.path.as_str().to_owned());
+                if e.metadata.kind == pa_vfs::EntryKind::Dir {
+                    left.push(e.path);
+                }
+            }
+        }
+        *self.seen.lock().unwrap() = seen;
+    }
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        let mut all = LocalFs::new(&self.root)?.list(dir)?;
+        all.retain(|e| self.seen.lock().unwrap().contains(e.path.as_str()));
+        Ok(all)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if self.off.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(VfsError::new(ErrorKind::Unavailable, "off"));
+        }
+        if !self.seen.lock().unwrap().contains(path.as_str()) {
+            return Err(VfsError::new(ErrorKind::NotFound, "gone"));
+        }
+        // Seen a moment ago, whether it is still there or not.
+        Ok(Metadata {
+            kind: pa_vfs::EntryKind::File,
+            size: 1,
+            modified_ms: None,
+        })
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        LocalFs::new(&self.root)?.open(path)
+    }
+}
+
+struct Same(Arc<Remembers>);
+
+impl Connector for Same {
+    fn connect(&self, _: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        Ok(self.0.clone())
+    }
+}
+
+/// BUG-905: a film another device deleted at the server is gone at once,
+/// though the server was listed a moment ago and the library is busy.
+#[test]
+fn what_went_at_the_server_is_forgotten_at_once() {
+    let (_dir, cat, root, db) = two_films();
+    let source = cat.sources().unwrap()[0].id;
+    pa_library::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE sources SET kind = 'kinolune' WHERE id = ?1",
+            [source],
+        )
+        .unwrap();
+    let server = Arc::new(Remembers::of(&root));
+    cat.set_connector(Arc::new(Same(Arc::clone(&server))));
+    assert_eq!(cat.forget_gone(source).unwrap(), 0);
+
+    std::fs::remove_dir_all(root.join("Movies/Alpha Film (2001)")).unwrap();
+    server.off.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(cat.forget_gone(source).is_err());
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"], "it is off");
+
+    server
+        .off
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(cat.forget_gone(source).unwrap(), 1);
+    assert_eq!(movie_titles(&cat), ["Beta Film"]);
+
+    // All of it at once: a scan decides, it may have moved.
+    std::fs::remove_dir_all(root.join("Movies")).unwrap();
+    std::fs::create_dir(root.join("Movies")).unwrap();
+    let left = cat.forget_gone(source).unwrap();
+    assert_eq!(left, 1, "the last film may go");
+}

@@ -85,6 +85,7 @@ struct RootView: View {
                 await music.reload()
                 await profiles.refresh()
             }
+            setup.onNews = { [media] in media.changedElsewhere() }
             await setup.open(browse.library)
             // SUB-053: beside the cloud: each may wait for the network long.
             plus.away.onReachable = { [setup] in Task { await setup.tryAgain() } }

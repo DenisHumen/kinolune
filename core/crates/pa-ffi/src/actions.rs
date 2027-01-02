@@ -225,7 +225,8 @@ impl CoreLibraryBrowser {
     /// Signs in as the owner of the own servers that have the title, over the
     /// way each source itself uses now (BUG-904); deletions go through this
     /// session until the app ends. The source stays signed in as it is, the
-    /// password is not kept. `false`: the name or the password is wrong.
+    /// password is not kept. `false`: no server took the name and the password,
+    /// or they are not its owner's.
     pub fn delete_as_owner(
         &self,
         item_id: String,
@@ -237,23 +238,33 @@ impl CoreLibraryBrowser {
         let Some(manager) = self.manager() else {
             return Err(failed("sources are not connected".into()));
         };
+        let mut accepted = false;
         for source in self.catalog.media_sources(to_delete(&item_id)?)? {
             if !source.own_server {
                 continue;
             }
             let id = source.source_id;
             let fs = manager.kinolune(id).map_err(|e| failed(e.to_string()))?;
-            let client = fs
-                .client()
-                .without_session()
-                .map_err(|e| failed(e.to_string()))?;
+            let own = fs.client();
+            // Another server of the title has an owner of its own: this name
+            // is not for the one that is open already.
+            if own.has_owner() {
+                continue;
+            }
+            let client = own.without_session().map_err(|e| failed(e.to_string()))?;
             match client.login(name.trim(), &password) {
                 Ok(_) => {}
                 Err(pa_remote::Error::Unauthorized(_) | pa_remote::Error::Forbidden(_)) => {
-                    return Ok(false);
+                    continue;
                 }
                 Err(e) => return Err(failed(e.to_string())),
             }
+            // Somebody of the household: they may not delete either.
+            if !client.manages().map_err(|e| failed(e.to_string()))? {
+                client.logout();
+                continue;
+            }
+            accepted = true;
             let client = std::sync::Arc::new(client);
             pa_remote::keep_owner(&client);
             self.owners
@@ -261,6 +272,6 @@ impl CoreLibraryBrowser {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(client);
         }
-        Ok(true)
+        Ok(accepted)
     }
 }

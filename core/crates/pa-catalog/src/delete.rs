@@ -487,6 +487,46 @@ impl Catalog {
         Ok(report)
     }
 
+    /// BUG-905: what somebody deleted at the own server `source_id` leaves the
+    /// library at once, also while a scan or the titles and posters take
+    /// their time: nothing here waits for them. Returns how many files left;
+    /// what came is for a scan. Another kind of source: 0, asking it for
+    /// every file takes long.
+    pub fn forget_gone(&self, source_id: i64) -> Result<u64, Error> {
+        let known: Vec<(i64, String)> = {
+            let conn = self.lock();
+            let Some(source) = crate::sources::get(&conn, source_id)? else {
+                return Ok(0);
+            };
+            if source.kind != SERVER_KIND {
+                return Ok(0);
+            }
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, rel_path FROM files
+                 WHERE source_id = ?1 AND missing_since_ms IS NULL",
+            )?;
+            stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        let vfs = self.connect(source_id)?;
+        vfs.look_again();
+        let mut gone = Vec::new();
+        for (id, path) in &known {
+            match vfs.stat(&VfsPath::parse(path)?) {
+                Ok(_) => {}
+                Err(e) if e.kind() == pa_vfs::ErrorKind::NotFound => gone.push(*id),
+                // It stopped answering: nobody knows what is there.
+                Err(e) => return Err(e.into()),
+            }
+        }
+        // Everything at once is another order of the folders rather than a
+        // deletion: a scan finds the files at their new places.
+        if gone.is_empty() || (gone.len() == known.len() && known.len() > 1) {
+            return Ok(0);
+        }
+        self.forget_files(&gone)
+    }
+
     /// Marks the `files` rows `ids` missing, as a scan would; waits up to
     /// [`FORGET_WAIT`] while the library is busy. Returns how many left.
     fn forget_files(&self, ids: &[i64]) -> Result<u64, Error> {
