@@ -828,11 +828,16 @@ abstract final class TvFocus {
     return pages;
   }
 
-  /// Right over or under [r]: no more than its own height away. Right from a
-  /// song went past a whole row, up to the tabs of the music (BUG-763).
-  static bool _beside(Rect r, Rect n) =>
-      math.max(n.top - r.bottom, r.top - n.bottom) <=
-      math.max(r.height, n.height);
+  /// Right over or under [r]: no more than its own height away, or with
+  /// nothing of [others] between the two. Right from a song went past a whole
+  /// row, up to the tabs of the music (BUG-763); from «Fix» of Health it did
+  /// not go to the details, with only air between them (BUG-824).
+  static bool _beside(Rect r, Rect n, Iterable<Rect> others) {
+    final over = n.bottom <= r.top;
+    final top = over ? n.bottom : r.bottom, bottom = over ? r.top : n.top;
+    return bottom - top <= math.max(r.height, n.height) ||
+        !others.any((o) => o.center.dy > top && o.center.dy < bottom);
+  }
 
   /// Whether Left or Right has nowhere to go from [from]: a page of two
   /// columns may lead it into the other one.
@@ -920,6 +925,14 @@ abstract final class TvFocus {
     // the page, above or below («Try the demo» left of «Get started»), or
     // nothing (Flutter's move would leave the page for the menu).
     if (row == null) {
+      final page = [
+        for (final n in scope.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              identical(n.nearestScope, scope) &&
+              !n.rect.isEmpty)
+            n.rect,
+      ];
       final aside = [
         for (final n in scope.traversalDescendants)
           if (!identical(n, from) &&
@@ -927,7 +940,7 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
-              _beside(r, n.rect) &&
+              _beside(r, n.rect, page) &&
               (right
                   ? n.rect.left >= r.right - slack
                   : n.rect.right <= r.left + slack))
