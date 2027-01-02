@@ -649,6 +649,16 @@ impl SqliteJournal {
         Ok(())
     }
 
+    /// [`SqliteJournal::set_meta`] that survives a power cut too: in WAL
+    /// mode `synchronous=NORMAL` leaves a commit in the system's cache until
+    /// the next checkpoint, hours later on a quiet server.
+    pub fn set_meta_durably(&self, key: &str, value: &str) -> Result<(), JournalError> {
+        self.conn.pragma_update(None, "synchronous", "FULL")?;
+        let done = self.set_meta(key, value);
+        self.conn.pragma_update(None, "synchronous", "NORMAL")?;
+        done
+    }
+
     /// Moves the WAL into the main file (on shutdown).
     pub fn checkpoint(&self) -> Result<(), JournalError> {
         self.conn

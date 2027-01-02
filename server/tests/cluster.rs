@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
+use pa_server::auth::{Auth, NewUser};
 use pa_server::config::{FamilyConfig, MetadataConfig, TlsConfig};
 use pa_server::sync::Hub;
 use pa_server::{Config, Server};
@@ -25,6 +26,7 @@ struct Node {
     port: u16,
     peers: Vec<String>,
     hub: Option<Hub>,
+    auth: Option<Auth>,
     running: Option<(oneshot::Sender<()>, Task)>,
 }
 
@@ -45,6 +47,7 @@ impl Node {
                 .map(|p| format!("http://127.0.0.1:{}", p.port))
                 .collect(),
             hub: None,
+            auth: None,
             running: None,
         }
     }
@@ -71,6 +74,7 @@ impl Node {
         config.sync.exchange_secs = 1;
         let server = Server::bind(&config, &self.data).await.unwrap();
         self.hub = Some(server.hub().clone());
+        self.auth = Some(server.auth().clone());
         let (stop, stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(server.run(async {
             let _ = stopped.await;
@@ -83,10 +87,17 @@ impl Node {
         let _ = stop.send(());
         task.await.unwrap().unwrap();
         self.hub = None;
+        self.auth = None;
     }
 
     fn hub(&self) -> &Hub {
         self.hub.as_ref().expect("running")
+    }
+
+    /// Whether the account `name` is here.
+    async fn has_account(&self, name: &str) -> bool {
+        let users = self.auth.as_ref().expect("running").users().await.unwrap();
+        users.iter().any(|u| u.name == name)
     }
 
     fn id(&self) -> String {
@@ -383,4 +394,58 @@ async fn a_killed_server_remembers_the_members_it_met() {
     for n in [&mut a, &mut b, &mut c] {
         n.stop().await;
     }
+}
+
+/// BUG-912: a new member gets the accounts only once it is written down.
+/// With an account people change things on it, and a server that crashed in
+/// between would forget it and drop deletions it has not seen.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_member_is_written_down_before_it_gets_the_accounts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut b = Node::new(tmp.path(), "b", &[]);
+    let mut c = Node::new(tmp.path(), "c", &[&b]);
+    b.start().await;
+    b.auth
+        .as_ref()
+        .unwrap()
+        .create_user(NewUser {
+            name: "Kira".into(),
+            role: None,
+            password: Some("kira's own password".into()),
+            pin: None,
+        })
+        .await
+        .unwrap();
+
+    // B cannot write for now (it waits up to 5 s for the lock).
+    let disk = Connection::open(b.data.join("sync.sqlite3")).unwrap();
+    disk.execute_batch("BEGIN IMMEDIATE").unwrap();
+    c.start().await;
+    let b_id = b.id();
+    wait("C is linked to B", || {
+        c.hub().cluster_rows().iter().any(|r| r.node == b_id)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        !c.has_account("Kira").await,
+        "C has the accounts, and B would not remember it after a crash"
+    );
+
+    disk.execute_batch("ROLLBACK").unwrap();
+    let started = Instant::now();
+    while !c.has_account("Kira").await {
+        assert!(started.elapsed() < Duration::from_secs(30), "no account");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let saved: String = disk
+        .query_row(
+            "SELECT value FROM hub_meta WHERE key = 'cluster'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(saved.contains(&c.id()), "B wrote C down: {saved}");
+    b.stop().await;
+    c.stop().await;
 }
