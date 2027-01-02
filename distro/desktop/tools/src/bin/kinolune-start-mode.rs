@@ -5,7 +5,7 @@
 //!   kinolune-start-mode            the question in a window
 //!   kinolune-start-mode --status   tv or desktop
 
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
 use kinolune_desktop_tools::Lang;
 
@@ -36,47 +36,56 @@ fn dialog(title: &str) -> Command {
     c
 }
 
-/// The arguments of the question; the present answer is the one that is on.
-fn question(lang: Lang, boot: &str) -> Vec<&'static str> {
-    let on = |mode: &str| if mode == boot { "on" } else { "off" };
+/// The question: a button for each answer, and what is chosen now.
+fn question(lang: Lang, boot: &str) -> Vec<String> {
+    let tv = lang.pick("Console at the TV", "Приставка у телевизора", "Приставка біля телевізора");
+    let pc = lang.pick("Ordinary computer", "Обычный компьютер", "Звичайний комп’ютер");
+    let text = lang.pick(
+        "What is this computer for?\n\n\
+         Console at the TV: TV mode opens when it starts.\n\
+         Ordinary computer: the desktop opens when it starts.\n\n\
+         Chosen now: ",
+        "Для чего этот компьютер?\n\n\
+         Приставка у телевизора: при включении открывается Кинорежим.\n\
+         Обычный компьютер: при включении открывается рабочий стол.\n\n\
+         Сейчас выбрано: ",
+        "Для чого цей комп’ютер?\n\n\
+         Приставка біля телевізора: під час увімкнення відкривається Кінорежим.\n\
+         Звичайний комп’ютер: під час увімкнення відкривається робочий стіл.\n\n\
+         Зараз вибрано: ",
+    );
+    let now = if boot == "desktop" { pc } else { tv };
     vec![
-        "--radiolist",
-        lang.pick("What is this computer for?", "Для чего этот компьютер?", "Для чого цей комп’ютер?"),
-        "tv",
-        lang.pick(
-            "A console at the TV: TV mode opens when it starts",
-            "Приставка у телевизора: при включении открывается Кинорежим",
-            "Приставка біля телевізора: під час увімкнення відкривається Кінорежим",
-        ),
-        on("tv"),
-        "desktop",
-        lang.pick(
-            "An ordinary computer: the desktop opens when it starts",
-            "Обычный компьютер: при включении открывается рабочий стол",
-            "Звичайний комп’ютер: під час увімкнення відкривається робочий стіл",
-        ),
-        on("desktop"),
+        "--yesnocancel".into(),
+        format!("{text}{now}."),
+        "--yes-label".into(),
+        tv.into(),
+        "--no-label".into(),
+        pc.into(),
     ]
+}
+
+/// The answer by the exit code of `kdialog --yesnocancel`; Cancel is 2.
+fn answer(code: Option<i32>) -> Result<Option<&'static str>, String> {
+    match code {
+        Some(0) => Ok(Some("tv")),
+        Some(1) => Ok(Some("desktop")),
+        Some(2) => Ok(None),
+        _ => Err("kdialog ended without an answer".into()),
+    }
 }
 
 fn window(lang: Lang) -> Result<(), String> {
     let title = lang.pick("Console or computer", "Приставка или компьютер", "Приставка чи комп’ютер");
     let now = status()?;
     let boot = value(&now, "boot").unwrap_or("tv");
-    let out = dialog(title)
-        .args(question(lang, boot))
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|e| format!("kdialog: {e}"))?;
-    let chosen = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let asked = dialog(title).args(question(lang, boot)).status().map_err(|e| format!("kdialog: {e}"))?;
     // Cancel leaves everything as it was.
-    if !out.status.success() || !matches!(chosen.as_str(), "tv" | "desktop") {
-        return Ok(());
-    }
-    if chosen == boot {
-        return Ok(());
-    }
-    select(&["--boot", &chosen])?;
+    let chosen = match answer(asked.code())? {
+        Some(mode) if mode != boot => mode,
+        _ => return Ok(()),
+    };
+    select(&["--boot", chosen])?;
     // Opened from the desktop: the way to the TV closes its programs, so it is asked about.
     if chosen != "tv" || value(&now, "running") != Some("desktop") {
         return Ok(());
@@ -140,10 +149,20 @@ mod tests {
     }
 
     #[test]
-    fn the_present_answer_is_ticked() {
+    fn the_present_choice_is_named() {
         for lang in [Lang::En, Lang::Ru, Lang::Uk] {
-            let q = question(lang, "desktop");
-            assert_eq!((q[2], q[4], q[5], q[7]), ("tv", "off", "desktop", "on"));
+            let (tv, pc) = (question(lang, "tv"), question(lang, "desktop"));
+            assert!(tv[1].ends_with(&format!("{}.", tv[3])));
+            assert!(pc[1].ends_with(&format!("{}.", pc[5])));
         }
+    }
+
+    #[test]
+    fn a_dialog_that_died_is_no_answer() {
+        assert_eq!(answer(Some(0)), Ok(Some("tv")));
+        assert_eq!(answer(Some(1)), Ok(Some("desktop")));
+        assert_eq!(answer(Some(2)), Ok(None));
+        assert!(answer(None).is_err());
+        assert!(answer(Some(134)).is_err());
     }
 }

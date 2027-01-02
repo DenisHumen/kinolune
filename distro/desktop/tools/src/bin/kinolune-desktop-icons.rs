@@ -6,13 +6,14 @@
 //! An icon the person removed stays away: what was put is remembered in
 //! `~/.local/state/kinolune-desktop/icons`. An icon that a later version of the system adds
 //! appears after the update. A program that is not in the system is skipped until it is.
-//! The icon is a link to the entry in the menu, so its name follows the language.
+//! The icon is a copy of the entry in the menu with the right to run, which the desktop opens
+//! without a question; a link would be drawn with an arrow and in italics.
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::{fs, io};
+use std::{fs, io, io::Write};
 
 use kinolune_desktop_tools::{absolute, state_home, write_whole};
 
@@ -45,10 +46,14 @@ fn put(names: &[String], applications: &Path, desktop: &Path, state: &Path) -> i
             continue;
         }
         fs::create_dir_all(desktop)?;
-        match symlink(&program, desktop.join(name)) {
-            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
-            _ => done.insert(name),
-        };
+        let text = fs::read(&program)?;
+        match fs::OpenOptions::new().write(true).create_new(true).mode(0o755).open(desktop.join(name)) {
+            Ok(mut file) => file.write_all(&text)?,
+            // A file of the person with this name stays as it is.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+        done.insert(name);
     }
     if done.len() == before {
         return Ok(());
@@ -82,6 +87,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("kn-icons-{}-{name}", std::process::id()));
@@ -94,18 +100,20 @@ mod tests {
     fn an_icon_is_put_once_and_a_new_one_after_an_update() {
         let t = folder("once");
         let (apps, desktop, state) = (t.join("apps"), t.join("Рабочий стол"), t.join("state/icons"));
-        fs::write(apps.join("a.desktop"), "").unwrap();
+        fs::write(apps.join("a.desktop"), "a").unwrap();
         let names = ["a.desktop".to_owned(), "b.desktop".to_owned()];
 
         put(&names, &apps, &desktop, &state).unwrap();
-        assert_eq!(fs::read_link(desktop.join("a.desktop")).unwrap(), apps.join("a.desktop"));
-        assert!(fs::symlink_metadata(desktop.join("b.desktop")).is_err(), "no icon without a program");
+        let icon = desktop.join("a.desktop");
+        assert_eq!(fs::read_to_string(&icon).unwrap(), "a");
+        assert_ne!(fs::metadata(&icon).unwrap().permissions().mode() & 0o100, 0, "the desktop would ask");
+        assert!(!desktop.join("b.desktop").exists(), "an icon without a program");
 
         // The person removes the icon; the next version brings the second program.
-        fs::remove_file(desktop.join("a.desktop")).unwrap();
+        fs::remove_file(&icon).unwrap();
         fs::write(apps.join("b.desktop"), "").unwrap();
         put(&names, &apps, &desktop, &state).unwrap();
-        assert!(fs::symlink_metadata(desktop.join("a.desktop")).is_err(), "a removed icon came back");
+        assert!(!icon.exists(), "a removed icon came back");
         assert!(desktop.join("b.desktop").exists());
         fs::remove_dir_all(t).unwrap();
     }

@@ -52,7 +52,7 @@ twice="$(grep -v '^#' "${apps}/mimeapps.list" | cut -d= -f1 | sort | uniq -d)"
 T="$(mktemp -d)"
 opens() { # opens FILE PROGRAM
     local type got
-    type="$(xdg-mime query filetype "$1" 2>/dev/null)"
+    type="$(gio info -a standard::content-type "$1" | sed -n 's/^ *standard::content-type: //p')"
     got="$(XDG_CURRENT_DESKTOP=KDE xdg-mime query default "${type}" 2>/dev/null)"
     [ "${got}" = "$2.desktop" ] || bad "${1##*/} (${type:-no type}) is opened by '${got}', not $2"
 }
@@ -62,7 +62,7 @@ printf '%%PDF-1.7\n' > "$T/paper.pdf"
 echo text > "$T/note.txt"
 echo '# text' > "$T/note.md"
 echo '<!DOCTYPE html><p>' > "$T/page.html"
-(cd "$T" && zip -q box.zip note.txt && tar -czf box.tar.gz note.txt && 7z a box.7z note.txt >/dev/null) || bad "no way to pack files"
+(cd "$T" && 7z a box.zip note.txt >/dev/null && tar -czf box.tar.gz note.txt && 7z a box.7z note.txt >/dev/null) || bad "no way to pack files"
 printf '\x1a\x45\xdf\xa3\x42\x82\x88matroska' > "$T/film.mkv"
 printf '\0\0\0\x18ftypmp42\0\0\0\0mp42isom' > "$T/film.mp4"
 printf 'ID3\x04\0\0\0\0\0\0' > "$T/song.mp3"
@@ -119,24 +119,24 @@ desk="$(xdg-user-dir DESKTOP)"
 [ "${desk}" = "$T/home/Рабочий стол" ] || bad "the folders of a person are not in Russian: ${desk}"
 /usr/libexec/kinolune/kinolune-desktop-icons
 icon="${desk}/org.kinolune.tv-mode.desktop"
-[ "$(readlink "${icon}")" = "${apps}/org.kinolune.tv-mode.desktop" ] || bad "no icon of TV mode on the desktop"
+{ [ -x "${icon}" ] && cmp -s "${icon}" "${apps}/org.kinolune.tv-mode.desktop"; } || bad "no icon of TV mode on the desktop"
 rm -f "${icon}"
 /usr/libexec/kinolune/kinolune-desktop-icons
-[ ! -L "${icon}" ] || bad "a removed icon came back"
+[ ! -e "${icon}" ] || bad "a removed icon came back"
 # "Console or computer", with a person who answers at once.
 mkdir -p "$T/bin" "$T/run"
 cat > "$T/bin/kdialog" <<'STUB'
 #!/bin/bash
 echo "$*" >> "$T/asked"
-case "$*" in *--radiolist*) [ -n "${ANSWER}" ] && echo "${ANSWER}" || exit 1 ;; *) exit 1 ;; esac
+case "$*" in *--yesnocancel*) exit "${ANSWER}" ;; *) exit 1 ;; esac
 STUB
 chmod +x "$T/bin/kdialog"
 mode() { T="$T" ANSWER="$1" PATH="$T/bin:$PATH" XDG_RUNTIME_DIR="$T/run" LC_ALL=ru_RU.UTF-8 kinolune-start-mode; }
 boots() { [ "$(XDG_RUNTIME_DIR="$T/run" kinolune-start-mode --status)" = "$1" ] || bad "$2"; }
 boots tv "a new computer is not a console"
-mode desktop && boots desktop "the choice of a computer is not kept"
-mode "" && boots desktop "Cancel changed the choice"
-mode tv && boots tv "the choice of a console is not kept"
+mode 1 && boots desktop "the choice of a computer is not kept"
+mode 2 && boots desktop "Cancel changed the choice"
+mode 0 && boots tv "the choice of a console is not kept"
 grep -q 'Для чего этот компьютер' "$T/asked" || bad "the question is not in Russian"
 # The source of programs: off, and one file turns it on (README, "Программы").
 install -D -m 0644 -t /etc/flatpak/remotes.d /usr/share/kinolune-os/flathub.flatpakrepo
