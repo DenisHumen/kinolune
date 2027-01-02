@@ -14,6 +14,7 @@
 #  5. a virtual TV remote over HDMI-CEC: arrows, OK and Back arrive as keys;
 #  6. the setting "what opens after a restart"; automatic login off: ignored without a password,
 #     with one the login screen lets the user in; locking only for a user with a password;
+#     the computer becomes a server and stops being one (DIST-062);
 #  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated); by itself
 #     the machine only downloads; told to install at night it waits for the desktop and for sound;
 #  8. no screen connected: the health checks pass;
@@ -23,7 +24,7 @@
 # Env: ENGINE, QEMU_EXEC (see run-vm.sh), KEEP=1 leaves the VM and registry running,
 #      SHOTS=dir keeps pictures of every step, SWITCH_LIMIT=seconds (10; CI has no GPU and
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
-#      only these steps: tv switch crash secret cec boot login update night noscreen rescue
+#      only these steps: tv switch crash secret cec boot login server update night noscreen rescue
 #      rollback;
 #      BROKEN="session login app" are the broken updates of the last step.
 set -euo pipefail
@@ -408,6 +409,38 @@ if step login; then
     reboot_vm
     wait_for 180 "TV mode" in_tv
     log "OK automatic login off -> the login screen lets in with the password once, locking works, health checks pass"
+fi
+
+# --- 6a. a server on this computer (DIST-062) ---------------------------------------------------
+# The container test does the whole of it; here are SELinux, the real firewall and a restart.
+if step server; then
+    vm "useradd -m -G wheel anna; echo anna:${PASSWORD} | chpasswd
+        runuser -u anna -- mkdir -p -m 0700 /var/home/anna/Videos
+        runuser -u anna -- sh -c 'umask 022; mkdir \"/var/home/anna/Videos/Stalker (1979)\"; head -c 3M /dev/urandom > \"/var/home/anna/Videos/Stalker (1979)/Stalker.1979.mkv\"'"
+    open_ports() { answer "ss -Hltn | awk '{print \$4}' | grep -vE '^(127|\\[::1)' | sed 's/.*://' | sort -nu | tr '\n' ' '"; }
+    before="$(open_ports)"
+    vm "PKEXEC_UID=\$(id -u anna) /usr/libexec/kinolune/kinolune-server-switch on --video /var/home/anna/Videos" || die "the server does not turn on"
+    served() { # the media server reads the film in the home of a person, Samba shows the folder
+        vm "curl -s -c /tmp/jar -H 'Origin: http://localhost' -H 'Content-Type: application/json' \
+                -d '{\"username\":\"anna\",\"password\":\"${PASSWORD}\"}' http://localhost/api/v1/session >/dev/null
+            curl -s -b /tmp/jar 'http://localhost/api/v1/media/items?limit=5' | grep -q Stalker && ss -Hltn | grep -q ':445 '"
+    }
+    wait_for 90 "a film of a person in the library" served
+    reboot_vm
+    wait_for 120 "the server after a restart" served
+    [[ "$(running)" == desktop ]] || { select_session desktop && wait_for 60 "the desktop" in_desktop; }
+    wait_for 30 "a picture" lit
+    us "systemd-run --user --collect -q /usr/bin/kinolune-server-setup" || die "the window of the server does not open"
+    sleep 8
+    shot 14-server-on
+    denied="$(vm "journalctl --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep 'permissive=0' | grep -E 'alpha|kinolune-serv|smbd|samba|nmbd|wsdd'" || true)"
+    [[ -z "${denied}" ]] || die "SELinux denied something to the server: ${denied}"
+    log "MEMORY with the server on: $(answer "free -m | awk 'NR==2 {print \$3}'") MB used"
+    vm "PKEXEC_UID=\$(id -u anna) /usr/libexec/kinolune/kinolune-server-switch off" || die "the server does not turn off"
+    after="$(open_ports)"
+    [[ "${after}" == "${before}" ]] || die "ports stay open without the server: ${after}, before it: ${before}"
+    vm "userdel -r anna; rm -f /tmp/jar" 2>/dev/null || true
+    log "OK a server on this computer: on, after a restart, off; SELinux denies nothing"
 fi
 
 # --- 7. update and rollback from the session ---------------------------------------------------
