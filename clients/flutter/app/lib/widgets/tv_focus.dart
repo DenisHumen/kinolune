@@ -33,7 +33,6 @@
 // an element plays the select sound ([UiSounds] decides whether to play).
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart'
