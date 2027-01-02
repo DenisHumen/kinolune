@@ -6,20 +6,21 @@ widgetStyle=Breeze
 ColorScheme=KinoluneOnyx
 
 [kdeglobals][Icons]
-Theme=breeze-dark
+Theme=kinolune
 
 [plasmarc][Theme]
-name=default
+name=kinolune
 
 [Wallpaper]
 Image=Kinolune
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
+cursorSize=24
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
+library=org.kinolune.decoration
+theme=Kinolune
 
 [ksplashrc][KSplash]
 Engine=none

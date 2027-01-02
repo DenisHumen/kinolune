@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=KinoluneOnyxLight
+
+[kdeglobals][Icons]
+Theme=kinolune-light
+
+[plasmarc][Theme]
+name=kinolune
+
+[Wallpaper]
+Image=Kinolune
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+cursorSize=24
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kinolune.decoration
+theme=Kinolune
+
+[ksplashrc][KSplash]
+Engine=none
+Theme=None

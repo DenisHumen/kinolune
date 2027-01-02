@@ -1,8 +1,14 @@
 {
     "KPlugin": {
-        "Authors": [{ "Name": "Kinolune project" }],
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
         "Id": "Kinolune",
         "License": "MPL-2.0",
-        "Name": "Kinolune"
+        "Name": "Onyx",
+        "Name[ru]": "Оникс",
+        "Name[uk]": "Онікс"
     }
 }

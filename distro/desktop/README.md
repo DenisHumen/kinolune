@@ -12,7 +12,7 @@ APP_RPM=dist/kinolune.rpm distro/scripts/build-image.sh --desktop           # п
 distro/desktop/tests/session-test.sh                     # правила сеанса, несколько секунд, без VM
 distro/desktop/tests/start-sound-test.sh                 # звук при включении: когда, куда и как громко, без VM и без звука
 distro/tests/branding.sh localhost/alpha-os-desktop:dev  # нет бренда Fedora, один сеанс, приложение на месте
-distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, программы, меню, чем открываются файлы
+distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, программы, меню, чем открываются файлы, вид
 distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: всё ниже, со снимками (SHOTS=каталог)
 ```
 
@@ -23,7 +23,8 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 | `packages.txt` | пакеты поверх базы, без слабых зависимостей |
 | `shared-files.txt` | какие файлы `distro/rootfs` общие с Server; пропавший файл останавливает сборку |
 | `settings/` | пакет без файлов вместо `kde-settings-plasma` и `plasma-lookandfeel-fedora` (тема и обои Fedora) |
-| `theme/generate.py` | схема цвета и обои из токенов «Оникс»; `--check` — не устарели ли |
+| `theme/generate.py` | из токенов «Оникс»: цвета, стиль панели и окошек Plasma, значки, обои; `--check` — не устарели ли |
+| `decoration/` | рамка окна, плагин KWin на C++ (иначе его не сделать), собирается и проверяется (`decoration_test.cpp`: куда попадает указатель) в `distro/Containerfile` |
 | `sound/generate.py` | звук при включении; `--check` — тот ли файл в образе |
 | `tools/` | небольшие программы на Rust: «Приставка или компьютер», значки на рабочем столе |
 | `rootfs/` | сеанс, службы, настройки по умолчанию |
@@ -47,6 +48,18 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 - **Значки на рабочем столе:** файл в `rootfs/usr/share/kinolune-os/desktop-icons.d/` с именем программы из `/usr/share/applications`. У каждой части системы свой файл. Значок кладётся один раз: удалённый не вернётся, новый появится после обновления.
 - **Flathub** выключен до решения владельца. Включить для всех — `ARG KINOLUNE_FLATHUB=yes` в `Containerfile` (для пробы — `KINOLUNE_FLATHUB=yes distro/scripts/build-image.sh --desktop`). На одном компьютере — кнопка в Discover или файл `/usr/share/kinolune-os/flathub.flatpakrepo`, скопированный в `/etc/flatpak/remotes.d/`.
 - **Новый пакет с папкой в `/var`:** добавьте её в `rootfs/usr/lib/tmpfiles.d/kinolune-desktop.conf`. Из образа `/var` приходит только при установке, при обновлении — нет.
+
+## Вид (DSN-023)
+
+Снимки: [docs/screenshots/progress/dsn-023](../../docs/screenshots/progress/dsn-023/), решения: [docs/design/os-v3](../../docs/design/os-v3/DECISION.md).
+
+- **Темы две:** `org.kinolune.onyx.desktop` (тёмная, по умолчанию) и `org.kinolune.onyxlight.desktop`. Выбор: «Параметры системы» → «Быстрая настройка», там же «Автоматически» по времени суток.
+- **Вернуть Breeze:** «Параметры системы» → «Цвета и темы» → «Глобальная тема» → Breeze. Меняются цвета, стиль, значки, рамка окна; экран блокировки и выхода становится обычным со следующего входа. Экран входа остаётся нашим. Расположение панели при этом не меняется.
+- **Из токенов** строятся цвета, стиль Plasma, значки и обои. Правьте `theme/*.py`, а не файлы в `rootfs`.
+- **Экраны входа, блокировки и выхода.** Сами экраны стандартные, от Plasma: вход, пароль и безопасность не наши. Наши только детали, из которых они собраны: модуль `org.kde.breeze.components` в `rootfs/usr/share/kinolune-os/qml`. Plasma находит его первым через `QML_IMPORT_PATH`: для входа его задаёт `plasma-login.service.d`, для сеанса — `plasma-workspace/env/kinolune-look.sh`, и только при нашей теме. После обновления Plasma `image-test.sh` скажет, если в её модуле появилась деталь, которой нет у нас. Эти экраны тёмные всегда.
+- **Размытие** KWin сам не включает там, где нет 3D. В настройках образа его нельзя включать силой: `blurEnabled` проверяет `image-test.sh`. Без размытия панель и меню почти непрозрачные.
+- **Программы GTK 3** берут наши цвета, шрифт и значки сами (`kde-gtk-config` и пакет `breeze-gtk`). GTK 4 без libadwaita остаётся в цветах Breeze. Программы Flatpak узнают о тёмной теме через портал.
+- **Чужое и его лицензии:** часть знаков на значках — Lucide (ISC и MIT, текст в `/usr/share/licenses/kinolune-icons`); курсор, остальные значки и стиль кнопок в окнах — Breeze (LGPL), пакетами Fedora. Обои и рамка наши, MPL-2.0.
 
 ## Обновления
 
@@ -74,7 +87,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 ## Чего здесь нет
 
-Темы и экрана входа (DSN-023), HDR, частоты кадра и сна по пульту (DIST-029), NVIDIA (DIST-020), установщика с выбором издания и публикации образа (шаг 9 ADR).
+HDR, частоты кадра и сна по пульту (DIST-029), NVIDIA (DIST-020), установщика с выбором издания и публикации образа (шаг 9 ADR).
 
 - **Источника программ.** Flathub не подключён (ждёт решения владельца), а источник «Fedora Flatpaks», который добавляет пакет flatpak, замаскирован.
 - **Офисных программ.** Документы Word и Excel открыть нечем, пока не подключён источник программ.
