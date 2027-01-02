@@ -22,6 +22,7 @@ import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/cloud_sync_controller.dart';
@@ -51,6 +52,7 @@ Future<(AppServices, _Folder)> _open(
   Section section = Section.home,
   DeviceSync? sync,
   FakeSourceFiles? files,
+  AvailabilityService? availability,
 }) async {
   final library = _Folder();
   final s = AppServices(
@@ -63,6 +65,7 @@ Future<(AppServices, _Folder)> _open(
     files: files,
     discovery: const StaticSourceDiscovery([]),
     sync: sync ?? FakeDeviceSync.demo(),
+    availability: availability,
     clock: () => demoNow,
     imageCache: demoImageCache(),
   );
@@ -160,6 +163,81 @@ void main() {
       );
     });
   }
+
+  for (final (ff, size) in [
+    (FormFactor.phone, const Size(390, 844)),
+    (FormFactor.desktop, const Size(1280, 800)),
+    (FormFactor.tv, const Size(960, 540)),
+  ]) {
+    testWidgets('$ff: what the monitor sees is said at once, and the reason is '
+        'the one of now', (t) async {
+      final monitor = FakeAvailability();
+      final (s, library) = await _open(
+        t,
+        ff: ff,
+        size: size,
+        availability: monitor,
+      );
+      void sees(Availability status, [String? reason]) => monitor.targets = [
+        TargetAvailability(
+          id: 'source:${s.managedSources.single.id}',
+          kind: 'smb',
+          name: 'NAS',
+          status: status,
+          reason: reason,
+        ),
+      ];
+      await _scan(t, s, library, const ScanProgress(phase: ScanPhase.done));
+      expect(find.text(_en.homeEmptyNothing('NAS')), findsOneWidget);
+
+      // The password was changed on the server.
+      sees(Availability.noAccess, 'authentication failed: smb');
+      await settle(t);
+      expect(find.text(_en.homeEmptyTrouble('NAS')), findsOneWidget);
+      expect(find.text(_en.availabilityReasonPassword), findsOneWidget);
+      // The server was switched off.
+      for (final (reason, said) in [
+        ('host not found: smb', _en.availabilityReasonHostNotFound),
+        ('timed out', _en.availabilityReasonTimeout),
+        ('source unavailable: smb', _en.sourcesErrorUnreachable),
+        // A disk that was taken out.
+        ('not found: /media/disk', _en.sourcesErrorPathNotFound),
+      ]) {
+        sees(Availability.unavailable, reason);
+        await settle(t);
+        expect(find.text(said), findsOneWidget, reason: reason);
+      }
+      // And is there again.
+      sees(Availability.available);
+      await settle(t);
+      expect(find.text(_en.homeEmptyTrouble('NAS')), findsNothing);
+      expect(find.text(_en.homeEmptyNothing('NAS')), findsOneWidget);
+    });
+  }
+
+  testWidgets('an old refusal is not repeated once the server lets in', (
+    t,
+  ) async {
+    final monitor = FakeAvailability();
+    final (s, library) = await _open(t, availability: monitor);
+    await _scan(
+      t,
+      s,
+      library,
+      const ScanProgress(phase: ScanPhase.done, error: 'authentication failed'),
+    );
+    expect(find.text(_en.homeEmptyTrouble('NAS')), findsOneWidget);
+    monitor.targets = [
+      TargetAvailability(
+        id: 'source:${s.managedSources.single.id}',
+        kind: 'smb',
+        name: 'NAS',
+        status: Availability.available,
+      ),
+    ];
+    await settle(t);
+    expect(find.text(_en.homeEmptyTrouble('NAS')), findsNothing);
+  });
 
   testWidgets('a folder without films: its name and what to do', (t) async {
     final (s, library) = await _open(t);

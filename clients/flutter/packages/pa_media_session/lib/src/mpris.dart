@@ -130,13 +130,20 @@ class _State {
     return DBusObjectPath('/app/kinolune/track/$id');
   }
 
+  /// An address of this process (the core's stream proxy): it has a token in
+  /// it, which is not for every program on the bus.
+  static bool _own(String url) => switch (Uri.tryParse(url)?.host) {
+    null || 'localhost' || '127.0.0.1' || '::1' => true,
+    _ => false,
+  };
+
   DBusValue get metadata {
     final art = text('artworkUri');
     final uri = art == null
         ? null
         : art.startsWith('/')
         ? Uri.file(art).toString()
-        : art.startsWith('http') || art.startsWith('file:')
+        : art.startsWith('file:') || art.startsWith('http') && !_own(art)
         ? art
         : null;
     final subtitle = text('subtitle');

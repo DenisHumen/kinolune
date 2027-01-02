@@ -18,6 +18,7 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/installer/internal/answers"
@@ -45,6 +47,8 @@ type Installer struct {
 	Root string
 	// WorkDir holds temporary files (root SSH keys); default /run/alpha-installer.
 	WorkDir string
+	// TmpDir is where bootc keeps its big temporary files; default /var/tmp.
+	TmpDir string
 	// Out receives progress lines.
 	Out     io.Writer
 	Version string
@@ -76,6 +80,8 @@ type Installer struct {
 	// WaitUUID waits until udev reports the UUID of a new file system
 	// (tests replace it).
 	WaitUUID func(ctx context.Context, path string) error
+	// TmpFree is the free space at a path (tests replace it).
+	TmpFree func(path string) int64
 	// TPM reports a TPM 2.0 (tests replace it).
 	TPM func() bool
 
@@ -103,6 +109,9 @@ func (in *Installer) defaults() {
 	if in.WorkDir == "" {
 		in.WorkDir = filepath.Dir(in.Root)
 	}
+	if in.TmpDir == "" {
+		in.TmpDir = "/var/tmp"
+	}
 	if in.Out == nil {
 		in.Out = io.Discard
 	}
@@ -117,6 +126,9 @@ func (in *Installer) defaults() {
 	}
 	if in.NewUUID == nil {
 		in.NewUUID = randomUUID
+	}
+	if in.TmpFree == nil {
+		in.TmpFree = freeBytes
 	}
 	if in.WaitDevice == nil {
 		in.WaitDevice = waitDevice
@@ -483,12 +495,79 @@ func (in *Installer) bootcInstall(ctx context.Context) error {
 		defer os.Remove(f)
 	}
 	in.step("Installing %s (tracks %s)", in.Answers.Image.Source, in.Answers.Image.Target)
-	m := in.startCopy()
-	c := in.BootcCommand()
-	c.Output = m
-	_, err := in.Runner.Run(ctx, c)
-	m.close(err == nil)
-	return err
+	tmpBack, err := func() error { return nil }, error(nil)
+	onDisk := !in.tmpFits(ctx)
+	if onDisk {
+		tmpBack, err = in.tmpOnTarget(ctx)
+	}
+	if err == nil {
+		m := in.startCopy(onDisk)
+		c := in.BootcCommand()
+		c.Output = m
+		_, err = in.Runner.Run(ctx, c)
+		m.close(err == nil)
+	}
+	return errors.Join(err, tmpBack())
+}
+
+// tmpFits tells whether the biggest layer of the image fits into the /var/tmp of the live system,
+// where bootc unpacks them one by one. It is in memory, a fifth of it, and the biggest layer of
+// Desktop has 3.3 GB (BUG-931). What cannot be found out does not fit.
+func (in *Installer) tmpFits(ctx context.Context) bool {
+	if in.Answers.Image.Runner != answers.RunnerPodman {
+		return false
+	}
+	out, err := in.run(ctx, "podman", "history", "--format", "json", in.Answers.Image.SourceRef())
+	var layers []struct {
+		Size int64 `json:"size"`
+	}
+	if err != nil || json.Unmarshal(out, &layers) != nil {
+		return false
+	}
+	var biggest int64
+	for _, l := range layers {
+		biggest = max(biggest, l.Size)
+	}
+	// As a tar archive a layer is somewhat bigger than its files.
+	return biggest > 0 && in.TmpFree(in.TmpDir) > biggest*3/2
+}
+
+func freeBytes(path string) int64 {
+	var st syscall.Statfs_t
+	if syscall.Statfs(path, &st) != nil {
+		return 0
+	}
+	return int64(st.Bavail) * st.Bsize
+}
+
+// tmpOnTarget puts /var/tmp on the disk that is installed to, while bootc works.
+// bootc takes the /var/tmp of the live system, not that of its container, and
+// wants an empty target: only mount points may be in it, hence the first mount.
+// The function it returns undoes what was done, also after an error.
+func (in *Installer) tmpOnTarget(ctx context.Context) (func() error, error) {
+	dir := filepath.Join(in.Root, ".install-tmp")
+	var mounts []string
+	undo := func() error {
+		for i := len(mounts) - 1; i >= 0; i-- {
+			if _, err := in.run(context.WithoutCancel(ctx), "umount", mounts[i]); err != nil {
+				return err
+			}
+		}
+		return os.RemoveAll(dir)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return undo, err
+	}
+	if err := os.Chmod(dir, 0o777|os.ModeSticky); err != nil {
+		return undo, err
+	}
+	for _, at := range []string{dir, in.TmpDir} {
+		if _, err := in.run(ctx, "mount", "--bind", dir, at); err != nil {
+			return undo, err
+		}
+		mounts = append(mounts, at)
+	}
+	return undo, nil
 }
 
 // PayloadVersionFile is the build record of the OS image (distro/Containerfile).

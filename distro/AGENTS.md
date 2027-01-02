@@ -50,6 +50,7 @@ VM_SECURE_BOOT=1 VM_TPM=1 VM_HDDS=3 distro/tests/vm-install.sh  # как в CI (
 distro/scripts/build-iso.sh                            # ~30 мин: ISO установщика (DIST-007), размер < 1.9 GiB
 distro/scripts/build-iso.sh --desktop                  # то же для издания Desktop (DIST-042), ISO больше 2 GiB
 distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso  # ~7 мин: ISO в QEMU/OVMF: TUI, текстовое меню, пробная установка через TUI
+EDITION=desktop INSTALL=web START=tv SSH_KEY=distro/.work/vm_key.pub distro/tests/iso-boot.sh ISO  # ~5 мин: установка Desktop (DIST-042); затем INSTALLED=distro/.work/iso/iso-boot/target.raw distro/tests/vm-desktop.sh
 distro/tests/vm-iso-update.py --iso X.iso            # ~2 ч: готовый ISO: установка, обновления, обрывы питания и сети, полный диск, откаты (DIST-044); в CI — os-readiness
 distro/tests/wifi-hwsim-vm.sh FEDORA_CLOUD.qcow2 nm_probe  # ~10 мин: Wi-Fi приложения в VM с mac80211_hwsim (DIST-032)
 shellcheck distro/scripts/*.sh distro/tests/*.sh       # если установлен

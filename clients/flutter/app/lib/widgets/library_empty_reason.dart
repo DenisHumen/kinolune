@@ -6,11 +6,14 @@ import 'package:flutter/widgets.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../sources/availability.dart' show Availability;
 import '../sources/source_manager.dart'
-    show ManagedSource, classifySourceMessage;
+    show ManagedSource, SourceErrorCode, classifySourceMessage;
 import '../sources/source_text.dart' show sourceErrorText, sourceSpokenName;
 import '../sync/cloud_sync_controller.dart' show cloudSyncOfApp;
 import '../sync/device_sync.dart' show AccountStep, FolderSyncError;
+import 'availability_status.dart'
+    show AvailabilityReason, availabilityReason, availabilityReasonText;
 import 'scan_status.dart' show scanStatusText;
 
 /// [trouble]: something is wrong with the source. [searching]: the films are
@@ -22,8 +25,8 @@ typedef LibraryEmptyReason = ({
   bool searching,
 });
 
-/// Builds again when the cloud has its say: [whyLibraryEmpty] looks at it
-/// (BUG-792).
+/// Builds again when the cloud (BUG-792) or the monitor of the sources
+/// (BUG-683) has its say: [whyLibraryEmpty] looks at both.
 class CloudSaid extends StatelessWidget {
   const CloudSaid({super.key, required this.builder});
 
@@ -33,7 +36,7 @@ class CloudSaid extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: cloudSyncOfApp,
     builder: (context, cloud, _) => ListenableBuilder(
-      listenable: Listenable.merge([cloud]),
+      listenable: Listenable.merge([cloud, Services.of(context).availability]),
       builder: (context, _) => builder(context),
     ),
   );
@@ -63,14 +66,34 @@ LibraryEmptyReason? whyLibraryEmpty(AppServices services, AppLocalizations l) {
       searching: true,
     );
   }
-  String? error(ManagedSource s) =>
-      s.status.currentError ?? services.scanErrorOf(s.id);
+  String? trouble(ManagedSource s) {
+    final known = s.status.currentError ?? services.scanErrorOf(s.id);
+    // The list of sources is as old as its last reading, the monitor asks
+    // every source again and again: what it has seen is how things are now.
+    final seen = services.availability.ofSource(s.id);
+    switch (seen?.status) {
+      case Availability.noAccess || Availability.unavailable:
+        final why = availabilityReason(seen!) ?? AvailabilityReason.noAnswer;
+        final told = seen.reason ?? known;
+        return why == AvailabilityReason.noAnswer && told != null
+            ? sourceErrorText(l, classifySourceMessage(told))
+            : availabilityReasonText(l, why);
+      case Availability.available || Availability.slow
+          when known != null && _ofTheWay(known):
+        return null;
+      default:
+        return known == null
+            ? null
+            : sourceErrorText(l, classifySourceMessage(known));
+    }
+  }
+
   for (final s in sources) {
-    final e = error(s);
-    if (e == null) continue;
+    final why = trouble(s);
+    if (why == null) continue;
     return (
       title: l.homeEmptyTrouble(sourceSpokenName(l, s.name, s.type)),
-      message: sourceErrorText(l, classifySourceMessage(e)),
+      message: why,
       trouble: true,
       searching: false,
     );
@@ -88,6 +111,14 @@ LibraryEmptyReason? whyLibraryEmpty(AppServices services, AppLocalizations l) {
     searching: false,
   );
 }
+
+/// Whether an answer of the server with our name and password settles [error].
+bool _ofTheWay(String error) => const {
+  SourceErrorCode.authFailed,
+  SourceErrorCode.permissionDenied,
+  SourceErrorCode.unreachable,
+  SourceErrorCode.timedOut,
+}.contains(classifySourceMessage(error));
 
 /// BUG-792: this device is among the person's others, and the cloud has not
 /// brought their sources yet. Null: nothing is to come from there.

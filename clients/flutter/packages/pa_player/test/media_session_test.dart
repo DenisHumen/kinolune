@@ -154,6 +154,44 @@ void main() {
       expect(s.lastUpdate['title'], 'Song');
     });
 
+    test('DSN-078: the picture is a file, once it is there', () async {
+      final s = _System();
+      final asked = <String>[];
+      final ready = <String, Completer<String?>>{};
+      s.media.artworkFile = (uri) {
+        asked.add(uri);
+        return (ready[uri] = Completer()).future;
+      };
+      final film = s.media.claim((_, _) {});
+      MediaSessionInfo info(String art, {bool playing = true}) =>
+          MediaSessionInfo(
+            kind: MediaSessionKind.video,
+            title: 'Harbor Lights',
+            artworkUri: art,
+            playing: playing,
+          );
+      film.update(info('https://img.example/a.jpg'));
+      expect(s.lastUpdate['artworkUri'], isNull);
+      film.update(info('https://img.example/a.jpg', playing: false));
+      expect(asked, hasLength(1));
+      ready['https://img.example/a.jpg']!.complete('/cache/a.jpg');
+      await pumpEventQueue();
+      expect(s.lastUpdate['artworkUri'], '/cache/a.jpg');
+      expect(s.lastUpdate['playing'], isFalse);
+
+      // One that comes late does not stand under the next film.
+      film.update(info('https://img.example/b.jpg'));
+      film.update(info('/films/c.jpg'));
+      expect(s.lastUpdate['artworkUri'], '/films/c.jpg');
+      film.update(info('https://img.example/d.jpg'));
+      ready['https://img.example/b.jpg']!.complete('/cache/b.jpg');
+      await pumpEventQueue();
+      expect(s.lastUpdate['artworkUri'], isNull);
+      ready['https://img.example/d.jpg']!.completeError('offline');
+      await pumpEventQueue();
+      expect(s.lastUpdate['artworkUri'], isNull);
+    });
+
     test('BUG-267: a covered film has no name, picture or id outside', () {
       final s = _System();
       String? name = 'App';

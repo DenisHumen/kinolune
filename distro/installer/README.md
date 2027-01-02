@@ -57,8 +57,8 @@ alpha-installer install --answers answers.json --dry-run --from DIR   # план
 
 - **Диск.** Весь диск достаётся одной системе, `data_partition` нельзя. Личные папки и так лежат на том же btrfs, что и система; раздел для хранилища отнял бы у них место, а хранилищами управляет только Server. Проверка дисков та же, что у Server.
 - **Шифрование.** Такое же: LUKS2 и чип TPM 2.0. Без чипа экрана о диске нет, причина написана на последнем экране.
-- **Пользователь.** Входит в `wheel` и `kinolune`. Первого из группы `kinolune` система впускает сама, поэтому `viewer` не создаётся. Пароль для общих папок не готовится: Samba в Desktop нет.
-- **Запуск.** Режим ТВ или рабочий стол: `~/.local/state/kinolune-session/boot`.
+- **Пользователь.** Входит в `wheel` и `kinolune`. Первого из группы `kinolune` система впускает сама, поэтому `viewer` не создаётся. Пароль для общих папок установщик не готовит: сервер в Desktop выключен, его включает «Настройка сервера».
+- **Запуск.** Кинорежим или рабочий стол: `~/.local/state/kinolune-session/boot`.
 - **Клавиатура.** Раскладки Plasma (`~/.config/kxkbrc`), переключение Alt+Shift. Первой всегда идёт английская: в ней вводили пароль в установщике.
 - **Язык и время.** `/etc/locale.conf` и `/etc/localtime`. Язык — тот, что выбран в установщике. Часовой пояс страница берёт у телефона (старые имена вроде `Europe/Kiev` заменяются нынешними), экран предлагает по языку.
 - **Сеть.** Для установки она не нужна. Установщик знает только проводные порты; к Wi-Fi подключаются на рабочем столе.
@@ -163,7 +163,7 @@ distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso   # загрузка
 3. `image-builder build generic-iso --bootc-ref <live-образ> --bootc-installer-payload-ref <payload>` по [`live/usr/lib/image-builder/bootc/iso.yaml`](live/usr/lib/image-builder/bootc/iso.yaml): метка тома `Kinolune-OS-Installer`, меню GRUB «Install Kinolune OS», «… (basic graphics)» (`nomodeset`), «… (copy to RAM …)» (`rd.live.ram=1`).
 4. Размер проверяется: ISO должен быть меньше 1.9 GiB (`MAX_ISO_BYTES`), иначе скрипт падает.
 
-**Desktop:** `distro/scripts/build-iso.sh --desktop` кладёт на носитель издание Desktop, файл называется `kinolune-os-desktop-<версия>-x86_64.iso`. Приложение берётся из DNF-репозитория проекта, из своего пакета — с `APP_RPM=файл.rpm`. Сам образ Desktop занимает около 2,1 GiB в сжатом виде, поэтому ISO будет больше 2 GiB и не поместится в один файл GitHub Releases. Предел для него 3,9 GiB (файл на FAT32), точный размер скрипт пишет в `iso-info.txt`. Настоящий ISO Desktop ещё не собирали. На флешку он пишется как обычно; для скачивания есть свой адрес ([публикация образов](../../docs/dev/os-iso-publishing.md)).
+**Desktop:** `distro/scripts/build-iso.sh --desktop` кладёт на носитель издание Desktop, файл называется `kinolune-os-desktop-<версия>-x86_64.iso`. Приложение берётся из DNF-репозитория проекта, из своего пакета — с `APP_RPM=файл.rpm`. ISO занимает 2,7 GiB (2027-01-02) и не помещается в один файл GitHub Releases. Предел для него 3,9 GiB (файл на FAT32), точный размер скрипт пишет в `iso-info.txt`. Для сборки нужно около 40 ГБ свободного места; до конца она пройдена только с готовым образом (`PAYLOAD_IMAGE`). На флешку он пишется как обычно; для скачивания есть свой адрес ([публикация образов](../../docs/dev/os-iso-publishing.md)).
 
 Всё выполняется в привилегированном контейнере-помощнике Fedora 45 (podman + image-builder): хосту нужен только docker или rootful podman. Переменные — в шапке скрипта.
 
@@ -180,13 +180,15 @@ distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso   # загрузка
 
 `ALPHA_TEXT_MENU=1` в окружении юнита отключает TUI. На других консолях (Alt+F2…) — обычный вход root без пароля, `sshd` в live-системе выключен.
 
-**Особенности live-системы** (подробно — в ADR): payload читается прямо из squashfs (`/run/rootfsbase/var/lib/containers/storage` как хранилище образов только для чтения, `storage.rootful.conf.d/10-alpha-live.conf`), потому что слои podman не работают поверх overlayfs live-корня; SELinux в live-системе выключен (`selinux=0`), чтобы метки целевой системы ставились по её собственной политике; `kmsconvt@tty1` замаскирован — tty1 принадлежит установщику.
+**Особенности live-системы** (подробно — в ADR): payload читается прямо из squashfs (`/run/rootfsbase/var/lib/containers/storage` как хранилище образов только для чтения, `storage.rootful.conf.d/10-alpha-live.conf`), потому что слои podman не работают поверх overlayfs live-корня; SELinux в live-системе выключен (`selinux=0`), чтобы метки целевой системы ставились по её собственной политике; `kmsconvt@tty1` замаскирован — tty1 принадлежит установщику; `/var/tmp` лежит в памяти, поэтому большие слои образа `bootc` распаковывает на диск, на который идёт установка (BUG-931).
 
 Компьютер без UEFI (BUG-426): `FIRMWARE=bios distro/tests/iso-boot.sh <iso>` загружает ISO с SeaBIOS. Первый экран говорит, что включить, дальше него не пройти, `install --yes` отказывает, диск после проверки тот же.
 
 Полная офлайн-установка с ISO в QEMU: `INSTALL=1 distro/tests/iso-boot.sh <iso>` — после проверок меню ставит ОС на виртуальный NVMe (неподписанный тестовый payload) и загружает установленный диск до приглашения входа. `INSTALL=web` ставит то же самое со страницы установщика (DIST-021): PIN с экрана, отказы без PIN, установка по HTTPS, «Перезагрузить».
 
 Desktop в QEMU: `EDITION=desktop INSTALL=web SHOT=/путь/screen.ppm distro/tests/iso-boot.sh <iso>` (или `INSTALL=1`, с шифрованием — `ENCRYPT=1`). После установки тест входит по последовательной консоли и проверяет группы, раскладки, язык, пояс, источник обновлений и то, что на экране рабочий стол созданного человека, а не `viewer`.
+
+Ещё для проверки установки: `OTHER_DISK=1` ставит рядом диск с файлами и сверяет его байт в байт, `EMPTY=1` даёт чистый диск, `START=tv` выбирает кинорежим, `SSH_KEY=ключ.pub` пускает root по SSH. Диск, установленный с `START=tv` и `SSH_KEY=distro/.work/vm_key.pub`, берёт `INSTALLED=distro/.work/iso/iso-boot/target.raw distro/tests/vm-desktop.sh`.
 
 **CI:** `.github/workflows/distro-iso.yml` — вручную, на `main` и на готовых PR с изменениями `distro/**`: сборка, размер, загрузка в QEMU/OVMF (`iso-boot.sh`). ISO как артефакт — для `main` и ручных запусков. Ручной запуск с `edition: desktop` собирает носитель Desktop: артефакт `kinolune-os-desktop-iso-…`, `publish-iso` и `os-readiness` его не берут.
 

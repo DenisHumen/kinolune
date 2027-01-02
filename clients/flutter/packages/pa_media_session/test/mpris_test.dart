@@ -103,6 +103,27 @@ void main() {
     expect(await desktop.listNames(), contains(MprisSession.busName));
   });
 
+  test('DSN-078: an address of the app itself is not told', () async {
+    Future<DBusValue?> art(String uri) async {
+      await session.update(info()..['artworkUri'] = uri);
+      return (await player.getProperty(
+        iface,
+        'Metadata',
+      )).asStringVariantDict()['mpris:artUrl'];
+    }
+
+    expect(await art('http://127.0.0.1:4000/token/a.jpg'), isNull);
+    expect(await art('http://localhost:4000/token/a.jpg'), isNull);
+    expect(
+      await art('file:///tmp/a.jpg'),
+      const DBusString('file:///tmp/a.jpg'),
+    );
+    expect(
+      await art('https://img.example/a.jpg'),
+      const DBusString('https://img.example/a.jpg'),
+    );
+  });
+
   test('a film without a second line names nobody (BUG-281)', () async {
     Future<DBusValue?> artist() async => (await player.getProperty(
       iface,

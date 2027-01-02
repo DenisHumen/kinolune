@@ -191,6 +191,8 @@ google-noto-sans-devanagari-vf-fonts
 glibc-langpack-en
 glibc-langpack-ru
 glibc-langpack-uk
+# Texts of Qt itself, such as the window for printing (BUG-935)
+qt6-qttranslations
 # Cyrillic on a screen without a desktop: the recovery mode (BUG-381)
 terminus-fonts-console
 
