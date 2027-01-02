@@ -13,6 +13,7 @@ import { sourceWord } from '../words.js';
 import { addBackup, changeBackup, connectBackup, renewKey, runNow, stopNow } from './backup-new.js';
 import { restoreTab } from './backup-past.js';
 import { restoreCopy, restores } from './backup-restore.js';
+import { apps, title } from './apps-parts.js';
 import { enc, folders, folderWord, hostWord, kindWord, placeWord, reasonWord, secured, sourcesWord, stateOf, targetHref, targets, versionsHref, whenWord } from './backup-words.js';
 
 export { versions } from './backup-past.js';
@@ -89,8 +90,9 @@ function copiesTab(body, ctx) {
     return h('div.body',
       back ? panel({ title: t('bk.restores'), testid: 'restores-panel' }, back) : null,
       list.length ? panel({ title: t('bk.what_copied'), testid: 'backups-panel' }, h('ul.b-copies', list.map(copyRow))) : null,
-      bare.length ? panel({ title: t('bk.bare'), testid: 'bare-panel' }, h('ul.b-bare', bare.map((s) => h('li', folderArt([s]), h('span', h('b', sourceWord(s)), h('small.mut', s.endsWith('/media') ? t('bk.src_media_hint0') : t('bk.bare_text'))),
-        button({ label: t('bk.copy_it'), small: true, testid: `copy-${s.replace('/', '-')}`, ariaLabel: `${t('bk.copy_it')}: ${sourceWord(s)}`, onClick: () => addBackup(ctx, s) }))))) : null,
+      bare.length || apps().length ? panel({ title: t('bk.bare'), testid: 'bare-panel' }, h('ul.b-bare', bare.map((s) => h('li', folderArt([s]), h('span', h('b', sourceWord(s)), h('small.mut', s.endsWith('/media') ? t('bk.src_media_hint0') : t('bk.bare_text'))),
+        button({ label: t('bk.copy_it'), small: true, testid: `copy-${s.replace('/', '-')}`, ariaLabel: `${t('bk.copy_it')}: ${sourceWord(s)}`, onClick: () => addBackup(ctx, s) }))),
+        apps().length ? h('li', { 'data-testid': 'bare-apps' }, art.folder([], ''), h('span', h('b', t('bk.apps', { names: apps().map(title).join(', ') })), h('small.mut', t('bk.apps_text')))) : null)) : null,
       !list.length && !bare.length ? blank({ art: art.folder([], 'copy'), title: t('bk.nothing'), text: t('bk.no_sources'), action: linkButton({ label: t('tree.pools'), href: '#/storage' }) }) : panel({ title: t('bk.saves') }, saves()));
   }, { title: t('bk.load_failed'), text: t('files.safe'), rows: 5 }),
   panel({ title: t('bk.versions'), testid: 'versions-panel' }, h('p.mut', t('bk.versions_text')),
@@ -111,12 +113,12 @@ export function group(main, ctx, tab = '') {
   const body = listPage(main, { ctx, title: t('bk.title'), testid: 'backups-page', action: add });
   body.before(tabBar({ ctx, base: '#/backups', label: t('bk.title'), active: tab || 'copies', tabs: [{ id: 'copies', label: t('tree.backups') }, { id: 'restore', label: t('bk.get_back') }] }));
   if (tab) ctx.setTitle(t('bk.get_back'));
-  ctx.watch(['backups'], () => {
+  ctx.watch(['backups', 'apps'], () => {
     if (!store.data('backups')) return;
     const bare = uncovered().filter((s) => !s.endsWith('/media'));
     const none = !targets().length && !store.data('backups').sources?.length;
     add.hidden = none;
-    body.setLead(none ? '' : !targets().length ? t('bk.lead_none') : bare.length ? t('bk.lead_bare', { names: bare.map(sourceWord).join(', ') }) : targets().some((b) => levels.backup(b) === 'bad') ? t('bk.lead_bad') : t('bk.lead_ok'));
+    body.setLead(none ? '' : !targets().length ? t('bk.lead_none') : bare.length ? t('bk.lead_bare', { names: bare.map(sourceWord).join(', ') }) : targets().some((b) => levels.backup(b) === 'bad') ? t('bk.lead_bad') : apps().length ? t('bk.lead_apps') : t('bk.lead_ok'));
   });
   if (tab === 'restore') { restoreTab(body, ctx); body.append(elsewhere(ctx)); } else copiesTab(body, ctx);
 }
