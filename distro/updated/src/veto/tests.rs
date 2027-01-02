@@ -22,7 +22,12 @@ async fn ask(veto: &dyn Veto) -> String {
 
 fn media(url: String, cert_file: &Path) -> MediaServer {
     let log = Buffer::default().log(Format::Json);
-    MediaServer { url, cert_file: cert_file.into(), timeout: Duration::from_secs(5), log }
+    MediaServer {
+        url,
+        cert_file: cert_file.into(),
+        timeout: Duration::from_secs(5),
+        log,
+    }
 }
 
 fn nobody_listens() -> String {
@@ -37,12 +42,23 @@ fn pem(der: &[u8]) -> String {
         .flat_map(|c| {
             let n = c.iter().fold(0usize, |n, b| n << 8 | usize::from(*b)) << (8 * (3 - c.len()));
             (0..4).map(move |i| {
-                if i > c.len() { '=' } else { char::from(alphabet[n >> (18 - 6 * i) & 63]) }
+                if i > c.len() {
+                    '='
+                } else {
+                    char::from(alphabet[n >> (18 - 6 * i) & 63])
+                }
             })
         })
         .collect();
-    let lines: Vec<&str> = text.as_bytes().chunks(64).map(|l| std::str::from_utf8(l).unwrap()).collect();
-    format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n"))
+    let lines: Vec<&str> = text
+        .as_bytes()
+        .chunks(64)
+        .map(|l| std::str::from_utf8(l).unwrap())
+        .collect();
+    format!(
+        "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+        lines.join("\n")
+    )
 }
 
 /// A certificate as the server would store it.
@@ -62,27 +78,47 @@ async fn answers_of_the_media_server() {
     for (status, body, want) in [
         (200, r#"{"busy":false,"sessions":0}"#, "free"),
         (200, r#"{"sessions":2}"#, "2 active session(s)"),
-        (200, r#"{"busy":true,"reason":"transcoding"}"#, "transcoding"),
-        (200, r#"{"busy":true,"sessions":1,"reason":null}"#, "1 active session(s)"),
+        (
+            200,
+            r#"{"busy":true,"reason":"transcoding"}"#,
+            "transcoding",
+        ),
+        (
+            200,
+            r#"{"busy":true,"sessions":1,"reason":null}"#,
+            "1 active session(s)",
+        ),
         (404, "not found", "free"),
         (503, "", "unknown: media activity: HTTP 503"),
         (200, "{", "unknown: media activity: "),
     ] {
         let srv = plain_server(move |_| (status, body.into())).await;
         let got = ask(&media(srv.url.clone(), &no_cert())).await;
-        assert!(got.starts_with(want) && (got == want || want.ends_with(' ')), "{status} {body}: {got}");
+        assert!(
+            got.starts_with(want) && (got == want || want.ends_with(' ')),
+            "{status} {body}: {got}"
+        );
     }
 }
 
 #[tokio::test]
 async fn a_server_that_does_not_run_is_not_busy() {
     let addr = nobody_listens();
-    assert_eq!(ask(&media(format!("http://{addr}{PATH}"), &no_cert())).await, "free");
+    assert_eq!(
+        ask(&media(format!("http://{addr}{PATH}"), &no_cert())).await,
+        "free"
+    );
     // Not installed: no certificate either.
-    assert_eq!(ask(&media(format!("https://{addr}{PATH}"), &no_cert())).await, "free");
+    assert_eq!(
+        ask(&media(format!("https://{addr}{PATH}"), &no_cert())).await,
+        "free"
+    );
     // Stopped: the certificate is there.
     let (_dir, path) = cert(b"any");
-    assert_eq!(ask(&media(format!("https://{addr}{PATH}"), &path)).await, "free");
+    assert_eq!(
+        ask(&media(format!("https://{addr}{PATH}"), &path)).await,
+        "free"
+    );
 }
 
 /// It accepts connections (the kernel does) and never answers.
@@ -92,8 +128,10 @@ async fn a_server_that_hangs_postpones() {
     let addr = listener.local_addr().unwrap();
     let (_dir, path) = cert(b"any");
     for scheme in ["http", "https"] {
-        let veto =
-            MediaServer { timeout: Duration::from_millis(50), ..media(format!("{scheme}://{addr}"), &path) };
+        let veto = MediaServer {
+            timeout: Duration::from_millis(50),
+            ..media(format!("{scheme}://{addr}"), &path)
+        };
         assert!(ask(&veto).await.starts_with("unknown: "), "{scheme}");
     }
 }
@@ -101,7 +139,10 @@ async fn a_server_that_hangs_postpones() {
 #[tokio::test]
 async fn the_certificate_is_pinned() {
     let (srv, der) = tls_server(|path| match path {
-        PATH => (200, br#"{"busy":true,"sessions":1,"reason":"paused: Dune"}"#.to_vec()),
+        PATH => (
+            200,
+            br#"{"busy":true,"sessions":1,"reason":"paused: Dune"}"#.to_vec(),
+        ),
         _ => (404, Vec::new()),
     })
     .await;
@@ -116,13 +157,24 @@ async fn the_certificate_is_pinned() {
     // Another certificate in the file: whoever answers is not believed.
     let (_other_server, other) = tls_server(|_| (200, Vec::new())).await;
     let (_dir, path) = cert(&other);
-    assert_eq!(ask(&media(url.clone(), &path)).await, format!("unknown: {PIN_MISMATCH}"));
+    assert_eq!(
+        ask(&media(url.clone(), &path)).await,
+        format!("unknown: {PIN_MISMATCH}")
+    );
     assert_eq!(srv.hits(), 2, "nothing was asked of it");
 
     // A file without a certificate.
     let bad = dir.path().join("bad.crt");
-    fs::write(&bad, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n").unwrap();
-    assert!(ask(&media(url, &bad)).await.contains("no CERTIFICATE block"));
+    fs::write(
+        &bad,
+        "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+    )
+    .unwrap();
+    assert!(
+        ask(&media(url, &bad))
+            .await
+            .contains("no CERTIFICATE block")
+    );
 }
 
 /// TLS is turned off on the server; its old certificate may still be there.
@@ -146,21 +198,38 @@ impl Veto for Says {
 
 #[tokio::test]
 async fn all_of_them_are_asked() {
-    let all = |list: Vec<Says>| All(list.into_iter().map(|s| Box::new(s) as Box<dyn Veto>).collect());
-    let (free, busy, unknown) =
-        (|| Says(Ok(None)), || Says(Ok(Some("x".into()))), || Says(Err("no answer".into())));
+    let all = |list: Vec<Says>| {
+        All(list
+            .into_iter()
+            .map(|s| Box::new(s) as Box<dyn Veto>)
+            .collect())
+    };
+    let (free, busy, unknown) = (
+        || Says(Ok(None)),
+        || Says(Ok(Some("x".into()))),
+        || Says(Err("no answer".into())),
+    );
     assert_eq!(ask(&all(vec![])).await, "free");
     assert_eq!(ask(&all(vec![free(), free()])).await, "free");
     assert_eq!(ask(&all(vec![free(), busy()])).await, "x");
-    assert_eq!(ask(&all(vec![unknown(), free()])).await, "unknown: no answer");
+    assert_eq!(
+        ask(&all(vec![unknown(), free()])).await,
+        "unknown: no answer"
+    );
 }
 
 #[tokio::test]
 async fn pools() {
     for (command, want) in [
         (&["sh", "-c", ""][..], "free"),
-        (&["sh", "-c", "echo pool mirror: rebuilding"], "pool mirror: rebuilding"),
-        (&["sh", "-c", "exit 1"], "unknown: the state of the pools is not known: exit status 1"),
+        (
+            &["sh", "-c", "echo pool mirror: rebuilding"],
+            "pool mirror: rebuilding",
+        ),
+        (
+            &["sh", "-c", "exit 1"],
+            "unknown: the state of the pools is not known: exit status 1",
+        ),
         (&["/nonexistent/alpha-notify", "busy"], "free"),
     ] {
         let command = command.iter().map(|s| s.to_string()).collect();
@@ -172,15 +241,30 @@ async fn pools() {
 async fn local_session() {
     const PCM: &str = "asound/card0/pcm3p/sub0/status";
     for (name, files, want) in [
-        ("idle TV mode", &[(PCM, "closed\n"), ("812/comm", "kinolune\n")][..], "free"),
+        (
+            "idle TV mode",
+            &[(PCM, "closed\n"), ("812/comm", "kinolune\n")][..],
+            "free",
+        ),
         ("no sound card", &[("812/comm", "kinolune\n")], "free"),
         (
             "a film",
-            &[(PCM, "state: RUNNING\nowner_pid   : 900\n"), ("812/comm", "kinolune\n")],
+            &[
+                (PCM, "state: RUNNING\nowner_pid   : 900\n"),
+                ("812/comm", "kinolune\n"),
+            ],
             "sound is playing",
         ),
-        ("a microphone only", &[("asound/card0/pcm0c/sub0/status", "state: RUNNING\n")], "free"),
-        ("the desktop", &[(PCM, "closed\n"), ("77/comm", "plasmashell\n")], "the desktop is open"),
+        (
+            "a microphone only",
+            &[("asound/card0/pcm0c/sub0/status", "state: RUNNING\n")],
+            "free",
+        ),
+        (
+            "the desktop",
+            &[(PCM, "closed\n"), ("77/comm", "plasmashell\n")],
+            "the desktop is open",
+        ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         for (file, text) in files {
@@ -188,6 +272,13 @@ async fn local_session() {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
-        assert_eq!(ask(&LocalSession { proc: dir.path().into() }).await, want, "{name}");
+        assert_eq!(
+            ask(&LocalSession {
+                proc: dir.path().into()
+            })
+            .await,
+            want,
+            "{name}"
+        );
     }
 }

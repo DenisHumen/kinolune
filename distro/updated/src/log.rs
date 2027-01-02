@@ -56,7 +56,11 @@ pub struct Log {
 
 impl Log {
     pub fn new(level: Level, format: Format, out: impl Write + Send + 'static) -> Self {
-        Log { level, format, out: Arc::new(Mutex::new(out)) }
+        Log {
+            level,
+            format,
+            out: Arc::new(Mutex::new(out)),
+        }
     }
 
     pub fn stderr(level: Level, format: Format) -> Self {
@@ -80,7 +84,11 @@ impl Log {
 
 fn json_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
     let now = Local::now().to_rfc3339_opts(SecondsFormat::Nanos, true);
-    let mut line = format!("{{\"time\":\"{now}\",\"level\":\"{}\",\"msg\":{}", level.name(), Value::from(msg));
+    let mut line = format!(
+        "{{\"time\":\"{now}\",\"level\":\"{}\",\"msg\":{}",
+        level.name(),
+        Value::from(msg)
+    );
     for (key, value) in attrs {
         line.push_str(&format!(",{}:{value}", Value::from(*key)));
     }
@@ -92,7 +100,9 @@ fn text_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
     let now = Local::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     let mut line = format!("time={now} level={} msg={}", level.name(), quoted(msg));
     for (key, value) in attrs {
-        let text = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+        let text = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
         line.push_str(&format!(" {key}={}", quoted(&text)));
     }
     line.push('\n');
@@ -102,7 +112,11 @@ fn text_line(level: Level, msg: &str, attrs: &[(&str, Value)]) -> String {
 /// Quotes a value that would not read as one word.
 fn quoted(s: &str) -> String {
     let plain = |c: char| !c.is_whitespace() && !c.is_control() && c != '"' && c != '=';
-    if !s.is_empty() && s.chars().all(plain) { s.to_owned() } else { Value::from(s).to_string() }
+    if !s.is_empty() && s.chars().all(plain) {
+        s.to_owned()
+    } else {
+        Value::from(s).to_string()
+    }
 }
 
 /// `log!(log, Info, "update booted", "digest" = d, "version" = v)`
@@ -145,7 +159,14 @@ pub mod tests {
         let buf = Buffer::default();
         let log = buf.log(Format::Json);
         log!(log, Debug, "not shown");
-        log!(log, Info, "alpha-updated started", "socket_activated" = true, "os_version" = "45.1", "n" = 3);
+        log!(
+            log,
+            Info,
+            "alpha-updated started",
+            "socket_activated" = true,
+            "os_version" = "45.1",
+            "n" = 3
+        );
         let text = buf.text();
         let value: Value = serde_json::from_str(text.trim_end()).unwrap();
         assert_eq!(value["level"], "INFO");
@@ -161,10 +182,19 @@ pub mod tests {
     #[test]
     fn text_lines_quote_what_is_not_one_word() {
         let buf = Buffer::default();
-        log!(buf.log(Format::Text), Warn, "var-restore done", "booted" = "", "action" = "nothing", "err" = "a=b");
+        log!(
+            buf.log(Format::Text),
+            Warn,
+            "var-restore done",
+            "booted" = "",
+            "action" = "nothing",
+            "err" = "a=b"
+        );
         // distro/tests/vm-install.sh looks for action=nothing and action=restored.
         assert!(
-            buf.text().ends_with(" level=WARN msg=\"var-restore done\" booted=\"\" action=nothing err=\"a=b\"\n"),
+            buf.text().ends_with(
+                " level=WARN msg=\"var-restore done\" booted=\"\" action=nothing err=\"a=b\"\n"
+            ),
             "{}",
             buf.text()
         );

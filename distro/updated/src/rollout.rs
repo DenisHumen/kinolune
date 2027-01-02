@@ -81,7 +81,10 @@ impl Manifest {
             return Err("negative size".into());
         }
         if self.notes.len() > MAX_NOTES_LANGS {
-            return Err(format!("notes in {} languages, at most {MAX_NOTES_LANGS}", self.notes.len()));
+            return Err(format!(
+                "notes in {} languages, at most {MAX_NOTES_LANGS}",
+                self.notes.len()
+            ));
         }
         for (lang, text) in &self.notes {
             if lang.is_empty() || lang.len() > 8 || text.len() > MAX_NOTES_LEN {
@@ -112,7 +115,11 @@ impl Manifest {
             digest: self.digest.clone(),
             note: self.note.clone(),
             error: String::new(),
-            notes: if released { self.notes.clone() } else { BTreeMap::new() },
+            notes: if released {
+                self.notes.clone()
+            } else {
+                BTreeMap::new()
+            },
             size: if released { self.size } else { 0 },
         }
     }
@@ -122,7 +129,9 @@ impl Manifest {
 pub fn cohort(machine_id: &str, digest: &str) -> i64 {
     let hash = Sha256::digest(format!("{}\n{digest}", machine_id.trim()));
     // The first eight bytes as one big-endian number, mod 100.
-    hash.iter().take(8).fold(0, |rest, byte| (rest * 256 + i64::from(*byte)) % 100)
+    hash.iter()
+        .take(8)
+        .fold(0, |rest, byte| (rest * 256 + i64::from(*byte)) % 100)
 }
 
 /// Why a device does not get an update yet.
@@ -168,7 +177,12 @@ fn is_zero(n: &i64) -> bool {
 impl Decision {
     /// No manifest, no automatic update.
     pub fn no_manifest(machine_id: &str, digest: &str, error: String) -> Decision {
-        Decision { reason: Some(Reason::NoManifest), cohort: cohort(machine_id, digest), error, ..Default::default() }
+        Decision {
+            reason: Some(Reason::NoManifest),
+            cohort: cohort(machine_id, digest),
+            error,
+            ..Default::default()
+        }
     }
 }
 
@@ -205,23 +219,36 @@ impl Source {
         if url.is_empty() {
             return Err("no manifest URL".into());
         }
-        let text = fs::read_to_string(key_file).map_err(|e| format!("no manifest key: {}: {e}", key_file.display()))?;
+        let text = fs::read_to_string(key_file)
+            .map_err(|e| format!("no manifest key: {}: {e}", key_file.display()))?;
         let keys = text
             .lines()
             .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with("untrusted comment:") && !l.starts_with('#'))
+            .filter(|l| {
+                !l.is_empty() && !l.starts_with("untrusted comment:") && !l.starts_with('#')
+            })
             .map(|l| {
-                PublicKey::from_base64(l).map_err(|_| format!("{}: not a minisign public key", key_file.display()))
+                PublicKey::from_base64(l)
+                    .map_err(|_| format!("{}: not a minisign public key", key_file.display()))
             })
             .collect::<Result<Vec<_>, _>>()?;
         if keys.is_empty() {
             return Err(format!("{}: no key", key_file.display()));
         }
-        let machine_id = fs::read_to_string(machine_file).unwrap_or_default().trim().to_owned();
+        let machine_id = fs::read_to_string(machine_file)
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         if machine_id.is_empty() {
             return Err(format!("no machine id in {}", machine_file.display()));
         }
-        Ok(Source { url: url.to_owned(), keys, machine_id, now: Utc::now, seen: Mutex::default() })
+        Ok(Source {
+            url: url.to_owned(),
+            keys,
+            machine_id,
+            now: Utc::now,
+            seen: Mutex::default(),
+        })
     }
 
     /// The manifest of a channel: fetched and verified, or seen lately.
@@ -238,13 +265,19 @@ impl Source {
         let _ = crate::http::ring_provider().install_default();
         // Made for these two requests: the certificates of the system that it
         // loads are not kept in memory until the next time.
-        let client = reqwest::Client::builder().timeout(TIMEOUT).build().map_err(|e| explain(&e))?;
+        let client = reqwest::Client::builder()
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|e| explain(&e))?;
         let data = get(&client, &url).await?;
         let sig = get(&client, &format!("{url}.minisig")).await?;
         verify(&data, &sig, &self.keys).map_err(|e| format!("manifest {channel}: {e}"))?;
         let manifest = Manifest::parse(&data)?;
         if manifest.channel != channel {
-            return Err(format!("manifest: for channel {:?}, not {channel:?}", manifest.channel));
+            return Err(format!(
+                "manifest: for channel {:?}, not {channel:?}",
+                manifest.channel
+            ));
         }
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(newest) = seen.get(channel)
@@ -252,7 +285,13 @@ impl Source {
         {
             return Ok(newest.manifest.clone()); // a replay or an old cache
         }
-        seen.insert(channel.to_owned(), Seen { manifest: manifest.clone(), at: now });
+        seen.insert(
+            channel.to_owned(),
+            Seen {
+                manifest: manifest.clone(),
+                at: now,
+            },
+        );
         Ok(manifest)
     }
 }
@@ -272,7 +311,9 @@ async fn get(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
     if answer.status() != reqwest::StatusCode::OK {
         return Err(format!("GET {url}: {}", answer.status()));
     }
-    read_limited(answer, MAX_FILE).await.map_err(|e| explain(&e))
+    read_limited(answer, MAX_FILE)
+        .await
+        .map_err(|e| explain(&e))
 }
 
 /// Checks the minisign signature of `data`, and the one over its trusted

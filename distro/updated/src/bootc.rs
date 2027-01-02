@@ -20,7 +20,11 @@ use crate::process::{self, Stop};
 pub enum Error {
     /// A failed call; `message` is the end of its stderr.
     #[error("bootc {args}: exit {code}: {message}")]
-    Exec { args: String, code: i32, message: String },
+    Exec {
+        args: String,
+        code: i32,
+        message: String,
+    },
     #[error("parse bootc status: {0}")]
     Status(String),
     #[error("bootc switch: bad image reference {0:?}")]
@@ -53,7 +57,11 @@ const GRACE: Duration = Duration::from_secs(60);
 #[async_trait]
 impl Runner for Exec {
     async fn run(&self, cancel: &CancellationToken, args: &[&str]) -> Result<Vec<u8>, Error> {
-        let fail = |code, message| Error::Exec { args: args.join(" "), code, message };
+        let fail = |code, message| Error::Exec {
+            args: args.join(" "),
+            code,
+            message,
+        };
         let mut cmd = Command::new(&self.0);
         cmd.args(args);
         let out = process::output(cmd, cancel, Stop::Gently(GRACE))
@@ -64,7 +72,11 @@ impl Runner for Exec {
         }
         let tail = &out.stderr[out.stderr.len().saturating_sub(MAX_STDERR)..];
         let said = String::from_utf8_lossy(tail).trim().to_owned();
-        let message = if said.is_empty() { process::describe(out.status) } else { said };
+        let message = if said.is_empty() {
+            process::describe(out.status)
+        } else {
+            said
+        };
         Err(fail(out.status.code().unwrap_or(-1), message))
     }
 }
@@ -88,7 +100,9 @@ pub struct ImageStatus {
 impl ImageStatus {
     /// When the image was built; `None` when it does not say.
     pub fn built(&self) -> Option<DateTime<FixedOffset>> {
-        DateTime::parse_from_rfc3339(&self.timestamp).ok().filter(|t| t.timestamp() > 0)
+        DateTime::parse_from_rfc3339(&self.timestamp)
+            .ok()
+            .filter(|t| t.timestamp() > 0)
     }
 }
 
@@ -167,7 +181,9 @@ impl Host {
             return Err(Error::Status(format!("unexpected kind {:?}", doc.kind)));
         }
         let Some(booted) = doc.status.booted else {
-            return Err(Error::Status("no booted deployment (not a bootc system?)".into()));
+            return Err(Error::Status(
+                "no booted deployment (not a bootc system?)".into(),
+            ));
         };
         Ok(Host {
             tracking: doc.spec.image.image,
@@ -193,7 +209,12 @@ impl Host {
     /// an update waiting, the record of the booted image is that same update,
     /// or an older one, and says nothing about newer versions (BUG-380).
     pub fn available(&self) -> Option<&ImageStatus> {
-        let mut found = self.staged.as_ref().unwrap_or(&self.booted).cached_update.as_ref()?;
+        let mut found = self
+            .staged
+            .as_ref()
+            .unwrap_or(&self.booted)
+            .cached_update
+            .as_ref()?;
         // Back from an update that did not hold: the image pulled last is the
         // one behind the running system, and what came out after it is
         // recorded there. The running one still names the version that failed
@@ -206,7 +227,8 @@ impl Host {
             found = later;
         }
         let digest = found.image_digest.as_str();
-        (!digest.is_empty() && digest != self.booted.digest() && digest != self.staged_digest()).then_some(found)
+        (!digest.is_empty() && digest != self.booted.digest() && digest != self.staged_digest())
+            .then_some(found)
     }
 }
 
@@ -228,7 +250,12 @@ impl Client {
     }
 
     pub async fn status(&self, cancel: &CancellationToken) -> Result<Host, Error> {
-        Host::parse(&self.runner.run(cancel, &["status", "--format=json"]).await?)
+        Host::parse(
+            &self
+                .runner
+                .run(cancel, &["status", "--format=json"])
+                .await?,
+        )
     }
 
     /// Asks the registry; only the manifest is fetched and recorded.
@@ -253,7 +280,8 @@ impl Client {
             return Err(Error::BadImage(image.to_owned()));
         }
         if self.enforce_signature_policy {
-            self.call(cancel, &["switch", "--enforce-container-sigpolicy", image]).await
+            self.call(cancel, &["switch", "--enforce-container-sigpolicy", image])
+                .await
         } else {
             self.call(cancel, &["switch", image]).await
         }
@@ -268,12 +296,17 @@ impl Client {
 /// Splits an image reference into the repository and the tag; the tag is ""
 /// when there is none or the image is named by its digest.
 pub fn split_reference(reference: &str) -> (&str, &str) {
-    let (name, by_digest) = reference.split_once('@').map_or((reference, false), |(name, _)| (name, true));
+    let (name, by_digest) = reference
+        .split_once('@')
+        .map_or((reference, false), |(name, _)| (name, true));
     let after_slash = name.rfind('/').map_or(0, |i| i + 1);
     match name[after_slash..].rfind(':') {
         Some(colon) => {
             let colon = after_slash + colon;
-            (&name[..colon], if by_digest { "" } else { &name[colon + 1..] })
+            (
+                &name[..colon],
+                if by_digest { "" } else { &name[colon + 1..] },
+            )
         }
         None => (name, ""),
     }
@@ -292,7 +325,10 @@ mod tests {
     fn parse_status_staged() {
         let mut h = Host::parse(STAGED).unwrap();
         assert_eq!(h.tracking, "ghcr.io/denishumen/alpha-os:stable");
-        assert_eq!((h.booted.version(), h.booted.checksum()), ("45.20261113.1", "a1b2"));
+        assert_eq!(
+            (h.booted.version(), h.booted.checksum()),
+            ("45.20261113.1", "a1b2")
+        );
         assert!(h.staged.as_ref().unwrap().download_only);
         assert!(h.rollback_digest().starts_with("sha256:1111"));
         // The cached update is staged already: nothing new.
@@ -321,11 +357,17 @@ mod tests {
             "cachedUpdate":null,"ostree":null},"rollback":null,"rollbackQueued":false}}"#,
         )
         .unwrap();
-        assert_eq!((h.tracking.as_str(), h.booted.digest(), h.booted.version()), ("", "sha256:1", ""));
+        assert_eq!(
+            (h.tracking.as_str(), h.booted.digest(), h.booted.version()),
+            ("", "sha256:1", "")
+        );
     }
 
     fn image(digest: &str) -> Option<ImageStatus> {
-        Some(ImageStatus { image_digest: digest.into(), ..Default::default() })
+        Some(ImageStatus {
+            image_digest: digest.into(),
+            ..Default::default()
+        })
     }
 
     fn found(h: &Host) -> Option<&str> {
@@ -334,22 +376,50 @@ mod tests {
 
     #[test]
     fn available_same_as_booted() {
-        let booted = BootEntry { image: image("sha256:aa"), cached_update: image("sha256:aa"), ..Default::default() };
-        assert_eq!(Host { booted, ..Default::default() }.available(), None);
+        let booted = BootEntry {
+            image: image("sha256:aa"),
+            cached_update: image("sha256:aa"),
+            ..Default::default()
+        };
+        assert_eq!(
+            Host {
+                booted,
+                ..Default::default()
+            }
+            .available(),
+            None
+        );
     }
 
     /// The update before came back; the one after it is recorded on the image
     /// that failed, behind the running one.
     #[test]
     fn available_after_a_failed_update() {
-        let booted = BootEntry { image: image("sha256:v1"), cached_update: image("sha256:v2"), ..Default::default() };
-        let behind = BootEntry { image: image("sha256:v2"), ..Default::default() };
-        let mut h = Host { booted, rollback: Some(behind.clone()), ..Default::default() };
+        let booted = BootEntry {
+            image: image("sha256:v1"),
+            cached_update: image("sha256:v2"),
+            ..Default::default()
+        };
+        let behind = BootEntry {
+            image: image("sha256:v2"),
+            ..Default::default()
+        };
+        let mut h = Host {
+            booted,
+            rollback: Some(behind.clone()),
+            ..Default::default()
+        };
         assert_eq!(found(&h), Some("sha256:v2"));
-        h.rollback = Some(BootEntry { cached_update: image("sha256:v3"), ..behind.clone() });
+        h.rollback = Some(BootEntry {
+            cached_update: image("sha256:v3"),
+            ..behind.clone()
+        });
         assert_eq!(found(&h), Some("sha256:v3"));
         // The channel went back to what runs: nothing to do.
-        h.rollback = Some(BootEntry { cached_update: image("sha256:v1"), ..behind });
+        h.rollback = Some(BootEntry {
+            cached_update: image("sha256:v1"),
+            ..behind
+        });
         assert_eq!(found(&h), None);
     }
 
@@ -362,7 +432,10 @@ mod tests {
             ("yesterday", false),
             ("1970-01-01T00:00:00Z", false),
         ] {
-            let img = ImageStatus { timestamp: timestamp.into(), ..Default::default() };
+            let img = ImageStatus {
+                timestamp: timestamp.into(),
+                ..Default::default()
+            };
             assert_eq!(img.built().is_some(), known, "{timestamp}");
         }
     }
@@ -370,11 +443,23 @@ mod tests {
     #[test]
     fn repository_and_tag() {
         for (reference, repo, tag) in [
-            ("ghcr.io/denishumen/alpha-os:stable", "ghcr.io/denishumen/alpha-os", "stable"),
-            ("localhost:5000/alpha-os:dev", "localhost:5000/alpha-os", "dev"),
+            (
+                "ghcr.io/denishumen/alpha-os:stable",
+                "ghcr.io/denishumen/alpha-os",
+                "stable",
+            ),
+            (
+                "localhost:5000/alpha-os:dev",
+                "localhost:5000/alpha-os",
+                "dev",
+            ),
             ("localhost:5000/alpha-os", "localhost:5000/alpha-os", ""),
             ("ghcr.io/o/alpha-os@sha256:abcd", "ghcr.io/o/alpha-os", ""),
-            ("ghcr.io/o/alpha-os:beta@sha256:abcd", "ghcr.io/o/alpha-os", ""),
+            (
+                "ghcr.io/o/alpha-os:beta@sha256:abcd",
+                "ghcr.io/o/alpha-os",
+                "",
+            ),
         ] {
             assert_eq!(split_reference(reference), (repo, tag), "{reference}");
         }
@@ -387,7 +472,11 @@ mod tests {
     impl Runner for Recorder {
         async fn run(&self, _: &CancellationToken, args: &[&str]) -> Result<Vec<u8>, Error> {
             self.0.lock().unwrap().push(args.join(" "));
-            Ok(if args[0] == "status" { STAGED.to_vec() } else { Vec::new() })
+            Ok(if args[0] == "status" {
+                STAGED.to_vec()
+            } else {
+                Vec::new()
+            })
         }
     }
 
@@ -395,14 +484,20 @@ mod tests {
     async fn client_args() {
         let never = CancellationToken::new();
         let r = Arc::new(Recorder::default());
-        let mut c = Client { runner: r.clone(), enforce_signature_policy: false };
+        let mut c = Client {
+            runner: r.clone(),
+            enforce_signature_policy: false,
+        };
         c.check(&never).await.unwrap();
         c.download(&never).await.unwrap();
         c.unlock(&never).await.unwrap();
         c.rollback(&never).await.unwrap();
         c.switch(&never, "ghcr.io/o/alpha-os:beta").await.unwrap();
         c.status(&never).await.unwrap();
-        assert!(c.switch(&never, "--transport=dir").await.is_err(), "an option is not an image");
+        assert!(
+            c.switch(&never, "--transport=dir").await.is_err(),
+            "an option is not an image"
+        );
         c.enforce_signature_policy = true;
         c.switch(&never, "ghcr.io/o/alpha-os:beta").await.unwrap();
         assert_eq!(
@@ -433,25 +528,46 @@ if [ "$1" = upgrade ] && [ "$2" = --check ]; then echo "error: pulling: connecti
 echo "args: $*"
 "#,
         ));
-        assert_eq!(r.run(&never, &["switch", "a b"]).await.unwrap(), b"args: switch a b\n");
+        assert_eq!(
+            r.run(&never, &["switch", "a b"]).await.unwrap(),
+            b"args: switch a b\n"
+        );
         let err = r.run(&never, &["upgrade", "--check"]).await.unwrap_err();
-        assert_eq!(err.to_string(), "bootc upgrade --check: exit 3: error: pulling: connection refused");
-        let c = Client { runner: Arc::new(r), enforce_signature_policy: false };
+        assert_eq!(
+            err.to_string(),
+            "bootc upgrade --check: exit 3: error: pulling: connection refused"
+        );
+        let c = Client {
+            runner: Arc::new(r),
+            enforce_signature_policy: false,
+        };
         c.status(&never).await.unwrap();
-        assert!(Exec(dir.path().join("missing")).run(&never, &["status"]).await.is_err());
+        assert!(
+            Exec(dir.path().join("missing"))
+                .run(&never, &["status"])
+                .await
+                .is_err()
+        );
     }
 
     /// A stopped operation gets SIGTERM, so bootc can end its transaction.
     #[tokio::test]
     async fn exec_runner_stops_gently() {
         let dir = tempfile::tempdir().unwrap();
-        let r = Exec(script(dir.path(), "bootc", "sleep 30 &\npid=$!\ntrap 'kill $pid; echo got-term >&2; exit 7' TERM\nwait\n"));
+        let r = Exec(script(
+            dir.path(),
+            "bootc",
+            "sleep 30 &\npid=$!\ntrap 'kill $pid; echo got-term >&2; exit 7' TERM\nwait\n",
+        ));
         let cancel = CancellationToken::new();
         let stop = async {
             tokio::time::sleep(Duration::from_millis(300)).await;
             cancel.cancel();
         };
         let (res, ()) = tokio::join!(r.run(&cancel, &["upgrade", "--download-only"]), stop);
-        assert_eq!(res.unwrap_err().to_string(), "bootc upgrade --download-only: exit 7: got-term");
+        assert_eq!(
+            res.unwrap_err().to_string(),
+            "bootc upgrade --download-only: exit 7: got-term"
+        );
     }
 }

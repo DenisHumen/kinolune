@@ -103,7 +103,11 @@ impl From<&ImageStatus> for Deployment {
 
 fn deployment(e: &BootEntry) -> Option<Deployment> {
     let image = e.image.as_ref()?;
-    Some(Deployment { download_only: e.download_only, pinned: e.pinned, ..image.into() })
+    Some(Deployment {
+        download_only: e.download_only,
+        pinned: e.pinned,
+        ..image.into()
+    })
 }
 
 impl Agent {
@@ -125,25 +129,35 @@ impl Inner {
         let state = h.map_or(Phase::Unknown, |h| self.phase(h));
         let booted = h.and_then(|h| deployment(&h.booted));
         let staged = h.and_then(|h| h.staged.as_ref()).and_then(deployment);
-        let available = h.and_then(|h| self.offered(h)).map(|offered| match &staged {
-            Some(s) if s.digest == offered.image_digest => s.clone(),
-            _ => offered.into(),
-        });
+        let available = h
+            .and_then(|h| self.offered(h))
+            .map(|offered| match &staged {
+                Some(s) if s.digest == offered.image_digest => s.clone(),
+                _ => offered.into(),
+            });
         let window_counts = self.settings.auto == AutoMode::Install || self.st.pending_apply;
         Status {
             os_version: os_version.to_owned(),
             tracking: h.map(|h| h.tracking.clone()).unwrap_or_default(),
             update: Update {
                 state,
-                current_version: booted.as_ref().map(|b| b.version.clone()).unwrap_or_default(),
-                failed: available.as_ref().is_some_and(|a| self.st.failed.contains(&a.digest)),
+                current_version: booted
+                    .as_ref()
+                    .map(|b| b.version.clone())
+                    .unwrap_or_default(),
+                failed: available
+                    .as_ref()
+                    .is_some_and(|a| self.st.failed.contains(&a.digest)),
                 available,
                 older: h.and_then(older_in_channel).map(Deployment::from),
                 pending_apply: self.st.pending_apply,
                 last_check: self.st.last_check,
                 operation: self.op.clone(),
                 last_error: self.st.last_error.clone(),
-                rollout: self.last_rollout.clone().filter(|_| state != Phase::UpToDate),
+                rollout: self
+                    .last_rollout
+                    .clone()
+                    .filter(|_| state != Phase::UpToDate),
             },
             booted,
             staged,

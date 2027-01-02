@@ -13,7 +13,11 @@ async fn downloads_then_installs_in_the_window() {
     assert_eq!(e.phase().await, Phase::Downloaded);
     assert_eq!(e.status().await.next_window, Some(next_day(3, 0)));
     e.tick_at(day(18, 0)).await;
-    assert_eq!((e.reboots(), e.fb.count(CHECK)), (0, 1), "restarted or checked too early");
+    assert_eq!(
+        (e.reboots(), e.fb.count(CHECK)),
+        (0, 1),
+        "restarted or checked too early"
+    );
     e.tick_at(next_day(3, 10)).await;
     assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));
 }
@@ -27,7 +31,11 @@ async fn never_restarts_while_someone_watches() {
         e.tick_at(day(3, 0) + minutes(m)).await; // the whole window
     }
     assert_eq!((e.reboots(), e.phase().await), (0, Phase::Downloaded));
-    let told = e.log.text().matches("update postponed: the machine is in use").count();
+    let told = e
+        .log
+        .text()
+        .matches("update postponed: the machine is in use")
+        .count();
     assert_eq!(told, 8, "said once in a quarter of an hour");
     // The media server does not answer: still no restart.
     e.veto.set(&[Err("timeout")]);
@@ -164,7 +172,11 @@ async fn default_mode_download_waits_for_the_person() {
 async fn the_loop() {
     let e = Env::new().await;
     let agent = e.a.clone();
-    let run = tokio::spawn(async move { agent.run(Duration::from_millis(5), Duration::from_millis(5)).await });
+    let run = tokio::spawn(async move {
+        agent
+            .run(Duration::from_millis(5), Duration::from_millis(5))
+            .await
+    });
     while e.fb.count(CHECK) == 0 {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }

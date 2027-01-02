@@ -83,7 +83,10 @@ impl Fixture {
             now: chrono::Local::now,
             cancel: stop.clone(),
         };
-        let client = bootc::Client { runner: fb.clone(), enforce_signature_policy: false };
+        let client = bootc::Client {
+            runner: fb.clone(),
+            enforce_signature_policy: false,
+        };
         let agent = Agent::new(config, client);
         agent.start().await;
         let server = Server {
@@ -94,12 +97,20 @@ impl Fixture {
         };
         let listener = UnixListener::bind(dir.path().join("sock")).unwrap();
         tokio::spawn(Arc::new(server).serve(listener, door));
-        Fixture { dir, fb, agent, logs, stop }
+        Fixture {
+            dir,
+            fb,
+            agent,
+            logs,
+            stop,
+        }
     }
 
     /// Sends bytes and returns the whole answer.
     async fn raw(&self, request: &str) -> String {
-        let mut stream = UnixStream::connect(self.dir.path().join("sock")).await.unwrap();
+        let mut stream = UnixStream::connect(self.dir.path().join("sock"))
+            .await
+            .unwrap();
         stream.write_all(request.as_bytes()).await.unwrap();
         stream.shutdown().await.unwrap(); // the client says no more, and is answered
         let mut answer = String::new();
@@ -110,12 +121,17 @@ impl Fixture {
     async fn ask(&self, method: &str, path: &str, body: &str) -> (u16, Value) {
         let length = body.len();
         let answer = self
-            .raw(&format!("{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n{body}"))
+            .raw(&format!(
+                "{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n{body}"
+            ))
             .await;
         let (head, body) = answer.split_once("\r\n\r\n").unwrap();
         let status: u16 = head.split(' ').nth(1).unwrap().parse().unwrap();
         if !matches!(status, 404 | 405) {
-            assert!(head.contains("content-type: application/json\r\ncache-control: no-store"), "{head}");
+            assert!(
+                head.contains("content-type: application/json\r\ncache-control: no-store"),
+                "{head}"
+            );
             assert!(body.ends_with("}\n"), "{body}");
         }
         (status, serde_json::from_str(body).unwrap_or_default())
@@ -132,7 +148,10 @@ impl Fixture {
 #[tokio::test]
 async fn health_and_status() {
     let f = Fixture::admin().await;
-    assert_eq!(f.ask("GET", "/healthz", "").await, (200, json!({"service": "alpha-updated", "status": "ok"})));
+    assert_eq!(
+        f.ask("GET", "/healthz", "").await,
+        (200, json!({"service": "alpha-updated", "status": "ok"}))
+    );
     let (code, mut m) = f.ask("GET", "/v1/status", "").await;
     assert_eq!(code, 200);
     assert!(m.as_object_mut().unwrap().remove("next_window").is_some());
@@ -153,25 +172,48 @@ async fn check_download_install() {
     let f = Fixture::admin().await;
     f.fb.publish(REF, V2);
     let (code, m) = f.ask("POST", "/v1/update/check", "").await;
-    assert_eq!((code, &m["operation"]["kind"], &m["operation"]["auto"]), (202, &json!("check"), &json!(false)));
+    assert_eq!(
+        (code, &m["operation"]["kind"], &m["operation"]["auto"]),
+        (202, &json!("check"), &json!(false))
+    );
     f.agent.wait().await;
     let (_, m) = f.ask("GET", "/v1/update", "").await;
-    assert_eq!((&m["state"], &m["available"]["version"]), (&json!("available"), &json!("45.2")));
+    assert_eq!(
+        (&m["state"], &m["available"]["version"]),
+        (&json!("available"), &json!("45.2"))
+    );
     assert_eq!(f.run("POST", "/v1/update/download", "").await, 202);
-    assert_eq!(f.ask("GET", "/v1/update", "").await.1["state"], "downloaded");
+    assert_eq!(
+        f.ask("GET", "/v1/update", "").await.1["state"],
+        "downloaded"
+    );
 
     let apply = "/v1/update/apply";
-    assert_eq!(f.ask("POST", apply, r#"{"when":"maintenance"}"#).await, (202, json!({"pending_apply": true})));
-    assert_eq!(f.ask("DELETE", apply, "").await, (200, json!({"pending_apply": false})));
+    assert_eq!(
+        f.ask("POST", apply, r#"{"when":"maintenance"}"#).await,
+        (202, json!({"pending_apply": true}))
+    );
+    assert_eq!(
+        f.ask("DELETE", apply, "").await,
+        (200, json!({"pending_apply": false}))
+    );
     let (code, m) = f.ask("POST", apply, r#"{"when":"later"}"#).await;
     assert_eq!((code, &m["code"]), (400, &json!("bad_request")));
     let (code, m) = f.ask("POST", apply, r#"{"older":true}"#).await;
-    assert_eq!((code, m), (409, json!({"error": "no update to apply", "code": "conflict"})));
+    assert_eq!(
+        (code, m),
+        (
+            409,
+            json!({"error": "no update to apply", "code": "conflict"})
+        )
+    );
     assert_eq!(f.run("POST", apply, r#"{"when":"now"}"#).await, 202);
     assert_eq!(f.fb.booted(), "sha256:v2");
     // Changes are logged with the peer.
     let uid = rustix::process::getuid().as_raw();
-    let want = format!(r#""msg":"api request","method":"POST","path":"/v1/update/apply","uid":{uid},"gid":"#);
+    let want = format!(
+        r#""msg":"api request","method":"POST","path":"/v1/update/apply","uid":{uid},"gid":"#
+    );
     assert!(f.logs.text().contains(&want), "{}", f.logs.text());
 }
 
@@ -181,7 +223,10 @@ async fn rollback_without_a_body() {
     for body in ["", r#"{"reboot":false}"#, "null"] {
         assert_eq!(f.run("POST", "/v1/rollback", body).await, 202, "{body}");
     }
-    assert_eq!(f.ask("GET", "/v1/update", "").await.1["last_error"]["op"], "rollback");
+    assert_eq!(
+        f.ask("GET", "/v1/update", "").await.1["last_error"]["op"],
+        "rollback"
+    );
 }
 
 #[tokio::test]
@@ -190,9 +235,18 @@ async fn busy_is_409() {
     let block = f.fb.block();
     assert_eq!(f.ask("POST", "/v1/update/check", "").await.0, 202);
     let (code, m) = f.ask("POST", "/v1/update/download", "").await;
-    assert_eq!((code, &m["code"], &m["operation"]["kind"]), (409, &json!("busy"), &json!("check")));
+    assert_eq!(
+        (code, &m["code"], &m["operation"]["kind"]),
+        (409, &json!("busy"), &json!("check"))
+    );
     let (code, m) = f.ask("PUT", "/v1/settings", r#"{"channel":"beta"}"#).await;
-    assert_eq!((code, m), (409, json!({"error": "another operation is running", "code": "busy"})));
+    assert_eq!(
+        (code, m),
+        (
+            409,
+            json!({"error": "another operation is running", "code": "busy"})
+        )
+    );
     block.cancel();
     f.agent.wait().await;
 }
@@ -214,7 +268,13 @@ async fn settings() {
         assert_eq!((code, &m["code"]), (400, &json!("bad_request")), "{body}");
     }
     let want = json!({"channel": "stable", "auto": "off", "window": "23:30-01:00"});
-    let answer = f.ask("PUT", "/v1/settings", r#"{"auto":false,"window":"23:30-01:00"}"#).await;
+    let answer = f
+        .ask(
+            "PUT",
+            "/v1/settings",
+            r#"{"auto":false,"window":"23:30-01:00"}"#,
+        )
+        .await;
     assert_eq!(answer, (200, json!({"settings": want, "operation": null})));
     assert_eq!(f.ask("GET", "/v1/settings", "").await, (200, want));
     // Another channel starts a switch.
@@ -235,14 +295,22 @@ async fn methods_and_bodies() {
         ("DELETE", "/v1/settings", "GET, HEAD, PUT"),
         ("GET", "/v1/update/apply", "DELETE, POST"),
     ] {
-        let answer = f.raw(&format!("{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n")).await;
+        let answer = f
+            .raw(&format!("{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n"))
+            .await;
         assert!(answer.starts_with("HTTP/1.1 405"), "{answer}");
         assert!(answer.contains(&format!("allow: {allow}\r\n")), "{answer}");
     }
     let answer = f.raw("GET /v1/nope HTTP/1.1\r\nHost: x\r\n\r\n").await;
-    assert!(answer.starts_with("HTTP/1.1 404") && answer.ends_with("404 page not found\n"), "{answer}");
+    assert!(
+        answer.starts_with("HTTP/1.1 404") && answer.ends_with("404 page not found\n"),
+        "{answer}"
+    );
     let answer = f.raw("HEAD /healthz HTTP/1.1\r\nHost: x\r\n\r\n").await;
-    assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("\r\n\r\n"), "{answer}");
+    assert!(
+        answer.starts_with("HTTP/1.1 200") && answer.ends_with("\r\n\r\n"),
+        "{answer}"
+    );
     let big = format!(r#"{{"when":"{}"}}"#, "x".repeat(MAX_BODY));
     assert_eq!(f.ask("POST", "/v1/update/apply", &big).await.0, 400);
 }
@@ -253,7 +321,9 @@ async fn stop() {
     let f = Fixture::admin().await;
     let sock = f.dir.path().join("sock");
     let mut idle = UnixStream::connect(&sock).await.unwrap();
-    idle.write_all(b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n").await.unwrap();
+    idle.write_all(b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
+        .await
+        .unwrap();
     let mut answer = [0; 15];
     idle.read_exact(&mut answer).await.unwrap();
     assert_eq!(&answer, b"HTTP/1.1 200 OK");
@@ -274,13 +344,22 @@ async fn the_session_reads_without_asking() {
 
 #[tokio::test]
 async fn the_session_updates_when_allowed() {
-    let auth = Arc::new(FakeAuth { allow: true, ..Default::default() });
+    let auth = Arc::new(FakeAuth {
+        allow: true,
+        ..Default::default()
+    });
     let f = Fixture::session(&auth).await;
     f.fb.publish(REF, V2);
     assert_eq!(f.run("POST", "/v1/update/check", "").await, 202);
     assert_eq!(f.run("POST", "/v1/update/download", "").await, 202);
-    assert_eq!(f.run("POST", "/v1/update/apply", r#"{"when":"now"}"#).await, 202);
-    assert_eq!(f.ask("GET", "/v1/status", "").await.1["booted"]["version"], "45.2");
+    assert_eq!(
+        f.run("POST", "/v1/update/apply", r#"{"when":"now"}"#).await,
+        202
+    );
+    assert_eq!(
+        f.ask("GET", "/v1/status", "").await.1["booted"]["version"],
+        "45.2"
+    );
     // polkit was asked about this very process.
     let asked = auth.asked.lock().unwrap();
     assert_eq!(asked.len(), 3);
@@ -300,20 +379,40 @@ async fn the_session_is_refused_without_polkit() {
         ("POST", "/v1/rollback", r#"{"reboot":true}"#),
     ] {
         let (code, m) = f.ask(method, path, body).await;
-        assert_eq!((code, &m["code"]), (403, &json!("forbidden")), "{method} {path}");
+        assert_eq!(
+            (code, &m["code"]),
+            (403, &json!("forbidden")),
+            "{method} {path}"
+        );
     }
     f.agent.wait().await;
     assert_eq!(f.fb.booted(), "sha256:v1");
-    assert_eq!(f.ask("GET", "/v1/update", "").await.1["state"], "up-to-date");
-    assert!(f.logs.text().contains(r#""msg":"session request refused","method":"POST""#));
+    assert_eq!(
+        f.ask("GET", "/v1/update", "").await.1["state"],
+        "up-to-date"
+    );
+    assert!(
+        f.logs
+            .text()
+            .contains(r#""msg":"session request refused","method":"POST""#)
+    );
 }
 
 /// The channel, the automatic mode and the window are the administrator's.
 #[tokio::test]
 async fn the_session_has_no_settings() {
-    let f = Fixture::session(&Arc::new(FakeAuth { allow: true, ..Default::default() })).await;
+    let f = Fixture::session(&Arc::new(FakeAuth {
+        allow: true,
+        ..Default::default()
+    }))
+    .await;
     for method in ["GET", "PUT"] {
-        assert_eq!(f.ask(method, "/v1/settings", r#"{"channel":"beta"}"#).await.0, 404);
+        assert_eq!(
+            f.ask(method, "/v1/settings", r#"{"channel":"beta"}"#)
+                .await
+                .0,
+            404
+        );
     }
     assert_eq!(f.agent.settings().channel, "stable");
 }

@@ -5,7 +5,10 @@
 use super::*;
 
 fn channel(name: &str) -> Patch {
-    Patch { channel: Some(name.into()), ..Patch::default() }
+    Patch {
+        channel: Some(name.into()),
+        ..Patch::default()
+    }
 }
 
 #[tokio::test]
@@ -17,7 +20,10 @@ async fn check_finds_an_update() {
     e.expect(Phase::Available, V2, "").await;
     let st = e.status().await;
     assert_eq!(st.update.last_check, Some(day(14, 0)));
-    assert_eq!((st.update.current_version.as_str(), st.tracking.as_str()), (V1.version, REF));
+    assert_eq!(
+        (st.update.current_version.as_str(), st.tracking.as_str()),
+        (V1.version, REF)
+    );
     assert_eq!(st.booted.unwrap().version, V1.version);
 }
 
@@ -34,13 +40,23 @@ async fn download_then_install() {
     assert_eq!(e.fb.booted(), V1.digest);
 
     e.install_now().await;
-    assert!(e.fb.called(UNLOCK) && e.reboots() == 1, "{:?}", e.fb.calls());
+    assert!(
+        e.fb.called(UNLOCK) && e.reboots() == 1,
+        "{:?}",
+        e.fb.calls()
+    );
     assert_eq!(e.fb.booted(), V2.digest);
     e.restart().await;
     let st = e.status().await;
     let last = st.last_apply.unwrap();
-    assert_eq!((last.result, last.version.as_str(), last.from.as_str()), (Outcome::Booted, V2.version, V1.digest));
-    assert_eq!((st.update.state, st.rollback.unwrap().digest.as_str()), (Phase::UpToDate, V1.digest));
+    assert_eq!(
+        (last.result, last.version.as_str(), last.from.as_str()),
+        (Outcome::Booted, V2.version, V1.digest)
+    );
+    assert_eq!(
+        (st.update.state, st.rollback.unwrap().digest.as_str()),
+        (Phase::UpToDate, V1.digest)
+    );
 }
 
 #[tokio::test]
@@ -62,7 +78,11 @@ async fn install_without_a_check_before() {
     e.fb.publish(REF, V2);
     e.install_now().await;
     // Behind the lock first: a plain `bootc upgrade` installs whatever is there.
-    let changes: Vec<String> = e.fb.calls().into_iter().filter(|c| !c.starts_with("status")).collect();
+    let changes: Vec<String> =
+        e.fb.calls()
+            .into_iter()
+            .filter(|c| !c.starts_with("status"))
+            .collect();
     assert_eq!(changes, [CHECK, DOWNLOAD, UNLOCK]);
     assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));
 }
@@ -72,10 +92,16 @@ async fn nothing_to_install() {
     let e = Env::new().await;
     e.install_now().await;
     let error = e.status().await.update.last_error.unwrap();
-    assert_eq!((error.op.as_str(), error.message.as_str()), ("apply", "no update to apply"));
+    assert_eq!(
+        (error.op.as_str(), error.message.as_str()),
+        ("apply", "no update to apply")
+    );
     assert_eq!(e.reboots(), 0);
     let bad = e.a.apply("tomorrow").await.unwrap_err();
-    assert_eq!(bad.to_string(), r#"invalid request: when must be "now" or "maintenance""#);
+    assert_eq!(
+        bad.to_string(),
+        r#"invalid request: when must be "now" or "maintenance""#
+    );
 }
 
 #[tokio::test]
@@ -87,13 +113,19 @@ async fn errors_of_bootc_are_shown() {
     let st = e.status().await.update;
     let error = st.last_error.unwrap();
     assert!(error.message.contains("No space left"), "{error:?}");
-    assert_eq!((error.code.as_str(), st.state), ("no-space", Phase::Available));
+    assert_eq!(
+        (error.code.as_str(), st.state),
+        ("no-space", Phase::Available)
+    );
     // Success of the same operation clears the error.
     e.fb.set_fail(DOWNLOAD, "");
     e.download().await;
     assert!(e.status().await.update.last_error.is_none());
 
-    e.fb.set_fail("status --format=json", "error: Opening sysroot: permission denied");
+    e.fb.set_fail(
+        "status --format=json",
+        "error: Opening sysroot: permission denied",
+    );
     assert!(e.status().await.bootc_error.contains("permission denied"));
 }
 
@@ -117,11 +149,17 @@ async fn rollback() {
     e.a.wait().await;
     assert!(error.is_ok());
     let error = e.status().await.update.last_error.unwrap();
-    assert_eq!(error.message, "invalid request: update state is rollback-queued");
+    assert_eq!(
+        error.message,
+        "invalid request: update state is rollback-queued"
+    );
     // Once more with a restart: it is queued already, so only the restart.
     e.a.rollback(true).unwrap();
     e.a.wait().await;
-    assert_eq!((e.fb.count("rollback"), e.reboots(), e.fb.booted()), (1, 2, V1.digest));
+    assert_eq!(
+        (e.fb.count("rollback"), e.reboots(), e.fb.booted()),
+        (1, 2, V1.digest)
+    );
 }
 
 #[tokio::test]
@@ -131,14 +169,21 @@ async fn one_operation_at_a_time() {
     let block = e.fb.block();
     e.a.check().unwrap();
     assert!(matches!(e.a.download(), Err(Error::Busy(op)) if op.kind == Kind::Check));
-    assert!(matches!(e.a.set_settings(&channel("beta")), Err(Error::Busy(_))));
+    assert!(matches!(
+        e.a.set_settings(&channel("beta")),
+        Err(Error::Busy(_))
+    ));
     assert_eq!(e.a.settings().channel, "stable");
     // The status does not ask bootc during an operation and shows it.
     let asked = e.fb.calls().len();
     assert_eq!(e.status().await.update.operation.unwrap().kind, Kind::Check);
     assert_eq!(e.fb.calls().len(), asked);
     // Settings without another channel are fine meanwhile.
-    e.a.set_settings(&Patch { window: Some("02:00-04:00".into()), ..Patch::default() }).unwrap();
+    e.a.set_settings(&Patch {
+        window: Some("02:00-04:00".into()),
+        ..Patch::default()
+    })
+    .unwrap();
     block.cancel();
     e.a.wait().await;
     assert!(e.status().await.update.operation.is_none());
@@ -150,18 +195,32 @@ async fn settings_and_another_channel() {
     e.fb.publish(BETA, V3);
     let bad = e.a.set_settings(&channel("nightly")).unwrap_err();
     assert!(matches!(bad, Error::Invalid(_)));
-    assert!(!e.dir.path().join("settings.json").exists(), "invalid settings were written");
+    assert!(
+        !e.dir.path().join("settings.json").exists(),
+        "invalid settings were written"
+    );
 
-    let patch = Patch { auto: Some("download".into()), window: Some("01:00-02:30".into()), ..channel("beta") };
+    let patch = Patch {
+        auto: Some("download".into()),
+        window: Some("01:00-02:30".into()),
+        ..channel("beta")
+    };
     let (_, op) = e.a.set_settings(&patch).unwrap();
     assert_eq!(op.unwrap().kind, Kind::Switch);
     e.a.wait().await;
     let switch = format!("switch {BETA}");
     assert!(e.fb.called(&switch));
     let st = e.status().await;
-    assert_eq!((st.update.state, st.tracking.as_str()), (Phase::Staged, BETA));
+    assert_eq!(
+        (st.update.state, st.tracking.as_str()),
+        (Phase::Staged, BETA)
+    );
     e.restart().await;
-    let want = Settings { channel: "beta".into(), auto: AutoMode::Download, window: "01:00-02:30".into() };
+    let want = Settings {
+        channel: "beta".into(),
+        auto: AutoMode::Download,
+        window: "01:00-02:30".into(),
+    };
     assert_eq!(e.a.settings(), want);
     // The same channel again: no second switch.
     e.set(channel("beta")).await;
@@ -173,10 +232,20 @@ async fn settings_and_another_channel() {
 #[tokio::test]
 async fn a_channel_that_cannot_be_reached_is_taken_back() {
     let mut e = Env::new().await;
-    e.set(Patch { window: Some("01:00-02:30".into()), ..channel("beta") }).await;
-    assert_eq!(e.last_error().await, ("switch".into(), "channel-empty".into(), "beta".into()));
+    e.set(Patch {
+        window: Some("01:00-02:30".into()),
+        ..channel("beta")
+    })
+    .await;
+    assert_eq!(
+        e.last_error().await,
+        ("switch".into(), "channel-empty".into(), "beta".into())
+    );
     let s = e.a.settings();
-    assert_eq!((s.channel.as_str(), s.window.as_str()), ("stable", "01:00-02:30"));
+    assert_eq!(
+        (s.channel.as_str(), s.window.as_str()),
+        ("stable", "01:00-02:30")
+    );
     e.fb.publish(BETA, V3);
     e.fb.set_fail(&format!("switch {BETA}"), "connection refused");
     e.set(channel("beta")).await;
@@ -188,7 +257,14 @@ async fn a_channel_that_cannot_be_reached_is_taken_back() {
 #[tokio::test]
 async fn a_fresh_device_follows_the_installed_channel() {
     assert_eq!(Env::booted_into(BETA).await.a.settings().channel, "beta");
-    assert_eq!(Env::booted_into("localhost:5000/alpha-os:dev").await.a.settings().channel, "stable");
+    assert_eq!(
+        Env::booted_into("localhost:5000/alpha-os:dev")
+            .await
+            .a
+            .settings()
+            .channel,
+        "stable"
+    );
 }
 
 #[tokio::test]
@@ -239,12 +315,35 @@ async fn the_state_keeps_its_form() {
     e.a.lock().save();
     let instants = |text: &str| {
         let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
-        for at in ["/last_check", "/last_attempt", "/last_apply/at", "/last_error/at"] {
+        for at in [
+            "/last_check",
+            "/last_attempt",
+            "/last_apply/at",
+            "/last_error/at",
+        ] {
             let t = v.pointer_mut(at).unwrap();
             let read: DateTime<chrono::Utc> = t.as_str().unwrap().parse().unwrap();
             *t = read.to_rfc3339().into();
         }
         v
     };
-    assert_eq!(instants(&fs::read_to_string(&file).unwrap()), instants(text));
+    assert_eq!(
+        instants(&fs::read_to_string(&file).unwrap()),
+        instants(text)
+    );
+}
+
+/// A field that is missing, or that only a later version knows, does not cost
+/// the memory of a version that failed.
+#[tokio::test]
+async fn a_state_with_other_fields_is_kept() {
+    let mut e = Env::new().await;
+    let text = r#"{"failed": ["sha256:f"], "later": {"a": 1}, "last_error": {"op": "check"},
+        "last_apply": {"digest": "sha256:v9", "version": null, "result": "a word of later"}}"#;
+    fs::write(e.dir.path().join("state.json"), text).unwrap();
+    e.restart().await;
+    assert_eq!(e.a.lock().st.failed, ["sha256:f"]);
+    let st = e.status().await;
+    assert_eq!(st.last_apply.unwrap().result, Outcome::NotBooted);
+    assert_eq!(st.update.last_error.unwrap().op, "check");
 }

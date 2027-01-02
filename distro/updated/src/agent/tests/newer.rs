@@ -34,7 +34,10 @@ async fn takes_the_place_of_the_downloaded_one() {
     e.expect(Phase::Available, V3, V2.digest).await; // V3 is out, V2 is here
     e.download().await;
     e.expect(Phase::Downloaded, V3, V3.digest).await;
-    assert!(e.status().await.staged.unwrap().download_only, "it must wait like the old one did");
+    assert!(
+        e.status().await.staged.unwrap().download_only,
+        "it must wait like the old one did"
+    );
     assert_eq!(e.reboots(), 0);
     // Once more: V4 after V3.
     e.fb.publish(REF, V4);
@@ -116,7 +119,10 @@ async fn a_request_is_not_filled_with_another_version() {
     assert_eq!(e.reboots(), 0);
     assert!(!e.status().await.update.pending_apply);
     // The screens say it in the language of the person by this code.
-    assert_eq!(e.last_error().await, ("apply".into(), "version-replaced".into(), V3.version.into()));
+    assert_eq!(
+        e.last_error().await,
+        ("apply".into(), "version-replaced".into(), V3.version.into())
+    );
 }
 
 /// An update that is on its way (unlocked: any restart installs it) stays.
@@ -138,7 +144,11 @@ async fn the_old_channel_does_not_replace_the_new_one() {
     let e = waiting("download").await;
     e.fb.publish(BETA, V4);
     e.check().await;
-    e.set(Patch { channel: Some("beta".into()), ..Patch::default() }).await;
+    e.set(Patch {
+        channel: Some("beta".into()),
+        ..Patch::default()
+    })
+    .await;
     e.expect(Phase::Staged, V4, V4.digest).await;
     e.tick().await;
     e.expect(Phase::Staged, V4, V4.digest).await;
@@ -164,9 +174,19 @@ async fn a_withdrawn_version_is_forgotten() {
     e.expect(Phase::Available, V3, V2.digest).await;
     e.install_now().await;
     assert_eq!(e.reboots(), 0);
-    assert_eq!(e.last_error().await, ("apply".into(), "version-withdrawn".into(), V3.version.into()));
+    assert_eq!(
+        e.last_error().await,
+        (
+            "apply".into(),
+            "version-withdrawn".into(),
+            V3.version.into()
+        )
+    );
     e.expect(Phase::Downloaded, V2, V2.digest).await;
-    assert!(e.status().await.staged.unwrap().download_only, "the older version is unlocked");
+    assert!(
+        e.status().await.staged.unwrap().download_only,
+        "the older version is unlocked"
+    );
     e.fb.boot(); // the power went off
     assert_eq!(e.fb.booted(), V1.digest);
 }
@@ -182,7 +202,14 @@ async fn a_withdrawn_request_is_told() {
     e.tick_at(night()).await;
     e.expect(Phase::Downloaded, V2, V2.digest).await;
     assert!(e.reboots() == 0 && !e.status().await.update.pending_apply);
-    assert_eq!(e.last_error().await, ("apply".into(), "version-withdrawn".into(), V3.version.into()));
+    assert_eq!(
+        e.last_error().await,
+        (
+            "apply".into(),
+            "version-withdrawn".into(),
+            V3.version.into()
+        )
+    );
 }
 
 /// The tag moved on once more between the check and «install now»: V4 is not
@@ -194,9 +221,15 @@ async fn install_now_does_not_install_another_version() {
     e.fb.publish(REF, V4);
     e.install_now().await;
     assert_eq!(e.reboots(), 0);
-    assert_eq!(e.last_error().await, ("apply".into(), "version-replaced".into(), V4.version.into()));
+    assert_eq!(
+        e.last_error().await,
+        ("apply".into(), "version-replaced".into(), V4.version.into())
+    );
     e.expect(Phase::Downloaded, V4, V4.digest).await;
-    assert!(e.status().await.staged.unwrap().download_only, "V4 is unlocked");
+    assert!(
+        e.status().await.staged.unwrap().download_only,
+        "V4 is unlocked"
+    );
     e.install_now().await;
     assert_eq!((e.fb.booted(), e.reboots()), (V4.digest, 1));
 }
@@ -215,12 +248,23 @@ async fn install_now_falls_back_to_the_downloaded_version() {
             e.fb.set_fail(cmd, "error: network is unreachable");
         }
         e.install_now().await;
-        assert_eq!(e.last_error().await, ("apply".into(), "offline".into(), "".into()));
+        assert_eq!(
+            e.last_error().await,
+            ("apply".into(), "offline".into(), "".into())
+        );
         e.expect(Phase::Downloaded, V2, V2.digest).await;
         e.tick().await;
-        assert_eq!(e.reboots(), 0, "asked {asked}: V2 was installed without a word");
+        assert_eq!(
+            e.reboots(),
+            0,
+            "asked {asked}: V2 was installed without a word"
+        );
         e.install_now().await;
-        assert_eq!((e.fb.booted(), e.reboots()), (V2.digest, 1), "asked {asked}");
+        assert_eq!(
+            (e.fb.booted(), e.reboots()),
+            (V2.digest, 1),
+            "asked {asked}"
+        );
     }
 }
 
@@ -274,7 +318,12 @@ async fn a_halted_version_gives_way() {
         NOW.set(night() + minutes(20));
         e.check().await;
         e.tick().await;
-        assert_eq!((e.fb.booted(), e.reboots()), (V3.digest, 1), "asked {asked}: {:?}", e.fb.calls());
+        assert_eq!(
+            (e.fb.booted(), e.reboots()),
+            (V3.digest, 1),
+            "asked {asked}: {:?}",
+            e.fb.calls()
+        );
     }
 }
 

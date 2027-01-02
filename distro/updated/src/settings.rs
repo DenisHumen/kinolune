@@ -48,7 +48,11 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { channel: "stable".into(), auto: AutoMode::Install, window: "03:00-05:00".into() }
+        Settings {
+            channel: "stable".into(),
+            auto: AutoMode::Install,
+            window: "03:00-05:00".into(),
+        }
     }
 }
 
@@ -65,7 +69,10 @@ pub struct Patch {
 /// `auto` is a word or true/false: true means install.
 fn auto_or_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     #[derive(Deserialize)]
-    #[serde(untagged, expecting = "auto: want \"off\", \"download\", \"install\" or a boolean")]
+    #[serde(
+        untagged,
+        expecting = "auto: want \"off\", \"download\", \"install\" or a boolean"
+    )]
     enum Auto {
         Bool(bool),
         Word(String),
@@ -82,12 +89,22 @@ impl Settings {
     pub fn with(&self, patch: &Patch) -> Result<Settings, String> {
         let channel = patch.channel.as_ref().unwrap_or(&self.channel).clone();
         if !CHANNELS.contains(&channel.as_str()) {
-            return Err(format!("channel: {channel:?} is not one of [{}]", CHANNELS.join(" ")));
+            return Err(format!(
+                "channel: {channel:?} is not one of [{}]",
+                CHANNELS.join(" ")
+            ));
         }
-        let auto = patch.auto.as_deref().map_or(Ok(self.auto), AutoMode::parse)?;
+        let auto = patch
+            .auto
+            .as_deref()
+            .map_or(Ok(self.auto), AutoMode::parse)?;
         let window = patch.window.as_ref().unwrap_or(&self.window).clone();
         Window::parse(&window)?;
-        Ok(Settings { channel, auto, window })
+        Ok(Settings {
+            channel,
+            auto,
+            window,
+        })
     }
 }
 
@@ -106,15 +123,21 @@ impl Window {
             return Err(bad());
         };
         let num = |a: u8, b: u8| {
-            (a.is_ascii_digit() && b.is_ascii_digit()).then(|| u32::from(a - b'0') * 10 + u32::from(b - b'0'))
+            (a.is_ascii_digit() && b.is_ascii_digit())
+                .then(|| u32::from(a - b'0') * 10 + u32::from(b - b'0'))
         };
-        let (Some(sh), Some(sm), Some(eh), Some(em)) = (num(h1, h2), num(m1, m2), num(h3, h4), num(m3, m4)) else {
+        let (Some(sh), Some(sm), Some(eh), Some(em)) =
+            (num(h1, h2), num(m1, m2), num(h3, h4), num(m3, m4))
+        else {
             return Err(bad());
         };
         if sh > 23 || eh > 23 || sm > 59 || em > 59 {
             return Err(format!("window: {s:?} has an invalid time"));
         }
-        let w = Window { start: sh * 60 + sm, end: eh * 60 + em };
+        let w = Window {
+            start: sh * 60 + sm,
+            end: eh * 60 + em,
+        };
         if w.start == w.end {
             return Err(format!("window: {s:?} is empty"));
         }
@@ -138,18 +161,32 @@ impl Window {
             return t.clone();
         }
         let today = midnight(t, 0) + Duration::minutes(i64::from(self.start));
-        if today > *t { today } else { midnight(t, 1) + Duration::minutes(i64::from(self.start)) }
+        if today > *t {
+            today
+        } else {
+            midnight(t, 1) + Duration::minutes(i64::from(self.start))
+        }
     }
 }
 
 /// The start of the day `days` after the one of `t`.
 fn midnight<Tz: TimeZone>(t: &DateTime<Tz>, days: u64) -> DateTime<Tz> {
-    let day = t.date_naive().checked_add_days(Days::new(days)).unwrap_or(t.date_naive()).and_time(NaiveTime::MIN);
+    let day = t
+        .date_naive()
+        .checked_add_days(Days::new(days))
+        .unwrap_or(t.date_naive())
+        .and_time(NaiveTime::MIN);
     let zone = t.timezone();
     zone.from_local_datetime(&day)
         .earliest()
         // Clocks go forward at midnight: an hour before it exists.
-        .or_else(|| Some(zone.from_local_datetime(&(day - Duration::hours(1))).earliest()? + Duration::hours(1)))
+        .or_else(|| {
+            Some(
+                zone.from_local_datetime(&(day - Duration::hours(1)))
+                    .earliest()?
+                    + Duration::hours(1),
+            )
+        })
         .unwrap_or_else(|| t.clone())
 }
 
@@ -163,7 +200,10 @@ pub struct Store {
 
 impl Store {
     pub fn defaults(&self) -> Settings {
-        Settings { auto: self.auto, ..Settings::default() }
+        Settings {
+            auto: self.auto,
+            ..Settings::default()
+        }
     }
 
     /// Reads the settings; without a file they are the defaults.
@@ -200,11 +240,22 @@ mod tests {
 
     #[test]
     fn parse_window() {
-        for (s, start, end) in [("03:00-05:00", 180, 300), ("23:30-01:00", 1410, 60), ("00:00-23:59", 0, 1439)] {
+        for (s, start, end) in [
+            ("03:00-05:00", 180, 300),
+            ("23:30-01:00", 1410, 60),
+            ("00:00-23:59", 0, 1439),
+        ] {
             assert_eq!(Window::parse(s), Ok(Window { start, end }), "{s}");
         }
         for s in [
-            "", "3:00-5:00", "03:00-03:00", "24:00-01:00", "03:60-04:00", "03:00_05:00", "aa:bb-cc:dd", "03:00-05:00 ",
+            "",
+            "3:00-5:00",
+            "03:00-03:00",
+            "24:00-01:00",
+            "03:60-04:00",
+            "03:00_05:00",
+            "aa:bb-cc:dd",
+            "03:00-05:00 ",
         ] {
             assert!(Window::parse(s).is_err(), "{s}");
         }
@@ -213,13 +264,24 @@ mod tests {
     #[test]
     fn window_contains() {
         let w = Window::parse("03:00-05:00").unwrap();
-        for (h, m, inside) in [(2, 59, false), (3, 0, true), (4, 59, true), (5, 0, false), (15, 0, false)] {
+        for (h, m, inside) in [
+            (2, 59, false),
+            (3, 0, true),
+            (4, 59, true),
+            (5, 0, false),
+            (15, 0, false),
+        ] {
             assert_eq!(w.contains(&at(h, m)), inside, "{h}:{m}");
         }
         let wrap = Window::parse("23:30-01:00").unwrap();
-        for (h, m, inside) in
-            [(23, 29, false), (23, 30, true), (0, 0, true), (0, 59, true), (1, 0, false), (12, 0, false)]
-        {
+        for (h, m, inside) in [
+            (23, 29, false),
+            (23, 30, true),
+            (0, 0, true),
+            (0, 59, true),
+            (1, 0, false),
+            (12, 0, false),
+        ] {
             assert_eq!(wrap.contains(&at(h, m)), inside, "{h}:{m}");
         }
     }
@@ -230,13 +292,20 @@ mod tests {
         assert_eq!(w.next_start(&at(1, 0)), at(3, 0));
         assert_eq!(w.next_start(&at(4, 0)), at(4, 0));
         assert_eq!(w.next_start(&at(6, 0)), at(3, 0) + Duration::days(1));
-        assert_eq!(Window::parse("23:30-01:00").unwrap().next_start(&at(12, 0)), at(23, 30));
+        assert_eq!(
+            Window::parse("23:30-01:00").unwrap().next_start(&at(12, 0)),
+            at(23, 30)
+        );
     }
 
     #[test]
     fn validate() {
         assert!(Settings::default().with(&Patch::default()).is_ok());
-        for body in [r#"{"channel":"nightly"}"#, r#"{"auto":"always"}"#, r#"{"window":"soon"}"#] {
+        for body in [
+            r#"{"channel":"nightly"}"#,
+            r#"{"auto":"always"}"#,
+            r#"{"window":"soon"}"#,
+        ] {
             assert!(Settings::default().with(&patch(body)).is_err(), "{body}");
         }
     }
@@ -249,23 +318,45 @@ mod tests {
             (r#"{"auto":"download"}"#, AutoMode::Download),
             (r#"{"auto":null}"#, AutoMode::Install),
         ] {
-            assert_eq!(Settings::default().with(&patch(body)).unwrap().auto, want, "{body}");
+            assert_eq!(
+                Settings::default().with(&patch(body)).unwrap().auto,
+                want,
+                "{body}"
+            );
         }
         assert!(json::parse::<Patch>(br#"{"auto":3}"#).is_err());
     }
 
     #[test]
     fn patch_keeps_the_rest() {
-        let s = Settings::default().with(&patch(r#"{"channel":"beta","window":"01:00-02:00"}"#)).unwrap();
-        assert_eq!(s, Settings { channel: "beta".into(), auto: AutoMode::Install, window: "01:00-02:00".into() });
+        let s = Settings::default()
+            .with(&patch(r#"{"channel":"beta","window":"01:00-02:00"}"#))
+            .unwrap();
+        assert_eq!(
+            s,
+            Settings {
+                channel: "beta".into(),
+                auto: AutoMode::Install,
+                window: "01:00-02:00".into()
+            }
+        );
     }
 
     #[test]
     fn store_default_auto() {
         let dir = tempfile::tempdir().unwrap();
-        let st = Store { path: dir.path().join("settings.json"), auto: AutoMode::Download };
+        let st = Store {
+            path: dir.path().join("settings.json"),
+            auto: AutoMode::Download,
+        };
         let mut s = st.load().unwrap();
-        assert_eq!(s, Settings { auto: AutoMode::Download, ..Settings::default() });
+        assert_eq!(
+            s,
+            Settings {
+                auto: AutoMode::Download,
+                ..Settings::default()
+            }
+        );
         // A choice of the person wins.
         s.auto = AutoMode::Install;
         st.save(&s).unwrap();
@@ -275,9 +366,16 @@ mod tests {
     #[test]
     fn store() {
         let dir = tempfile::tempdir().unwrap();
-        let st = Store { path: dir.path().join("sub/settings.json"), auto: AutoMode::Install };
+        let st = Store {
+            path: dir.path().join("sub/settings.json"),
+            auto: AutoMode::Install,
+        };
         assert_eq!(st.load(), Ok(Settings::default()));
-        let want = Settings { channel: "beta".into(), auto: AutoMode::Download, window: "23:30-01:00".into() };
+        let want = Settings {
+            channel: "beta".into(),
+            auto: AutoMode::Download,
+            window: "23:30-01:00".into(),
+        };
         st.save(&want).unwrap();
         assert_eq!(st.load(), Ok(want));
         assert_eq!(
@@ -285,8 +383,15 @@ mod tests {
             "{\n  \"channel\": \"beta\",\n  \"auto\": \"download\",\n  \"window\": \"23:30-01:00\"\n}\n"
         );
         let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&st.path), mode(&dir.path().join("sub"))), (0o600, 0o700));
-        assert_eq!(fs::read_dir(dir.path().join("sub")).unwrap().count(), 1, "temporary files left");
+        assert_eq!(
+            (mode(&st.path), mode(&dir.path().join("sub"))),
+            (0o600, 0o700)
+        );
+        assert_eq!(
+            fs::read_dir(dir.path().join("sub")).unwrap().count(),
+            1,
+            "temporary files left"
+        );
         for broken in ["{broken", r#"{"channel":"gamma"}"#] {
             fs::write(&st.path, broken).unwrap();
             assert!(st.load().is_err(), "{broken}");

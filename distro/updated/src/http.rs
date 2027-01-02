@@ -20,16 +20,22 @@ pub async fn read_limited(mut answer: reqwest::Response, limit: usize) -> reqwes
 /// The error with everything behind it: reqwest itself says only "error
 /// sending request".
 pub fn explain(e: &reqwest::Error) -> String {
-    causes(e).iter().map(ToString::to_string).collect::<Vec<_>>().join(": ")
+    causes(e)
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ")
 }
 
 /// The chain of causes. An `io::Error` hides the error it wraps from
 /// `source()`, so that one is shown as well.
-pub fn causes(e: &(dyn Error + 'static)) -> Vec<&(dyn Error + 'static)> {
+pub fn causes<'a>(e: &'a (dyn Error + 'static)) -> Vec<&'a (dyn Error + 'static)> {
     let mut chain = vec![e];
     let mut last = e;
     loop {
-        let wrapped = last.downcast_ref::<io::Error>().and_then(io::Error::get_ref);
+        let wrapped = last
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::get_ref);
         let next = match wrapped {
             Some(wrapped) => wrapped as &(dyn Error + 'static),
             None => match last.source() {

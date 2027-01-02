@@ -32,7 +32,10 @@ fn key(text: &str) -> PublicKey {
 }
 
 fn changed(data: &[u8], from: &str, to: &str) -> Vec<u8> {
-    String::from_utf8(data.to_vec()).unwrap().replacen(from, to, 1).into_bytes()
+    String::from_utf8(data.to_vec())
+        .unwrap()
+        .replacen(from, to, 1)
+        .into_bytes()
 }
 
 /// Signatures made by minisign itself verify; anything changed does not.
@@ -42,18 +45,47 @@ fn verify_minisign_signatures() {
     assert_eq!(verify(STABLE, STABLE_SIG, &keys), Ok(()), "prehashed");
     assert_eq!(verify(LEGACY, LEGACY_SIG, &keys), Ok(()), "legacy");
     let bad = Err("minisign signature does not verify");
-    assert_eq!(verify(&changed(STABLE, r#""percent":30"#, r#""percent":100"#), STABLE_SIG, &keys), bad);
-    assert_eq!(verify(STABLE, &changed(STABLE_SIG, "kinolune test", "kinolune tost"), &keys), bad, "trusted comment");
+    assert_eq!(
+        verify(
+            &changed(STABLE, r#""percent":30"#, r#""percent":100"#),
+            STABLE_SIG,
+            &keys
+        ),
+        bad
+    );
+    assert_eq!(
+        verify(
+            STABLE,
+            &changed(STABLE_SIG, "kinolune test", "kinolune tost"),
+            &keys
+        ),
+        bad,
+        "trusted comment"
+    );
     assert!(verify(STABLE, OTHER_SIG, &keys).is_err(), "another key");
-    assert_eq!(verify(STABLE, OTHER_SIG, &[key(TEST_PUB), key(OTHER_PUB)]), Ok(()), "a second trusted key");
-    assert_eq!(verify(STABLE, b"<html>", &keys), Err("not a minisign signature"));
+    assert_eq!(
+        verify(STABLE, OTHER_SIG, &[key(TEST_PUB), key(OTHER_PUB)]),
+        Ok(()),
+        "a second trusted key"
+    );
+    assert_eq!(
+        verify(STABLE, b"<html>", &keys),
+        Err("not a minisign signature")
+    );
 }
 
 #[test]
 fn cohort_is_stable_and_spread() {
-    assert_eq!(cohort("abc", "sha256:1"), cohort("abc\n", "sha256:1"), "the newline of machine-id counts");
+    assert_eq!(
+        cohort("abc", "sha256:1"),
+        cohort("abc\n", "sha256:1"),
+        "the newline of machine-id counts"
+    );
     // The same places as the agent in Go gave: nobody moves in a rollout.
-    assert_eq!((cohort("abc", "sha256:1"), cohort("machine-0", "sha256:v2")), GO_COHORTS);
+    assert_eq!(
+        (cohort("abc", "sha256:1"), cohort("machine-0", "sha256:v2")),
+        GO_COHORTS
+    );
     let mut seen = [0; 10];
     let mut moved = 0;
     for i in 0..1000 {
@@ -73,17 +105,31 @@ const GO_COHORTS: (i64, i64) = (13, 4);
 #[test]
 fn decide() {
     let find = |inside| {
-        (0..).map(|i| format!("device-{i}")).find(|id| (cohort(id, "sha256:new") < 20) == inside).unwrap()
+        (0..)
+            .map(|i| format!("device-{i}"))
+            .find(|id| (cohort(id, "sha256:new") < 20) == inside)
+            .unwrap()
     };
     let (inside, outside) = (find(true), find(false));
-    let why = |percent, halt, id: &str, digest| manifest("sha256:new", percent, halt).decide(id, digest).reason;
+    let why = |percent, halt, id: &str, digest| {
+        manifest("sha256:new", percent, halt)
+            .decide(id, digest)
+            .reason
+    };
     assert_eq!(why(20, false, &inside, "sha256:new"), None);
     assert_eq!(why(20, false, &outside, "sha256:new"), Some(Reason::Cohort));
-    assert_eq!(why(20, false, &inside, "sha256:other"), Some(Reason::NotReleased));
+    assert_eq!(
+        why(20, false, &inside, "sha256:other"),
+        Some(Reason::NotReleased)
+    );
     assert_eq!(why(100, true, &inside, "sha256:new"), Some(Reason::Halted));
     assert_eq!(why(0, false, &inside, "sha256:new"), Some(Reason::Cohort));
     assert_eq!(why(100, false, &outside, "sha256:new"), None);
-    assert!(manifest("sha256:new", 100, false).decide(&outside, "sha256:new").allowed);
+    assert!(
+        manifest("sha256:new", 100, false)
+            .decide(&outside, "sha256:new")
+            .allowed
+    );
 }
 
 /// DIST-036: the release notes and the size go with the released image only.
@@ -96,11 +142,10 @@ fn decide_carries_notes_of_the_released_image() {
     )
     .unwrap();
     let d = m.decide("device", "sha256:new");
-    assert_eq!((d.size, d.notes["ru"].as_str(), d.notes["en"].as_str()), (
-        734003200,
-        "Быстрее сканирование",
-        "Faster scans"
-    ));
+    assert_eq!(
+        (d.size, d.notes["ru"].as_str(), d.notes["en"].as_str()),
+        (734003200, "Быстрее сканирование", "Faster scans")
+    );
     let d = m.decide("device", "sha256:other");
     assert!(d.notes.is_empty() && d.size == 0, "{d:?}");
 }
@@ -140,7 +185,10 @@ async fn source_fetches_verifies_and_caches() {
     s.manifest("stable").await.unwrap();
     assert_eq!(srv.hits(), 2, "the second answer comes from memory");
     // Another channel has nothing here: no manifest, no update.
-    assert_eq!(s.decide("beta", &m.digest).await.reason, Some(Reason::NoManifest));
+    assert_eq!(
+        s.decide("beta", &m.digest).await.reason,
+        Some(Reason::NoManifest)
+    );
     // A changed manifest is refused once the one in memory is old.
     NOW.set(1000 + 3600);
     let forged = changed(STABLE, r#""percent":30"#, r#""percent":100"#);
@@ -158,8 +206,17 @@ async fn source_keeps_the_newest() {
     let mut halted = manifest("sha256:1", 100, true);
     halted.issued_at = Some("2026-12-19T10:00:00Z".parse().unwrap());
     let long_ago = DateTime::from_timestamp(0, 0).unwrap();
-    s.seen.lock().unwrap().insert("stable".into(), Seen { manifest: halted, at: long_ago });
-    assert_eq!(s.decide("stable", "sha256:1").await.reason, Some(Reason::Halted));
+    s.seen.lock().unwrap().insert(
+        "stable".into(),
+        Seen {
+            manifest: halted,
+            at: long_ago,
+        },
+    );
+    assert_eq!(
+        s.decide("stable", "sha256:1").await.reason,
+        Some(Reason::Halted)
+    );
     assert_eq!(srv.hits(), 2, "it was asked for");
 }
 
@@ -195,15 +252,27 @@ fn parse_rejects_bad_manifests() {
 #[test]
 fn open() {
     let dir = tempfile::tempdir().unwrap();
-    let (keys, id) = (dir.path().join("channels.pub"), dir.path().join("machine-id"));
+    let (keys, id) = (
+        dir.path().join("channels.pub"),
+        dir.path().join("machine-id"),
+    );
     let url = "https://x/{channel}.json";
     assert!(Source::open(url, &keys, &id).is_err(), "on without a key");
     fs::write(&keys, format!("{TEST_PUB}\n{OTHER_PUB}")).unwrap();
-    assert!(Source::open(url, &keys, &id).is_err(), "on without a machine id");
+    assert!(
+        Source::open(url, &keys, &id).is_err(),
+        "on without a machine id"
+    );
     fs::write(&id, "0123456789abcdef\n").unwrap();
     let s = Source::open(url, &keys, &id).unwrap();
-    assert_eq!((s.keys.len(), s.machine_id.as_str()), (2, "0123456789abcdef"));
+    assert_eq!(
+        (s.keys.len(), s.machine_id.as_str()),
+        (2, "0123456789abcdef")
+    );
     assert!(Source::open("", &keys, &id).is_err(), "on without a URL");
     fs::write(&keys, "# nothing\n").unwrap();
-    assert!(Source::open(url, &keys, &id).is_err(), "on with an empty key file");
+    assert!(
+        Source::open(url, &keys, &id).is_err(),
+        "on with an empty key file"
+    );
 }

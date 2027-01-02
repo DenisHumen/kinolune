@@ -48,13 +48,17 @@ async fn the_old_deployment_does_not_drop_the_marker() {
 #[tokio::test]
 async fn no_restart_without_the_snapshot() {
     let e = Env::with_var().await;
-    *e.var().fails.lock().unwrap() = Some(|| varsnap::Error::Failed("no space left on device".into()));
+    *e.var().fails.lock().unwrap() =
+        Some(|| varsnap::Error::Failed("no space left on device".into()));
     e.fb.publish(REF, V2);
     e.install_now().await;
     let st = e.status().await.update;
     assert_eq!((e.reboots(), st.state), (0, Phase::Staged));
     let text = st.last_error.unwrap().message;
-    assert_eq!(text, "snapshot of /var before the update: no space left on device");
+    assert_eq!(
+        text,
+        "snapshot of /var before the update: no space left on device"
+    );
 }
 
 #[tokio::test]

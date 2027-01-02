@@ -43,11 +43,19 @@ impl Output {
 
 /// Runs `cmd` to its end. An error means that it did not start, or that it
 /// was stopped and still said that all went well.
-pub async fn output(mut cmd: Command, cancel: &CancellationToken, stop: Stop) -> io::Result<Output> {
+pub async fn output(
+    mut cmd: Command,
+    cancel: &CancellationToken,
+    stop: Stop,
+) -> io::Result<Output> {
     if cancel.is_cancelled() {
         return Err(cancelled());
     }
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let (ended, wait_over) = tokio::sync::oneshot::channel::<()>();
     let run = async {
@@ -70,7 +78,11 @@ pub async fn output(mut cmd: Command, cancel: &CancellationToken, stop: Stop) ->
     if status.success() && cancel.is_cancelled() {
         return Err(cancelled());
     }
-    Ok(Output { status, stdout, stderr })
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 fn cancelled() -> io::Error {
@@ -84,7 +96,11 @@ async fn wait(child: &mut Child, cancel: &CancellationToken, stop: Stop) -> io::
     }
     if let Stop::Gently(grace) = stop {
         // id() is None once the program is reaped, so the number is still its own.
-        if let Some(pid) = child.id().and_then(|id| i32::try_from(id).ok()).and_then(Pid::from_raw) {
+        if let Some(pid) = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw)
+        {
             let _ = kill_process(pid, Signal::TERM);
         }
         if let Ok(status) = timeout(grace, child.wait()).await {
@@ -118,9 +134,16 @@ pub async fn run(name: &str, args: &[&str], cancel: &CancellationToken) -> Resul
     let mut cmd = Command::new(name);
     cmd.args(args);
     let line = || [&[name], args].concat().join(" ");
-    let out = output(cmd, cancel, Stop::Kill).await.map_err(|e| format!("{}: {e}", line()))?;
+    let out = output(cmd, cancel, Stop::Kill)
+        .await
+        .map_err(|e| format!("{}: {e}", line()))?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!("{}: {}: {}", line(), describe(out.status), out.text()))
+    Err(format!(
+        "{}: {}: {}",
+        line(),
+        describe(out.status),
+        out.text()
+    ))
 }

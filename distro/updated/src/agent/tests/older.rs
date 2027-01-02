@@ -6,11 +6,26 @@
 
 use super::*;
 
-const OCTOBER: Image = Image { digest: "sha256:oct", version: "45.20261001.1", built: "2026-10-01T00:00:00Z" };
-const NOVEMBER: Image = Image { digest: "sha256:nov", version: "45.20261101.9", built: "2026-11-01T09:14:20Z" };
-const DECEMBER: Image =
-    Image { digest: "sha256:dec", version: "45.20261225.7", built: "2026-12-25T09:25:03.034584739Z" };
-const UNDATED: Image = Image { digest: "sha256:undated", version: "45.1", built: "" };
+const OCTOBER: Image = Image {
+    digest: "sha256:oct",
+    version: "45.20261001.1",
+    built: "2026-10-01T00:00:00Z",
+};
+const NOVEMBER: Image = Image {
+    digest: "sha256:nov",
+    version: "45.20261101.9",
+    built: "2026-11-01T09:14:20Z",
+};
+const DECEMBER: Image = Image {
+    digest: "sha256:dec",
+    version: "45.20261225.7",
+    built: "2026-12-25T09:25:03.034584739Z",
+};
+const UNDATED: Image = Image {
+    digest: "sha256:undated",
+    version: "45.1",
+    built: "",
+};
 
 #[tokio::test]
 async fn an_older_build_is_never_installed_by_itself() {
@@ -21,11 +36,22 @@ async fn an_older_build_is_never_installed_by_itself() {
     assert!(!e.fb.called(DOWNLOAD) && !e.fb.called("upgrade"));
     let st = e.status().await.update;
     assert!(st.state == Phase::UpToDate && st.available.is_none());
-    assert_eq!(st.older.unwrap().digest, NOVEMBER.digest, "the status must say it");
+    assert_eq!(
+        st.older.unwrap().digest,
+        NOVEMBER.digest,
+        "the status must say it"
+    );
     // «Update now» without saying more does not go back either.
     e.install_now().await;
     assert_eq!(e.fb.booted(), V1.digest);
-    assert_eq!(e.last_error().await, ("apply".into(), "version-older".into(), NOVEMBER.version.into()));
+    assert_eq!(
+        e.last_error().await,
+        (
+            "apply".into(),
+            "version-older".into(),
+            NOVEMBER.version.into()
+        )
+    );
     // A real update comes: everything goes on as usual.
     e.fb.publish(REF, DECEMBER);
     e.nights(1).await;
@@ -36,7 +62,10 @@ async fn an_older_build_is_never_installed_by_itself() {
 #[tokio::test]
 async fn a_person_can_go_back_to_the_channel() {
     let mut e = Env::new().await;
-    assert!(matches!(e.a.allow_older().await, Err(Error::NoUpdate)), "nothing is older");
+    assert!(
+        matches!(e.a.allow_older().await, Err(Error::NoUpdate)),
+        "nothing is older"
+    );
     e.fb.publish(REF, NOVEMBER);
     e.check().await;
     e.a.allow_older().await.unwrap();
@@ -57,11 +86,18 @@ async fn the_tag_moves_back_before_the_download() {
     e.check().await;
     e.fb.publish(REF, NOVEMBER);
     e.install_now().await;
-    assert_eq!((e.last_error().await.1.as_str(), e.reboots()), ("version-older", 0));
+    assert_eq!(
+        (e.last_error().await.1.as_str(), e.reboots()),
+        ("version-older", 0)
+    );
     // The person restarts the machine for another reason.
     e.fb.boot();
     e.restart().await;
-    assert_eq!(e.fb.booted(), V1.digest, "a restart installed the older build");
+    assert_eq!(
+        e.fb.booted(),
+        V1.digest,
+        "a restart installed the older build"
+    );
     e.nights(2).await;
     assert_eq!(e.fb.booted(), V1.digest);
     e.fb.publish(REF, DECEMBER);
@@ -92,14 +128,21 @@ async fn broken(mut e: Env) -> Env {
 #[tokio::test]
 async fn a_version_that_failed_is_not_installed_again_by_itself() {
     // With /var going back as well, the state of the agent goes back with it.
-    for mut e in [broken(Env::new().await).await, broken(Env::with_var().await).await] {
+    for mut e in [
+        broken(Env::new().await).await,
+        broken(Env::with_var().await).await,
+    ] {
         e.nights(2).await;
         assert_eq!(e.reboots(), 1, "attempts of the broken version");
         e.expect(Phase::Available, V2, "").await;
         let st = e.status().await;
         assert!(st.update.failed, "the person must see it");
         assert_eq!(st.last_apply.unwrap().result, Outcome::NotBooted);
-        assert_eq!(e.a.lock().st.failed, [V2.digest], "named once, however often the agent starts");
+        assert_eq!(
+            e.a.lock().st.failed,
+            [V2.digest],
+            "named once, however often the agent starts"
+        );
         // The next version is another matter.
         e.at_restart(Restart::Boots);
         e.fb.publish(REF, V3);
@@ -169,7 +212,10 @@ async fn a_power_cut_is_not_a_failure() {
     e.restart().await;
     assert_eq!(e.fb.booted(), V1.digest);
     assert!(e.a.lock().st.failed.is_empty());
-    assert_eq!(e.status().await.last_apply.unwrap().result, Outcome::NotBooted);
+    assert_eq!(
+        e.status().await.last_apply.unwrap().result,
+        Outcome::NotBooted
+    );
     e.nights(1).await;
     assert_eq!(e.fb.booted(), V2.digest);
 }

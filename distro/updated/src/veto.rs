@@ -60,7 +60,9 @@ pub struct Pools {
 #[async_trait]
 impl Veto for Pools {
     async fn busy(&self, cancel: &CancellationToken) -> Result<Option<String>, String> {
-        let Some((program, args)) = self.command.split_first() else { return Ok(None) };
+        let Some((program, args)) = self.command.split_first() else {
+            return Ok(None);
+        };
         let mut cmd = Command::new(program);
         cmd.args(args);
         let unknown = |e: String| format!("the state of the pools is not known: {e}");
@@ -91,13 +93,17 @@ impl Veto for LocalSession {
         let playing = entries(&self.proc.join("asound"), |n| n.starts_with("card"))
             .flat_map(|card| entries(&card, |n| n.starts_with("pcm") && n.ends_with('p')))
             .flat_map(|pcm| entries(&pcm, |n| n.starts_with("sub")))
-            .any(|sub| fs::read_to_string(sub.join("status")).is_ok_and(|s| s.contains("state: RUNNING")));
+            .any(|sub| {
+                fs::read_to_string(sub.join("status")).is_ok_and(|s| s.contains("state: RUNNING"))
+            });
         if playing {
             return Ok(Some("sound is playing".into()));
         }
         // A process may be gone by now: not an error.
-        let desktop = entries(&self.proc, |n| n.starts_with(|c: char| c.is_ascii_digit()))
-            .any(|p| fs::read(p.join("comm")).is_ok_and(|name| name.trim_ascii() == b"plasmashell"));
+        let desktop =
+            entries(&self.proc, |n| n.starts_with(|c: char| c.is_ascii_digit())).any(|p| {
+                fs::read(p.join("comm")).is_ok_and(|name| name.trim_ascii() == b"plasmashell")
+            });
         Ok(desktop.then(|| "the desktop is open".into()))
     }
 }
@@ -190,11 +196,21 @@ impl MediaServer {
                     None
                 }));
             }
-            Err(e) => return Err(format!("media server certificate {}: {e}", self.cert_file.display())),
+            Err(e) => {
+                return Err(format!(
+                    "media server certificate {}: {e}",
+                    self.cert_file.display()
+                ));
+            }
         };
         match self.ask(&self.url, Some(pin)).await {
             Err(AskError::NotTls) => {
-                log!(self.log, Info, "media server does not speak TLS, asking over plain HTTP", "url" = plain);
+                log!(
+                    self.log,
+                    Info,
+                    "media server does not speak TLS, asking over plain HTTP",
+                    "url" = plain
+                );
                 self.ask(&plain, None).await.map_err(text)
             }
             Err(AskError::Pin) => {
@@ -220,7 +236,12 @@ impl MediaServer {
             .no_proxy()
             .build()
             .map_err(|e| other(&e))?;
-        let answer = match client.get(url).header("Accept", "application/json").send().await {
+        let answer = match client
+            .get(url)
+            .header("Accept", "application/json")
+            .send()
+            .await
+        {
             Ok(answer) => answer,
             Err(e) if refused(&e) => return Ok(None),
             Err(e) => return Err(tls_problem(&e).unwrap_or_else(|| other(&e))),
@@ -230,28 +251,39 @@ impl MediaServer {
             404 => return Ok(None),
             code => return Err(AskError::Other(format!("media activity: HTTP {code}"))),
         }
-        let body = read_limited(answer, 64 << 10).await.map_err(|e| other(&e))?;
+        let body = read_limited(answer, 64 << 10)
+            .await
+            .map_err(|e| other(&e))?;
         let bad = |e: serde_json::Error| AskError::Other(format!("media activity: {e}"));
         let act: Activity = serde_json::from_slice(&body).map_err(bad)?;
         if !act.busy && act.sessions <= 0 {
             return Ok(None);
         }
         let reason = act.reason.filter(|r| !r.is_empty());
-        Ok(Some(reason.unwrap_or_else(|| format!("{} active session(s)", act.sessions))))
+        Ok(Some(reason.unwrap_or_else(|| {
+            format!("{} active session(s)", act.sessions)
+        })))
     }
 }
 
 /// Nobody listens at the address.
 fn refused(e: &reqwest::Error) -> bool {
-    causes(e).iter().any(|c| c.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::ConnectionRefused))
+    causes(e).iter().any(|c| {
+        c.downcast_ref::<io::Error>()
+            .is_some_and(|e| e.kind() == io::ErrorKind::ConnectionRefused)
+    })
 }
 
 fn tls_problem(e: &reqwest::Error) -> Option<AskError> {
-    causes(e).iter().find_map(|c| match c.downcast_ref::<rustls::Error>()? {
-        rustls::Error::InvalidMessage(InvalidMessage::InvalidContentType) => Some(AskError::NotTls),
-        rustls::Error::General(text) if text == PIN_MISMATCH => Some(AskError::Pin),
-        _ => None,
-    })
+    causes(e)
+        .iter()
+        .find_map(|c| match c.downcast_ref::<rustls::Error>()? {
+            rustls::Error::InvalidMessage(InvalidMessage::InvalidContentType) => {
+                Some(AskError::NotTls)
+            }
+            rustls::Error::General(text) if text == PIN_MISMATCH => Some(AskError::Pin),
+            _ => None,
+        })
 }
 
 /// SHA-256 of the first certificate in a PEM file, or of a DER file.
@@ -264,7 +296,10 @@ fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
     if !data.windows(10).any(|w| w == b"-----BEGIN") {
         return Ok(Sha256::digest(&data).into());
     }
-    let cert = CertificateDer::pem_slice_iter(&data).flatten().next().ok_or_else(|| bad("no CERTIFICATE block"))?;
+    let cert = CertificateDer::pem_slice_iter(&data)
+        .flatten()
+        .next()
+        .ok_or_else(|| bad("no CERTIFICATE block"))?;
     Ok(Sha256::digest(&cert).into())
 }
 
@@ -313,7 +348,12 @@ impl ServerCertVerifier for Pinned {
         cert: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(message, cert, signature, &self.provider.signature_verification_algorithms)
+        verify_tls12_signature(
+            message,
+            cert,
+            signature,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
@@ -322,11 +362,18 @@ impl ServerCertVerifier for Pinned {
         cert: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(message, cert, signature, &self.provider.signature_verification_algorithms)
+        verify_tls13_signature(
+            message,
+            cert,
+            signature,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 

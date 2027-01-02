@@ -23,7 +23,11 @@ pub struct Image {
 
 /// An image built when most of the tests have theirs.
 pub const fn image(digest: &'static str, version: &'static str) -> Image {
-    Image { digest, version, built: "2026-11-20T03:00:00Z" }
+    Image {
+        digest,
+        version,
+        built: "2026-11-20T03:00:00Z",
+    }
 }
 
 /// The ostree checksum of a deployment of `img`.
@@ -64,7 +68,11 @@ pub struct FakeBootc(Mutex<Inner>);
 impl FakeBootc {
     /// Booted into `reference` with `img`.
     pub fn new(reference: &str, img: Image) -> Self {
-        let booted = Deployment { reference: reference.into(), img, locked: false };
+        let booted = Deployment {
+            reference: reference.into(),
+            img,
+            locked: false,
+        };
         FakeBootc(Mutex::new(Inner {
             registry: [(reference.to_owned(), img)].into(),
             spec: reference.into(),
@@ -155,7 +163,11 @@ impl Inner {
     /// so an old record outlives the version it names.
     fn look(&mut self) -> Image {
         let img = self.registry.get(&self.spec).copied().unwrap_or_default();
-        if let Some(last) = self.pulled.get(&self.spec).filter(|last| last.digest != img.digest) {
+        if let Some(last) = self
+            .pulled
+            .get(&self.spec)
+            .filter(|last| last.digest != img.digest)
+        {
             self.cached.insert(last.digest, img);
         }
         img
@@ -178,7 +190,11 @@ impl Inner {
                 if img.digest == self.booted.as_ref().unwrap().img.digest {
                     return Ok(b"No update available.".to_vec());
                 }
-                self.staged = Some(Deployment { reference: self.spec.clone(), img, locked: true });
+                self.staged = Some(Deployment {
+                    reference: self.spec.clone(),
+                    img,
+                    locked: true,
+                });
             }
             ["upgrade", "--from-downloaded"] => match &mut self.staged {
                 Some(staged) if staged.locked => staged.locked = false,
@@ -188,7 +204,11 @@ impl Inner {
                 let img = *self.registry.get(*to).ok_or("manifest unknown")?;
                 self.spec = (*to).into();
                 self.pulled.insert(self.spec.clone(), img);
-                self.staged = Some(Deployment { reference: self.spec.clone(), img, locked: false });
+                self.staged = Some(Deployment {
+                    reference: self.spec.clone(),
+                    img,
+                    locked: false,
+                });
             }
             ["rollback"] => {
                 self.rollback.as_ref().ok_or("No rollback available")?;
@@ -244,7 +264,11 @@ impl Inner {
 impl Runner for FakeBootc {
     async fn run(&self, cancel: &CancellationToken, args: &[&str]) -> Result<Vec<u8>, Error> {
         let cmd = args.join(" ");
-        let fail = |message: String| Error::Exec { args: cmd.clone(), code: 1, message };
+        let fail = |message: String| Error::Exec {
+            args: cmd.clone(),
+            code: 1,
+            message,
+        };
         let block = {
             let mut f = self.lock();
             f.calls.push(cmd.clone());

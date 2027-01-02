@@ -5,7 +5,12 @@
 use super::*;
 
 async fn reason(e: &Env) -> Option<Reason> {
-    e.status().await.update.rollout.expect("no decision is shown").reason
+    e.status()
+        .await
+        .update
+        .rollout
+        .expect("no decision is shown")
+        .reason
 }
 
 /// A device outside the released share neither downloads nor installs; once the
@@ -18,7 +23,10 @@ async fn outside_the_share() {
     e.tick().await;
     e.tick_at(next_day(3, 10)).await;
     assert!(!e.fb.called(DOWNLOAD) && e.reboots() == 0);
-    assert_eq!((e.phase().await, reason(&e).await), (Phase::Available, Some(Reason::Cohort)));
+    assert_eq!(
+        (e.phase().await, reason(&e).await),
+        (Phase::Available, Some(Reason::Cohort))
+    );
     e.rollout().set(V2, 100, false);
     e.tick().await;
     assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));

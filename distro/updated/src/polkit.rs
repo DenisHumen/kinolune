@@ -52,14 +52,24 @@ impl Authorizer for Pkcheck {
         }
         let start = start_time(&self.proc, peer.pid)?;
         let mut cmd = Command::new(&self.path);
-        cmd.args(["--action-id", SESSION_ACTION, "--process", &format!("{},{start},{}", peer.pid, peer.uid)]);
-        let out =
-            process::output(cmd, &self.cancel, Stop::Kill).await.map_err(|e| format!("pkcheck: {e}"))?;
+        cmd.args([
+            "--action-id",
+            SESSION_ACTION,
+            "--process",
+            &format!("{},{start},{}", peer.pid, peer.uid),
+        ]);
+        let out = process::output(cmd, &self.cancel, Stop::Kill)
+            .await
+            .map_err(|e| format!("pkcheck: {e}"))?;
         match out.status.code() {
             Some(0) => Ok(true),
             // Not authorized, a password would be needed, dismissed.
             Some(1..=3) => Ok(false),
-            _ => Err(format!("pkcheck: {}: {}", process::describe(out.status), out.text())),
+            _ => Err(format!(
+                "pkcheck: {}: {}",
+                process::describe(out.status),
+                out.text()
+            )),
         }
     }
 }
@@ -72,7 +82,10 @@ fn start_time(proc: &Path, pid: i32) -> Result<u64, String> {
     // The name of the command (field 2) is in parentheses and may hold spaces
     // and parentheses itself.
     let (_, rest) = stat.rsplit_once(')').ok_or("stat: no command name")?;
-    let field = rest.split_whitespace().nth(22 - 3).ok_or("stat: too few fields")?;
+    let field = rest
+        .split_whitespace()
+        .nth(22 - 3)
+        .ok_or("stat: too few fields")?;
     field.parse().map_err(|e| format!("stat: start time: {e}"))
 }
 
@@ -100,18 +113,39 @@ mod tests {
     #[tokio::test]
     async fn pkcheck_answers() {
         let proc = fake_proc("kinolune", "4242");
-        let peer = Peer { uid: 1000, gid: 1000, pid: 1234 };
-        for (code, want) in [(0, Some(true)), (1, Some(false)), (2, Some(false)), (3, Some(false)), (127, None)] {
+        let peer = Peer {
+            uid: 1000,
+            gid: 1000,
+            pid: 1234,
+        };
+        for (code, want) in [
+            (0, Some(true)),
+            (1, Some(false)),
+            (2, Some(false)),
+            (3, Some(false)),
+            (127, None),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let args = dir.path().join("args");
-            let path = script(dir.path(), "pkcheck", &format!("echo \"$@\" > {}\nexit {code}\n", args.display()));
-            let p = Pkcheck { path, proc: proc.path().into(), cancel: CancellationToken::new() };
+            let path = script(
+                dir.path(),
+                "pkcheck",
+                &format!("echo \"$@\" > {}\nexit {code}\n", args.display()),
+            );
+            let p = Pkcheck {
+                path,
+                proc: proc.path().into(),
+                cancel: CancellationToken::new(),
+            };
             assert_eq!(p.allowed(peer).await.ok(), want, "exit {code}");
             assert_eq!(
                 fs::read_to_string(args).unwrap(),
                 "--action-id org.kinolune.os-update.manage --process 1234,4242,1000\n"
             );
-            assert!(p.allowed(Peer { pid: 0, ..peer }).await.is_err(), "an unknown peer is allowed");
+            assert!(
+                p.allowed(Peer { pid: 0, ..peer }).await.is_err(),
+                "an unknown peer is allowed"
+            );
         }
     }
 }

@@ -57,7 +57,10 @@ pub async fn tls_server(handler: impl Handler) -> (HttpServer, Vec<u8>) {
         .with_no_client_auth()
         .with_single_cert(vec![made.cert.der().clone()], key)
         .unwrap();
-    (server(handler, Some(TlsAcceptor::from(Arc::new(config)))).await, made.cert.der().to_vec())
+    (
+        server(handler, Some(TlsAcceptor::from(Arc::new(config)))).await,
+        made.cert.der().to_vec(),
+    )
 }
 
 async fn server(handler: impl Handler, tls: Option<TlsAcceptor>) -> HttpServer {
@@ -84,14 +87,20 @@ async fn server(handler: impl Handler, tls: Option<TlsAcceptor>) -> HttpServer {
     HttpServer { url, hits }
 }
 
-async fn answer(mut stream: impl AsyncRead + AsyncWrite + Unpin, handler: &impl Handler, hits: &AtomicUsize) {
+async fn answer(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    handler: &impl Handler,
+    hits: &AtomicUsize,
+) {
     let mut head = Vec::new();
     let mut byte = [0];
     while !head.ends_with(b"\r\n\r\n") {
         match stream.read(&mut byte).await {
             // A TLS hello at a plain server: nginx and Go answer it with 400.
             Ok(1) if head.is_empty() && byte[0] == 0x16 => {
-                let _ = stream.write_all(b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent TLS\n").await;
+                let _ = stream
+                    .write_all(b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent TLS\n")
+                    .await;
                 return;
             }
             Ok(1) => head.push(byte[0]),
@@ -101,7 +110,10 @@ async fn answer(mut stream: impl AsyncRead + AsyncWrite + Unpin, handler: &impl 
     hits.fetch_add(1, Ordering::SeqCst);
     let head = String::from_utf8_lossy(&head).into_owned();
     let (status, body) = handler(head.split(' ').nth(1).unwrap_or_default());
-    let head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+    let head = format!(
+        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
     let _ = stream.write_all(&[head.into_bytes(), body].concat()).await;
     let _ = stream.shutdown().await;
 }

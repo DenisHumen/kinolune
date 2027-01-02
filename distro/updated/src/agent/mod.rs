@@ -107,17 +107,31 @@ pub struct Agent {
 impl Agent {
     /// Loads the settings and the state from `cfg.state_dir`.
     pub fn new(cfg: Config, bootc: bootc::Client) -> Arc<Agent> {
-        let store = Store { path: cfg.state_dir.join("settings.json"), auto: cfg.default_auto };
+        let store = Store {
+            path: cfg.state_dir.join("settings.json"),
+            auto: cfg.default_auto,
+        };
         let inner = Inner::load(&cfg.state_dir, &store, cfg.log.clone());
         let tasks = TaskTracker::new();
         tasks.close(); // wait() ends when nothing runs; new tasks are still taken
-        Arc::new(Agent { cfg, bootc, store, inner: Mutex::new(inner), tasks })
+        Arc::new(Agent {
+            cfg,
+            bootc,
+            store,
+            inner: Mutex::new(inner),
+            tasks,
+        })
     }
 
     /// Compares the last applied update with what actually booted.
     pub async fn start(&self) {
         self.load_var().await;
-        if let Some(last) = self.lock().var.as_ref().and_then(|v| v.last_restore.as_ref()) {
+        if let Some(last) = self
+            .lock()
+            .var
+            .as_ref()
+            .and_then(|v| v.last_restore.as_ref())
+        {
             log!(
                 self.cfg.log,
                 Info,
@@ -150,24 +164,43 @@ impl Agent {
     // --- /var ------------------------------------------------------------
 
     async fn load_var(&self) {
-        let Some(snaps) = &self.cfg.var_snap else { return };
+        let Some(snaps) = &self.cfg.var_snap else {
+            return;
+        };
         let state = snaps.state(&self.cfg.cancel).await;
         if let Err(e @ varsnap::Error::Failed(_)) = &state {
-            log!(self.cfg.log, Warn, "cannot read /var snapshots", "err" = e.to_string());
+            log!(
+                self.cfg.log,
+                Warn,
+                "cannot read /var snapshots",
+                "err" = e.to_string()
+            );
         }
         self.lock().var = state.ok();
     }
 
     /// Drops the marker of /var once the update booted and is healthy.
     async fn confirm_var(&self, h: &Host) {
-        let Some(snaps) = &self.cfg.var_snap else { return };
-        let Some(pending) = self.lock().var.as_ref().and_then(|v| v.pending.clone()) else { return };
+        let Some(snaps) = &self.cfg.var_snap else {
+            return;
+        };
+        let Some(pending) = self.lock().var.as_ref().and_then(|v| v.pending.clone()) else {
+            return;
+        };
         let booted = h.booted.checksum();
-        if booted.is_empty() || booted != pending.to_checksum || !self.cfg.machine.healthy(&self.cfg.cancel).await {
+        if booted.is_empty()
+            || booted != pending.to_checksum
+            || !self.cfg.machine.healthy(&self.cfg.cancel).await
+        {
             return;
         }
         if let Err(e) = snaps.confirm(&self.cfg.cancel).await {
-            log!(self.cfg.log, Warn, "cannot drop the /var snapshot marker", "err" = e.to_string());
+            log!(
+                self.cfg.log,
+                Warn,
+                "cannot drop the /var snapshot marker",
+                "err" = e.to_string()
+            );
             return;
         }
         log!(
@@ -183,9 +216,15 @@ impl Agent {
     /// Takes the snapshot of /var right before the restart into `staged`;
     /// returns its name, "" when there is none to take.
     async fn snapshot_var(&self, h: &Host, staged: &BootEntry) -> Result<String, Error> {
-        let Some(snaps) = &self.cfg.var_snap else { return Ok(String::new()) };
+        let Some(snaps) = &self.cfg.var_snap else {
+            return Ok(String::new());
+        };
         if h.booted.checksum().is_empty() || staged.checksum().is_empty() {
-            log!(self.cfg.log, Warn, "bootc status has no ostree checksums, /var snapshot skipped");
+            log!(
+                self.cfg.log,
+                Warn,
+                "bootc status has no ostree checksums, /var snapshot skipped"
+            );
             return Ok(String::new());
         }
         let update = varsnap::Update {
@@ -202,10 +241,17 @@ impl Agent {
             }
             Err(e @ varsnap::Error::NoLayout(_)) => {
                 let err = e.to_string();
-                log!(self.cfg.log, Warn, "no @var subvolume, update without a /var snapshot", "err" = err);
+                log!(
+                    self.cfg.log,
+                    Warn,
+                    "no @var subvolume, update without a /var snapshot",
+                    "err" = err
+                );
                 Ok(String::new())
             }
-            Err(e) => Err(Error::Failed(format!("snapshot of /var before the update: {e}"))),
+            Err(e) => Err(Error::Failed(format!(
+                "snapshot of /var before the update: {e}"
+            ))),
         }
     }
 
@@ -224,7 +270,12 @@ impl Agent {
             }
             Err(e) => {
                 inner.host_error = e.to_string();
-                log!(self.cfg.log, Error, "bootc status failed", "err" = inner.host_error);
+                log!(
+                    self.cfg.log,
+                    Error,
+                    "bootc status failed",
+                    "err" = inner.host_error
+                );
                 None
             }
         }
@@ -240,15 +291,29 @@ impl Agent {
         if let Some(running) = &inner.op {
             return Err(Error::Busy(running.clone()));
         }
-        let op = Operation { kind, started_at: self.now(), auto };
+        let op = Operation {
+            kind,
+            started_at: self.now(),
+            auto,
+        };
         inner.op = Some(op.clone());
         drop(inner);
-        log!(self.cfg.log, Info, "operation started", "op" = kind, "auto" = auto);
+        log!(
+            self.cfg.log,
+            Info,
+            "operation started",
+            "op" = kind,
+            "auto" = auto
+        );
         Ok(op)
     }
 
     /// Does the work of a marked operation and records how it went.
-    async fn carry_out(&self, op: &Operation, work: impl Future<Output = Result<(), Error>>) -> Result<(), Error> {
+    async fn carry_out(
+        &self,
+        op: &Operation,
+        work: impl Future<Output = Result<(), Error>>,
+    ) -> Result<(), Error> {
         let result = work.await;
         self.refresh(&self.cfg.cancel).await;
         let now = self.now();
@@ -257,7 +322,12 @@ impl Agent {
         inner.op = None;
         match &result {
             Ok(()) => {
-                if inner.st.last_error.as_ref().is_some_and(|e| e.op == op.kind.name()) {
+                if inner
+                    .st
+                    .last_error
+                    .as_ref()
+                    .is_some_and(|e| e.op == op.kind.name())
+                {
                     inner.st.last_error = None;
                 }
                 inner.failed_at.remove(&op.kind);
@@ -291,7 +361,11 @@ impl Agent {
     }
 
     /// An operation of the scheduler: it waits for the end.
-    async fn run_auto(&self, kind: Kind, work: impl Future<Output = Result<(), Error>>) -> Result<(), Error> {
+    async fn run_auto(
+        &self,
+        kind: Kind,
+        work: impl Future<Output = Result<(), Error>>,
+    ) -> Result<(), Error> {
         let op = self.begin(kind, true)?;
         self.carry_out(&op, work).await
     }
@@ -330,7 +404,13 @@ impl Agent {
                     "digest" = i.image_digest,
                     "built" = i.timestamp
                 ),
-                Some(i) => log!(log, Info, "update available", "version" = i.version, "digest" = i.image_digest),
+                Some(i) => log!(
+                    log,
+                    Info,
+                    "update available",
+                    "version" = i.version,
+                    "digest" = i.image_digest
+                ),
                 None => log!(log, Info, "no update available"),
             }
         }
@@ -352,7 +432,9 @@ impl Agent {
             h = self.host().await?;
             want = self.newer(&h);
         }
-        self.fetch(&h, &want.ok_or(Error::NoUpdate)?).await.map(drop)
+        self.fetch(&h, &want.ok_or(Error::NoUpdate)?)
+            .await
+            .map(drop)
     }
 
     /// Downloads `want`, the version newer than `h` has, behind the lock: no
@@ -391,7 +473,13 @@ impl Agent {
                 "staged" = got
             );
         } else {
-            log!(self.cfg.log, Info, "update downloaded", "digest" = got, "instead_of" = old);
+            log!(
+                self.cfg.log,
+                Info,
+                "update downloaded",
+                "digest" = got,
+                "instead_of" = old
+            );
         }
         Ok(h.staged)
     }
@@ -428,7 +516,12 @@ impl Agent {
         // The last look right before the restart: a film may have started
         // while the deployment was unlocked.
         if auto && let Some(reason) = self.in_use().await {
-            log!(self.cfg.log, Info, "reboot postponed: the machine is in use", "reason" = reason);
+            log!(
+                self.cfg.log,
+                Info,
+                "reboot postponed: the machine is in use",
+                "reason" = reason
+            );
             return Ok(()); // staged and unlocked; the next step in the window restarts
         }
         // Written before the snapshot, so that it is in it. When the update
@@ -480,7 +573,11 @@ impl Agent {
             "version" = staged.version(),
             "auto" = auto
         );
-        self.cfg.machine.reboot(&self.cfg.cancel).await.map_err(Error::Failed)
+        self.cfg
+            .machine
+            .reboot(&self.cfg.cancel)
+            .await
+            .map_err(Error::Failed)
     }
 
     /// Downloads and unlocks the version an apply is about, and only that one.
@@ -538,7 +635,8 @@ impl Agent {
                 if self.halted().await {
                     return Err(Error::Halted);
                 }
-                self.spawn(Kind::Apply, |a| async move { a.do_apply(false).await }).map(Some)
+                self.spawn(Kind::Apply, |a| async move { a.do_apply(false).await })
+                    .map(Some)
             }
             "maintenance" => {
                 let mut inner = self.lock();
@@ -548,17 +646,26 @@ impl Agent {
                 let digest = offered.map(|i| i.image_digest.clone()).unwrap_or_default();
                 inner.st.pending_digest = digest;
                 inner.save();
-                log!(self.cfg.log, Info, "update will be applied in the maintenance window");
+                log!(
+                    self.cfg.log,
+                    Info,
+                    "update will be applied in the maintenance window"
+                );
                 Ok(None)
             }
-            _ => Err(Error::Invalid("when must be \"now\" or \"maintenance\"".into())),
+            _ => Err(Error::Invalid(
+                "when must be \"now\" or \"maintenance\"".into(),
+            )),
         }
     }
 
     /// A person wants the build of the channel although it is older than the
     /// running one. Without such a build nothing changes.
     pub async fn allow_older(&self) -> Result<(), Error> {
-        let h = self.refresh(&self.cfg.cancel).await.ok_or(Error::NoUpdate)?;
+        let h = self
+            .refresh(&self.cfg.cancel)
+            .await
+            .ok_or(Error::NoUpdate)?;
         let old = older_in_channel(&h).ok_or(Error::NoUpdate)?;
         let mut inner = self.lock();
         inner.st.older_asked.clone_from(&old.image_digest);
@@ -579,10 +686,14 @@ impl Agent {
         if self.cfg.rollout.is_none() {
             return false;
         }
-        let Some(h) = self.refresh(&self.cfg.cancel).await else { return false };
+        let Some(h) = self.refresh(&self.cfg.cancel).await else {
+            return false;
+        };
         let (digest, channel) = {
             let inner = self.lock();
-            let Some(offered) = inner.offered(&h) else { return false };
+            let Some(offered) = inner.offered(&h) else {
+                return false;
+            };
             (offered.image_digest.clone(), inner.settings.channel.clone())
         };
         !self.released(&channel, &digest, true).await
@@ -613,7 +724,11 @@ impl Agent {
             }
             if reboot {
                 log!(a.cfg.log, Info, "rebooting into the previous deployment");
-                a.cfg.machine.reboot(&a.cfg.cancel).await.map_err(Error::Failed)?;
+                a.cfg
+                    .machine
+                    .reboot(&a.cfg.cancel)
+                    .await
+                    .map_err(Error::Failed)?;
             }
             Ok(())
         })
@@ -624,18 +739,29 @@ impl Agent {
     }
 
     /// Checks and stores a change. Another channel starts `bootc switch`.
-    pub fn set_settings(self: &Arc<Self>, patch: &Patch) -> Result<(Settings, Option<Operation>), Error> {
+    pub fn set_settings(
+        self: &Arc<Self>,
+        patch: &Patch,
+    ) -> Result<(Settings, Option<Operation>), Error> {
         let (before, next, image) = {
             let mut inner = self.lock();
             let next = inner.settings.with(patch).map_err(Error::Invalid)?;
-            let image =
-                patch.channel.as_ref().and_then(|c| inner.channel_image(c, &self.cfg.default_repo));
+            let image = patch
+                .channel
+                .as_ref()
+                .and_then(|c| inner.channel_image(c, &self.cfg.default_repo));
             if let (Some(_), Some(running)) = (&image, &inner.op) {
                 return Err(Error::Busy(running.clone()));
             }
-            self.store.save(&next).map_err(|e| Error::Failed(e.to_string()))?;
+            self.store
+                .save(&next)
+                .map_err(|e| Error::Failed(e.to_string()))?;
             inner.have_settings = true;
-            (std::mem::replace(&mut inner.settings, next.clone()), next, image)
+            (
+                std::mem::replace(&mut inner.settings, next.clone()),
+                next,
+                image,
+            )
         };
         log!(
             self.cfg.log,
@@ -645,13 +771,19 @@ impl Agent {
             "auto" = next.auto,
             "window" = next.window
         );
-        let Some(image) = image else { return Ok((next, None)) };
+        let Some(image) = image else {
+            return Ok((next, None));
+        };
         let to = next.channel.clone();
         let op = self.spawn(Kind::Switch, move |a| async move {
             log!(a.cfg.log, Info, "switching channel", "image" = image);
             if let Err(e) = a.bootc.switch(&a.cfg.cancel, &image).await {
                 a.back_to_channel(&to, before.channel);
-                return Err(if e.no_such_image() { Error::Version(Other::Empty, to) } else { e.into() });
+                return Err(if e.no_such_image() {
+                    Error::Version(Other::Empty, to)
+                } else {
+                    e.into()
+                });
             }
             let mut inner = a.lock();
             inner.st.downloaded.clear();
@@ -668,11 +800,19 @@ impl Agent {
         if inner.settings.channel != from {
             return; // changed again meanwhile
         }
-        let next = Settings { channel: to, ..inner.settings.clone() };
+        let next = Settings {
+            channel: to,
+            ..inner.settings.clone()
+        };
         match self.store.save(&next) {
             Ok(()) => inner.settings = next,
             Err(e) => {
-                log!(self.cfg.log, Warn, "the channel in the settings could not be set back", "err" = e.to_string());
+                log!(
+                    self.cfg.log,
+                    Warn,
+                    "the channel in the settings could not be set back",
+                    "err" = e.to_string()
+                );
             }
         }
     }
@@ -682,7 +822,13 @@ impl Agent {
     /// Steps every `every` until the agent stops, after a first `delay`.
     pub async fn run(&self, delay: Duration, every: Duration) {
         let mut pause = delay;
-        while self.cfg.cancel.run_until_cancelled(tokio::time::sleep(pause)).await.is_some() {
+        while self
+            .cfg
+            .cancel
+            .run_until_cancelled(tokio::time::sleep(pause))
+            .await
+            .is_some()
+        {
             self.tick(self.now()).await;
             pause = every;
         }
@@ -696,32 +842,54 @@ impl Agent {
             if inner.op.is_some() {
                 return;
             }
-            (inner.settings.clone(), inner.st.last_check, inner.st.last_attempt)
+            (
+                inner.settings.clone(),
+                inner.st.last_check,
+                inner.st.last_attempt,
+            )
         };
-        if passed(now, last_check, self.cfg.check_interval) && passed(now, last_attempt, RETRY_AFTER) {
+        if passed(now, last_check, self.cfg.check_interval)
+            && passed(now, last_attempt, RETRY_AFTER)
+        {
             let _ = self.run_auto(Kind::Check, self.do_check()).await;
         }
 
-        let Some(mut h) = self.refresh(&self.cfg.cancel).await else { return };
+        let Some(mut h) = self.refresh(&self.cfg.cancel).await else {
+            return;
+        };
         self.confirm_var(&h).await;
         let (next, wanted) = {
             let mut inner = self.lock();
             inner.bind_request(&h, self.now());
             let next = inner.newer(&h).map(|i| i.image_digest.clone());
             let itself = settings.auto != AutoMode::Off && inner.by_itself(&h, inner.newer(&h));
-            (next, Wanted { itself, asked: inner.st.pending_apply })
+            (
+                next,
+                Wanted {
+                    itself,
+                    asked: inner.st.pending_apply,
+                },
+            )
         };
         // Also with an older version downloaded: the newer one takes its place.
         if let Some(digest) = next
             && !h.rollback_queued
             && wanted.any()
             && self.may_retry(Kind::Download, now)
-            && self.released(&settings.channel, &digest, wanted.asked).await
+            && self
+                .released(&settings.channel, &digest, wanted.asked)
+                .await
         {
-            if self.run_auto(Kind::Download, self.do_download()).await.is_err() {
+            if self
+                .run_auto(Kind::Download, self.do_download())
+                .await
+                .is_err()
+            {
                 return;
             }
-            let Some(after) = self.refresh(&self.cfg.cancel).await else { return };
+            let Some(after) = self.refresh(&self.cfg.cancel).await else {
+                return;
+            };
             h = after;
         }
 
@@ -732,7 +900,13 @@ impl Agent {
             inner.bind_request(&h, self.now());
             let staged = h.staged.as_ref().and_then(|s| s.image.as_ref());
             let itself = settings.auto == AutoMode::Install && inner.by_itself(&h, staged);
-            (inner.phase(&h), Wanted { itself, asked: inner.st.pending_apply })
+            (
+                inner.phase(&h),
+                Wanted {
+                    itself,
+                    asked: inner.st.pending_apply,
+                },
+            )
         };
         if !wanted.any() || !matches!(phase, Phase::Downloaded | Phase::Staged) {
             return;
@@ -741,7 +915,10 @@ impl Agent {
         // update also waits for its share. A staged one was let through before
         // (or the person staged it): only a halt stops it.
         let let_through = wanted.asked || phase == Phase::Staged;
-        if !self.released(&settings.channel, h.staged_digest(), let_through).await {
+        if !self
+            .released(&settings.channel, h.staged_digest(), let_through)
+            .await
+        {
             return;
         }
         if !Window::parse(&settings.window).is_ok_and(|w| w.contains(&now)) {
@@ -751,7 +928,12 @@ impl Agent {
             let mut inner = self.lock();
             if passed(now, inner.last_postpone, Duration::from_secs(15 * 60)) {
                 inner.last_postpone = Some(now);
-                log!(self.cfg.log, Info, "update postponed: the machine is in use", "reason" = reason);
+                log!(
+                    self.cfg.log,
+                    Info,
+                    "update postponed: the machine is in use",
+                    "reason" = reason
+                );
             }
             return;
         }
@@ -767,7 +949,9 @@ impl Agent {
     /// Asks the rollout whether the update `digest` is for this device now.
     /// When a person asked for it, only a halt says no.
     async fn released(&self, channel: &str, digest: &str, asked: bool) -> bool {
-        let Some(rollout) = &self.cfg.rollout else { return true };
+        let Some(rollout) = &self.cfg.rollout else {
+            return true;
+        };
         if digest.is_empty() {
             return true;
         }
@@ -785,7 +969,9 @@ impl Agent {
             inner.last_rollout.replace(d.clone())
         };
         let ok = d.allowed || (asked && !halted);
-        if before.is_none_or(|b| (b.reason, b.percent, b.allowed) != (d.reason, d.percent, d.allowed)) {
+        if before
+            .is_none_or(|b| (b.reason, b.percent, b.allowed) != (d.reason, d.percent, d.allowed))
+        {
             if ok {
                 log!(
                     self.cfg.log,
@@ -816,10 +1002,19 @@ impl Agent {
     /// Why the machine must not restart by itself now. No answer counts as in
     /// use: never restart blindly.
     async fn in_use(&self) -> Option<String> {
-        self.cfg.veto.busy(&self.cfg.cancel).await.unwrap_or_else(|e| {
-            log!(self.cfg.log, Warn, "cannot ask the media server about playback, postponing", "err" = e);
-            Some(format!("media server did not answer: {e}"))
-        })
+        self.cfg
+            .veto
+            .busy(&self.cfg.cancel)
+            .await
+            .unwrap_or_else(|e| {
+                log!(
+                    self.cfg.log,
+                    Warn,
+                    "cannot ask the media server about playback, postponing",
+                    "err" = e
+                );
+                Some(format!("media server did not answer: {e}"))
+            })
     }
 }
 

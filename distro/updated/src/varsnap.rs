@@ -97,14 +97,14 @@ pub struct Update {
 }
 
 /// The marker of an update being tried (pending.json).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Pending {
     pub snapshot: String,
     pub created: DateTime<Utc>,
     #[serde(flatten)]
     pub update: Update,
     /// The new deployment has booted at least once since the snapshot.
-    #[serde(default)]
     pub to_booted: bool,
 }
 
@@ -125,25 +125,27 @@ pub enum SnapshotKind {
 }
 
 /// One snapshot of @var.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Snapshot {
     pub name: String,
     pub kind: SnapshotKind,
     pub created: DateTime<Utc>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub from_version: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub to_version: String,
 }
 
 /// What the last restore did (last-restore.json).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Restore {
     pub at: DateTime<Utc>,
     pub snapshot: String,
     pub replaced: String,
     /// The version that did not hold.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
 }
 
@@ -159,7 +161,11 @@ pub struct State {
 
 /// The API has always said `null` for "no snapshots yet".
 fn null_when_empty<S: Serializer>(list: &[Snapshot], s: S) -> Result<S::Ok, S::Error> {
-    if list.is_empty() { s.serialize_none() } else { list.serialize(s) }
+    if list.is_empty() {
+        s.serialize_none()
+    } else {
+        list.serialize(s)
+    }
 }
 
 /// What `boot` did.
@@ -182,7 +188,12 @@ pub enum BootAction {
 #[async_trait]
 pub trait Btrfs: Send + Sync {
     /// Mounts the top level (subvolid=5) of the filesystem on `dev` at `dir`.
-    async fn mount_top(&self, cancel: &CancellationToken, dev: &str, dir: &Path) -> Result<(), String>;
+    async fn mount_top(
+        &self,
+        cancel: &CancellationToken,
+        dev: &str,
+        dir: &Path,
+    ) -> Result<(), String>;
     /// Also when the agent is stopping: nothing may stay mounted.
     async fn unmount(&self, dir: &Path) -> Result<(), String>;
     async fn snapshot(
@@ -201,13 +212,24 @@ pub struct Tools;
 
 /// The paths are made here of ASCII names and the subvolume of fstab.
 fn arg(path: &Path) -> Result<&str, String> {
-    path.to_str().ok_or_else(|| format!("{}: not UTF-8", path.display()))
+    path.to_str()
+        .ok_or_else(|| format!("{}: not UTF-8", path.display()))
 }
 
 #[async_trait]
 impl Btrfs for Tools {
-    async fn mount_top(&self, cancel: &CancellationToken, dev: &str, dir: &Path) -> Result<(), String> {
-        process::run("mount", &["-t", "btrfs", "-o", "subvolid=5,noatime", dev, arg(dir)?], cancel).await
+    async fn mount_top(
+        &self,
+        cancel: &CancellationToken,
+        dev: &str,
+        dir: &Path,
+    ) -> Result<(), String> {
+        process::run(
+            "mount",
+            &["-t", "btrfs", "-o", "subvolid=5,noatime", dev, arg(dir)?],
+            cancel,
+        )
+        .await
     }
 
     async fn unmount(&self, dir: &Path) -> Result<(), String> {
@@ -230,7 +252,12 @@ impl Btrfs for Tools {
     }
 
     async fn set_read_only(&self, cancel: &CancellationToken, path: &Path) -> Result<(), String> {
-        process::run("btrfs", &["property", "set", "-ts", arg(path)?, "ro", "true"], cancel).await
+        process::run(
+            "btrfs",
+            &["property", "set", "-ts", arg(path)?, "ro", "true"],
+            cancel,
+        )
+        .await
     }
 
     async fn delete(&self, cancel: &CancellationToken, path: &Path) -> Result<(), String> {
@@ -282,12 +309,17 @@ impl Top {
     /// `base`, or `base-2` and so on when there is one already.
     fn free_name(&self, base: String) -> String {
         let free = |name: &String| {
-            self.snapshot(name).symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+            self.snapshot(name)
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
         };
         if free(&base) {
             return base;
         }
-        (2..).map(|n: u32| format!("{base}-{n}")).find(free).unwrap_or(base)
+        (2..)
+            .map(|n: u32| format!("{base}-{n}"))
+            .find(free)
+            .unwrap_or(base)
     }
 
     /// The snapshots, the oldest first: their names are their times.
@@ -299,7 +331,9 @@ impl Top {
         let mut list = Vec::new();
         for entry in entries {
             let entry = entry?;
-            let Ok(name) = entry.file_name().into_string() else { continue };
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
             if name.starts_with('.') || !entry.file_type()?.is_dir() {
                 continue;
             }
@@ -366,7 +400,10 @@ impl Manager {
         let subvol = var_subvol(&self.fstab)?;
         let dev = mount_source(&self.mountinfo, &self.sysroot, "btrfs")?;
         json::create_private_dir(&self.mount_dir)?;
-        self.tools.mount_top(cancel, &dev, &self.mount_dir).await.map_err(Error::Failed)?;
+        self.tools
+            .mount_top(cancel, &dev, &self.mount_dir)
+            .await
+            .map_err(Error::Failed)?;
         let top = Top {
             var: self.mount_dir.join(&subvol),
             snapshots: self.mount_dir.join(format!("{subvol}-snapshots")),
@@ -375,7 +412,11 @@ impl Manager {
             Ok(_) => work(&top).await,
             Err(e) => Err(no_layout(format_args!("{}: {e}", top.var.display()))),
         };
-        let unmounted = self.tools.unmount(&self.mount_dir).await.map_err(Error::Failed);
+        let unmounted = self
+            .tools
+            .unmount(&self.mount_dir)
+            .await
+            .map_err(Error::Failed);
         let done = done?;
         unmounted?;
         Ok(done)
@@ -383,7 +424,11 @@ impl Manager {
 
     /// Runs early in boot, before /var is mounted, with the ostree checksum of
     /// the booted deployment ("" when it is not known).
-    pub async fn boot(&self, cancel: &CancellationToken, booted: &str) -> Result<BootAction, Error> {
+    pub async fn boot(
+        &self,
+        cancel: &CancellationToken,
+        booted: &str,
+    ) -> Result<BootAction, Error> {
         self.with_top(cancel, async |top| {
             let Some(mut p) = exists(json::read::<Pending>(&top.pending()))? else {
                 return Ok(BootAction::Nothing);
@@ -417,7 +462,12 @@ impl Manager {
         .await
     }
 
-    async fn restore(&self, cancel: &CancellationToken, top: &Top, p: &Pending) -> Result<(), Error> {
+    async fn restore(
+        &self,
+        cancel: &CancellationToken,
+        top: &Top,
+        p: &Pending,
+    ) -> Result<(), Error> {
         let from = top.snapshot(&p.snapshot);
         fs::metadata(&from).map_err(|e| Error::Failed(format!("snapshot {}: {e}", p.snapshot)))?;
         let now = (self.now)();
@@ -433,7 +483,13 @@ impl Manager {
             }));
         }
         if let Err(e) = self.tools.set_read_only(cancel, &aside).await {
-            log!(self.log, Warn, "cannot make the replaced /var read-only", "path" = replaced, "err" = e);
+            log!(
+                self.log,
+                Warn,
+                "cannot make the replaced /var read-only",
+                "path" = replaced,
+                "err" = e
+            );
         }
         let about = Snapshot {
             name: replaced.clone(),
@@ -443,7 +499,12 @@ impl Manager {
             to_version: p.from_version.clone(),
         };
         if let Err(e) = json::write_atomic(&top.about(&replaced), &about) {
-            log!(self.log, Warn, "cannot write snapshot metadata", "err" = e.to_string());
+            log!(
+                self.log,
+                Warn,
+                "cannot write snapshot metadata",
+                "err" = e.to_string()
+            );
         }
         let record = Restore {
             at: now,
@@ -452,7 +513,12 @@ impl Manager {
             version: p.to_version.clone(),
         };
         if let Err(e) = json::write_atomic(&top.last_restore(), &record) {
-            log!(self.log, Warn, "cannot write restore record", "err" = e.to_string());
+            log!(
+                self.log,
+                Warn,
+                "cannot write restore record",
+                "err" = e.to_string()
+            );
         }
         fs::remove_file(top.pending())?;
         log!(
@@ -472,7 +538,12 @@ impl Manager {
         let list = match top.list() {
             Ok(list) => list,
             Err(e) => {
-                log!(self.log, Warn, "cannot list /var snapshots", "err" = e.to_string());
+                log!(
+                    self.log,
+                    Warn,
+                    "cannot list /var snapshots",
+                    "err" = e.to_string()
+                );
                 return;
             }
         };
@@ -482,12 +553,23 @@ impl Manager {
                 break;
             }
             if let Err(e) = self.tools.delete(cancel, &top.snapshot(&name)).await {
-                log!(self.log, Warn, "cannot delete old /var snapshot", "snapshot" = name, "err" = e);
+                log!(
+                    self.log,
+                    Warn,
+                    "cannot delete old /var snapshot",
+                    "snapshot" = name,
+                    "err" = e
+                );
                 continue;
             }
             let _ = fs::remove_file(top.about(&name));
             extra -= 1;
-            log!(self.log, Info, "old /var snapshot deleted", "snapshot" = name);
+            log!(
+                self.log,
+                Info,
+                "old /var snapshot deleted",
+                "snapshot" = name
+            );
         }
     }
 }
@@ -499,7 +581,10 @@ impl VarSnap for Manager {
             json::create_private_dir(&top.snapshots)?;
             let now = (self.now)();
             let name = top.free_name(stamp(now));
-            self.tools.snapshot(cancel, &top.var, &top.snapshot(&name), true).await.map_err(Error::Failed)?;
+            self.tools
+                .snapshot(cancel, &top.var, &top.snapshot(&name), true)
+                .await
+                .map_err(Error::Failed)?;
             let about = Snapshot {
                 name: name.clone(),
                 kind: SnapshotKind::PreUpdate,
@@ -508,7 +593,12 @@ impl VarSnap for Manager {
                 to_version: update.to_version.clone(),
             };
             json::write_atomic(&top.about(&name), &about)?;
-            let pending = Pending { snapshot: name.clone(), created: now, update, to_booted: false };
+            let pending = Pending {
+                snapshot: name.clone(),
+                created: now,
+                update,
+                to_booted: false,
+            };
             json::write_atomic(&top.pending(), &pending)?;
             log!(
                 self.log,
@@ -542,7 +632,9 @@ fn var_subvol(fstab: &Path) -> Result<String, Error> {
     let text = fs::read(fstab).map_err(|e| no_layout(format_args!("{}: {e}", fstab.display())))?;
     for line in String::from_utf8_lossy(&text).lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        let [dev, "/var", kind, options, ..] = fields[..] else { continue };
+        let [dev, "/var", kind, options, ..] = fields[..] else {
+            continue;
+        };
         if dev.starts_with('#') {
             continue;
         }
@@ -566,11 +658,19 @@ fn var_subvol(fstab: &Path) -> Result<String, Error> {
 /// mountinfo file.
 fn mount_source(mountinfo: &Path, target: &Path, kind: &str) -> Result<String, Error> {
     let text = fs::read(mountinfo)?;
-    for (mount, filesystem) in String::from_utf8_lossy(&text).lines().filter_map(|l| l.split_once(" - ")) {
-        let (Some(at), mut fields) = (mount.split_whitespace().nth(4), filesystem.split_whitespace()) else {
+    for (mount, filesystem) in String::from_utf8_lossy(&text)
+        .lines()
+        .filter_map(|l| l.split_once(" - "))
+    {
+        let (Some(at), mut fields) = (
+            mount.split_whitespace().nth(4),
+            filesystem.split_whitespace(),
+        ) else {
             continue;
         };
-        let (Some(found), Some(source)) = (fields.next(), fields.next()) else { continue };
+        let (Some(found), Some(source)) = (fields.next(), fields.next()) else {
+            continue;
+        };
         if Path::new(&unescape(at)) != target {
             continue;
         }
@@ -581,14 +681,24 @@ fn mount_source(mountinfo: &Path, target: &Path, kind: &str) -> Result<String, E
             .into_string()
             .map_err(|s| Error::Failed(format!("{}: not UTF-8", s.display())));
     }
-    Err(no_layout(format_args!("{} is not mounted", target.display())))
+    Err(no_layout(format_args!(
+        "{} is not mounted",
+        target.display()
+    )))
 }
 
 /// `\040` is a space in mountinfo.
 fn unescape(s: &str) -> OsString {
     let (mut rest, mut out) = (s.as_bytes(), Vec::with_capacity(s.len()));
     while let [first, tail @ ..] = rest {
-        if let [b'\\', a @ b'0'..=b'3', b @ b'0'..=b'7', c @ b'0'..=b'7', tail @ ..] = rest {
+        if let [
+            b'\\',
+            a @ b'0'..=b'3',
+            b @ b'0'..=b'7',
+            c @ b'0'..=b'7',
+            tail @ ..,
+        ] = rest
+        {
             out.push((a - b'0') << 6 | (b - b'0') << 3 | (c - b'0'));
             rest = tail;
         } else {
@@ -610,9 +720,16 @@ pub fn booted_checksum(cmdline: &Path, sysroot: &Path) -> io::Result<String> {
         .find_map(|f| f.strip_prefix("ostree="))
         .ok_or_else(|| io::Error::other("no ostree= on the kernel command line"))?;
     let path = fs::canonicalize(sysroot.join(link.trim_start_matches('/')))?;
-    match path.file_name().and_then(|n| n.to_str()).and_then(|n| n.rsplit_once('.')) {
+    match path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.rsplit_once('.'))
+    {
         Some((checksum, _)) if !checksum.is_empty() => Ok(checksum.to_owned()),
-        _ => Err(io::Error::other(format!("unexpected deployment path {}", path.display()))),
+        _ => Err(io::Error::other(format!(
+            "unexpected deployment path {}",
+            path.display()
+        ))),
     }
 }
 

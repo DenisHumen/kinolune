@@ -37,7 +37,10 @@ impl Drop for Socket {
 
 impl Socket {
     fn inherited(listener: UnixListener) -> Socket {
-        Socket { listener, file: None }
+        Socket {
+            listener,
+            file: None,
+        }
     }
 
     /// Creates a socket that only root and `group` may use.
@@ -47,7 +50,10 @@ impl Socket {
         }
         let _ = fs::remove_file(path); // left over by a run that crashed
         let listener = UnixListener::bind(path)?;
-        let socket = Socket { listener, file: Some(path.to_owned()) };
+        let socket = Socket {
+            listener,
+            file: Some(path.to_owned()),
+        };
         fs::set_permissions(path, fs::Permissions::from_mode(0o660))?;
         if let Some(gid) = group_id(group) {
             let _ = chown(path, None, Some(gid));
@@ -64,7 +70,9 @@ impl Socket {
 
     pub fn path(&self) -> String {
         let address = self.listener.local_addr().ok();
-        address.and_then(|a| Some(a.as_pathname()?.display().to_string())).unwrap_or_default()
+        address
+            .and_then(|a| Some(a.as_pathname()?.display().to_string()))
+            .unwrap_or_default()
     }
 }
 
@@ -78,13 +86,23 @@ fn group_id(name: &str) -> Option<u32> {
 }
 
 /// Creates the sockets; no session socket when its path is empty.
-pub fn create(api: &str, api_group: &str, session: &str, session_group: &str) -> io::Result<Sockets> {
+pub fn create(
+    api: &str,
+    api_group: &str,
+    session: &str,
+    session_group: &str,
+) -> io::Result<Sockets> {
     let at = |path: &str, group| {
-        Socket::create(Path::new(path), group).map_err(|e| io::Error::new(e.kind(), format!("listen {path}: {e}")))
+        Socket::create(Path::new(path), group)
+            .map_err(|e| io::Error::new(e.kind(), format!("listen {path}: {e}")))
     };
     Ok(Sockets {
         api: at(api, api_group)?,
-        session: if session.is_empty() { None } else { Some(at(session, session_group)?) },
+        session: if session.is_empty() {
+            None
+        } else {
+            Some(at(session, session_group)?)
+        },
         activated: false,
     })
 }
@@ -104,7 +122,8 @@ pub fn from_systemd() -> io::Result<Option<Sockets>> {
     let mut names = names.split(':');
     let (mut api, mut session) = (None, None);
     for fd in (3..).take(count as usize) {
-        let listener = take(fd).map_err(|e| io::Error::new(e.kind(), format!("socket activation: {e}")))?;
+        let listener =
+            take(fd).map_err(|e| io::Error::new(e.kind(), format!("socket activation: {e}")))?;
         match names.next().unwrap_or_default() {
             "session" => session = Some(Socket::inherited(listener)),
             _ if api.is_none() => api = Some(Socket::inherited(listener)),
@@ -112,7 +131,11 @@ pub fn from_systemd() -> io::Result<Option<Sockets>> {
         }
     }
     let api = api.ok_or_else(|| io::Error::other("socket activation: no API socket"))?;
-    Ok(Some(Sockets { api, session, activated: true }))
+    Ok(Some(Sockets {
+        api,
+        session,
+        activated: true,
+    }))
 }
 
 /// Takes a listening socket that systemd opened for this process.
@@ -164,7 +187,12 @@ mod tests {
         assert!(!s.activated && private(&dir.path().join("session.sock")));
         assert_eq!(s.api.path(), at("api.sock"));
         drop(s);
-        assert!(create(&at("api.sock"), "", "", "").unwrap().session.is_none());
+        assert!(
+            create(&at("api.sock"), "", "", "")
+                .unwrap()
+                .session
+                .is_none()
+        );
     }
 
     #[test]

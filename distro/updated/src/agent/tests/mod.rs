@@ -107,8 +107,15 @@ impl FakeVeto {
 impl Veto for Arc<FakeVeto> {
     async fn busy(&self, _: &CancellationToken) -> Result<Option<String>, String> {
         let mut answers = self.0.lock().unwrap();
-        let answer = if answers.len() > 1 { answers.pop_front() } else { answers.front().copied() };
-        answer.unwrap_or(FREE).map(|r| r.map(str::to_owned)).map_err(str::to_owned)
+        let answer = if answers.len() > 1 {
+            answers.pop_front()
+        } else {
+            answers.front().copied()
+        };
+        answer
+            .unwrap_or(FREE)
+            .map(|r| r.map(str::to_owned))
+            .map_err(str::to_owned)
     }
 }
 
@@ -149,7 +156,11 @@ struct FakeVar {
 
 #[async_trait]
 impl VarSnap for Arc<FakeVar> {
-    async fn prepare(&self, _: &CancellationToken, update: varsnap::Update) -> Result<String, varsnap::Error> {
+    async fn prepare(
+        &self,
+        _: &CancellationToken,
+        update: varsnap::Update,
+    ) -> Result<String, varsnap::Error> {
         if let Some(fails) = *self.fails.lock().unwrap() {
             return Err(fails());
         }
@@ -223,7 +234,11 @@ impl Env {
             healthy: AtomicBool::new(false),
             var_goes_back: AtomicBool::new(false),
         });
-        let (dir, veto, log) = (tempfile::tempdir().unwrap(), Arc::new(FakeVeto::default()), Buffer::default());
+        let (dir, veto, log) = (
+            tempfile::tempdir().unwrap(),
+            Arc::new(FakeVeto::default()),
+            Buffer::default(),
+        );
         let config = config(&dir, &veto, &machine, &log);
         let a = Agent::new(config, client(&fb));
         let mut e = Env {
@@ -244,7 +259,10 @@ impl Env {
     /// With snapshots of /var.
     async fn with_var() -> Env {
         let mut e = Env::new().await;
-        e.var = Some(Arc::new(FakeVar { state_file: e.dir.path().join("state.json"), ..Default::default() }));
+        e.var = Some(Arc::new(FakeVar {
+            state_file: e.dir.path().join("state.json"),
+            ..Default::default()
+        }));
         e.restart().await;
         e
     }
@@ -256,7 +274,10 @@ impl Env {
             .map(|i| format!("machine-{i}"))
             .find(|id| (crate::rollout::cohort(id, V2.digest) < 50) == inside)
             .unwrap();
-        e.rollout = Some(Arc::new(FakeRollout { manifest: Mutex::new(None), machine }));
+        e.rollout = Some(Arc::new(FakeRollout {
+            manifest: Mutex::new(None),
+            machine,
+        }));
         e.restart().await;
         e
     }
@@ -271,7 +292,10 @@ impl Env {
         let config = Config {
             default_auto: self.default_auto,
             var_snap: self.var.clone().map(|v| Box::new(v) as Box<dyn VarSnap>),
-            rollout: self.rollout.clone().map(|r| Box::new(r) as Box<dyn Rollout>),
+            rollout: self
+                .rollout
+                .clone()
+                .map(|r| Box::new(r) as Box<dyn Rollout>),
             ..config(&self.dir, &self.veto, &self.machine, &self.log)
         };
         self.a = Agent::new(config, client(&self.fb));
@@ -299,7 +323,12 @@ impl Env {
     }
     /// The operation, code and version of the last error.
     async fn last_error(&self) -> (String, String, String) {
-        let e = self.status().await.update.last_error.expect("no error is shown");
+        let e = self
+            .status()
+            .await
+            .update
+            .last_error
+            .expect("no error is shown");
         (e.op, e.code, e.version)
     }
 
@@ -317,14 +346,21 @@ impl Env {
         self.a.wait().await;
     }
     async fn install_in_the_window(&self) {
-        assert!(self.a.apply("maintenance").await.unwrap().is_none(), "an operation started");
+        assert!(
+            self.a.apply("maintenance").await.unwrap().is_none(),
+            "an operation started"
+        );
     }
     async fn set(&self, patch: Patch) {
         self.a.set_settings(&patch).unwrap();
         self.a.wait().await;
     }
     async fn set_auto(&self, auto: &str) {
-        self.set(Patch { auto: Some(auto.into()), ..Patch::default() }).await;
+        self.set(Patch {
+            auto: Some(auto.into()),
+            ..Patch::default()
+        })
+        .await;
     }
     async fn tick(&self) {
         self.a.tick(NOW.get()).await;
@@ -355,14 +391,23 @@ impl Env {
     /// What is offered, in which phase, and what is staged ("" for nothing).
     async fn expect(&self, phase: Phase, offered: Image, staged: &str) {
         let st = self.status().await;
-        let digest = |d: &Option<status::Deployment>| d.as_ref().map(|d| d.digest.clone()).unwrap_or_default();
-        let got = (st.update.state, digest(&st.update.available), digest(&st.staged));
+        let digest = |d: &Option<status::Deployment>| {
+            d.as_ref().map(|d| d.digest.clone()).unwrap_or_default()
+        };
+        let got = (
+            st.update.state,
+            digest(&st.update.available),
+            digest(&st.staged),
+        );
         assert_eq!(got, (phase, offered.digest.to_owned(), staged.to_owned()));
     }
 }
 
 fn client(fb: &Arc<FakeBootc>) -> bootc::Client {
-    bootc::Client { runner: fb.clone(), enforce_signature_policy: false }
+    bootc::Client {
+        runner: fb.clone(),
+        enforce_signature_policy: false,
+    }
 }
 
 fn config(dir: &TempDir, veto: &Arc<FakeVeto>, machine: &Arc<FakeMachine>, log: &Buffer) -> Config {

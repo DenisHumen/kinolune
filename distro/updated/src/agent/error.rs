@@ -47,9 +47,13 @@ pub enum Other {
 impl Other {
     fn words(self, version: &str) -> String {
         match self {
-            Other::Replaced => format!("the chosen version was replaced by {version}: choose again"),
+            Other::Replaced => {
+                format!("the chosen version was replaced by {version}: choose again")
+            }
             Other::Withdrawn => format!("version {version} is no longer in the registry"),
-            Other::Older => format!("version {version} of the channel is older than the running one"),
+            Other::Older => {
+                format!("version {version} of the channel is older than the running one")
+            }
             Other::Empty => format!("nothing is published on the channel {version} yet"),
         }
     }
@@ -82,8 +86,19 @@ impl Error {
 /// client tell them only in English words. "": the words are shown.
 fn known_cause(message: &str) -> &'static str {
     const CAUSES: [(&str, &[&str]); 3] = [
-        (NO_SPACE, &["no space left on device", "disk quota exceeded"]),
-        (SIGNATURE, &["signature was required", "no signature exists", "invalid signature", "source image rejected"]),
+        (
+            NO_SPACE,
+            &["no space left on device", "disk quota exceeded"],
+        ),
+        (
+            SIGNATURE,
+            &[
+                "signature was required",
+                "no signature exists",
+                "invalid signature",
+                "source image rejected",
+            ],
+        ),
         (
             OFFLINE,
             &[
@@ -100,7 +115,10 @@ fn known_cause(message: &str) -> &'static str {
         ),
     ];
     let message = message.to_lowercase();
-    CAUSES.iter().find(|(_, words)| words.iter().any(|w| message.contains(w))).map_or("", |(code, _)| code)
+    CAUSES
+        .iter()
+        .find(|(_, words)| words.iter().any(|w| message.contains(w)))
+        .map_or("", |(code, _)| code)
 }
 
 #[cfg(test)]
@@ -115,9 +133,18 @@ mod tests {
                 r#"get digest: Get "https://ghcr.io/v2/": dial tcp: lookup ghcr.io on 192.0.2.1:53: no such host"#,
                 OFFLINE,
             ),
-            (r#"Get "https://ghcr.io/v2/": net/http: TLS handshake timeout"#, OFFLINE),
-            ("error: Upgrading: Staging: Importing: No space left on device (os error 28)", NO_SPACE),
-            ("Source image rejected: A signature was required, but no signature exists", SIGNATURE),
+            (
+                r#"Get "https://ghcr.io/v2/": net/http: TLS handshake timeout"#,
+                OFFLINE,
+            ),
+            (
+                "error: Upgrading: Staging: Importing: No space left on device (os error 28)",
+                NO_SPACE,
+            ),
+            (
+                "Source image rejected: A signature was required, but no signature exists",
+                SIGNATURE,
+            ),
             ("error: Upgrading: something new", ""),
         ] {
             assert_eq!(known_cause(message), want, "{message}");

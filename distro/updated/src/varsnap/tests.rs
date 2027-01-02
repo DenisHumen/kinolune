@@ -48,7 +48,13 @@ impl Btrfs for Folders {
         self.0.lock().unwrap().mounted -= 1;
         Ok(())
     }
-    async fn snapshot(&self, _: &CancellationToken, from: &Path, to: &Path, ro: bool) -> Result<(), String> {
+    async fn snapshot(
+        &self,
+        _: &CancellationToken,
+        from: &Path,
+        to: &Path,
+        ro: bool,
+    ) -> Result<(), String> {
         let mut f = self.0.lock().unwrap();
         if f.full {
             return Err("no space left on device".into());
@@ -101,10 +107,18 @@ impl Env {
             mountinfo: at("mountinfo"),
             mount_dir: at("top"),
             tools: Box::new(fs.clone()),
-            now: || Utc.with_ymd_and_hms(2026, 11, 26, 3, 0, 0).unwrap() + chrono::Duration::hours(HOUR.get()),
+            now: || {
+                Utc.with_ymd_and_hms(2026, 11, 26, 3, 0, 0).unwrap()
+                    + chrono::Duration::hours(HOUR.get())
+            },
             ..Manager::new(3, Buffer::default().log(Format::Text))
         };
-        let env = Env { dir, fs, m, never: CancellationToken::new() };
+        let env = Env {
+            dir,
+            fs,
+            m,
+            never: CancellationToken::new(),
+        };
         env.write_db("schema=1");
         env
     }
@@ -119,7 +133,12 @@ impl Env {
         fs::read_to_string(self.top(var).join("lib/alpha-media/library.db")).unwrap()
     }
     fn read_only(&self, name: &str) -> bool {
-        self.fs.0.lock().unwrap().read_only.contains(&self.top(name))
+        self.fs
+            .0
+            .lock()
+            .unwrap()
+            .read_only
+            .contains(&self.top(name))
     }
     fn mounted(&self) -> i32 {
         self.fs.0.lock().unwrap().mounted
@@ -215,9 +234,21 @@ async fn three_snapshots_stay() {
     for _ in 0..5 {
         e.prepare().await.unwrap();
     }
-    let names: Vec<String> = e.state().await.snapshots.into_iter().map(|s| s.name).collect();
-    assert_eq!(names, ["20261126T050000Z", "20261126T060000Z", "20261126T070000Z"]);
-    assert!(!e.top("@var-snapshots/20261126T030000Z.json").exists(), "its description stays");
+    let names: Vec<String> = e
+        .state()
+        .await
+        .snapshots
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(
+        names,
+        ["20261126T050000Z", "20261126T060000Z", "20261126T070000Z"]
+    );
+    assert!(
+        !e.top("@var-snapshots/20261126T030000Z.json").exists(),
+        "its description stays"
+    );
 }
 
 #[tokio::test]
@@ -252,7 +283,10 @@ async fn no_layout() {
         "#UUID=abc /var btrfs subvol=@var 0 0\n",
     ] {
         fs::write(&e.m.fstab, fstab).unwrap();
-        assert!(matches!(e.m.boot(&e.never, "old").await, Err(Error::NoLayout(_))), "{fstab}");
+        assert!(
+            matches!(e.m.boot(&e.never, "old").await, Err(Error::NoLayout(_))),
+            "{fstab}"
+        );
     }
     // The subvolume of fstab is not there.
     fs::write(&e.m.fstab, "UUID=abc /var btrfs subvol=@other 0 0\n").unwrap();
@@ -279,17 +313,33 @@ async fn files_keep_their_form() {
 }
 "#
     );
-    assert_eq!(serde_json::json!(State::default()), serde_json::json!({"snapshots": null}));
+    assert_eq!(
+        serde_json::json!(State::default()),
+        serde_json::json!({"snapshots": null})
+    );
 }
 
 #[test]
 fn mount_source_escapes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mountinfo");
-    fs::write(&path, "30 22 0:31 / /sys\\040root ro - btrfs /dev/disk\\040x ro\n").unwrap();
-    assert_eq!(mount_source(&path, Path::new("/sys root"), "btrfs").unwrap(), "/dev/disk x");
-    assert!(matches!(mount_source(&path, Path::new("/sys root"), "xfs"), Err(Error::NoLayout(_))));
-    assert!(matches!(mount_source(&path, Path::new("/other"), "btrfs"), Err(Error::NoLayout(_))));
+    fs::write(
+        &path,
+        "30 22 0:31 / /sys\\040root ro - btrfs /dev/disk\\040x ro\n",
+    )
+    .unwrap();
+    assert_eq!(
+        mount_source(&path, Path::new("/sys root"), "btrfs").unwrap(),
+        "/dev/disk x"
+    );
+    assert!(matches!(
+        mount_source(&path, Path::new("/sys root"), "xfs"),
+        Err(Error::NoLayout(_))
+    ));
+    assert!(matches!(
+        mount_source(&path, Path::new("/other"), "btrfs"),
+        Err(Error::NoLayout(_))
+    ));
 }
 
 #[test]
@@ -299,14 +349,21 @@ fn checksum_of_the_booted_deployment() {
     fs::create_dir_all(ostree.join("deploy/default/deploy/a1b2c3.0")).unwrap();
     fs::create_dir_all(ostree.join("boot.1.1/default/ffee")).unwrap();
     symlink("boot.1.1", ostree.join("boot.1")).unwrap();
-    symlink("../../../deploy/default/deploy/a1b2c3.0", ostree.join("boot.1.1/default/ffee/0")).unwrap();
+    symlink(
+        "../../../deploy/default/deploy/a1b2c3.0",
+        ostree.join("boot.1.1/default/ffee/0"),
+    )
+    .unwrap();
     let cmdline = dir.path().join("cmdline");
     fs::write(
         &cmdline,
         "BOOT_IMAGE=(hd0,gpt2)/boot/vmlinuz root=UUID=abc rw ostree=/ostree/boot.1/default/ffee/0\n",
     )
     .unwrap();
-    assert_eq!(booted_checksum(&cmdline, &dir.path().join("sysroot")).unwrap(), "a1b2c3");
+    assert_eq!(
+        booted_checksum(&cmdline, &dir.path().join("sysroot")).unwrap(),
+        "a1b2c3"
+    );
     fs::write(&cmdline, "root=UUID=abc\n").unwrap();
     assert!(booted_checksum(&cmdline, dir.path()).is_err());
 }

@@ -21,7 +21,8 @@ use crate::settings::{CHANNELS, Settings, Store};
 use crate::{json, varsnap};
 
 /// state.json. Its form is shared with the versions of the agent before and
-/// after this one: an update and a rollback read each other's file.
+/// after this one: an update and a rollback read each other's file. A field
+/// that is not there never costs the rest of it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
@@ -59,41 +60,44 @@ pub struct State {
 }
 
 /// The last applied update, remembered across the restart.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ApplyRecord {
     pub digest: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
     pub at: DateTime<Local>,
     /// The digest that ran before.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub from: String,
     pub result: Outcome,
     /// The snapshot of /var taken right before the restart.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub var_snapshot: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Outcome {
     /// The machine is restarting.
     Pending,
     Booted,
     /// The old deployment came back: greenboot, or a choice of the person.
+    #[default]
     #[serde(other)]
     NotBooted,
 }
 
 /// The last failed operation.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct OpError {
     pub op: String,
     pub message: String,
     /// See `Error::code`; empty for the words of bootc.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub code: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub version: String,
     pub at: DateTime<Local>,
 }
@@ -101,7 +105,13 @@ pub struct OpError {
 impl OpError {
     pub fn new(op: Kind, e: &Error, at: DateTime<Local>) -> Self {
         let (code, version) = e.code();
-        OpError { op: op.name().into(), message: e.to_string(), code: code.into(), version: version.into(), at }
+        OpError {
+            op: op.name().into(),
+            message: e.to_string(),
+            code: code.into(),
+            version: version.into(),
+            at,
+        }
     }
 }
 
@@ -154,7 +164,12 @@ impl Inner {
         let file = dir.join("state.json");
         let st = json::read(&file).unwrap_or_else(|e| {
             if e.kind() == io::ErrorKind::InvalidData {
-                log!(log, Warn, "state unreadable, starting fresh", "err" = e.to_string());
+                log!(
+                    log,
+                    Warn,
+                    "state unreadable, starting fresh",
+                    "err" = e.to_string()
+                );
             }
             State::default()
         });
@@ -200,7 +215,11 @@ impl Inner {
     /// already, or it is not known what it follows.
     pub fn channel_image(&self, channel: &str, default_repo: &str) -> Option<String> {
         let current = self.host.as_ref()?.tracking.as_str();
-        let repo = if current.is_empty() { default_repo } else { split_reference(current).0 };
+        let repo = if current.is_empty() {
+            default_repo
+        } else {
+            split_reference(current).0
+        };
         let want = format!("{repo}:{channel}");
         (!repo.is_empty() && want != current).then_some(want)
     }
@@ -216,13 +235,23 @@ impl Inner {
         let failed = self.st.failed.len();
         self.st.failed.retain(|d| d != booted);
         changed |= failed != self.st.failed.len();
-        let back = self.st.last_apply.as_ref().is_some_and(|la| self.came_back(h, la));
+        let back = self
+            .st
+            .last_apply
+            .as_ref()
+            .is_some_and(|la| self.came_back(h, la));
         if let Some(la) = &mut self.st.last_apply {
             if booted == la.digest {
                 if la.result == Outcome::Pending {
                     la.result = Outcome::Booted;
                     changed = true;
-                    log!(self.log, Info, "update booted", "digest" = la.digest, "version" = la.version);
+                    log!(
+                        self.log,
+                        Info,
+                        "update booted",
+                        "digest" = la.digest,
+                        "version" = la.version
+                    );
                 }
             } else if back {
                 // It started here and the machine is back on the version
@@ -273,7 +302,8 @@ impl Inner {
         }
         let restored = self.var.as_ref().and_then(|v| v.last_restore.as_ref());
         h.rollback_digest() == la.digest
-            || (!la.var_snapshot.is_empty() && restored.is_some_and(|r| r.snapshot == la.var_snapshot))
+            || (!la.var_snapshot.is_empty()
+                && restored.is_some_and(|r| r.snapshot == la.var_snapshot))
     }
 
     /// The version to download; `None` when there is none, or when the staged
@@ -283,11 +313,19 @@ impl Inner {
         if found.image_digest == self.gone || self.refused_older(h, found) {
             return None;
         }
-        let Some(staged) = &h.staged else { return Some(found) };
+        let Some(staged) = &h.staged else {
+            return Some(found);
+        };
         let digest = staged.digest();
         let halted = digest == self.st.halted;
         let locked = self.locked(staged);
-        if halted || (locked && staged.image.as_ref().is_some_and(|i| self.refused_older(h, i))) {
+        if halted
+            || (locked
+                && staged
+                    .image
+                    .as_ref()
+                    .is_some_and(|i| self.refused_older(h, i)))
+        {
             return Some(found);
         }
         // Unlocked: the next restart installs it. Asked for in the window: the
@@ -319,13 +357,16 @@ impl Inner {
     /// that did not fail here before.
     pub fn by_itself(&self, h: &Host, image: Option<&ImageStatus>) -> bool {
         let Some(image) = image else { return false };
-        let (Some(runs), Some(comes)) = (running_built(h), image.built()) else { return false };
+        let (Some(runs), Some(comes)) = (running_built(h), image.built()) else {
+            return false;
+        };
         comes >= runs && !self.st.failed.contains(&image.image_digest)
     }
 
     /// Downloaded, and a restart does not install it.
     fn locked(&self, staged: &BootEntry) -> bool {
-        staged.download_only || (!self.st.downloaded.is_empty() && self.st.downloaded == staged.digest())
+        staged.download_only
+            || (!self.st.downloaded.is_empty() && self.st.downloaded == staged.digest())
     }
 
     pub fn phase(&self, h: &Host) -> Phase {
@@ -346,7 +387,9 @@ impl Inner {
     /// request is dropped and the person is told: another version is not
     /// installed in its name.
     pub fn bind_request(&mut self, h: &Host, now: DateTime<Local>) {
-        let Some(offered) = self.offered(h) else { return };
+        let Some(offered) = self.offered(h) else {
+            return;
+        };
         if !self.st.pending_apply || offered.image_digest == self.st.pending_digest {
             return;
         }
@@ -390,5 +433,8 @@ pub fn older(h: &Host, image: &ImageStatus) -> bool {
 /// The build of the channel when it is older than the running one.
 pub fn older_in_channel(h: &Host) -> Option<&ImageStatus> {
     let staged = h.staged.as_ref().and_then(|s| s.image.as_ref());
-    [h.available(), staged].into_iter().flatten().find(|i| older(h, i))
+    [h.available(), staged]
+        .into_iter()
+        .flatten()
+        .find(|i| older(h, i))
 }

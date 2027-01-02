@@ -82,7 +82,9 @@ impl Slot<'_> {
                     _ => return Err("not true or false"),
                 }
             }
-            Slot::Time(d) => **d = parse_duration(value).ok_or("not a duration like 90s, 30m or 6h")?,
+            Slot::Time(d) => {
+                **d = parse_duration(value).ok_or("not a duration like 90s, 30m or 6h")?
+            }
             Slot::Number(n) => **n = value.parse().map_err(|_| "not a number")?,
         }
         Ok(())
@@ -133,27 +135,34 @@ impl Flags {
         let defaults = self.clone();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            let Some(name) = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')) else { break };
+            let Some(name) = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')) else {
+                break;
+            };
             if name.is_empty() {
                 break;
             }
-            let (name, value) = name.split_once('=').map_or((name, None), |(n, v)| (n, Some(v.to_owned())));
+            let (name, value) = name
+                .split_once('=')
+                .map_or((name, None), |(n, v)| (n, Some(v.to_owned())));
             if matches!(name, "h" | "help") {
                 return Err(Stop::Help(defaults.usage()));
             }
             let mut table = self.table();
             let Some((_, slot, _)) = table.iter_mut().find(|(n, ..)| *n == name) else {
-                return Err(Stop::Wrong(format!("flag provided but not defined: -{name}")));
+                return Err(Stop::Wrong(format!(
+                    "flag provided but not defined: -{name}"
+                )));
             };
             let value = match (value, &slot) {
                 (Some(value), _) => value,
                 (None, Slot::Switch(_)) => "true".into(),
-                (None, _) => {
-                    args.next().ok_or_else(|| Stop::Wrong(format!("flag needs an argument: -{name}")))?
-                }
+                (None, _) => args
+                    .next()
+                    .ok_or_else(|| Stop::Wrong(format!("flag needs an argument: -{name}")))?,
             };
-            slot.set(&value)
-                .map_err(|why| Stop::Wrong(format!("invalid value {value:?} for flag -{name}: {why}")))?;
+            slot.set(&value).map_err(|why| {
+                Stop::Wrong(format!("invalid value {value:?} for flag -{name}: {why}"))
+            })?;
         }
         Ok(self)
     }
@@ -169,11 +178,27 @@ impl Flags {
     fn table(&mut self) -> [(&'static str, Slot<'_>, &'static str); 22] {
         use Slot::{Number, Switch, Text, Time};
         [
-            ("socket", Text(&mut self.socket), "unix socket when not socket-activated"),
-            ("socket-group", Text(&mut self.socket_group), "group that may use the socket (when not socket-activated)"),
-            ("state-dir", Text(&mut self.state_dir), "settings and state directory"),
+            (
+                "socket",
+                Text(&mut self.socket),
+                "unix socket when not socket-activated",
+            ),
+            (
+                "socket-group",
+                Text(&mut self.socket_group),
+                "group that may use the socket (when not socket-activated)",
+            ),
+            (
+                "state-dir",
+                Text(&mut self.state_dir),
+                "settings and state directory",
+            ),
             ("bootc", Text(&mut self.bootc), "bootc binary"),
-            ("version-file", Text(&mut self.version_file), "image version file"),
+            (
+                "version-file",
+                Text(&mut self.version_file),
+                "image version file",
+            ),
             (
                 "media-activity-url",
                 Text(&mut self.media_activity_url),
@@ -194,21 +219,37 @@ impl Flags {
                 Text(&mut self.default_auto),
                 "automatic mode until the user chooses one: off, download or install",
             ),
-            ("reboot-command", Text(&mut self.reboot_command), "command that reboots the machine"),
-            ("check-interval", Time(&mut self.check_interval), "time between automatic checks"),
+            (
+                "reboot-command",
+                Text(&mut self.reboot_command),
+                "command that reboots the machine",
+            ),
+            (
+                "check-interval",
+                Time(&mut self.check_interval),
+                "time between automatic checks",
+            ),
             ("tick", Time(&mut self.tick), "scheduler step"),
             (
                 "start-delay",
                 Time(&mut self.start_delay),
                 "wait before the first scheduler step (network, media server)",
             ),
-            ("log-level", Text(&mut self.log_level), "debug, info, warn or error"),
+            (
+                "log-level",
+                Text(&mut self.log_level),
+                "debug, info, warn or error",
+            ),
             (
                 "var-snapshots",
                 Switch(&mut self.var_snapshots),
                 "snapshot the @var subvolume before an update and restore it after a failed one (DIST-010)",
             ),
-            ("var-keep", Number(&mut self.var_keep), "how many /var snapshots to keep"),
+            (
+                "var-keep",
+                Number(&mut self.var_keep),
+                "how many /var snapshots to keep",
+            ),
             (
                 "channels-url",
                 Text(&mut self.channels_url),
@@ -219,7 +260,11 @@ impl Flags {
                 Text(&mut self.channels_key),
                 "minisign key of the channel manifests; without it the staged rollout is off",
             ),
-            ("machine-id", Text(&mut self.machine_id), "file with this device's id (rollout cohort)"),
+            (
+                "machine-id",
+                Text(&mut self.machine_id),
+                "file with this device's id (rollout cohort)",
+            ),
             (
                 "session-socket",
                 Text(&mut self.session_socket),
@@ -230,7 +275,11 @@ impl Flags {
                 Text(&mut self.session_group),
                 "group that may use the session socket (when not socket-activated)",
             ),
-            ("pkcheck", Text(&mut self.pkcheck), "pkcheck binary that authorizes session requests"),
+            (
+                "pkcheck",
+                Text(&mut self.pkcheck),
+                "pkcheck binary that authorizes session requests",
+            ),
         ]
     }
 }
@@ -243,8 +292,10 @@ fn parse_duration(s: &str) -> Option<Duration> {
     let (mut rest, mut total) = (s, Duration::ZERO);
     while !rest.is_empty() {
         let (number, tail) = rest.split_at(rest.find(|c: char| !c.is_ascii_digit() && c != '.')?);
-        let (unit, tail) =
-            tail.split_at(tail.find(|c: char| c.is_ascii_digit() || c == '.').unwrap_or(tail.len()));
+        let (unit, tail) = tail.split_at(
+            tail.find(|c: char| c.is_ascii_digit() || c == '.')
+                .unwrap_or(tail.len()),
+        );
         let seconds = match unit {
             "ns" => 1e-9,
             "us" | "µs" => 1e-6,
@@ -272,7 +323,12 @@ mod tests {
     #[test]
     fn all_the_forms_of_go() {
         // As in the drop-in of Kinolune OS Desktop.
-        let f = parse(&["-media-activity-url=", "-default-auto=download", "-local-session-veto"]).unwrap();
+        let f = parse(&[
+            "-media-activity-url=",
+            "-default-auto=download",
+            "-local-session-veto",
+        ])
+        .unwrap();
         let want = Flags {
             media_activity_url: String::new(),
             default_auto: "download".into(),
@@ -280,24 +336,53 @@ mod tests {
             ..Flags::default()
         };
         assert_eq!(f, want);
-        let f = parse(&["--state-dir", "/x", "-tick", "1m30s", "-var-snapshots=false", "-var-keep=5", "rest", "-no"]);
+        let f = parse(&[
+            "--state-dir",
+            "/x",
+            "-tick",
+            "1m30s",
+            "-var-snapshots=false",
+            "-var-keep=5",
+            "rest",
+            "-no",
+        ]);
         let f = f.unwrap();
-        assert_eq!((f.state_dir.as_str(), f.tick, f.var_keep), ("/x", Duration::from_secs(90), 5));
+        assert_eq!(
+            (f.state_dir.as_str(), f.tick, f.var_keep),
+            ("/x", Duration::from_secs(90), 5)
+        );
         assert!(!f.var_snapshots);
     }
 
     #[test]
     fn mistakes() {
-        for args in [&["-nope"][..], &["-tick"], &["-tick", "soon"], &["-var-snapshots=maybe"], &["-var-keep=x"]] {
+        for args in [
+            &["-nope"][..],
+            &["-tick"],
+            &["-tick", "soon"],
+            &["-var-snapshots=maybe"],
+            &["-var-keep=x"],
+        ] {
             assert!(matches!(parse(args), Err(Stop::Wrong(_))), "{args:?}");
         }
-        let Err(Stop::Help(text)) = parse(&["-h"]) else { panic!("no help") };
-        assert!(text.contains("-session-socket") && text.contains("(default 21600s)"), "{text}");
+        let Err(Stop::Help(text)) = parse(&["-h"]) else {
+            panic!("no help")
+        };
+        assert!(
+            text.contains("-session-socket") && text.contains("(default 21600s)"),
+            "{text}"
+        );
     }
 
     #[test]
     fn durations() {
-        for (s, ms) in [("6h", 21_600_000), ("1h30m", 5_400_000), ("1.5s", 1500), ("300ms", 300), ("0", 0)] {
+        for (s, ms) in [
+            ("6h", 21_600_000),
+            ("1h30m", 5_400_000),
+            ("1.5s", 1500),
+            ("300ms", 300),
+            ("0", 0),
+        ] {
             assert_eq!(parse_duration(s), Some(Duration::from_millis(ms)), "{s}");
         }
         for s in ["", "5", "h", "1d", "-1s", "1h 2m"] {

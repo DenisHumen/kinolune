@@ -84,35 +84,60 @@ const ROUTES: [(&str, &[(Method, Route)]); 8] = [
     ("/v1/update", &[(Method::GET, Route::Update)]),
     ("/v1/update/check", &[(Method::POST, Route::Check)]),
     ("/v1/update/download", &[(Method::POST, Route::Download)]),
-    ("/v1/update/apply", &[(Method::DELETE, Route::CancelApply), (Method::POST, Route::Apply)]),
+    (
+        "/v1/update/apply",
+        &[
+            (Method::DELETE, Route::CancelApply),
+            (Method::POST, Route::Apply),
+        ],
+    ),
     ("/v1/rollback", &[(Method::POST, Route::Rollback)]),
-    (SETTINGS, &[(Method::GET, Route::Settings), (Method::PUT, Route::SetSettings)]),
+    (
+        SETTINGS,
+        &[
+            (Method::GET, Route::Settings),
+            (Method::PUT, Route::SetSettings),
+        ],
+    ),
 ];
 const SETTINGS: &str = "/v1/settings";
 
 impl Route {
     /// The route, or the answer to a request that has none.
     fn find(door: &Door, method: &Method, path: &str) -> Result<Route, Answer> {
-        let known = ROUTES.iter().find(|(p, _)| *p == path && (matches!(door, Door::Admin) || *p != SETTINGS));
+        let known = ROUTES
+            .iter()
+            .find(|(p, _)| *p == path && (matches!(door, Door::Admin) || *p != SETTINGS));
         let Some((_, methods)) = known else {
             return Err(plain(StatusCode::NOT_FOUND, "404 page not found\n"));
         };
-        let wanted = if method == Method::HEAD { &Method::GET } else { method };
-        methods.iter().find(|(m, _)| m == wanted).map(|(_, route)| *route).ok_or_else(|| {
-            let mut allow: Vec<&str> = methods.iter().map(|(m, _)| m.as_str()).collect();
-            if allow.contains(&"GET") {
-                allow.insert(1, "HEAD");
-            }
-            let mut answer = plain(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed\n");
-            if let Ok(allow) = HeaderValue::from_str(&allow.join(", ")) {
-                answer.headers_mut().insert(ALLOW, allow);
-            }
-            answer
-        })
+        let wanted = if method == Method::HEAD {
+            &Method::GET
+        } else {
+            method
+        };
+        methods
+            .iter()
+            .find(|(m, _)| m == wanted)
+            .map(|(_, route)| *route)
+            .ok_or_else(|| {
+                let mut allow: Vec<&str> = methods.iter().map(|(m, _)| m.as_str()).collect();
+                if allow.contains(&"GET") {
+                    allow.insert(1, "HEAD");
+                }
+                let mut answer = plain(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed\n");
+                if let Ok(allow) = HeaderValue::from_str(&allow.join(", ")) {
+                    answer.headers_mut().insert(ALLOW, allow);
+                }
+                answer
+            })
     }
 
     fn changes(self) -> bool {
-        !matches!(self, Route::Health | Route::Status | Route::Update | Route::Settings)
+        !matches!(
+            self,
+            Route::Health | Route::Status | Route::Update | Route::Settings
+        )
     }
 }
 
@@ -130,11 +155,17 @@ impl Server {
         while let Some(accepted) = self.stop.run_until_cancelled(listener.accept()).await {
             match accepted {
                 Ok((stream, _)) => {
-                    self.connections.spawn(self.clone().connection(stream, door.clone()));
+                    self.connections
+                        .spawn(self.clone().connection(stream, door.clone()));
                 }
                 Err(e) => {
                     // Out of file descriptors, for example: that passes.
-                    log!(self.log, Error, "cannot accept a connection", "err" = e.to_string());
+                    log!(
+                        self.log,
+                        Error,
+                        "cannot accept a connection",
+                        "err" = e.to_string()
+                    );
                     tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             }
@@ -152,10 +183,15 @@ impl Server {
             async move {
                 // On its own: a client that goes away does not leave a change
                 // half done.
-                let answer = tokio::spawn(async move { server.answer(request, &door, peer).await }).await;
-                Ok::<_, Infallible>(
-                    answer.unwrap_or_else(|_| failed(StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error")),
-                )
+                let answer =
+                    tokio::spawn(async move { server.answer(request, &door, peer).await }).await;
+                Ok::<_, Infallible>(answer.unwrap_or_else(|_| {
+                    failed(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "internal",
+                        "internal error",
+                    )
+                }))
             }
         });
         let connection = http1::Builder::new()
@@ -180,23 +216,36 @@ impl Server {
             Err(answer) => return answer,
         };
         if route.changes() {
-            let mut about = vec![("method", json!(request.method().as_str())), ("path", json!(path))];
+            let mut about = vec![
+                ("method", json!(request.method().as_str())),
+                ("path", json!(path)),
+            ];
             if let Door::Session(authorizer) = door
                 && let Err(why) = authorize(authorizer.as_ref(), peer).await
             {
                 about.push(("known_peer", json!(peer.is_some())));
-                about.extend(peer.iter().flat_map(|p| [("uid", json!(p.uid)), ("pid", json!(p.pid))]));
+                about.extend(
+                    peer.iter()
+                        .flat_map(|p| [("uid", json!(p.uid)), ("pid", json!(p.pid))]),
+                );
                 about.extend(why.map(|why| ("err", json!(why))));
-                self.log.write(Level::Warn, "session request refused", &about);
+                self.log
+                    .write(Level::Warn, "session request refused", &about);
                 let text = "only the active local session of the Kinolune user may do this";
                 return failed(StatusCode::FORBIDDEN, "forbidden", text);
             }
-            about.extend(
-                peer.iter().flat_map(|p| [("uid", json!(p.uid)), ("gid", json!(p.gid)), ("pid", json!(p.pid))]),
-            );
+            about.extend(peer.iter().flat_map(|p| {
+                [
+                    ("uid", json!(p.uid)),
+                    ("gid", json!(p.gid)),
+                    ("pid", json!(p.pid)),
+                ]
+            }));
             self.log.write(Level::Info, "api request", &about);
         }
-        self.handle(route, request.into_body()).await.unwrap_or_else(|answer| answer)
+        self.handle(route, request.into_body())
+            .await
+            .unwrap_or_else(|answer| answer)
     }
 
     /// `Err` is an answer as well: what was wrong with the request.
@@ -266,8 +315,13 @@ fn started(result: Result<Operation, Error>) -> Answer {
         Ok(op) => reply(StatusCode::ACCEPTED, &json!({"operation": op})),
         Err(e @ Error::Busy(_)) => {
             let text = e.to_string();
-            let Error::Busy(running) = e else { return refusal(&e) };
-            reply(StatusCode::CONFLICT, &json!({"error": text, "code": "busy", "operation": running}))
+            let Error::Busy(running) = e else {
+                return refusal(&e);
+            };
+            reply(
+                StatusCode::CONFLICT,
+                &json!({"error": text, "code": "busy", "operation": running}),
+            )
         }
         Err(e) => refusal(&e),
     }
@@ -280,7 +334,9 @@ fn refusal(e: &Error) -> Answer {
         Error::Invalid(_) => (StatusCode::BAD_REQUEST, "bad_request"),
         Error::NoUpdate | Error::NoRollback => (StatusCode::CONFLICT, "conflict"),
         Error::Halted => (StatusCode::CONFLICT, "halted"),
-        Error::Version(..) | Error::Bootc(_) | Error::Failed(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
+        Error::Version(..) | Error::Bootc(_) | Error::Failed(_) => {
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        }
     };
     failed(status, code, &e.to_string())
 }
@@ -295,29 +351,51 @@ fn reply(status: StatusCode, value: &impl Serialize) -> Answer {
     body.push(b'\n');
     let mut answer = Response::new(Full::new(body.into()));
     *answer.status_mut() = status;
-    answer.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    answer.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    answer
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    answer
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     answer
 }
 
 fn plain(status: StatusCode, text: &'static str) -> Answer {
     let mut answer = Response::new(Full::new(Bytes::from_static(text.as_bytes())));
     *answer.status_mut() = status;
-    answer.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    answer.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
     answer
 }
 
 /// Reads a small JSON object with no other fields than `fields`; an empty body
 /// is an empty object when it is `optional`.
-async fn read_json<T: DeserializeOwned>(body: Incoming, fields: &[&str], optional: bool) -> Result<T, Answer> {
-    let bad = |why: String| failed(StatusCode::BAD_REQUEST, "bad_request", &format!("bad JSON: {why}"));
+async fn read_json<T: DeserializeOwned>(
+    body: Incoming,
+    fields: &[&str],
+    optional: bool,
+) -> Result<T, Answer> {
+    let bad = |why: String| {
+        failed(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            &format!("bad JSON: {why}"),
+        )
+    };
     let data = match timeout(BODY_TIMEOUT, Limited::new(body, MAX_BODY).collect()).await {
         Ok(Ok(data)) => data.to_bytes(),
-        Ok(Err(e)) if e.is::<LengthLimitError>() => return Err(bad("http: request body too large".into())),
+        Ok(Err(e)) if e.is::<LengthLimitError>() => {
+            return Err(bad("http: request body too large".into()));
+        }
         Ok(Err(e)) => return Err(bad(e.to_string())),
         Err(_) => return Err(bad("the body did not arrive in time".into())),
     };
-    let object = match serde_json::Deserializer::from_slice(&data).into_iter::<Option<Map<String, Value>>>().next() {
+    let object = match serde_json::Deserializer::from_slice(&data)
+        .into_iter::<Option<Map<String, Value>>>()
+        .next()
+    {
         None if optional => Map::new(),
         None => return Err(bad("EOF".into())),
         Some(object) => object.map_err(|e| bad(e.to_string()))?.unwrap_or_default(),

@@ -79,7 +79,9 @@ fn main() -> ExitCode {
 
 /// One thread is enough: the agent mostly waits.
 fn runtime() -> Result<tokio::runtime::Runtime> {
-    Ok(tokio::runtime::Builder::new_current_thread().enable_all().build()?)
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?)
 }
 
 fn run(flags: &Flags) -> Result<()> {
@@ -87,8 +89,13 @@ fn run(flags: &Flags) -> Result<()> {
     let version = read_version(Path::new(&flags.version_file));
     let about = |key: &str| version.get(key).cloned().unwrap_or_default();
 
-    let default_auto = AutoMode::parse(&flags.default_auto).map_err(|e| format!("-default-auto: {e}"))?;
-    let reboot: Vec<String> = flags.reboot_command.split_whitespace().map(str::to_owned).collect();
+    let default_auto =
+        AutoMode::parse(&flags.default_auto).map_err(|e| format!("-default-auto: {e}"))?;
+    let reboot: Vec<String> = flags
+        .reboot_command
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
     if reboot.is_empty() {
         return Err("-reboot-command is empty".into());
     }
@@ -97,11 +104,16 @@ fn run(flags: &Flags) -> Result<()> {
     let config = Config {
         state_dir: (&flags.state_dir).into(),
         default_auto,
-        check_interval: Some(flags.check_interval).filter(|d| !d.is_zero()).unwrap_or(Flags::default().check_interval),
+        check_interval: Some(flags.check_interval)
+            .filter(|d| !d.is_zero())
+            .unwrap_or(Flags::default().check_interval),
         default_repo: about("ALPHA_IMAGE_REPO"),
         os_version: about("ALPHA_OS_VERSION"),
         var_snap: flags.var_snapshots.then(|| {
-            let keep = usize::try_from(flags.var_keep).ok().filter(|n| *n > 0).unwrap_or(3);
+            let keep = usize::try_from(flags.var_keep)
+                .ok()
+                .filter(|n| *n > 0)
+                .unwrap_or(3);
             Box::new(varsnap::Manager::new(keep, log.clone())) as Box<dyn VarSnap>
         }),
         rollout: rollout(flags, &log),
@@ -117,9 +129,12 @@ fn run(flags: &Flags) -> Result<()> {
     };
     let sockets = match sockets::from_systemd()? {
         Some(sockets) => sockets,
-        None => {
-            sockets::create(&flags.socket, &flags.socket_group, &flags.session_socket, &flags.session_group)?
-        }
+        None => sockets::create(
+            &flags.socket,
+            &flags.socket_group,
+            &flags.session_socket,
+            &flags.session_group,
+        )?,
     };
     let agent = Agent::new(config, bootc);
     let mut attrs = vec![
@@ -130,7 +145,12 @@ fn run(flags: &Flags) -> Result<()> {
         ("media_veto", (!flags.media_activity_url.is_empty()).into()),
         ("local_session_veto", flags.local_session_veto.into()),
     ];
-    attrs.extend(sockets.session.iter().map(|s| ("session_socket", s.path().into())));
+    attrs.extend(
+        sockets
+            .session
+            .iter()
+            .map(|s| ("session_socket", s.path().into())),
+    );
     log.write(Level::Info, "alpha-updated started", &attrs);
 
     runtime()?.block_on(serve(flags, &agent, &sockets, log, cancel))
@@ -143,7 +163,10 @@ async fn serve(
     log: Log,
     cancel: CancellationToken,
 ) -> Result<()> {
-    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let (mut term, mut int) = (
+        signal(SignalKind::terminate())?,
+        signal(SignalKind::interrupt())?,
+    );
     let stop = cancel.clone();
     tokio::spawn(async move {
         tokio::select! {
@@ -163,7 +186,11 @@ async fn serve(
     });
     connections.spawn(server.clone().serve(sockets.api.accept()?, Door::Admin));
     if let Some(session) = &sockets.session {
-        let polkit = Pkcheck { path: (&flags.pkcheck).into(), proc: "/proc".into(), cancel: cancel.clone() };
+        let polkit = Pkcheck {
+            path: (&flags.pkcheck).into(),
+            proc: "/proc".into(),
+            cancel: cancel.clone(),
+        };
         connections.spawn(server.serve(session.accept()?, Door::Session(Arc::new(polkit))));
     }
     let (scheduler, delay, every) = (agent.clone(), flags.start_delay, flags.tick);
@@ -181,7 +208,12 @@ fn rollout(flags: &Flags, log: &Log) -> Option<Box<dyn Rollout>> {
     let (key, id) = (Path::new(&flags.channels_key), Path::new(&flags.machine_id));
     match Source::open(&flags.channels_url, key, id) {
         Ok(source) => {
-            log!(log, Info, "staged rollout on", "manifests" = flags.channels_url);
+            log!(
+                log,
+                Info,
+                "staged rollout on",
+                "manifests" = flags.channels_url
+            );
             Some(Box::new(source))
         }
         Err(e) => {
@@ -203,7 +235,9 @@ fn veto(flags: &Flags, log: &Log) -> Box<dyn Veto> {
         }));
     }
     if flags.local_session_veto {
-        all.push(Box::new(veto::LocalSession { proc: "/proc".into() }));
+        all.push(Box::new(veto::LocalSession {
+            proc: "/proc".into(),
+        }));
     }
     Box::new(veto::All(all))
 }
@@ -225,7 +259,9 @@ impl Machine for Systemd {
     async fn healthy(&self, cancel: &CancellationToken) -> bool {
         let mut cmd = Command::new("systemctl");
         cmd.args(["is-active", "--quiet", "boot-complete.target"]);
-        process::output(cmd, cancel, process::Stop::Kill).await.is_ok_and(|out| out.status.success())
+        process::output(cmd, cancel, process::Stop::Kill)
+            .await
+            .is_ok_and(|out| out.status.success())
     }
 }
 
@@ -248,25 +284,34 @@ async fn var_restore() -> Result<()> {
         log!(log, Info, "not an ostree system, nothing to do");
         return Ok(());
     }
-    let booted = varsnap::booted_checksum(Path::new("/proc/cmdline"), Path::new("/sysroot")).unwrap_or_else(|e| {
-        log!(
-            log,
-            Warn,
-            "cannot tell the booted deployment, the /var marker is kept",
-            "err" = e.to_string()
-        );
-        String::new()
-    });
+    let booted = varsnap::booted_checksum(Path::new("/proc/cmdline"), Path::new("/sysroot"))
+        .unwrap_or_else(|e| {
+            log!(
+                log,
+                Warn,
+                "cannot tell the booted deployment, the /var marker is kept",
+                "err" = e.to_string()
+            );
+            String::new()
+        });
     let cancel = CancellationToken::new();
     let late = cancel.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(5 * 60)).await;
         late.cancel();
     });
-    let action = match varsnap::Manager::new(3, log.clone()).boot(&cancel, &booted).await {
+    let action = match varsnap::Manager::new(3, log.clone())
+        .boot(&cancel, &booted)
+        .await
+    {
         Ok(action) => action,
         Err(e @ varsnap::Error::NoLayout(_)) => {
-            log!(log, Info, "no @var subvolume, nothing to do", "reason" = e.to_string());
+            log!(
+                log,
+                Info,
+                "no @var subvolume, nothing to do",
+                "reason" = e.to_string()
+            );
             return Ok(());
         }
         Err(e) => return Err(e.into()),
@@ -277,7 +322,13 @@ async fn var_restore() -> Result<()> {
             log!(log, Warn, "say that /var came back", "err" = e.to_string());
         }
     }
-    log!(log, Info, "var-restore done", "booted" = booted, "action" = action);
+    log!(
+        log,
+        Info,
+        "var-restore done",
+        "booted" = booted,
+        "action" = action
+    );
     Ok(())
 }
 
