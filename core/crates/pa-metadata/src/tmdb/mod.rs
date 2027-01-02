@@ -255,7 +255,9 @@ impl TmdbClient {
         keys.active().map(|(_, s)| s)
     }
 
-    /// Requests have a way to go: a key, or our service. It stays true for
+    /// Requests have a way to go: a key, our service, or the user's own
+    /// server that has the answers already ([`at_home`](Self::at_home)).
+    /// With our service it stays true for
     /// this client when the way through our service closes later (signed
     /// out, turned off): what it is asked for then fails and is tried again,
     /// instead of counting as a title TMDB does not know.
@@ -267,8 +269,30 @@ impl TmdbClient {
                 true
             }
             KeyChoice::Key(..) => true,
-            KeyChoice::NoKey => self.had_way.load(Ordering::Relaxed),
+            KeyChoice::NoKey => self.had_way.load(Ordering::Relaxed) || self.cache.asks_further(),
         }
+    }
+
+    /// Only the user's own server can answer (SRV-036): there is no key. What
+    /// it does not know fails with [`TmdbError::NoKey`], which says nothing
+    /// about the title.
+    pub fn at_home(&self) -> bool {
+        let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
+        self.source.choose(Provider::Tmdb, &keys) == KeyChoice::NoKey
+            && !self.had_way.load(Ordering::Relaxed)
+            && self.cache.asks_further()
+    }
+
+    /// This client with nobody to ask: it is not [`usable`](Self::usable).
+    #[must_use]
+    pub fn without_way(&self) -> Self {
+        Self::new(
+            self.config.clone(),
+            Keys::none(),
+            Arc::clone(&self.transport),
+            Arc::new(crate::cache::NoCache),
+            Arc::clone(&self.clock),
+        )
     }
 
     /// Deletes cached TMDB responses older than six months (call at

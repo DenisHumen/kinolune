@@ -658,13 +658,33 @@ impl pa_catalog::pa_metadata::http::HttpTransport for Asked {
                 "not to be asked".into(),
             ));
         }
-        let dune = r.query.iter().any(|(_, v)| v == "Dune");
+        let asks = |title: &str| r.query.iter().any(|(_, v)| v == title);
         let (status, body) = match r.path.as_str() {
-            "/search/movie" if dune => (
+            "/search/movie" if asks("Dune") => (
                 200,
                 r#"{"page":1,"results":[{"id":438631,"title":"Дюна","original_title":"Dune",
                     "release_date":"2021-09-15","popularity":90}]}"#,
             ),
+            "/search/tv" if asks("Dark") => (
+                200,
+                r#"{"page":1,"results":[{"id":70523,"name":"Тьма","original_name":"Dark",
+                    "first_air_date":"2017-12-01","popularity":90}]}"#,
+            ),
+            "/tv/70523" => (
+                200,
+                r#"{"id":70523,"name":"Тьма","original_name":"Dark","original_language":"de",
+                    "overview":"Пропал мальчик.","first_air_date":"2017-12-01",
+                    "status":"Ended","poster_path":"/dark-ru.jpg","number_of_seasons":1,
+                    "genres":[{"id":18,"name":"драма"}]}"#,
+            ),
+            "/tv/70523/season/1" => (
+                200,
+                r#"{"id":1,"season_number":1,"name":"Сезон 1","episodes":[
+                    {"id":11,"episode_number":1,"season_number":1,"name":"Тайны"}]}"#,
+            ),
+            "/tv/70523/credits" => (200, r#"{"id":70523,"cast":[],"crew":[]}"#),
+            "/tv/70523/content_ratings" => (200, r#"{"id":70523,"results":[]}"#),
+            "/tv/70523/translations" => (200, r#"{"id":70523,"translations":[]}"#),
             "/search/movie" | "/search/tv" => (
                 200,
                 r#"{"page":1,"results":[],"total_pages":0,"total_results":0}"#,
@@ -716,6 +736,7 @@ async fn a_new_device_gets_the_ready_library() {
     let root = tmp.path().join("media");
     media(&root, "Dune (2021)/Dune.2021.mkv", 1);
     media(&root, "Zzyzx Qwerty 2003.mkv", 2);
+    media(&root, "Dark/Season 1/Dark.S01E01.mkv", 3);
     let data = tmp.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
     let config = Config {
@@ -730,13 +751,13 @@ async fn a_new_device_gets_the_ready_library() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let providers = move |fake: &Arc<OneFilm>, cache: Arc<dyn ProviderCache>| {
+    let with_key = move |key: Option<&str>, fake: &Arc<OneFilm>, cache: Arc<dyn ProviderCache>| {
         let mut config = TmdbConfig::default();
         config.retry.max_retries = 0;
         MetadataProviders {
             tmdb: Some(Arc::new(TmdbClient::new(
                 config,
-                Keys::none().with_user_key(Some("test-key")),
+                Keys::none().with_user_key(key),
                 Arc::new(Asked(Arc::clone(fake))),
                 cache,
                 Arc::new(ManualClock::at_unix(now)),
@@ -749,6 +770,9 @@ async fn a_new_device_gets_the_ready_library() {
             ai: None,
             translator: None,
         }
+    };
+    let providers = move |fake: &Arc<OneFilm>, cache: Arc<dyn ProviderCache>| {
+        with_key(Some("test-key"), fake, cache)
     };
     let look = |cat: &Catalog, p: &MetadataProviders| {
         cat.fetch_metadata(
@@ -800,6 +824,59 @@ async fn a_new_device_gets_the_ready_library() {
     }));
     setup_accounts(addr, pin).await;
 
+    // BUG-784: an app without a TMDB key. Its server knows the film and the
+    // series; its own films nobody knows, and that is not a failure.
+    let db = tmp.path().join("keyless/library.db");
+    let mine = tmp.path().join("mine");
+    for (i, name) in [
+        "Heat", "Ronin", "Alien", "Brazil", "Tenet", "Fargo", "Seven",
+    ]
+    .iter()
+    .enumerate()
+    {
+        media(
+            &mine,
+            &format!("{name} (1999)/{name}.1999.mkv"),
+            10 + i as u8,
+        );
+    }
+    blocking(move || {
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let app = Catalog::open(&db).unwrap();
+        let secrets = Arc::new(pa_secrets::MemoryStore::new());
+        let manager = Arc::new(pa_sources::SourceManager::open(&db, secrets).unwrap());
+        app.set_connector(Arc::new(pa_catalog::SourcesConnector::new(Arc::clone(
+            &manager,
+        ))));
+        app.add_source(None, "local", "Mine", mine.to_str().unwrap(), None)
+            .unwrap();
+        let password = pa_secrets::SecretString::new("kira's own password");
+        let address = format!("https://{addr}");
+        let account =
+            pa_sources::kinolune_sign_in(&address, Some(&pin.to_string()), "Kira", &password)
+                .unwrap();
+        manager.create_kinolune(account, Some("Home")).unwrap();
+        app.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+        let fake = Arc::new(OneFilm::default());
+        let shared = app.shared_answers(Arc::new(MemoryCache::default()));
+        let report = look(&app, &with_key(None, &fake, shared));
+        assert_eq!(*fake.asked.lock().unwrap(), Vec::<String>::new());
+        assert!(!report.stopped && report.failed == 0, "{report:?}");
+        assert_eq!(report.matched, 2, "{report:?}");
+        let movies = app.movies().unwrap();
+        let dune = movies.iter().find(|m| m.title == "Дюна").expect("Dune");
+        assert!(dune.poster_url.is_some());
+        let shows = app.shows().unwrap();
+        let dark = shows.iter().find(|s| s.title == "Тьма").expect("Dark");
+        assert!(dark.poster_url.is_some());
+
+        // A key comes: now they are looked up at once.
+        look(&app, &providers(&fake, Arc::new(MemoryCache::default())));
+        let asked = fake.asked.lock().unwrap().len();
+        assert!(asked >= 7, "{asked}");
+    })
+    .await;
+
     let db = tmp.path().join("app/library.db");
     blocking(move || {
         std::fs::create_dir_all(db.parent().unwrap()).unwrap();
@@ -834,6 +911,12 @@ async fn a_new_device_gets_the_ready_library() {
         assert_eq!(dune.title, "Дюна");
         assert_eq!(dune.overview.as_deref(), Some("Пустынная планета."));
         assert!(dune.poster_url.is_some());
+        let shows = app.shows().unwrap();
+        assert!(
+            shows
+                .iter()
+                .any(|s| s.title == "Тьма" && s.poster_url.is_some())
+        );
         assert!(!own.is_empty(), "kept for when the server is off");
 
         // So does the picture, and no other address is asked for anybody.

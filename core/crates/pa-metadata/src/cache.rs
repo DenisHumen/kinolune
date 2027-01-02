@@ -85,6 +85,11 @@ pub trait ProviderCache: Send + Sync {
     fn purge_older_than(&self, unix_cutoff: u64) -> Result<usize, CacheError>;
     /// Deletes every entry of `provider`; returns how many.
     fn purge_provider(&self, provider: &str) -> Result<usize, CacheError>;
+    /// Whether it asks somebody else too (the user's own server, SRV-036),
+    /// so that it is worth a question without a key of the provider.
+    fn asks_further(&self) -> bool {
+        false
+    }
 }
 
 /// No caching at all.
