@@ -3,6 +3,7 @@
 package snapshots
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -75,5 +76,32 @@ func TestMovedFolderIsNoMassChange(t *testing.T) {
 	}
 	if pa, hit, err := m.massChange(t.Context(), "tank", "shares", ts, time.Time{}); err != nil || !hit || pa.Files != 25 {
 		t.Errorf("files gone: %+v %v %v", pa, hit, err)
+	}
+}
+
+// copies makes the snapshots of btrfs of ordinary folders.
+type copies struct{}
+
+func (copies) Run(_ context.Context, _, name string, args ...string) (string, error) {
+	if name == "btrfs" && args[0] == "subvolume" && args[1] == "snapshot" {
+		return "", os.CopyFS(args[len(args)-1], os.DirFS(args[len(args)-2]))
+	}
+	return "", nil
+}
+
+// A small folder is at its new place within the second in which its version was
+// made: the version of the new pool must not take the name of the one to carry.
+func TestCarryInTheSameSecond(t *testing.T) {
+	now := time.Date(2027, 1, 2, 5, 46, 1, 0, time.UTC)
+	m := &Manager{Run: copies{}, Paths: storage.Paths{Pools: t.TempDir()}, Dir: t.TempDir(), Now: func() time.Time { return now },
+		Usage: func(string) (uint64, uint64, bool) { return 1 << 30, 1 << 29, true }}
+	for _, d := range []string{m.PathOf("tank", "shares", now.Format(Layout)) + "/docs", m.Paths.Pools + "/tank/shares/docs", m.Paths.Pools + "/second/shares/docs"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last, fresh, err := m.CarryBegin(t.Context(), "tank", "docs", "second")
+	if err != nil || last <= now.Format(Layout) || fresh < last {
+		t.Fatalf("the version to carry is of %s, the last one is %q, the one of the new pool %q: %v", now.Format(Layout), last, fresh, err)
 	}
 }
