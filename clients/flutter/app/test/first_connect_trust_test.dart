@@ -115,6 +115,13 @@ class _Setup implements ServerSetupLink {
     required String name,
     required String password,
   }) => throw UnimplementedError();
+
+  @override
+  Future<ServerSession> signInToSource({
+    required String sourceId,
+    required String name,
+    required String password,
+  }) => throw UnimplementedError();
 }
 
 DiscoveredServer _server({required bool plainHttp}) => DiscoveredServer(

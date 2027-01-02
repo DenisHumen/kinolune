@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
+        "Id": "KinoluneEclipse",
+        "License": "MPL-2.0",
+        "Name": "Eclipse",
+        "Name[ru]": "Затмение",
+        "Name[uk]": "Затемнення"
+    }
+}

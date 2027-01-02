@@ -275,6 +275,10 @@ pub struct CoreLibraryBrowser {
     pub(crate) arrived: crate::fill::Arrived,
     /// What recognises anime without asking anyone (BUG-902).
     pub(crate) anime: Arc<crate::fill::AnimeData>,
+    /// Sessions of owners for «Delete» (TV-024).
+    pub(crate) owners: Mutex<Vec<Arc<pa_sources::pa_remote::Client>>>,
+    /// The servers that are listened to (BUG-905).
+    pub(crate) lines: crate::news::Lines,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
@@ -320,6 +324,8 @@ impl CoreLibraryBrowser {
             filling: Mutex::new(None),
             arrived: crate::fill::Arrived::default(),
             anime: Arc::default(),
+            owners: Mutex::default(),
+            lines: crate::news::Lines::default(),
         }))
     }
 

@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
+        "Description": "The light look of Kinolune OS",
+        "Description[ru]": "Светлое оформление Kinolune OS",
+        "Description[uk]": "Світле оформлення Kinolune OS",
+        "Id": "org.kinolune.onyxlight.desktop",
+        "License": "MPL-2.0",
+        "Name": "Kinolune Onyx Light",
+        "Name[ru]": "Kinolune, светлая",
+        "Name[uk]": "Kinolune, світла",
+        "Website": "https://github.com/DenisHumen/kinolune"
+    },
+    "X-Plasma-APIVersion": "2"
+}

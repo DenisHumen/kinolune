@@ -76,19 +76,31 @@ RUN set -eux; \
 COPY --from=go-build /out/alpha-installer /usr/bin/alpha-installer
 COPY --from=go-build /out/licenses/ /usr/share/licenses/alpha-installer/
 COPY installer/live/ /
-COPY installer/examples/answers.json /usr/share/alpha/installer/answers.example.json
+COPY installer/examples/ /usr/share/alpha/installer/examples/
 COPY rootfs/usr/libexec/alpha/alpha-branding rootfs/usr/libexec/alpha/alpha-image-finish /usr/libexec/alpha/
 COPY rootfs/usr/share/kinolune-os/sources/ /usr/share/kinolune-os/sources/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev
+# The edition on the medium: server or desktop (build-iso.sh --desktop, DIST-042).
+# alpha-installer reads it and asks what this edition needs.
+ARG ALPHA_EDITION=server
 RUN set -eux; \
+    cd /usr/share/alpha/installer; \
+    case "${ALPHA_EDITION}" in \
+        server) mv examples/answers.json answers.example.json ;; \
+        desktop) mv examples/answers-desktop.json answers.example.json; \
+            sed -i 's/"Install Kinolune OS/"Install Kinolune OS Desktop/' /usr/lib/image-builder/bootc/iso.yaml ;; \
+        *) echo "ALPHA_EDITION is server or desktop, not ${ALPHA_EDITION}"; exit 1 ;; \
+    esac; \
+    rm -r examples; cd /; \
     chmod 0755 /usr/libexec/alpha/* /usr/bin/alpha-installer; \
     # Kinolune OS name everywhere in the live system too (DIST-003), variant "Installer".
     /usr/libexec/alpha/alpha-branding "${ALPHA_OS_VERSION}"; \
     sed -i -e 's/^VARIANT=.*/VARIANT="Installer"/' -e 's/^VARIANT_ID=.*/VARIANT_ID=installer/' \
         -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Kinolune OS '"${ALPHA_OS_VERSION%%+*}"' Installer"/' \
         /usr/lib/os-release; \
-    printf 'ALPHA_OS_VERSION=%s\n' "${ALPHA_OS_VERSION}" > /usr/share/alpha/installer/version; \
+    printf 'ALPHA_OS_VERSION=%s\nALPHA_EDITION=%s\n' "${ALPHA_OS_VERSION}" "${ALPHA_EDITION}" \
+        > /usr/share/alpha/installer/version; \
     # The console font of the installed system (Cyrillic, lines and signs) and a US keymap.
     printf 'KEYMAP=us\nFONT=ter-v16n\n' > /etc/vconsole.conf; \
     # Our installer owns tty1 (and the serial console when it is the kernel console);

@@ -81,6 +81,11 @@ impl Cluster {
 
     /// `peer` proved the family key and holds `vv`. A server from before
     /// SYNC-019 does not list itself; it counts all the same.
+    ///
+    /// The vector of a server that does send `family.cluster` counts only
+    /// from there, together with its member list ([`Cluster::take`]). Alone
+    /// it comes first, and a link cut right after it would leave a deletion
+    /// confirmed by `peer`, but not the member `peer` waits for (BUG-912).
     pub(super) fn heard(&mut self, peer: &str, proto: u16, vv: &VersionVector, now_ms: u64) {
         if self.family.is_none() {
             return;
@@ -88,7 +93,15 @@ impl Cluster {
         if !self.members.is_member(peer) {
             self.add(peer, String::new(), proto.max(1), now_ms);
         }
-        self.barrier.ack(peer, vv, now_ms);
+        let lists = self
+            .barrier
+            .get(peer)
+            .is_some_and(|a| a.devices_ms.is_some());
+        if lists {
+            self.barrier.seen(peer, now_ms);
+        } else {
+            self.barrier.ack(peer, vv, now_ms);
+        }
     }
 
     /// The owner renamed this server (UI-086).
@@ -219,5 +232,44 @@ mod tests {
         let (st, devices) = b.stability("b", &vv(7), 9, 12);
         assert_eq!(st.stable, vv(5));
         assert_eq!(devices, 0, "c did not say when its devices synced");
+    }
+    /// BUG-912: b met c, and the link to a broke after b's vector and before
+    /// its member list. a must not take the deletion for seen by everybody.
+    #[test]
+    fn a_vector_without_the_member_list_confirms_nothing() {
+        let mut a = Cluster::default();
+        a.enter(Some("f"), "a", "NAS", 10);
+        let mut b = Cluster::default();
+        b.enter(Some("f"), "b", "Mini PC", 10);
+        // The first vector of a stranger counts, but no deletion goes yet.
+        a.heard("b", 2, &vv(5), 11);
+        let (st, devices) = a.stability("a", &vv(5), u64::MAX, 11);
+        assert_eq!((st.stable, devices), (vv(5), 0));
+        for frame in b.frames("b", vv(5), u64::MAX, 11) {
+            a.take(&frame, "a", "NAS", 11);
+        }
+        assert_eq!(a.stability("a", &vv(5), u64::MAX, 11).1, u64::MAX);
+
+        b.heard("c", 2, &vv(5), 12);
+        a.heard("b", 2, &vv(7), 13);
+        let (st, _) = a.stability("a", &vv(7), u64::MAX, 13);
+        assert_eq!(st.stable, vv(5), "b has not said yet who is in the family");
+        for frame in b.frames("b", vv(7), u64::MAX, 14) {
+            a.take(&frame, "a", "NAS", 14);
+        }
+        let (st, devices) = a.stability("a", &vv(7), u64::MAX, 14);
+        assert_eq!((st.stable, devices), (vv(5), 0), "a waits for c");
+        assert_eq!(st.waiting_on, ["c"]);
+        // c has it too: the journal goes on shrinking.
+        let mut c = Cluster::default();
+        c.enter(Some("f"), "c", "Attic", 10);
+        for frame in c.frames("c", vv(7), u64::MAX, 15) {
+            b.take(&frame, "b", "Mini PC", 15);
+        }
+        for frame in b.frames("b", vv(7), u64::MAX, 16) {
+            a.take(&frame, "a", "NAS", 16);
+        }
+        let (st, devices) = a.stability("a", &vv(7), u64::MAX, 16);
+        assert_eq!((st.stable, devices), (vv(7), u64::MAX));
     }
 }

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "System Information",
+        "Description": "Close the desktop and open Kinolune on the whole screen",
+        "Description[ru]": "Закрыть рабочий стол и открыть Kinolune на весь экран",
+        "Description[uk]": "Закрити робочий стіл і відкрити Kinolune на весь екран",
+        "Icon": "video-television",
+        "Id": "org.kinolune.tvmode",
+        "License": "MPL-2.0",
+        "Name": "TV mode",
+        "Name[ru]": "Кинорежим",
+        "Name[uk]": "Кінорежим"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

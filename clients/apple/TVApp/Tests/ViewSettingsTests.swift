@@ -52,6 +52,17 @@ final class ViewSettingsTests: XCTestCase {
         XCTAssertFalse(settings.watchedLast)
     }
 
+    /// BUG-903: a wall stays where it is while titles are still found.
+    func testNewTitlesDoNotMoveTheWall() {
+        func item(_ id: String, _ title: String) -> TVItem { TVItem(id: id, kind: .movie, title: title) }
+        let shown = [item("a", "a.mkv"), item("b", "b.mkv"), item("c", "c.mkv")]
+        let found = [item("new", "Aurora"), item("c", "Birch"), item("a", "Zephyr"), item("other", "Zinc")]
+        let kept = BrowseModel.inPlace(found, as: shown)
+        XCTAssertEqual(kept.map(\.id), ["a", "c", "new", "other"])
+        XCTAssertEqual(kept.first?.title, "Zephyr")
+        XCTAssertEqual(BrowseModel.inPlace(found, as: []), found)
+    }
+
     func testWatchedTitlesGoLastWhenAsked() async {
         let browse = BrowseModel(settings: ViewSettings(defaults: defaults)) { FixtureLibrary() }
         await browse.load()

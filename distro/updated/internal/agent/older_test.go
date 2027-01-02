@@ -302,6 +302,18 @@ func TestARollbackByHandHolds(t *testing.T) {
 	}
 }
 
+// Left by hand once, offered again (after another channel, for example), and
+// then it does not start: a failure, not the button of last time (BUG-937).
+func TestTheSameVersionFailsAfterARollbackByHand(t *testing.T) {
+	e := broken(t)
+	e.a.st.LeftByHand = v2.Digest
+	e.nights(1)
+	e.restart()
+	if r := e.status().LastApply.Result; e.fb.Booted() != v1.Digest || r != "not-booted" {
+		t.Fatalf("booted %s, result %q", e.fb.Booted(), r)
+	}
+}
+
 // The power went away before the update was written: nothing failed, the
 // next night tries again.
 func TestAPowerCutIsNotAFailure(t *testing.T) {

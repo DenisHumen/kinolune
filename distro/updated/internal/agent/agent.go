@@ -860,6 +860,7 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	a.st.PendingApply, a.st.PendingDigest = false, ""
 	a.st.Downloaded = ""
 	a.st.LastApply = rec
+	a.st.LeftByHand = "" // from here on a way back is not the button of last time (BUG-937)
 	a.saveState()
 	a.mu.Unlock()
 	restore := func() {
@@ -867,6 +868,7 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 		defer a.mu.Unlock()
 		a.st.PendingApply, a.st.PendingDigest = before.PendingApply, before.PendingDigest
 		a.st.Downloaded, a.st.LastApply = before.Downloaded, before.LastApply
+		a.st.LeftByHand = before.LeftByHand
 		a.saveState()
 	}
 	snap, err := a.snapshotVar(ctx, h)

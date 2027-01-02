@@ -25,14 +25,98 @@ breeze-icon-theme
 generic-logos
 kf6-kwallet
 
-# Programs of the desktop: files, terminal, archives, screenshots, app store
+# Programs of the desktop (DIST-060), a reason for each; the table for people is
+# docs/design/os-v3/desktop-parity.md. Anything else comes from the store.
+# Files: the file manager; what it needs for phones, cameras and network folders
+# (kio-extras, kamera, usbmuxd for iPhone), system files with a password (kio-admin),
+# pictures of films, photos and documents instead of icons
 dolphin
-konsole
+kio-extras
+kamera
+usbmuxd
+kio-admin
+ffmpegthumbs
+kdegraphics-thumbnailers
+# The folders Documents, Downloads, Pictures of a person, in their language
+xdg-user-dirs
+# Search in names and contents of files
+kf6-baloo-file
+# Archives; 7zip and unar open .7z and .rar, zip and tar need nothing
 ark
+7zip
+unar
+# Web. The only browser: links of the app (sign-in, help) open in it as well
+firefox
+firefox-langpacks
+# Photos, with the formats Qt itself does not read (WebP, TIFF, AVIF, JPEG XL)
+gwenview
+qt6-qtimageformats
+kf6-kimageformats
+# PDF, e-books, DjVu
+okular
+# Text files
+kwrite
+# Calculator
+kcalc
+# Webcam: a look at the picture, a photo, a video
+plasma-camera
+# Terminal, screenshots
+konsole
 spectacle
+# Format a USB stick, change partitions; a warning before a disk dies (S.M.A.R.T.)
+kde-partitionmanager
+plasma-disks
+# Store of programs and firmware of devices; permissions of installed programs; a sign
+# in the tray when there is something newer
 flatpak
 plasma-discover
 plasma-discover-flatpak
+plasma-discover-notifier
+flatpak-kcm
+
+# Printing: network and USB printers of the last ten years without a driver
+# (ipp-usb), older ones through Gutenprint and brlaser
+cups
+cups-filters
+cups-pk-helper
+ipp-usb
+gutenprint-cups
+printer-driver-brlaser
+plasma-print-manager
+# Scanning, over the network and USB without a driver
+skanpage
+sane-airscan
+
+# Pages of System Settings an ordinary computer has: firewall, fingerprint,
+# Thunderbolt docks
+plasma-firewall-firewalld
+fprintd-pam
+plasma-thunderbolt
+# VPN of files .ovpn and of work (AnyConnect, GlobalProtect); WireGuard is in the kernel
+plasma-nm-openvpn
+plasma-nm-openconnect
+# Internet of a phone over Bluetooth and of USB modems
+NetworkManager-bluetooth
+ModemManager
+usb_modeswitch
+# Laptops: the switch "quiet / fast", the second graphics card, heat of Intel
+power-profiles-daemon
+switcheroo-control
+thermald
+# Short of memory: one program is closed instead of a frozen computer
+systemd-oomd-defaults
+# Containers with any Linux inside, for developers (podman is in the base)
+toolbox
+
+# GTK programs (Firefox) in the colours of the desktop
+breeze-gtk
+# Spelling in text fields; English comes with Plasma
+hunspell-ru
+hunspell-uk
+# The widths of Arial, Times and Courier: pages and documents keep their lines
+liberation-sans-fonts
+liberation-serif-fonts
+liberation-mono-fonts
 
 # TV mode: KWin is above; cage is the fallback of kinolune-session
 cage

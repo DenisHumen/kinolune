@@ -121,9 +121,8 @@ class _Setup implements ServerSetupLink {
   final _Session session;
 
   @override
-  Future<ServerSession> signIn({
-    required String address,
-    String? fingerprint,
+  Future<ServerSession> signInToSource({
+    required String sourceId,
     required String name,
     required String password,
   }) async {

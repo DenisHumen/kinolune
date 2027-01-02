@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# Pictures of the window (cargo run -p shots -- FOLDER). Apart from the program, because drawing
+# without a window needs wgpu, which the program does not.
+[package]
+name = "shots"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+egui_kittest = { workspace = true, features = ["wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+kinolune-server-setup.workspace = true
+kinolune-server-switch.workspace = true

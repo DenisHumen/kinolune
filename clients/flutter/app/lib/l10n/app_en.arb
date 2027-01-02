@@ -4659,6 +4659,10 @@
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
+  "libraryDeleteOff": "Deleting is switched off on the server. Turn off keep_files in its settings file or ALPHA_MEDIA_KEEP_FILES in its environment, then restart it.",
+  "@libraryDeleteOff": {
+    "description": "BUG-904: snackbar; the owner of the server switched deleting off in its settings."
+  },
   "libraryDeleteOutdated": "This server is too old to delete files. Update it and try again.",
   "@libraryDeleteOutdated": {
     "description": "SRV-030: the user's own server has no deletion yet."
@@ -4667,6 +4671,10 @@
   "@libraryDeleteOwnerOnly": {
     "description": "SRV-030: signed in at the server, but not as its owner."
   },
+  "libraryDeleteOwnerPassword": "Deleting on the server needs the owner's password.",
+  "@libraryDeleteOwnerPassword": {
+    "description": "BUG-904: lead of the owner's sign-in opened by a deletion."
+  },
   "libraryDeletePermanent": "Delete permanently",
   "@libraryDeletePermanent": {
     "description": "LIB-029: the delete without trash."
@@ -4674,6 +4682,15 @@
   "libraryDeleteReadOnly": "The source is read-only, nothing can be deleted there",
   "@libraryDeleteReadOnly": {
     "description": "LIB-029: the source cannot be written."
+  },
+  "libraryDeleteReadOnlyFolder": "The server has no right to write to the folder {folder}. On the server, allow it to change files there: the folder may be connected as read-only.",
+  "@libraryDeleteReadOnlyFolder": {
+    "description": "BUG-904: snackbar; the server cannot write to this folder of its own.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
   },
   "libraryDeleteReadOnlyNote": "read-only",
   "@libraryDeleteReadOnlyNote": {

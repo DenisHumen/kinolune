@@ -4,6 +4,9 @@
 // like anywhere else; the owner deletes to the trash or for good, a device
 // that is not signed in as the owner asks for the password once and goes
 // on, somebody else is told why not, an old server says to update it.
+// BUG-904: a server that keeps its files says why.
+
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -52,16 +55,26 @@ class _Session implements ServerSession {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Opened at home; away from it the sign-out gets no answer.
+class _AwaySession extends _Session {
+  @override
+  Future<void> signOut() {
+    ended = true;
+    return Completer<void>().future;
+  }
+}
+
 class _Setup implements ServerSetupLink {
   final names = <String>[];
+  final sources = <String>[];
 
   @override
-  Future<ServerSession> signIn({
-    required String address,
-    String? fingerprint,
+  Future<ServerSession> signInToSource({
+    required String sourceId,
     required String name,
     required String password,
   }) async {
+    sources.add(sourceId);
     names.add(name);
     if (password != _password) {
       throw const ServerAdminException(ServerErrorCode.unauthorized);
@@ -167,6 +180,8 @@ void main() {
     final done = confirmDeleteMedia(context, _film);
     await settle(t, 8);
     expect(key('server-owner'), findsOneWidget);
+    expect(find.text(l.libraryDeleteOwnerPassword), findsOneWidget);
+    expect(find.text(l.serverManageSignInBody), findsNothing);
     expect(find.byKey(mediaDeleteDialogKey), findsNothing);
     await signIn(t, 'a wrong one');
     expect(key('server-owner-error'), findsOneWidget);
@@ -177,7 +192,31 @@ void main() {
     await settle(t, 8);
     expect(await done, isTrue);
     expect(setup.names, ['Anna', 'Anna'], reason: 'not asked again');
+    // Over the way of the source, not to its home address (BUG-904).
+    final home = s.managedSources.singleWhere(
+      (m) => m.type == SourceType.kinolune,
+    );
+    expect(setup.sources.toSet(), {home.id});
     expect(lib.deleteCalls.single.$2, isTrue);
+    await close(t);
+  });
+
+  testWidgets('a session from home that does not answer is not waited for', (
+    t,
+  ) async {
+    await open(t);
+    await t.tap(find.byKey(mediaDeleteCancelKey));
+    await settle(t, 6);
+    final old = _AwaySession();
+    s.serverSessions.keep(old);
+    lib.deleteRefusal = () => MediaDeleteError.denied;
+    final done = confirmDeleteMedia(t.element(find.byType(AppShell)), _film);
+    await settle(t, 8);
+    expect(old.ended, isTrue);
+    expect(key('server-owner'), findsOneWidget);
+    Navigator.of(t.element(key('server-owner'))).pop();
+    await settle(t, 8);
+    expect(await done, isFalse);
     await close(t);
   });
 
@@ -216,6 +255,55 @@ void main() {
     await settle(t, 8);
     expect(await done, isFalse);
     expect(find.text(l.libraryDeleteOutdated), findsOneWidget);
+    expect(lib.deleteCalls, isEmpty);
+    await close(t);
+  });
+
+  testWidgets('deleting switched off, a folder without the right to write', (
+    t,
+  ) async {
+    await open(t);
+    await t.tap(find.byKey(mediaDeleteCancelKey));
+    await settle(t, 6);
+    final context = t.element(find.byType(AppShell));
+
+    Future<void> refused(
+      MediaDeleteError error,
+      String message,
+      String text,
+    ) async {
+      lib
+        ..deleteRefusal = (() => error)
+        ..deleteRefusalMessage = message;
+      final done = confirmDeleteMedia(context, _film);
+      await settle(t, 8);
+      expect(await done, isFalse);
+      expect(find.text(text), findsOneWidget);
+      ScaffoldMessenger.of(context).clearSnackBars();
+      await settle(t, 6);
+    }
+
+    await refused(
+      MediaDeleteError.off,
+      'delete_off: deleting is switched off at the source',
+      l.libraryDeleteOff,
+    );
+    await refused(
+      MediaDeleteError.readOnly,
+      'read_only: folder=/media/Films',
+      l.libraryDeleteReadOnlyFolder('/media/Films'),
+    );
+    await refused(
+      MediaDeleteError.readOnly,
+      'read_only: the source keeps its files',
+      l.libraryDeleteReadOnly,
+    );
+    await refused(
+      MediaDeleteError.signedOut,
+      'signed_out: the session has ended',
+      l.sourcesErrorSignedOut,
+    );
+    expect(setup.names, isEmpty, reason: 'a password does not help');
     expect(lib.deleteCalls, isEmpty);
     await close(t);
   });

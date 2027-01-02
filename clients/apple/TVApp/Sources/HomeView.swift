@@ -169,6 +169,7 @@ struct HomeView: View {
         case .continueWatching: String(localized: "Continue Watching")
         case .movies: String(localized: "Recently Added Movies")
         case .shows: String(localized: "Recently Added Shows")
+        case .favorites: String(localized: "Favorites")
         }
     }
 

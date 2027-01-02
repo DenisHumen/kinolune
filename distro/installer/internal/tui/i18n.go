@@ -219,6 +219,9 @@ var texts = map[string][3]string{
 	"sum.disk":            {"Диск", "Disk", "Диск"},
 	"sum.layout":          {"Розмітка", "Layout", "Разметка"},
 	"sum.crypt":           {"Шифрування", "Encryption", "Шифрование"},
+	"sum.crypt_notpm":     {"немає: у комп'ютері немає чипа TPM 2.0 або його вимкнено", "off: the computer has no TPM 2.0 chip, or it is turned off", "нет: в компьютере нет чипа TPM 2.0 или он выключен"},
+	"sum.start":           {"Під час запуску", "At the start", "При запуске"},
+	"sum.user@desktop":    {"Користувач", "User", "Пользователь"},
 	"sum.crypt_on":        {"увімкнено, диск відкриває чип TPM", "on, the TPM chip opens the disk", "включено, диск открывает чип TPM"},
 	"sum.host":            {"Ім'я", "Name", "Имя"},
 	"sum.user":            {"Адміністратор", "Administrator", "Администратор"},
@@ -286,6 +289,82 @@ var texts = map[string][3]string{
 	"save.failed": {"Не вдалося зберегти: %s", "Cannot save: %s", "Не удалось сохранить: %s"},
 	"keys.key":    {"Enter далі", "Enter next", "Enter далее"},
 	"keys.save":   {"↑↓ куди · Enter зберегти · R оновити · Esc назад", "↑↓ where · Enter save · R rescan · Esc back", "↑↓ куда · Enter сохранить · R обновить · Esc назад"},
+}
+
+// The texts of Desktop (DIST-042). "key@desktop" replaces key there.
+func init() {
+	for k, v := range map[string][3]string{
+		"layout.title@desktop": {"Шифрування диска", "Disk encryption", "Шифрование диска"},
+		"layout.intro@desktop": {
+			"Система, програми й ваші файли займуть увесь диск.",
+			"The system, the programs and your files take the whole disk.",
+			"Система, программы и ваши файлы займут весь диск.",
+		},
+		"host.intro@desktop": {
+			"Під цим ім'ям комп'ютер видно в домашній мережі.",
+			"The computer is seen on the home network under this name.",
+			"Под этим именем компьютер виден в домашней сети.",
+		},
+		"user.title@desktop": {"Ваш обліковий запис", "Your account", "Ваша учётная запись"},
+		"user.intro@desktop": {
+			"Комп'ютер входить під цим ім'ям сам. Пароль потрібен, щоб розблокувати екран і змінити налаштування системи.",
+			"The computer signs in under this name by itself. The password unlocks the screen and allows to change the system settings.",
+			"Компьютер входит под этим именем сам. Пароль нужен, чтобы разблокировать экран и изменить настройки системы.",
+		},
+		"net.cable_help@desktop": {
+			"Для встановлення мережа не потрібна. До Wi-Fi підключитеся після нього, значком мережі на робочому столі.",
+			"The installation needs no network. Connect to Wi-Fi after it, with the network icon on the desktop.",
+			"Для установки сеть не нужна. К Wi-Fi подключитесь после неё, значком сети на рабочем столе.",
+		},
+
+		"desk.title": {"Запуск, клавіатура й час", "Start, keyboard and time", "Запуск, клавиатура и время"},
+		"desk.intro": {
+			"Режим ТВ - Kinolune на весь екран, для телевізора й пульта. З нього є перехід на робочий стіл і назад. Усе це можна змінити пізніше.",
+			"TV mode is Kinolune in full screen, for a TV and a remote. You can go from it to the desktop and back. All of this can be changed later.",
+			"Режим ТВ - Kinolune на весь экран, для телевизора и пульта. Из него есть переход на рабочий стол и обратно. Всё это можно изменить позже.",
+		},
+		"desk.start":    {"Під час запуску відкрити", "Open at the start", "При запуске открыть"},
+		"desk.tv":       {"Режим ТВ", "TV mode", "Режим ТВ"},
+		"desk.desktop":  {"Робочий стіл", "Desktop", "Рабочий стол"},
+		"desk.keyboard": {"Розкладки клавіатури", "Keyboard layouts", "Раскладки клавиатуры"},
+		"desk.zone":     {"Часовий пояс", "Time zone", "Часовой пояс"},
+		"desk.switch":   {"Розкладки перемикає Alt+Shift.", "Alt+Shift switches the layouts.", "Раскладки переключает Alt+Shift."},
+
+		"kbd.us": {"English (US)", "English (US)", "English (US)"},
+		"kbd.ua": {"Українська", "Українська", "Українська"},
+		"kbd.ru": {"Русский", "Русский", "Русский"},
+		"kbd.de": {"Deutsch", "Deutsch", "Deutsch"},
+		"kbd.pl": {"Polski", "Polski", "Polski"},
+		"kbd.fr": {"Français", "Français", "Français"},
+		"kbd.es": {"Español", "Español", "Español"},
+		"kbd.it": {"Italiano", "Italiano", "Italiano"},
+
+		"err.keyboard": {"Такої розкладки немає", "There is no such keyboard layout", "Такой раскладки нет"},
+		"err.timezone": {"Такого часового поясу немає", "There is no such time zone", "Такого часового пояса нет"},
+
+		"done.start_tv": {
+			"2. Після перезавантаження Kinolune відкриється на весь екран. Вихід на робочий стіл: Win+Shift+T.",
+			"2. After the reboot Kinolune opens in full screen. To the desktop: Win+Shift+T.",
+			"2. После перезагрузки Kinolune откроется на весь экран. Выход на рабочий стол: Win+Shift+T.",
+		},
+		"done.start_desktop": {
+			"2. Після перезавантаження відкриється робочий стіл. До режиму ТВ: Win+Shift+T.",
+			"2. After the reboot the desktop opens. To TV mode: Win+Shift+T.",
+			"2. После перезагрузки откроется рабочий стол. В режим ТВ: Win+Shift+T.",
+		},
+		"done.password": {
+			"3. Комп'ютер входить як %s сам. Пароль потрібен, щоб розблокувати екран і змінити налаштування системи.",
+			"3. The computer signs in as %s by itself. The password unlocks the screen and allows to change the system settings.",
+			"3. Компьютер входит как %s сам. Пароль нужен, чтобы разблокировать экран и изменить настройки системы.",
+		},
+		"done.wifi": {
+			"4. Wi-Fi: значок мережі на робочому столі.",
+			"4. Wi-Fi: the network icon on the desktop.",
+			"4. Wi-Fi: значок сети на рабочем столе.",
+		},
+	} {
+		texts[k] = v
+	}
 }
 
 // tr translates key into lang (index into Languages), formatting args.

@@ -191,17 +191,31 @@ pub trait Vfs: Send + Sync + fmt::Debug {
     }
 }
 
+/// What a source says to deleting some of its media ([`MediaDeleter::plan`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeletionAnswer {
+    /// It would delete this.
+    Plan(crate::media_delete::DeletionPlan),
+    /// Its owner switched deleting off.
+    Off,
+    /// It has no right to write where the files are (BUG-904).
+    ReadOnly {
+        /// That folder as the source names it, when it said so.
+        folder: Option<String>,
+    },
+}
+
 /// Deletes media at the source itself (SRV-030, [`Vfs::as_media_deleter`]).
 pub trait MediaDeleter: Send + Sync {
     /// What deleting the media files `files` takes, with their satellites
-    /// and the folders they leave empty; `None` when the source keeps its
-    /// files. Changes nothing.
+    /// and the folders they leave empty, or why the source keeps its files.
+    /// Changes nothing.
     ///
     /// Errors: [`PermissionDenied`](crate::ErrorKind::PermissionDenied) when
     /// the person signed in is not the owner of the source,
     /// [`Unsupported`](crate::ErrorKind::Unsupported) when the source is too
     /// old to delete.
-    fn plan(&self, files: &[VfsPath]) -> Result<Option<crate::media_delete::DeletionPlan>>;
+    fn plan(&self, files: &[VfsPath]) -> Result<DeletionAnswer>;
 
     /// Deletes what [`plan`](Self::plan) tells: to the trash of the source,
     /// or for good with `permanent`.
