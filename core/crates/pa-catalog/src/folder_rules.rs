@@ -1067,6 +1067,23 @@ pub struct SyncedRule {
     pub files: Vec<String>,
 }
 
+impl SyncedRule {
+    /// What the person made of the work. «A show» said of a work that the same
+    /// device calls anime is «not a film»: the words are of the time before the
+    /// providers knew it, and a show is no less anime (BUG-832).
+    fn kind_override(&self) -> Option<&str> {
+        let kind = self
+            .kind_override
+            .as_deref()
+            .filter(|k| matches!(*k, "movie" | "show" | "anime"))?;
+        Some(if kind == "show" && self.work.kind == "anime" {
+            "anime"
+        } else {
+            kind
+        })
+    }
+}
+
 /// Files a synced movie names at most (its versions and parts).
 const MAX_FILES: usize = 16;
 
@@ -1338,11 +1355,7 @@ fn resolve(
 ) -> Result<i64, Error> {
     let (source, prefix) = (place.source, place.prefix.as_str());
     let work = resolve_work(tx, &rule.work, now)?;
-    if let Some(k) = rule
-        .kind_override
-        .as_deref()
-        .filter(|k| matches!(*k, "movie" | "show" | "anime"))
-    {
+    if let Some(k) = rule.kind_override() {
         tx.execute(
             // Only anime has a type of its own (BUG-753).
             "UPDATE works SET kind = ?2, anime_type = CASE WHEN ?2 = 'anime' THEN anime_type END
@@ -1369,7 +1382,7 @@ fn resolve(
             scheme,
             rule.offset,
             rule.season.filter(|s| *s >= 0),
-            rule.kind_override,
+            rule.kind_override(),
             now,
             json(
                 &rule
@@ -1459,7 +1472,11 @@ pub(crate) fn resolve_received(conn: &mut Connection, source_id: i64) -> Result<
     let waiting: Vec<(String, String)> = {
         let mut stmt = conn.prepare(
             "SELECT rule_key, rule FROM folder_rule_sync
-             WHERE state = 'received' AND rule IS NOT NULL AND substr(rule_key, 1, ?2) = ?1",
+             WHERE rule IS NOT NULL AND substr(rule_key, 1, ?2) = ?1
+               AND (state = 'received'
+                 -- BUG-832: taken before and made an anime a plain show.
+                 OR state = 'synced' AND json_extract(rule, '$.kind_override') = 'show'
+                    AND json_extract(rule, '$.work.kind') = 'anime')",
         )?;
         let prefix = format!("{sync_id}:");
         stmt.query_map(
