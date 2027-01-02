@@ -32,6 +32,11 @@ impl IntoResponse for AuthError {
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::InUse(_) => StatusCode::LOCKED,
+            Self::Away(e) => {
+                tracing::warn!(error = %e, "files cannot be changed now");
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::Locked(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Full => StatusCode::INSUFFICIENT_STORAGE,
             Self::Internal(e) => {

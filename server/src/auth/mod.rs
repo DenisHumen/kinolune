@@ -145,6 +145,12 @@ pub enum AuthError {
     /// Conflicts with the current state (409).
     #[error("{0}")]
     Conflict(&'static str),
+    /// Something holds the file (423).
+    #[error("{0}")]
+    InUse(&'static str),
+    /// Cannot be done now, maybe later (503); the reason is for the log.
+    #[error("the server cannot change files right now")]
+    Away(String),
     /// Too many failed attempts: try again after this (429).
     #[error("too many attempts, try again later")]
     Locked(Duration),

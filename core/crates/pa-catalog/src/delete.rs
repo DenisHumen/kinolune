@@ -239,7 +239,10 @@ fn apply_on(
     permanent: bool,
 ) -> Result<Vec<Touched>, Error> {
     let Some(source) = vfs.as_media_deleter() else {
-        return Ok(media_delete::apply(vfs, plan, permanent)?);
+        return media_delete::apply(vfs, plan, permanent).map_err(|e| match e.kind() {
+            ErrorKind::PermissionDenied => Error::Denied(e.to_string()),
+            _ => e.into(),
+        });
     };
     if plan.entries.is_empty() {
         return Ok(Vec::new());
