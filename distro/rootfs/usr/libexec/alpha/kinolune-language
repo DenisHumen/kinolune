@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# The language this system speaks on its own screen (BUG-963), two letters: ru, uk, en, or
+# nothing when nobody has chosen one. Asked by the management, the log-in, the rescue log-in,
+# the recovery screen, the update screen and the note for GRUB, so that all of them agree.
+#
+# On a server it is the one chosen at the installation or later in the web control: both are in
+# install.json. /etc/locale.conf stays C.UTF-8 there, because it is also the language in which
+# programs answer each other. On Desktop the settings of the system write locale.conf.
+# The copy for GRUB is the last one left when /var did not come up.
+root="${KINOLUNE_ROOT:-}"
+info="${root}/var/lib/alpha/install.json"
+word() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([a-z]*\)\".*/\1/p" "${info}" 2>/dev/null | head -n 1; }
+locale() { sed -n 's/^LANG=//p' "${root}/etc/locale.conf" 2>/dev/null | tr -d "\"'" | tail -n 1; }
+saved() { sed -n 's/^kinolune_lang=//p' "${root}/boot/grub2/grubenv" 2>/dev/null | head -n 1; }
+
+if [[ "$(word edition)" == desktop ]]; then
+    tries=("$(locale)" "$(word language)" "$(saved)")
+else
+    tries=("$(word language)" "$(locale)" "$(saved)")
+fi
+for l in "${tries[@]}"; do
+    if [[ "${l}" =~ ^([a-z]{2})([_.@]|$) ]]; then
+        echo "${BASH_REMATCH[1]}"
+        exit 0
+    fi
+done

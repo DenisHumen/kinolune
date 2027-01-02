@@ -35,8 +35,13 @@ type Options struct {
 	Console bool
 	// Kiosk: the server's own screen (tty1). Leaving returns to the log-in.
 	Kiosk bool
+	// Follow: the language is that of the server, also when it is changed there.
+	Follow bool
 	// TextSize sets the next size of the text on that screen (nil: it cannot).
 	TextSize func() bool
+	// KeepFont sets the font of that screen again when the kernel has dropped it, and tells
+	// whether it did (nil: nothing to look after).
+	KeepFont func() bool
 	// Still: no ticks and no held-key guard (plain mode).
 	Still bool
 	// Ctx ends the running requests with the program.
@@ -83,6 +88,8 @@ type Model struct {
 	d    *i18n.Dict
 	w, h int
 	info client.Info
+	// chose: the person took another language with F2.
+	chose bool
 
 	src map[string]*source
 	// gen counts the sessions: an answer to a request of an earlier session
@@ -155,6 +162,15 @@ func (m *Model) setLang(lang string) {
 	m.d = d
 }
 
+// follow takes the language of the server when it is changed in the web control
+// while this screen is on. What a person took with F2 stays until such a change.
+func (m *Model) follow(lang string) {
+	if !m.o.Follow || lang == "" || lang == m.info.Language || m.info.Language == "" && m.chose {
+		return
+	}
+	m.setLang(lang)
+}
+
 func (m *Model) t(key string, kv ...any) string        { return m.d.T(key, kv...) }
 func (m *Model) n(key string, n int, kv ...any) string { return m.d.N(key, n, kv...) }
 
@@ -214,6 +230,7 @@ func (m *Model) reach() tea.Cmd {
 				m.lose()
 				return nil
 			}
+			m.follow(info.Language)
 			m.info = info
 			if m.down {
 				m.down = false
@@ -235,6 +252,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, msg.fn()
 	case tickMsg:
+		if m.o.KeepFont != nil && m.o.KeepFont() {
+			// The signs without a picture are gone from the screen, and it may have another size.
+			return m, tea.Batch(tea.ClearScreen, tea.WindowSize(), m.onTick(), m.tick())
+		}
 		return m, tea.Batch(m.onTick(), m.tick())
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -669,6 +690,7 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 		return m.askQuit()
 	}
 	if s == "f2" {
+		m.chose = true
 		m.nextLang()
 		return nil
 	}

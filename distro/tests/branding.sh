@@ -170,6 +170,9 @@ grep -q "exec /usr/libexec/alpha/alpha-rescue-login emergency" /usr/libexec/alph
     || bad "no way from the recovery screen to the sign-in"
 semodule -l | grep -qx kinolune-rescue && ok "SELinux rules for the recovery login" || bad "no SELinux module kinolune-rescue: the recovery login gets no shell"
 [ -n "$(find /usr/lib/kbd/consolefonts -name 'ter-v16n*' -print -quit)" ] || bad "no Cyrillic font for the recovery mode"
+for f in kinolune-language kinolune-font; do # BUG-963, BUG-964
+    [ -x "/usr/libexec/alpha/${f}" ] || bad "no ${f}: the screen is in English and without Cyrillic letters"
+done
 if [ "${VARIANT_ID:-}" = nas ]; then
     # BUG-382: chpasswd of the admin helper runs in the domain made for it.
     semodule -l | grep -qx kinolune-passwd && ok "SELinux rule for chpasswd" || bad "no SELinux module kinolune-passwd"

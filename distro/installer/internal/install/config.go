@@ -175,6 +175,9 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 		relabel = append(relabel, f)
 	}
 
+	if err := in.tellRecovery(a.Language); err != nil {
+		return err
+	}
 	if a.Desktop() {
 		files, err := in.writeDesktop(etc)
 		if err != nil {
@@ -237,6 +240,27 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 	relabel = append(relabel, varDir)
 
 	return in.relabel(ctx, deploy, relabel)
+}
+
+// grubenvSize of the file in which GRUB keeps its variables: never another one.
+const grubenvSize = 1024
+
+// tellRecovery leaves the language on the boot partition, for the question about the key of an
+// encrypted disk and for the recovery screen at the very first start (BUG-963, BUG-967). Later
+// starts renew it (rootfs/usr/lib/greenboot/green.d/46_kinolune_recovery.sh).
+func (in *Installer) tellRecovery(lang string) error {
+	path := filepath.Join(in.Root, "boot", "grub2", "grubenv")
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	text := strings.TrimRight(string(b), "#") + "kinolune_lang=" + lang + "\n"
+	if len(b) != grubenvSize || len(text) > grubenvSize {
+		return nil // not as GRUB makes it: better no language than a broken file
+	}
+	return os.WriteFile(path, []byte(text+strings.Repeat("#", grubenvSize-len(text))), 0o600)
 }
 
 // relabel gives the files we wrote the SELinux labels of the installed

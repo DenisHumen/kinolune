@@ -146,6 +146,14 @@ func (f *fakeRunner) fakeBootc() {
 			f.t.Fatal(err)
 		}
 	}
+	env := "# GRUB Environment Block\n"
+	boot := filepath.Join(f.root, "boot", "grub2")
+	if err := os.MkdirAll(boot, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(boot, "grubenv"), []byte(env+strings.Repeat("#", 1024-len(env))), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
 	// A .origin file next to the deployment must not count as a deployment.
 	_ = os.WriteFile(filepath.Join(sr, "deploy", "0123abcd.0.origin"), []byte("[origin]\n"), 0o644)
 }
@@ -490,6 +498,10 @@ func TestRunFullInstall(t *testing.T) {
 		info.FileSystems["root"] != "uuid-nvme0n1p3" || info.DataPool != nil || !info.FirstBoot ||
 		info.InstalledAt != "2026-11-25T10:00:00Z" || info.InstallID == "" || info.Disk.Path != "/dev/nvme0n1" {
 		t.Errorf("install.json: %+v", info)
+	}
+	// The recovery screen and the question about the disk key read it at the first start (BUG-963).
+	if b := read(filepath.Join(s.in.Root, "boot/grub2/grubenv")); len(b) != 1024 || !strings.HasPrefix(b, "# GRUB Environment Block\nkinolune_lang=uk\n###") {
+		t.Errorf("grubenv: %d bytes, %.60q", len(b), b)
 	}
 	// Samba password of the first user for the first boot (DIST-018).
 	imp := filepath.Join(varSub, "lib/alpha/samba/import.smbpasswd")

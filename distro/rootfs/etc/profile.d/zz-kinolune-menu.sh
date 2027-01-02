@@ -7,11 +7,18 @@ case $- in
 *i*)
     if [ -t 1 ] && [ -z "${KINOLUNE_MENU_HINT:-}" ]; then
         export KINOLUNE_MENU_HINT=1
-        case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+        kl_lang="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+        # C.UTF-8 names no language: that of the system then. Not on the other
+        # terminals of the screen, their font has no Cyrillic letters.
+        case "${kl_lang}$(tty)" in
+        C.UTF-8/dev/tty1 | C.UTF-8/dev/pts/*) kl_lang="$(/usr/libexec/alpha/kinolune-language 2>/dev/null).UTF-8" ;;
+        esac
+        case "${kl_lang}" in
         ru*[Uu][Tt][Ff]*) cat /usr/share/kinolune-os/screen/hint.ru ;;
         uk*[Uu][Tt][Ff]*) cat /usr/share/kinolune-os/screen/hint.uk ;;
         *) cat /usr/share/kinolune-os/screen/hint.en ;;
         esac 2>/dev/null
+        unset kl_lang
         echo
     fi
     ;;

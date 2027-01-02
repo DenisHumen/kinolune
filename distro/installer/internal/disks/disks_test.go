@@ -8,6 +8,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,8 +121,37 @@ func TestMdadmAndBootByLabel(t *testing.T) {
 	if !hasFinding(m["sdb"], FindingSmartFailed, "") || m["sdb"].Smart == nil || m["sdb"].Smart.Passed {
 		t.Errorf("sdb SMART failure not reported: %+v", m["sdb"])
 	}
-	if m["nvme0n1"].Model != "Kingston SNV2S1000G" || !hasFinding(m["nvme0n1"], FindingEFISystem, "") {
+	if m["nvme0n1"].Model != "Kingston SNV2S1000G" {
 		t.Errorf("nvme: %q %v", m["nvme0n1"].Model, m["nvme0n1"].Findings)
+	}
+}
+
+// BUG-965: an installed Kinolune OS was "boot partition of another OS" and ext4 "boot"; the files
+// of the person were behind "and 3 more".
+func TestInstalledKinoluneIsNamed(t *testing.T) {
+	const efi = `{"name":"a1","path":"/dev/a1","type":"part","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","partlabel":"EFI-SYSTEM","fstype":"vfat"}`
+	const boot = `,{"name":"a2","path":"/dev/a2","type":"part","partlabel":"boot","fstype":"ext4","label":"boot"}`
+	const own = `,{"name":"a5","path":"/dev/a5","type":"part","partlabel":"photos","fstype":"ext4","label":"Photos"}`
+	for name, c := range map[string]struct {
+		rest string
+		want bool
+	}{
+		"files beside the system":  {`,{"name":"a3","path":"/dev/a3","type":"part","partlabel":"root","fstype":"btrfs"},{"name":"a4","path":"/dev/a4","type":"part","partlabel":"kinolune-data","fstype":"btrfs"}`, true},
+		"encrypted, one partition": {`,{"name":"a3","path":"/dev/a3","type":"part","partlabel":"root","fstype":"crypto_LUKS","label":"kinolune-root"}`, true},
+		"half made":                {`,{"name":"a3","path":"/dev/a3","type":"part","partlabel":"root"}`, false},
+		"Fedora CoreOS":            {`,{"name":"a3","path":"/dev/a3","type":"part","partlabel":"root","fstype":"xfs","label":"root"}`, false},
+	} {
+		devs, err := parseLsblk([]byte(`{"blockdevices":[{"name":"a","path":"/dev/a","type":"disk","pttype":"gpt","children":[` + efi + boot + c.rest + own + `]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := findings(&devs[0])
+		if c.want && (len(got) != 2 || got[0].Kind != FindingKinolune || got[1].Label != "Photos") {
+			t.Errorf("%s: %v", name, got)
+		}
+		if !c.want && slices.ContainsFunc(got, func(f Finding) bool { return f.Kind == FindingKinolune }) {
+			t.Errorf("%s is taken for Kinolune OS", name)
+		}
 	}
 }
 

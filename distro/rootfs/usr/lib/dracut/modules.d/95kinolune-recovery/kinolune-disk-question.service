@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# The question about the key of the encrypted system disk in the language of the system
+# (BUG-967). Nothing waits for it: when the question is on the screen first, its words change.
+[Unit]
+Description=Language of the question about the disk key
+DefaultDependencies=no
+ConditionKernelCommandLine=rd.luks.name
+Wants=dev-disk-by\x2dlabel-boot.device
+After=dev-disk-by\x2dlabel-boot.device plymouth-start.service
+Conflicts=initrd-switch-root.target emergency.service
+Before=initrd-switch-root.target emergency.service
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/libexec/alpha/kinolune-disk-question

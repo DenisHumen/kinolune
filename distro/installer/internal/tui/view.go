@@ -253,7 +253,7 @@ func (m *Model) viewDisk(cw int) []string {
 		out = append(out, "")
 		if d.HasData() || len(d.Findings) > 0 {
 			out = append(out, attention(tr(m.lang, "disk.erase")+" "+d.Path))
-			out = append(out, m.findingLines(d, 3)...)
+			out = append(out, m.findingLines(d, 3, cw)...)
 		} else {
 			out = append(out, kit.SignOK.Render("●")+" "+tr(m.lang, "disk.empty")+": "+d.Path)
 		}
@@ -275,12 +275,18 @@ func (m *Model) viewDisk(cw int) []string {
 	return out
 }
 
-func (m *Model) findingLines(d disks.Disk, limit int) []string {
+func (m *Model) findingLines(d disks.Disk, limit, cw int) []string {
 	var out []string
 	for i, f := range telling(d.Findings) {
 		if i == limit {
 			out = append(out, "  "+tr(m.lang, "disk.more", len(d.Findings)-limit))
 			break
+		}
+		if f.Kind == disks.FindingKinolune {
+			for _, l := range kit.Wrap(findingText(m.lang, f), cw-2) {
+				out = append(out, "  "+kit.Title.Render(l))
+			}
+			continue
 		}
 		out = append(out, "  "+findingText(m.lang, f))
 	}
@@ -452,7 +458,7 @@ func (m *Model) viewSummary(cw int) []string {
 		out = append(out, good(tr(m.lang, "sum.dryrun")))
 	} else {
 		out = append(out, warning(tr(m.lang, "sum.wipe", d.Path), cw)...)
-		out = append(out, m.findingLines(*d, 2)...)
+		out = append(out, m.findingLines(*d, 2, cw)...)
 	}
 	out = append(out, "", tr(m.lang, "sum.confirm", d.Name))
 	out = append(out, inputRow("", kit.Pad(m.confirm.View(), m.confirm.Width)))

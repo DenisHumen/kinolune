@@ -53,6 +53,65 @@ func TestTextSizes(t *testing.T) {
 	}
 }
 
+// BUG-964: the driver of the graphics card takes the screen over from the firmware when this program
+// is already there; the kernel drops the font then, and every Cyrillic letter was a black square.
+func TestFontIsKept(t *testing.T) {
+	t.Setenv("STATE_DIRECTORY", t.TempDir())
+	w, h, sets := 1920, 1080, 0
+	kernel := shape{8, 16, 256}
+	is := kernel
+	// The kernel tells whole letters only: 1920x1080 is 1920x1072 in letters of 16 dots.
+	dots := func() (int, int, error) { return w / is.w * is.w, h / is.h * is.h, nil }
+	next, keep := sizes(dots, func() (shape, error) { return is, nil },
+		func(f screenFont) (shape, error) { sets++; is = shape{f.w, f.h, 512}; return is, nil })
+	if is.h != 24 || keep() || sets != 1 {
+		t.Fatal("begin:", is, sets)
+	}
+	is = kernel
+	if !keep() || is != (shape{12, 24, 512}) || keep() {
+		t.Error("the font is lost:", is)
+	}
+	if !next() || is.h != 32 {
+		t.Error("F9:", is)
+	}
+	is = kernel
+	if !keep() || is.h != 32 {
+		t.Error("the size of F9 is lost:", is)
+	}
+	is, w, h = kernel, 1280, 800 // 32 dots fit exactly
+	if keep(); is.h != 32 {
+		t.Error("1280x800:", is)
+	}
+	for _, want := range []int{16, 24, 32} {
+		if !next() || is.h != want {
+			t.Errorf("F9 on 1280x800: %v, not %d", is, want)
+		}
+	}
+	is, w, h = kernel, 1024, 768 // the driver has taken another resolution
+	if !keep() || is != (shape{8, 16, 512}) {
+		t.Error("on a smaller screen:", is)
+	}
+}
+
+// A server that was started without a monitor: the kernel has a text screen only once one is plugged in.
+func TestFontOfALateMonitor(t *testing.T) {
+	t.Setenv("STATE_DIRECTORY", t.TempDir())
+	var is shape
+	none := error(errFont)
+	next, keep := sizes(func() (int, int, error) { return 1920, 1080, none }, func() (shape, error) { return is, none },
+		func(f screenFont) (shape, error) { is = shape{f.w, f.h, 512}; return is, none })
+	if next == nil || next() || keep() {
+		t.Fatal("no screen yet")
+	}
+	is, none = shape{8, 16, 256}, nil
+	if !keep() || is.h != 24 || keep() {
+		t.Error("the monitor is there, the font is not:", is)
+	}
+	if !next() || is.h != 32 {
+		t.Error("F9:", is)
+	}
+}
+
 func TestParseFont(t *testing.T) {
 	b := []byte{0x72, 0xb5, 0x4a, 0x86}
 	for _, n := range []uint32{0, 32, 1, 2, 6, 3, 12} { // two pictures of 12x3

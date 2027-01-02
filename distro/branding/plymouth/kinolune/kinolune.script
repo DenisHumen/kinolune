@@ -226,6 +226,50 @@ fun unsay(words) {
 # The glass field stands where the bar was; the moon rests above it.
 
 dots.count = 0;
+typed = 0;     # signs in the field
+refused = "";  # the question that has just been answered: when it comes again, the key was wrong
+lang = "en";   # of the system: kinolune-disk-question (95kinolune-recovery) tells it
+
+say.key.en = "The disk is encrypted. Type its recovery key, with the dashes.";
+say.key.uk = "Диск зашифровано. Введіть його запасний ключ, із дефісами.";
+say.key.ru = "Диск зашифрован. Введите его запасной ключ, с дефисами.";
+say.wrong.en = "This key does not open the disk. Check it and type it again.";
+say.wrong.uk = "Цей ключ не відкриває диск. Перевірте й введіть ще раз.";
+say.wrong.ru = "Этот ключ не открывает диск. Проверьте и введите ещё раз.";
+
+fun has(words, part) {
+  text = String(words);
+  long = String(part).Length();
+  for (i = 0; i + long <= text.Length(); i++) {
+    if (text.SubString(i, i + long) == part) return 1;
+  }
+  return 0;
+}
+
+# systemd asks in English only. Questions about other disks stay as they are.
+fun question_text(words) {
+  if (!has(words, "(kinolune-")) return words;
+  return global.say.key[global.lang];
+}
+
+fun write_question() {
+  text = question_text(global.asked);
+  if (global.again) text = global.say.wrong[global.lang] + "\n" + text;
+  write(global.note, text, global.high + 218 * global.scale, 0.72);
+}
+
+# Not meant for the bar: "plymouth update --status=kinolune-lang=uk".
+fun status(words) {
+  for (i = 0; i < 3; i++) {
+    l = "en";
+    if (i == 1) l = "uk";
+    if (i == 2) l = "ru";
+    if (words == "kinolune-lang=" + l) {
+      global.lang = l;
+      if (global.asking) write_question();
+    }
+  }
+}
 
 fun ask(words, count) {
   if (!global.asking) {
@@ -233,10 +277,12 @@ fun ask(words, count) {
     show(global.at[rest], 1);
     draw_bar(shown, 0);
     global.field.sprite.SetOpacity(1);
+    global.again = words == global.refused;
   }
+  global.typed = count;
   if (words != global.asked) {
     global.asked = words;
-    write(note, words, high + 218 * scale, 0.72);
+    write_question();
   }
   most = 22; # more do not fit; the field stays full
   if (count > most) count = most;
@@ -259,6 +305,8 @@ fun question(words, typed) {
 # Back to the start: the clock goes on from here, so nothing jumps.
 fun normal() {
   if (!global.asking) return;
+  global.refused = "";
+  if (global.typed) global.refused = global.asked;
   global.asking = 0;
   global.asked = "";
   ask_off();
@@ -294,5 +342,6 @@ Plymouth.SetDisplayMessageFunction(message);
 Plymouth.SetHideMessageFunction(unsay);
 Plymouth.SetDisplayPasswordFunction(ask);
 Plymouth.SetDisplayQuestionFunction(question);
+Plymouth.SetUpdateStatusFunction(status);
 Plymouth.SetDisplayNormalFunction(normal);
 Plymouth.SetQuitFunction(quit);

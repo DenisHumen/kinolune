@@ -4,6 +4,7 @@ package disks
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -19,9 +20,10 @@ const (
 	FindingLUKS           FindingKind = "luks"
 	FindingZFSMember      FindingKind = "zfs-member" // Label: pool name
 	FindingSwap           FindingKind = "swap"
-	FindingWindows        FindingKind = "os-windows" // Microsoft reserved partition present
-	FindingEFISystem      FindingKind = "os-efi"     // EFI system partition: some OS is (or was) installed
-	FindingMounted        FindingKind = "mounted"    // Detail: mountpoint
+	FindingKinolune       FindingKind = "os-kinolune" // a system this installer made
+	FindingWindows        FindingKind = "os-windows"  // Microsoft reserved partition present
+	FindingEFISystem      FindingKind = "os-efi"      // EFI system partition: some OS is (or was) installed
+	FindingMounted        FindingKind = "mounted"     // Detail: mountpoint
 	FindingSmartFailed    FindingKind = "smart-failed"
 )
 
@@ -63,6 +65,8 @@ func (f Finding) String() string {
 		return fmt.Sprintf("ZFS pool member%s on %s", label, f.Device)
 	case FindingSwap:
 		return "swap on " + f.Device
+	case FindingKinolune:
+		return "Kinolune OS is installed here, with its files"
 	case FindingWindows:
 		return "Windows installation (Microsoft reserved partition " + f.Device + ")"
 	case FindingEFISystem:
@@ -112,7 +116,37 @@ func findings(disk *lsblkDevice) []Finding {
 		}
 	}
 	walk(disk)
-	return dedupe(out)
+	out = dedupe(out)
+	if !isKinolune(disk) {
+		return out
+	}
+	// First, and instead of its partitions: "boot partition of another OS" is wrong here, and
+	// "btrfs kinolune-data" says nothing to the person whose films are there (BUG-965).
+	own := map[string]bool{disk.devPath(): true}
+	for i := range disk.Children {
+		if slices.Contains([]string{"EFI-SYSTEM", "boot", "root", "kinolune-data"}, disk.Children[i].PartLabel) {
+			own[disk.Children[i].devPath()] = true
+		}
+	}
+	out = slices.DeleteFunc(out, func(f Finding) bool { return own[f.Device] && f.Kind != FindingMounted })
+	return slices.Insert(out, 0, Finding{Kind: FindingKinolune, Device: disk.devPath()})
+}
+
+// isKinolune tells whether this installer has made the partitions (install.PlanLayout): the
+// three of the system, and a sign that they are not those of Fedora CoreOS, which has the same
+// names but XFS: the partition for files, btrfs, or the encrypted root.
+func isKinolune(disk *lsblkDevice) bool {
+	parts := map[string]*lsblkDevice{}
+	for i, c := range disk.Children {
+		if c.Type == "part" {
+			parts[c.PartLabel] = &disk.Children[i]
+		}
+	}
+	root := parts["root"]
+	if root == nil || parts["boot"] == nil || parts["EFI-SYSTEM"] == nil {
+		return false
+	}
+	return parts["kinolune-data"] != nil || root.FSType == "btrfs" || root.Label == "kinolune-root"
 }
 
 // dedupe drops repeated findings (an md array below two partitions of one disk).

@@ -139,10 +139,15 @@ var texts = map[string][3]string{
 	"find.luks":            {"зашифрований том LUKS на %s", "LUKS encrypted volume on %s", "зашифрованный том LUKS на %s"},
 	"find.zfs-member":      {"пул ZFS%s на %s", "ZFS pool%s on %s", "пул ZFS%s на %s"},
 	"find.swap":            {"swap на %s", "swap on %s", "swap на %s"},
-	"find.os-windows":      {"встановлена Windows (%s)", "Windows is installed (%s)", "установлена Windows (%s)"},
-	"find.os-efi":          {"завантажувальний розділ іншої ОС (%s)", "boot partition of another OS (%s)", "загрузочный раздел другой ОС (%s)"},
-	"find.mounted":         {"%s змонтовано в %s", "%s is mounted at %s", "%s смонтирован в %s"},
-	"find.smart-failed":    {"SMART: диск несправний, не ставте на нього систему", "SMART: the disk is failing, do not install onto it", "SMART: диск неисправен, не ставьте на него систему"},
+	"find.os-kinolune": {
+		"Тут уже стоїть Kinolune OS з вашими файлами. Якщо встановити її знову, усі вони зітруться. Забули пароль? Не встановлюйте знову: на комп'ютері з флешкою натисніть Ctrl+C, відкрийте текстове меню й виберіть 0, новий пароль.",
+		"Kinolune OS is already here, with your files. Installing it again erases them all. Forgot the password? Do not install again: press Ctrl+C on the computer with the USB stick, open the text menu and choose 0, a new password.",
+		"Здесь уже стоит Kinolune OS с вашими файлами. Если установить её заново, все они сотрутся. Забыли пароль? Не ставьте заново: на компьютере с флешкой нажмите Ctrl+C, откройте текстовое меню и выберите 0, новый пароль.",
+	},
+	"find.os-windows":   {"встановлена Windows (%s)", "Windows is installed (%s)", "установлена Windows (%s)"},
+	"find.os-efi":       {"завантажувальний розділ іншої ОС (%s)", "boot partition of another OS (%s)", "загрузочный раздел другой ОС (%s)"},
+	"find.mounted":      {"%s змонтовано в %s", "%s is mounted at %s", "%s смонтирован в %s"},
+	"find.smart-failed": {"SMART: диск несправний, не ставте на нього систему", "SMART: the disk is failing, do not install onto it", "SMART: диск неисправен, не ставьте на него систему"},
 
 	"layout.title": {"Розмітка диска", "Disk layout", "Разметка диска"},
 	"layout.intro": {
@@ -400,8 +405,8 @@ func findingText(lang int, f disks.Finding) string {
 		return tr(lang, "find."+string(f.Kind), f.Device)
 	case disks.FindingMounted:
 		return tr(lang, "find.mounted", f.Device, f.Detail)
-	case disks.FindingSmartFailed:
-		return tr(lang, "find.smart-failed")
+	case disks.FindingKinolune, disks.FindingSmartFailed:
+		return tr(lang, "find."+string(f.Kind))
 	}
 	return f.String()
 }

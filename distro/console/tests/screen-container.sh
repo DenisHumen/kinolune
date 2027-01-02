@@ -31,7 +31,7 @@ log "Starting systemd of ${BASE_IMAGE%%@*} in ${NAME}"
 set -euo pipefail
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 rootfs=/src/distro/rootfs units=/usr/lib/systemd/system
-install -D -m 0755 -t /usr/libexec/alpha /opt/built/alpha-admin "${rootfs}/usr/libexec/alpha/kinolune-screen"
+install -D -m 0755 -t /usr/libexec/alpha /opt/built/alpha-admin "${rootfs}"/usr/libexec/alpha/kinolune-{screen,language,font}
 install -m 0755 /opt/built/kinolune-console /usr/bin/kinolune-console
 ln -sf kinolune-console /usr/bin/menu
 mkdir -p /usr/share/kinolune-os && cp -r /opt/built/screen /usr/share/kinolune-os/
@@ -45,6 +45,7 @@ systemd-sysusers "${rootfs}"/usr/lib/sysusers.d/{alpha,alpha-admin,kinolune-cons
 # The kernel is the one of the host: its console stays as it is. The audit id
 # of a log-in cannot be set in a container.
 ln -sf true /usr/bin/dmesg
+ln -sf true /usr/bin/setfont
 sed -i '/pam_loginuid/d' /etc/pam.d/login
 printf 'LANG=en_US.UTF-8\n' > /etc/locale.conf
 useradd -m anna && echo 'anna:Screen-pass-1' | chpasswd
