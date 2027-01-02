@@ -25,6 +25,12 @@ test('every word has to be found', () => {
   assert.equal(fits('остановить immich', 'Остановить', 'Immich'), 2);
   assert.equal(fits('остановить plex', 'Остановить', 'Immich'), null);
 });
+test('small words do not count, unless there is nothing else', () => {
+  assert.equal(fits('вход через google', 'Устройства', '', 'google вход'), 3);
+  assert.equal(fits('sign in with google', 'Devices', '', 'google sign'), 3);
+  assert.equal(fits('вход через dropbox', 'Устройства', '', 'google вход'), null);
+  assert.equal(fits('the', 'Thermal'), 0);
+});
 test('marks between letters do not matter', () => {
   assert.equal(fits('pihole', 'Pi-hole'), 0);
   assert.equal(fits('wifi', 'Wi-Fi'), 0);

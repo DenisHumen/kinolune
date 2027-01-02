@@ -3850,6 +3850,7 @@
   "find.lib_folders": "Library folders",
   "find.lib_devices": "Library devices",
   "find.lib_trash": "Library trash",
+  "find.looking": "Looking…",
   "film.episode": "Episode",
   "film.cannot": "It cannot be deleted from here",
   "film.blocked_off": "Deleting films is switched off in the settings of the media server.",
