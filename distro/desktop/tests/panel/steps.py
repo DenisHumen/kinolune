@@ -156,6 +156,22 @@ def shot(name: str, part: str | None) -> None:
     print("picture", name, image.size)
 
 
+def film(args: list[str]) -> None:
+    """NAME SECONDS [X,Y,WxH]: pictures one after another as fast as they come, NAME-000.png ...
+
+    With --pace 0.1 the motion is ten times slower, so ten pictures a second show it at a hundred.
+    """
+    name, end = args[0], time.time() + float(args[1])
+    at, size = (args[2] if len(args) > 2 else f"0,-88,{WIDTH}x88").rsplit(",", 1)
+    (x, y), (w, h) = place(at), (float(v) for v in size.split("x"))
+    box = tuple(round(v * SCALE) for v in (x, y, x + w, y + h))
+    started, count = time.time(), 0
+    while time.time() < end:
+        grab().crop(box).save(OUT / f"{name}-{count:03}.png", compress_level=1)
+        count += 1
+    print("film", name, count, f"pictures, {count / (time.time() - started):.1f} a second")
+
+
 def kwin(script: str) -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as file:
         file.write(script)
@@ -279,6 +295,18 @@ def step(line: str, pointer: Input) -> None:
             pointer.key(code, True)
             pointer.key(code, False)
             time.sleep(0.04)
+    elif what == "view":
+        # panel, islands ...: what the settings do
+        call("org.kinolune.Panel", "/Panel", "org.kinolune.Panel", "setView", GLib.Variant("(s)", (args[0],)))
+    elif what == "glass":
+        call("org.kinolune.Panel", "/Panel", "org.kinolune.Panel", "setGlass", GLib.Variant("(s)", (args[0],)))
+    elif what == "wall":
+        path = args[0] if "/" in args[0] else f"/usr/share/wallpapers/{args[0]}/"
+        plasma("desktops().forEach(d => { d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = ['Wallpaper', "
+               f"'org.kde.image', 'General']; d.writeConfig('Image', 'file://{path}'); }})")  # fmt: skip
+        time.sleep(0.8)
+    elif what == "film":
+        film(args)
     elif what == "press":
         press(rest)
     elif what == "names":

@@ -2,10 +2,18 @@
 # The image of tests/panel-shots.sh: a built Desktop and what the test itself needs. KWin gives
 # up its right to real-time priority: an ordinary container has none to give.
 ARG DESKTOP=localhost/alpha-os-desktop:dev
-FROM ${DESKTOP}
+FROM ${DESKTOP} AS shots
 # hadolint ignore=DL3041
 RUN dnf -y install --setopt=install_weak_deps=False dbus-daemon python3-pillow python3-dbusmock \
         libfaketime qt6-qtdeclarative-devel mesa-libEGL procps-ng && dnf clean all && \
     rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/* && useradd -m -u 1000 viewer && \
     setcap -r /usr/bin/kwin_wayland
 CMD ["bash"]
+
+# Builds the C++ part of the panel (distro/desktop/panel) against the packages of that Desktop;
+# the same list as in the stage desktop-panel of distro/Containerfile.
+FROM shots AS compiler
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False gcc-c++ cmake ninja-build extra-cmake-modules \
+        kwin-devel kf6-kwindowsystem-devel kf6-kconfig-devel kf6-kcoreaddons-devel libepoxy-devel libdrm-devel \
+        qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel wayland-devel wayland-protocols-devel && dnf clean all

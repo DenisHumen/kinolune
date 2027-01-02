@@ -19,7 +19,8 @@ function ours(id) {
     return finished.indexOf(id) >= 0 && knownWidgetTypes.indexOf(id) >= 0;
 }
 
-var panel = new Panel;
+// Our panel places the same applets by the chosen view (DSN-079); without it the stock one does.
+var panel = knownPanelTypes.indexOf("org.kinolune.panel") >= 0 ? new Panel("org.kinolune.panel") : new Panel;
 panel.location = "bottom";
 panel.height = 56;
 panel.floating = true;

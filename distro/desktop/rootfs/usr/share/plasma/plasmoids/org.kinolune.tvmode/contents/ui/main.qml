@@ -6,7 +6,6 @@ import QtQuick
 import QtQuick.Layouts
 
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.plasmoid
 
@@ -18,12 +17,23 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     // The whole height of the panel takes the press; Cell draws its plate of 48 in the middle.
     Plasmoid.constraintHints: Plasmoid.CanFillArea
+    readonly property Block block: Block {
+        // With the word, and the sign alone.
+        sizes: [22 + 10 + Math.ceil(word.implicitWidth) + 30, Look.cell]
+    }
     toolTipMainText: Plasmoid.metaData.name
     toolTipSubText: Plasmoid.metaData.description
 
     function open() {
         // The session asks nothing here: kinolune-session-select closes it in order.
         command.connectSource("/usr/bin/kinolune-session-select tv");
+    }
+
+    // The width of the word is known also when it is not shown: the panel asks before it chooses.
+    PanelText {
+        id: word
+        visible: false
+        text: Plasmoid.metaData.name
     }
 
     P5Support.DataSource {
@@ -39,14 +49,14 @@ PlasmoidItem {
 
         // Under the pointer the whole button is silver: it changes the whole screen.
         readonly property color ink: well.filled ? Kirigami.Theme.backgroundColor : Kirigami.Theme.textColor
-        readonly property bool wide: !vertical && width > Look.cell
 
-        Layout.minimumWidth: vertical ? 0 : Look.cell
-        Layout.preferredWidth: vertical ? -1 : Math.ceil(line.implicitWidth) + 30
-        Layout.maximumWidth: vertical ? Infinity : Layout.preferredWidth
+        Layout.minimumWidth: vertical ? 0 : root.block.sizes[root.block.level]
+        Layout.preferredWidth: vertical ? -1 : Layout.minimumWidth
+        Layout.maximumWidth: vertical ? Infinity : Layout.minimumWidth
+        radius: root.block.cellRadius
         name: Plasmoid.metaData.name
         description: Plasmoid.metaData.description
-        well.raised: true
+        well.raised: root.block.wells
         well.filled: containsMouse && !pressed
 
         onActivated: root.open()
@@ -64,7 +74,7 @@ PlasmoidItem {
             }
             PanelText {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !button.vertical
+                visible: !button.vertical && root.block.level === 0
                 text: Plasmoid.metaData.name
                 color: button.ink
             }

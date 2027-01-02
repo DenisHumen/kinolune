@@ -16,6 +16,7 @@ MouseArea {
     property alias well: plate
     property string name // for a screen reader; also says what has changed
     property string description
+    property alias radius: plate.radius // of the view: radius: root.cellRadius
     property real padding: 0 // at the left and right of the content
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property real contentWidth: inside.childrenRect.width

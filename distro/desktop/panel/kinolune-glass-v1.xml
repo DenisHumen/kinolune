@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SPDX-FileCopyrightText: project_alpha contributors -->
+<protocol name="kinolune_glass_v1">
+  <copyright>SPDX-License-Identifier: MPL-2.0</copyright>
+  <interface name="kinolune_glass_manager_v1" version="1">
+    <description summary="clear glass behind a surface">
+      Offered by the KWin effect of Kinolune OS Desktop (distro/desktop/panel/effect) while it is
+      loaded. Without it a client asks for the ordinary blur instead.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="get_glass">
+      <description summary="glass of one surface; a second one replaces the first"/>
+      <arg name="id" type="new_id" interface="kinolune_glass_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+  <interface name="kinolune_glass_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="the glass goes with the next commit of the surface"/>
+    </request>
+    <request name="set_shape">
+      <description summary="shape and matter, applied with the next wl_surface.commit">
+        Floats of 32 bits. First seven numbers of the glass: melt, top and bottom of the strip the
+        shape stays in, bend, contrast, brightness, saturation. Then six for every drop, sixteen at
+        most: x, y, width, height, radius at the left, radius at the right. Logical pixels of the
+        surface. An empty array takes the glass away.
+      </description>
+      <arg name="shape" type="array"/>
+    </request>
+  </interface>
+</protocol>

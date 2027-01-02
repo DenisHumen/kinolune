@@ -8,11 +8,19 @@ if [[ "$(id -u)" == 0 ]]; then
     # The look of this tree over the one of the image; what the tree no longer has goes away.
     share=/usr/share
     rm -rf ${share}/icons/kinolune* ${share}/plasma/desktoptheme/kinolune* ${share}/plasma/look-and-feel/org.kinolune.* \
-        ${share}/plasma/plasmoids/org.kinolune.* /usr/lib64/qt6/qml/org/kinolune
+        ${share}/plasma/plasmoids/org.kinolune.* /usr/lib64/qt6/qml/org/kinolune /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ${share}/kinolune-os/panel-views
     cp -a --no-preserve=ownership /tree/distro/desktop/rootfs/. /
+    [[ ! -d /tree/distro/.work/panel/out/usr ]] || cp -a --no-preserve=ownership /tree/distro/.work/panel/out/. /
     cp --no-preserve=ownership /tree/distro/welcome/desktop/*.desktop ${share}/applications/
     rm -f ${share}/icons/*/icon-theme.cache
-    for id in ${WITHOUT//,/ }; do rm -rf "${share}/plasma/plasmoids/${id}"; done
+    for id in ${WITHOUT//,/ }; do
+        case "${id}" in
+            module) rm -rf /usr/lib64/qt6/qml/org/kinolune/glass ;;
+            qml) rm -rf /usr/lib64/qt6/qml/org/kinolune ;;
+            glass) rm -f /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ;;
+            *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
+        esac
+    done
     if [[ -f /layout.js ]]; then
         for f in "${share}"/plasma/look-and-feel/org.kinolune.*/contents/layouts/org.kde.plasma.desktop-layout.js; do cp /layout.js "$f"; done
     fi
@@ -50,6 +58,10 @@ case "${LOOK}" in dark) id=org.kinolune.onyx.desktop ;; light) id=org.kinolune.o
 esac
 # KWin keeps blur off where there is no real 3D, as in this container: "on" asks for it.
 kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled "$([[ ${BLUR} == on ]] && echo true || echo false)"
+# The same for our glass; it is a picture of it only, its speed here says little.
+kwriteconfig6 --file kwinrc --group Plugins --key kinolune_glassEnabled "$([[ ${BLUR} == on ]] && echo true || echo false)"
+kwriteconfig6 --file kinolunedesktoprc --group Panel --key glass "${GLASS}"
+kwriteconfig6 --file kinolunedesktoprc --group Panel --key view "${VIEW}"
 kwriteconfig6 --file kwalletrc --group Wallet --key Enabled false
 kwriteconfig6 --file kwinrc --group Xwayland --key Scale 1
 

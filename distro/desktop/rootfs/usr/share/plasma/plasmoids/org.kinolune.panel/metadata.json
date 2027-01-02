@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "",
+        "Description": "Panel of Kinolune OS, built of blocks",
+        "Description[ru]": "Панель Kinolune OS, собранная из блоков",
+        "Description[uk]": "Панель Kinolune OS, зібрана з блоків",
+        "Id": "org.kinolune.panel",
+        "License": "MPL-2.0",
+        "Name": "Kinolune panel",
+        "Name[ru]": "Панель Kinolune",
+        "Name[uk]": "Панель Kinolune"
+    },
+    "NoDisplay": true,
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-ContainmentType": "Panel"
+}

@@ -6,13 +6,17 @@
 # about twenty seconds and no image is built.
 #
 #   panel-shots.sh --image [DESKTOP_IMAGE]     once: the image of this test from a built Desktop
+#   panel-shots.sh --build                     after a change in distro/desktop/panel (C++), ~1 min
 #   panel-shots.sh [options] [STEP...]         pictures into --out; without steps one picture "desktop"
 #
 #   --size 1920x1080   real pixels of the screen      --scale 1       100 %, 1.5, 3 ...
 #   --theme dark       dark, light, breeze            --lang ru       ru, uk, en
 #   --blur on          on, off (off is a computer without 3D)
 #   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them
-#   --without ID,...   without these applets of ours, to see what the layout puts there
+#   --without ID,...   without these applets of ours, to see what the layout puts there; also
+#                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module)
+#   --glass auto       auto, clear, matte, solid      --view panel    the view to begin with
+#   --pace 1           0.1: the motion ten times slower, for "film"
 #   --layout FILE      another layout script           --out DIR       default: shots
 #   --steps FILE       steps from a file, one per line --keep          leave it running (docker exec)
 #   --time "2027-01-02 20:47"                          what the clock shows
@@ -21,6 +25,7 @@
 # Steps (tests/panel/steps.py has them all):
 #   "window org.mozilla.firefox max"  "window app.kinolune 96,72,1120x736 /tree/x.png"
 #   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"
+#   "view islands"  "glass matte"  "wall KinoluneCrescent"  "film NAME SECONDS"
 #   "names"  "script FILE.js"  "sleep 2"  "shot NAME [panel|X,Y,WxH]"  "run COMMAND"
 # A coordinate is logical; a negative one counts from the right or the lower side.
 # KWin draws without a graphics card through /dev/udmabuf (the module udmabuf of the kernel).
@@ -33,11 +38,23 @@ HERE="${DISTRO_DIR}/desktop/tests/panel"
 
 if [[ "${1:-}" == --image ]]; then
     log "Building ${PANEL_IMAGE} from ${2:-localhost/alpha-os-desktop:dev}"
-    "${ENGINE}" build -t "${PANEL_IMAGE}" --build-arg "DESKTOP=${2:-localhost/alpha-os-desktop:dev}" - < "${HERE}/Containerfile"
+    "${ENGINE}" build -t "${PANEL_IMAGE}" --target shots --build-arg "DESKTOP=${2:-localhost/alpha-os-desktop:dev}" - < "${HERE}/Containerfile"
+    "${ENGINE}" build -t "${PANEL_IMAGE%:*}:build" --target compiler --build-arg "DESKTOP=${2:-localhost/alpha-os-desktop:dev}" - < "${HERE}/Containerfile"
     exit
 fi
+BUILT="${DISTRO_DIR}/.work/panel"
+if [[ "${1:-}" == --build ]]; then
+    mkdir -p "${BUILT}/build" "${BUILT}/out"
+    "${ENGINE}" run --rm --name "${NAME}-build" --network none --memory 8g --cpus 6 -u "$(id -u):$(id -g)" \
+        -v "${DISTRO_DIR}/desktop/panel:/src:ro" -v "${BUILT}:/b" "${PANEL_IMAGE%:*}:build" bash -euc '
+            cmake -S /src -B /b/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr > /b/cmake.log || { cat /b/cmake.log; exit 1; }
+            cmake --build /b/build && ctest --test-dir /b/build --output-on-failure
+            rm -rf /b/out/* && DESTDIR=/b/out cmake --install /b/build --strip > /dev/null'
+    exit
+fi
+[[ -d "${BUILT}/out/usr" ]] || echo "no C++ part: the panel is drawn without glass ($0 --build)" >&2
 
-size=1920x1080 scale=1 theme=dark lang=ru blur=on services=on without="" layout="" out=shots keep=0 time="" home="" steps=()
+size=1920x1080 scale=1 theme=dark lang=ru blur=on services=on without="" layout="" out=shots keep=0 time="" home="" glass=auto view=panel pace=1 steps=()
 while (($#)); do
     case "$1" in
         --size) size="$2"; shift ;;
@@ -51,6 +68,9 @@ while (($#)); do
         --out) out="$2"; shift ;;
         --time) time="$2"; shift ;;
         --home) home="$2"; shift ;;
+        --glass) glass="$2"; shift ;;
+        --view) view="$2"; shift ;;
+        --pace) pace="$2"; shift ;;
         --steps) while IFS= read -r line; do case "${line}" in ''|'#'*) ;; *) steps+=("${line}") ;; esac; done < "$2"; shift ;;
         --keep) keep=1 ;;
         -*) die "unknown option $1" ;;
@@ -66,7 +86,7 @@ mkdir -p "${out}"
 args=(--rm --name "${NAME}" --network none --memory 4g --cpus 6 --shm-size 512m --device /dev/udmabuf
     -v "$(cd "${DISTRO_DIR}/.." && pwd):/tree:ro" -v "$(realpath "${out}"):/out"
     -e "SIZE=${size}" -e "SCALE=${scale}" -e "LOOK=${theme}" -e "LANGUAGE_OF=${lang}" -e "BLUR=${blur}"
-    -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "OWNER=$(id -u):$(id -g)")
+    -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "GLASS=${glass}" -e "VIEW=${view}" -e "KINOLUNE_PANEL_PACE=${pace}" -e "OWNER=$(id -u):$(id -g)")
 [[ -z "${layout}" ]] || args+=(-v "${layout}:/layout.js:ro")
 [[ -z "${home}" ]] || { mkdir -p "${home}"; args+=(-v "$(realpath "${home}"):/home/viewer"); }
 "${ENGINE}" run "${args[@]}" "${PANEL_IMAGE}" bash /tree/distro/desktop/tests/panel/session.sh "${steps[@]}"

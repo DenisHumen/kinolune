@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "Appearance",
+        "Description": "Clear glass with bent edges under the panel of Kinolune OS",
+        "Description[ru]": "Прозрачное стекло с преломлением по краю под панелью Kinolune OS",
+        "Description[uk]": "Прозоре скло із заломленням на краю під панеллю Kinolune OS",
+        "EnabledByDefault": true,
+        "License": "MPL-2.0",
+        "Name": "Kinolune glass",
+        "Name[ru]": "Стекло Kinolune",
+        "Name[uk]": "Скло Kinolune"
+    }
+}
