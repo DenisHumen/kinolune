@@ -434,6 +434,9 @@ class RustReviewInbox implements ReviewInbox {
 
   CoreLibrary get _core => library.core;
 
+  /// Only what the person decided here.
+  Stream<void> get decisions => _changes.stream;
+
   /// Its own decisions and every change of the library: a metadata run
   /// that puts works into the inbox (or takes them out) changes no
   /// decision here, but the home line and the Settings count must follow

@@ -57,7 +57,7 @@ use crate::api::twitch_chat_replay::*;
 use crate::api::twitch_live::*;
 use crate::api::twitch_play::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -39948,6 +39948,9 @@ fn wire__crate__api__server_family__server_family_catalog_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_library = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>,
+            >>::sse_decode(&mut deserializer);
             let api_sources = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSources>,
             >>::sse_decode(&mut deserializer);
@@ -39958,25 +39961,38 @@ fn wire__crate__api__server_family__server_family_catalog_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::server_admin::CoreServerAdminError>(
                     (move || {
+                        let mut api_library_guard = None;
                         let mut api_sources_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_sources,
-                                    0,
-                                    false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_library,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_sources,
+                                        1,
+                                        false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
+                                    api_library_guard = Some(api_library.lockable_decode_sync_ref())
+                                }
+                                1 => {
                                     api_sources_guard = Some(api_sources.lockable_decode_sync_ref())
                                 }
                                 _ => unreachable!(),
                             }
                         }
+                        let api_library_guard = api_library_guard.unwrap();
                         let api_sources_guard = api_sources_guard.unwrap();
                         let output_ok = crate::api::server_family::server_family_catalog(
+                            &*api_library_guard,
                             &*api_sources_guard,
                             api_kind,
                             api_poster_dir,
@@ -40103,6 +40119,9 @@ fn wire__crate__api__server_family__server_family_search_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_library = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>,
+            >>::sse_decode(&mut deserializer);
             let api_sources = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSources>,
             >>::sse_decode(&mut deserializer);
@@ -40114,25 +40133,38 @@ fn wire__crate__api__server_family__server_family_search_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::server_admin::CoreServerAdminError>(
                     (move || {
+                        let mut api_library_guard = None;
                         let mut api_sources_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_sources,
-                                    0,
-                                    false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_library,
+                                        0,
+                                        false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_sources,
+                                        1,
+                                        false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
                                 0 => {
+                                    api_library_guard = Some(api_library.lockable_decode_sync_ref())
+                                }
+                                1 => {
                                     api_sources_guard = Some(api_sources.lockable_decode_sync_ref())
                                 }
                                 _ => unreachable!(),
                             }
                         }
+                        let api_library_guard = api_library_guard.unwrap();
                         let api_sources_guard = api_sources_guard.unwrap();
                         let output_ok = crate::api::server_family::server_family_search(
+                            &*api_library_guard,
                             &*api_sources_guard,
                             api_text,
                             api_limit,
@@ -75313,7 +75345,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

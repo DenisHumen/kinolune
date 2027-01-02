@@ -313,6 +313,13 @@ Future<void> _ownServer(
     ),
   );
   start.services.serverFamily?.startAutoRefresh();
+  // BUG-901: a film that is a series now has its own card; the server's goes
+  // at once, not with the next minute.
+  if (start.services.reviewInbox case final RustReviewInbox inbox) {
+    inbox.decisions.listen(
+      (_) => unawaited(start.services.serverFamily?.refreshAll()),
+    );
+  }
   // SRV-013: the way to the server is chosen again when the device changes
   // networks.
   final LibraryRemoteAccess remote = library;

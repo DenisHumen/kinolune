@@ -16,7 +16,7 @@
 //!
 //! Every call blocks on the network.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -322,6 +322,63 @@ fn assemble(
     }
 }
 
+/// Takes out of `catalog` what the app's own library has under another kind
+/// (BUG-901): the server calls a file a film, the person said it is a series.
+/// Its own card is there already, and the server's would be an empty second
+/// one. What cannot be asked now stays.
+fn without_own(library: &CoreLibrary, members: &[Member], catalog: &mut CoreFamilyCatalog) {
+    let mut roots: HashMap<(i64, i64), Option<String>> = HashMap::new();
+    let mut places = Vec::new();
+    let mut titles = Vec::new();
+    for (i, item) in catalog.items.iter().enumerate() {
+        let series = match item.kind.as_str() {
+            "movie" => false,
+            "show" => true,
+            _ => continue,
+        };
+        for s in &item.sources {
+            let Some(source_id) = s.source_id else {
+                continue;
+            };
+            let path = s.path.trim_matches('/');
+            // A show that lies in the folder of the library itself.
+            if path.is_empty() {
+                continue;
+            }
+            let root = roots.entry((source_id, s.library_id)).or_insert_with(|| {
+                let m = members.iter().find(|m| m.source_id == source_id)?;
+                m.fs.as_ref()?.root_of(s.library_id).ok()?
+            });
+            if let Some(root) = root {
+                places.push(i);
+                titles.push(pa_catalog::ServerTitle {
+                    source_id,
+                    path: format!("{root}/{path}"),
+                    series,
+                    tmdb_id: item.tmdb_id,
+                });
+            }
+        }
+    }
+    match library.catalog().of_another_kind(&titles) {
+        Ok(known) => {
+            let own: HashSet<usize> = places
+                .into_iter()
+                .zip(known)
+                .filter_map(|(i, known)| known.then_some(i))
+                .collect();
+            let mut i = 0;
+            catalog.items.retain(|_| {
+                i += 1;
+                !own.contains(&(i - 1))
+            });
+        }
+        Err(e) => {
+            tracing::warn!(target: "pa_frb::server_family", error = %e, "own titles not read")
+        }
+    }
+}
+
 fn family(members: &[Member]) -> Family {
     Family::new(
         members
@@ -341,8 +398,9 @@ fn list_kind(kind: &str) -> ListKind {
 
 /// `movies` or `shows` of all the user's servers that answer, united.
 /// Posters go to `poster_dir` (`None`: no posters); new ones are read for
-/// `poster_wait_ms` at most.
+/// `poster_wait_ms` at most. Without what `library` has under another kind.
 pub fn server_family_catalog(
+    library: &CoreLibrary,
     sources: &CoreSources,
     kind: String,
     poster_dir: Option<String>,
@@ -350,16 +408,19 @@ pub fn server_family_catalog(
 ) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
     let members = members(sources)?;
     let catalog = family(&members).catalog(list_kind(&kind));
-    Ok(assemble(
+    let mut out = assemble(
         &members,
         catalog,
         poster_dir.as_deref().map(Path::new),
         Duration::from_millis(poster_wait_ms.into()),
-    ))
+    );
+    without_own(library, &members, &mut out);
+    Ok(out)
 }
 
 /// Search on all the user's servers that answer, united.
 pub fn server_family_search(
+    library: &CoreLibrary,
     sources: &CoreSources,
     text: String,
     limit: u32,
@@ -368,12 +429,14 @@ pub fn server_family_search(
 ) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
     let members = members(sources)?;
     let found = family(&members).search(text.trim(), limit.clamp(1, 200));
-    Ok(assemble(
+    let mut out = assemble(
         &members,
         found,
         poster_dir.as_deref().map(Path::new),
         Duration::from_millis(poster_wait_ms.into()),
-    ))
+    );
+    without_own(library, &members, &mut out);
+    Ok(out)
 }
 
 /// Path inside source `source_id` of a file of the united catalog, for the
