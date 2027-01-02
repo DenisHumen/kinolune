@@ -67,8 +67,8 @@ near "${seen[0]}" "${seen[5]}" || bad "the settings file does not change the vie
 
 log "The menu"
 films="sh bash /tree/distro/desktop/tests/panel/films.sh ru"
-run menu --lang ru "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/search_test.qml 2>&1" \
-    "sh bash /tree/distro/desktop/tests/panel/opened.sh" "${films} 3" "sleep 3" "key Meta" "sleep 1" "sh echo open" "names" \
+run menu --lang ru --env OPENED=1 "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/search_test.qml 2>&1" \
+    "${films} 3" "sleep 3" "key Meta" "sleep 1" "sh echo open" "names" \
     "key Down Return" "sleep 3" "key Meta" "sleep 2" "type kcalc" "key Return" "sleep 5" \
     "key Meta" "sleep 2" "fill Нет такого" "sleep 3" "sh echo typed" "names" "key Return" "sleep 1" "${films} 3 child" "sleep 1" \
     "key Meta" "sleep 1" "sh echo child" "names" "key Escape" "sleep 1" "sh echo closed" "names" "sh cat /out/opened.log"

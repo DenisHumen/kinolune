@@ -244,7 +244,7 @@ distro/desktop/tests/panel-shots.sh --size 3840x2160 --scale 3 "click 30,-36" "s
 - Общие детали во всех состояниях на одном листе: шаг `"run qml-qt6 /tree/distro/desktop/tests/panel/parts.qml"`.
 - Шаги: окна, указатель, палец, колесо, клавиши, `press ИМЯ` и `names` через дерево доступности, скрипты Plasma. Список — в начале самого скрипта.
 - Звук, сеть, батарея и Bluetooth не настоящие (`--services off` их убирает): окошки открываются, но ничего не делают.
-- Недосмотренные фильмы: шаг `"sh bash /tree/distro/desktop/tests/panel/films.sh ru 3"`. Что открывает меню, записывает `opened.sh` в `opened.log`.
+- Недосмотренные фильмы: шаг `"sh bash /tree/distro/desktop/tests/panel/films.sh ru 3"`. С `--env OPENED=1` Kinolune, KCalc и «Параметры системы» не запускаются, а пишут свои ссылки в `opened.log`.
 - `"fill любой текст"` — текст в поле, в том числе кириллицей. `"quick Meta 400,-300 8"` — сколько миллисекунд от клавиши до первого кадра.
 - «Кинорежим» здесь только записывает нажатие в `session-select.log`.
 - Размытие и стекло KWin без видеокарты выключает; `--blur on` включает их для снимка, `--blur off` показывает компьютер без 3D.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # In place of Kinolune, KCalc and System Settings a script that writes down what it was opened
-# with, into /out/opened.log. A step of panel-shots.sh: "sh bash /tree/distro/desktop/tests/panel/opened.sh".
+# with, into /out/opened.log: panel-shots.sh --env OPENED=1.
 set -euo pipefail
 own="${HOME}/.local/share/applications"
 mkdir -p "${own}"
