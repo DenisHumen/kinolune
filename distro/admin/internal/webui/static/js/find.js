@@ -2,8 +2,10 @@
 // "Find or do" (DIST-065): Ctrl K or "/" anywhere. One line finds objects, what can be done with
 // them, and pages. It has no list of its own: objects come from objects.js, actions from actions.js,
 // so a new page or action is found as soon as it exists. WORDS and PLACES only add what people call it.
+// Films are the exception: there are thousands, so the media server looks for them.
 
 import { actionsOf, createItems } from './actions.js';
+import { get } from './api.js';
 import { closeAllDialogs, openDialog } from './dialog.js';
 import { h, nav, uid } from './dom.js';
 import { t } from './i18n.js';
@@ -29,7 +31,7 @@ const WORDS = {
   'backup/run': 'бэкап бекап backup now', 'backup/change': 'бэкап бекап backup расписание schedule', 'backup/renew': 'пароль шифрование password', 'versions/now': 'снапшот снимок snapshot', 'versions/policy': 'снапшот снимок snapshot',
   'network/address': 'айпи ip dhcp static', 'network/doors': 'порт port firewall брандмауэр', 'network/wifi': 'вайфай вай фай wi-fi wifi wlan сеть пароль wireless', 'network/check': 'нет интернета не работает пинг диагностика ping test diagnose інтернет перевірити', 'device/choose': 'вайфай wifi wlan',
   'system/ssh-key': 'ссш ssh ключ key терминал authorized_keys', 'system/sign-out': 'сеансы сессии выйти logout sessions devices вийти сеанси', 'device/address': 'айпи ip dhcp static', 'device/down': 'выключить off',
-  'server/poweroff': 'выключить shutdown off вимкнути', 'server/reboot': 'перезагрузить reboot restart рестарт', 'server/updates': 'версия обновить version update', 'server/rename': 'имя назвать адрес hostname name rename імʼя', 'system/notify-setup': 'почта письмо телефон пуш push ntfy mail email gmail тихие часы ночь пошта', 'system/settings-save': 'экспорт export backup config конфиг переустановка', 'system/support': 'поддержка логи журнал помощь support logs help допомога', 'service/restart': 'reboot рестарт', 'service/log': 'лог logs журнал',
+  'server/poweroff': 'выключить shutdown off вимкнути', 'server/reboot': 'перезагрузить reboot restart рестарт', 'server/updates': 'версия обновить version update', 'server/rename': 'имя назвать адрес hostname name rename імʼя', 'system/notify-setup': 'почта письмо телефон пуш push ntfy mail email gmail тихие часы ночь пошта тихі години ніч quiet hours notifications alerts', 'system/settings-save': 'экспорт export backup config конфиг переустановка', 'system/support': 'поддержка логи журнал помощь support logs help допомога', 'service/restart': 'reboot рестарт', 'service/log': 'лог logs журнал',
   'task/stop': 'отменить прервать cancel abort скасувати',
   'library/scan': 'сканировать новые фильмы scan refresh films', 'library/add': 'загрузить фильмы кино upload movies films', 'library/move': 'переезд фильмы move films',
   'library/unknown': 'исправить название обложка не тот фильм wrong title cover match назва обкладинка', 'library/folder': 'где искать фильмы путь library path films де шукати', 'library/device': 'телефон телевизор код qr phone tv pair код телефон', 'library/trash': 'вернуть удалённые фильмы восстановить restore undelete deleted повернути видалені',
@@ -52,10 +54,10 @@ const PLACES = [
   ['#/backups', 'backup', 'tree.backups', 'бэкап бекап backup', 'backups'], ['#/backups/restore', 'backup', 'find.restore', 'снапшот снимок snapshot корзина версия восстановить restore undelete удалил видалив', 'backups'],
   ['#/services/access', 'system', 'tab.access', 'ssh терминал ключ cockpit terminal key термінал кто входил входы журнал logins sessions сеансы сеанси'], ['#/network/doors', 'network', 'net.doors', 'порт port firewall брандмауэр'],
   ['#/services/services', 'system', 'tree.services', 'процесс systemd лог logs журнал ошибка process'], ['#/services/updates', 'system', 'tab.updates', 'версия обновить update version откат rollback оновити'],
-  ['#/services/notices', 'system', 'notice.title', 'почта telegram телеграм письмо mail email пошта ntfy push тихие часы ночь quiet'], ['#/services/settings', 'system', 'set.tab', 'имя часы время часовой пояс язык ups ибп бесперебойник батарея свет сброс сбросить заводские настройки hostname clock time zone language reset factory restore import час годинник скинути світло'],
+  ['#/services/notices', 'system', 'notice.title', 'почта telegram телеграм письмо mail email пошта ntfy push тихие часы ночь quiet hours notifications alerts тихі години ніч'], ['#/services/settings', 'system', 'set.tab', 'имя часы время часовой пояс язык ups ибп бесперебойник батарея свет сброс сбросить заводские настройки hostname clock time zone language reset factory restore import час годинник скинути світло дбж безперебійник батарея battery power'],
   ['#/node/load', 'server', 'find.load', 'память ram процессор cpu температура тормозит график memory slow памʼять'],
-  ['#/library/unknown', 'library', 'find.lib_unknown', 'исправить название обложка не узнали wrong title cover match не впізнали', 'media'], ['#/library/folders', 'library', 'find.lib_folders', 'где искать фильмы библиотека путь сканировать path scan films бібліотека', 'media'],
-  ['#/library/devices', 'library', 'find.lib_devices', 'телефон телевизор подключить код qr phone tv pair connect підключити', 'media'], ['#/library/trash', 'library', 'find.lib_trash', 'удалённые фильмы вернуть восстановить restore undelete deleted видалені повернути', 'media'],
+  ['#/library/unknown', 'library', 'find.lib_unknown', 'исправить название обложка не узнали не тот фильм wrong title cover match не впізнали не той фільм', 'media'], ['#/library/folders', 'library', 'find.lib_folders', 'где искать фильмы библиотека путь сканировать path scan films бібліотека', 'media'],
+  ['#/library/devices', 'library', 'find.lib_devices', 'телефон телевизор подключить код qr phone tv pair connect підключити google apple гугл эпл аккаунт войти вход увійти вхід обліковий запис account sign in', 'media'], ['#/library/trash', 'library', 'find.lib_trash', 'удалённые фильмы вернуть восстановить restore undelete deleted видалені повернути', 'media'],
   ['#/files', 'folder', 'files.title', 'загрузить скачать upload download', 'files'], ['#/tasks', 'system', 'task.title', 'история журнал history'],
 ];
 const THINGS = ['library', 'network', 'server', 'system', 'pool', 'archive', 'disk', 'share', 'container', 'person', 'backup', 'versions', 'service', 'device'];
@@ -97,6 +99,16 @@ export function search(text) {
     .filter((g) => g[1].length).sort((a, b) => a[1][0].r - b[1][0].r);
 }
 
+/** Films and shows by name, as the media server finds them; with the other layout when there are none. */
+async function filmsFor(text, signal) {
+  for (const q of [text, ...otherLayouts(text)]) {
+    const r = await get(`/api/v1/media/search?q=${encodeURIComponent(q)}&limit=20`, { signal });
+    const got = r.items.filter((x) => ['movie', 'show'].includes(x.kind)).slice(0, 5);
+    if (got.length) return got.map((x) => ({ key: `film/${x.id}`, sign: 'library', name: x.title, note: x.year ? String(x.year) : '', href: `#/library/${encodeURIComponent(x.id)}` }));
+  }
+  return [];
+}
+
 /** What was typed, else the same keys in the other layout. */
 function look(text) {
   const got = search(text);
@@ -115,10 +127,32 @@ export function openFind(opener) {
   let at = 0;
   const box = h('ul.hits', { id: list, role: 'listbox', 'aria-label': t('find.found') });
   const told = h('p.vh', { role: 'status' });
+  let films = []; // of the text that is typed now
+  let asking = null; // the question about them: { stop, timer }
+  const forget = () => { clearTimeout(asking?.timer); asking?.stop.abort(); asking = null; };
+  function askFilms() {
+    forget();
+    films = [];
+    const text = input.value.trim();
+    if (text.length < 2 || !store.features.media) return;
+    const mine = { stop: new AbortController() };
+    mine.timer = setTimeout(async () => {
+      let got = [];
+      // Without the media server the rest is still found, and its own pages say what is wrong with it.
+      try { got = await filmsFor(text, mine.stop.signal); } catch { /* none */ }
+      if (asking !== mine) return;
+      asking = null;
+      films = got;
+      const was = at;
+      draw();
+      if (was < hits.length) choose(was);
+    }, 200);
+    asking = mine;
+  }
   const input = h('input', {
     type: 'text', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': list, 'aria-autocomplete': 'list', 'aria-label': t('find.title'), placeholder: t('find.hint'),
     autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', 'data-testid': 'find-input',
-    oninput: () => { at = 0; draw(); },
+    oninput: () => { at = 0; askFilms(); draw(); },
   });
   const choose = (n) => {
     at = n;
@@ -135,6 +169,8 @@ export function openFind(opener) {
   };
   function draw() {
     const groups = look(input.value);
+    // They come later than the rest, so they stand below it: nothing moves under the finger.
+    if (films.length) groups.push([t('library.kind_video'), films]);
     hits = groups.flatMap((g) => g[1]);
     let n = 0;
     box.replaceChildren(...groups.map(([name, items]) => {
@@ -145,8 +181,9 @@ export function openFind(opener) {
           obj(x.sign, x.level || 'ok', 'x24'), h('b', x.name), x.note ? h('small', x.note) : null);
       })));
     }));
-    if (!hits.length) box.append(h('li.none.mut', { role: 'presentation' }, t('find.none', { text: input.value.trim() })));
-    told.textContent = hits.length ? '' : t('find.none', { text: input.value.trim() });
+    const none = hits.length ? '' : asking ? t('find.looking') : t('find.none', { text: input.value.trim() });
+    if (none) box.append(h('li.none.mut', { role: 'presentation' }, none));
+    told.textContent = none;
     choose(0);
   }
   const keys = (ev) => {
@@ -156,7 +193,7 @@ export function openFind(opener) {
   // The catalog is read only while somebody looks for something.
   const stop = store.features.apps ? store.subscribe(['catalog'], () => { if (entry && input.value) { const was = at; draw(); if (was < hits.length) choose(was); } }, { now: false }) : () => {};
   entry = openDialog({
-    cls: 'finder', label: t('find.title'), testid: 'finder', opener, onClosed: () => { entry = null; stop(); },
+    cls: 'finder', label: t('find.title'), testid: 'finder', opener, onClosed: () => { entry = null; stop(); forget(); },
     build: () => h('div', { onkeydown: keys }, h('label.q', icon('search'), input, h('kbd', { 'aria-hidden': 'true' }, 'Esc')), box, told),
   });
   draw();

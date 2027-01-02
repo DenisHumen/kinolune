@@ -14,6 +14,9 @@ export function stem(w) {
   return s.length > 2 ? s : w;
 }
 
+/** Words that say nothing about what is looked for: "вход через google", "sign in with google". */
+const SMALL = /^(в|во|на|из|с|со|к|по|для|от|через|у|до|з|із|зі|від|the|a|an|to|in|on|of|for|from|with|my)$/;
+
 /**
  * How well q (after norm) fits: 0 the name begins so, 1 words of the name, 2 the note, 3 another word for it,
  * and a half more in the middle of a word;
@@ -24,7 +27,9 @@ export function rank(q, name, note = '', words = '') {
   if (n.startsWith(q) || (bare(q).length > 2 && bare(n).startsWith(bare(q)))) return 0;
   const fields = [n, norm(note), norm(words)];
   let worst = 0;
-  for (const w of q.split(' ')) {
+  const said = q.split(' ');
+  const telling = said.filter((w) => !SMALL.test(w));
+  for (const w of telling.length ? telling : said) {
     const s = stem(w);
     // In the middle of a word it counts for less: a key (ключ) is hardly meant by подключить.
     const fit = fields.map((f, i) => (f.split(' ').some((x) => x.startsWith(s)) ? i + 1 : s.length > 3 && bare(f).includes(s) ? i + 1.5 : null)).filter(Boolean);
