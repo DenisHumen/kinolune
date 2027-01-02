@@ -1200,7 +1200,7 @@ print(*([a[0]["state"], a[0].get("job") or "-"] + [d["slot"] for d in a[0]["disk
         >> "${W}/admin.log" || die "FAILED: making the archive (see ${W}/admin.log)"
     wait_archive "ok -" 120
     vm "cd /var/srv/media/films && mkdir -p 'Film one' Show && head -c 400M /dev/urandom > 'Film one/film.mkv' && \
-        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users . && chmod -R g+rwX . && sync"
+        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users -- */ && chmod -R g+rwX -- */ && sync"
     if [[ -n "${VM_SMB_PORT:-}" ]]; then
         check "Samba: files are read, written, renamed and deleted in the archive" archive_smb \
             'cd films; mkdir smb; put /etc/hostname smb/one.txt; rename smb/one.txt smb/two.txt; get smb/two.txt /dev/null; put /etc/hostname smb/gone.txt; del smb/gone.txt; get Show/e1.mkv /dev/null'
@@ -1230,7 +1230,16 @@ print(*([a[0]["state"], a[0].get("job") or "-"] + [d["slot"] for d in a[0]["disk
         || die "FAILED: a new disk for the archive (see ${W}/admin.log)"
     wait_archive "ok -" 900
     check "the files of the lost disk are back, the same to the last byte" archive_files
-    [[ -z "${VM_SMB_PORT:-}" ]] || check "Samba opens and writes the archive after it" archive_smb 'cd films; get Show/e2.mkv /dev/null; put /etc/hostname smb/after.txt'
+    if [[ -n "${VM_SMB_PORT:-}" ]]; then
+        archive_smb 'cd films; get Show/e2.mkv /dev/null; put /etc/hostname smb/after.txt' || {
+            vm "cd /var/srv/media/films && ls -lanZ . smb; ls -lanZ /var/srv/archive/films/d1/* /var/srv/archive/films/d1/*/smb; getfacl -n smb; findmnt -R /var/srv; \
+                runuser -u admin -- touch smb/by-hand.txt; tail -n 60 /var/log/samba/log.*" > "${W}/archive-rights.log" 2>&1 || true
+            sleep 5
+            archive_smb 'cd films; put /etc/hostname smb/later.txt' && log "a moment later it may be written"
+            die "FAILED: Samba opens and writes the archive after it (see ${W}/archive-rights.log)"
+        }
+        log "OK Samba opens and writes the archive after it"
+    fi
     vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'mergerfs|snapraid|smbd|fusefs|archive'" > "${W}/archive-avc.log" || true
     check "SELinux denied nothing around the archive" test ! -s "${W}/archive-avc.log"
     check "no failed units with the archive" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"

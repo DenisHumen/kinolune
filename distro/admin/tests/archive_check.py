@@ -115,13 +115,15 @@ def kill(name):
 run("cp /src/distro/rootfs/usr/lib/systemd/system/var-srv-media-.mount.d /etc/systemd/system/ -r; systemctl daemon-reload")
 refused("archive_few_disks", "archive_create", pool="films", disks=DISKS[:1], **ADMIN)
 refused("denied", "archive_create", pool="films", disks=DISKS[:3], actor="anna", actor_password="x")
+# With a storage nobody writes in the media folder itself; the archive is not like that.
+os.chmod("/var/srv/media", 0o2755)
 good("archive_create", pool="films", title="Наши фильмы", disks=DISKS[:3], **ADMIN)
 s = wait("ok", "made of 4, 3 and 6 GB")
 if slot("parity")["device"] != DISKS[2]:
     fail(f"the largest disk should protect: {s}")
 if not 6.5 * 2**30 < s["size"] <= 7 * 2**30 or s["title"] != "Наши фильмы":
     fail(f"size or title: {s}")
-if "alpha-users" not in run(f"stat -c '%G %a' {TOP}"):
+if run(f"stat -c '%G %a' {TOP}") != "alpha-users 2775":
     fail("the folder is not for the people")
 refused("name_taken", "archive_create", pool="films", disks=DISKS[3:5], **ADMIN)
 r = ask("pool_create", pool="other", goal="mirror", disks=DISKS[:2], **ADMIN)
@@ -164,6 +166,13 @@ s = state()
 if s["state"] != "degraded" or not run(f"find {TOP} -name '*.mkv'"):
     fail(f"a start without the disk: {s}")
 ok("a start without the disk")
+# Somebody saved a film while the disk was dying: mergerfs holds it read-only since then.
+run(f"""python3 -I - <<'P'
+import os
+at, name = '{TOP}/.mergerfs', 'user.mergerfs.branches'
+os.setxattr(at, name, os.getxattr(at, name).replace(b'{victim}/files=RW', b'{victim}/files=RO'))
+assert b'{victim}/files=RO' in os.getxattr(at, name)
+P""")
 good("archive_replace", pool="films", slot=victim, disks=[DISKS[3]], **ADMIN)
 if state()["state"] not in ("rebuilding", "protecting", "ok"):
     fail(f"after a replacement: {state()}")
@@ -184,6 +193,8 @@ same("the loss of a disk")
 bad = run(f"find {TOP} ! -group alpha-users; find {TOP} -type d ! -perm -2775")
 if bad:
     fail(f"owners after a restore: {bad[:300]}")
+if b"=RO" in os.getxattr(f"{TOP}/.mergerfs", "user.mergerfs.branches"):
+    fail("the new disk is not written")
 ok("everybody may still change the files")
 
 # --- one more disk ---------------------------------------------------------------------------
