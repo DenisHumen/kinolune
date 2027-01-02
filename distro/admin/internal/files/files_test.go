@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
 
@@ -462,6 +464,94 @@ func TestMove(t *testing.T) {
 	}
 }
 
+// "Photos/Photos" goes up and replaces the folder it lies in: the folder would
+// go to the trash, or for good, with the source inside (BUG-922).
+func TestMoveDoesNotReplaceWhatItLiesIn(t *testing.T) {
+	for _, trash := range []bool{true, false} {
+		for _, cp := range []bool{true, false} {
+			f := place(t, KindFolder)
+			f.Place.Trash = trash
+			put(t, f, "Photos/Photos/a.jpg", "a")
+			put(t, f, "Photos/b.jpg", "b")
+			if _, err := f.Move(t.Context(), "Photos/Photos", f, "", "", cp, Replace, quiet); !errors.Is(err, ErrHolds) {
+				t.Errorf("trash %v, copy %v: %v", trash, cp, err)
+			}
+			if _, err := os.Stat(filepath.Join(f.path, "Photos/Photos/a.jpg")); err != nil {
+				t.Errorf("trash %v, copy %v: lost: %v", trash, cp, err)
+			}
+		}
+	}
+}
+
+// To another disk a move is a copy, and it may take hours: what came or
+// changed in the old folder meanwhile, and what is not copied, stays (BUG-923).
+func TestMoveToAnotherDiskErasesOnlyWhatItCopied(t *testing.T) {
+	a, b := place(t, KindFolder), place(t, KindHome)
+	old := renameAt
+	t.Cleanup(func() { renameAt = old })
+	renameAt = func(from *FS, p string, to *FS, q string) error {
+		if from.ID != to.ID {
+			return unix.EXDEV
+		}
+		return old(from, p, to, q)
+	}
+	put(t, a, "d/1/one.mkv", "one")
+	put(t, a, "d/2/two.mkv", "two")
+	put(t, a, "d/3/three.mkv", "three")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.Symlink("one.mkv", filepath.Join(a.path, "d/1/link.mkv")))
+	once := false
+	_, err := a.Move(t.Context(), "d", b, "", "", false, Ask, func(p Progress) {
+		if p.Done == 0 || once {
+			return
+		}
+		once = true
+		put(t, a, "d/late.mkv", "late")
+		for _, n := range []string{"1/one", "2/two", "3/three"} {
+			if n[2:] == strings.TrimSuffix(p.Name, ".mkv") {
+				put(t, a, "d/"+n+".mkv", "a longer version")
+			}
+		}
+	})
+	if !errors.Is(err, ErrLeft) {
+		t.Error("says that all of it moved:", err)
+	}
+	if text(t, a, "d/late.mkv") != "late" {
+		t.Error("late")
+	}
+	if to, err := os.Readlink(filepath.Join(a.path, "d/1/link.mkv")); err != nil || to != "one.mkv" {
+		t.Error(to, err)
+	}
+	same := 0
+	for _, n := range []string{"1/one", "2/two", "3/three"} {
+		if fi, err := os.Stat(filepath.Join(a.path, "d/"+n+".mkv")); err == nil {
+			same++
+			if fi.Size() != int64(len("a longer version")) {
+				t.Errorf("%s: copied and not erased", n)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(b.path, "d/"+n+".mkv")); err != nil {
+			t.Error(err)
+		}
+	}
+	if same != 1 {
+		t.Errorf("%d files left of the three", same)
+	}
+	// Nothing in the way: nothing stays.
+	put(t, a, "e/x/y.txt", "y")
+	if to, err := a.Move(t.Context(), "e", b, "", "", false, Ask, quiet); to != "e" || err != nil {
+		t.Error(to, err)
+	}
+	if _, err := os.Stat(filepath.Join(a.path, "e")); err == nil {
+		t.Error("the old folder is there")
+	}
+}
+
 func TestZip(t *testing.T) {
 	f := place(t, KindFolder)
 	put(t, f, "d/a/x.txt", "x")
@@ -532,11 +622,11 @@ func TestCopyAsksForRoomOnlyWhenItNeedsIt(t *testing.T) {
 	old := clone
 	t.Cleanup(func() { clone = old })
 	clone = func(w, r *os.File) error { return syscall.EXDEV }
-	if err := from.copyAll(t.Context(), "films", to, "a", func(Progress) {}); !errors.Is(err, ErrNoRoom) {
+	if _, err := from.copyAll(t.Context(), "films", to, "a", func(Progress) {}); !errors.Is(err, ErrNoRoom) {
 		t.Errorf("a real copy: %v", err)
 	}
 	clone = func(w, r *os.File) error { return nil }
-	if err := from.copyAll(t.Context(), "films", to, "b", func(Progress) {}); err != nil {
+	if _, err := from.copyAll(t.Context(), "films", to, "b", func(Progress) {}); err != nil {
 		t.Errorf("shared blocks: %v", err)
 	}
 }

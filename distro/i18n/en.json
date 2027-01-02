@@ -2619,6 +2619,8 @@
   "files.err.no_room": "The server is out of space. Free some up and try again.",
   "files.err.busy": "The server is still busy with other files. Wait a little.",
   "files.err.inside": "A folder cannot be moved into itself.",
+  "files.err.holds": "This folder is inside the one you want to replace. Move it somewhere else first.",
+  "files.err.left": "Not everything was moved: some files changed or appeared meanwhile. They are still in the old place.",
   "files.err.exists": "This name is already taken here.",
   "files.err.unavailable": "The file service of the server does not respond.",
   "files.err.stopped": "Stopped.",

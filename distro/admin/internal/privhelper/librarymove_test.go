@@ -125,6 +125,54 @@ func TestLibraryMoveLeavesNothing(t *testing.T) {
 	}
 }
 
+// A folder that came into the old place by a rename after the last look: its
+// files are older than that look and were never copied (BUG-921).
+func TestLibraryMoveTakesAFolderRenamedInLate(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	side := filepath.Dir(old) + "/downloads/Dark"
+	must(t, os.MkdirAll(side+"/Season 1", 0o755))
+	must(t, os.WriteFile(side+"/Season 1/e1.mkv", []byte("the only copy"), 0o640))
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	time.Sleep(2100 * time.Millisecond) // the files are older than the look, as in life
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	must(t, os.Rename(side, old+"/Dark"))
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	if got, err := os.ReadFile(dst + "/Films/Dark/Season 1/e1.mkv"); err != nil || string(got) != "the only copy" {
+		t.Fatal("lost:", string(got), err)
+	}
+	if _, err := os.Lstat(old); !os.IsNotExist(err) {
+		t.Fatal("the old folder stayed:", err)
+	}
+}
+
+// A file that somebody is writing when the old folder is cleaned: half of it
+// must not be taken for the whole (BUG-921).
+func TestLibraryMoveWaitsForWhoWrites(t *testing.T) {
+	h, _, _, old, dst := libraryHelper(t)
+	m := libraryMove(t, h, OpLibraryMoveStart, films)
+	must(t, h.MoveLibrary(ctx, m.ID))
+	m = libraryMove(t, h, OpLibraryMove, LibraryMove{})
+	w, err := os.Create(old + "/late.mkv")
+	must(t, err)
+	defer w.Close()
+	_, err = w.WriteString("first half, ")
+	must(t, err)
+	libraryMove(t, h, OpLibraryMoveSwitched, *m)
+	_ = h.MoveLibrary(ctx, m.ID)
+	_, err = w.WriteString("second half")
+	must(t, err)
+	must(t, w.Close())
+	must(t, h.MoveLibrary(ctx, m.ID)) // the hourly run
+	if got, err := os.ReadFile(dst + "/Films/late.mkv"); err != nil || string(got) != "first half, second half" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if m = libraryMove(t, h, OpLibraryMove, LibraryMove{}); m.Phase != PhaseDone || m.Left != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
 // A whole pool is a library: its folder is a mount, the trash stays on the disk.
 func TestLibraryMoveOfAPool(t *testing.T) {
 	h, _, _, old, dst := libraryHelper(t)

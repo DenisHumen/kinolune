@@ -491,7 +491,13 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	if f.MoveTo == "" {
 		return h.carryVersions(ctx, f)
 	}
-	f, err = h.copyFolder(ctx, f)
+	oldPool, oldDir, appsBack := f.Pool, f.Dir, func() {}
+	f, err = h.copyFolder(ctx, f, func() (err error) {
+		// Containers write past Samba: what they add after the last round would
+		// be erased with the old files (BUG-925).
+		appsBack, err = h.appsOffFolder(ctx, filepath.Join(h.sharesDir(oldPool), oldDir))
+		return err
+	})
 	stopped := errors.Is(context.Cause(ctx), tasks.ErrStopped)
 	if ctx.Err() != nil && !stopped {
 		return ctx.Err() // the machine goes down: it goes on after the start
@@ -507,7 +513,14 @@ func (h *Helper) MoveFolder(ctx context.Context, id string) error {
 	case err != nil:
 		why = "failed"
 	}
-	if e := h.locked(func() error { return h.finishMove(late, id, why) }); e != nil {
+	e := h.locked(func() error { return h.finishMove(late, id, why) })
+	if s, i, err := h.folderByID(id); err == nil && i >= 0 && s.Folders[i].Pool != oldPool {
+		if m, err := h.Apps(); err == nil {
+			m.FolderMoved(late, filepath.Join(h.sharesDir(oldPool), oldDir), s.Folders[i].Path(h.Storage.Pools))
+		}
+	}
+	appsBack()
+	if e != nil {
 		return errors.Join(err, e)
 	}
 	h.TidyFolders(late)
@@ -563,7 +576,8 @@ var errGone = errors.New("the folder was removed meanwhile")
 const openRounds = 2
 
 // copyFolder makes the copy on the new pool and puts it in its place there.
-func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) (samba.Folder, error) {
+// appsOff is called before the folder is closed for writing.
+func (h *Helper) copyFolder(ctx context.Context, f samba.Folder, appsOff func() error) (samba.Folder, error) {
 	from, err := os.OpenRoot(h.sharesDir(f.Pool))
 	if err != nil {
 		return f, err
@@ -583,14 +597,14 @@ func (h *Helper) copyFolder(ctx context.Context, f samba.Folder) (samba.Folder, 
 			}
 		}
 	}
-	err = h.copyRounds(ctx, from, to, &f, tmp)
+	err = h.copyRounds(ctx, from, to, &f, tmp, appsOff)
 	if err != nil && (ctx.Err() == nil || errors.Is(context.Cause(ctx), tasks.ErrStopped)) {
 		_ = to.RemoveAll(tmp)
 	}
 	return f, err
 }
 
-func (h *Helper) copyRounds(ctx context.Context, from, to *os.Root, f *samba.Folder, tmp string) error {
+func (h *Helper) copyRounds(ctx context.Context, from, to *os.Root, f *samba.Folder, tmp string, appsOff func() error) error {
 	since := time.Time{}
 	if f.MoveSince != nil {
 		since = *f.MoveSince
@@ -658,6 +672,11 @@ func (h *Helper) copyRounds(ctx context.Context, from, to *os.Root, f *samba.Fol
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+	}
+	if err := appsOff(); err != nil {
+		return err
+	}
+	if !f.MoveClosed {
 		if err := h.closeForMove(ctx, f, to, m); err != nil {
 			return err
 		}

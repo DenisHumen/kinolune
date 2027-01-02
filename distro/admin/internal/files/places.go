@@ -82,6 +82,8 @@ var (
 	ErrNoRoom   = errors.New("no room")
 	ErrBusy     = errors.New("busy")
 	ErrInside   = errors.New("a folder cannot go into itself")
+	ErrHolds    = errors.New("the folder to replace holds what should replace it")
+	ErrLeft     = errors.New("a part of it stayed where it was")
 	ErrOffset   = errors.New("continue from another place")
 	ErrGone     = errors.New("the folder is away")
 )

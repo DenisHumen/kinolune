@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
@@ -343,7 +345,7 @@ func (h *Helper) copyLibrary(ctx context.Context, root *os.Root, m *LibraryMove)
 		}
 	}
 	var need int64
-	if err := eachFile(ctx, root, m.From, m.tmp(), func(_, _ string, fi fs.FileInfo, same bool) error {
+	if err := eachFile(ctx, root, m.From, m.tmp(), m.Checked, func(_, _ string, fi fs.FileInfo, same, _ bool) error {
 		if !same && fi.Mode().IsRegular() {
 			need += fi.Size()
 		}
@@ -426,19 +428,34 @@ func (h *Helper) cleanLibrary(ctx context.Context, root *os.Root, m *LibraryMove
 	defer held.Close()
 	c := &snapshots.Copier{From: root, To: root}
 	m.Left = 0
-	if err := eachFile(ctx, root, m.From, m.To, func(src, dst string, fi fs.FileInfo, same bool) error {
-		if !same && changedSince(fi, m.Checked) {
+	writing := 0
+	if err := eachFile(ctx, root, m.From, m.To, m.Checked, func(src, dst string, fi fs.FileInfo, same, late bool) error {
+		if !same && late {
 			if _, err := root.Lstat(dst); err == nil {
 				m.Left++
 				return nil
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
+			if beingWritten(root, src) {
+				writing++ // half of a file is none
+				return nil
+			}
 			if err := makeDirs(c, path.Dir(src), path.Dir(dst), m.From); err != nil {
 				return err
 			}
 			if err := c.Copy(ctx, src, dst); err != nil {
 				return err
+			}
+			now, err := root.Lstat(src)
+			if err != nil {
+				return err
+			}
+			if whole, err := sameFile(root, root, src, dst, now); err != nil {
+				return err
+			} else if !whole || beingWritten(root, src) {
+				writing++
+				return root.Remove(dst)
 			}
 		}
 		// The same, or the new place has gone on: changed or deleted there.
@@ -449,6 +466,9 @@ func (h *Helper) cleanLibrary(ctx context.Context, root *os.Root, m *LibraryMove
 	if err := removeEmpty(ctx, root, m.From); err != nil {
 		return err
 	}
+	if writing > 0 {
+		return fmt.Errorf("%d files of the old folder are being written, the next run takes them", writing)
+	}
 	m.Phase = PhaseDone
 	h.log().Info("library moved", "library", m.Library, "to", m.To, "left", m.Left)
 	return nil
@@ -458,6 +478,21 @@ func changedSince(fi fs.FileInfo, t time.Time) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	// A little earlier: the clock of the files ticks slower.
 	return !ok || !time.Unix(st.Ctim.Unix()).Before(t.Add(-time.Second))
+}
+
+// beingWritten: a program has the file open for writing. The kernel gives no
+// read lease on such a file; where a file system knows no leases, nobody is seen.
+func beingWritten(root *os.Root, name string) bool {
+	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = unix.FcntlInt(f.Fd(), unix.F_SETLEASE, unix.F_RDLCK)
+	if err == nil {
+		_, _ = unix.FcntlInt(f.Fd(), unix.F_SETLEASE, unix.F_UNLCK)
+	}
+	return errors.Is(err, unix.EAGAIN)
 }
 
 // notFilms: belongs to the disk, not to the library: the trash of SRV-030 and
@@ -486,8 +521,14 @@ func sameFile(from, to *os.Root, src, dst string, a fs.FileInfo) (bool, error) {
 }
 
 // eachFile calls f for every file and link below src. Sockets and devices
-// are nothing of a library.
-func eachFile(ctx context.Context, root *os.Root, src, dst string, f func(src, dst string, fi fs.FileInfo, same bool) error) error {
+// are nothing of a library. late: the file changed after since, or a folder it
+// is in did: a folder that was renamed to this place brings files with old
+// times (BUG-921).
+func eachFile(ctx context.Context, root *os.Root, src, dst string, since time.Time, f func(src, dst string, fi fs.FileInfo, same, late bool) error) error {
+	return eachIn(ctx, root, src, dst, since, false, f)
+}
+
+func eachIn(ctx context.Context, root *os.Root, src, dst string, since time.Time, moved bool, f func(src, dst string, fi fs.FileInfo, same, late bool) error) error {
 	names, err := namesIn(root, src)
 	if err != nil {
 		return err
@@ -506,7 +547,7 @@ func eachFile(ctx context.Context, root *os.Root, src, dst string, f func(src, d
 		}
 		switch {
 		case fi.IsDir():
-			if err := eachFile(ctx, root, s, d, f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := eachIn(ctx, root, s, d, since, moved || changedSince(fi, since), f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 		case fi.Mode().IsRegular(), fi.Mode()&fs.ModeSymlink != 0:
@@ -514,7 +555,7 @@ func eachFile(ctx context.Context, root *os.Root, src, dst string, f func(src, d
 			if err != nil {
 				return err
 			}
-			if err := f(s, d, fi, same); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := f(s, d, fi, same, moved || changedSince(fi, since)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 		}

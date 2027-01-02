@@ -233,6 +233,9 @@ func rename(from *FS, a string, to *FS, b string) error {
 	return err
 }
 
+// renameAt is rename; a test makes two disks of one with it.
+var renameAt = rename
+
 // Free is a name in dir that nobody has: "name (2).ext".
 func (f *FS) free(p string) string {
 	ext := path.Ext(p)
@@ -493,6 +496,10 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 		case taken == Keep || same:
 			dst = to.free(dst)
 		case taken == Replace:
+			// The folder would go with the source in it (BUG-922).
+			if f.inside(fi, f, path.Dir(p)) {
+				return "", ErrHolds
+			}
 			if err := to.Delete(dst); err != nil {
 				return "", err
 			}
@@ -501,7 +508,7 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 		}
 	}
 	if !cp {
-		err := rename(f, p, to, dst)
+		err := renameAt(f, p, to, dst)
 		if err == nil {
 			to.fixModes(ctx, dst, f)
 			return dst, nil
@@ -515,20 +522,59 @@ func (f *FS) Move(ctx context.Context, p string, to *FS, dir, name string, cp bo
 		return "", err
 	}
 	tmp := path.Join(work, copyPrefix+token())
-	if err := f.copyAll(ctx, p, to, tmp, tell); err != nil {
+	made, err := f.copyAll(ctx, p, to, tmp, tell)
+	if err != nil {
 		_ = to.root.RemoveAll(tmp)
 		return "", err
 	}
-	if err := rename(to, tmp, to, dst); err != nil {
+	if err := renameAt(to, tmp, to, dst); err != nil {
 		_ = to.root.RemoveAll(tmp)
 		return "", err
 	}
 	if !cp {
-		if err := f.root.RemoveAll(p); err != nil {
-			return dst, err
-		}
+		return dst, f.eraseCopied(made)
 	}
 	return dst, nil
+}
+
+// copied is one file or folder of the source as it was before its copy.
+type copied struct {
+	p  string
+	fi fs.FileInfo
+}
+
+// eraseCopied erases what was copied, folders after what is in them. A copy may
+// take hours: what came or changed meanwhile, and links, stay (BUG-923).
+func (f *FS) eraseCopied(made []copied) error {
+	left := false
+	for _, m := range slices.Backward(made) {
+		fi, err := f.root.Lstat(m.p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() && !unchanged(m.fi, fi) {
+			left = true
+			continue
+		}
+		if err := f.root.Remove(m.p); errors.Is(err, unix.ENOTEMPTY) {
+			left = true
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	if left {
+		return ErrLeft
+	}
+	return nil
+}
+
+func unchanged(a, b fs.FileInfo) bool {
+	x, ok1 := a.Sys().(*syscall.Stat_t)
+	y, ok2 := b.Sys().(*syscall.Stat_t)
+	return ok1 && ok2 && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && x.Ctim == y.Ctim
 }
 
 // inside: dir of to is src or below it.
@@ -595,7 +641,8 @@ func (f *FS) walk(ctx context.Context, p string, visit func(p string, fi fs.File
 	return nil
 }
 
-func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell func(Progress)) error {
+// copyAll returns what it copied, a folder before what is in it.
+func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell func(Progress)) ([]copied, error) {
 	var all Progress
 	if err := f.walk(ctx, p, func(_ string, fi fs.FileInfo) error {
 		if fi.Mode().IsRegular() {
@@ -603,7 +650,7 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	tell(all)
 	type made struct {
@@ -611,15 +658,18 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 		t time.Time
 	}
 	var dirs []made
+	var out []copied
 	err := f.walk(ctx, p, func(at string, fi fs.FileInfo) error {
 		dst := tmp + strings.TrimPrefix(at, p)
 		switch {
 		case fi.IsDir():
 			dirs = append(dirs, made{dst, fi.ModTime()})
+			out = append(out, copied{at, fi})
 			return to.mkdir(dst)
 		case !fi.Mode().IsRegular():
 			return nil // links and devices stay behind
 		}
+		out = append(out, copied{at, fi})
 		all.Name = path.Base(at)
 		// What is left, because up to here it may have cost no space: see copyOpen.
 		left := all.Total - all.Done
@@ -628,7 +678,7 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 	for _, d := range slices.Backward(dirs) {
 		_ = to.root.Chtimes(d.p, time.Time{}, d.t)
 	}
-	return err
+	return out, err
 }
 
 // step of a copy between two looks at the clock.
