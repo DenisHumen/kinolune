@@ -100,6 +100,27 @@ void main() {
   );
 
   test(
+    'BUG-804: paused while it opens, it stands ready',
+    () async {
+      final answer = Completer<bool>();
+      gives = (_) => answer.future;
+      await start(['-c:v', 'mpeg4', 'slow.mkv']);
+      await e.open([
+        'http://127.0.0.1:${server.port}/slow.mkv',
+      ], autoLoadSubtitles: false);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await e.pause();
+      expect(e.state.value.buffering, isTrue);
+      answer.complete(true);
+      await until((s) => !s.buffering, 'still waits');
+      expect(e.state.value.playing, isFalse);
+      expect(e.state.value.duration, greaterThan(Duration.zero));
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
     'a refused piece is asked for until it is there',
     () async {
       var refused = 0;

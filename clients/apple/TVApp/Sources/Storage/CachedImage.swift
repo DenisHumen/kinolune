@@ -54,6 +54,26 @@ final class CachedImageLoader: @unchecked Sendable {
         return image
     }
 
+    /// Before the next try of a picture that failed; the last one repeats.
+    static let pauses: [Duration] = [.seconds(3), .seconds(10), .seconds(30), .seconds(60)]
+
+    /// BUG-807: asks again until the picture is there, so a card does not
+    /// stay blank after the network returns; nil when the task is cancelled.
+    /// A file of the app and a live frame, which soon has another address,
+    /// are asked for once.
+    func imageWhenThere(
+        _ url: URL, pixels: Int? = nil, pauses: [Duration] = CachedImageLoader.pauses
+    ) async -> UIImage? {
+        var left = pauses[...]
+        while !Task.isCancelled {
+            if let image = await image(url, pixels: pixels) { return image }
+            guard !url.isFileURL, !LivePreview.matches(url), let pause = left.first else { return nil }
+            if left.count > 1 { left.removeFirst() }
+            do { try await Task.sleep(for: pause) } catch { return nil }
+        }
+        return nil
+    }
+
     private static func decoded(_ data: Data, pixels: Int?) async -> UIImage? {
         if let pixels, let small = small(data, pixels: pixels) { return small }
         guard let full = UIImage(data: data) else { return nil }
@@ -150,7 +170,7 @@ struct CachedImage: View {
                 if LivePreview.matches(url) { loaded = (url, ready) }
                 return
             }
-            guard let image = await loader.image(url, pixels: pixels), !Task.isCancelled else { return }
+            guard let image = await loader.imageWhenThere(url, pixels: pixels), !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.25)) { loaded = (url, image) }
         }
     }

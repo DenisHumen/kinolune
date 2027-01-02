@@ -34,6 +34,7 @@ class _Harness {
     WidgetTester t, {
     int startMs = 0,
     String uri = '/m/e1.mkv',
+    bool? pauseInBackground,
   }) async {
     await t.pumpWidget(
       MaterialApp(
@@ -51,6 +52,7 @@ class _Harness {
                   onFinished: () => finished++,
                   loadNext: next ? () async => _item(2) : null,
                   sleepTimer: sleep,
+                  pauseInBackground: pauseInBackground,
                   engineFactory: ({bool video = true}) => engine,
                   pip: SystemPip(channel: _pip, enabled: true, window: true),
                 ),
@@ -364,12 +366,138 @@ void main() {
       expect(_key('player-error'), findsNothing);
 
       // It stops there again although the server is there: a broken file.
-      await h.cut(t, at);
-      for (var i = 0; i < 6; i++) {
-        await t.pump(const Duration(seconds: 5));
+      for (var i = 0; i < 8; i++) {
+        await h.cut(t, at);
+        await t.pump(const Duration(seconds: 90));
+        await t.pump();
       }
-      expect(opened(), 2);
+      expect(opened(), 5);
       expect(_key('player-error'), findsOneWidget);
+
+      // «Try again» gives it all its tries back.
+      await t.tap(_key('player-error-retry'));
+      await h.cut(t, at);
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(opened(), 7);
+      await _close(t);
+    });
+
+    testWidgets('BUG-804: a file that does not open gets two more tries', (
+      t,
+    ) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      var answer = SourceAnswer.gives;
+      PlayerScreenState.ask = (_) async => answer;
+      final h = _Harness();
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      int opened() => h.engine.calls.where((c) => c.startsWith('open:')).length;
+      Future<void> refuses() async {
+        h.engine.emit(
+          (s) => s.copyWith(
+            playing: false,
+            error: const PlaybackError(PlaybackErrorCode.unsupportedFormat),
+          ),
+        );
+        await t.pump();
+        await t.pump(const Duration(seconds: 30));
+        await t.pump();
+      }
+
+      for (var i = 0; i < 4; i++) {
+        await refuses();
+      }
+      expect(opened(), 3);
+      expect(_key('player-error'), findsOneWidget);
+
+      // Its server says no: not asked again.
+      await t.tap(_key('player-error-retry'));
+      answer = SourceAnswer.refuses;
+      await refuses();
+      expect(opened(), 4);
+      await _close(t);
+    });
+
+    testWidgets('BUG-804: a paused film comes back paused', (t) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      var answer = SourceAnswer.away;
+      PlayerScreenState.ask = (_) async => answer;
+      final h = _Harness();
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      List<String> opened() => [
+        ...h.engine.calls.where((c) => c.startsWith('open:')),
+      ];
+      final screen = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      screen.togglePlay();
+      await t.pump();
+      await h.cut(t, at);
+      await t.pump(const Duration(seconds: 30));
+      expect(opened(), hasLength(1));
+      answer = SourceAnswer.gives;
+      await t.pump(const Duration(seconds: 30));
+      await t.pump();
+      expect(opened(), hasLength(2));
+      expect(h.engine.state.value.playing, isFalse);
+      // «Try again» is a wish to watch.
+      answer = SourceAnswer.away;
+      await h.cut(t, at);
+      await t.tap(_key('player-error-retry'));
+      await t.pump();
+      expect(opened(), hasLength(3));
+      expect(h.engine.state.value.playing, isTrue);
+      await _close(t);
+    });
+
+    testWidgets('BUG-804: a film keeps its chosen subtitles', (t) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      PlayerScreenState.ask = (_) async => SourceAnswer.gives;
+      const tracks = [
+        MediaTrack(id: '1', language: 'en'),
+        MediaTrack(id: '2', language: 'uk'),
+      ];
+      final h = _Harness()..engine.embeddedSubtitles = tracks;
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      await t.pump(const Duration(seconds: 3));
+      final screen = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      await screen.selectSubtitle(tracks[1]);
+      await h.cut(t, at);
+      await t.pump(const Duration(seconds: 30));
+      await t.pump(const Duration(seconds: 3));
+      expect(h.engine.calls.where((c) => c.startsWith('open:')), hasLength(2));
+      expect(h.engine.state.value.subtitleTrack, tracks[1]);
+      await _close(t);
+    });
+
+    testWidgets('BUG-804: it does not start behind another app', (t) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      PlayerScreenState.ask = (_) async => SourceAnswer.gives;
+      final h = _Harness();
+      await h.open(
+        t,
+        uri: 'http://127.0.0.1:1/t/3/Dune.mkv',
+        pauseInBackground: true,
+      );
+      int opened() => h.engine.calls.where((c) => c.startsWith('open:')).length;
+      await h.cut(t, at);
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pump(const Duration(seconds: 30));
+      expect(opened(), 1);
+      for (final s in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(opened(), 2);
       await _close(t);
     });
 

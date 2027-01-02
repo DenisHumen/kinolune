@@ -46,8 +46,10 @@ final class HomeAwayTests: XCTestCase {
         return account
     }
 
-    private func away(_ account: AccountModel) -> HomeAway {
-        let away = HomeAway(account: account, now: { [unowned self] in clock })
+    private func away(
+        _ account: AccountModel, retryPauses: [TimeInterval] = HomeAway.retryPauses
+    ) -> HomeAway {
+        let away = HomeAway(account: account, retryPauses: retryPauses, now: { [unowned self] in clock })
         opened.append(away)
         return away
     }
@@ -134,6 +136,52 @@ final class HomeAwayTests: XCTestCase {
         away.resume()
         try await until("the next chance") { away.blocked == nil }
         XCTAssertEqual(grants(service), 2)
+    }
+
+    /// BUG-806: the internet is gone for a while, the network stays.
+    func testAFailedGrantIsAskedAgainUntilItComes() async throws {
+        let account = try await signedIn()
+        let away = away(account, retryPauses: [0.02, 0.05])
+        let service = FixtureSetup(hasPhone: false)
+        let granted = service.relayAnswer
+        service.relayAnswer = .failure(RelayGrantError.Failed(reason: "unreachable", details: ""))
+        await away.open(service)
+        try await until("again and again") { self.grants(service) >= 4 }
+        service.relayAnswer = granted
+        try await until("it came") { away.blocked == nil }
+        let asked = grants(service)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(grants(service), asked)
+    }
+
+    func testNoGrantIsAskedForInTheBackground() async throws {
+        let account = try await signedIn()
+        let away = away(account, retryPauses: [0.3])
+        let service = FixtureSetup(hasPhone: false)
+        service.relayAnswer = .failure(RelayGrantError.Failed(reason: "unreachable", details: ""))
+        await away.open(service)
+        away.hide()
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(grants(service), 1)
+    }
+
+    /// BUG-806: the cloud sync hears of a network, not of a grant.
+    func testAnotherNetworkIsTold() async throws {
+        let account = try await signedIn()
+        let away = away(account)
+        let service = FixtureSetup(hasPhone: false)
+        var networks = 0
+        away.onNetwork = { networks += 1 }
+        let granted = service.relayAnswer
+        service.relayAnswer = .failure(RelayGrantError.Failed(reason: "unreachable", details: ""))
+        await away.open(service)
+        service.relayAnswer = granted
+        away.networkChanged()
+        try await until("it is told") { networks == 1 }
+        XCTAssertTrue(service.relayLog.contains("network"), "the core first")
+        try await until("asked at once") { away.blocked == nil }
+        _ = await away.grant(force: true)
+        XCTAssertEqual(networks, 1)
     }
 
     func testAUsedUpRelayIsLeftAlone() async throws {

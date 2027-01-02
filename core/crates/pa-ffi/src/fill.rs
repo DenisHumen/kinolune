@@ -5,6 +5,7 @@
 //! `library.rs`).
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use pa_catalog as c;
@@ -71,6 +72,10 @@ pub struct FillReport {
     pub files: u64,
     /// What went wrong along the way, one line per source; secrets masked.
     pub errors: Vec<String>,
+    /// The titles, posters and descriptions did not all come: worth another
+    /// try ([`CoreLibraryBrowser::describe_library`]). A folder that could
+    /// not be read is not this.
+    pub details_failed: bool,
     pub cancelled: bool,
 }
 
@@ -83,6 +88,27 @@ pub(crate) struct Arrived {
     stop: Mutex<Option<c::CancelToken>>,
     /// One run of details at a time.
     turn: Mutex<()>,
+    /// The last run of details ended with an error (BUG-806).
+    owed: AtomicBool,
+}
+
+impl Arrived {
+    /// BUG-806: after a run that lost the network, the next one asks at once
+    /// for the works it failed on, not an hour later.
+    fn options(&self) -> c::MetadataOptions {
+        let mut options = c::MetadataOptions::default();
+        if self.owed.load(Ordering::Relaxed) {
+            options.retry_failed_after_ms = -1;
+        }
+        options
+    }
+
+    /// A run ended. One that was stopped says nothing about the rest.
+    fn ended(&self, failed: bool, cancelled: bool) {
+        if failed || !cancelled {
+            self.owed.store(failed, Ordering::Relaxed);
+        }
+    }
 }
 
 /// What a person types, as an address of the kind.
@@ -264,6 +290,7 @@ impl CoreLibraryBrowser {
         let mut report = FillReport {
             files: 0,
             errors: Vec::new(),
+            details_failed: false,
             cancelled: false,
         };
         self.catalog.scan(source_id, &token, &mut |u| {
@@ -294,6 +321,7 @@ impl CoreLibraryBrowser {
             }) {
                 // The files are in the library; posters can come later.
                 report.errors.push(e);
+                report.details_failed = true;
             }
         }
         if !token.is_cancelled() {
@@ -315,6 +343,34 @@ impl CoreLibraryBrowser {
         }
         report.cancelled = token.is_cancelled();
         Ok(report)
+    }
+
+    /// The second half of [`fill_library`](Self::fill_library) alone: titles,
+    /// posters and descriptions of what is in the library (BUG-806). The
+    /// sources are not read again.
+    pub fn describe_library(
+        &self,
+        cache_dir: String,
+        language: String,
+        listener: Arc<dyn FillListener>,
+    ) -> Result<FillReport, LibraryBrowseError> {
+        let token = self.token();
+        let failed = self
+            .details(&cache_dir, &language, &token, &mut |done, total| {
+                listener.on_progress(FillProgress {
+                    stage: FillStage::Details,
+                    files: 0,
+                    done: done as u64,
+                    total: total as u64,
+                });
+            })
+            .err();
+        Ok(FillReport {
+            files: 0,
+            details_failed: failed.is_some(),
+            errors: failed.into_iter().collect(),
+            cancelled: token.is_cancelled(),
+        })
     }
 
     /// Sources whose files were never read to the end on this device: they
@@ -374,6 +430,18 @@ impl CoreLibraryBrowser {
             .unwrap_or_else(PoisonError::into_inner);
         // This run describes what came until now.
         self.catalog.take_ready_undescribed();
+        let result = self.fetch_details(cache_dir, language, token, on_progress);
+        self.arrived.ended(result.is_err(), token.is_cancelled());
+        result
+    }
+
+    fn fetch_details(
+        &self,
+        cache_dir: &str,
+        language: &str,
+        token: &c::CancelToken,
+        on_progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), String> {
         let dir = PathBuf::from(cache_dir);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
@@ -383,7 +451,7 @@ impl CoreLibraryBrowser {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();
         }
-        let options = c::MetadataOptions::default();
+        let options = self.arrived.options();
         let report = self
             .catalog
             .fetch_metadata(&providers, &options, token, on_progress)
@@ -416,6 +484,22 @@ fn name_host(address: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-806: films that failed without a network are asked for again by
+    /// the next run, until one ends well.
+    #[test]
+    fn a_lost_network_is_made_up_for() {
+        let hour = c::MetadataOptions::default().retry_failed_after_ms;
+        let arrived = Arrived::default();
+        assert_eq!(arrived.options().retry_failed_after_ms, hour);
+        arrived.ended(true, false);
+        assert_eq!(arrived.options().retry_failed_after_ms, -1);
+        // Stopped before it was through.
+        arrived.ended(false, true);
+        assert_eq!(arrived.options().retry_failed_after_ms, -1);
+        arrived.ended(false, false);
+        assert_eq!(arrived.options(), c::MetadataOptions::default());
+    }
 
     #[test]
     fn what_people_type_becomes_an_address() {

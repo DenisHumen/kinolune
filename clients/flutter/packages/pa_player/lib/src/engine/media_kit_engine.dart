@@ -564,6 +564,8 @@ class MediaKitEngine
         s.duration.listen((v) {
           _set(_state.value.copyWith(duration: v));
           if (v > Duration.zero) _readChapters();
+          // Paused while it was opening: it is there and waits for Play.
+          if (v > Duration.zero && !_state.value.playing) _started();
         }),
       )
       ..add(s.buffer.listen((v) => _set(_state.value.copyWith(buffer: v))))

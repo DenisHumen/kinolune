@@ -11,6 +11,7 @@ import '../ui/focus_button.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/tokens.dart';
 import '../video/player_bar.dart';
+import '../video/player_bar_strings.dart';
 import 'artwork.dart';
 import 'lyrics.dart';
 import 'lyrics_view.dart';
@@ -317,14 +318,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 return PlayingStage(
                   tv: widget.tv,
                   cover: CoverSwap(request: t),
-                  playing: controller.playing || controller.buffering,
+                  playing:
+                      (controller.playing || controller.buffering) &&
+                      !controller.slow,
                   title: t?.title ?? l.nothingPlaying,
                   titleKey: const ValueKey('np-title'),
                   subtitle: [
                     t?.artist,
                     t?.album,
                   ].whereType<String>().join(' — '),
-                  note: switch (controller.formatLine) {
+                  note: switch (controller.slow
+                      ? PlayerBarStrings.of(context).waitingForNetwork
+                      : controller.formatLine) {
                     final f? => _FormatLine(
                       f,
                       bitPerfect: controller.bitPerfect,
@@ -386,8 +391,9 @@ class CoverSwap extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = request;
     return AnimatedSwitcher(
-      duration: PaMotion.of(context)
-          .duration(const Duration(milliseconds: 420)),
+      duration: PaMotion.of(
+        context,
+      ).duration(const Duration(milliseconds: 420)),
       switchInCurve: Curves.easeOut,
       // The old cover stays whole under the new one: no dark moment between.
       switchOutCurve: const Threshold(0),

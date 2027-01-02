@@ -7,6 +7,22 @@ import PACore
 import XCTest
 
 final class AVPlayerSupportTests: XCTestCase {
+    /// BUG-808: a server that is gone, and a slow one.
+    func testNothingArrives() {
+        var watch = ArrivalWatch()
+        let start = Date()
+        func lost(_ seconds: Double, _ end: Double, waiting: Bool = true) -> Bool {
+            watch.lost(waiting: waiting, end: end, now: start + seconds)
+        }
+        XCTAssertFalse(lost(0, 16, waiting: false))
+        XCTAssertFalse(lost(100, 16, waiting: false), "it plays what is there")
+        XCTAssertFalse(lost(102, 16))
+        XCTAssertFalse(lost(128, 16))
+        XCTAssertFalse(lost(129, 16.5), "a little came")
+        XCTAssertFalse(lost(158, 16.5))
+        XCTAssertTrue(lost(159, 16.5))
+    }
+
     func testFourCC() {
         XCTAssertEqual(AVMediaNames.fourCC(0x6176_6331), "avc1")
         XCTAssertEqual(AVMediaNames.fourCC(0x6563_2D33), "ec-3")

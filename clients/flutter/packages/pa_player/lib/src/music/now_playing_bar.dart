@@ -7,6 +7,7 @@ import '../l10n/pa_player_strings.dart';
 import '../ui/focus_button.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/tokens.dart';
+import '../video/player_bar_strings.dart';
 import 'artwork.dart';
 import 'mini_player.dart';
 import 'music_player_controller.dart';
@@ -142,9 +143,11 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
       coverUri: t.artworkUri,
       coverColour: Artwork.drawnColour?.call(t),
       title: t.title,
-      subtitle: t.artist,
+      subtitle: c.slow
+          ? PlayerBarStrings.of(context).waitingForNetwork
+          : t.artist,
       progress: d <= 0 ? 0 : (c.position.inMilliseconds / d).clamp(0.0, 1.0),
-      playing: c.playing,
+      playing: c.playing && !c.slow,
       openLabel: l.openNowPlaying,
       onOpen: _open,
       closeLabel: l.close,

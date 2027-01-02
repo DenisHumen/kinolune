@@ -13,6 +13,7 @@
 // picture's sides dissolve into that extension, no hard edge. Without any
 // picture, the brand placeholder.
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -243,6 +244,10 @@ class _WideArtState extends State<_WideArt> {
   ArtEdges? _edges;
   bool _measuring = false;
 
+  /// BUG-807: asked for again while it is on screen, as the posters are.
+  Timer? _retry;
+  int _failures = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -254,6 +259,9 @@ class _WideArtState extends State<_WideArt> {
     super.didUpdateWidget(old);
     if (old.provider != widget.provider) {
       _failed = false;
+      _retry?.cancel();
+      _retry = null;
+      _failures = 0;
       _resolve();
     }
   }
@@ -270,13 +278,28 @@ class _WideArtState extends State<_WideArt> {
   void _onImage(ImageInfo info, bool _) {
     final w = info.image.width, h = info.image.height;
     info.dispose();
+    _failures = 0;
     if (!mounted || h == 0) return;
     final aspect = w / h;
-    if (aspect != _aspect) setState(() => _aspect = aspect);
+    if (aspect == _aspect && !_failed) return;
+    setState(() {
+      _aspect = aspect;
+      _failed = false;
+    });
   }
 
   void _onError(Object _, StackTrace? _) {
-    if (mounted) setState(() => _failed = true);
+    if (!mounted) return;
+    setState(() => _failed = true);
+    if (_retry != null || !artworkMayReturn(widget.url)) return;
+    unawaited(widget.provider.evict());
+    _retry = Timer(artworkRetryPause(_failures++), () {
+      _retry = null;
+      _stream?.removeListener(_listener);
+      _stream = null;
+      // What stands in for the picture stays until it is here.
+      _resolve();
+    });
   }
 
   /// The edge colours, from the cache or measured once (in an isolate).
@@ -294,6 +317,7 @@ class _WideArtState extends State<_WideArt> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     _stream?.removeListener(_listener);
     super.dispose();
   }

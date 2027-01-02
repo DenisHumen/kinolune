@@ -630,6 +630,39 @@ final class AccountTests: XCTestCase {
         await cloud.setEnabled(false)
     }
 
+    /// BUG-806: nothing sleeps on when the network is back.
+    func testTheNetworkComesBack() async throws {
+        plus()
+        let account = try await signedIn()
+        let cloud = CloudSync(
+            account: account, pace: .init(every: .seconds(300), settle: .milliseconds(100), retry: .seconds(60))
+        )
+        let service = FixtureSetup(hasPhone: false)
+        service.cloudError = "unavailable"
+        await cloud.open(service)
+        await cloud.setEnabled(true)
+        let news = { FakeAccountServer.count("GET /v1/sync/events") }
+        try await until("the news are lost") { news() == 1 }
+        let before = service.rounds
+        service.cloudError = nil
+        cloud.networkChanged()
+        try await until("a round at once") { service.rounds == before + 1 && cloud.status.lastError == nil }
+        try await until("the news at once") { news() == 2 }
+
+        cloud.hide()
+        cloud.networkChanged()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(cloud.isListening, "not in the background")
+        XCTAssertEqual(service.rounds, before + 1)
+    }
+
+    func testAFailureWaitsForAMinuteAtMost() {
+        let cloud = CloudSync(account: model())
+        XCTAssertEqual(cloud.backoff(1), .seconds(5))
+        XCTAssertEqual(cloud.backoff(2), .seconds(10))
+        XCTAssertEqual(cloud.backoff(20), .seconds(60))
+    }
+
     func testWithoutKinolunePlusNothingGoesOut() async throws {
         plus(#"{"plan":"free"}"#)
         let account = try await signedIn()

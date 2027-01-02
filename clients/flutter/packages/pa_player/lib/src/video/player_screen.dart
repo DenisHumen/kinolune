@@ -458,7 +458,7 @@ class PlayerScreenState extends State<PlayerScreen>
           duration: () => engine.state.value.duration,
           playing: () => engine.state.value.playing,
           seek: _seekQuietly,
-          pause: () => engine.pause(),
+          pause: _hold,
           resume: resume,
           step: widget.seekStep,
         )..addListener(_onThread));
@@ -535,9 +535,10 @@ class PlayerScreenState extends State<PlayerScreen>
   SystemCaptionStyle? systemCaptions;
   late Future<void> _captionsLoaded;
 
-  /// Choice and delay made in this session, and the series they belong to:
-  /// the next episode of the same series starts with them.
+  /// Choice and delay made in this session, the item they were made in and
+  /// its series: the item opened again and the next episode start with them.
   TrackMemory? _sessionMemory;
+  int? _sessionItem;
   String? _sessionSeries;
 
   /// The app's window fills the screen, whoever made it (F here, F11, TV
@@ -909,7 +910,7 @@ class PlayerScreenState extends State<PlayerScreen>
         resume();
       case MediaSessionCommand.pause:
       case MediaSessionCommand.stop:
-        engine.pause();
+        _hold();
       case MediaSessionCommand.seek:
         if (position != null && widget.canSeek?.call() != false) {
           engine.seek(position);
@@ -955,7 +956,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!mounted || _closing) return;
     // The film may be over: the next episode must not start by itself.
     upNext.stopCountdown();
-    engine.pause();
+    _hold();
     _progress?.report();
   }
 
@@ -1067,7 +1068,8 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Opens [request] in the engine with its subtitle delay, at [at] or
   /// where the request starts.
-  Future<void> _openCurrent({Duration? at}) {
+  Future<void> _openCurrent({Duration? at, bool play = true}) {
+    _held = !play;
     _captions?.forget();
     _subtitleGeneration++;
     _autoSelectTimer?.cancel();
@@ -1088,6 +1090,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final opened = engine.open(
       [request.uri],
       start: at ?? Duration(milliseconds: request.startPositionMs),
+      play: play,
       autoLoadSubtitles: request.subtitles == null,
     );
     // sub-delay is an option of the player, not of the file: set it for
@@ -1156,7 +1159,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// the same series, else what the app stored.
   TrackMemory? _memoryFor(PlayRequest r) {
     final key = r.seriesKey;
-    if (key != null && key == _sessionSeries) return _sessionMemory;
+    if (_sessionItem == _item || (key != null && key == _sessionSeries)) {
+      return _sessionMemory;
+    }
     return r.subtitleMemory;
   }
 
@@ -1192,7 +1197,10 @@ class PlayerScreenState extends State<PlayerScreen>
       return;
     }
     _audioSelectPending = false;
-    if (_streamOf(s.audioTracks, request.audioStream) case final chosen?) {
+    // What the viewer chose later counts more than the disc's menu.
+    final picked = _sessionItem == _item ? _sessionMemory : null;
+    if (_streamOf(s.audioTracks, request.audioStream) case final chosen?
+        when picked?.audio == null) {
       if (chosen != s.audioTrack) await engine.setAudioTrack(chosen);
       return;
     }
@@ -1266,12 +1274,14 @@ class PlayerScreenState extends State<PlayerScreen>
     final governor = _governor;
     final full = _fullUri;
     if (source == null || governor == null || full == null) return;
+    // What opens here plays: not behind another app.
+    if (_unseen) return;
     _qualityNow += const Duration(seconds: 1);
     if (_qualityBusy || _engineUnavailable || !mounted) return;
     _qualityBusy = true;
     try {
       final link = await source.link();
-      if (!mounted || !identical(source, _governed)) return;
+      if (!mounted || !identical(source, _governed) || _unseen) return;
       final s = engine.state.value;
       final error = s.error;
       if (governor.kbps != null && error != null) {
@@ -1282,7 +1292,7 @@ class PlayerScreenState extends State<PlayerScreen>
           if (governor.kbps != null) {
             _wantedInner = _carriedSubtitle;
             _noLines = 0;
-            await retry();
+            await _openAgain();
             governor.opened(_qualityNow);
             return;
           }
@@ -1335,6 +1345,10 @@ class PlayerScreenState extends State<PlayerScreen>
         return;
       }
       if (!mounted || !identical(source, _governed)) return;
+      if (_unseen) {
+        governor.missed(_qualityNow, stays: before);
+        return;
+      }
       if (uri == null) {
         governor.refused(_qualityNow, stays: before);
         return;
@@ -1449,7 +1463,7 @@ class PlayerScreenState extends State<PlayerScreen>
         : request.startPositionMs;
     setState(() => request = request.withUri(uri, startPositionMs: from));
     _retryAt = null;
-    await _openCurrent();
+    await _openCurrent(play: !_held);
     _governor?.opened(_qualityNow);
   }
 
@@ -1557,7 +1571,10 @@ class PlayerScreenState extends State<PlayerScreen>
     // They are in the video already.
     if (drawnSubtitle != null) return;
     final s = engine.state.value;
-    final chosen = request.subtitleStream == 0
+    final picked = _sessionItem == _item ? _sessionMemory : null;
+    final chosen = picked?.choice != null
+        ? null
+        : request.subtitleStream == 0
         ? MediaTrack.off
         : _streamOf(s.subtitleTracks, request.subtitleStream);
     if (chosen != null) return engine.setSubtitleTrack(chosen);
@@ -1681,6 +1698,7 @@ class PlayerScreenState extends State<PlayerScreen>
   void _remember(TrackMemory memory) {
     final key = request.seriesKey;
     _sessionMemory = memory;
+    _sessionItem = _item;
     _sessionSeries = key;
     if (key != null) widget.onSubtitleMemory?.call(key, memory);
   }
@@ -1775,9 +1793,26 @@ class PlayerScreenState extends State<PlayerScreen>
   bool _asksSource = false;
   Duration _sourceWaited = Duration.zero;
 
-  /// Where the film went on by itself the last time.
+  /// Where the film went on by itself the last time, and how many times it
+  /// was opened again there.
   Duration? _wentOnAt;
-  bool _sourceWasAway = false;
+  int _reopened = 0;
+
+  /// A film its source gives, which stops at the same place so many times, is
+  /// broken; one that does not open at all gets fewer tries (BUG-804).
+  static const _maxReopened = 4;
+  static const _maxOpened = 2;
+
+  void _forgetSource() {
+    _sourceTimer?.cancel();
+    _sourceTimer = null;
+    _sourceWaited = Duration.zero;
+    _wentOnAt = null;
+    _reopened = 0;
+  }
+
+  /// Nobody sees the film: it must not start behind another app.
+  bool get _unseen => _pausesInBackground && !_foreground && !pip.active.value;
 
   /// The network took the film away: as soon as its source gives it again,
   /// it goes on by itself, as if «Try again» was pressed (BUG-802).
@@ -1789,44 +1824,68 @@ class PlayerScreenState extends State<PlayerScreen>
         request.uri.startsWith('http') &&
         (code == PlaybackErrorCode.interrupted ||
             // A lower quality that does not open has its own way back.
-            code == PlaybackErrorCode.sourceAway && _governor?.kbps == null);
+            _governor?.kbps == null &&
+                (code == PlaybackErrorCode.sourceAway || _mayBeNetwork));
     if (!lost) {
       _sourceTimer?.cancel();
       _sourceTimer = null;
       if (code == null && engine.state.value.playing) {
         _sourceWaited = Duration.zero;
+        final before = _wentOnAt;
+        if (before != null &&
+            engine.state.value.position - before >
+                const Duration(seconds: 10)) {
+          _wentOnAt = null;
+          _reopened = 0;
+        }
       }
       return;
     }
     if (_sourceTimer != null || _asksSource || _sourceWaited >= _askFor) return;
-    _sourceWaited += _askEvery;
-    _sourceTimer = Timer(_askEvery, _askAgain);
+    final pause = _askEvery * (1 << _reopened);
+    _sourceWaited += pause;
+    _sourceTimer = Timer(pause, _askAgain);
+  }
+
+  /// The network may have come back just when mpv gave the file up: it then
+  /// says the file is bad.
+  bool get _mayBeNetwork {
+    final error = playbackError;
+    return error != null && worthAsking(error, request.uri);
   }
 
   Future<void> _askAgain() async {
     _sourceTimer = null;
+    if (_unseen) return;
     _asksSource = true;
     final uri = request.uri;
     final answer = await ask(uri);
     _asksSource = false;
-    if (!mounted || _closing) return;
-    if (uri == request.uri && playbackError != null) {
+    if (!mounted || _closing || _unseen) return;
+    final code = playbackError?.code;
+    if (uri == request.uri && code != null) {
+      final lost =
+          code == PlaybackErrorCode.interrupted ||
+          code == PlaybackErrorCode.sourceAway;
+      if (!lost && answer == SourceAnswer.refuses) return;
+      // The engine has asked the source itself.
+      if (code == PlaybackErrorCode.sourceAway) _reopened = 0;
       if (answer != SourceAnswer.gives) {
-        _sourceWasAway = true;
+        _reopened = 0;
       } else {
         // The source is there and the film stops at the same place again:
         // the file is broken, not the network.
         final at = engine.state.value.position;
         final before = _wentOnAt;
-        if (!_sourceWasAway &&
-            before != null &&
-            (at - before).abs() < const Duration(seconds: 10)) {
-          return;
+        if (before == null ||
+            (at - before).abs() >= const Duration(seconds: 10)) {
+          _reopened = 0;
         }
-        _sourceWasAway = false;
+        if (_reopened >= (lost ? _maxReopened : _maxOpened)) return;
+        _reopened++;
         _wentOnAt = at;
         _governor?.opened(_qualityNow);
-        await retry();
+        await _openAgain();
       }
     }
     if (mounted) _watchSource();
@@ -1920,7 +1979,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!mounted || _closing) return;
     upNext.hide();
     if (_ended(engine.state.value)) _sleepHeldEnd = true;
-    engine.pause();
+    _hold();
     _progress?.report();
     osd.show();
   }
@@ -1936,7 +1995,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// «Пауза» in «Вы ещё смотрите?».
   void stillWatchingPause() {
     if (_engineUnavailable) return;
-    engine.pause();
+    _hold();
     _progress?.report();
     osd.show();
   }
@@ -2033,6 +2092,7 @@ class PlayerScreenState extends State<PlayerScreen>
     upNext.hide();
     _next = null;
     _retryAt = null;
+    _forgetSource();
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
     _progress?.close(atEnd: _watchedFromCredits);
@@ -2075,6 +2135,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (state == AppLifecycleState.resumed) {
       // The caption settings may have changed while the app was away.
       _captionsLoaded = _loadCaptionStyle();
+      _watchSource();
       return;
     }
     // Backgrounded, hidden or about to be killed: save now.
@@ -2095,7 +2156,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!_pausesInBackground || _closing || pip.active.value) return;
     if (!engine.state.value.playing) return;
     debugPrint('player: paused in the background (no PiP)');
-    engine.pause();
+    _hold();
   }
 
   void _onOsd() {
@@ -2345,12 +2406,21 @@ class PlayerScreenState extends State<PlayerScreen>
 
   // ---- actions -------------------------------------------------------------
 
+  /// The film is paused on purpose: what opens it again by itself leaves it
+  /// paused (BUG-804).
+  bool _held = false;
+
+  void _hold() {
+    _held = true;
+    engine.pause();
+  }
+
   void togglePlay() {
     if (_engineUnavailable) return;
     // UI-062: play rises into a click, pause clicks and falls away.
     if (engine.state.value.playing) {
       Haptics.play(HapticEvent.pause);
-      engine.pause();
+      _hold();
     } else {
       Haptics.play(HapticEvent.play);
       resume();
@@ -2384,6 +2454,7 @@ class PlayerScreenState extends State<PlayerScreen>
       if (_loadNext != null) return;
       engine.seek(Duration.zero);
     }
+    _held = false;
     engine.play();
   }
 
@@ -2424,7 +2495,9 @@ class PlayerScreenState extends State<PlayerScreen>
   void _playOn() {
     if (!mounted || _closing || _engineUnavailable) return;
     final s = engine.state.value;
-    if (!s.playing && !s.completed) engine.play();
+    if (s.playing || s.completed) return;
+    _held = false;
+    engine.play();
   }
 
   /// Seeks past the skip segment at the playhead (Skip Intro).
@@ -2875,12 +2948,17 @@ class PlayerScreenState extends State<PlayerScreen>
   /// where it stopped if it had played. The engine opens it there: a
   /// moment at the start would be saved as the progress (BUG-233).
   Future<void> retry() {
+    _forgetSource();
+    return _openAgain(play: true);
+  }
+
+  Future<void> _openAgain({bool? play}) {
     if (_engineUnavailable) return Future.value();
     final s = engine.state.value;
     if (s.duration > Duration.zero && s.position > Duration.zero) {
       _retryAt = s.position;
     }
-    return _openCurrent(at: _retryAt);
+    return _openCurrent(at: _retryAt, play: play ?? !_held);
   }
 
   void exit() {
@@ -3074,7 +3152,7 @@ class PlayerScreenState extends State<PlayerScreen>
       if (k == LogicalKeyboardKey.mediaPlay) {
         resume();
       } else if (k == LogicalKeyboardKey.mediaPause) {
-        engine.pause();
+        _hold();
       } else {
         togglePlay();
       }
