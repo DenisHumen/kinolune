@@ -1370,3 +1370,51 @@ fn a_running_scan_does_not_hold_the_titles() {
         .unwrap();
     assert!(asked);
 }
+
+/// BUG-901: the person said the film of a server is a series. The server
+/// still names a film; its card opens the page the library has for the file.
+#[test]
+fn a_title_opens_when_the_library_calls_it_another_kind() {
+    let home = Home::new();
+    let root = home.media();
+    known(&root);
+    let (id, _) = home.add("kinolune", &root);
+    home.scan();
+    let wait = Duration::from_millis(100);
+    home.cat
+        .set_work_kind(home.movie("Heat").id, "anime")
+        .unwrap();
+
+    let heat = ServerTitle {
+        path: HEAT.into(),
+        tmdb_id: None,
+        ..dune(id)
+    };
+    let item = home.cat.bring_server_title(&heat, wait).unwrap();
+    let shows = home.cat.shows().unwrap();
+    let show = shows.iter().find(|s| s.title == "Heat").unwrap();
+    assert_eq!(item, Some(show.id));
+    // The server's card of it would be a second one; the others stay.
+    let titles = [heat, dune(id), dark(id)];
+    assert_eq!(
+        home.cat.of_another_kind(&titles).unwrap(),
+        [true, false, false]
+    );
+
+    // The other way round: the folder of a show that is films here.
+    home.cat.set_work_kind(show.id, "movie").unwrap();
+    let series = ServerTitle {
+        path: "Movies/Heat (1995)".into(),
+        series: true,
+        ..titles[0].clone()
+    };
+    let item = home.cat.bring_server_title(&series, wait).unwrap();
+    assert_eq!(item, Some(home.movie("Heat").id));
+    // A folder of several films is none of them, and no second card either.
+    let all = ServerTitle {
+        path: "Movies".into(),
+        ..series
+    };
+    assert_eq!(home.cat.bring_server_title(&all, wait).unwrap(), None);
+    assert_eq!(home.cat.of_another_kind(&[all]).unwrap(), [true]);
+}

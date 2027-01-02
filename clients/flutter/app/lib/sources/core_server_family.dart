@@ -93,6 +93,7 @@ class CoreServerFamilyLink implements ServerFamilyLink {
   }) => _guard(
     () async => _snapshot(
       await serverFamilyCatalog(
+        library_: _library.core,
         sources: _core,
         kind: kind == ItemKind.show ? 'shows' : 'movies',
         posterDir: posterDir,
@@ -105,6 +106,7 @@ class CoreServerFamilyLink implements ServerFamilyLink {
   Future<FamilyCatalogSnapshot> search(String text, {int limit = 40}) => _guard(
     () async => _snapshot(
       await serverFamilySearch(
+        library_: _library.core,
         sources: _core,
         text: text,
         limit: limit,
