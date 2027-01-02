@@ -10,6 +10,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod actions;
 mod apple_engine;
 mod away;
 mod cloud_device;
@@ -22,6 +23,7 @@ mod fill;
 mod library;
 mod media;
 mod music;
+mod news;
 mod playback;
 mod profiles;
 mod runtime;
@@ -31,6 +33,7 @@ mod twitch;
 mod twitch_chat;
 mod version;
 
+pub use actions::*;
 pub use apple_engine::*;
 pub use away::*;
 pub use cloud_device::*;
@@ -41,6 +44,7 @@ pub use fill::*;
 pub use library::*;
 pub use media::*;
 pub use music::*;
+pub use news::*;
 pub use playback::*;
 pub use profiles::*;
 pub use runtime::*;

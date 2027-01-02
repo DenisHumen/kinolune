@@ -94,6 +94,7 @@ struct PosterCard: View {
                     .watchedArtwork(item.watched, focused: focused, around: focus.around)
             }
             .buttonStyle(LampCardStyle.poster)
+            .mediaMenu(item)
             .focused($focused)
             .accessibilityIdentifier("card-" + item.id)
             .accessibilityLabel(item.spokenTitle)
@@ -178,6 +179,7 @@ struct WideCard: View {
                 .watchedArtwork(item.watched, focused: focused, around: focus.around)
         }
         .buttonStyle(LampCardStyle())
+        .mediaMenu(item, inShow ? .episode : .card)
         .focused($focused)
         .accessibilityIdentifier("card-" + item.id)
         .accessibilityLabel(item.spokenTitle)

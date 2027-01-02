@@ -125,6 +125,7 @@ struct LeadCard: View {
                     .watchedArtwork(item.watched, focused: focused, around: focus.around)
             }
             .buttonStyle(LampCardStyle())
+            .mediaMenu(item)
             .focused($focused)
             .prefersDefaultFocus(isWide, in: page)
             .accessibilityIdentifier("card-" + item.id)

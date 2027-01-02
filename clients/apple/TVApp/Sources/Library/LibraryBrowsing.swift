@@ -84,6 +84,8 @@ struct HomeContent: Equatable, Sendable {
     var recentShows: [TVItem] = []
     /// Below the rows; never the first thing on the page.
     var playlists: [TVPlaylist] = []
+    /// TV-024: movies and shows, the last added first; below what is new.
+    var favorites: [TVItem] = []
 
     var isEmpty: Bool { continueWatching.isEmpty && recentMovies.isEmpty && recentShows.isEmpty }
 
@@ -94,16 +96,18 @@ struct HomeContent: Equatable, Sendable {
         case continueWatching = "row-continue"
         case movies = "row-recent-movies"
         case shows = "row-recent-shows"
+        case favorites = "row-favorites"
     }
 
     /// The rows that have something, from the top.
-    var rows: [Row] { [Row.continueWatching, .movies, .shows].filter { !items($0).isEmpty } }
+    var rows: [Row] { [Row.continueWatching, .movies, .shows, .favorites].filter { !items($0).isEmpty } }
 
     func items(_ row: Row) -> [TVItem] {
         switch row {
         case .continueWatching: continueWatching
         case .movies: recentMovies
         case .shows: recentShows
+        case .favorites: favorites
         }
     }
 }
@@ -141,6 +145,8 @@ protocol LibraryBrowsing: Sendable {
     func recordSetting(_ key: String, _ text: String?) throws -> Bool
     /// TV-011: the profiles of this library; they filter every list above.
     var profileService: ProfileService? { get }
+    /// TV-024: what the menu of a title does; nil: nothing can be changed.
+    var actions: LibraryActing? { get }
     /// LIB-030: the last repair of the library file the user was not told
     /// of yet; once.
     func takeRepair() -> LibraryRepairNotice?
@@ -158,6 +164,7 @@ struct LibraryRepairNotice: Equatable, Sendable {
 }
 
 extension LibraryBrowsing {
+    var actions: LibraryActing? { nil }
     func newest(limit _: Int) throws -> [NewTitle] { [] }
     func takeRepair() -> LibraryRepairNotice? { nil }
     func checkpoint() {}
@@ -246,6 +253,7 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
 
     func home(rowLimit: Int) throws -> HomeContent {
         let limit = UInt32(clamping: rowLimit)
+        let hidden = try ContinueHidden(profile: browser.activeProfile().id)
         let continuing = try browser.continueWatching(max: limit).map { entry in
             var item = TVItem(entry.item)
             let p = entry.progress
@@ -255,14 +263,27 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
             // The progress of an Up Next entry is that of the episode before.
             item.watched = p.watched && !entry.upNext
             item.upNext = entry.upNext
+            item.playedAtMs = p.updatedAtMs
             return item
-        }.map(withShowTitle)
+        }.filter { !hidden.hides($0) }.map(withShowTitle)
         return try HomeContent(
             continueWatching: continuing,
             recentMovies: marked(browser.recentlyAdded(kind: .movie, max: limit), .movie),
             recentShows: marked(browser.recentlyAdded(kind: .show, max: limit), .show),
-            playlists: playlists(rowLimit: limit)
+            playlists: playlists(rowLimit: limit),
+            favorites: favorites()
         )
+    }
+
+    private func favorites() throws -> [TVItem] {
+        let found = try browser.favorites()
+        guard !found.isEmpty else { return [] }
+        let watched = try Set(browser.watchedTitles(kind: .movie) + browser.watchedTitles(kind: .show))
+        return found.map {
+            var item = TVItem($0)
+            item.watched = watched.contains(item.id)
+            return item
+        }
     }
 
     /// TV-023: the shelves under the rows. Posters stand there, so an
@@ -360,6 +381,7 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     var profileService: ProfileService? { self }
+    var actions: LibraryActing? { self }
 
     func takeRepair() -> LibraryRepairNotice? {
         browser.takeRepair().map {

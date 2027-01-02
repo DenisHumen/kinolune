@@ -187,7 +187,7 @@ pub struct SourceScan {
 
 impl Catalog {
     /// Every source, whatever the active profile (the watcher, scans).
-    pub(crate) fn all_sources(&self) -> Result<Vec<Source>, Error> {
+    pub fn all_sources(&self) -> Result<Vec<Source>, Error> {
         list(&self.lock())
     }
 

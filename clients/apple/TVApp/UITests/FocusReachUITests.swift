@@ -78,7 +78,11 @@ final class FocusReachUITests: XCTestCase {
 
     private func focused(_ app: XCUIApplication) -> String {
         let button = app.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return button.exists ? button.identifier : ""
+        if button.exists { return button.identifier }
+        // A button with a menu has its focus on a part of it (TV-024).
+        let more = app.buttons["detail-more-actions"]
+        let part = more.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return more.exists && part.exists ? more.identifier : ""
     }
 
     /// From Play to the top of the page, then row by row to its bottom, each

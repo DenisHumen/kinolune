@@ -774,6 +774,8 @@ impl Catalog {
         let folders: Vec<(VfsPath, bool)> =
             own.into_iter().map(|(_, f, r)| (f.clone(), r)).collect();
         let vfs = self.connector().connect(&source)?;
+        // BUG-905: as in a full scan, not the list of a minute ago.
+        vfs.look_again();
         let vfs: &dyn Vfs = vfs.as_ref();
         let skip: Vec<_> = nested.iter().map(|(folder, _)| folder.clone()).collect();
         let mut out = RescanReport::default();

@@ -12,7 +12,8 @@ use pa_catalog::{Catalog, Connector, Error, ItemRef, Source, SourceOpener};
 use pa_scanner::CancelToken;
 use pa_vfs::media_delete::Reason;
 use pa_vfs::{
-    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite, files,
+    ByteSource, DeletionAnswer, DirEntry, ErrorKind, LocalFs, MediaDeleter, Metadata, Vfs,
+    VfsError, VfsPath, VfsWrite, files,
 };
 
 fn media(root: &Path, rel: &str, seed: u8) {
@@ -494,4 +495,195 @@ fn a_file_nobody_reads_is_closed() {
         // Opened again later: closed again.
         drop(opener.open_file(source, &path).unwrap());
     }
+}
+
+/// The user's own server as the app sees it: it answers a deletion with
+/// `says` (SRV-030), or lists nothing once its session `ended`.
+#[derive(Debug, Clone)]
+struct OwnServer {
+    fs: Arc<LocalFs>,
+    says: Result<DeletionAnswer, ErrorKind>,
+    ended: bool,
+}
+
+impl Vfs for OwnServer {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.fs.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if self.ended {
+            return Err(VfsError::new(ErrorKind::AuthenticationFailed, "ended"));
+        }
+        self.fs.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.fs.open(path)
+    }
+    fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
+        Some(self)
+    }
+}
+
+impl MediaDeleter for OwnServer {
+    fn plan(&self, _: &[VfsPath]) -> pa_vfs::Result<DeletionAnswer> {
+        self.says.clone().map_err(|k| VfsError::new(k, "refused"))
+    }
+    fn delete(&self, _: &[VfsPath], _: bool) -> pa_vfs::Result<()> {
+        panic!("it refused the plan")
+    }
+}
+
+impl Connector for OwnServer {
+    fn connect(&self, _: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        Ok(Arc::new(self.clone()))
+    }
+}
+
+/// BUG-904: why the server keeps its files reaches the app, and nothing goes.
+#[test]
+fn the_reason_of_a_server_that_keeps_its_files() {
+    let (_dir, cat, root, _db) = two_films();
+    let alpha = film(&cat, "Alpha Film");
+    let answer = |says, ended| {
+        cat.set_connector(Arc::new(OwnServer {
+            fs: Arc::new(LocalFs::new(&root).unwrap()),
+            says,
+            ended,
+        }));
+        assert!(cat.delete_items(&[alpha], true).is_err());
+        cat.plan_delete(&[alpha]).unwrap_err()
+    };
+    let refused = |says| answer(says, false);
+    let e = refused(Ok(DeletionAnswer::Off));
+    assert!(matches!(e, Error::DeleteOff), "{e}");
+    assert_eq!(e.code(), "delete_off");
+    for named in [Some("/media/Films".to_owned()), None] {
+        let e = refused(Ok(DeletionAnswer::ReadOnly {
+            folder: named.clone(),
+        }));
+        assert_eq!(e.code(), "read_only");
+        assert!(
+            matches!(&e, Error::ReadOnly { folder } if *folder == named),
+            "{e:?}"
+        );
+    }
+    // Not the owner, or the session ended after the listing: the owner has
+    // to sign in.
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::AuthenticationFailed] {
+        let e = refused(Err(kind));
+        assert!(matches!(e, Error::Denied(_)), "{kind:?}: {e}");
+    }
+    // It ended before: nothing is listed, and the owner does not help.
+    let e = answer(Ok(DeletionAnswer::Off), true);
+    assert_eq!(e.code(), "signed_out", "{e}");
+    assert!(root.join("Movies/Alpha Film (2001)").is_dir());
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
+}
+
+/// An own server whose listing is as old as the last `look_again`.
+struct Remembers {
+    root: std::path::PathBuf,
+    seen: Mutex<std::collections::BTreeSet<String>>,
+    off: std::sync::atomic::AtomicBool,
+}
+
+impl std::fmt::Debug for Remembers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Remembers")
+    }
+}
+
+impl Remembers {
+    fn of(root: &std::path::Path) -> Self {
+        let new = Self {
+            root: root.to_path_buf(),
+            seen: Mutex::default(),
+            off: false.into(),
+        };
+        new.look_again();
+        new
+    }
+}
+
+impl Vfs for Remembers {
+    fn look_again(&self) {
+        let fs = LocalFs::new(&self.root).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut left = vec![VfsPath::root()];
+        while let Some(dir) = left.pop() {
+            for e in fs.list(&dir).unwrap() {
+                seen.insert(e.path.as_str().to_owned());
+                if e.metadata.kind == pa_vfs::EntryKind::Dir {
+                    left.push(e.path);
+                }
+            }
+        }
+        *self.seen.lock().unwrap() = seen;
+    }
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        let mut all = LocalFs::new(&self.root)?.list(dir)?;
+        all.retain(|e| self.seen.lock().unwrap().contains(e.path.as_str()));
+        Ok(all)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if self.off.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(VfsError::new(ErrorKind::Unavailable, "off"));
+        }
+        if !self.seen.lock().unwrap().contains(path.as_str()) {
+            return Err(VfsError::new(ErrorKind::NotFound, "gone"));
+        }
+        // Seen a moment ago, whether it is still there or not.
+        Ok(Metadata {
+            kind: pa_vfs::EntryKind::File,
+            size: 1,
+            modified_ms: None,
+        })
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        LocalFs::new(&self.root)?.open(path)
+    }
+}
+
+#[derive(Debug)]
+struct Same(Arc<Remembers>);
+
+impl Connector for Same {
+    fn connect(&self, _: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        Ok(self.0.clone())
+    }
+}
+
+/// BUG-905: a film another device deleted at the server is gone at once,
+/// though the server was listed a moment ago and the library is busy.
+#[test]
+fn what_went_at_the_server_is_forgotten_at_once() {
+    let (_dir, cat, root, db) = two_films();
+    let source = cat.sources().unwrap()[0].id;
+    pa_library::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE sources SET kind = 'kinolune' WHERE id = ?1",
+            [source],
+        )
+        .unwrap();
+    let server = Arc::new(Remembers::of(&root));
+    cat.set_connector(Arc::new(Same(Arc::clone(&server))));
+    assert_eq!(cat.forget_gone(source).unwrap(), 0);
+
+    std::fs::remove_dir_all(root.join("Movies/Alpha Film (2001)")).unwrap();
+    server.off.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(cat.forget_gone(source).is_err());
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"], "it is off");
+
+    server
+        .off
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(cat.forget_gone(source).unwrap(), 1);
+    assert_eq!(movie_titles(&cat), ["Beta Film"]);
+
+    // All of it at once: a scan decides, it may have moved.
+    std::fs::remove_dir_all(root.join("Movies")).unwrap();
+    std::fs::create_dir(root.join("Movies")).unwrap();
+    let left = cat.forget_gone(source).unwrap();
+    assert_eq!(left, 1, "the last film may go");
 }
