@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # macos
 
-Пульс: 2027-01-02 16:46 UTC
+Пульс: 2027-01-02 17:49 UTC
 
-**Делаю:** BUG-906…909 (Apple TV: сериал фильмом, пароль владельца, вход в Twitch, аниме без постера) — одним PR, ветка `fix/BUG-906-same-title-everywhere`. Код готов, на симуляторе проверено, идут тесты каталога. Дальше TestFlight из этого main для iPhone, iPad и Apple TV.
+**Делаю:** «Личное» как своё облако на сервере (SRV-039, SRV-040, UI-089, UI-090, TV-027): ядро хранителя влито, дальше процесс и установка. TestFlight 18 собирается (BUG-906…909, BUG-940). TV-026 влита, выйдет в TestFlight 19.
 `pa-frb/src/api/twitch_auth_sync.rs` переехал в `pa-ffi/src/twitch_family.rs`, Dart API прежний.
 BUG-447 закрыт: кнопка Apple проверена и на iPad.
