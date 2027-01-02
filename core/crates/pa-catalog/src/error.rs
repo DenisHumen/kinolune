@@ -185,6 +185,9 @@ impl From<pa_vfs::VfsError> for Error {
         if e.kind() == pa_vfs::ErrorKind::InUse {
             return Self::FileInUse(e.to_string());
         }
+        if e.kind() == pa_vfs::ErrorKind::ReadOnly {
+            return Self::ReadOnly(e.to_string());
+        }
         Self::Io(e.to_string())
     }
 }

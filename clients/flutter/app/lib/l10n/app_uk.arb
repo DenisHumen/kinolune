@@ -1096,7 +1096,7 @@
   "libraryDeleteAlbum": "Видалити альбом",
   "libraryDeleteDenied": "Джерело не пустило: перевірте логін і пароль у налаштуваннях джерела.",
   "libraryDeleteDone": "Видалено",
-  "libraryDeleteFailed": "Не вдалося видалити. Перевірте, чи доступне джерело.",
+  "libraryDeleteFailed": "Не вдалося видалити: джерело не відповідає. Перевірте, що воно увімкнене. Якщо це ваш сервер Kinolune, перезапустіть його.",
   "libraryDeleteFolders": "Папки повністю",
   "libraryDeleteForget": "Прибрати з медіатеки",
   "libraryDeleteForgotten": "Прибрано з медіатеки",

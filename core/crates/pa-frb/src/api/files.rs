@@ -55,7 +55,7 @@ fn vfs_error(e: &VfsError) -> LibraryError {
         ErrorKind::InUse => "file_in_use",
         ErrorKind::Unavailable | ErrorKind::TimedOut => "unavailable",
         ErrorKind::InvalidPath | ErrorKind::NotADirectory | ErrorKind::IsADirectory => "invalid",
-        ErrorKind::Unsupported => "read_only",
+        ErrorKind::Unsupported | ErrorKind::ReadOnly => "read_only",
         _ => "other",
     };
     error(code, e)

@@ -4618,7 +4618,7 @@
   "@libraryDeleteDone": {
     "description": "LIB-029: snackbar after a permanent delete."
   },
-  "libraryDeleteFailed": "Couldn't delete. Check that the source is reachable.",
+  "libraryDeleteFailed": "Couldn't delete: the source doesn't answer. Check that it is on. If it is your own Kinolune server, restart it.",
   "@libraryDeleteFailed": {
     "description": "LIB-029: the delete failed."
   },

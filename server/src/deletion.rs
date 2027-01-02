@@ -138,7 +138,11 @@ fn block(
     if keep_files {
         return Ok(Some(DeletionBlock::Off));
     }
-    let writable = catalog.source_writable(source.id).map_err(catalog_error)?;
+    // No answer is not «read-only»: the disk or the helper that deletes is
+    // away, and the advice is another one (BUG-833).
+    let writable = catalog
+        .source_writable(source.id)
+        .map_err(|e| AuthError::Away(e.to_string()))?;
     Ok((!writable).then_some(DeletionBlock::ReadOnly))
 }
 
@@ -214,8 +218,13 @@ type OpenLibrary = (i64, Arc<dyn Vfs>);
 fn open_libraries(catalog: &Catalog, keep_files: bool) -> Result<Vec<OpenLibrary>, AuthError> {
     let mut out = Vec::new();
     for source in catalog.sources().map_err(catalog_error)? {
-        if block(catalog, keep_files, &source)?.is_some() {
-            continue;
+        match block(catalog, keep_files, &source) {
+            Ok(None) => {}
+            Ok(Some(_)) => continue,
+            Err(e) => {
+                tracing::warn!(library = source.id, "trash not read: {e:?}");
+                continue;
+            }
         }
         match catalog.connect(source.id) {
             Ok(fs) => out.push((source.id, fs)),
@@ -249,11 +258,27 @@ fn vfs_error(e: &pa_vfs::VfsError) -> AuthError {
     match e.kind() {
         pa_vfs::ErrorKind::NotFound => AuthError::NotFound("no such item in the trash"),
         pa_vfs::ErrorKind::AlreadyExists => AuthError::Conflict("a file is in the way"),
-        pa_vfs::ErrorKind::PermissionDenied => AuthError::Forbidden(READ_ONLY),
+        pa_vfs::ErrorKind::PermissionDenied | pa_vfs::ErrorKind::ReadOnly => {
+            AuthError::Forbidden(READ_ONLY)
+        }
+        pa_vfs::ErrorKind::InUse => AuthError::InUse(IN_USE),
+        pa_vfs::ErrorKind::Unavailable => AuthError::Away(e.to_string()),
         _ => AuthError::Internal(e.to_string()),
     }
 }
 
+/// Why the server did not delete what the plan promised. Not a 403: that one
+/// is about who asks, and an app answers it with a sign-in.
+fn refused(e: pa_catalog::Error) -> AuthError {
+    use pa_catalog::Error as E;
+    match e {
+        E::ReadOnly(_) | E::Denied(_) => AuthError::Conflict(READ_ONLY),
+        E::FileInUse(_) => AuthError::InUse(IN_USE),
+        e => catalog_error(e),
+    }
+}
+
+const IN_USE: &str = "another program is using the file";
 const READ_ONLY: &str = "the folder of the library is read-only for the server";
 const OFF: &str = "deleting from the libraries is switched off on this server";
 
@@ -346,6 +371,7 @@ fn parse(body: &Bytes) -> Result<Wanted, AuthError> {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Not an administrator", body = ApiError),
         (status = 404, description = "No such items", body = ApiError),
+        (status = 503, description = "The disk, or the helper that deletes, does not answer", body = ApiError),
     )
 )]
 pub(crate) async fn plan_deletion(
@@ -384,8 +410,11 @@ pub(crate) async fn plan_deletion(
         (status = 200, description = "Deleted", body = Deleted),
         (status = 400, description = "Bad item ids", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Not an administrator, switched off, or the folder is read-only", body = ApiError),
+        (status = 403, description = "Not an administrator, or switched off", body = ApiError),
         (status = 404, description = "No such items", body = ApiError),
+        (status = 409, description = "The folder is read-only for the server", body = ApiError),
+        (status = 423, description = "Another program is using a file", body = ApiError),
+        (status = 503, description = "The disk, or the helper that deletes, does not answer", body = ApiError),
     )
 )]
 pub(crate) async fn delete_items(
@@ -405,13 +434,13 @@ pub(crate) async fn delete_items(
         )?;
         match what.blocked {
             Some(DeletionBlock::Off) => return Err(AuthError::Forbidden(OFF)),
-            Some(DeletionBlock::ReadOnly) => return Err(AuthError::Forbidden(READ_ONLY)),
+            Some(DeletionBlock::ReadOnly) => return Err(AuthError::Conflict(READ_ONLY)),
             None => {}
         }
         let done = libraries
             .catalog()
             .delete_items(wanted.targets(), wanted.permanent)
-            .map_err(catalog_error)?;
+            .map_err(refused)?;
         tracing::info!(
             entries = done.entries,
             permanent = wanted.permanent,
@@ -547,4 +576,30 @@ pub(crate) async fn purge(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse as _;
+
+    use super::*;
+
+    /// BUG-833: what is in the way has a status of its own, and none of them
+    /// is the one of a person who is not the owner.
+    #[test]
+    fn what_is_in_the_way_has_its_own_status() {
+        use pa_vfs::{ErrorKind, VfsError};
+        let status = |e: pa_catalog::Error| refused(e).into_response().status();
+        let busy = VfsError::new(ErrorKind::InUse, "x");
+        assert_eq!(status(busy.into()), StatusCode::LOCKED);
+        let fixed = std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
+        let fixed = VfsError::from_io(fixed, "x");
+        assert_eq!(status(fixed.into()), StatusCode::CONFLICT);
+        let kept = pa_catalog::Error::Denied("x".into());
+        assert_eq!(status(kept), StatusCode::CONFLICT);
+        let away = vfs_error(&VfsError::new(ErrorKind::Unavailable, "x"));
+        let away = away.into_response().status();
+        assert_eq!(away, StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

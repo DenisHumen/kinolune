@@ -47,6 +47,9 @@ pub enum ErrorKind {
     /// program), so the server or the OS refuses to change it now (BUG-204).
     /// The source itself works.
     InUse,
+    /// The place cannot be written by anybody: a disk or a folder mounted
+    /// read-only, a server that says so of its folder (BUG-833).
+    ReadOnly,
     /// Anything else; see the message and the source error.
     Other,
 }
@@ -74,6 +77,7 @@ impl ErrorKind {
             Self::StorageFull => "no space left",
             Self::Cancelled => "cancelled",
             Self::InUse => "file in use",
+            Self::ReadOnly => "read-only",
             Self::Other => "error",
         }
     }
@@ -118,6 +122,7 @@ impl VfsError {
         let kind = match err.kind() {
             _ if is_sharing_violation(&err) => ErrorKind::InUse,
             io::ErrorKind::ResourceBusy | io::ErrorKind::ExecutableFileBusy => ErrorKind::InUse,
+            io::ErrorKind::ReadOnlyFilesystem => ErrorKind::ReadOnly,
             io::ErrorKind::NotFound => ErrorKind::NotFound,
             io::ErrorKind::PermissionDenied => ErrorKind::PermissionDenied,
             io::ErrorKind::NotADirectory => ErrorKind::NotADirectory,
@@ -194,6 +199,7 @@ impl From<VfsError> for io::Error {
             ErrorKind::StorageFull => io::ErrorKind::StorageFull,
             ErrorKind::Cancelled => io::ErrorKind::Interrupted,
             ErrorKind::InUse => io::ErrorKind::ResourceBusy,
+            ErrorKind::ReadOnly => io::ErrorKind::ReadOnlyFilesystem,
             ErrorKind::Other => io::ErrorKind::Other,
         };
         io::Error::new(kind, err)
