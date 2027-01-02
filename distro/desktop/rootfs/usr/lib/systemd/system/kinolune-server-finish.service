@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-062: the power went out while the server was being turned on or off. The
+# file says which; the rest is done now. The start of the computer does not wait
+# for it (exec).
+[Unit]
+Description=Kinolune server: finish what a power cut stopped
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/server-setup
+ConditionPathExists=/var/lib/kinolune-server/pending
+After=firewalld.service dbus.socket systemd-tmpfiles-setup.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/kinolune/kinolune-server-switch finish
+
+[Install]
+WantedBy=multi-user.target

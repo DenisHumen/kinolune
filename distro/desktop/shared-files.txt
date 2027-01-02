@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Files of distro/rootfs that the Desktop edition ships too (DIST-042). The
-# rest there belongs to Server: Samba, the media server, web administration.
+# rest there belongs to Server: apps in containers, UPS, its own console.
 # A missing file fails the build, so a rename on the Server side is noticed.
 etc/greenboot/greenboot.conf
 etc/ssh/sshd_config.d/40-kinolune.conf
@@ -44,3 +44,58 @@ usr/share/kinolune-os
 usr/share/polkit-1/actions/org.kinolune.os-update.policy
 usr/share/polkit-1/rules.d/50-kinolune-network.rules
 usr/share/polkit-1/rules.d/50-kinolune-os-update.rules
+# The server inside Desktop, off until somebody turns it on (DIST-062). Not
+# here: apps in containers, UPS, the console on the server's screen, and the
+# health checks 42 to 44: a server that does not start must not roll back a
+# computer people work at.
+etc/pam.d/alpha-admin
+etc/samba
+etc/selinux/targeted/contexts/files/file_contexts.local
+etc/smartmontools/smartd.conf
+usr/lib/systemd/system/alpha-admin-auth.socket
+usr/lib/systemd/system/alpha-admin-auth@.service
+usr/lib/systemd/system/alpha-admin-backup.socket
+usr/lib/systemd/system/alpha-admin-backup@.service
+usr/lib/systemd/system/alpha-admin-console.socket
+usr/lib/systemd/system/alpha-admin-files.socket
+usr/lib/systemd/system/alpha-admin-files@.service
+usr/lib/systemd/system/alpha-admin-priv.socket
+usr/lib/systemd/system/alpha-admin-priv@.service
+usr/lib/systemd/system/alpha-admin-storage.socket
+usr/lib/systemd/system/alpha-admin-storage@.service
+usr/lib/systemd/system/alpha-admin.service
+usr/lib/systemd/system/alpha-backup@.service
+usr/lib/systemd/system/alpha-backups.service
+usr/lib/systemd/system/alpha-backups.timer
+usr/lib/systemd/system/alpha-media-auth.socket
+usr/lib/systemd/system/alpha-media-auth@.service
+usr/lib/systemd/system/alpha-media-keeper.service
+usr/lib/systemd/system/alpha-media.service
+usr/lib/systemd/system/alpha-notify.service
+usr/lib/systemd/system/alpha-pool-health.service
+usr/lib/systemd/system/alpha-pool-health.timer
+usr/lib/systemd/system/alpha-restore@.service
+usr/lib/systemd/system/alpha-samba-config.service
+usr/lib/systemd/system/alpha-scrub.service
+usr/lib/systemd/system/alpha-scrub.timer
+usr/lib/systemd/system/alpha-snapshots.service
+usr/lib/systemd/system/alpha-snapshots.timer
+usr/lib/systemd/system/alpha-space-check.service
+usr/lib/systemd/system/alpha-space-check.timer
+usr/lib/systemd/system/kinolune-archives.service
+usr/lib/systemd/system/kinolune-archives.timer
+usr/lib/systemd/system/kinolune-notify.path
+usr/lib/systemd/system/kinolune-notify.service
+usr/lib/systemd/system/kinolune-notify.timer
+usr/lib/systemd/system/kinolune-personal-folders.service
+usr/lib/systemd/system/kinolune-pool-mounts.service
+usr/lib/systemd/system/var-srv-media-.mount.d
+usr/lib/systemd/system/var-srv-pools-.mount.d
+usr/lib/sysusers.d/alpha-admin.conf
+usr/lib/tmpfiles.d/alpha.conf
+usr/libexec/alpha/alpha-copy-sqlite
+usr/libexec/alpha/alpha-notify-mdadm
+usr/libexec/alpha/alpha-notify-smartd
+usr/libexec/alpha/alpha-ssh-askpass
+usr/share/alpha/selinux/kinolune-passwd.cil
+usr/share/polkit-1/rules.d/50-alpha-admin.rules

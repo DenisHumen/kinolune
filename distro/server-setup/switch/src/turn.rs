@@ -32,10 +32,11 @@ const OPENINGS: [&str; 5] = [
 
 /// Services the sockets and timers of the server start: not in the target, and
 /// to be stopped with it.
-const CHILDREN: [&str; 10] = [
+const CHILDREN: [&str; 11] = [
     "alpha-admin-*@*",
     "alpha-media-auth@*",
     "alpha-backup@*",
+    "alpha-restore@*",
     "alpha-backup*.service",
     "alpha-scrub.service",
     "alpha-snapshots.service",

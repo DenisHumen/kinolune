@@ -344,7 +344,7 @@ impl Window {
         let words = RichText::new(self.words.get(key))
             .font(medium(16.0))
             .color(c.on_fill);
-        let size = vec2(ui.available_width(), 48.0);
+        let size = vec2(0.0, 48.0);
         ui.add_enabled(
             !self.model.busy(),
             Button::new(words)

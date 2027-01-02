@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-062: the server inside Kinolune OS Desktop. This target is the one state
+# of it: active is on, enabled is on after a restart too. Everything is wanted
+# here and enabled nowhere else (41-kinolune-server.preset), so off means that
+# nothing runs and nothing listens. kinolune-server-switch turns it on and off.
+# The units are those of Kinolune OS Server (shared-files.txt), but for the last
+# line, which is about a computer people sit at.
+[Unit]
+Description=Kinolune server of this computer
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/server-setup
+Wants=alpha-media.service alpha-media-auth.socket alpha-admin.service
+Wants=alpha-admin-auth.socket alpha-admin-priv.socket alpha-admin-storage.socket
+Wants=alpha-admin-files.socket alpha-admin-backup.socket alpha-admin-console.socket
+Wants=alpha-samba-config.service smb.service wsdd.service
+Wants=smartd.service mdmonitor.service raid-check.timer
+Wants=modprobe@md_mod.service modprobe@raid456.service
+Wants=alpha-notify.service alpha-space-check.timer alpha-scrub.timer alpha-pool-health.timer
+Wants=kinolune-notify.path kinolune-notify.timer
+Wants=kinolune-personal-folders.service alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer
+Wants=kinolune-server-folders.service kinolune-server-awake.service
+
+[Install]
+WantedBy=multi-user.target
