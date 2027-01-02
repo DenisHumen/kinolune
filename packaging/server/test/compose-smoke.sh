@@ -185,6 +185,13 @@ elif step == "new":
     assert "real_path" not in lib, lib
     roots = [r["path"] for r in call("GET", "folders/roots", token=token)["roots"]]
     assert media in roots or any(media.startswith(r) for r in roots), roots
+elif step == "table":
+    more = os.environ["MORE"]
+    call("POST", "auth/setup", {"name": "anna", "password": "a long home password", "setup_code": os.environ["CODE"]})
+    roots = call("GET", "folders/roots", token=login())
+    assert roots["not_there"] == [more.replace("/more", "/moer")], roots
+    listing = call("GET", "folders?path=" + urllib.parse.quote(more), token=login())
+    assert listing["path"] == more, listing
 elif step == "none":
     call("POST", "auth/setup", {"name": "anna", "password": "a long home password", "setup_code": os.environ["CODE"]})
     roots = call("GET", "folders/roots", token=login())
@@ -193,7 +200,7 @@ PY
 mkdir -p "$work/state"
 chmod 777 "$work/state"
 ask() { # HOST STEP CODE
-    docker run --rm --name "$prefix-ask" --network "$net" -e "MEDIA=$work/media" -e "CODE=$3" \
+    docker run --rm --name "$prefix-ask" --network "$net" -e "MEDIA=$work/media" -e "MORE=${MORE:-}" -e "CODE=$3" \
         -v "$work/api.py:/api.py:ro" -v "$work/state:/work" "$probe_image" python3 -I /api.py "$1" "$2"
 }
 older() { KINOLUNE_IMAGE="$image" KINOLUNE_MEDIA="$work/media" docker compose -p "$prefix" -f "$work/old.yaml" "$@"; }
@@ -218,3 +225,29 @@ done
 sleep 2
 ask "$prefix-bare" none "$code" || { docker logs "$prefix-bare" >&2; echo "FAIL: a container without folders" >&2; exit 1; }
 echo "OK: a container without folders knows that it has none"
+
+# The table of the guide: one more folder, another port, the data in a folder
+# of one's own. And a folder with a mistake in its name is named in the log and
+# on the page.
+mkdir -p "$work/more" "$work/data"
+docker run --rm -v "$work/data:/d" "$probe_image" chown 10001:10001 /d
+sed -e "s#^\( *\)- /srv:/srv#&\n\1- $work/more:$work/more#" \
+    -e "s#\(ALPHA_MEDIA_ROOTS: .*\)#\1:$work/more:$work/moer#" \
+    -e "s#^\( *\)\# ALPHA_MEDIA_LISTEN: .*#\1ALPHA_MEDIA_LISTEN: 0.0.0.0:9000#" \
+    -e "s#- kinolune-data:/var/lib/kinolune-server#- $work/data:/var/lib/kinolune-server#" \
+    "$work/compose.yaml" > "$work/table.yaml"
+compose down >/dev/null 2>&1
+table() { KINOLUNE_IMAGE="$image" KINOLUNE_MEDIA="$work/media" HOME="$work" docker compose -p "$prefix" -f "$work/table.yaml" "$@"; }
+table up -d >/dev/null 2>&1
+for _ in $(seq 1 30); do
+    code=$(table exec -T kinolune-server cat /var/lib/kinolune-server/setup-code.txt 2>/dev/null) && [[ $code ]] && break
+    sleep 1
+done
+sleep 2
+docker run --rm -v "$work/data:/d:ro" "$probe_image" test -f /d/library.sqlite3 || { table logs >&2; echo "FAIL: the data are not in the folder that was named" >&2; exit 1; }
+table logs kinolune-server 2>&1 | grep 'no such folder' | grep -F "$work/moer" >/dev/null \
+    || { table logs >&2; echo "FAIL: the log does not name the folder that is not there" >&2; exit 1; }
+MORE="$work/more" ask "$prefix-server:9000" table "$code" || { table logs >&2; echo "FAIL: the lines of the table" >&2; exit 1; }
+table down >/dev/null 2>&1
+docker run --rm -v "$work/data:/d" "$probe_image" sh -c 'rm -rf /d/* /d/.[!.]*'
+echo "OK: one more folder, another port, the data in a folder of one's own; a wrong name is named"

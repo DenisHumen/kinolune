@@ -144,9 +144,9 @@ Everything else is optional. Rows that say "file" are changed in `compose.yaml`,
 | What | How |
 |---|---|
 | Show the server one folder instead of the home folders | `KINOLUNE_MEDIA=/volume1/video` (also for a folder outside the list, as on a NAS) |
-| One more folder | file: a line `- /data/films:/data/films:ro` in `volumes` and `:/data/films` at the end of `ALPHA_MEDIA_ROOTS` |
+| One more folder | file: a line `- /data/films:/data/films` in `volumes` and `:/data/films` at the end of `ALPHA_MEDIA_ROOTS` |
 | Fewer folders | file: delete the lines `/mnt`, `/media`, `/srv` in both places |
-| Let it change files (Twitch recordings) | file: remove `:ro` from that folder and give user 10001 the rights to it |
+| Let it change files (Twitch recordings) | file: give user 10001 the rights to that folder |
 | Library and settings in a folder of your own | file: `- ./kinolune-data:/var/lib/kinolune-server`, and `sudo chown 10001:10001 kinolune-data` before the start |
 | Another port | file: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
 | Graphics card | file: the block `devices` (Intel, AMD) or `deploy` (NVIDIA) |

@@ -144,9 +144,9 @@ docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
 | Що | Як |
 |---|---|
 | Показати серверу одну теку замість домашніх | `KINOLUNE_MEDIA=/volume1/video` (так само для тек поза списком, наприклад на NAS) |
-| Ще одна тека | файл: рядок `- /data/films:/data/films:ro` у `volumes` і `:/data/films` наприкінці `ALPHA_MEDIA_ROOTS` |
+| Ще одна тека | файл: рядок `- /data/films:/data/films` у `volumes` і `:/data/films` наприкінці `ALPHA_MEDIA_ROOTS` |
 | Прибрати зайві | файл: видаліть рядки `/mnt`, `/media`, `/srv` там само |
-| Дозволити змінювати файли (записи Twitch) | файл: приберіть `:ro` біля потрібної теки й дайте до неї права користувачу 10001 |
+| Дозволити змінювати файли (записи Twitch) | файл: дайте користувачу 10001 права на потрібну теку |
 | База й налаштування у своїй теці | файл: `- ./kinolune-data:/var/lib/kinolune-server`, перед запуском `sudo chown 10001:10001 kinolune-data` |
 | Інший порт | файл: `ALPHA_MEDIA_LISTEN: 0.0.0.0:9000` |
 | Відеокарта | файл: блок `devices` (Intel, AMD) або `deploy` (NVIDIA) |

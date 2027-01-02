@@ -15,7 +15,8 @@ const KINDS = () => [['video', t('kind.video')], ['music', t('kind.music')], ['p
 export const howToOpen = (command, disk = false) => {
   if (disk) return [el('p', { class: 'small muted', 'data-test': 'open-disk' }, t('folders.disk.closed'))];
   return command
-    ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command)]
+    ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command),
+      command.includes('setfacl') ? el('p', { class: 'small muted' }, t('folders.allow.acl')) : null].filter(Boolean)
     : [];
 };
 
@@ -77,7 +78,10 @@ export function picker({ taken, add }) {
       shortcuts = answer.roots;
       // The end of the command that installed the server; without one there
       // is nothing to run again.
-      missing.replaceChildren(...(answer.install_command ? [
+      const lost = answer.not_there ?? [];
+      missing.replaceChildren(...(lost.length ? [
+        el('p', { class: 'error small', 'data-test': 'not-there' }, t(answer.container ? 'folders.notthere.container' : 'folders.notthere', { paths: lost.join(', ') })),
+      ] : []), ...(answer.install_command ? [
         el('p', { class: 'small muted' }, answer.limited ? t('folders.missing.limited') : t('folders.missing')),
         el('code', { class: 'mono', 'data-test': 'install-command' }, `${answer.install_command} --whole-computer${answer.limited ? '' : ` --media ${t('folders.example')}`}`),
       ] : []));
