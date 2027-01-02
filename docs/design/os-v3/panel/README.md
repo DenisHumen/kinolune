@@ -176,3 +176,14 @@ DECISION section 6: height 52 to 56, radius 16 to 20, capsule "Режим ТВ" 
 
 ## 18. What the pictures are not
 Chrome draws the glass, not KWin. Frames, Dolphin and Writer are drawings; the Kinolune windows are its real screenshots; films are open films of Blender Studio from the repository.
+
+## 19. Order of the owner, 2027-01-02 (DSN-079): views
+
+The owner likes both the whole panel and the islands: "let us make it possible to switch the view, with animated switching, blocks that move as Apple does it, the glass effect too; for now we do the first variant, but the mechanism of switching at once, then the second, and perhaps more themes later; some modularity".
+
+What it means for the build:
+- **Blocks.** Menu, film, programs, state, clock and TV mode are blocks: QML parts that know their sizes, states and popups, and nothing about where they stand or what is under them.
+- **A view is a folder**: places of the blocks for each width, plates (one, or one per group), radius, material, motion. No block is changed to add a view. First view: the whole panel (sections 1 to 12). Second: the islands (`feat/DSN-078` concept B, its SPEC is beside the pictures).
+- **Switching**: blocks travel to their new places on springs, the plate divides into drops and joins again; no restart of plasmashell, windows and popups stay; interrupted half way it turns back without a jump. "Less motion": at once.
+- **Glass**: clear glass with refraction and a light edge where the graphics card can do it, matte blur below that, solid without 3D. Measured, never at the cost of a film.
+- Chosen in System Settings and by the right button on the panel, with live pictures; the wallpaper (DIST-059) and the light or dark look are chosen in the same place.
