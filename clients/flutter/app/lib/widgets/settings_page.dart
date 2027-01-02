@@ -149,6 +149,7 @@ class _SettingsPageState extends State<SettingsPage> {
           IconButton(
             tooltip: context.l10n.commonBack,
             onPressed: () => Navigator.of(context).maybePop(),
+            color: KColors.textPrimary,
             icon: const BackButtonIcon(),
           ),
           const SizedBox(width: 6),

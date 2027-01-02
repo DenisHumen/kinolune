@@ -84,7 +84,7 @@ void main() {
     expect(artworkProvider('/m/poster.jpg'), isA<FileImage>());
     expect(
       (artworkProvider('file:///m/a%20b.jpg') as FileImage).file.path,
-      '/m/a b.jpg',
+      Uri.parse('file:///m/a%20b.jpg').toFilePath(),
     );
   });
 

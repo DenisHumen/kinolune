@@ -222,6 +222,9 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 		if f, err := strconv.ParseFloat(share, 64); err == nil {
 			share = percent(f, 100)
 		}
+		if n.Params["path"] == "/var" { // the part of the system: nothing in a storage makes room there
+			return m.t("node.n_system_space_title"), m.t("node.n_system_space_text", "percent", share, "free", free)
+		}
 		return m.t("tui.space_title", "name", p("path")), m.t("node.n_space_text", "percent", share, "free", free)
 	case "scrub_errors":
 		return m.t("notice.scrub_errors.title", "pool", p("pool")), m.t("node.n_scrub_text", "errors", p("errors"))

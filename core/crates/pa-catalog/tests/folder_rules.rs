@@ -15,7 +15,7 @@ use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_sync::OpBody;
 use pa_catalog::{Catalog, ItemRef, MetadataOptions, MetadataProviders};
-use pa_library::rusqlite::Connection;
+use pa_library::rusqlite::{Connection, params};
 use pa_scanner::CancelToken;
 
 const FOLDER: &str = "Anime/Frieren";
@@ -516,6 +516,66 @@ fn a_rule_received_for_scanned_files_moves_them() {
     assert!(left == 0 || after.work == before.work);
 }
 
+/// BUG-832: «a show, not a film» was said before the providers knew the title;
+/// by now the same device calls it anime. Another device does not make it a
+/// plain show, and one that did mends it with the next scan.
+#[test]
+fn a_show_that_turned_out_to_be_anime_stays_anime() {
+    let file = "Anime/Pilot/Pilot S01E01.mkv".to_owned();
+    let set = |lib: &Lib, kind: &str| {
+        lib.db()
+            .execute(
+                "UPDATE works SET kind = ?2, anime_type = NULL WHERE id = ?1",
+                params![lib.work_of_path(&file), kind],
+            )
+            .unwrap();
+    };
+    let kind = |lib: &Lib| -> String {
+        lib.db()
+            .query_row(
+                "SELECT kind FROM works WHERE id = ?1",
+                [lib.work_of_path(&file)],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let a = library(std::slice::from_ref(&file), true);
+    synced(&a, "dev-a");
+    a.cat
+        .set_work_kind(ItemRef::Show(a.work_of_path(&file)), "show")
+        .unwrap();
+    let mut op = a
+        .cat
+        .pending_ops(100)
+        .unwrap()
+        .into_iter()
+        .rfind(|op| matches!(op.body, OpBody::FolderRule { .. }))
+        .unwrap();
+    // The providers answered meanwhile: to the sender it is anime by now.
+    let text = serde_json::to_string(&op.body).unwrap();
+    let sent = text.replacen(r#"\"kind\":\"show\""#, r#"\"kind\":\"anime\""#, 1);
+    assert_ne!(sent, text);
+    op.body = serde_json::from_str(&sent).unwrap();
+
+    let b = library(std::slice::from_ref(&file), true);
+    synced(&b, "dev-b");
+    set(&b, "anime");
+    assert!(b.cat.apply_remote(&op).unwrap());
+    assert_eq!(kind(&b), "anime");
+
+    // As a server before this left it.
+    set(&b, "show");
+    b.db()
+        .execute_batch(
+            "UPDATE folder_rules SET kind_override = 'show';
+             UPDATE folder_rule_sync SET rule =
+                 json_set(rule, '$.kind_override', 'show', '$.work.kind', 'anime');",
+        )
+        .unwrap();
+    b.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    assert_eq!(kind(&b), "anime");
+}
+
 /// BUG-753: an OVA that becomes a plain series, here or by the rule of
 /// another device, loses the type only anime has.
 #[test]
@@ -558,4 +618,79 @@ fn a_work_that_is_no_longer_anime_loses_the_anime_type() {
     ova(&b);
     assert!(b.cat.apply_remote(&op).unwrap());
     assert_eq!(now(&b), ("show".to_owned(), None));
+}
+
+/// The TMDB id of the film that `name` is in `lib`, and who decided it.
+fn film_of(lib: &Lib, name: &str) -> (Option<String>, String) {
+    lib.db()
+        .query_row(
+            "SELECT (SELECT ext_id FROM external_ids x
+                     WHERE x.work_id = m.work_id AND x.provider = 'tmdb'), m.decided_by
+             FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE trim(f.path, '/') = ?1 AND m.state <> 'rejected'",
+            [name],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+}
+
+/// BUG-940: films that lie loose in one folder. The fix of the first one took
+/// the folder's only rule: the second never reached the other devices, and
+/// nothing else in the folder was reviewed again.
+#[test]
+fn every_loose_film_that_was_fixed_travels() {
+    let files = [
+        "Films/Ash Hollow (2004).mkv".to_owned(),
+        "Films/Cedar Ridge (2008).mkv".to_owned(),
+        "Films/Quiet Harbor (2019).mkv".to_owned(),
+    ];
+    let a = library(&files, true);
+    synced(&a, "dev-a");
+    let b = library(&files, true);
+    synced(&b, "dev-b");
+    let work = |lib: &Lib, title: &str| -> i64 {
+        lib.db()
+            .query_row("SELECT id FROM works WHERE title = ?1", [title], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    for (title, id) in [("Ash Hollow", "700101"), ("Cedar Ridge", "700102")] {
+        a.cat
+            .review_apply(work(&a, title), "tmdb", "movie", id)
+            .unwrap();
+    }
+    let ops: Vec<_> = a
+        .cat
+        .pending_ops(100)
+        .unwrap()
+        .into_iter()
+        .filter(|op| matches!(op.body, OpBody::FolderRule { .. }))
+        .collect();
+    for op in &ops {
+        b.cat.apply_remote(op).unwrap();
+    }
+    let rule = |id: &str| (Some(id.to_owned()), "rule".to_owned());
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
+    assert_eq!(film_of(&b, &files[1]), rule("700102"));
+    assert_eq!(film_of(&b, &files[2]).0, None, "nobody fixed it");
+
+    // Fixed again: the last answer is the one everywhere.
+    a.cat
+        .review_apply(work(&a, "Cedar Ridge"), "tmdb", "movie", "700103")
+        .unwrap();
+    for op in a.cat.pending_ops(100).unwrap() {
+        b.cat.apply_remote(&op).unwrap();
+    }
+    assert_eq!(film_of(&b, &files[1]), rule("700103"));
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
+
+    // The one beside them is still reviewed after an update of the app.
+    b.db()
+        .execute("UPDATE parse_results SET parser_version = '0.0.1'", [])
+        .unwrap();
+    assert_eq!(b.cat.sources_to_review().unwrap().len(), 1);
+    scan(&b.cat);
+    assert!(b.cat.sources_to_review().unwrap().is_empty());
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
 }

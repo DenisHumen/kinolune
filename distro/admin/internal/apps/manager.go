@@ -1339,29 +1339,50 @@ func (m *Manager) OnPool(pool string) []string {
 // OffPool stops the apps of a pool that is about to go; back starts them
 // again when it stays.
 func (m *Manager) OffPool(ctx context.Context, pool string) (back func(), err error) {
+	return m.off(ctx, func(a App) bool { return m.uses(a, pool) })
+}
+
+// OffFolder stops the apps that were given dir, a folder inside it or one
+// around it: what they write while it is replaced or moved would be lost.
+func (m *Manager) OffFolder(ctx context.Context, dir string) (back func(), err error) {
+	return m.off(ctx, func(a App) bool {
+		return slices.ContainsFunc(a.Folders(), func(f string) bool {
+			return strings.HasPrefix(f+"/", dir+"/") || strings.HasPrefix(dir+"/", f+"/")
+		})
+	})
+}
+
+func (m *Manager) off(ctx context.Context, concerned func(App) bool) (back func(), err error) {
 	var stopped []App
 	back = func() {
 		for _, a := range stopped {
+			if now, err := m.Load(a.ID); err == nil {
+				a = now // its folders may have another path by now
+			}
+			if a.Stopped || a.Phase != "" {
+				continue
+			}
 			if err := m.up(context.WithoutCancel(ctx), a); err != nil {
 				m.log().Error("an app does not start again", "app", a.ID, "err", err)
 			}
 		}
 	}
-	for _, a := range m.All() {
-		if !m.uses(a, pool) {
-			continue
-		}
+	all := slices.DeleteFunc(m.All(), func(a App) bool { return !concerned(a) })
+	// Before any is stopped: who waits for a busy one asks again and again, and
+	// the others would stop and start each time (BUG-929).
+	for _, a := range all {
 		if a.Phase != "" {
-			back()
 			return func() {}, refuse("app_busy", a.Title)
+		}
+	}
+	for _, a := range all {
+		if !a.Stopped {
+			stopped = append(stopped, a) // also when it stops only half
 		}
 		// Not through the record: it is on, and starts when the pool is back.
 		if err := m.stop(ctx, a, true); err != nil {
 			back()
 			return func() {}, err
-		}
-		if !a.Stopped {
-			stopped = append(stopped, a)
 		}
 	}
 	return back, nil
@@ -1371,7 +1392,7 @@ func (m *Manager) OffPool(ctx context.Context, pool string) (back func(), err er
 // before, when it comes from this computer.
 func (m *Manager) PoolBack(ctx context.Context, pool, was string) {
 	if was != "" && was != pool && !m.there(was) {
-		m.renamed(ctx, was, pool)
+		m.FolderMoved(ctx, filepath.Join(m.Render.Pools, was), filepath.Join(m.Render.Pools, pool))
 	}
 	for _, l := range m.Leftovers() {
 		if l.Pool != pool || !l.Here {
@@ -1395,18 +1416,18 @@ func (m *Manager) PoolBack(ctx context.Context, pool, was string) {
 	}
 }
 
-// renamed pool: the folders that apps were given have another path now.
-func (m *Manager) renamed(ctx context.Context, was, pool string) {
-	old, now := filepath.Join(m.Render.Pools, was)+"/", filepath.Join(m.Render.Pools, pool)+"/"
+// FolderMoved: what apps were given of the folder old is in the folder now.
+func (m *Manager) FolderMoved(ctx context.Context, old, now string) {
+	old += "/"
 	for _, a := range m.All() {
-		if a.Phase != "" || !slices.ContainsFunc(a.Folders(), func(f string) bool { return strings.HasPrefix(f, old) }) {
+		if a.Phase != "" || !slices.ContainsFunc(a.Folders(), func(f string) bool { return strings.HasPrefix(f+"/", old) }) {
 			continue
 		}
 		a, err := m.change(a.ID, func(a *App) error {
 			for i := range a.Services {
 				for j := range a.Services[i].Mounts {
-					if rest, ok := strings.CutPrefix(a.Services[i].Mounts[j].Folder, old); ok {
-						a.Services[i].Mounts[j].Folder = now + rest
+					if rest, ok := strings.CutPrefix(a.Services[i].Mounts[j].Folder+"/", old); ok {
+						a.Services[i].Mounts[j].Folder = filepath.Join(now, rest)
 					}
 				}
 			}
@@ -1416,7 +1437,7 @@ func (m *Manager) renamed(ctx context.Context, was, pool string) {
 			err = m.write(ctx, a)
 		}
 		if err != nil {
-			m.log().Error("folders of an app on a renamed pool", "app", a.ID, "err", err)
+			m.log().Error("moved folders of an app", "app", a.ID, "err", err)
 		}
 	}
 }

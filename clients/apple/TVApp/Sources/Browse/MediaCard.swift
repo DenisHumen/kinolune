@@ -87,13 +87,15 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: action) {
-                ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
+                // BUG-909: a frame of the film says more than an empty card.
+                ArtworkImage(url: item.posterURL ?? item.backdropURL, placeholderIcon: item.placeholderIcon,
                              title: item.cardTitle)
                     .frame(width: Self.width, height: Self.width * 1.5)
                     .overlay(alignment: .bottom) { LiveProgressBar(item: item) }
                     .watchedArtwork(item.watched, focused: focused, around: focus.around)
             }
             .buttonStyle(LampCardStyle.poster)
+            .mediaMenu(item)
             .focused($focused)
             .accessibilityIdentifier("card-" + item.id)
             .accessibilityLabel(item.spokenTitle)
@@ -178,6 +180,7 @@ struct WideCard: View {
                 .watchedArtwork(item.watched, focused: focused, around: focus.around)
         }
         .buttonStyle(LampCardStyle())
+        .mediaMenu(item, inShow ? .episode : .card)
         .focused($focused)
         .accessibilityIdentifier("card-" + item.id)
         .accessibilityLabel(item.spokenTitle)

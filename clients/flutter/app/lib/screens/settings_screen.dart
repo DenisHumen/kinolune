@@ -43,6 +43,7 @@ import '../features/twitch/history/history_settings_page.dart';
 import '../files/storage_settings.dart';
 import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
+import '../platform/desktop_panel.dart';
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show AppleEngine, FrameRateMatch;
@@ -1373,6 +1374,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         // UI-068.
         l.settingsDimWatched,
         l.settingsWatchedLast,
+        if (DesktopPanel.present) l.settingsDesktopPanel,
         if (services.advancedSettingsGroups.value.contains(
           SettingsGroup.interface,
         ))
@@ -1382,6 +1384,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         if (!KDensity.of(context).isTv) l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
         l.settingsWatchedLastSubtitle,
+        if (DesktopPanel.present) l.settingsDesktopPanelSubtitle,
       ],
     ),
     // UI-062: haptic feedback, phones only.

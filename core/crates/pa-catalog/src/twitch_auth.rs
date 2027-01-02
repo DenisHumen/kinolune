@@ -2,7 +2,7 @@
 //! The shared Twitch sign-in of the family's devices (TWI-045,
 //! `pa_sync::twitch_auth`): recording its ops and reading its registers.
 //! Received ops land in the replica through [`Catalog::apply_remote`] like
-//! any other; the app's glue (`pa-frb`) decides what to do with them.
+//! any other; `pa-ffi` `twitch_family.rs` decides what to do with them.
 
 use pa_sync::seal::SealKey;
 use pa_sync::{OpBody, SyncState};

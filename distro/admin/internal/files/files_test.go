@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 )
 
@@ -462,6 +464,94 @@ func TestMove(t *testing.T) {
 	}
 }
 
+// "Photos/Photos" goes up and replaces the folder it lies in: the folder would
+// go to the trash, or for good, with the source inside (BUG-922).
+func TestMoveDoesNotReplaceWhatItLiesIn(t *testing.T) {
+	for _, trash := range []bool{true, false} {
+		for _, cp := range []bool{true, false} {
+			f := place(t, KindFolder)
+			f.Place.Trash = trash
+			put(t, f, "Photos/Photos/a.jpg", "a")
+			put(t, f, "Photos/b.jpg", "b")
+			if _, err := f.Move(t.Context(), "Photos/Photos", f, "", "", cp, Replace, quiet); !errors.Is(err, ErrHolds) {
+				t.Errorf("trash %v, copy %v: %v", trash, cp, err)
+			}
+			if _, err := os.Stat(filepath.Join(f.path, "Photos/Photos/a.jpg")); err != nil {
+				t.Errorf("trash %v, copy %v: lost: %v", trash, cp, err)
+			}
+		}
+	}
+}
+
+// To another disk a move is a copy, and it may take hours: what came or
+// changed in the old folder meanwhile, and what is not copied, stays (BUG-923).
+func TestMoveToAnotherDiskErasesOnlyWhatItCopied(t *testing.T) {
+	a, b := place(t, KindFolder), place(t, KindHome)
+	old := renameAt
+	t.Cleanup(func() { renameAt = old })
+	renameAt = func(from *FS, p string, to *FS, q string) error {
+		if from.ID != to.ID {
+			return unix.EXDEV
+		}
+		return old(from, p, to, q)
+	}
+	put(t, a, "d/1/one.mkv", "one")
+	put(t, a, "d/2/two.mkv", "two")
+	put(t, a, "d/3/three.mkv", "three")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.Symlink("one.mkv", filepath.Join(a.path, "d/1/link.mkv")))
+	once := false
+	_, err := a.Move(t.Context(), "d", b, "", "", false, Ask, func(p Progress) {
+		if p.Done == 0 || once {
+			return
+		}
+		once = true
+		put(t, a, "d/late.mkv", "late")
+		for _, n := range []string{"1/one", "2/two", "3/three"} {
+			if n[2:] == strings.TrimSuffix(p.Name, ".mkv") {
+				put(t, a, "d/"+n+".mkv", "a longer version")
+			}
+		}
+	})
+	if !errors.Is(err, ErrLeft) {
+		t.Error("says that all of it moved:", err)
+	}
+	if text(t, a, "d/late.mkv") != "late" {
+		t.Error("late")
+	}
+	if to, err := os.Readlink(filepath.Join(a.path, "d/1/link.mkv")); err != nil || to != "one.mkv" {
+		t.Error(to, err)
+	}
+	same := 0
+	for _, n := range []string{"1/one", "2/two", "3/three"} {
+		if fi, err := os.Stat(filepath.Join(a.path, "d/"+n+".mkv")); err == nil {
+			same++
+			if fi.Size() != int64(len("a longer version")) {
+				t.Errorf("%s: copied and not erased", n)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(b.path, "d/"+n+".mkv")); err != nil {
+			t.Error(err)
+		}
+	}
+	if same != 1 {
+		t.Errorf("%d files left of the three", same)
+	}
+	// Nothing in the way: nothing stays.
+	put(t, a, "e/x/y.txt", "y")
+	if to, err := a.Move(t.Context(), "e", b, "", "", false, Ask, quiet); to != "e" || err != nil {
+		t.Error(to, err)
+	}
+	if _, err := os.Stat(filepath.Join(a.path, "e")); err == nil {
+		t.Error("the old folder is there")
+	}
+}
+
 func TestZip(t *testing.T) {
 	f := place(t, KindFolder)
 	put(t, f, "d/a/x.txt", "x")
@@ -532,11 +622,11 @@ func TestCopyAsksForRoomOnlyWhenItNeedsIt(t *testing.T) {
 	old := clone
 	t.Cleanup(func() { clone = old })
 	clone = func(w, r *os.File) error { return syscall.EXDEV }
-	if err := from.copyAll(t.Context(), "films", to, "a", func(Progress) {}); !errors.Is(err, ErrNoRoom) {
+	if _, err := from.copyAll(t.Context(), "films", to, "a", func(Progress) {}); !errors.Is(err, ErrNoRoom) {
 		t.Errorf("a real copy: %v", err)
 	}
 	clone = func(w, r *os.File) error { return nil }
-	if err := from.copyAll(t.Context(), "films", to, "b", func(Progress) {}); err != nil {
+	if _, err := from.copyAll(t.Context(), "films", to, "b", func(Progress) {}); err != nil {
 		t.Errorf("shared blocks: %v", err)
 	}
 }
@@ -562,4 +652,89 @@ func TestPrepare(t *testing.T) {
 
 func accessed(fi fs.FileInfo) time.Time {
 	return time.Unix(fi.Sys().(*syscall.Stat_t).Atim.Unix())
+}
+
+// twoDisks: a and b are on different ones, and every copy is a real one.
+func twoDisks(t *testing.T) (a, b *FS) {
+	t.Helper()
+	oldRename, oldClone := renameAt, clone
+	t.Cleanup(func() { renameAt, clone = oldRename, oldClone })
+	renameAt = func(from *FS, p string, to *FS, q string) error {
+		if from.ID != to.ID {
+			return unix.EXDEV
+		}
+		return oldRename(from, p, to, q)
+	}
+	clone = func(w, r *os.File) error { return unix.EXDEV }
+	return place(t, KindFolder), place(t, KindHome)
+}
+
+// Two names of one file: erasing the first changes the ctime of the second,
+// which nobody touched (BUG-923).
+func TestMoveToAnotherDiskTakesHardLinks(t *testing.T) {
+	a, b := twoDisks(t)
+	put(t, a, "d/one", "film")
+	if err := os.Link(filepath.Join(a.path, "d/one"), filepath.Join(a.path, "d/two")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := a.Move(t.Context(), "d", b, "", "", false, Ask, quiet); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(filepath.Join(a.path, "d")); err == nil {
+		t.Error("a part of it stayed")
+	}
+	if text(t, b, "d/one")+text(t, b, "d/two") != "filmfilm" {
+		t.Error("content")
+	}
+}
+
+// "Replace" from another disk: no room for the new one, and the old one was
+// gone already; for good, where a folder has no trash (BUG-927).
+func TestReplaceKeepsTheOldOneUntilTheNewOneIsThere(t *testing.T) {
+	a, b := twoDisks(t)
+	b.Place.Trash = false
+	put(t, a, "big", "")
+	if err := os.Truncate(filepath.Join(a.path, "big"), 1<<43); err != nil {
+		t.Skip(err)
+	}
+	for _, cp := range []bool{true, false} {
+		put(t, b, "big", "the old one")
+		if _, err := a.Move(t.Context(), "big", b, "", "", cp, Replace, quiet); !errors.Is(err, ErrNoRoom) {
+			t.Fatal(err)
+		}
+		if text(t, b, "big") != "the old one" {
+			t.Error("lost")
+		}
+	}
+	// With room it is replaced, on one disk too.
+	put(t, a, "x", "new")
+	put(t, b, "x", "old")
+	if p, err := a.Move(t.Context(), "x", b, "", "", false, Replace, quiet); p != "x" || err != nil || text(t, b, "x") != "new" {
+		t.Error(p, err)
+	}
+	put(t, b, "d/x", "newer")
+	if p, err := b.Move(t.Context(), "d/x", b, "", "", false, Replace, quiet); p != "x" || err != nil || text(t, b, "x") != "newer" {
+		t.Error(p, err)
+	}
+}
+
+// Nothing of the old place is erased before the new one is on its disk (BUG-926).
+func TestMoveToAnotherDiskOutlivesAPowerCut(t *testing.T) {
+	a, b := twoDisks(t)
+	old := flush
+	t.Cleanup(func() { flush = old })
+	broken := errors.New("the disk is broken")
+	flush = func(f *FS, dir string) error {
+		if text(t, b, "d/x") != "x" || text(t, a, "d/x") != "x" {
+			t.Error("too late or too early")
+		}
+		return broken
+	}
+	put(t, a, "d/x", "x")
+	if _, err := a.Move(t.Context(), "d", b, "", "", false, Ask, quiet); !errors.Is(err, broken) {
+		t.Error(err)
+	}
+	if text(t, a, "d/x") != "x" {
+		t.Error("erased")
+	}
 }

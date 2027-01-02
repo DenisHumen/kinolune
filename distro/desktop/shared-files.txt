@@ -25,6 +25,7 @@ usr/lib/systemd/system/rescue.service.d/50-kinolune.conf
 usr/lib/systemd/system/kinolune-boot-progress.service
 usr/lib/systemd/system/kinolune-disk-key.service
 usr/lib/systemd/system/kinolune-update-screen.service
+usr/lib/systemd/zram-generator.conf
 usr/lib/sysusers.d/alpha.conf
 usr/lib/sysusers.d/kinolune.conf
 usr/libexec/alpha/alpha-branding

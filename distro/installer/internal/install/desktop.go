@@ -19,6 +19,10 @@ const desktopGroup = "kinolune"
 // startFile is what kinolune-session reads, below the home directory.
 const startFile = ".local/state/kinolune-session/boot"
 
+// fstabRoot hides / from the devices of the file manager: it is the read-only image of
+// the system, always full, and had no name there, only a red bar (BUG-934).
+const fstabRoot = "# The system itself is not a disk for the file manager\ncomposefs / overlay ro,x-gvfs-hide 0 0\n"
+
 // groups are the groups of the first user.
 func (in *Installer) groups() []string {
 	if in.Answers.Desktop() {

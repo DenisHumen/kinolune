@@ -96,6 +96,22 @@ Future<CoreServerAdmin> serverFamilyAdmin({
   sourceId: sourceId,
 );
 
+/// Signs in as the owner of the server of source `source_id`, over the way
+/// the source itself uses now: also away from home (BUG-904). The source
+/// keeps its own session. A source that is not signed in has no way yet, and
+/// its home address is asked.
+Future<CoreServerAdmin> serverOwnerSignIn({
+  required CoreSources sources,
+  required PlatformInt64 sourceId,
+  required String name,
+  required String password,
+}) => RustLib.instance.api.crateApiServerFamilyServerOwnerSignIn(
+  sources: sources,
+  sourceId: sourceId,
+  name: name,
+  password: password,
+);
+
 /// A new family key (64 hex characters): stays in memory, goes to the
 /// servers only over their pinned TLS sessions.
 String serverFamilyNewKey() =>

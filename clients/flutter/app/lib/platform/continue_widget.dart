@@ -371,16 +371,29 @@ class ContinueWidget {
 
   /// The poster of [card], cut to 2:3 and small, as PNG (the native side
   /// keeps a JPEG); null when it cannot be had now.
-  static Future<Uint8List?> renderPoster(ContinueCard card) async {
+  static Future<Uint8List?> renderPoster(ContinueCard card) =>
+      renderArt(card, width: posterWidth, height: posterHeight);
+
+  /// The picture of [card], cut to [width] x [height], as PNG.
+  static Future<Uint8List?> renderArt(
+    ContinueCard card, {
+    required int width,
+    required int height,
+  }) async {
     final url = card.artUrl;
     if (url == null) return null;
-    const size = Size(posterWidth + .0, posterHeight + .0);
+    final size = Size(width.toDouble(), height.toDouble());
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     if (url.startsWith(kDemoArtScheme)) {
-      paintGeneratedArt(canvas, size, card.artSeed, ArtStyle.poster);
+      paintGeneratedArt(
+        canvas,
+        size,
+        card.artSeed,
+        width > height ? ArtStyle.backdrop : ArtStyle.poster,
+      );
     } else {
-      final info = await _image(url);
+      final info = await loadArt(url, width);
       if (info == null) return null;
       paintImage(
         canvas: canvas,
@@ -392,7 +405,7 @@ class ContinueWidget {
       info.dispose();
     }
     final picture = recorder.endRecording();
-    final image = await picture.toImage(posterWidth, posterHeight);
+    final image = await picture.toImage(width, height);
     picture.dispose();
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -402,11 +415,12 @@ class ContinueWidget {
     }
   }
 
-  static Future<ImageInfo?> _image(String url) {
+  /// The picture at [url], [width] pixels wide; null when it cannot be had.
+  static Future<ImageInfo?> loadArt(String url, int width) {
     final done = Completer<ImageInfo?>();
     final stream = artworkProvider(
       url,
-      width: posterWidth,
+      width: width,
     ).resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
     listener = ImageStreamListener(

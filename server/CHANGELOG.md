@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.0-alpha.7](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.6...server-v0.1.0-alpha.7) (2027-01-02)
+
+
+### Новое · Features
+
+* **srv:** the app at home says what Kinolune OS noticed [DIST-073] [BUG-858] ([#1796](https://github.com/DenisHumen/kinolune/issues/1796)) ([c64e4af](https://github.com/DenisHumen/kinolune/commit/c64e4af874c7b9baa5db7aacf724ed7b03f3fd1c))
+
+
+### Исправления · Bug Fixes
+
+* **server:** say why a film was not deleted [BUG-833] [SRV-030] ([#1825](https://github.com/DenisHumen/kinolune/issues/1825)) ([8731711](https://github.com/DenisHumen/kinolune/commit/8731711dc31900c6b5d01cb9dbe37b85d168f001))
+* **server:** the server finds the list of apps by itself [BUG-834] [BUG-414] [BUG-752] [SRV-035] ([#1823](https://github.com/DenisHumen/kinolune/issues/1823)) ([496dd38](https://github.com/DenisHumen/kinolune/commit/496dd38896c75e9ac70f9d8d7be90f0b32c90d9e))
+* **srv:** a server that crashes after meeting a new one still waits for it [BUG-912] ([#1815](https://github.com/DenisHumen/kinolune/issues/1815)) ([5dcd9d1](https://github.com/DenisHumen/kinolune/commit/5dcd9d158a9df50710b92575bcf92281394c1013))
+* **srv:** room on a small disk, a server that changed its address, unreadable folders [BUG-872] [BUG-873] [BUG-887] [BUG-888] [BUG-889] [BUG-897] [BUG-911] ([#1812](https://github.com/DenisHumen/kinolune/issues/1812)) ([2d6e80b](https://github.com/DenisHumen/kinolune/commit/2d6e80b9b78c75c18f9587eca90f24095898fc58))
+
+
+### Производительность · Performance
+
+* **srv:** the server gives memory back after heavy work [BUG-862] [DIST-081] ([#1803](https://github.com/DenisHumen/kinolune/issues/1803)) ([6636bce](https://github.com/DenisHumen/kinolune/commit/6636bcef100c820d0285c10cb50edd0db54a8215))
+
 ## [0.1.0-alpha.6](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.5...server-v0.1.0-alpha.6) (2027-01-02)
 
 

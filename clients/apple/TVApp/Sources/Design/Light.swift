@@ -382,6 +382,8 @@ struct LampBackground: View {
         let isPicture: Bool
         let seconds: Double
         let side: Double
+        /// It has come up: shown again after a shelf below, it just stands.
+        var arrived = false
     }
 
     /// From the bottom up; each comes up over those before, so a change that
@@ -408,7 +410,10 @@ struct LampBackground: View {
             if picture {
                 ZStack {
                     ForEach(layers) { layer in
-                        LampLayer(image: layer.image, isPicture: layer.isPicture, seconds: layer.seconds, side: layer.side)
+                        LampLayer(
+                            image: layer.image, isPicture: layer.isPicture, seconds: layer.seconds, side: layer.side,
+                            arrived: layer.arrived
+                        )
                     }
                     if let art {
                         LampShadeView(page: page)
@@ -514,6 +519,7 @@ struct LampBackground: View {
             try? await Task.sleep(for: .seconds(seconds + 0.05))
             guard let index = layers.firstIndex(where: { $0.id == layer.id }) else { return }
             layers.removeFirst(index)
+            layers[0].arrived = true
             if layers.count == 1 { still = true }
         }
     }
@@ -526,9 +532,18 @@ private struct LampLayer: View {
     let isPicture: Bool
     let seconds: Double
     let side: Double
-    @State private var on = false
-    @State private var settled = false
+    @State private var on: Bool
+    @State private var settled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(image: UIImage?, isPicture: Bool, seconds: Double, side: Double, arrived: Bool) {
+        self.image = image
+        self.isPicture = isPicture
+        self.seconds = seconds
+        self.side = side
+        _on = State(initialValue: arrived)
+        _settled = State(initialValue: arrived)
+    }
 
     private var moves: Bool { seconds > 0 && !reduceMotion && image != nil }
 
@@ -555,7 +570,7 @@ private struct LampLayer: View {
         .offset(x: shift)
         .opacity(on || seconds == 0 ? 1 : 0)
         .onAppear {
-            guard seconds > 0 else { return }
+            guard seconds > 0, !on else { return }
             withAnimation(.easeInOut(duration: seconds)) { on = true }
             withAnimation(isPicture ? .timingCurve(0.16, 1, 0.3, 1, duration: LampPace.settle)
                 : .easeOut(duration: LampPace.drift)) { settled = true }

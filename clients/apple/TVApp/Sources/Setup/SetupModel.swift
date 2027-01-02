@@ -28,7 +28,7 @@ final class SetupModel: ObservableObject {
     /// Takes the last code away; the next one waits for it, else it would
     /// take the new one.
     private var closing: Task<Void, Never>?
-    private var filling = false
+    private(set) var filling = false
     /// Stop was pressed, maybe before the core had begun.
     private var stopping = false
     private var again: Set<Int64?> = []
@@ -52,6 +52,7 @@ final class SetupModel: ObservableObject {
     private let reloadPause: Duration
     /// BUG-902: between two looks at the titles and posters that come.
     private let detailsPause: Duration
+    /// The screens are read while titles come: nothing moves in them.
     private var looking = false
     private var lookAgain = false
     private var nextLook = ContinuousClock.now
@@ -79,10 +80,20 @@ final class SetupModel: ObservableObject {
     /// Sources tried since the app came to the front.
     private var tried: Set<Int64> = []
     private let retryPauses: [Duration]
+    /// BUG-905: sources whose server has something new.
+    private var news: Set<Int64> = []
+    private var lookingAtNews = false
+    private var lining: Task<Void, Never>?
+    private var relisting: Set<Int64> = []
+    private var relistAgain: Set<Int64> = []
+    private var undescribed: Set<Int64> = []
+    private let newsPause: Duration
     /// A video or another page is over the tabs: nothing is read by itself.
     var isCovered: @MainActor () -> Bool = { false }
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
+    /// Films came or went on another device: open pages read theirs again.
+    var onNews: (@MainActor () -> Void)?
     /// SYNC-023: own changes wait for the cloud.
     var onCloudPending: (() -> Void)?
     /// The devices of the family, or its key, changed.
@@ -98,11 +109,12 @@ final class SetupModel: ObservableObject {
 
     init(
         reloadPause: Duration = .seconds(1), detailsPause: Duration = .seconds(2), retryPauses: [Duration] = SetupModel.retryPauses,
-        checkEvery: TimeInterval = 15 * 60, now: @escaping () -> Date = Date.init
+        newsPause: Duration = .milliseconds(300), checkEvery: TimeInterval = 15 * 60, now: @escaping () -> Date = Date.init
     ) {
         self.reloadPause = reloadPause
         self.detailsPause = detailsPause
         self.retryPauses = retryPauses
+        self.newsPause = newsPause
         self.checkEvery = checkEvery
         self.now = now
     }
@@ -123,6 +135,12 @@ final class SetupModel: ObservableObject {
         func onPlayback(playback: FamilyPlayback) {
             Task { @MainActor in LivePlayback.shared.hear(playback) }
         }
+    }
+
+    private final class News: ServerNewsListener, @unchecked Sendable {
+        let tell: @Sendable (Int64, Bool) -> Void
+        init(_ tell: @escaping @Sendable (Int64, Bool) -> Void) { self.tell = tell }
+        func onNews(sourceId: Int64, opened: Bool) { tell(sourceId, opened) }
     }
 
     private final class Progress: FillListener, @unchecked Sendable {
@@ -204,6 +222,7 @@ final class SetupModel: ObservableObject {
         asked = []
         tried = []
         stoppedByHand = false
+        listenToServers()
         await fillMissing()
     }
 
@@ -212,7 +231,9 @@ final class SetupModel: ObservableObject {
         front = false
         stopRetrying()
         stopChecking()
+        news = []
         guard let service else { return }
+        line { service.leaveServers() }
         Task.detached {
             service.setForeground(false)
             service.stop()
@@ -247,7 +268,14 @@ final class SetupModel: ObservableObject {
             devices = await Task.detached { service.devices }.value
             await onLibraryChanged?()
             LivePlayback.shared.libraryReloaded()
+            listenToServers()
             await fillArrived()
+            // BUG-909: the core fetched the posters of what arrived, and
+            // some did not come.
+            if !filling, await Task.detached(operation: { service.detailsOwed }).value {
+                owed = true
+                retryLater()
+            }
             guard reloadAgain else { return }
             try? await Task.sleep(for: reloadPause)
         }
@@ -348,6 +376,94 @@ final class SetupModel: ObservableObject {
         await fillMissing()
     }
 
+    // MARK: News of the own server (BUG-905)
+
+    /// A film did not open: its file is gone from `source`, whatever kind of
+    /// source it is.
+    func fileGone(source: Int64) { heard(source: source) }
+
+    /// Also again: the lines that are open stay.
+    private func listenToServers() {
+        guard let service, front else { return }
+        let listener = News { [weak self] source, _ in
+            Task { @MainActor in self?.heard(source: source) }
+        }
+        line { service.listenToServers(listener) }
+    }
+
+    /// One after another: leaving and coming back at once must end in
+    /// listening.
+    private func line(_ work: @escaping @Sendable () -> Void) {
+        let before = lining
+        lining = Task.detached {
+            await before?.value
+            work()
+        }
+    }
+
+    /// A film deleted or added on another device, or something may have been
+    /// missed while nobody listened. Also after «Stop»: this is not the scan
+    /// that was stopped.
+    private func heard(source: Int64) {
+        guard front else { return }
+        news.insert(source)
+        guard !lookingAtNews else { return }
+        lookingAtNews = true
+        Task {
+            await lookAtNews()
+            lookingAtNews = false
+        }
+    }
+
+    /// What went, at once; what came, when the scan that runs lets it.
+    private func lookAtNews() async {
+        // A server says it several times in a row.
+        try? await Task.sleep(for: newsPause)
+        while let service, front, let source = news.first {
+            // A film plays: after it.
+            guard !isCovered() else {
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
+            news.remove(source)
+            let gone = await Task.detached(priority: .userInitiated) { try? service.forgetGone(source: source) }.value
+            if gone == true { await show() }
+            relist(source, service)
+        }
+    }
+
+    private func relist(_ source: Int64, _ service: LibrarySetup) {
+        // One that waits for its turn sees this change too.
+        guard relisting.insert(source).inserted else {
+            relistAgain.insert(source)
+            return
+        }
+        Task {
+            let change = await Task.detached(priority: .utility) { try? service.refresh(source: source) }.value
+            relisting.remove(source)
+            if relistAgain.remove(source) != nil, front { relist(source, service) }
+            guard let change, change.found || change.gone else { return }
+            await show()
+            if change.found { describe(newOf: source) }
+        }
+    }
+
+    private func show() async {
+        await onLibraryChanged?()
+        onNews?()
+    }
+
+    /// Titles and posters of the new files, after the run that goes on.
+    private func describe(newOf source: Int64) {
+        guard undescribed.insert(source).inserted else { return }
+        Task {
+            while front, filling || isCovered() { try? await Task.sleep(for: .seconds(1)) }
+            undescribed.remove(source)
+            guard front, !stoppedByHand else { return }
+            fill(source: source, quiet: true)
+        }
+    }
+
     // MARK: New files (BUG-799)
 
     private var checkIsDue: Bool {
@@ -427,6 +543,7 @@ final class SetupModel: ObservableObject {
         do {
             let added = try await Task.detached { try service.add(form) }.value
             guard let id = added.sourceId else { return Self.describe(added.check) }
+            listenToServers()
             fill(source: id)
             return nil
         } catch {
@@ -452,7 +569,7 @@ final class SetupModel: ObservableObject {
     private func fill(source: Int64?, quiet: Bool, retrying: Bool = false) {
         guard let service else { return }
         guard !filling else {
-            if self.quiet, source == nil, !stopping, !self.retrying {
+            if self.quiet, source == nil, current == nil, !stopping, !self.retrying {
                 // The same scan, now asked for: it is shown.
                 self.quiet = false
                 report = nil
@@ -508,7 +625,7 @@ final class SetupModel: ObservableObject {
                 report = done
             } else if done.cancelled {
                 checkedAt = nil
-            } else if !owed, let old = report, !old.errors.isEmpty {
+            } else if !owed, source == nil, let old = report, !old.errors.isEmpty {
                 // All is read now: the hint about errors goes.
                 report = FillReport(files: old.files, errors: [], detailsFailed: false, cancelled: old.cancelled)
             }
@@ -602,4 +719,9 @@ final class SetupModel: ObservableObject {
             return String(localized: "Could not connect")
         }
     }
+}
+
+extension Notification.Name {
+    /// The player found no file; the object is the id of its source.
+    static let mediaFileGone = Notification.Name("app.kinolune.tv.file-gone")
 }

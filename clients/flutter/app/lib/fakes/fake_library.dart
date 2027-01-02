@@ -673,8 +673,13 @@ class FakeLibrary
   /// server and somebody who is not its owner); null lets them through.
   MediaDeleteError? Function()? deleteRefusal;
 
+  /// The core's message with [deleteRefusal] (the folder of a read-only one).
+  String deleteRefusalMessage = '';
+
   void _refuseDelete() {
-    if (deleteRefusal?.call() case final e?) throw MediaDeleteException(e);
+    if (deleteRefusal?.call() case final e?) {
+      throw MediaDeleteException(e, deleteRefusalMessage);
+    }
   }
 
   /// Every [deleteMedia] call: (item ids, permanent).

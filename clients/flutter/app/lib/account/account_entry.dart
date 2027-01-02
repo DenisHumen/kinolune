@@ -141,7 +141,9 @@ class AccountCard extends StatelessWidget {
       builder: (context, _) {
         final signedIn = c?.phase == AccountPhase.signedIn;
         final who = signedIn
-            ? c?.account?.label ?? l.accountSignedIn
+            ? c?.account?.ban != null
+                  ? l.accountBannedTitle
+                  : c?.account?.label ?? l.accountSignedIn
             : l.accountPageOptionalShort;
         final shown = SettingsFound.shows(context, [l.accountTitle, who]);
         final more = this.more;

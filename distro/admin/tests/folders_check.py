@@ -214,6 +214,10 @@ def main():
             fail(f"{op} during the move")
     sh(f"systemctl kill -s KILL {unit}")
     time.sleep(1)
+    for _ in range(120):  # a busy host: the hourly run leaves a unit alone that is still going down
+        if sh(f"systemctl show --property=ActiveState --value {unit}")[1] == "inactive":
+            break
+        time.sleep(0.5)
     g, _ = folder()
     killed = g.get("move_to") == "two"
     if killed:

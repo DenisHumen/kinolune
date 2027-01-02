@@ -162,6 +162,9 @@ export function osFullName(version) {
   return release ? `${release} (${build})` : build;
 }
 
+/** The name of a version that can come: with its build when the release is the one that runs already. */
+export const nextVersion = (now, next) => (osVersion(next).release && osVersion(next).release === osVersion(now).release ? osFullName(next) : osVersion(next).release);
+
 /** The build date of an image version → Date, or null. */
 export function buildDate(version) {
   const m = /^\d+\.(\d{4})(\d{2})(\d{2})\.\w+$/.exec(osVersion(version).build);

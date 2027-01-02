@@ -66,9 +66,26 @@ protocol LibrarySetup: Sendable {
     func fill(source: Int64?, listener: FillListener) throws -> FillReport
     /// Only the titles, posters and descriptions of what was read (BUG-806).
     func describe(listener: FillListener) throws -> FillReport
+    /// The last run of details left something out, also one that the core
+    /// began by itself (BUG-909).
+    var detailsOwed: Bool { get }
     func stopFilling()
     /// Sources never read to the end here, as one of another device.
     func sourcesToFill() -> [Int64]
+    /// BUG-905: the own servers tell at once that films came or went. Again
+    /// after the sources changed.
+    func listenToServers(_ listener: ServerNewsListener)
+    func leaveServers()
+    /// What was deleted at an own server leaves the library; true: something
+    /// did. Waits for nothing but the server.
+    func forgetGone(source: Int64) throws -> Bool
+    /// Lists the files of one source anew; titles and posters come later.
+    /// Waits for a scan that runs.
+    func refresh(source: Int64) throws -> SourceChange
+}
+
+extension LibrarySetup {
+    var detailsOwed: Bool { false }
 }
 
 final class CoreSetup: LibrarySetup, @unchecked Sendable {
@@ -176,11 +193,19 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         )
     }
 
+    var detailsOwed: Bool { browser.detailsOwed() }
     func describe(listener: FillListener) throws -> FillReport {
         try browser.describeLibrary(cacheDir: cache.path, language: Self.language, listener: listener)
     }
 
     func stopFilling() { browser.stopFilling() }
+    func listenToServers(_ listener: ServerNewsListener) {
+        do { try browser.listenToServers(listener: listener) } catch { print("Servers not listened to: \(error)") }
+    }
+
+    func leaveServers() { browser.leaveServers() }
+    func forgetGone(source: Int64) throws -> Bool { try browser.forgetGone(sourceId: source) }
+    func refresh(source: Int64) throws -> SourceChange { try browser.refreshSource(sourceId: source) }
     func sourcesToFill() -> [Int64] { (try? browser.sourcesToFill()) ?? [] }
 
     static var language: String { metadataLanguage(Locale.preferredLanguages.first ?? "en-US") }
@@ -388,6 +413,43 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func describe(listener: FillListener) throws -> FillReport { try fill(source: nil, listener: listener) }
 
     func stopFilling() { lock.withLock { stopped = true } }
+
+    private var servers: ServerNewsListener?
+    private var looked: [Int64] = []
+    /// What the next looks at a source find (tests).
+    var change: SourceChange {
+        get { lock.withLock { found } }
+        set { lock.withLock { found = newValue } }
+    }
+
+    private var found = SourceChange(found: false, gone: false)
+    /// The sources that were looked at, in order (tests).
+    var refreshed: [Int64] { lock.withLock { looked } }
+    var listens: Bool { lock.withLock { servers != nil } }
+    func listenToServers(_ listener: ServerNewsListener) { lock.withLock { servers = listener } }
+    func leaveServers() { lock.withLock { servers = nil } }
+    /// The server has something new (tests).
+    func news(source: Int64, opened: Bool = false) {
+        lock.withLock { servers }?.onNews(sourceId: source, opened: opened)
+    }
+
+    private var went = false
+    /// A film was deleted at the server (tests).
+    func deleteAtServer() { lock.withLock { went = true } }
+    func forgetGone(source _: Int64) throws -> Bool {
+        lock.withLock {
+            defer { went = false }
+            return went
+        }
+    }
+
+    func refresh(source: Int64) throws -> SourceChange {
+        lock.withLock {
+            looked.append(source)
+            return found
+        }
+    }
+
     func sourcesToFill() -> [Int64] { lock.withLock { arrived } }
     func arrive(_ id: Int64) { lock.withLock { arrived.append(id) } }
 }

@@ -81,6 +81,11 @@ done
     && [[ $(docker exec "$prefix-server" sed -n -e 's/^Uid:\t*//p' -e 's/^CapEff:\t*//p' /proc/1/status | tr -s '\t\n' ' ') == '10001 10001 10001 10001 0000000000000000 ' ]] \
     || { echo "FAIL: the container has more rights than it needs" >&2; exit 1; }
 echo "OK: healthy, a read-only container, the server is not root and has no capability"
+# Docker of Fedora keeps containers apart with SELinux: without this every
+# folder of the computer is closed to the server (SRV-033).
+[[ $(docker inspect -f '{{json .HostConfig.SecurityOpt}}' "$prefix-server") == *'"label:disable"'* ]] \
+    || { echo "FAIL: SELinux would hide the folders of the computer" >&2; exit 1; }
+echo "OK: SELinux does not hide the folders"
 # Where the compose docs send people for the setup code.
 compose exec -T kinolune-server cat /var/lib/kinolune-server/setup-code.txt | grep -E '^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$' >/dev/null \
     || { compose logs >&2; echo "FAIL: no setup code in the data volume" >&2; exit 1; }

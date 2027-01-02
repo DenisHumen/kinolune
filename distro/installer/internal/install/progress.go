@@ -207,6 +207,9 @@ func (in *Installer) configureUnits() int64 {
 // moves on to the bootloader.
 const CopyRatio = 1.05
 
+// CopyRatioTmp is the same when the temporary files of bootc are on that disk too (BUG-931).
+const CopyRatioTmp = 2.2
+
 // sampleEvery is how often the copy measures the bytes written to the disk.
 const sampleEvery = time.Second
 
@@ -252,8 +255,12 @@ type copyMeter struct {
 	buf []byte
 }
 
-func (in *Installer) startCopy() *copyMeter {
-	total := int64(float64(in.payloadSize()) * CopyRatio)
+func (in *Installer) startCopy(tmpOnDisk bool) *copyMeter {
+	ratio := CopyRatio
+	if tmpOnDisk {
+		ratio = CopyRatioTmp
+	}
+	total := int64(float64(in.payloadSize()) * ratio)
 	in.emit(Event{Kind: EventStart, Step: StepCopy, Total: total, Bytes: true})
 	read := in.DiskWritten
 	if read == nil {

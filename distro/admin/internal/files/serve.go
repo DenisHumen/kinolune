@@ -94,7 +94,7 @@ var codes = []struct {
 	code string
 }{
 	{authhelper.ErrTicket, "unauthorized"}, {ErrPath, "not_found"}, {ErrGone, "gone"}, {ErrReadOnly, "read_only"}, {ErrName, "bad_name"},
-	{ErrNoRoom, "no_room"}, {ErrBusy, "busy"}, {ErrInside, "inside"}, {ErrOffset, "offset"}, {ErrExists, "exists"},
+	{ErrNoRoom, "no_room"}, {ErrBusy, "busy"}, {ErrInside, "inside"}, {ErrHolds, "holds"}, {ErrLeft, "left"}, {ErrOffset, "offset"}, {ErrExists, "exists"},
 	{unix.ENOSPC, "no_room"}, {unix.EDQUOT, "no_room"}, {unix.EROFS, "read_only"}, {unix.ENAMETOOLONG, "bad_name"}, {unix.ENOTDIR, "not_found"}, {unix.EISDIR, "not_found"},
 	{fs.ErrExist, "exists"}, {unix.ENOTEMPTY, "exists"}, {fs.ErrNotExist, "not_found"}, {fs.ErrPermission, "denied"}, {context.Canceled, "stopped"},
 }

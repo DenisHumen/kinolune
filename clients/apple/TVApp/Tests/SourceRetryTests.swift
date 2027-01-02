@@ -46,6 +46,15 @@ final class DirectedSetup: LibrarySetup, @unchecked Sendable {
     /// What fails is the details: the network, not a folder.
     private var offlineNow = true
 
+    /// A run that the core began by itself left posters out (BUG-909).
+    private var owes = false
+    var detailsOwed: Bool {
+        get { lock.withLock { owes } }
+        set { lock.withLock { owes = newValue } }
+    }
+
+    func tell(_ change: FamilyChange) { base.change(change) }
+
     /// How often only the titles and posters were asked for.
     var described: Int { lock.withLock { describes } }
     var offline: Bool {
@@ -100,11 +109,16 @@ final class DirectedSetup: LibrarySetup, @unchecked Sendable {
                 failing -= 1
                 return FillReport(files: 0, errors: ["off"], detailsFailed: offlineNow, cancelled: false)
             }
+            owes = false
             return FillReport(files: 0, errors: [], detailsFailed: false, cancelled: false)
         }
     }
 
     func stopFilling() { lock.withLock { stopped = true } }
+    func listenToServers(_: ServerNewsListener) {}
+    func leaveServers() {}
+    func forgetGone(source _: Int64) throws -> Bool { false }
+    func refresh(source _: Int64) throws -> SourceChange { SourceChange(found: false, gone: false) }
     func sourcesToFill() -> [Int64] { unread }
 
     var isPaired: Bool { base.isPaired }
@@ -232,6 +246,20 @@ final class SourceRetryTests: XCTestCase {
         // The files are not read again.
         XCTAssertEqual(service.fills, [nil])
         XCTAssertEqual(service.described, 3)
+    }
+
+    /// BUG-909: films came from another device, the core asked for their
+    /// posters itself, and AniList did not answer about one of them.
+    func testPostersTheCoreMissedAreAskedForAgain() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.detailsOwed = true
+        service.tell(.library)
+        try await until("the posters came") { service.described == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.described, 1)
+        XCTAssertEqual(service.fills, [])
     }
 
     /// A provider that is blocked here looks like a lost network.

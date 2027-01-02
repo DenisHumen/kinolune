@@ -69,7 +69,6 @@
   .posters li:nth-child(n + 7) { display: none; }
 }
 @media (max-width: 899px) {
-  .also li.soft { display: none; }
   .hero .night .btn {
     display: inline;
     height: auto;
@@ -159,7 +158,9 @@
 }
 
 .people-list .tbl { position: relative; }
-.people-list thead th { white-space: normal; max-width: 140px; overflow-wrap: anywhere; vertical-align: bottom; }
+.people-list thead :is(th, td) { white-space: normal; max-width: 140px; overflow-wrap: anywhere; vertical-align: bottom; }
+/* The name of a column that sorts is a button, taller than the plain names beside it: one line for both. */
+.people-list thead th button { margin-bottom: -7px; }
 .people-list td.state small { display: block; }
 .people-list td.first { min-width: 190px; }
 main[data-page="people"] .head .pic .art { width: 128px; }

@@ -31,7 +31,7 @@
 #                       (default distro/.work/iso-storage; CI: /var/lib/containers/storage);
 #      ISO_HELPER_NAME  name of the helper container (default alpha-os-iso);
 #      MAX_ISO_BYTES    size limit (default 1.9 GiB, Desktop 3.9 GiB);
-#      APP_RPM, KINOLUNE_VERSION, KINOLUNE_CHANNEL  the app of Desktop, as in build-image.sh;
+#      APP_RPM, KINOLUNE_VERSION, KINOLUNE_CHANNEL, KINOLUNE_FLATHUB  the app and the store of Desktop, as in build-image.sh;
 #      KINOLUNE_ACCOUNT_URL  the sign-in of the media server, without it there is none;
 #      PA_TMDB_API_KEY  the key of the media server, without it there are no posters;
 #      ALPHA_SIGNATURE_POLICY, ALPHA_IMAGE_REPO  passed to the OS build (see Containerfile);
@@ -162,7 +162,8 @@ if [[ -z "${PAYLOAD_IMAGE}" ]]; then
             --build-context app-rpm=/src/app-rpm
             --build-context linux-repo=/src/linux-repo
             --build-arg "KINOLUNE_VERSION=${KINOLUNE_VERSION:-}"
-            --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}")
+            --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}"
+            --build-arg "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB:-yes}")
     fi
     # -e with a bare name: the value is taken from here and is in no command line.
     "${ENGINE}" exec -i ${key[0]:+-e PA_TMDB_API_KEY} "${ISO_HELPER_NAME}" \

@@ -277,7 +277,7 @@ func (m *Model) viewDisk(cw int) []string {
 
 func (m *Model) findingLines(d disks.Disk, limit int) []string {
 	var out []string
-	for i, f := range d.Findings {
+	for i, f := range telling(d.Findings) {
 		if i == limit {
 			out = append(out, "  "+tr(m.lang, "disk.more", len(d.Findings)-limit))
 			break
@@ -285,6 +285,21 @@ func (m *Model) findingLines(d disks.Disk, limit int) []string {
 		out = append(out, "  "+findingText(m.lang, f))
 	}
 	return out
+}
+
+// telling puts first what a person knows the disk by (Windows, file systems, arrays):
+// the partition table and the EFI partition are on every disk with a system, and only
+// the first lines are shown (BUG-933).
+func telling(in []disks.Finding) []disks.Finding {
+	var first, last []disks.Finding
+	for _, f := range in {
+		if f.Kind == disks.FindingPartitionTable || f.Kind == disks.FindingEFISystem {
+			last = append(last, f)
+		} else {
+			first = append(first, f)
+		}
+	}
+	return append(first, last...)
 }
 
 var formTitles = map[screen][2]string{

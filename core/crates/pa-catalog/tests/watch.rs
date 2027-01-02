@@ -351,3 +351,45 @@ fn folders_of_other_people_do_not_stop_the_watch() {
         std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
+
+/// A server that is switched off: the call ends only after its own timeout.
+#[derive(Debug)]
+struct Silent {
+    asked: mpsc::SyncSender<()>,
+    timeout: Duration,
+}
+
+impl pa_catalog::Connector for Silent {
+    fn connect(
+        &self,
+        source: &pa_catalog::Source,
+    ) -> Result<Arc<dyn pa_vfs::Vfs>, pa_catalog::Error> {
+        let _ = self.asked.try_send(());
+        std::thread::sleep(self.timeout);
+        Err(pa_catalog::Error::Io(format!("{}: timed out", source.id)))
+    }
+}
+
+/// BUG-975: Android drops the library on its main thread. A server that does
+/// not answer held it for half a minute, and the app did not open again.
+#[test]
+fn closing_does_not_wait_for_a_silent_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let cat = Arc::new(Catalog::open(dir.path().join("library.db")).unwrap());
+    cat.add_source(None, "smb", "NAS", "smb://nas.local/media", None)
+        .unwrap();
+    let (asked, called) = mpsc::sync_channel(1);
+    let timeout = Duration::from_secs(6);
+    cat.set_connector(Arc::new(Silent { asked, timeout }));
+    let (watcher, _rx) = start(
+        &cat,
+        WatchOptions {
+            scan_on_start: true,
+            ..WatchOptions::default()
+        },
+    );
+    called.recv_timeout(LIMIT).expect("the server is asked");
+    let t = Instant::now();
+    drop(watcher);
+    assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+}

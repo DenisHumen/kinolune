@@ -547,6 +547,25 @@ fn work_folders(tx: &Transaction<'_>, work: i64) -> Result<Vec<(i64, String, i64
     Ok(out)
 }
 
+/// The files of a film in `source`, each as the place of a rule.
+fn film_files(
+    tx: &Transaction<'_>,
+    source: i64,
+    work: i64,
+) -> Result<Vec<(i64, String, i64)>, Error> {
+    let mut stmt = tx.prepare(
+        "SELECT trim(f.path, '/'), m.id FROM matches m JOIN files f ON f.id = m.file_id
+         WHERE m.work_id = ?1 AND f.source_id = ?2 AND m.state <> 'rejected'
+           AND f.missing_since_ms IS NULL
+         ORDER BY f.path LIMIT ?3",
+    )?;
+    let limit = i64::try_from(MAX_FILES).unwrap_or(i64::MAX);
+    let rows = stmt.query_map(params![work, source, limit], |r| {
+        Ok((source, r.get(0)?, r.get(1)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// What the fixed files of `work` under `prefix` of `source` say: one
 /// template per naming, with the place its number lands most often.
 fn learn_templates(
@@ -653,6 +672,7 @@ pub(crate) fn teach(
         return Ok(Vec::new());
     };
     let mut ids = Vec::new();
+    let mut places = Vec::new();
     for (source, prefix, match_id) in work_folders(tx, work)? {
         let other: Option<i64> = tx
             .query_row(
@@ -662,17 +682,24 @@ pub(crate) fn teach(
                 |r| r.get(0),
             )
             .optional()?;
-        if other.is_some_and(|w| w != work) {
-            // The folder already teaches another work (loose files of two
-            // fixed shows in one folder): the first rule stays; this
-            // work's files keep their decisions and new ones join it by
-            // title.
+        if other.is_none_or(|w| w == work) {
+            places.push((source, prefix, match_id));
+        } else if kind == "movie" {
+            // BUG-940: loose films in one folder, and it has the rule of
+            // another: each file of this one gets a rule of its own, or the
+            // other devices never hear of the fix.
+            places.extend(film_files(tx, source, work)?);
+        } else {
+            // Loose files of two fixed shows in one folder: the first rule
+            // stays; this work's files keep their decisions and new ones
+            // join it by title.
             tracing::info!(
                 target: "pa_catalog::folder_rules",
                 work, source, "folder already has a rule of another work"
             );
-            continue;
         }
+    }
+    for (source, prefix, match_id) in places {
         let templates = if kind == "movie" {
             Vec::new()
         } else {
@@ -1067,6 +1094,23 @@ pub struct SyncedRule {
     pub files: Vec<String>,
 }
 
+impl SyncedRule {
+    /// What the person made of the work. «A show» said of a work that the same
+    /// device calls anime is «not a film»: the words are of the time before the
+    /// providers knew it, and a show is no less anime (BUG-832).
+    fn kind_override(&self) -> Option<&str> {
+        let kind = self
+            .kind_override
+            .as_deref()
+            .filter(|k| matches!(*k, "movie" | "show" | "anime"))?;
+        Some(if kind == "show" && self.work.kind == "anime" {
+            "anime"
+        } else {
+            kind
+        })
+    }
+}
+
 /// Files a synced movie names at most (its versions and parts).
 const MAX_FILES: usize = 16;
 
@@ -1338,11 +1382,7 @@ fn resolve(
 ) -> Result<i64, Error> {
     let (source, prefix) = (place.source, place.prefix.as_str());
     let work = resolve_work(tx, &rule.work, now)?;
-    if let Some(k) = rule
-        .kind_override
-        .as_deref()
-        .filter(|k| matches!(*k, "movie" | "show" | "anime"))
-    {
+    if let Some(k) = rule.kind_override() {
         tx.execute(
             // Only anime has a type of its own (BUG-753).
             "UPDATE works SET kind = ?2, anime_type = CASE WHEN ?2 = 'anime' THEN anime_type END
@@ -1369,7 +1409,7 @@ fn resolve(
             scheme,
             rule.offset,
             rule.season.filter(|s| *s >= 0),
-            rule.kind_override,
+            rule.kind_override(),
             now,
             json(
                 &rule
@@ -1459,7 +1499,11 @@ pub(crate) fn resolve_received(conn: &mut Connection, source_id: i64) -> Result<
     let waiting: Vec<(String, String)> = {
         let mut stmt = conn.prepare(
             "SELECT rule_key, rule FROM folder_rule_sync
-             WHERE state = 'received' AND rule IS NOT NULL AND substr(rule_key, 1, ?2) = ?1",
+             WHERE rule IS NOT NULL AND substr(rule_key, 1, ?2) = ?1
+               AND (state = 'received'
+                 -- BUG-832: taken before and made an anime a plain show.
+                 OR state = 'synced' AND json_extract(rule, '$.kind_override') = 'show'
+                    AND json_extract(rule, '$.work.kind') = 'anime')",
         )?;
         let prefix = format!("{sync_id}:");
         stmt.query_map(
