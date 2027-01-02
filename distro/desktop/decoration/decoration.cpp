@@ -14,6 +14,7 @@
 #include <KPluginFactory>
 
 #include <QIcon>
+#include <QList>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -131,6 +132,14 @@ public:
         }
     }
 
+    // Where the pointer hits it, and the circle and the glyph in it: they are not
+    // in the middle when the button reaches an edge of the screen.
+    void place(const QSizeF &hit, const QPointF &middle)
+    {
+        m_middle = middle;
+        setGeometry(QRectF(geometry().topLeft(), hit));
+    }
+
     void paint(QPainter *painter, const QRectF &repaintArea) override
     {
         if (!isVisible() || !geometry().intersects(repaintArea)) {
@@ -143,7 +152,7 @@ public:
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->translate(geometry().center());
+        painter->translate(geometry().topLeft() + m_middle);
         if (type() == DecorationButtonType::Menu) {
             w->icon().paint(painter, QRect(-8, -8, 16, 16));
             painter->restore();
@@ -216,6 +225,8 @@ private:
             }
         }
     }
+
+    QPointF m_middle{ButtonSize / 2, ButtonSize / 2};
 };
 
 class KinoluneDecoration : public Decoration
@@ -250,7 +261,13 @@ public:
         connect(settings().get(), &DecorationSettings::decorationButtonsLeftChanged, this, relayout, Qt::QueuedConnection);
         connect(settings().get(), &DecorationSettings::decorationButtonsRightChanged, this, relayout, Qt::QueuedConnection);
         for (auto *group : {m_left, m_right}) {
-            connect(group, &DecorationButtonGroup::geometryChanged, this, [this] { update(); });
+            connect(group, &DecorationButtonGroup::geometryChanged, this, [this] {
+                // A button came or went; the group is still at work, so a moment later.
+                if (!m_placing) {
+                    QMetaObject::invokeMethod(this, [this] { placeButtons(); }, Qt::QueuedConnection);
+                }
+                update();
+            });
         }
         layout();
         return true;
@@ -306,7 +323,7 @@ private:
         const Qt::Edges edges = w->adjacentScreenEdges();
         m_round = !w->isMaximized() && edges == Qt::Edges();
 
-        const qreal top = titled() ? snapToPixelGrid(TitleHeight, scale) : 0;
+        const qreal top = m_top = titled() ? snapToPixelGrid(TitleHeight, scale) : 0;
         setBorders(QMarginsF(0, top, 0, 0));
         const qreal side = w->isMaximizedHorizontally() ? 0 : ResizeMargin;
         const qreal down = w->isMaximizedVertically() ? 0 : ResizeMargin;
@@ -326,15 +343,7 @@ private:
             setBorderOutline(BorderOutline(std::max(pixelSize(scale), snapToPixelGrid(1, scale)), edge, BorderRadius(radius)));
         }
 
-        for (auto *group : {m_left, m_right}) {
-            group->setSpacing(0);
-            for (auto *button : group->buttons()) {
-                button->setGeometry(QRectF(button->geometry().topLeft(), QSizeF(ButtonSize, ButtonSize)));
-            }
-        }
-        const qreal y = (top - ButtonSize) / 2;
-        m_left->setPos(QPointF(ButtonMargin, y));
-        m_right->setPos(QPointF(size().width() - ButtonMargin - m_right->geometry().width(), y));
+        placeButtons();
 
         // One picture for all windows of a kind.
         static const auto active = makeShadow(20, 24, 0.55);
@@ -343,9 +352,41 @@ private:
         update();
     }
 
+    // On a maximised window the buttons reach the edges of the screen, so that the
+    // pointer thrown into the corner closes the window. The glyphs stay in place.
+    void placeButtons()
+    {
+        m_placing = true;
+        const bool full = window()->isMaximized();
+        const qreal top = m_top; // borderTop() is still the one before this change
+        const qreal above = (top - ButtonSize) / 2;
+        for (auto *group : {m_left, m_right}) {
+            group->setSpacing(0);
+            QList<DecorationButton *> shown;
+            for (auto *button : group->buttons()) {
+                if (button->isVisible()) {
+                    shown << button;
+                }
+            }
+            for (auto *button : std::as_const(shown)) {
+                const qreal before = full && group == m_left && button == shown.first() ? ButtonMargin : 0;
+                const qreal after = full && group == m_right && button == shown.last() ? ButtonMargin : 0;
+                static_cast<KinoluneButton *>(button)->place(QSizeF(before + ButtonSize + after, full ? top : ButtonSize),
+                                                             QPointF(before + ButtonSize / 2, full ? top / 2 : ButtonSize / 2));
+            }
+        }
+        const qreal margin = full ? 0 : ButtonMargin;
+        const qreal y = full ? 0 : above;
+        m_left->setPos(QPointF(margin, y));
+        m_right->setPos(QPointF(size().width() - margin - m_right->geometry().width(), y));
+        m_placing = false;
+    }
+
     DecorationButtonGroup *m_left = nullptr;
     DecorationButtonGroup *m_right = nullptr;
+    qreal m_top = 0;
     bool m_round = true;
+    bool m_placing = false;
 };
 
 K_PLUGIN_FACTORY_WITH_JSON(KinoluneDecorationFactory, "decoration.json", registerPlugin<KinoluneDecoration>(); registerPlugin<KinoluneButton>();)

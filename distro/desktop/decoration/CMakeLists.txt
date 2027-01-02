@@ -19,3 +19,10 @@ set_target_properties(kinolune_decoration PROPERTIES PREFIX "" OUTPUT_NAME org.k
 target_compile_options(kinolune_decoration PRIVATE -Wall -Wextra -Werror=return-type)
 target_link_libraries(kinolune_decoration PRIVATE Qt6::Gui KF6::CoreAddons KDecoration3::KDecoration)
 install(TARGETS kinolune_decoration DESTINATION ${KDE_INSTALL_PLUGINDIR}/org.kde.kdecoration3)
+
+# What the pointer hits, without a compositor. Run in distro/Containerfile.
+enable_testing()
+add_executable(decoration_test decoration_test.cpp)
+target_link_libraries(decoration_test PRIVATE Qt6::Gui KF6::CoreAddons KDecoration3::KDecoration KDecoration3::KDecoration3Private)
+add_test(NAME decoration COMMAND decoration_test $<TARGET_FILE:kinolune_decoration>)
+set_tests_properties(decoration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

@@ -24,7 +24,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 | `shared-files.txt` | какие файлы `distro/rootfs` общие с Server; пропавший файл останавливает сборку |
 | `settings/` | пакет без файлов вместо `kde-settings-plasma` и `plasma-lookandfeel-fedora` (тема и обои Fedora) |
 | `theme/generate.py` | из токенов «Оникс»: цвета, стиль панели и окошек Plasma, значки, обои; `--check` — не устарели ли |
-| `decoration/` | рамка окна, плагин KWin на C++ (иначе его не сделать), собирается в `distro/Containerfile` |
+| `decoration/` | рамка окна, плагин KWin на C++ (иначе его не сделать), собирается и проверяется (`decoration_test.cpp`: куда попадает указатель) в `distro/Containerfile` |
 | `sound/generate.py` | звук при включении; `--check` — тот ли файл в образе |
 | `rootfs/` | сеанс, службы, настройки по умолчанию |
 | `tests/` | правила сеанса, пользователя и проверки здоровья; состав образа; пульт по CEC (запускает `vm-desktop.sh`) |

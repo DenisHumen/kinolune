@@ -63,6 +63,12 @@ look() { printf '[KDE]\nLookAndFeelPackage=%s\n' "$1" > /tmp/look/kdeglobals; en
 mkdir -p /tmp/look
 [ "$(look org.kinolune.onyxlight.desktop)" = /usr/share/kinolune-os/qml ] || bad "our lock screen is not used with our theme"
 [ "$(look org.kde.breeze.desktop)" = stock ] || bad "our lock screen stays after a change to Breeze"
+# The services of the user keep the variable of the last session, TV mode in between or not.
+again() { printf '[KDE]\nLookAndFeelPackage=%s\n' "$1" > /tmp/look/kdeglobals; QML_IMPORT_PATH="$2" XDG_CONFIG_HOME=/tmp/look sh -c '. /etc/xdg/plasma-workspace/env/kinolune-look.sh; env | sed -n s/^QML_IMPORT_PATH=//p'; }
+ours=/usr/share/kinolune-os/qml
+[ "$(again org.kde.breeze.desktop "${ours}"; echo .)" = "$(echo; echo .)" ] || bad "our lock screen outlives the change to Breeze"
+[ "$(again org.kde.breeze.desktop "/a:${ours}:${ours}:/b")" = /a:/b ] || bad "the change to Breeze loses other QML paths"
+[ "$(again org.kinolune.onyx.desktop "${ours}:/a")" = "${ours}:/a" ] || bad "our lock screen is named twice"
 grep -q QML_IMPORT_PATH /usr/lib/systemd/user/plasma-login.service.d/10-kinolune-look.conf || bad "the login screen is the stock one"
 for f in /etc/xdg/kscreenlockerrc /usr/lib/plasmalogin/plasmalogin.conf.d/20-kinolune.conf; do
     p="$(sed -n 's#^Image=file://##p' "${f}")"

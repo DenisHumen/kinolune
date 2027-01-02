@@ -158,6 +158,7 @@ RUN dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --
 COPY desktop/decoration/ /src/
 RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
     cmake --build /tmp/build && \
+    ctest --test-dir /tmp/build --output-on-failure && \
     DESTDIR=/out cmake --install /tmp/build --strip
 
 FROM ${BASE_IMAGE} AS desktop
