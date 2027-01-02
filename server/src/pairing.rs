@@ -19,6 +19,8 @@
 //!   are closed with `unauthorized`, its sessions end (SRV-003), the family
 //!   key rotates, and connected members get the new roster and key.
 
+mod account;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,6 +32,8 @@ use pa_pairing::{Device, DeviceIdentity, DeviceKind, Family, FamilyUpdate};
 use pa_secrets::{EncryptedFileStore, SecretStore};
 use serde::Serialize;
 use tokio::sync::broadcast;
+
+pub(crate) use account::AccountDevice;
 
 use crate::Error;
 use crate::config::{ENV_SECRETS_KEY_FILE, SecretsConfig};

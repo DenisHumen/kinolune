@@ -214,8 +214,10 @@ pub struct AccountWish {
     pub moves: bool,
 }
 
-/// Cloud sync of one library.
-#[derive(Debug)]
+/// Cloud sync of one library. [`CloudRounds::default`] hears of no changes:
+/// for a home server, which only keeps up with the family
+/// ([`CloudRounds::letters`]).
+#[derive(Debug, Default)]
 pub struct CloudRounds {
     /// A change was announced and no round ran since.
     pending: Arc<AtomicBool>,
@@ -549,6 +551,41 @@ impl CloudRounds {
             peer.library_changed();
         }
         Ok(run.status)
+    }
+
+    /// The letters of the family alone (SUB-044): a home server hears which
+    /// devices came and went, and tells of those it let in. The library does
+    /// not go to the cloud.
+    pub fn letters(
+        &self,
+        catalog: &Catalog,
+        peer: &impl CloudPeer,
+        access: CloudAccess,
+    ) -> Result<(), Error> {
+        if !allowed_backend(&access.base_url) {
+            return Err(Error::Sync("the backend must be https".into()));
+        }
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let account = name_of(&access.account_id);
+        // Of another account (BUG-724): its devices are none of theirs.
+        let Some(mut known) = peer.account_tie().filter(|t| t.account == account) else {
+            return Ok(());
+        };
+        let cache = self.cache_of(&access);
+        let fs = storage(access, cache);
+        if let Some(letter) = known.letter.take() {
+            write_letter(&fs, &letter).map_err(refused)?;
+            peer.tie_account(&known).map_err(Error::Sync)?;
+        }
+        catalog.set_cloud_sync(true, peer.device_id())?;
+        catalog.exchange_family_mail(
+            peer.device_id(),
+            &fs,
+            &mut |text| self.take_mail(peer, text),
+            &mut || peer.family_mail(),
+        );
+        fs.done();
+        Ok(())
     }
 
     /// A letter of another device, unless it was read already.
