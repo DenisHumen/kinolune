@@ -270,7 +270,8 @@ impl Index {
     pub(crate) fn build(conn: &Connection) -> Result<Self, Error> {
         let mut index = Self::default();
 
-        // Present files of movies and shows, grouped by work.
+        // Present files of movies and shows, grouped by work. The same files
+        // the lists show: extras count neither as works nor in the total.
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT m.work_id, w.kind, w.title, w.year, w.runtime_ms,
                     f.source_id, {ADDED_AT}, {PLAY_DURATION}, f.video_json IS NOT NULL,
@@ -280,6 +281,9 @@ impl Index {
              JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
              JOIN works w ON w.id = m.work_id
              WHERE m.state <> 'rejected'
+               AND NOT EXISTS (SELECT 1 FROM file_group_members gm
+                               WHERE gm.file_id = f.id
+                                 AND gm.role IN ('extra', 'sample', 'ignore'))
                AND {FILE_VISIBLE} AND {WORK_ALLOWED}
              ORDER BY m.work_id"
         ))?;
