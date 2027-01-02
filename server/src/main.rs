@@ -181,6 +181,14 @@ fn main() -> ExitCode {
         let dir = std::env::var_os("ALPHA_MEDIA_DATA_DIR").map_or_else(PathBuf::new, PathBuf::from);
         if let Err(e) = pa_server::keeper::split(uid, &dir) {
             eprintln!("alpha-media: cannot give up the rights of root: {e}");
+            // BUG-752: a compose file from before SRV-030.
+            if e.raw_os_error() == Some(libc::EPERM) {
+                eprintln!(
+                    "alpha-media: this container may not change its user. In compose.yaml add \
+                     the line  user: \"{uid}:{uid}\"  to the service, or take the new \
+                     compose.yaml of this version. Your data are not touched"
+                );
+            }
             return ExitCode::FAILURE;
         }
     }
@@ -277,8 +285,10 @@ fn run(config: &Config) -> Result<(), pa_server::Error> {
         let compat = server.compat().start();
         // SUB-030: one anonymous mark a day, once the administrator was told.
         let count = server.install_count().start();
+        // SUB-044: the family of the account the server is signed in to.
+        let account = server.account().start();
         let result = server.run(shutdown_signal()).await;
-        for task in [compat, count].into_iter().flatten() {
+        for task in [compat, count, account].into_iter().flatten() {
             task.abort();
         }
         result

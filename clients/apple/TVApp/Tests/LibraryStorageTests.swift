@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-006: the library lives in Application Support, images in Caches, and
+// TV-006: the library and the images live in Caches, each in its own place, and
 // after the system purges Caches the images come back without losing watch
 // progress. BUG-090: all of it on the core's library (kinolune-core.db).
 import Foundation
@@ -82,9 +82,31 @@ final class LibraryStorageTests: XCTestCase {
 
     private func purgeCaches() throws {
         // What tvOS does when space is low: the whole Library/Caches goes.
-        let caches = root.appendingPathComponent("Library/Caches", isDirectory: true)
+        let caches = layout.cacheDirectory
         try FileManager.default.removeItem(at: caches)
         XCTAssertFalse(FileManager.default.fileExists(atPath: layout.imagesDirectory.path))
+    }
+
+    // TV-023: the playlists made on the phone are shelves of Home.
+    func testThePlaylistsOfThePersonAreOnHome() throws {
+        let library = try startedLibrary()
+        try CoreLibrarySeed.execute("""
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 1, id, 'Evening', 'video', 1, 2 FROM profiles LIMIT 1;
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 2, id, 'Nothing here', 'video', 1, 3 FROM profiles LIMIT 1;
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 3, id, 'Songs', 'audio', 1, 4 FROM profiles LIMIT 1;
+        INSERT INTO playlist_items (playlist_id, position, media_key, added_at_ms) VALUES
+          (1, 0, 'tmdb:movie:102', 1), (1, 1, 'tmdb:episode:9000:1:1', 1), (1, 2, 'tmdb:movie:101', 1),
+          (2, 0, 'tmdb:movie:777', 1);
+        """, at: layout.databaseURL)
+        let lists = try library.home(rowLimit: 2).playlists
+        XCTAssertEqual(lists.map(\.name), ["Evening"])
+        XCTAssertEqual(lists.first?.items.map(\.cardTitle), ["Sample Movie 2", "Sample Show"])
+        XCTAssertEqual(lists.first?.items.first?.progress ?? 0, 0.2, accuracy: 0.001)
+        XCTAssertEqual(lists.first?.items.last?.posterURL?.absoluteString, CoreLibrarySeed.poster("s900"))
+        XCTAssertEqual(try library.home(rowLimit: 20).playlists.first?.items.count, 3)
     }
 
     // MARK: done when (BUG-090)
@@ -319,17 +341,136 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertEqual(cache.data(for: url.absoluteString), FakeImageSource.picture(url.absoluteString))
     }
 
+    /// BUG-807: the network returns while the card is on screen.
+    func testAPictureThatFailedIsAskedForAgain() async throws {
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        let source = FakeImageSource(bodies: [Data(), Data(), Data()])
+        let loader = CachedImageLoader(cache: ImageCache(directory: layout.imagesDirectory), source: source)
+        let image = await loader.imageWhenThere(url, pauses: [.milliseconds(1), .milliseconds(2)])
+        XCTAssertNotNil(image)
+        XCTAssertEqual(source.requests.count, 4, "the last pause repeats")
+    }
+
+    /// BUG-807: nothing is asked for after the card is gone.
+    func testACardThatIsGoneStopsAsking() async throws {
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        let source = FakeImageSource(silent: true)
+        let loader = CachedImageLoader(cache: ImageCache(directory: layout.imagesDirectory), source: source)
+        let card = Task { await loader.imageWhenThere(url, pauses: [.seconds(60)]) }
+        for _ in 0 ..< 500 where source.requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        card.cancel()
+        let image = await card.value
+        XCTAssertNil(image)
+        XCTAssertEqual(source.requests.count, 1)
+    }
+
+    func testALiveFrameThatFailedIsNotAskedForAgain() async throws {
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=1"))
+        let source = FakeImageSource(silent: true)
+        let loader = CachedImageLoader(cache: nil, source: source)
+        let image = await loader.imageWhenThere(url, pauses: [.milliseconds(1)])
+        XCTAssertNil(image)
+        XCTAssertEqual(source.requests.count, 1)
+    }
+
+    /// BUG-734: a frame of a live stream is fetched each time and never kept
+    /// on disk; the avatar of the channel is.
+    func testALivePreviewDoesNotTouchTheDisk() async throws {
+        let cache = ImageCache(directory: layout.imagesDirectory)
+        let source = FakeImageSource()
+        let loader = CachedImageLoader(cache: cache, source: source)
+        let preview = "https://img.invalid/previews-ttv/live_user_sample-640x360.jpg"
+        let first = try XCTUnwrap(LivePreview.url(preview, fetchedAt: Date(timeIntervalSince1970: 6000)))
+        let next = try XCTUnwrap(LivePreview.url(preview, fetchedAt: Date(timeIntervalSince1970: 6060)))
+        XCTAssertEqual(first.absoluteString, preview + "?v=100")
+        XCTAssertEqual(next.absoluteString, preview + "?v=101")
+        try cache.store(FakeImageSource.png, for: first.absoluteString)
+        for url in [first, next] {
+            let image = await loader.image(url)
+            XCTAssertNotNil(image)
+        }
+        XCTAssertEqual(source.requests, [first.absoluteString, next.absoluteString])
+        XCTAssertFalse(cache.contains(next.absoluteString))
+
+        let avatar = try XCTUnwrap(LivePreview.url("https://img.invalid/avatar.png", fetchedAt: Date()))
+        XCTAssertEqual(avatar.absoluteString, "https://img.invalid/avatar.png")
+        let image = await loader.image(avatar)
+        XCTAssertNotNil(image)
+        XCTAssertTrue(cache.contains(avatar.absoluteString))
+    }
+
+    func testTheFrameBeforeStaysOnlyForTheSameStream() throws {
+        func url(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text)) }
+        let a = try url("https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=1")
+        XCTAssertTrue(LivePreview.same(a, try url("https://img.invalid/previews-ttv/live_user_a-640x360.jpg?v=2")))
+        XCTAssertFalse(LivePreview.same(a, try url("https://img.invalid/previews-ttv/live_user_b-640x360.jpg?v=2")))
+        let poster = try url("https://img.invalid/poster.jpg?v=1")
+        XCTAssertFalse(LivePreview.same(poster, try url("https://img.invalid/poster.jpg?v=2")))
+        XCTAssertEqual(
+            LivePreview.url("https://img.invalid/previews-ttv/a.jpg?x=1", fetchedAt: Date(timeIntervalSince1970: 60))?.absoluteString,
+            "https://img.invalid/previews-ttv/a.jpg?x=1&v=1"
+        )
+    }
+
+    /// BUG-734: a small card does not hold the cover of Now Playing.
+    func testASmallCardGetsASmallPicture() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600), format: format).pngData {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 600))
+        }
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/cover.png"))
+        let loader = CachedImageLoader(
+            cache: ImageCache(directory: layout.imagesDirectory), source: FakeImageSource(bodies: [cover])
+        )
+        let small = await loader.image(url, pixels: 128)
+        // The shorter side fills the square card.
+        XCTAssertEqual(small?.cgImage?.height, 128)
+        XCTAssertEqual(small?.cgImage?.width, 256)
+        XCTAssertNotNil(loader.ready(url, pixels: 128))
+        XCTAssertNil(loader.ready(url), "Now Playing asks for the whole one")
+        let whole = await loader.image(url)
+        XCTAssertEqual(whole?.cgImage?.width, 1200)
+        let larger = await loader.image(url, pixels: 800)
+        XCTAssertEqual(larger?.cgImage?.width, 1200, "never enlarged")
+    }
+
+    /// BUG-734: the page of an album opens with the picture of its card.
+    @MainActor
+    func testAPageShowsTheCardsPictureUntilTheWholeOneIsThere() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: format).pngData {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        }
+        let url = try XCTUnwrap(URL(string: "https://img.invalid/album.png"))
+        let loader = CachedImageLoader(
+            cache: ImageCache(directory: layout.imagesDirectory), source: FakeImageSource(bodies: [cover])
+        )
+        XCTAssertNil(loader.atOnce(url))
+        _ = await loader.image(url, pixels: Int(MusicCard.width * 2))
+        XCTAssertEqual(loader.atOnce(url)?.cgImage?.width, CachedImageLoader.cardPixels)
+        XCTAssertNil(loader.ready(url), "the whole one is still loaded")
+        XCTAssertNil(loader.atOnce(url, pixels: 128), "only for the whole picture")
+        _ = await loader.image(url)
+        XCTAssertEqual(loader.atOnce(url)?.cgImage?.width, 1200)
+    }
+
     // MARK: layout
 
-    func testDatabaseIsInApplicationSupportAndImagesInCaches() throws {
+    /// BUG-489: an Apple TV lets an app write nowhere else.
+    func testEverythingIsInCachesAndTheLibraryIsNotAmongTheImages() throws {
         let app = try StorageLayout.appContainer()
-        XCTAssertTrue(app.databaseURL.path.hasSuffix("Library/Application Support/Kinolune/kinolune-core.db"),
+        XCTAssertTrue(app.databaseURL.path.hasSuffix("Library/Caches/KinoluneData/kinolune-core.db"),
                       app.databaseURL.path)
         XCTAssertTrue(app.imagesDirectory.path.hasSuffix("Library/Caches/Kinolune/images"),
                       app.imagesDirectory.path)
         XCTAssertTrue(app.cacheMarkerURL.path.contains("/Library/Caches/"))
-        XCTAssertEqual(app.dataDirectory.deletingLastPathComponent().deletingLastPathComponent(),
-                       app.cacheDirectory.deletingLastPathComponent().deletingLastPathComponent())
+        XCTAssertFalse(app.dataDirectory.path.hasPrefix(app.cacheDirectory.path + "/"))
+        XCTAssertEqual(app.dataDirectory.deletingLastPathComponent(),
+                       app.cacheDirectory.deletingLastPathComponent())
     }
 
     func testImageKeysAreStableAndDistinct() {

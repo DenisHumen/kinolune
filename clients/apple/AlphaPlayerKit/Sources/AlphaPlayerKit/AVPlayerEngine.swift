@@ -115,6 +115,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var droppedFrames: UInt64 = 0
     private var lastPositionAt = Date.distantPast
     private var clockWatch = 0
+    private var arrival = ArrivalWatch()
     private var timeObserver: Any?
     private var itemObservations: [NSKeyValueObservation] = []
     private var itemNotifications: [NSObjectProtocol] = []
@@ -301,6 +302,23 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             runClock()
             emit(.playingChanged(playing: true))
         }
+        arrival = ArrivalWatch()
+        watchArrival(generation)
+    }
+
+    private func watchArrival(_ generation: Int) {
+        queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, !self.closed, generation == self.loadGeneration, self.current.loaded,
+                  let item = self.player.currentItem else { return }
+            let waiting = self.current.playing && !self.player.isExternalPlaybackActive
+                && self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            let end = item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds }
+            if self.arrival.lost(waiting: waiting, end: end, now: Date()) {
+                self.failed(generation, URLError(.networkConnectionLost))
+            } else {
+                self.watchArrival(generation)
+            }
+        }
     }
 
     private func failed(_ generation: Int, _ error: Error?) {
@@ -312,9 +330,21 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             emit(.error(error: .Source(details: "cannot open \(uri): \(reason)")))
         } else if current.loaded {
             player.pause()
-            emit(.error(error: .Decoder(details: reason)))
+            emit(.error(error: Self.lostSource(error) ? .Source(details: reason) : .Decoder(details: reason)))
         }
         log("AVPlayer: \(reason)")
+    }
+
+    /// Whether the network or the server took the file away, and not the file
+    /// itself is bad: such a film goes on when its source is back (BUG-808).
+    static func lostSource(_ error: Error?) -> Bool {
+        var next = error as NSError?
+        for _ in 0..<5 {
+            guard let error = next else { return false }
+            if error.domain == NSURLErrorDomain { return true }
+            next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
     }
 
     // MARK: - Playback

@@ -30,6 +30,7 @@
 |---|---|---|---|
 | Личные ключи разработчика к TMDB, Fanart.tv, OpenSubtitles, Subdl, AcoustID | `.env.local` разработчика | локальные сборки и тесты | имена переменных — в `.env.example` |
 | Ключи проекта к TMDB, Fanart.tv, OpenSubtitles, AcoustID | Secrets окружений `release` и `store` | релизные сборки (PKG) | регистрирует владелец (LEGAL-002) |
+| Ключ проекта к TMDB (`PA_TMDB_API_KEY`) для серверов | Secret репозитория | сервер для Docker и Linux (`server.yml`), образ и ISO Kinolune OS (`distro.yml`, `distro-iso.yml`); без него сервер не находит обложек | добавлен владельцем |
 | Ключ проекта Subdl (`PA_SUBDL_API_KEY`, PLAY-016) | Secret репозитория (виден всем окружениям) | релизные сборки: `CARGO_PA_SUBDL_API_KEY` в `release-app.yml` | добавлен владельцем |
 | Личные ключи разработчика к TMDB, Fanart.tv, OpenSubtitles, AcoustID, Last.fm | `.env.local` разработчика | локальные сборки и тесты | имена переменных — в `.env.example` |
 | Ключи проекта к TMDB, Fanart.tv, OpenSubtitles, AcoustID, Last.fm (`PA_LASTFM_API_KEY`, `PA_LASTFM_SECRET`, MUS-015) | Secrets окружений `release` и `store` | релизные сборки (PKG) | регистрирует владелец (LEGAL-002) |

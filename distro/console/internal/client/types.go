@@ -64,6 +64,8 @@ type Storage struct {
 	Disks []Candidate `json:"disks"`
 	// Archives are the media archives (DIST-023).
 	Archives []Archive `json:"archives"`
+	// CanEncrypt: a new pool may be encrypted, its key has a safe place (DIST-063).
+	CanEncrypt bool `json:"can_encrypt"`
 }
 
 // Archive is a media archive: disks with files and one that protects them.
@@ -103,10 +105,14 @@ type ArchiveDisk struct {
 
 // Pool is a storage pool.
 type Pool struct {
-	Name    string      `json:"name"`
-	Title   string      `json:"title"`
-	Layout  string      `json:"layout"`
-	UUID    string      `json:"uuid"`
+	Name   string `json:"name"`
+	Title  string `json:"title"`
+	Layout string `json:"layout"`
+	UUID   string `json:"uuid"`
+	// Encrypted: its disks are (DIST-063).
+	Encrypted bool `json:"encrypted"`
+	// System: it is a part of the system disk (DIST-077).
+	System  bool        `json:"system"`
 	Mounted bool        `json:"mounted"`
 	Size    uint64      `json:"size"`
 	Free    uint64      `json:"free"`

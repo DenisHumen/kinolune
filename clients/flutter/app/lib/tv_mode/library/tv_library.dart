@@ -4,9 +4,11 @@
 // number and a wall of posters. One button on the right says in words how
 // they are chosen and opens a sheet with everything there is to choose.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -35,6 +37,7 @@ class TvLibraryHead extends StatelessWidget {
     required this.last,
     required this.onFocus,
     required this.onOpen,
+    this.empty = false,
   });
 
   final String title;
@@ -42,6 +45,9 @@ class TvLibraryHead extends StatelessWidget {
 
   /// «Recently added · unwatched».
   final String choice;
+
+  /// Nothing to sort or to choose from: no button.
+  final bool empty;
 
   /// From the menu the remote goes to a poster, past the button.
   final bool reachable;
@@ -67,58 +73,59 @@ class TvLibraryHead extends StatelessWidget {
             Text('$n', style: _text(31, color: TvColours.textSecond)),
           ],
           SizedBox(width: tvPx(40)),
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TvAside(
-                last: last,
-                child: KFocusable(
-                  key: const ValueKey('tv-library-choice'),
-                  focusable: reachable,
-                  onActivate: onOpen,
-                  onFocusChange: onFocus,
-                  radius: tvPx(33),
-                  focusScale: 1,
-                  light: false,
-                  shadow: false,
-                  frame: false,
-                  semanticLabel: choice,
-                  builder: (context, focused) => TvMatte(
-                    focused: focused,
+          if (!empty)
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TvAside(
+                  last: last,
+                  child: KFocusable(
+                    key: const ValueKey('tv-library-choice'),
+                    focusable: reachable,
+                    onActivate: onOpen,
+                    onFocusChange: onFocus,
                     radius: tvPx(33),
-                    padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
-                    child: SizedBox(
-                      height: tvPx(66),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: ExcludeSemantics(
-                              child: Text(
-                                choice,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _text(
-                                  29,
-                                  color: TvMatte.ink(focused: focused),
+                    focusScale: 1,
+                    light: false,
+                    shadow: false,
+                    frame: false,
+                    semanticLabel: choice,
+                    builder: (context, focused) => TvMatte(
+                      focused: focused,
+                      radius: tvPx(33),
+                      padding: EdgeInsets.symmetric(horizontal: tvPx(32)),
+                      child: SizedBox(
+                        height: tvPx(66),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  choice,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _text(
+                                    29,
+                                    color: TvMatte.ink(focused: focused),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          SizedBox(width: tvPx(12)),
-                          Icon(
-                            Icons.expand_more_rounded,
-                            size: tvPx(36),
-                            color: TvMatte.ink(focused: focused),
-                          ),
-                        ],
+                            SizedBox(width: tvPx(12)),
+                            Icon(
+                              Icons.expand_more_rounded,
+                              size: tvPx(36),
+                              color: TvMatte.ink(focused: focused),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -282,6 +289,34 @@ class _Line extends StatelessWidget {
   /// The remote starts here.
   final bool first;
 
+  /// BUG-686: a neighbour or the heading over the line stays in sight, and
+  /// the line does not stand on the edge of the glass.
+  void _inSight(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final line = context.findRenderObject();
+      final view = RenderAbstractViewport.maybeOf(line);
+      final p = Scrollable.maybeOf(context)?.position;
+      if (line == null || view == null || p == null) return;
+      final room = tvPx(96);
+      final low = view.getOffsetToReveal(line, 1).offset + room;
+      final high = view.getOffsetToReveal(line, 0).offset - room;
+      if (low > high) return;
+      final to = p.pixels
+          .clamp(low, high)
+          .clamp(p.minScrollExtent, p.maxScrollExtent);
+      if ((to - p.pixels).abs() < .5) return;
+      final motion = PaMotion.of(context);
+      if (motion.reduceMotion) {
+        p.jumpTo(to);
+      } else {
+        unawaited(
+          p.animateTo(to, duration: KMotion.focus, curve: motion.standard),
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: tvPx(8)),
@@ -289,6 +324,9 @@ class _Line extends StatelessWidget {
       key: ValueKey('tv-choice-${choice.id}'),
       autofocus: first,
       onActivate: choice.onTap,
+      onFocusChange: (on) {
+        if (on) _inSight(context);
+      },
       radius: tvPx(20),
       focusScale: 1,
       light: false,

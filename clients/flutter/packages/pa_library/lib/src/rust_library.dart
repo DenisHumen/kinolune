@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data' show Uint8List;
 
@@ -35,6 +36,7 @@ import 'music.dart';
 import 'music_tags.dart';
 import 'online_subtitles.dart';
 import 'open_library.dart';
+import 'people.dart';
 import 'play_parts.dart';
 import 'remote_access.dart';
 import 'playback_session.dart';
@@ -85,6 +87,7 @@ class RustLibrary
         LibraryParts,
         LibraryDisc,
         LibraryDiscMenu,
+        LibraryDriveDiscs,
         LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
@@ -96,6 +99,7 @@ class RustLibrary
         LibraryRepairs,
         LibrarySkipSegments,
         LibraryMusicMetadata,
+        LibraryPeople,
         LibraryAutoRecognition,
         LibraryContentKinds,
         LibraryTrailers,
@@ -150,13 +154,19 @@ class RustLibrary
   /// BUG-076: asks the core every hour to check the database for damage;
   /// the core checks at most once a day and repairs a damaged file in
   /// place. [openAppLibrary] turns it on.
+  ///
+  /// UI-076: the first time soon after the opening, which reads the whole
+  /// file only when it was not closed in order.
   bool get integrityChecks => _integrityTimer != null;
   set integrityChecks(bool on) {
     _integrityTimer?.cancel();
     _integrityTimer = null;
     if (!on || _closed) return;
-    _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+    _integrityTimer = Timer(integrityCheckAfterOpen, () {
       unawaited(_checkIntegrity(force: false));
+      _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+        unawaited(_checkIntegrity(force: false));
+      });
     });
   }
 
@@ -164,6 +174,10 @@ class RustLibrary
 
   /// How often the core is asked for its daily integrity check.
   static const integrityCheckEvery = Duration(hours: 1);
+
+  /// From the opening to the first one: Home is there and its services too.
+  /// Tests make it shorter.
+  static Duration integrityCheckAfterOpen = const Duration(seconds: 10);
 
   /// The shortest time between two forced checks: a damage the repair
   /// cannot fix must not turn every refresh of a view into a check.
@@ -343,6 +357,12 @@ class RustLibrary
   /// database (progress from another device, UI-019).
   void notifyExternalChange() => _notify();
 
+  /// Items were marked watched past [saveProgress] (BUG-731).
+  void notifyMarkedWatched() {
+    if (!_closed) _achievementsDue.add(null);
+    _notify();
+  }
+
   /// The views' reload signal: a scan, a metadata run, a decision, a
   /// change from another device. The review inbox listens to it (BUG-012).
   Stream<void> get dataChanges => _changes.stream;
@@ -387,11 +407,15 @@ class RustLibrary
       Directory(p.dirname(dbPath)).createSync(recursive: true);
     }
     final core = await CoreLibrary.open(path: path);
-    final lib = RustLibrary._(
-      core,
-      tempDir,
-      metadataCacheDir ?? p.join(p.dirname(path), 'provider-cache'),
-    );
+    final cacheDir =
+        metadataCacheDir ?? p.join(p.dirname(path), 'provider-cache');
+    final lib = RustLibrary._(core, tempDir, cacheDir);
+    try {
+      await core.shareReady(dir: cacheDir);
+    } catch (e) {
+      // SYNC-027: without it the files are read and described here.
+      developer.log('ready library not shared: $e', name: 'pa_library');
+    }
     if (secretsDir != null) await lib.connectSources(secretsDir);
     try {
       lib._streamBase = await core.streamBaseUrl();
@@ -960,6 +984,11 @@ class RustLibrary
     return streamUrl(base, i.sourceId.toInt(), rel);
   }
 
+  /// Whether [localPoster] is the picture inside a song (`01.flac/!cover`),
+  /// which only the core can take out.
+  static bool isCoverInside(String? localPoster) =>
+      localPoster?.endsWith('/!cover') ?? false;
+
   /// URL of [relPath] of source [sourceId] on the core's stream proxy at
   /// [base]: every path segment percent-encoded.
   static String streamUrl(String base, int sourceId, String relPath) {
@@ -985,7 +1014,10 @@ class RustLibrary
     // Provider art first (as v0: TMDB poster, else the local image).
     // Network sources: the poster or cover the core found next to the
     // files (LIB-007 groups), through the stream proxy (LIB-019).
-    final poster = i.posterUrl ?? (network ? _localPosterUri(i) : null);
+    // A cover inside a song (BUG-766) is no file anywhere: always so.
+    final poster =
+        i.posterUrl ??
+        (network || isCoverInside(i.localPoster) ? _localPosterUri(i) : null);
     final beside = poster != null || network
         ? null
         : switch (kind) {
@@ -1245,6 +1277,21 @@ class RustLibrary
   }
 
   @override
+  Future<List<LibraryPerson>> people(String text, {int limit = 20}) async {
+    if (text.trim().isEmpty) return const [];
+    final found = await _core.people(text: text, limit: limit.clamp(1, 500));
+    return [
+      for (final p in found)
+        LibraryPerson(
+          name: p.name,
+          photoUrl: p.profileUrl,
+          titles: p.titles,
+          acts: p.acts,
+        ),
+    ];
+  }
+
+  @override
   Future<void> saveProgress(Progress pr) async {
     await _core.saveProgress(
       itemId: pr.itemId,
@@ -1367,6 +1414,7 @@ class RustLibrary
       for (final r in f.ratings)
         if (r >= 0 && r <= 5) r,
     ]),
+    people: f.people,
     favorites: f.favorites,
   );
 
@@ -1385,6 +1433,7 @@ class RustLibrary
     categories: [for (final id in f.categories) '$id'],
     tags: f.tags,
     ratings: {...f.ratings},
+    people: f.people,
     favorites: f.favorites,
   );
 
@@ -1914,6 +1963,7 @@ class RustLibrary
         MediaWay(
           id: '${w.fileId}',
           sourceName: w.sourceName,
+          sourceId: '${w.sourceId}',
           filePath: _displayPath(w.localPath, w.sourceId, w.relPath),
           streamUri: _fileStreamUri(w.localPath, w.sourceId, w.relPath),
         ),
@@ -2045,6 +2095,12 @@ class RustLibrary
   @override
   Future<void> deletePlaylist(String id) async {
     await _core.deletePlaylist(id: _listId(id, 'playlist'));
+    _notify();
+  }
+
+  @override
+  Future<void> restorePlaylist(String id) async {
+    await _core.restorePlaylist(id: _listId(id, 'playlist'));
     _notify();
   }
 
@@ -2317,6 +2373,12 @@ class RustLibrary
   }
 
   @override
+  Future<void> restoreMusicPlaylist(String id) async {
+    await _core.restorePlaylist(id: _listId(id, 'playlist'));
+    _notifyMusic();
+  }
+
+  @override
   Future<List<LibraryItem>> musicPlaylistItems(String id) =>
       _items(_core.musicPlaylistItems(id: _listId(id, 'playlist')));
 
@@ -2338,6 +2400,25 @@ class RustLibrary
     );
     _notifyMusic();
     return removed;
+  }
+
+  @override
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds) async {
+    final added = await _core.addAllToMusicPlaylist(
+      id: _listId(id, 'playlist'),
+      itemIds: trackIds,
+    );
+    _notifyMusic();
+    return added;
+  }
+
+  @override
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds) async {
+    await _core.reorderMusicPlaylist(
+      id: _listId(id, 'playlist'),
+      itemIds: trackIds,
+    );
+    _notifyMusic();
   }
 
   // -------------------------------------------------------------------------
@@ -2894,7 +2975,74 @@ class RustLibrary
     if (file == null) return null;
     final (sourceId, relPath) = file;
     final p = await _core.discPlayback(sourceId: sourceId, relPath: relPath);
-    if (p == null) return null;
+    return p == null ? null : _discPlayback(sourceId, p);
+  }
+
+  final _serverDiscChanges = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get serverDiscChanges => _serverDiscChanges.stream;
+
+  @override
+  Stream<List<DriveDisc>> driveDiscs() =>
+      _core.driveDiscs().map((discs) => [for (final d in discs) _driveDisc(d)]);
+
+  @override
+  Future<List<DriveDisc>> serverDiscs(String sourceId) async => [
+    for (final d in await _core.serverDiscs(sourceId: int.parse(sourceId)))
+      _driveDisc(d, sourceId: sourceId),
+  ];
+
+  DriveDisc _driveDisc(CoreDriveDisc d, {String? sourceId}) => DriveDisc(
+    id: d.id,
+    name: d.name,
+    kind: switch (d.kind) {
+      'bluray' => DriveDiscKind.bluRay,
+      'dvd' => DriveDiscKind.dvd,
+      'files' => DriveDiscKind.files,
+      _ => DriveDiscKind.audioCd,
+    },
+    protection: d.protection,
+    sourceId: sourceId,
+    playback: switch (d.playback) {
+      final p? => _discPlayback(d.sourceId, p),
+      null => null,
+    },
+  );
+
+  @override
+  Future<bool> discThroughRelay(DriveDisc disc) async {
+    final source = int.tryParse(disc.sourceId ?? '');
+    if (source == null) return false;
+    return (await _core.kinoluneRelayPlay(
+      sourceId: source,
+      relPath: '.kinolune-disc/${disc.id}',
+    )).relayed;
+  }
+
+  @override
+  Future<Progress?> discProgress(String id) async {
+    final p = await _core.discPosition(id: id);
+    return p == null
+        ? null
+        : Progress(
+            itemId: id,
+            positionMs: p.positionMs,
+            durationMs: p.durationMs,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(p.updatedAtMs),
+            watched: p.watched,
+          );
+  }
+
+  @override
+  Future<void> saveDiscProgress(Progress progress) => _core.saveDiscPosition(
+    id: progress.itemId,
+    positionMs: progress.positionMs,
+    durationMs: progress.durationMs,
+    updatedAtMs: progress.updatedAt.millisecondsSinceEpoch,
+  );
+
+  DiscPlayback _discPlayback(int sourceId, CoreDiscPlayback p) {
     DiscTitle title(CoreDiscTitle t) => _discTitle(sourceId, t);
     return DiscPlayback(
       bluRay: p.kind == 'bluray',
@@ -3111,6 +3259,8 @@ class RustLibrary
 
   void _onWatchEvent(CoreWatchEvent e) {
     if (_closed) return;
+    // PLAY-020: nothing was scanned.
+    if (e.discs) return _serverDiscChanges.add('${e.sourceId}');
     _watchEvents.add(e);
     _setStatus(
       _status.copyWith(
@@ -3679,6 +3829,7 @@ class RustLibrary
     _closed = true;
     _progressGap?.cancel();
     await _watchEvents.close();
+    await _serverDiscChanges.close();
     await _statusChanges.close();
     await _changes.close();
     await _musicChanges.close();
@@ -3880,7 +4031,7 @@ class _RustLiveQuality implements LiveQuality {
   @override
   Future<ServerWay> way() async {
     final w = await _core.kinoluneAway(sourceId: _sourceId);
-    return ServerWay(away: w.away, kbps: w.linkKbps);
+    return ServerWay(away: w.away, kbps: w.linkKbps, known: w.known);
   }
 
   @override

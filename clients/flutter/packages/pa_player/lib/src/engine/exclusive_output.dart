@@ -33,11 +33,12 @@ class ExclusiveOutput {
 
   /// One mpv log message; true when the shared output has to take over.
   bool refusedBy({required String prefix, required String text}) {
-    if (!active ||
-        prefix != 'ao' ||
-        !text.contains('Failed to initialize audio driver')) {
-      return false;
-    }
+    // ALSA: the DAC was unplugged. libmpv asks it again and again and stands
+    // still; the words after the colon are in the language of the system.
+    final gone = prefix == 'ao/alsa' && text.contains('snd_pcm_status:');
+    final closed =
+        prefix == 'ao' && text.contains('Failed to initialize audio driver');
+    if (!active || !gone && !closed) return false;
     return _refused = true;
   }
 
@@ -67,6 +68,14 @@ class ExclusiveOutput {
     }
     return _holds(v('audio-out-params/format'), v('audio-params/format'));
   }
+
+  /// The output is open and something in it alters the samples. Between two
+  /// tracks nothing is known, which is neither this nor [unchanged].
+  static bool changed(Map<String, String> p) =>
+      !unchanged(p) &&
+      properties
+          .where((name) => name != 'af')
+          .every((name) => (p[name] ?? '').isNotEmpty);
 
   /// How many bits of a sample the output format [out] keeps. [packed]:
   /// Android's 24 bits in three bytes, which mpv calls `s32`.

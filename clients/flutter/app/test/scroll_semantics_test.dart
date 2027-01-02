@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-713: Windows places a node from the rectangle of the node around it. A
+// node around all the rows of a page is cut at the edge while they scroll, so
+// for a screen reader the rows stood still.
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/profiles/profiles_screen.dart';
+import 'package:kinolune/screens/about_screen.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/reader_scroll.dart';
+import 'support/test_app.dart';
+
+void main() {
+  testWidgets('the rows of a page scroll for a screen reader too', (t) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(964, 651));
+    await t.pumpWidget(
+      testApp(await demoServices(), section: Section.settings),
+    );
+    await settle(t, 8);
+    unawaited(
+      Navigator.of(t.element(find.byType(Scaffold).last))
+          .push(MaterialPageRoute<void>(builder: (_) => const AboutScreen())),
+    );
+    await settle(t, 12);
+    await expectReaderScrolls(
+      t,
+      page: find.byType(AboutScreen),
+      row: find.byKey(const ValueKey('about-repo')),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the profiles scroll for a screen reader (BUG-756)', (t) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(500, 320));
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(
+      testApp(await demoServices(), section: Section.settings),
+    );
+    await settle(t, 8);
+    unawaited(
+      Navigator.of(
+        t.element(find.byType(Scaffold).last),
+      ).push(MaterialPageRoute<void>(builder: (_) => const ProfilesScreen())),
+    );
+    await settle(t, 12);
+    await expectReaderScrolls(
+      t,
+      page: find.byType(ProfilesScreen),
+      row: find.byKey(const ValueKey('profiles-add')),
+    );
+    handle.dispose();
+  });
+}

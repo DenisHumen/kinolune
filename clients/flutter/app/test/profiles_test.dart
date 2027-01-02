@@ -17,6 +17,7 @@ import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -25,14 +26,18 @@ import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
 import 'package:kinolune/profiles/profile_avatar.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
+import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
+import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/second_click.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayRequest, PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -473,6 +478,103 @@ void main() {
     expect(_shell(t).menuSections, contains(Section.music));
   });
 
+  group('the others come after this device joined them (BUG-795)', () {
+    const sam = ProfileSettings(name: 'Sam');
+
+    Future<(FakeProfiles, ProfileController)> alone({
+      bool picker = true,
+    }) async {
+      final store = FakeProfiles();
+      final c = ProfileController(
+        store: store,
+        preferences: _prefs(picker: picker),
+      );
+      addTearDown(c.dispose);
+      await c.init();
+      expect(c.pickerPending, isFalse);
+      return (store, c);
+    }
+
+    test('it asks who is watching, once', () async {
+      final (store, c) = await alone();
+      c.askWhenOthersCome(null);
+      expect(c.pickerPending, isFalse);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isTrue);
+      expect(await c.switchTo(c.all.last), PinCheck.ok);
+      await store.createProfile(const ProfileSettings(name: 'Mia'));
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+    });
+
+    test('not without joining, not when the picker is off', () async {
+      var (store, c) = await alone();
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+
+      (store, c) = await alone(picker: false);
+      c.askWhenOthersCome(null);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+    });
+
+    test('the first round decides: nobody asks much later', () async {
+      for (final several in [true, false]) {
+        final sync = FakeDeviceSync.demo()
+          ..cloud = const CloudSyncState(enabled: true)
+          ..accountSteps = [AccountStep.joined];
+        final round = Completer<String>();
+        var tokens = 0;
+        final cloud = CloudSyncController(
+          sync: sync,
+          accountId: () => 'acc-1',
+          syncToken: () => tokens++ == 0 ? Future.value('svc') : round.future,
+          baseUrl: () => Uri.parse('https://api.example.org'),
+        );
+        addTearDown(cloud.dispose);
+        await cloud.load();
+        expect(cloud.busy, isTrue);
+        final (store, c) = await alone();
+        c.askWhenOthersCome(cloud);
+        await pumpEventQueue();
+        if (several) await store.createProfile(sam);
+        expect(c.pickerPending, isFalse);
+        round.complete('svc');
+        await pumpEventQueue();
+        expect(c.pickerPending, several);
+        if (several) continue;
+        await store.createProfile(sam);
+        await c.refresh();
+        expect(c.pickerPending, isFalse);
+      }
+    });
+
+    testWidgets('a film is not cut short', (t) async {
+      final (store, c) = await alone();
+      c.askWhenOthersCome(null);
+      await t.pumpWidget(
+        MaterialApp(
+          home: PlayerScreen(
+            request: const PlayRequest(uri: '/film.mkv', title: 'Film'),
+            onProgress: (_, _) {},
+            engineFactory: ({bool video = true}) => FakePlayerEngine(),
+          ),
+        ),
+      );
+      await settle(t, 4);
+      expect(PlayerScreen.anyOpen.value, isTrue);
+      await store.createProfile(sam);
+      await c.refresh();
+      expect(c.pickerPending, isFalse);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 4);
+      expect(c.pickerPending, isTrue);
+    });
+  });
+
   group('a TV that wakes up (DSN-073)', () {
     var now = DateTime(2026, 12, 30, 20);
 
@@ -622,6 +724,34 @@ void main() {
     expect(ctl.needsFor(own).profilePin, isTrue);
   });
 
+  testWidgets('BUG-680: the second click of a double click on a profile does '
+      'not open what comes under it', (t) async {
+    final s = await _services(kid: true, picker: true);
+    await _open(t, s);
+    await t.tap(find.byKey(const ValueKey('profile-pick-3')));
+    // The page under it has just come.
+    for (var i = 0; i < 40 && find.byType(AppShell).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(AppShell), findsOneWidget);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    final settings = find.byKey(const ValueKey('nav-settings'));
+    final before = shell.tab;
+    final there = [
+      for (final section in [Section.movies, Section.shows])
+        find.text(section.label(lookupAppLocalizations(const Locale('en')))),
+    ].firstWhere((f) => f.evaluate().isNotEmpty, orElse: () => settings);
+    final at = t.getCenter(there.first);
+    await t.tapAt(at);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(shell.tab, before, reason: 'the second click');
+    // Somebody who clicks after that means it.
+    await t.pump(AfterClick.wait);
+    await t.tapAt(at);
+    await settle(t, 4);
+    expect(shell.tab, isNot(before));
+  });
+
   testWidgets('the kid picks the kid profile without a PIN', (t) async {
     final s = await _services(kid: true, picker: true);
     await _open(t, s);
@@ -669,6 +799,59 @@ void main() {
     await settle(t, 4);
     expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
   });
+
+  for (final ff in const [FormFactor.tv, FormFactor.desktop]) {
+    testWidgets('BUG-742: after App Lock the focus is where it was ($ff)', (
+      t,
+    ) async {
+      final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s, ff: ff);
+      await _tapPin(t, '1234');
+      await settle(t);
+      FocusNode focus() => FocusManager.instance.primaryFocus!;
+      if (ff == FormFactor.tv) {
+        // A start with the lock: the remote has something to stand on.
+        expect(focus(), isNot(isA<FocusScopeNode>()));
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(t);
+      final before = focus();
+      expect(before, isNot(isA<FocusScopeNode>()));
+
+      s.profileControl.onBackground();
+      await settle(t, 4);
+      expect(focus().debugLabel, 'pin-key-1');
+      await _tapPin(t, '1234');
+      expect(focus(), before);
+    });
+  }
+
+  testWidgets(
+    'BUG-742: Search Lock under App Lock: the remote is in the menu',
+    (t) async {
+      final prefs = _prefs()
+        ..values[Preferences.profilesAppLock] = 'true'
+        ..values[Preferences.profilesSearchLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s, ff: FormFactor.tv);
+      await _tapPin(t, '1234');
+      await _select(t, Section.search);
+      // Inside the open Search: the PIN stands there instead once it is back.
+      await _tapPin(t, '1234');
+      _shell(t).enterTvPage();
+      await settle(t, 4);
+      s.profileControl.onBackground();
+      await settle(t, 4);
+      await _tapPin(t, '1234');
+      await settle(t, 4);
+      expect(
+        find.byKey(const ValueKey('profiles-gate-search')),
+        findsOneWidget,
+      );
+      expect(_shell(t).menuFocus[Section.search]!.hasPrimaryFocus, isTrue);
+    },
+  );
 
   // BUG-267: the iOS app switcher keeps the last frame; a Mac says
   // `inactive` when another window is clicked.
@@ -872,6 +1055,50 @@ void main() {
     expect(dialog, findsNothing);
     expect(editor, findsNothing);
     expect(await isKid(), isFalse);
+  });
+
+  testWidgets('a page opened from the menu bar keeps the changes of a '
+      'profile (BUG-733)', (t) async {
+    final store = FakeProfiles.demo();
+    await _open(t, await _services(profiles: store));
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await _tapPin(t, '1234');
+    final kid = (await store.profiles()).firstWhere((p) => p.isKid);
+    await t.tap(find.byKey(ValueKey('profiles-item-${kid.id}')));
+    await settle(t, 6);
+    final kidSwitch = find.byKey(const ValueKey('profile-kid'));
+    await t.ensureVisible(kidSwitch);
+    await settle(t, 2);
+    await t.tap(kidSwitch);
+    await settle(t, 4);
+
+    final editor = find.byKey(const ValueKey('profile-editor'));
+    final dialog = find.byKey(const ValueKey('unsaved-dialog'));
+    final actions = ShellMenuActions(AppMenuModel.instance);
+    // Twice: still one page over the profile.
+    for (var i = 0; i < 2; i++) {
+      actions.openAbout();
+      await settle(t, 6);
+      expect(find.byType(AboutScreen), findsOneWidget);
+      expect(dialog, findsNothing);
+    }
+    actions.back();
+    await settle(t, 6);
+    expect(find.byType(AboutScreen), findsNothing);
+    expect(editor, findsOneWidget);
+
+    // From another section, and the menu item of Settings over «About».
+    await _select(t, Section.home);
+    actions.openAbout();
+    await settle(t, 6);
+    await _select(t, Section.settings);
+    expect(editor, findsOneWidget);
+    expect(dialog, findsNothing);
+    await _select(t, Section.settings);
+    expect(dialog, findsOneWidget);
   });
 
   testWidgets('Downloads show a kid only what the kid may see, without the '

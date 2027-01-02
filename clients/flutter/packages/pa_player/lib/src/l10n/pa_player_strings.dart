@@ -63,6 +63,8 @@ class PaPlayerStrings {
     required this.saveAsPlaylist,
     required this.removeFromQueue,
     required this.dragToReorder,
+    required this.moveInQueue,
+    required this.movingInQueue,
     required this.historyEmpty,
     required this.musicPaused,
     required this.playNow,
@@ -252,6 +254,10 @@ class PaPlayerStrings {
   final String saveAsPlaylist;
   final String removeFromQueue;
   final String dragToReorder;
+
+  /// On a TV: takes the song up, then the arrows move it.
+  final String moveInQueue;
+  final String movingInQueue;
   final String historyEmpty;
 
   /// A video paused the music: the "resume?" offer.
@@ -539,8 +545,7 @@ class PaPlayerStrings {
     nowPlaying: 'Now Playing',
     nothingPlaying: 'Nothing playing',
     playerUnavailable: 'Playback is not available on this device yet',
-    playerUnavailableHint:
-        'This build has no video engine. Go back and try another device or a newer version of the app.',
+    playerUnavailableHint: 'This build has no video engine. Go back and try another device or a newer version of the app.',
     shuffleOn: 'Shuffle on',
     shuffleOff: 'Shuffle off',
     repeatOff: 'Repeat off',
@@ -556,6 +561,8 @@ class PaPlayerStrings {
     saveAsPlaylist: 'Save as playlist',
     removeFromQueue: 'Remove from queue',
     dragToReorder: 'Drag to reorder',
+    moveInQueue: 'Move',
+    movingInQueue: 'Move with Up and Down, then press OK',
     historyEmpty: 'Nothing played yet',
     musicPaused: 'Music paused',
     playNow: 'Play now',
@@ -598,8 +605,7 @@ class PaPlayerStrings {
     statistics: 'Statistics',
     showStatistics: 'Show statistics',
     exportStats: 'Save playback report',
-    transcodeHint:
-        'The network is slower than the stream: choose a lower quality on the server',
+    transcodeHint: 'The network is slower than the stream: choose a lower quality on the server',
     brightness: 'Brightness',
     volume: 'Volume',
     holdSpeed: '2× while held',
@@ -674,8 +680,7 @@ class PaPlayerStrings {
     nowPlaying: 'Сейчас играет',
     nothingPlaying: 'Ничего не играет',
     playerUnavailable: 'Воспроизведение на этом устройстве пока недоступно',
-    playerUnavailableHint:
-        'В этой сборке нет видеодвижка. Вернитесь назад и откройте видео на другом устройстве или в новой версии приложения.',
+    playerUnavailableHint: 'В этой сборке нет видеодвижка. Вернитесь назад и откройте видео на другом устройстве или в новой версии приложения.',
     shuffleOn: 'Перемешивание включено',
     shuffleOff: 'Перемешивание выключено',
     repeatOff: 'Повтор выключен',
@@ -691,6 +696,8 @@ class PaPlayerStrings {
     saveAsPlaylist: 'Сохранить как плейлист',
     removeFromQueue: 'Убрать из очереди',
     dragToReorder: 'Перетащите, чтобы изменить порядок',
+    moveInQueue: 'Переместить',
+    movingInQueue: 'Двигайте стрелками вверх и вниз, потом ОК',
     historyEmpty: 'Пока ничего не играло',
     musicPaused: 'Музыка на паузе',
     playNow: 'Смотреть сейчас',
@@ -884,8 +891,7 @@ class PaPlayerStrings {
     nowPlaying: 'Зараз грає',
     nothingPlaying: 'Нічого не грає',
     playerUnavailable: 'Відтворення на цьому пристрої поки недоступне',
-    playerUnavailableHint:
-        'У цій збірці немає відеорушія. Поверніться назад і відкрийте відео на іншому пристрої або в новій версії застосунку.',
+    playerUnavailableHint: 'У цій збірці немає відеорушія. Поверніться назад і відкрийте відео на іншому пристрої або в новій версії застосунку.',
     shuffleOn: 'Перемішування увімкнено',
     shuffleOff: 'Перемішування вимкнено',
     repeatOff: 'Повтор вимкнено',
@@ -901,6 +907,8 @@ class PaPlayerStrings {
     saveAsPlaylist: 'Зберегти як плейлист',
     removeFromQueue: 'Прибрати з черги',
     dragToReorder: 'Перетягніть, щоб змінити порядок',
+    moveInQueue: 'Перемістити',
+    movingInQueue: 'Рухайте стрілками вгору та вниз, потім ОК',
     historyEmpty: 'Поки що нічого не грало',
     musicPaused: 'Музику призупинено',
     playNow: 'Дивитися зараз',

@@ -3,6 +3,7 @@
 package privhelper
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // folderHelper: pools "tank" and "new", both mounted.
@@ -167,7 +169,7 @@ func startMove(t *testing.T, h *Helper, f samba.Folder) {
 	t.Helper()
 	resp, err := h.Handle(ctx, Request{Op: OpFolderMove, Folder: &samba.Folder{ID: f.ID, Pool: "new"}})
 	must(t, err)
-	if resp.Settings.Folders[0].MoveTo != "new" || !strings.Contains(text(t, h.Paths.SambaConf), "read only = yes") {
+	if resp.Settings.Folders[0].MoveTo != "new" || !strings.Contains(text(t, h.Paths.SambaConf), "read only = no") {
 		t.Fatalf("%+v", resp.Settings)
 	}
 }
@@ -233,6 +235,103 @@ func TestFolderMoveNoRoom(t *testing.T) {
 	}
 }
 
+// People work in the folder while it is copied, and a cut does not begin anew.
+func TestFolderMoveWhilePeopleWork(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	old, tmp := filepath.Join(h.Storage.Pools, "tank/shares/Docs"), filepath.Join(h.Storage.Pools, "new/shares", movingPrefix+f.ID)
+	long := time.Now().Add(-time.Hour)
+	for _, n := range []string{"same", "edited", "gone", "chmod"} {
+		must(t, os.WriteFile(old+"/"+n, []byte(n), 0o640))
+		must(t, os.Chtimes(old+"/"+n, long, long))
+	}
+	time.Sleep(1100 * time.Millisecond) // what was there before the move began
+	startMove(t, h, f)
+	// The machine goes down after the first round.
+	cut, stop := context.WithCancel(ctx)
+	usage := h.Usage
+	run := h.Run
+	h.Run = runnerFunc(func(c context.Context, in, name string, args ...string) (string, error) {
+		if name == "btrfs" && slices.Contains(args, "sync") {
+			stop()
+		}
+		return run.Run(c, in, name, args...)
+	})
+	if err := h.MoveFolder(cut, f.ID); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	h.Run, h.Usage = run, usage
+	was, err := os.Stat(tmp + "/same")
+	must(t, err)
+	// Work goes on meanwhile.
+	must(t, os.WriteFile(old+"/edited", []byte("edited twice"), 0o640))
+	must(t, os.Remove(old+"/gone"))
+	must(t, os.Chmod(old+"/chmod", 0o600))
+	must(t, os.WriteFile(old+"/added", []byte("added"), 0o640))
+	must(t, h.MoveFolder(ctx, f.ID))
+	s, err := samba.LoadSettings(h.Paths.Settings)
+	must(t, err)
+	if g := s.Folders[0]; g.Pool != "new" || g.Busy() || g.MoveClosed || g.MoveDir != "" {
+		t.Fatalf("%+v", g)
+	}
+	at := filepath.Join(h.Storage.Pools, "new/shares/Docs")
+	if text(t, at+"/edited") != "edited twice" || text(t, at+"/added") != "added" {
+		t.Error("the work of the meantime is lost")
+	}
+	if _, err := os.Stat(at + "/gone"); err == nil {
+		t.Error("a deleted file came back")
+	}
+	if fi, _ := os.Stat(at + "/chmod"); fi.Mode().Perm() != 0o600 {
+		t.Error("new rights are lost:", fi.Mode())
+	}
+	if now, _ := os.Stat(at + "/same"); !os.SameFile(was, now) {
+		t.Error("copied twice")
+	}
+}
+
+type runnerFunc func(ctx context.Context, in, name string, args ...string) (string, error)
+
+func (f runnerFunc) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	return f(ctx, in, name, args...)
+}
+
+// A person stops the move from the history of tasks: the folder stays where
+// it is, whole and open for writing, and nothing is left on the other pool.
+func TestFolderMoveStopped(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Tasks = &tasks.Store{Dir: t.TempDir(), Live: t.TempDir(), Every: 2 * time.Millisecond}
+	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
+	at := filepath.Join(h.Storage.Pools, "tank/shares/Docs/a")
+	must(t, os.WriteFile(at, []byte("hello"), 0o640))
+	startMove(t, h, f)
+	must(t, h.Tasks.Ask("move-folder/"+f.ID, "anna"))
+	usage := h.Usage
+	h.Usage = func(dir string) (uint64, uint64, bool) {
+		if l, _ := h.Tasks.List(); strings.HasSuffix(dir, "new") && l[0].State == tasks.Running {
+			_, _ = h.Tasks.Stop(l[0].ID)
+			time.Sleep(50 * time.Millisecond)
+		}
+		return usage(dir)
+	}
+	err := h.RunJob(ctx, "move-folder", f.ID, func(ctx context.Context) error { return h.MoveFolder(ctx, f.ID) })
+	if err == nil {
+		t.Fatal("it was moved")
+	}
+	s, _ := samba.LoadSettings(h.Paths.Settings)
+	if g := s.Folders[0]; g.Pool != "tank" || g.MoveTo != "" || g.MoveError != "" || text(t, at) != "hello" {
+		t.Errorf("%+v", g)
+	}
+	if left, _ := os.ReadDir(filepath.Join(h.Storage.Pools, "new/shares")); len(left) != 0 {
+		t.Errorf("left on the other pool: %v", left)
+	}
+	if !strings.Contains(text(t, h.Paths.SambaConf), "read only = no") {
+		t.Error("still closed for writing")
+	}
+	if l, _ := h.Tasks.List(); len(l) != 1 || l[0].State != tasks.Stopped || l[0].Kind != "folder_move" || l[0].Object != "Docs" || l[0].User != "anna" {
+		t.Errorf("%+v", l)
+	}
+}
+
 func TestFolderMoveGoesOn(t *testing.T) {
 	h, r, _ := folderHelper(t)
 	f := makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write})
@@ -278,6 +377,45 @@ func TestTrashIsEmptied(t *testing.T) {
 	for path, stays := range map[string]bool{"old-live": true, ".trash/anna/in": false, ".trash/anna/new": true} {
 		if _, err := os.Stat(filepath.Join(docs, path)); (err == nil) != stays {
 			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// Of films and of people's own folders too, and never through a link that
+// somebody put in place of the trash.
+func TestTrashOfFilmsAndPeople(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Paths.Media, h.Paths.Users = t.TempDir(), t.TempDir()
+	old := func(at string, age int) string {
+		t.Helper()
+		must(t, os.MkdirAll(filepath.Dir(at), 0o700))
+		must(t, os.WriteFile(at, nil, 0o600))
+		when := h.now().AddDate(0, 0, -age)
+		must(t, os.Chtimes(at, when, when))
+		return at
+	}
+	gone := []string{
+		old(filepath.Join(h.Paths.Media, ".trash/anna/film"), 31),
+		old(filepath.Join(h.Paths.Media, "tank/.trash/anna/film"), 31),
+		old(filepath.Join(h.Paths.Users, "anna/.trash/anna/letter"), 31),
+		old(filepath.Join(h.Paths.Media, ".trash/anna/.kinolune-upload-0123"), 8),
+	}
+	stay := []string{
+		old(filepath.Join(h.Paths.Media, "film"), 90),
+		old(filepath.Join(h.Paths.Media, ".trash/anna/.kinolune-upload-4567"), 6),
+		old(filepath.Join(h.Paths.Users, "boris/dear/letter"), 90),
+	}
+	must(t, os.MkdirAll(filepath.Join(h.Paths.Users, "eve"), 0o700))
+	must(t, os.Symlink("../boris", filepath.Join(h.Paths.Users, "eve/.trash")))
+	h.TidyFolders(ctx)
+	for _, p := range gone {
+		if _, err := os.Stat(p); err == nil {
+			t.Error("stays:", p)
+		}
+	}
+	for _, p := range stay {
+		if _, err := os.Stat(p); err != nil {
+			t.Error(err)
 		}
 	}
 }

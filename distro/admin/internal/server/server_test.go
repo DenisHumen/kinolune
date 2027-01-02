@@ -24,6 +24,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
@@ -37,6 +38,8 @@ type fakeVerifier struct {
 	mu    sync.Mutex
 	down  bool
 	calls int
+	// ticket of the files helper, where a test has one.
+	ticket func(user string, uid int) string
 }
 
 var accounts = map[string]struct {
@@ -71,7 +74,11 @@ func (v *fakeVerifier) Verify(_ context.Context, user, pass string) (authhelper.
 	if !ok || a.pass != pass {
 		return authhelper.Identity{}, authhelper.ErrDenied
 	}
-	return a.id, nil
+	id := a.id
+	if v.ticket != nil {
+		id.Ticket = v.ticket(id.User, id.UID)
+	}
+	return id, nil
 }
 
 // fakeUpdated is alpha-updated on a unix socket: records requests, answers
@@ -106,6 +113,8 @@ func startUpdated(t *testing.T) (string, *fakeUpdated, func()) {
 		case "POST /v1/update/check":
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = io.WriteString(w, `{"operation":"check"}`)
+		case "GET /v1/settings":
+			_, _ = io.WriteString(w, `{"channel":"stable","auto":"install","window":"03:00-05:00"}`)
 		case "PUT /v1/settings":
 			if !json.Valid(body) {
 				w.WriteHeader(http.StatusBadRequest)
@@ -177,7 +186,7 @@ func newEnv(t *testing.T) *env {
 		Power:       &system.Logind{Bus: bus},
 		Updates:     updproxy.New(sock),
 		Info: Info{
-			OSVersion: "0.1.0", TLSFingerprint: "ab:cd", ProcRoot: proc,
+			OSVersion: "0.1.0", TLSFingerprint: "ab:cd", ProcRoot: proc, Root: t.TempDir(),
 			Hostname: func() (string, error) { return "kinolune", nil },
 			Install:  &InstallInfo{Language: "uk", UpdateChannel: "stable", InstalledAt: "2026-11-20T10:00:00Z"},
 		},
@@ -438,7 +447,7 @@ func TestNonAdminCannotLogIn(t *testing.T) {
 // still refused everywhere.
 func TestNonAdminSessionRefused(t *testing.T) {
 	e := newEnv(t)
-	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1")
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.Role("guest"), "127.0.0.1", "", "")
 	c := e.client()
 	c.csrf = sess.CSRF
 	c.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})
@@ -675,17 +684,23 @@ func TestSystemInfo(t *testing.T) {
 func TestOpenAPICoversRoutes(t *testing.T) {
 	doc := string(OpenAPI())
 	for _, p := range []string{
-		"/api/v1/info:", "/api/v1/session:", "/api/v1/system:", "/api/v1/services:", "/api/v1/services/{unit}:",
+		"/api/v1/info:", "/api/v1/session:", "/api/v1/system:", "/api/v1/system/load:", "/api/v1/services:", "/api/v1/services/{unit}:",
 		"/api/v1/services/{unit}/restart:", "/api/v1/services/{unit}/journal:", "/api/v1/network:",
 		"/api/v1/network/connections:", "/api/v1/network/connections/{uuid}/up:", "/api/v1/network/connections/{uuid}/down:",
 		"/api/v1/network/connections/{uuid}/address:", "/api/v1/network/address-change:", "/api/v1/network/address-change/confirm:",
 		"/api/v1/network/wireless:", "/api/v1/firewall:", "/api/v1/firewall/openings/{name}:", "/api/v1/disks:",
+		"/api/v1/machine:", "/api/v1/settings-file:", "/api/v1/settings-file/restore:", "/api/v1/support-file:", "/api/v1/reset:",
+		"/api/v1/network/wifi:", "/api/v1/network/wifi/scan:", "/api/v1/network/wifi/connect:", "/api/v1/network/wifi/trial:", "/api/v1/network/wifi/trial/confirm:",
+		"/api/v1/network/wifi/saved/{uuid}:", "/api/v1/network/check:",
+		"/api/v1/notify:", "/api/v1/notify/test:",
+		"/api/v1/disks/bays:", "/api/v1/disks/{device}/check:", "/api/v1/disks/{device}/lamp:", "/api/v1/disks/{device}/spare:", "/api/v1/disks/{device}/erase:", "/api/v1/disks/{device}/overwrite:",
 		"/api/v1/disks/{device}/mount:", "/api/v1/disks/{device}/unmount:", "/api/v1/power:", "/api/v1/power/{action}:",
-		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:",
-		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:",
+		"/api/v1/users:", "/api/v1/users/{name}:", "/api/v1/users/{name}/password:", "/api/v1/users/{name}/admin:", "/api/v1/users/{name}/folders:", "/api/v1/users/{name}/computers:", "/api/v1/users/{name}/sign-out:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/media/{path}:", "/api/v1/library-move:", "/api/v1/ssh:",
+		"/api/v1/sharing:", "/api/v1/sharing/folders:", "/api/v1/sharing/folders/{id}:", "/api/v1/sharing/folders/{id}/move:", "/api/v1/ssh:", "/api/v1/ssh/keys:", "/api/v1/sessions:", "/api/v1/sessions/{id}:", "/api/v1/ups:",
 		"/api/v1/storage/pools/{name}:", "/api/v1/storage/pools/{name}/contents:", "/api/v1/storage/pools/{name}/plan:",
 		"/api/v1/storage/pools/{name}/change:", "/api/v1/storage/pools/{name}/change/cancel:", "/api/v1/storage/pools/{name}/change/retry:",
-		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/storage/archives/found:", "/api/v1/storage/archives/attach:", "/api/v1/storage/archives/{name}:",
+		"/api/v1/storage/pools/{name}/detach:", "/api/v1/storage/found:", "/api/v1/first-steps:", "/api/v1/library-films:", "/api/v1/storage/archives/found:", "/api/v1/storage/archives/attach:", "/api/v1/storage/archives/{name}:",
 		"/api/v1/storage/archives/{name}/add:", "/api/v1/storage/archives/{name}/replace:", "/api/v1/storage/archives/{name}/sync:", "/api/v1/storage/archives/{name}/detach:", "/api/v1/storage/attach:",
 	} {
 		if !strings.Contains(doc, "\n  "+p+"\n") {
@@ -723,3 +738,105 @@ func TestInstallInfo(t *testing.T) {
 }
 
 func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
+
+func TestLoadOfADay(t *testing.T) {
+	e := newEnv(t)
+	c := e.admin()
+	r := c.do("GET", "/api/v1/system/load", nil)
+	want(t, r, 200, "")
+	if !strings.Contains(string(r.raw), `"groups":[]`) {
+		t.Errorf("before the first sample: %s", r.raw)
+	}
+	e.srv.Load = &metrics.Load{}
+	e.srv.Load.Seed([]metrics.LoadPoint{
+		{T: 3600, Use: map[string]metrics.Use{metrics.GroupSystem: {CPU: 0.1, Memory: 5}}},
+		{T: 3660, Temp: 50, Use: map[string]metrics.Use{metrics.GroupSystem: {CPU: 0.3, Memory: 7}, "app:immich": {CPU: 0.2, Memory: 9, Cache: 1}}},
+	})
+	r = c.do("GET", "/api/v1/system/load?step=1", nil)
+	want(t, r, 200, "")
+	for _, x := range []string{`"step":60`, `"times":[3600,3660]`, `"temperature":50`, `"id":"app:immich","cpu":0.2,"memory":9,"cache":1`, `"cpus":[null,0.2]`, `"memories":[5,7]`} {
+		if !strings.Contains(string(r.raw), x) {
+			t.Errorf("no %s in %s", x, r.raw)
+		}
+	}
+	want(t, c.do("GET", "/api/v1/system/load?step=2", nil), 400, "bad_request")
+}
+
+func TestSSHKeysAPI(t *testing.T) {
+	e := newEnv(t)
+	withAccounts(e)
+	c := e.admin()
+	r := c.do("POST", "/api/v1/ssh/keys", map[string]any{"key": "ssh-ed25519 AAAA", "admin_password": "correct horse"})
+	want(t, r, 200, "")
+	if keys := r.body["keys"].([]any); len(keys) != 2 || keys[1].(map[string]any)["user"] != "anna" {
+		t.Fatalf("oneself by default: %s", r.raw)
+	}
+	r = c.do("DELETE", "/api/v1/ssh/keys", map[string]any{"user": "anna", "id": "SHA256:new", "admin_password": "correct horse"})
+	want(t, r, 200, "")
+	if keys := r.body["keys"].([]any); len(keys) != 1 {
+		t.Fatalf("%s", r.raw)
+	}
+	want(t, c.do("POST", "/api/v1/ssh/keys", map[string]any{"user": "../x", "key": "a"}), 400, "bad_request")
+	want(t, c.do("POST", "/api/v1/ssh/keys", map[string]any{"admin_password": "x"}), 400, "bad_request")
+}
+
+func TestSessionsAPI(t *testing.T) {
+	e := newEnv(t)
+	e.srv.Known = func(name string) bool { return name == "anna" }
+	stranger := e.admin()
+	c := e.admin()
+	r := c.do("GET", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	list := r.body["sessions"].([]any)
+	if len(list) != 2 || len(r.body["logins"].([]any)) != 2 {
+		t.Fatalf("%s", r.raw)
+	}
+	var other string
+	for _, x := range list {
+		if x := x.(map[string]any); x["current"] == false {
+			other = x["id"].(string)
+		}
+	}
+	want(t, c.do("DELETE", "/api/v1/sessions/"+other, nil), 204, "")
+	want(t, stranger.do("GET", "/api/v1/sessions", nil), 401, "unauthorized")
+	want(t, c.do("DELETE", "/api/v1/sessions/"+other, nil), 404, "not_found")
+
+	e.admin()
+	e.admin()
+	r = c.do("DELETE", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	if r.body["ended"] != float64(2) {
+		t.Errorf("%s", r.raw)
+	}
+	want(t, c.do("GET", "/api/v1/sessions", nil), 200, "")
+
+	// A wrong password is seen; a name that is nobody's is not written down.
+	c.do("POST", "/api/v1/session", map[string]any{"username": "anna", "password": "no"})
+	c.do("POST", "/api/v1/session", map[string]any{"username": "my secret password", "password": ""})
+	r = c.do("GET", "/api/v1/sessions", nil)
+	logins := r.body["logins"].([]any)
+	first, second := logins[0].(map[string]any), logins[1].(map[string]any)
+	if first["user"] != "" || first["failed"] != float64(1) || second["user"] != "anna" || second["failed"] != float64(1) || strings.Contains(string(r.raw), "secret") {
+		t.Errorf("%s", r.raw)
+	}
+
+	// A person who is no administrator sees and ends only their own.
+	token, sess := e.srv.Sessions.Create("boris", 1001, auth.RoleUser, "10.0.0.7", "", "")
+	r = c.do("GET", "/api/v1/sessions", nil)
+	var anna string
+	for _, x := range r.body["sessions"].([]any) {
+		if x := x.(map[string]any); x["user"] == "anna" {
+			anna = x["id"].(string)
+		}
+	}
+	b := e.client()
+	b.csrf = sess.CSRF
+	b.hc.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: CookieName, Value: token, Path: "/", Secure: true}})
+	r = b.do("GET", "/api/v1/sessions", nil)
+	want(t, r, 200, "")
+	if len(r.body["sessions"].([]any)) != 1 || len(r.body["logins"].([]any)) != 0 {
+		t.Errorf("boris sees %s", r.raw)
+	}
+	want(t, b.do("DELETE", "/api/v1/sessions/"+anna, nil), 404, "not_found")
+	want(t, b.do("DELETE", "/api/v1/sessions?user=anna", nil), 403, "forbidden")
+}

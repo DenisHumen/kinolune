@@ -44,10 +44,12 @@ const (
 	// OpPoolAttach connects one (UUID) under the name Pool.
 	OpPoolFound  = "pool_found"
 	OpPoolAttach = "pool_attach"
+	// OpPoolKey gives an encrypted pool another recovery key (DIST-063).
+	OpPoolKey = "pool_key"
 )
 
 var poolOps = []string{OpPoolPlan, OpPoolChange, OpPoolChangeCancel, OpPoolChangeRetry, OpPoolTitle, OpPoolContents,
-	OpPoolDetach, OpPoolErase, OpPoolFound, OpPoolAttach}
+	OpPoolDetach, OpPoolErase, OpPoolFound, OpPoolAttach, OpPoolKey}
 
 // PoolContents is what is on a pool, for the question before it goes.
 type PoolContents struct {
@@ -63,6 +65,8 @@ type PoolContents struct {
 	Versions int `json:"versions"`
 	// Copies: backups that include this pool.
 	Copies []string `json:"copies"`
+	// Apps that have their data or a folder here (DIST-050).
+	Apps []string `json:"apps"`
 }
 
 // Part of a pool.
@@ -79,7 +83,7 @@ type Part struct {
 var countFor = 6 * time.Second
 
 func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err error) {
-	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: h.lchown}
+	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: h.lchown, Key: req.Key, Exposed: req.Exposed}
 	if req.Op == OpPoolFound {
 		resp.Found, err = storage.FindPools(ctx, h.Run, h.Storage)
 		return resp, err
@@ -132,7 +136,18 @@ func (h *Helper) poolOp(ctx context.Context, req Request) (resp Response, err er
 		case OpPoolChangeRetry:
 			return c.RetryChange(ctx, req.Pool)
 		case OpPoolDetach, OpPoolErase:
+			if slices.ContainsFunc(storage.List(h.Storage), func(p storage.Pool) bool { return p.Name == req.Pool && p.System }) {
+				return &storage.RefusedError{Code: storage.RefuseSystem}
+			}
 			return h.takeOff(ctx, c, req.Pool, req.Op == OpPoolErase)
+		case OpPoolKey:
+			key, err := c.NewKey(ctx, req.Pool)
+			resp.RecoveryKey = key
+			if key != "" && err != nil { // it works, and so does the old one
+				h.log().Error("the old key is not gone", "pool", req.Pool, "err", err)
+				return nil
+			}
+			return err
 		case OpPoolAttach:
 			return h.bringIn(ctx, c, req.UUID, req.Pool)
 		}
@@ -175,10 +190,13 @@ func (h *Helper) wish(ctx context.Context, req Request) (storage.Wish, error) {
 // --- what is on a pool -------------------------------------------------------------------
 
 func (h *Helper) poolContents(ctx context.Context, pool string) *PoolContents {
-	out := &PoolContents{Folders: []string{}, Copies: []string{}}
+	out := &PoolContents{Folders: []string{}, Copies: []string{}, Apps: []string{}}
+	if m, err := h.Apps(); err == nil {
+		out.Apps = m.OnPool(pool)
+	}
 	if s, err := samba.LoadSettings(h.Paths.Settings); err == nil {
 		for _, f := range s.Folders {
-			if f.Pool == pool || f.MoveTo == pool {
+			if f.Uses(pool) {
 				out.Folders = append(out.Folders, f.Name)
 			}
 		}
@@ -305,6 +323,11 @@ func (h *Helper) takeOff(ctx context.Context, c *storage.Creator, pool string, e
 	}()
 	undone := context.WithoutCancel(ctx)
 
+	back, err := h.appsOffPool(ctx, pool)
+	if err != nil {
+		return err
+	}
+	undo = append(undo, back)
 	copies, err := b.ForgetPool(ctx, pool)
 	undo = append(undo, func() { b.RememberPool(pool, copies) })
 	if errors.Is(err, backup.ErrBusy) {
@@ -319,11 +342,14 @@ func (h *Helper) takeOff(ctx context.Context, c *storage.Creator, pool string, e
 		if err != nil {
 			return err
 		}
+		if err := h.libraryHolds(pool); err != nil {
+			return err
+		}
 		s := old
 		s.Folders = nil
 		for _, f := range old.Folders {
 			switch {
-			case f.MoveTo != "" && (f.Pool == pool || f.MoveTo == pool):
+			case f.Busy() && f.Uses(pool):
 				return fail(CodeConflict, "moving")
 			case f.Pool == pool:
 				folders = append(folders, f)
@@ -420,6 +446,13 @@ func (h *Helper) bringIn(ctx context.Context, c *storage.Creator, uuid, name str
 		// The files are there; the folders can be made anew over them.
 		h.log().Error("shared folders of the pool", "pool", name, "err", err)
 	}
+	if m, err := h.Apps(); err == nil {
+		was := ""
+		if home {
+			was = card.Name
+		}
+		m.PoolBack(ctx, name, was)
+	}
 	h.log().Info("pool connected", "pool", name, "folders", len(folders), "same_computer", home)
 	return nil
 }
@@ -464,7 +497,8 @@ func (h *Helper) foldersOfPool(ctx context.Context, pool string, folders []samba
 		if fi, err := root.Lstat(f.Dir); err != nil || !fi.IsDir() {
 			continue
 		}
-		f.Pool, f.MoveTo, f.MoveError = pool, "", ""
+		f = f.Settled()
+		f.Pool = pool
 		people := map[string]string{}
 		if home {
 			for name, a := range f.People {

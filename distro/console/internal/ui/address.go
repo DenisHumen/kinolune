@@ -154,7 +154,8 @@ func (m *Model) changePage() *page {
 		case c.State == "failed":
 			return []row{m.state(warn, m.t("net.addr.returned")), {}, {text: m.t("net.addr.failed")}}
 		case !c.Pending():
-			return append([]row{m.state(off, m.t("net.addr.returned")), {}}, m.facts(m.t("net.col.address"), c.Previous, m.t("net.col.port"), c.Device)...)
+			rows := append([]row{m.state(off, m.t("net.addr.returned")), {}}, m.facts(m.t("net.col.address"), c.Previous, m.t("net.col.port"), c.Device)...)
+			return append(append(rows, row{}), m.para(m.t("tui.addr_returned"))...)
 		}
 		left := max(0, c.Expires-int(m.o.Now().Sub(m.source("network").good)/time.Second))
 		var rows []row

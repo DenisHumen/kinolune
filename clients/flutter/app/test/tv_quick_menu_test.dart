@@ -5,6 +5,7 @@
 // line; the choice of a tile stays inside the panel; the App Lock closes it;
 // every line is on the screen at every size of the interface.
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
@@ -12,12 +13,17 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/tv_mode/quick_menu/quick_menu.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_root.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 import 'package:pa_player/pa_player.dart' show SleepTimerOption;
 
 import 'support/test_app.dart' hide pressKey;
@@ -72,6 +78,19 @@ void main() {
     return s;
   }
 
+  testWidgets('BUG-669: the panel is of the glass of the app', (t) async {
+    final s = await open(t, box: true);
+    await t.tap(_key('nav-tv-clock'));
+    await settle(t, 8);
+    PaGlassSettings glass() => PaGlassSettings.maybeOf(t.element(_menu))!;
+    // The spare scheme has a white veil: white words were lost on it.
+    expect(glass().scheme, KColors.glass);
+    expect(glass().scheme.thick.tint.computeLuminance(), lessThan(.1));
+    await s.setReduceTransparencyMode(ReduceTransparencyMode.on);
+    await settle(t);
+    expect(glass().reduceTransparency, isTrue);
+  });
+
   testWidgets('from the clock, on the way out, and back to the clock', (
     t,
   ) async {
@@ -89,8 +108,51 @@ void main() {
     await t.tap(_key('nav-tv-clock'));
     await settle(t, 8);
     await _press(t, LogicalKeyboardKey.enter);
+    await throughCurtain(t);
     expect(s.tvMode.on, isFalse);
     expect(_menu, findsNothing);
+  });
+
+  testWidgets('BUG-814: a screen reader hears every name once', (t) async {
+    final semantics = t.ensureSemantics();
+    await open(t);
+
+    /// Controls that say their name and then the words of it again.
+    List<String> twice() {
+      final found = <String>[];
+      void walk(SemanticsNode n) {
+        final data = n.getSemanticsData();
+        final [name, ...words] = [
+          for (final w in data.label.split('\n')) w.trim(),
+        ];
+        if (data.hasAction(SemanticsAction.tap) &&
+            words.any((w) => w.isNotEmpty && name.contains(w))) {
+          found.add(data.label);
+        }
+        n.visitChildren((c) {
+          walk(c);
+          return true;
+        });
+      }
+
+      walk(t.getSemantics(find.byType(MaterialApp)));
+      return found;
+    }
+
+    expect(twice(), isEmpty, reason: 'the bar');
+    await t.tap(_key('nav-tv-clock'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the tiles');
+    final volume = t.getSemantics(_key('tv-quick-volume')).getSemanticsData();
+    expect('${volume.label} ${volume.value}', 'Громкость 100 %');
+    await t.tap(_key('tv-quick-size'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the sizes');
+    await _press(t, LogicalKeyboardKey.escape);
+    await t.tap(_key('tv-quick-notices'));
+    await settle(t, 8);
+    expect(twice(), isEmpty, reason: 'the messages');
+    semantics.dispose();
   });
 
   testWidgets('«Back» on Home of a computer asks how to get out', (t) async {
@@ -211,6 +273,9 @@ void main() {
       t.state<AppShellState>(find.byType(AppShell)).section,
       Section.settings,
     );
+    // BUG-695: it stayed on the clock.
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(focused.findAncestorWidgetOfExactType<SettingsScreen>(), isNotNull);
   });
 
   testWidgets('«Exit» asks the app to end', (t) async {
@@ -273,6 +338,36 @@ void main() {
     await t.pump();
   });
 
+  testWidgets('the volume: left and right, «OK» is silence and back', (
+    t,
+  ) async {
+    final s = await open(t);
+    s.loudness.value = 50;
+    toggleTvQuickMenu(_root(t));
+    await settle(t, 6);
+    final line = _key('tv-quick-volume');
+    for (var i = 0; i < 8 && !_on(line); i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+    }
+    expect(_on(line), isTrue);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    await _press(t, LogicalKeyboardKey.arrowRight);
+    expect(s.loudness.value, 60);
+    await _press(t, LogicalKeyboardKey.arrowLeft);
+    expect(s.loudness.value, 55);
+    expect(_on(line), isTrue, reason: 'the arrows are its own');
+    await capture(t, 'dsn-064-volume');
+    await _press(t, LogicalKeyboardKey.enter);
+    expect(s.loudness.value, 0);
+    await _press(t, LogicalKeyboardKey.enter);
+    expect(s.loudness.value, 55);
+    // Kept for the next start.
+    await t.pump(const Duration(seconds: 1));
+    expect(await s.preferences.read(Preferences.loudness), '55');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   for (final locale in AppLocalizations.supportedLocales.where(
     (l) =>
         const {'ru', 'uk', 'en'}.contains(l.languageCode) &&
@@ -293,9 +388,11 @@ void main() {
         final seen = <String>{};
         void look() {
           for (final k in [
+            'tv-quick-volume',
             'tv-quick-sound',
             'tv-quick-timer',
             'tv-quick-size',
+            'tv-quick-notices',
             'tv-quick-settings',
             'tv-quick-window',
             'tv-quick-exit',
@@ -319,15 +416,16 @@ void main() {
         for (var i = 0; i < 8; i++) {
           await _press(t, LogicalKeyboardKey.arrowUp);
           look();
-          await _press(
-            t,
-            i.isEven
-                ? LogicalKeyboardKey.arrowRight
-                : LogicalKeyboardKey.arrowLeft,
-          );
-          look();
+          for (final side in [
+            LogicalKeyboardKey.arrowRight,
+            LogicalKeyboardKey.arrowLeft,
+          ]) {
+            await _press(t, side);
+            look();
+          }
         }
         expect(seen, containsAll(['tv-quick-size', 'tv-quick-window']));
+        expect(seen, contains('tv-quick-notices'));
         expect(seen, containsAll(['tv-quick-settings', 'tv-quick-exit']));
         expect(t.takeException(), isNull);
       });

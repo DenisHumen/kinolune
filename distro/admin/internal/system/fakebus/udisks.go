@@ -12,6 +12,7 @@ import (
 //	sda      SATA HDD with 8 bad sectors: sda1 btrfs "media" (MediaUUID), not mounted
 //	sdb      USB stick, SMART failing: sdb1 exfat "USB" mounted under /run/media
 //	sr0      an empty DVD drive, not shown
+//	sdc      a card reader without a card, not shown
 const (
 	udIface = "org.freedesktop.UDisks2"
 	udPath  = dbus.ObjectPath("/org/freedesktop/UDisks2")
@@ -22,6 +23,7 @@ const (
 	drvNVMe = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/Samsung_SSD_980_S1")
 	drvHDD  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/WDC_WD40EFRX_W1")
 	drvUSB  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/SanDisk_Ultra_U1")
+	drvCard = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/Generic_Card_Reader")
 	drvDVD  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/QEMU_DVD_ROM_QM00005")
 	blkBase = "/org/freedesktop/UDisks2/block_devices/"
 )
@@ -84,10 +86,15 @@ func (f *Fake) udisks() error {
 		udIface + ".Filesystem": {"MountPoints": mounts("/sysroot", "/var")},
 	}
 	objs[BlockPath("sda")] = map[string]map[string]any{udIface + ".Block": block("sda", drvHDD, 4000787030016, "", "", "", "")}
+	objs[BlockPath("sda")][udIface+".Block"]["Symlinks"] = mounts("/dev/disk/by-id/wwn-0x50014ee2b1", "/dev/disk/by-path/pci-0000:00:17.0-ata-3")
 	objs[BlockPath("sda1")] = map[string]map[string]any{
 		udIface + ".Block":      block("sda1", drvHDD, 4000785104896, "filesystem", "btrfs", "media", MediaUUID),
 		udIface + ".Filesystem": {"MountPoints": mounts()},
 	}
+	// A card reader without a card.
+	objs[drvCard] = map[string]map[string]any{udIface + ".Drive": {"Id": "Generic-Card-Reader", "Vendor": "Generic", "Model": "Card Reader", "Serial": "0001",
+		"Size": uint64(0), "ConnectionBus": "usb", "Removable": true, "RotationRate": int32(0)}}
+	objs[BlockPath("sdc")] = map[string]map[string]any{udIface + ".Block": block("sdc", drvCard, 0, "", "", "", "")}
 	objs[BlockPath("sdb")] = map[string]map[string]any{udIface + ".Block": block("sdb", drvUSB, 64023257088, "", "", "", "")}
 	objs[BlockPath("sdb1")] = map[string]map[string]any{
 		udIface + ".Block":      block("sdb1", drvUSB, 64022208512, "filesystem", "exfat", "USB", "1234-ABCD"),

@@ -43,10 +43,13 @@ import 'package:flutter/services.dart'
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
+        KeyUpEvent,
         LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../platform/key_press.dart' show keyPressFirst;
+import '../tv_mode/keyboard/tv_system_keys.dart';
 import 'focusable.dart' show clearOfBar, wholeOnTv;
 import 'popup_route_watch.dart';
 
@@ -79,12 +82,16 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     super.initState();
     FocusManager.instance.addListener(_remember);
     HardwareKeyboard.instance.addHandler(_keySound);
+    FocusManager.instance.addEarlyKeyEventHandler(_early);
+    keyPressFirst.add(_late);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_remember);
     HardwareKeyboard.instance.removeHandler(_keySound);
+    FocusManager.instance.removeEarlyKeyEventHandler(_early);
+    keyPressFirst.remove(_late);
     super.dispose();
   }
 
@@ -93,6 +100,13 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     LogicalKeyboardKey.enter,
     LogicalKeyboardKey.numpadEnter,
     LogicalKeyboardKey.gameButtonA,
+  };
+
+  static final _arrows = {
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
   };
 
   static final _backKeys = {
@@ -105,6 +119,12 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   /// Select on an element (not in a text field) the select sound; the key
   /// itself goes on as before.
   bool _keySound(KeyEvent e) {
+    if (_arrows.contains(e.logicalKey)) {
+      _TvDirectionalFocusAction._held = switch (e) {
+        KeyRepeatEvent() => _TvDirectionalFocusAction._held + 1,
+        _ => 0,
+      };
+    }
     if (!widget.enabled || e is! KeyDownEvent) return false;
     if (_backKeys.contains(e.logicalKey)) {
       UiSounds.play(UiSound.back);
@@ -119,6 +139,51 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
       return false;
     }
     UiSounds.play(UiSound.select);
+    return false;
+  }
+
+  /// Keys that went down on a covered page: their «up» is for nobody.
+  final _dropped = <LogicalKeyboardKey>{};
+
+  KeyEventResult _early(KeyEvent e) =>
+      _late(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  /// A window takes the focus a moment after it opened. The second press of a
+  /// quick «OK, OK» was still for the button under it, and two windows stood
+  /// one over the other (BUG-741).
+  bool _late(KeyEvent e) {
+    if (!_selectKeys.contains(e.logicalKey)) return false;
+    if (e is! KeyDownEvent) {
+      return e is KeyUpEvent
+          ? _dropped.remove(e.logicalKey)
+          : _dropped.contains(e.logicalKey);
+    }
+    _dropped.remove(e.logicalKey);
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null ||
+        !ctx.mounted ||
+        ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null ||
+        !_coveredPage(ctx)) {
+      return false;
+    }
+    _dropped.add(e.logicalKey);
+    return true;
+  }
+
+  /// Whether something stands over the page of [context], or over the page
+  /// its navigator is in.
+  static bool _coveredPage(BuildContext context) {
+    for (
+      var route = ModalRoute.of(context);
+      route != null;
+      route = switch (route.navigator?.context) {
+        final c? => ModalRoute.of(c),
+        null => null,
+      }
+    ) {
+      if (route.isActive && !route.isCurrent) return true;
+    }
     return false;
   }
 
@@ -431,14 +496,16 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   void invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
     if (from == null) return;
+    TvFocus._moving = intent.direction;
     // A page just opened has focus on its scope, not on an element: any
     // arrow goes to its first element (Flutter's move would leave the page
     // for the one under it).
     if (from is FocusScopeNode) {
       final first = TvFocus.firstIn(from);
       if (first != null) {
+        TvFocus._moving = null;
         FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
-        UiSounds.play(UiSound.focus);
+        _tick();
         return;
       }
     }
@@ -450,7 +517,10 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       to = TvFocus.verticalTarget(from, intent.direction);
     } else {
       final (target, stay) = TvFocus.horizontalTarget(from, intent.direction);
-      if (stay) return;
+      if (stay) {
+        TvFocus._moving = null;
+        return;
+      }
       to = target;
     }
     final policy = switch (intent.direction) {
@@ -459,7 +529,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      final moved = from.focusInDirection(intent.direction);
+      final moved =
+          !TvFocus._onlyPagesAbove(from, intent.direction) &&
+          _insidePage(from, intent.direction);
       final above = _above();
       if (!moved &&
           intent.direction == TraversalDirection.up &&
@@ -477,6 +549,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
     }
     // Focus changes when the frame starts: then the new element is known.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      TvFocus._moving = null;
       final now = FocusManager.instance.primaryFocus;
       if (now == null || identical(now, from)) return;
       // Flutter's move at the edge of a page goes on in the parent scope,
@@ -491,8 +564,10 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         return;
       }
       // Left and Right never leave the row: at its last card, with only the
-      // padding left to scroll, Flutter's move went to the row below.
-      final row = vertical || !(from.context?.mounted ?? false)
+      // padding left to scroll, Flutter's move went to the row below. A
+      // neighbour found on the same line is no such move: the tools beside
+      // a strip of tabs (BUG-822).
+      final row = vertical || to != null || !(from.context?.mounted ?? false)
           ? null
           : TvFocus.rowOf(from.context!);
       if (row != null &&
@@ -504,10 +579,42 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       }
       _moved = now;
       _up = intent.direction == TraversalDirection.up;
-      UiSounds.play(UiSound.focus);
+      _tick();
       _keepInView(now, 2);
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Flutter's move. Past the edge of a page that lies over another one it
+  /// would go on in the page under it, which scrolled back to its start and
+  /// called the top bar over this one (BUG-694). Up still leaves for the bar.
+  static bool _insidePage(FocusNode from, TraversalDirection direction) {
+    final context = from.context;
+    final scope = from.nearestScope;
+    final route = context != null && context.mounted
+        ? ModalRoute.of(context)
+        : null;
+    if (direction == TraversalDirection.up ||
+        scope == null ||
+        route == null ||
+        route.isFirst) {
+      return from.focusInDirection(direction);
+    }
+    final edge = scope.directionalTraversalEdgeBehavior;
+    scope.directionalTraversalEdgeBehavior = TraversalEdgeBehavior.stop;
+    try {
+      return from.focusInDirection(direction);
+    } finally {
+      scope.directionalTraversalEdgeBehavior = edge;
+    }
+  }
+
+  /// How many times the arrow that is held has repeated.
+  static int _held = 0;
+
+  /// Three steps are heard; a run along a shelf goes on in silence.
+  static void _tick() {
+    if (_held < 3) UiSounds.play(UiSound.focus);
   }
 
   /// The element the last D-pad move focused.
@@ -533,6 +640,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
       if (frames > 1) return _keepInView(node, frames - 1);
+      if (TvSystemKeys.holds(node)) return;
       clearOfBar(node);
       wholeOnTv(node, up: _up);
     });
@@ -541,6 +649,28 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
 }
 
 abstract final class TvFocus {
+  static TraversalDirection? _moving;
+
+  /// Whether the focus moves now because of Up or Down, not because something
+  /// asked for it.
+  static bool get byRow =>
+      _moving == TraversalDirection.up || _moving == TraversalDirection.down;
+
+  /// Up or Down to [node], where a page knows better what is next.
+  static void toRow(FocusNode node, TraversalDirection direction) {
+    _moving = direction;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: direction == TraversalDirection.up
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+          : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    UiSounds.play(UiSound.focus);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _moving = null)
+      ..scheduleFrame();
+  }
+
   /// The row [context] is in: the nearest horizontal Scrollable.
   static ScrollableState? rowOf(BuildContext context) {
     for (
@@ -594,15 +724,20 @@ abstract final class TvFocus {
       for (final n in there)
         if (identical(n.nearestScope, scope)) n,
     ];
-    if (candidates.isEmpty) return null;
-    var near = nearest(candidates);
-    if (down) {
-      final inner = [
+    final inner = [
+      if (down)
         for (final n in there)
           if (!identical(n.nearestScope, scope) &&
               (ModalRoute.isCurrentOf(n.context!) ?? true))
             n,
-      ];
+    ];
+    if (candidates.isEmpty) {
+      // From the menu to the page: a row keeps its place there too. Where
+      // nothing is kept Flutter looks under the word.
+      return inner.isEmpty ? null : _kept(inner, nearest(inner));
+    }
+    var near = nearest(candidates);
+    if (down) {
       if (inner.isNotEmpty) {
         final first = nearest(inner);
         if (first.rect.top < near.rect.top) {
@@ -620,7 +755,7 @@ abstract final class TvFocus {
     ];
     final rows = <ScrollableState>{for (final n in line) ?rowOf(n.context!)};
     if (rowOf(fromCtx) == null && rows.isEmpty && !_intoList(fromCtx, near)) {
-      return null;
+      return _pastChoices(from, near, line) ? near : null;
     }
     for (final row in rows) {
       final last = _lastInRow[row];
@@ -642,6 +777,36 @@ abstract final class TvFocus {
     return line.first;
   }
 
+  /// Rows of choices (`ComesToChosen`): tabs over a list, answers of a form.
+  static final choices = <FocusNode>{};
+
+  /// Whether Flutter's move would pass [line], a row of choices on the page of
+  /// [from] with none of them right over or under it: from the far end of a
+  /// grid Up went over the tabs to what is above them (BUG-825).
+  static bool _pastChoices(
+    FocusNode from,
+    FocusNode near,
+    List<FocusNode> line,
+  ) {
+    final r = from.rect;
+    return near.ancestors.any(choices.contains) &&
+        !line.any((n) => n.rect.left < r.right && n.rect.right > r.left) &&
+        identical(
+          Scrollable.maybeOf(from.context!, axis: Axis.vertical),
+          Scrollable.maybeOf(near.context!, axis: Axis.vertical),
+        );
+  }
+
+  /// The element a row beside [near] remembers, one of [nodes].
+  static FocusNode? _kept(List<FocusNode> nodes, FocusNode near) {
+    for (final n in nodes) {
+      if (n.rect.top >= near.rect.center.dy) continue;
+      final row = rowOf(n.context!);
+      if (row != null && identical(_lastInRow[row], n)) return n;
+    }
+    return null;
+  }
+
   /// Whether [to] is in a list that lies in the page scrolling round
   /// [from]: Flutter keeps to the children of the page itself and jumps
   /// over such a list (the queue between the line and its tabs).
@@ -654,6 +819,48 @@ abstract final class TvFocus {
     }
     return list != null;
   }
+
+  /// Up from the menu: what was scrolled away over the screen is a page under
+  /// the menu, not a place over it (BUG-764).
+  static bool _onlyPagesAbove(FocusNode from, TraversalDirection dir) {
+    final scope = from.nearestScope;
+    final context = from.context;
+    if (dir != TraversalDirection.up ||
+        scope == null ||
+        context == null ||
+        !context.mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    var pages = false;
+    for (final n in scope.traversalDescendants) {
+      if (identical(n, from) ||
+          n is FocusScopeNode ||
+          !(n.context?.mounted ?? false) ||
+          n.rect.isEmpty ||
+          n.rect.center.dy >= from.rect.top) {
+        continue;
+      }
+      if (identical(ModalRoute.of(n.context!), route)) return false;
+      pages = true;
+    }
+    return pages;
+  }
+
+  /// Right over or under [r], with nothing of [others] between the two. Right
+  /// from a song went past a whole row, up to the tabs of the music (BUG-763),
+  /// and from the last artist past the tabs (BUG-825); with only air between
+  /// them it goes there, however much of it (BUG-824).
+  static bool _beside(Rect r, Rect n, Iterable<Rect> others) {
+    final over = n.bottom <= r.top;
+    final top = over ? n.bottom : r.bottom, bottom = over ? r.top : n.top;
+    return !others.any((o) => o.center.dy > top && o.center.dy < bottom);
+  }
+
+  /// Whether Left or Right has nowhere to go from [from]: a page of two
+  /// columns may lead it into the other one.
+  static bool endsHere(FocusNode from, TraversalDirection dir) =>
+      horizontalTarget(from, dir) == (null, true);
 
   /// Where Left or Right goes from [from]: the nearest element of the same
   /// line, as on tvOS and Leanback, never a diagonal jump to another row
@@ -690,6 +897,17 @@ abstract final class TvFocus {
                       n.rect.center.dx < r.center.dx))
           n,
     ];
+    // What lies inside the element, as the ✕ of a song of the queue
+    // (BUG-769).
+    final inside = [
+      if (right)
+        for (final n in from.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              !n.rect.isEmpty &&
+              n.rect.center.dx > r.center.dx)
+            n,
+    ];
     if (line.isNotEmpty) {
       double gap(FocusNode n) =>
           right ? n.rect.left - r.right : r.left - n.rect.right;
@@ -700,13 +918,39 @@ abstract final class TvFocus {
           (b.rect.center.dy - r.center.dy).abs(),
         );
       });
-      return (line.first, false);
+      // Two of them lie in the row: the nearer one first.
+      if (!inside.contains(line.first)) return (line.first, false);
+    }
+    if (inside.isNotEmpty) {
+      return (
+        inside.reduce((a, b) => b.rect.left < a.rect.left ? b : a),
+        false,
+      );
+    }
+    // And from there back out: to the row, not to the page round it.
+    if (!right) {
+      for (final n in from.ancestors) {
+        if (n is FocusScopeNode) break;
+        if (n.canRequestFocus &&
+            !n.skipTraversal &&
+            n.rect.height < r.height * 4) {
+          return (n, false);
+        }
+      }
     }
     final row = rowOf(fromCtx);
     // Off a row the line's end is no trap: the nearest element that way on
     // the page, above or below («Try the demo» left of «Get started»), or
     // nothing (Flutter's move would leave the page for the menu).
     if (row == null) {
+      final page = [
+        for (final n in scope.traversalDescendants)
+          if (n is! FocusScopeNode &&
+              _shown(n) &&
+              identical(n.nearestScope, scope) &&
+              !n.rect.isEmpty)
+            n.rect,
+      ];
       final aside = [
         for (final n in scope.traversalDescendants)
           if (!identical(n, from) &&
@@ -714,6 +958,10 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
+              // Tabs over a list are entered by Up, not askew from the
+              // end of its line.
+              !n.ancestors.any(choices.contains) &&
+              _beside(r, n.rect, page) &&
               (right
                   ? n.rect.left >= r.right - slack
                   : n.rect.right <= r.left + slack))
@@ -786,6 +1034,39 @@ abstract final class TvFocus {
           ? b
           : a;
     });
+  }
+
+  /// What stands right under [from] on its page, the nearest to its middle;
+  /// the last thing over it where nothing is under.
+  static FocusNode? below(FocusNode from) {
+    final scope = from.nearestScope;
+    if (scope == null) return null;
+    final r = from.rect;
+    final there = [
+      for (final n in scope.traversalDescendants)
+        if (!identical(n, from) &&
+            n is! FocusScopeNode &&
+            n.canRequestFocus &&
+            _shown(n) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty)
+          n,
+    ];
+    final under = [
+      for (final n in there)
+        if (n.rect.top >= r.bottom) n,
+    ];
+    if (under.isEmpty) return there.lastOrNull;
+    final next = under.reduce((a, b) => b.rect.top < a.rect.top ? b : a);
+    return under
+        .where((n) => n.rect.top < next.rect.center.dy)
+        .reduce(
+          (a, b) =>
+              (b.rect.center.dx - r.center.dx).abs() <
+                  (a.rect.center.dx - r.center.dx).abs()
+              ? b
+              : a,
+        );
   }
 
   /// The first element of [row] in reading order among those built.

@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strconv"
@@ -90,10 +91,6 @@ func driveModel(d client.Drive) string {
 // a RAID one about a listed pool, is not a second problem.
 func (m *Model) problems() []problem {
 	var out []problem
-	if m.addressChange().Pending() {
-		// First: it does not wait longer than a minute.
-		out = append(out, problem{bad, m.t("net.addr.waiting"), func() tea.Cmd { return m.goTo(secNetwork, m.changePage()) }, secNetwork})
-	}
 	pools, drives := map[string]bool{}, map[string]bool{}
 	if st := data[client.Storage](m, "storage"); st != nil {
 		for _, p := range st.Pools {
@@ -158,6 +155,10 @@ func (m *Model) problems() []problem {
 			func() tea.Cmd { return m.goTo(secUpdates, nil) }, secUpdates})
 	}
 	slices.SortStableFunc(out, func(a, b problem) int { return int(b.level) - int(a.level) })
+	if m.addressChange().Pending() {
+		// First, though nothing is broken: it does not wait longer than a minute.
+		out = slices.Insert(out, 0, problem{warn, m.t("net.addr.waiting"), func() tea.Cmd { return m.goTo(secNetwork, m.changePage()) }, secNetwork})
+	}
 	return out
 }
 
@@ -227,15 +228,17 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 	case "raid_disk_failed", "raid_degraded", "raid_rebuilt":
 		return m.t("notice."+n.Code+".title", "array", p("array")), m.t("notice."+n.Code+".text", "disk", shortDev(p("disk")))
 	case "snapshot_failed", "snapshots_pruned", "snapshots_floor", "mass_change", "pool_full_of_files", "clock_wrong", "backup_key_waits", "no_reserve", "pool_change",
+		"disk_check_failed", "spare_used", "spare_failed",
+		"ups_on_battery", "ups_power_back", "ups_shutdown", "ups_battery_old", "ups_lost", "stopped_hard", "crashed",
 		"archive_degraded", "archive_held", "archive_failed", "archive_lost",
 		"backup_failed", "backup_stale", "backup_check_failed", "backup_disk_done", "restore_done", "restore_failed":
 		// Versions of files and backups (DIST-027).
 		var vals []any
-		for _, k := range []string{"pool", "percent", "count", "files", "now", "last", "name", "where"} {
+		for _, k := range []string{"pool", "percent", "count", "files", "now", "last", "name", "where", "charge", "minutes", "disk"} {
 			vals = append(vals, k, p(k))
 		}
 		text := m.t("notice."+n.Code+".text", vals...)
-		if e := n.Params["error"]; e != "" {
+		if e := cmp.Or(n.Params["error"], n.Params["reason"]); e != "" {
 			text += "\n" + e
 		}
 		return m.t("notice."+n.Code+".title", vals...), text

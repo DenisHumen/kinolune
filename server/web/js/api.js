@@ -100,6 +100,8 @@ const trashed = (library, id) => `/api/v1/deletions/${library}/${encodeURICompon
 export const restore = (library, id) => call('POST', `${trashed(library, id)}/restore`);
 export const purge = (library, id) => call('DELETE', trashed(library, id));
 export const installCount = () => call('GET', '/api/v1/system/install-count');
+export const nightUpdate = () => call('GET', '/api/v1/system/night-update');
+export const setNightUpdate = (enabled) => call('PUT', '/api/v1/system/night-update', { enabled });
 export const setInstallCount = (on) => call('PUT', '/api/v1/system/install-count', { on });
 export const network = () => call('GET', '/api/v1/system/network');
 export const pairRequests = () => call('GET', '/api/v1/pair/requests');

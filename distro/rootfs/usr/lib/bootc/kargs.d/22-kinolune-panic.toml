@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# BUG-852: a computer nobody looks at. After a crash of the kernel it restarts by
+# itself in 30 seconds, and a new version that crashes at the start gives way to the
+# one before it (greenboot counts the starts). What the kernel said last is kept in the
+# firmware until the next start: systemd-pstore takes it from there.
+kargs = ["panic=30", "efi_pstore.pstore_disable=0"]

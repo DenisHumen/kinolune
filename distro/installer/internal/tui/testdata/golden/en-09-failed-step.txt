@@ -1,24 +1,24 @@
- Kinolune OS 0.1.0 - Installer
+Kinolune OS 0.1.0  Installer
 
- The installation failed
+■ The installation failed
 
- Failed step: Copying the system image
+You can try again: the disk is erased and written from the start. If it fails
+again, choose another disk or write the USB stick anew.
 
- bootc install: podman: exit status 1: error: writing objects: No space left on
- device
+Failed step: Copying the system image
+bootc install: podman: exit status 1: error: writing objects: No space left on
+device
 
- The disk may be partly written. Other disks were not touched.
- Log: /run/alpha-installer/install.log
+The disk may be partly written. Other disks were not touched.
+Log: /run/alpha-installer/install.log
 
- > Back to the confirmation
-   Text menu and command line
-   Reboot
-   Power off
-
-
-
-
+> Try again
+  Reboot
+  Power off
+  Text menu and command line
 
 
 
- Up/Down: select  Enter: run
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run

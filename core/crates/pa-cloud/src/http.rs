@@ -147,8 +147,19 @@ fn describe(e: &ureq::Error) -> VfsError {
 
 impl Http {
     pub(crate) fn new(connect: Duration, overall: Duration) -> Self {
+        Self::with_redirects(connect, overall, 10)
+    }
+
+    /// Goes nowhere else: for a service that never redirects, whose requests
+    /// carry a session.
+    pub(crate) fn one_host(connect: Duration, overall: Duration) -> Self {
+        Self::with_redirects(connect, overall, 0)
+    }
+
+    fn with_redirects(connect: Duration, overall: Duration, redirects: u32) -> Self {
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
+            .max_redirects(redirects)
             .timeout_connect(Some(connect))
             .timeout_global(Some(overall))
             .user_agent(USER_AGENT)

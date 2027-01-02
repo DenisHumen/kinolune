@@ -173,7 +173,7 @@ func (m *Manager) steps(ctx context.Context, pool, sv string, s Settings, least 
 // of today that fill it. The lock is taken for each deletion only.
 func (m *Manager) clean(ctx context.Context, pool string) (live bool, err error) {
 	gone := false
-	for _, sv := range Subvolumes {
+	for _, sv := range Of(pool) {
 		for _, t := range m.Load().policy(pool, sv).Expired(m.times(pool, sv), m.now()) {
 			if ok, err := m.remove(ctx, pool, sv, t); err != nil || !ok {
 				return false, err
@@ -194,7 +194,7 @@ func (m *Manager) clean(ctx context.Context, pool string) (live bool, err error)
 	}
 	var all []step
 	var total int64
-	for _, sv := range Subvolumes {
+	for _, sv := range Of(pool) {
 		// A thousandth of the pool is the least worth a version.
 		x, err := m.steps(ctx, pool, sv, s, max(int64(size/1000), 1<<20))
 		if errors.Is(err, fs.ErrNotExist) {

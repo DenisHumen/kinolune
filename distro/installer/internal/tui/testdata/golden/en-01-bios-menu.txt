@@ -1,12 +1,10 @@
- Kinolune OS 0.1.0 - Installer
+Kinolune OS 0.1.0  Installer
 
- Leave the installer?
+Leave the installer?
 
- > Power off
-   Reboot
-   Text menu and command line
-
-
+> Power off
+  Reboot
+  Text menu and command line
 
 
 
@@ -21,4 +19,6 @@
 
 
 
- Up/Down: select  Enter: run
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run · Esc back

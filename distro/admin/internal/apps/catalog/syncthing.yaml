@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Syncthing
+services:
+  main:
+    image: docker.io/syncthing/syncthing:2
+    ports: ["8384:8384", "22000:22000/tcp", "22000:22000/udp"]
+    # It changes to this user by itself and keeps no other groups.
+    environment: { PUID: "1000", PGID: "${people}", UMASK: "002" }
+    volumes:
+      - data:/var/syncthing
+      - ${folder:files}:/files
+x-kinolune:
+  category: files
+  license: MPL-2.0
+  site: https://syncthing.net
+  web: { port: 8384 }
+  what:
+    en: Same folders everywhere
+    ru: Одинаковые папки
+    uk: Однакові папки
+  about:
+    en: Keeps folders the same on your computers and phones, without a cloud.
+    ru: Держит папки одинаковыми на компьютерах и телефонах, без облака.
+    uk: Тримає папки однаковими на комп’ютерах і телефонах, без хмари.
+  folders:
+    files:
+      optional: true
+      write: true
+      en: A shared folder to keep the same on other devices.
+      ru: Общая папка, которая будет одинаковой на других устройствах.
+      uk: Спільна папка, яка буде однаковою на інших пристроях.

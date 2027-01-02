@@ -11,6 +11,9 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/disks"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 const (
@@ -34,6 +37,16 @@ type Drive struct {
 	Blocks    []Block  `json:"blocks"`
 	System    bool     `json:"system"` // holds the running OS
 	Devices   []string `json:"devices,omitempty"`
+	// What a person does with the disk (DIST-070). Bay: the number of its bay,
+	// 0 for none; HasBay: it can have one. Spare: it waits for a broken one.
+	// Check: the last check of its own, also the one that runs. Erase: the
+	// last time zeros were written over all of it, the same way.
+	Bay    int         `json:"bay,omitempty"`
+	HasBay bool        `json:"has_bay"`
+	Spare  bool        `json:"spare"`
+	Check  *tasks.Task `json:"check,omitempty"`
+	Erase  *tasks.Task `json:"erase,omitempty"`
+	Names  disks.Names `json:"-"`
 }
 
 // Health is the SMART summary of a drive.
@@ -66,6 +79,7 @@ type Block struct {
 	// Unmountable: mounted only under the data roots, may be unmounted.
 	Unmountable bool `json:"unmountable"`
 
+	links []string
 	path  dbus.ObjectPath
 	drive dbus.ObjectPath
 	isFS  bool
@@ -83,7 +97,7 @@ type DiskReport struct {
 // "system" and their file systems are never mounted/unmounted by the UI.
 var systemMounts = []string{"/", "/sysroot", "/boot", "/boot/efi", "/usr", "/etc", "/var", "/var/home", "/home", "/root", "/opt"}
 
-// DataRoots are where data pools live (05 §3, DIST-005: /var/srv/data/<pool>)
+// DataRoots are where data pools live (05 §3, /var/srv/pools/<pool>)
 // and where UDisks mounts by default; only mounts below them can be undone.
 var DataRoots = []string{"/var/srv", "/srv", "/run/media", "/media"}
 
@@ -161,8 +175,15 @@ func (u *UDisks) List(ctx context.Context) (DiskReport, error) {
 		for _, b := range d.Blocks {
 			d.Devices = append(d.Devices, b.Device)
 		}
+		if len(d.Blocks) > 0 {
+			d.Names = disks.Of(d.Blocks[0].links)
+			d.HasBay = d.Names.Port != ""
+		}
 		if len(d.Devices) > 0 && strings.HasPrefix(d.Devices[0], "/dev/sr") {
 			continue // an optical drive keeps no files of the server
+		}
+		if d.Removable && d.Size == 0 {
+			continue // a card reader without a card (BUG-854)
 		}
 		rep.Drives = append(rep.Drives, *d)
 	}
@@ -216,6 +237,11 @@ func (u *UDisks) blocks(m managed) []Block {
 			ReadOnly: boolean(bp, "ReadOnly"),
 			path:     p,
 			drive:    objPath(bp, "Drive"),
+		}
+		if links, ok := bp["Symlinks"].Value().([][]byte); ok {
+			for _, l := range links {
+				b.links = append(b.links, byteString(l))
+			}
 		}
 		if fs, ok := ifaces[udIface+".Filesystem"]; ok {
 			b.isFS = true

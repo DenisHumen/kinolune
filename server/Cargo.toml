@@ -80,6 +80,8 @@ pa-remote-config = { path = "../core/crates/pa-remote-config" }
 pa-probe = { path = "../core/crates/pa-probe" }
 pa-trickplay = { path = "../core/crates/pa-trickplay" }
 pa-vfs = { path = "../core/crates/pa-vfs" }
+# The client of the owner's account (SUB-044).
+pa-sources = { path = "../core/crates/pa-sources" }
 # SRV-016 (feature `twitch`): Twitch sign-in, live monitor and recordings.
 pa-flavor = { path = "../core/crates/pa-flavor", optional = true }
 pa-twitch = { path = "../core/crates/pa-twitch", optional = true }

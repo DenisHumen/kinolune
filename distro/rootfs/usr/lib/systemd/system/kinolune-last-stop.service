@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# Says after a start that the computer had gone down by itself: a power cut, a
+# crash of the kernel or a hang that the watchdog ended (BUG-852).
+[Unit]
+Description=How Kinolune OS went down the last time
+After=systemd-pstore.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/alpha/alpha-notify started
+ExecStop=/usr/libexec/alpha/alpha-notify stopped
+
+[Install]
+WantedBy=multi-user.target

@@ -11,16 +11,21 @@
 // after a long quiet time with room to spare, and each way up that did not
 // hold doubles the wait before the next one. A server that cannot keep up
 // (the connection is fast, the film still stops) or has no free place is
-// left alone and the file plays as it is.
+// left alone and the file plays as it is. A request the network lost is not
+// such an answer: it is made again soon (BUG-791).
 
 import 'dart:math';
 
 /// Where the film comes from now.
 class QualityLink {
-  const QualityLink({required this.away, this.kbps});
+  const QualityLink({required this.away, this.kbps, this.known = true});
 
   /// Not in the home network. At home nothing is ever changed.
   final bool away;
+
+  /// Which way leads to the server is known. While the connection is lost it
+  /// is not, and [away] says nothing (BUG-791).
+  final bool known;
 
   /// How fast the server has been sending lately, kbit/s; null unknown.
   final int? kbps;
@@ -37,12 +42,13 @@ abstract interface class QualitySource {
   /// What to open for [kbps] with the audio track at [audio] among the audio
   /// tracks of the file and the subtitles at [subtitle] among those inside
   /// it; null: this quality cannot be had now, or not with these subtitles.
-  /// Subtitles that are pictures become a part of the video.
+  /// Subtitles that are pictures become a part of the video. Throws when the
+  /// server was not reached: then it has refused nothing (BUG-791).
   Future<String?> uriAt(int kbps, {int? audio, int? subtitle});
 }
 
 /// The qualities, best first, kbit/s; null is the file as it is.
-const qualitySteps = <int?>[null, 8000, 4000, 2000, 1200];
+const qualitySteps = <int?>[null, 8000, 4000, 2000, 1200, 700];
 
 /// What [QualityGovernor.sample] decided.
 sealed class QualityMove {
@@ -87,6 +93,11 @@ class QualityGovernor {
   /// A server without a free place is not asked again for this long.
   static const refusal = Duration(minutes: 5);
 
+  /// After the network lost a request the next one waits this long, and this
+  /// many within [refusal] count as a server that cannot (BUG-791).
+  static const again = Duration(seconds: 15);
+  static const misses = 3;
+
   /// Share of the connection a quality may take on the way down, and how
   /// much more than a quality needs there must be on the way up.
   static const share = .8;
@@ -99,6 +110,8 @@ class QualityGovernor {
   Duration? _quiet;
   Duration? _raised;
   Duration? _refusedUntil;
+  Duration? _reopened;
+  final _missed = <Duration>[];
   final _stops = <Duration>[];
   bool _wasBuffering = false;
 
@@ -118,7 +131,39 @@ class QualityGovernor {
   void refused(Duration now, {required int? stays}) {
     _kbps = stays;
     _refusedUntil = now + refusal;
+    _missed.clear();
     opened(now);
+  }
+
+  /// The server was not reached ([QualityTo] was not carried out): asked
+  /// again after [again].
+  void missed(Duration now, {required int? stays}) {
+    if (_miss(now)) return refused(now, stays: stays);
+    _kbps = stays;
+    _refusedUntil = now + again;
+    opened(now);
+  }
+
+  /// The lower quality that plays lost its server. True: open it once more;
+  /// false: not yet. When it was in vain too often it is [refused], and
+  /// [kbps] is null. Without a known way the server is not to blame, so the
+  /// tries do not count.
+  bool lost(Duration now, {required QualityLink link}) {
+    if (_reopened case final r? when now - r < again) return false;
+    if (link.known && _miss(now)) {
+      _reopened = null;
+      refused(now, stays: null);
+    } else {
+      _reopened = now;
+    }
+    return true;
+  }
+
+  bool _miss(Duration now) {
+    _missed
+      ..removeWhere((t) => now - t > refusal)
+      ..add(now);
+    return _missed.length >= misses;
   }
 
   /// One look a second at [now] (any clock that only goes forward).
@@ -130,6 +175,12 @@ class QualityGovernor {
     required QualityLink link,
   }) {
     final since = _since ??= now;
+    if (!link.known && _kbps != null) {
+      // Not home, only cut off: the quality stays, and what was counted
+      // before says nothing about the next connection (BUG-791).
+      opened(now);
+      return null;
+    }
     if (!link.away) {
       // Home again: the film as it is, at once.
       if (_kbps != null) return _to(null, now);
@@ -159,6 +210,7 @@ class QualityGovernor {
     }
     _wasBuffering = false;
     _waiting = null;
+    if (_kbps != null) _missed.clear();
     final quiet = _quiet ??= now;
     if (_kbps != null && now - quiet >= _calm) return _up(now, link);
     // It held: the next way up is as quick as the first.

@@ -66,12 +66,13 @@ pub use music::{COVER_EXTENSIONS, COVER_NAMES, MusicOptions, MusicReport, index_
 
 pub use rules::{
     AUDIO_EXTENSIONS, DISC_IMAGE_EXTENSIONS, IGNORED_FOLDERS, MediaKind, ScanRules,
-    VIDEO_EXTENSIONS, is_extra_file, is_ignored_folder, media_kind,
+    VIDEO_EXTENSIONS, is_disc_file, is_extra_file, is_ignored_folder, media_kind,
 };
 pub use scan::{
     CancelToken, DEFAULT_GRACE_PERIOD, ScanError, ScanEvent, ScanOptions, ScanProgress, ScanReport,
     scan,
 };
 pub use tags::{
-    EmbeddedArt, PathInfo, TagError, path_info, read_embedded_art, read_tags, with_path_fallback,
+    EmbeddedArt, PathInfo, TagError, embedded_art, path_info, read_embedded_art, read_tags,
+    with_path_fallback,
 };

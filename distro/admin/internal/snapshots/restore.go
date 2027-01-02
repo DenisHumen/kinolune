@@ -255,7 +255,7 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 	if err := m.note(w); err != nil {
 		return "", err
 	}
-	if sv == "media" || sv == samba.FoldersDir {
+	if sv == "media" || sv == samba.FoldersDir || pool == SystemPool {
 		// Whoever has files open here would go on writing to the old state.
 		media := filepath.Join(m.Paths.Media, pool)
 		var stopped []string
@@ -270,7 +270,11 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 		defer func() {
 			// A request that ran out of time must not leave the shares off.
 			ctx := context.WithoutCancel(ctx)
-			if sv != "media" {
+			if pool == SystemPool {
+				if _, e := m.run(ctx, "systemctl", "start", UsersUnit); e != nil {
+					err = errors.Join(err, e)
+				}
+			} else if sv != "media" {
 				// Its place in the pool is no mount of its own.
 			} else if _, e := m.run(ctx, "systemctl", "start", unitOf(media)); e != nil {
 				err = errors.Join(err, e)
@@ -284,7 +288,9 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 			}
 		}()
 		mounts := []string{unitOf(filepath.Join(media, ".snapshots")), unitOf(media)}
-		if sv != "media" {
+		if pool == SystemPool {
+			mounts = []string{UsersUnit}
+		} else if sv != "media" {
 			mounts = nil
 		}
 		for _, u := range mounts {

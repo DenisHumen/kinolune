@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+# The colours of the text screens on a monitor (DIST-039). They are the defaults of the
+# kernel but for colour 8, the faint text: #555555 on black cannot be read, #909090 can.
+# The same three lines are in installer/live/usr/lib/image-builder/bootc/iso.yaml.
+kargs = [
+  "vt.default_red=0,170,0,170,0,170,0,170,144,255,85,255,85,255,85,255",
+  "vt.default_grn=0,0,170,85,0,0,170,170,144,85,255,255,85,85,255,255",
+  "vt.default_blu=0,0,0,0,170,170,170,170,144,85,85,85,255,255,255,255",
+]

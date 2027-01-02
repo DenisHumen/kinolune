@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../music/audio_format.dart';
 import '../play_request.dart';
 import 'audio_profile.dart';
+import 'dsd_output.dart';
 import 'pa_audio_engine.dart';
 import 'player_engine.dart';
 
@@ -24,7 +25,11 @@ import 'player_engine.dart';
 ///
 /// A change of any of these moves the queue over at the same position.
 class MusicEngineSwitch
-    implements PlayerEngine, PlaylistEditingEngine, BitPerfectEngine {
+    implements
+        PlayerEngine,
+        PlaylistEditingEngine,
+        BitPerfectEngine,
+        DsdEngine {
   MusicEngineSwitch({
     required ValueListenable<bool> own,
     required PaAudioEngine Function() ownEngine,
@@ -285,6 +290,12 @@ class MusicEngineSwitch
   int get exactBits => switch (_engine) {
     final BitPerfectEngine e => e.exactBits,
     _ => 0,
+  };
+
+  @override
+  DsdStream? get dsdStream => switch (_engine) {
+    final DsdEngine e => e.dsdStream,
+    _ => null,
   };
 
   // -- not for music ----------------------------------------------------------

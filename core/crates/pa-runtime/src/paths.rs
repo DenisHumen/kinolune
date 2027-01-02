@@ -24,7 +24,7 @@ pub enum Platform {
     MacOs,
     /// iOS and iPadOS.
     Ios,
-    /// tvOS: only Application Support persists; Caches may be purged.
+    /// tvOS: an app may write only to `Library/Caches` and `tmp`.
     TvOs,
     /// Android and Android TV: directories come from the app.
     Android,
@@ -104,13 +104,8 @@ impl PlatformDirs {
         }
     }
 
-    /// Layout inside an Apple app container (iOS, iPadOS, tvOS): data and
-    /// settings in `Library/Application Support/<app>`, cache in
-    /// `Library/Caches/<app>`.
-    ///
-    /// On tvOS this is the only correct choice: there is no `Documents`, and
-    /// the system may purge `Caches` when space is low, so nothing that must
-    /// survive goes there.
+    /// Layout inside an app container of iOS and iPadOS: data and settings in
+    /// `Library/Application Support/<app>`, cache in `Library/Caches/<app>`.
     pub fn apple_container(home: &Path, app_dir_name: &str) -> Self {
         let library = home.join("Library");
         let data = library.join("Application Support").join(app_dir_name);
@@ -121,6 +116,22 @@ impl PlatformDirs {
         }
     }
 
+    /// Layout inside an app container of tvOS (BUG-489): data and settings in
+    /// `Library/Caches/<app>Data`, cache in `Library/Caches/<app>`.
+    ///
+    /// An Apple TV refuses to create `Library/Application Support` (its
+    /// simulator does not). The system may empty `Caches` while the app is
+    /// not running.
+    pub fn apple_tv_container(home: &Path, app_dir_name: &str) -> Self {
+        let caches = home.join("Library").join("Caches");
+        let data = caches.join(format!("{app_dir_name}Data"));
+        Self {
+            config: data.clone(),
+            data,
+            cache: caches.join(app_dir_name),
+        }
+    }
+
     /// Default directories of `platform`.
     ///
     /// | Platform | data | config | cache |
@@ -128,7 +139,8 @@ impl PlatformDirs {
     /// | Linux, other | `$XDG_DATA_HOME/<app>` | `$XDG_CONFIG_HOME/<app>` | `$XDG_CACHE_HOME/<app>` |
     /// | macOS | `~/Library/Application Support/<app>` | same as data | `~/Library/Caches/<app>` |
     /// | Windows | `%LOCALAPPDATA%\<app>` | `%APPDATA%\<app>` | `%LOCALAPPDATA%\<app>\cache` |
-    /// | iOS, tvOS | [`apple_container`](Self::apple_container) of `$HOME` | | |
+    /// | iOS | [`apple_container`](Self::apple_container) of `$HOME` | | |
+    /// | tvOS | [`apple_tv_container`](Self::apple_tv_container) of `$HOME` | | |
     /// | Android | none: [`RuntimeError::DirsRequired`] | | |
     ///
     /// On Linux `<app>` is lower-cased.
@@ -136,7 +148,10 @@ impl PlatformDirs {
         let required = || RuntimeError::DirsRequired { platform };
         let dirs = match platform {
             Platform::Android => return Err(required()),
-            Platform::Ios | Platform::TvOs => {
+            Platform::TvOs => {
+                Self::apple_tv_container(&::dirs::home_dir().ok_or_else(required)?, app_dir_name)
+            }
+            Platform::Ios => {
                 Self::apple_container(&::dirs::home_dir().ok_or_else(required)?, app_dir_name)
             }
             Platform::MacOs => {
@@ -223,12 +238,18 @@ mod tests {
     }
 
     #[test]
-    fn tvos_default_is_apple_container_of_home() {
+    fn tvos_writes_only_to_caches() {
         let Some(home) = ::dirs::home_dir() else {
             return;
         };
         let dirs = PlatformDirs::platform_default(Platform::TvOs, "Kinolune").unwrap();
-        assert_eq!(dirs, PlatformDirs::apple_container(&home, "Kinolune"));
+        assert_eq!(dirs, PlatformDirs::apple_tv_container(&home, "Kinolune"));
+        let caches = home.join("Library").join("Caches");
+        for dir in [&dirs.data, &dirs.config, &dirs.cache] {
+            assert!(dir.starts_with(&caches), "{dir:?}");
+        }
+        // Clearing the cache leaves the library.
+        assert!(!dirs.data.starts_with(&dirs.cache));
     }
 
     #[cfg(target_os = "linux")]

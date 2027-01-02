@@ -37,8 +37,11 @@
 #                            it is turned off then; found by itself on Debian and Ubuntu);
 #      VM_TPM=1              a TPM 2.0 from swtpm (run through QEMU_EXEC like QEMU);
 #      VM_ENCRYPT=1          the system disk is encrypted (DIST-022, needs VM_TPM=1): everything
-#                            runs on it, and the TPM is exchanged for an empty one;
+#                            runs on it, and the TPM is exchanged for an empty one; the pool of
+#                            step 5b is encrypted too (DIST-063);
 #      ONLY_ENCRYPT=1        after the installation only that, without steps 6-11;
+#      ONLY_ONE_DISK=1       after the installation only tests/one-disk.sh (DIST-077): what a person
+#                            does with a computer of one disk, in the browser too;
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
 #      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
@@ -65,8 +68,23 @@ NVME_SERIAL="alphatarget"
 VM_ENCRYPT="${VM_ENCRYPT:-0}"
 [[ "${VM_ENCRYPT}" == 0 || "${VM_TPM:-0}" == 1 ]] || die "VM_ENCRYPT=1 needs VM_TPM=1"
 TARGET_SIZE="${TARGET_SIZE:-40G}"
+# The storage beside the system. With more disks step 5b builds "media" from them, so this one has
+# another name; alone it is called as the installer calls it.
+SYSTEM_POOL=home
+[[ "${ONLY_ONE_DISK:-0}" != 1 ]] || SYSTEM_POOL=media
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
+# Fedora's 2 MB firmware has no TPM drivers and measures nothing: with a TPM take the 4 MB one,
+# which is there only as qcow2 (the pflash arguments below are for raw files).
+if [[ "${VM_TPM:-0}" == 1 && -z "${OVMF_CODE:-}${OVMF_SB_CODE:-}" ]] \
+    && "${QEMU_EXEC_ARR[@]}" test -f /usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2; then
+    for f in CODE_4M CODE_4M.secboot VARS_4M VARS_4M.secboot; do
+        "${QEMU_EXEC_ARR[@]}" qemu-img convert -O raw "/usr/share/edk2/ovmf/OVMF_${f}.qcow2" "${W}/fw-${f}.fd"
+    done
+    OVMF_CODE="${W}/fw-CODE_4M.fd"; OVMF_VARS="${W}/fw-VARS_4M.fd"
+    OVMF_SB_CODE="${W}/fw-CODE_4M.secboot.fd"; OVMF_SB_VARS="${W}/fw-VARS_4M.secboot.fd"
+    [[ "${VM_SECURE_BOOT:-0}" != 1 ]] || OVMF_VARS_OFF="${OVMF_VARS_OFF:-${W}/fw-VARS_4M.fd}"
+fi
 if [[ -z "${OVMF_CODE:-}" ]]; then
     for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE.fd; do
         if "${QEMU_EXEC_ARR[@]}" test -f "${c}"; then OVMF_CODE="${c}"; break; fi
@@ -176,7 +194,7 @@ vm_start() {
         -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
         -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
         "$@" "${extra[@]}" \
-        -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}" \
+        -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}${VM_EXTRA_FWD:+,${VM_EXTRA_FWD}}" \
         -device virtio-net-pci,netdev=n0 \
         -display none \
         -chardev "socket,id=ser0,path=${W}/serial.sock,server=on,wait=off,logfile=${W}/serial-${name}.log" \
@@ -249,12 +267,12 @@ vm chmod 0755 /root/alpha-installer
 TARGET_BY_ID="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_${NVME_SERIAL}"
 vm test -e "${TARGET_BY_ID}" || die "${TARGET_BY_ID} not found in the installer VM"
 PUB="$(cat "${KEY}.pub")"
-python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" "${VM_ENCRYPT}" <<'EOF'
+python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" "${VM_ENCRYPT}" "${SYSTEM_POOL}" <<'EOF'
 import json, sys
-path, disk, ref, pub, encrypt = sys.argv[1:]
+path, disk, ref, pub, encrypt, pool = sys.argv[1:]
 a = {
     "version": 1,
-    "disk": {"path": disk, "data_partition": True, "root_size_gib": 20, "data_pool": "media"},
+    "disk": {"path": disk, "data_partition": True, "root_size_gib": 20, "data_pool": pool},
     "hostname": "kinolune-test",
     "user": {"name": "admin", "full_name": "Test admin", "password": "kinolune-test-pw",
              "ssh_authorized_keys": [pub]},
@@ -302,7 +320,12 @@ vm systemctl poweroff || true
 vm_stop
 
 # --- 5. boot the installed NVMe alone ------------------------------------------------------
-VM_MEM_MB=3072
+VM_MEM_MB="${VM_MEM_MB_INSTALLED:-3072}"
+if [[ "${ONLY_ONE_DISK:-0}" == 1 ]]; then
+    VM_ADMIN_PORT="${VM_ADMIN_PORT:-$((VM_SSH_PORT + 2))}"
+    MEDIA_PORT="${MEDIA_PORT:-$((VM_SSH_PORT + 3))}"
+    VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:${VM_ADMIN_PORT}-:443,hostfwd=tcp:127.0.0.1:${MEDIA_PORT}-:8487"
+fi
 vm_start installed \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
     -device "nvme,serial=${NVME_SERIAL},drive=nvm"
@@ -319,7 +342,11 @@ check "unsigned payload: plain registry transport, not ostree-image-signed (BUG-
 check "hostname" test "$(vm hostname)" = kinolune-test
 check "/ is btrfs" test "$(vm findmnt -no FSTYPE /sysroot)" = btrfs
 check "/var is the @var subvolume" grep -q "subvol=/@var" <<< "$(vm findmnt -no OPTIONS /var)"
-check "data partition mounted" test "$(vm findmnt -no FSTYPE /var/srv/data/media)" = btrfs
+source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
+check "the rest of the disk is a storage" test "$(vm findmnt -no FSTYPE /var/srv/pools/${SYSTEM_POOL})" = btrfs
+check "its media folder is in Media" test "$(source_of "/var/srv/media/${SYSTEM_POOL}")" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
+check "the personal folders are on it" test "$(source_of /var/srv/users)" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
+check "the copies of Macs are on it" test "$(source_of /var/srv/timemachine)" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
 check "/boot is ext4" test "$(vm findmnt -no FSTYPE /boot)" = ext4
 # BUG-310: with an automount over it, /boot can go away before the update is written.
 check "no automount over /boot" test "$(vm 'systemctl is-enabled boot.automount; systemctl is-active boot.automount' | tr '\n' ' ')" = "masked inactive "
@@ -332,7 +359,7 @@ check "admin's ~/.ssh labeled ssh_home_t" grep -q ssh_home_t <<< "$(vm ls -dZ /v
 check "admin logs in with the SSH key" test "$(vm_as admin whoami)" = admin
 check "admin home is owned by admin" test "$(vm stat -c %U /var/home/admin)" = admin
 check "NetworkManager connection active" grep -q '^kinolune-lan:' <<< "$(vm nmcli -t -f NAME,DEVICE connection show --active)"
-check "install.json" python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hostname"]=="kinolune-test" and d["data_pool"]["name"]=="media" and d["first_boot"], d' \
+check "install.json" python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hostname"]=="kinolune-test" and d["data_pool"]["name"]==sys.argv[1] and d["first_boot"], d' "${SYSTEM_POOL}" \
     <<< "$(vm cat /var/lib/alpha/install.json)"
 check "SELinux enforcing" test "$(vm getenforce)" = Enforcing
 check "/etc/hostname labeled" grep -q hostname_etc_t <<< "$(vm ls -Z /etc/hostname)"
@@ -372,9 +399,8 @@ fi
 # --- the encrypted disk (DIST-022) ------------------------------------------------------------
 if [[ "${VM_ENCRYPT}" == 1 ]]; then
     # It came up over SSH without anybody at the console: the TPM opened the disk.
-    source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
     check "the system is on the encrypted volume" test "$(source_of /sysroot) $(source_of /var)" = "/dev/mapper/kinolune-root /dev/mapper/kinolune-root"
-    check "the data partition is encrypted too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+    check "the data partition is encrypted too" test "$(source_of /var/srv/pools/${SYSTEM_POOL})" = /dev/mapper/kinolune-data
     check "both partitions are LUKS" test "$(vm "blkid -s TYPE -o value /dev/nvme0n1p3 /dev/nvme0n1p4" | tr '\n' ' ')" = "crypto_LUKS crypto_LUKS "
     check "TRIM goes through to the disk" vm "dmsetup table kinolune-root | grep -q allow_discards"
     check "the key files are for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d /etc/cryptsetup-keys.d/*" | tr '\n' ' ')" = "700 root 600 root 600 root "
@@ -405,7 +431,7 @@ if [[ "${VM_ENCRYPT}" == 1 ]]; then
     }
     after_key() {
         check "$1: started with the recovery key" test "$(source_of /sysroot)" = /dev/mapper/kinolune-root
-        check "$1: the data partition is there too" test "$(source_of /var/srv/data/media)" = /dev/mapper/kinolune-data
+        check "$1: the data partition is there too" test "$(source_of /var/srv/pools/${SYSTEM_POOL})" = /dev/mapper/kinolune-data
         check "$1: the TPM has got its key again" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
         vm systemctl reboot || true
         sleep 20
@@ -492,6 +518,11 @@ except ValueError:
 print(max((n["last"] for n in listed if n["code"] == sys.argv[2]), default=""))' "$1" "$2"
 }
 
+if [[ "${ONLY_ONE_DISK:-0}" == 1 ]]; then
+    source "${DISTRO_DIR}/tests/one-disk.sh"
+    exit 0
+fi
+
 FOLDER_ON=/var/srv/pools
 # folder_smb COMMANDS [USER%PASSWORD]: smbclient in the shared folder of step 5b. It ends
 # with 0 after some refused commands, so its words count too.
@@ -532,7 +563,7 @@ echo "candidates: ${ids}"
 "${c[@]}" -H "X-CSRF-Token: ${csrf}" --data "{\"goal\":\"balanced\",\"disks\":[${ids}]}" "${A}/api/v1/storage/plan"
 echo
 code="$("${c[@]}" -o /root/pool-create.json -w '%{http_code}' -H "X-CSRF-Token: ${csrf}" --max-time 340 \
-    --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"admin_password\":\"kinolune-test-pw\"}" \
+    --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"encrypt\":${1:-false},\"admin_password\":\"kinolune-test-pw\"}" \
     "${A}/api/v1/storage/pools")"
 cat /root/pool-create.json
 echo
@@ -545,13 +576,29 @@ fi
 POOL
     vm_put "${W}/admin.sh" /root/admin.sh
     vm_put "${W}/pool.sh" /root/pool.sh
-    vm bash /root/pool.sh | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
+    # DIST-063: on an encrypted system the pool is encrypted too.
+    vm bash /root/pool.sh "$([[ "${VM_ENCRYPT}" == 1 ]] && echo true || echo false)" | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
     check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
     check "md array: RAID 5 on 3 disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p' | tr '\n' ' '")" = "raid5 3 "
     check "pool mounted" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
     check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos shares "
     check "media subvolume in the media folder" grep -q 'subvol=/media' <<< "$(vm findmnt -no OPTIONS /var/srv/media/media)"
     vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
+    pool_luks() { # every disk of the pool is LUKS, the array is on the opened volumes
+        check "$1: the three disks of the pool are LUKS" test "$(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}' | xargs -n1 blkid -p -s TYPE -o value" | sort | uniq -c | xargs)" = "3 crypto_LUKS"
+        # A new RAID 5 computes its last disk: "spare rebuilding" until then.
+        check "$1: the array is built from the opened volumes" test "$(vm "mdadm --detail /dev/md/media | grep -cE '(active sync|spare rebuilding) +/dev/(dm-|mapper/)'")" = 3
+        check "$1: one key file, for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d/kinolune-pool-*.key")" = "600 root"
+    }
+    if [[ "${VM_ENCRYPT}" == 1 ]]; then
+        pool_luks "new pool"
+        POOL_KEY="$(grep -oE '"recovery_key":"([a-z]{8}-){7}[a-z]{8}"' "${W}/pool.txt" | cut -d'"' -f4)"
+        check "the recovery key of the pool was shown" test -n "${POOL_KEY}"
+        for d in $(vm "lsblk -dnpo NAME,SERIAL | awk '/kinolunehdd[123]\$/ {print \$1}'"); do
+            check "the recovery key opens ${d}" opens "${POOL_KEY}" "${d}"
+        done
+        check "the key of the pool is not in the journal" vm "! journalctl --no-pager | grep -qF '${POOL_KEY}'"
+    fi
     # DIST-047: a folder on the pool. SELinux: smbd reads what the helper made, its trash and versions.
     admin POST /api/v1/users '{"username":"olena","password":"Olena-pass-1","admin":false,"admin_password":"kinolune-test-pw"}' \
         >> "${W}/admin.log" || die "FAILED: a second user (see ${W}/admin.log)"
@@ -576,19 +623,24 @@ POOL
     vm systemctl is-system-running --wait >/dev/null || true
     check "pool mounted after a restart" test "$(vm findmnt -no FSTYPE /var/srv/media/media)" = btrfs
     [[ -z "${VM_SMB_PORT:-}" ]] || check "the shared folder is there after a restart" folder_smb 'get a/one.txt /dev/null'
+    [[ "${VM_ENCRYPT}" != 1 ]] || pool_luks "after a restart"
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
     # SRV-030: the owner deletes a film of the pool from the app; under SELinux here,
     # everything else about it is film-keeper.sh.
-    vm "mkdir -p '/var/srv/media/media/Solaris (1972)' && head -c 90000 /dev/urandom > '/var/srv/media/media/Solaris (1972)/Solaris.1972.mkv'"
     vm "cat > /root/film_api.py" < "${DISTRO_DIR}/tests/film_api.py"
-    vm "python3 -I /root/film_api.py add" > "${W}/film.txt" || true
+    film() { vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py $*"; }
+    films="$(film place)" || die "FAILED: the system made no folder of films on the pool (BUG-850)"
+    log "the films are in ${films}"
+    check "the folder of films is on the pool" test "${films#/var/srv/media/media/}" != "${films}"
+    vm "mkdir -p '${films}/Solaris (1972)' && head -c 90000 /dev/urandom > '${films}/Solaris (1972)/Solaris.1972.mkv'"
+    film scan
     check "a film of the pool goes to the trash of the pool" \
-        vm "python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
+        vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls '${films}'/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
     check "the keeper of films runs, the server cannot change them" \
         vm "systemctl is-active alpha-media-keeper && journalctl -b -u alpha-media | grep 'changes files only in its own folders'"
-    vm "rm -rf /var/srv/media/media/.kinolune-trash"
+    vm "rm -rf '${films}/.kinolune-trash'"
     # The first sync goes on over the restart: when it ends, nothing may be left to say
     # about the pool (the steps below restart the machine three more times).
     vm "mdadm --wait /dev/md/media" || true
@@ -597,6 +649,8 @@ POOL
         sleep 5
     done
     check "no failure notice after the first sync" sh -c "! grep -q '\"key\":\"raid:media\"' '${W}/notices-synced.json'"
+    [[ "${VM_ENCRYPT}" != 1 ]] || check "SELinux denied nothing around the encrypted pool" test -z \
+        "$(vm "journalctl --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'crypt|mdadm|kpool|storage'" || true)"
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
@@ -1016,6 +1070,8 @@ sys.exit(0 if eval(sys.argv[1], {"p": p}) else 1)' "$3"
     # RAID 5: the disk that step 9 took out joins as the fourth. The power goes in the middle.
     disk2="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${disk2}" ]] || die "the second SATA disk is not there"
+    # An encrypted one is opened with the others; the pool lets go of it within five minutes.
+    check "the replaced disk is free again" vm "for i in \$(seq 400); do test -z \"\$(ls /sys/block/${disk2}/holders)\" && exit 0; sleep 1; done; exit 1"
     vm "wipefs -aq /dev/${disk2}; udevadm settle; head -c 400M /dev/urandom > /var/srv/media/media/grow.bin && sync &&
         cd /var/srv/media/media && sha256sum grow.bin from-the-pool.txt > /root/media.sha && sync"
     before="$(pool_size media)"

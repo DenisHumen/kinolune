@@ -28,12 +28,15 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'back_icon.dart';
+import 'comes_to_chosen.dart';
+import 'copied.dart';
 import 'focusable.dart';
 import 'glass_pill.dart';
 import 'k_overlays.dart';
 import 'k_switch.dart';
 import 'k_waiting.dart';
 import 'thing_row.dart';
+import 'tv_focus.dart' show TvFocus;
 import 'tv_form_focus.dart';
 import 'whole_words.dart';
 
@@ -218,12 +221,114 @@ class _FormWindowState extends State<FormWindow> {
   @override
   void didUpdateWidget(FormWindow old) {
     super.didUpdateWidget(old);
-    if (old.place != widget.place && _scroll.hasClients) _scroll.jumpTo(0);
+    if (old.place != widget.place) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      final on = FocusManager.instance.primaryFocus;
+      final row = _rows.traversalDescendants.toList().indexWhere(
+        (n) => identical(n, on),
+      );
+      if (row >= 0) _rowOf[old.place] = row;
+      _back = _rowOf.remove(widget.place);
+    }
+    if (_back != null) _toRow(3);
+  }
+
+  /// The rows of a list and the actions under it, for a remote (BUG-818).
+  final _rows = _part('form-rows'), _actions = _part('form-actions');
+  final _was = <FocusNode, FocusNode?>{};
+
+  /// The row each place was left from: «Back» out of a folder is on that
+  /// folder, not on the first of hundreds.
+  final _rowOf = <Object?, int>{};
+  int? _back;
+
+  static FocusNode _part(String name) =>
+      FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
+
+  /// After [frames], when the first row has had its focus; the rows may still
+  /// be on their way.
+  void _toRow(int frames) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final row = _back;
+        if (!mounted || row == null || !KDensity.of(context).isTv) return;
+        if (frames > 1) return _toRow(frames - 1);
+        final there = _rows.traversalDescendants.toList();
+        if (row >= there.length) return;
+        _back = null;
+        there[row].requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
+  /// From a row «Right» leads to the action, whatever the length of the list;
+  /// «Left» comes back to the row.
+  KeyEventResult _onPartKey(FocusNode from, KeyEvent e) {
+    final on = FocusManager.instance.primaryFocus;
+    if (widget.padded) return _upToAnswers(from, on, e);
+    final toActions = identical(from, _rows);
+    if (e is KeyUpEvent ||
+        on == null ||
+        !KDensity.of(context).isTv ||
+        e.logicalKey !=
+            (toActions
+                ? LogicalKeyboardKey.arrowRight
+                : LogicalKeyboardKey.arrowLeft) ||
+        !TvFocus.endsHere(
+          on,
+          toActions ? TraversalDirection.right : TraversalDirection.left,
+        )) {
+      return KeyEventResult.ignored;
+    }
+    final to = toActions ? _actions : _rows;
+    final there = to.traversalDescendants;
+    final was = _was[to];
+    final next = there.contains(was) ? was : there.firstOrNull;
+    if (next == null) return KeyEventResult.ignored;
+    _was[from] = on;
+    next.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Up from the actions of a form comes to its last line of answers, not past
+  /// it to whatever lies straight above (BUG-821).
+  KeyEventResult _upToAnswers(FocusNode from, FocusNode? on, KeyEvent e) {
+    if (e is KeyUpEvent ||
+        on == null ||
+        !identical(from, _actions) ||
+        e.logicalKey != LogicalKeyboardKey.arrowUp ||
+        !KDensity.of(context).isTv ||
+        _actions.traversalDescendants.any(
+          (n) => n.rect.bottom <= on.rect.top + 1,
+        )) {
+      return KeyEventResult.ignored;
+    }
+    final above = [
+      for (final n in _rows.traversalDescendants)
+        if (n.rect.bottom <= on.rect.top) n,
+    ];
+    if (above.isEmpty) return KeyEventResult.ignored;
+    final low = above.reduce((a, b) => b.rect.bottom > a.rect.bottom ? b : a);
+    final x = on.rect.center.dx;
+    TvFocus.toRow(
+      above
+          .where((n) => n.rect.bottom > low.rect.center.dy)
+          .reduce(
+            (a, b) =>
+                (b.rect.center.dx - x).abs() < (a.rect.center.dx - x).abs()
+                ? b
+                : a,
+          ),
+      TraversalDirection.up,
+    );
+    return KeyEventResult.handled;
   }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _rows.dispose();
+    _actions.dispose();
     super.dispose();
   }
 
@@ -345,7 +450,16 @@ class _FormWindowState extends State<FormWindow> {
                     ),
                   ),
                 ),
-              ...widget.children,
+              Focus(
+                focusNode: _rows,
+                includeSemantics: false,
+                onKeyEvent: _onPartKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.children,
+                ),
+              ),
             ],
           ),
         ),
@@ -413,34 +527,39 @@ class _FormWindowState extends State<FormWindow> {
                           side,
                           sheet ? 14 : (d.isTv ? 22 : 24),
                         ),
-                        child: FocusTraversalGroup(
-                          child: sheet
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    ?main,
-                                    if (other case final o?) ...[
-                                      if (main != null)
-                                        const SizedBox(height: 10),
-                                      o,
+                        child: Focus(
+                          focusNode: _actions,
+                          includeSemantics: false,
+                          onKeyEvent: _onPartKey,
+                          child: FocusTraversalGroup(
+                            child: sheet
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      ?main,
+                                      if (other case final o?) ...[
+                                        if (main != null)
+                                          const SizedBox(height: 10),
+                                        o,
+                                      ],
                                     ],
-                                  ],
-                                )
-                              : OverflowBar(
-                                  alignment: MainAxisAlignment.end,
-                                  spacing: d.isTv ? 18 : 12,
-                                  overflowAlignment: OverflowBarAlignment.end,
-                                  overflowDirection: VerticalDirection.up,
-                                  overflowSpacing: 10,
-                                  children: [
-                                    ?other,
-                                    if (canCancel)
-                                      ?ranked(TvFocusRank.other, cancel),
-                                    ?main,
-                                  ],
-                                ),
+                                  )
+                                : OverflowBar(
+                                    alignment: MainAxisAlignment.end,
+                                    spacing: d.isTv ? 18 : 12,
+                                    overflowAlignment: OverflowBarAlignment.end,
+                                    overflowDirection: VerticalDirection.up,
+                                    overflowSpacing: 10,
+                                    children: [
+                                      ?other,
+                                      if (canCancel)
+                                        ?ranked(TvFocusRank.other, cancel),
+                                      ?main,
+                                    ],
+                                  ),
+                          ),
                         ),
                       ),
                     ),
@@ -786,22 +905,26 @@ class FormChoices<T> extends StatelessWidget {
       children: [
         Text(label, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: v, value: name) in options.entries)
-              Semantics(
-                selected: v == value,
-                inMutuallyExclusiveGroup: true,
-                child: FilterPill(
-                  key: keyOf?.call(v),
-                  label: name,
+        ComesToChosen(
+          chosen: options.keys.toList().indexOf(value),
+          count: options.length,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: v, value: name) in options.entries)
+                Semantics(
                   selected: v == value,
-                  onTap: () => onChanged(v),
+                  inMutuallyExclusiveGroup: true,
+                  child: FilterPill(
+                    key: keyOf?.call(v),
+                    label: name,
+                    selected: v == value,
+                    onTap: () => onChanged(v),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     ),
@@ -927,6 +1050,26 @@ class _FormMoreState extends State<FormMore> {
       ],
     );
   }
+}
+
+/// The sign-in was refused: the password in [field] stands selected, so that
+/// the next one is typed over it. On a TV the focus stays where it is: there
+/// it would open the keyboard.
+void selectRefusedPassword(
+  BuildContext context,
+  TextEditingController field,
+  FocusNode focus,
+) {
+  final tv = KDensity.of(context).isTv;
+  // The field is off while the form waits for the answer.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!(focus.context?.mounted ?? false)) return;
+    if (!tv) focus.requestFocus();
+    field.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: field.text.length,
+    );
+  });
 }
 
 /// What went wrong, in its place among the answers: it brings itself into
@@ -1141,76 +1284,75 @@ class WaitingCode extends StatelessWidget {
   final String how;
   final String waiting;
 
-  Future<void> _copy(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final said = context.l10n.sourcesCodeCopied;
-    await Clipboard.setData(ClipboardData(text: code));
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
     final letters = code.characters.toList();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          how,
-          textAlign: TextAlign.center,
-          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
-        ),
-        const SizedBox(height: 18),
-        // A press copies the code: the page that asks for it may be open on
-        // this same device.
-        Center(
-          child: KFocusable(
-            key: codeKey,
-            focusable: !d.isTv,
-            onActivate: d.isTv ? null : () => _copy(context),
-            radius: d.controlRadius,
-            light: false,
-            focusScale: 1,
-            semanticLabel: letters.join(' '),
-            builder: (context, _) => ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (i, c) in letters.indexed)
-                      Container(
-                        margin: EdgeInsets.only(left: i == 0 ? 0 : 10),
-                        width: 58,
-                        height: 72,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: KColors.overlay(.09),
-                          borderRadius: BorderRadius.circular(d.controlRadius),
-                        ),
-                        child: Text(
-                          c,
-                          textScaler: TextScaler.noScaling,
-                          style: theme.headlineLarge?.copyWith(
-                            fontSize: 38,
-                            height: 1.1,
-                            letterSpacing: 0,
+    return Copied(
+      text: code,
+      said: context.l10n.sourcesCodeCopied,
+      builder: (context, copy, copied) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            how,
+            textAlign: TextAlign.center,
+            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+          ),
+          const SizedBox(height: 18),
+          // A press copies the code: the page that asks for it may be open on
+          // this same device.
+          Center(
+            child: KFocusable(
+              key: codeKey,
+              focusable: !d.isTv,
+              onActivate: d.isTv ? null : copy,
+              radius: d.controlRadius,
+              light: false,
+              focusScale: 1,
+              // Else a screen reader reads it as the end of the line above.
+              ownNode: true,
+              semanticLabel: letters.join(' '),
+              builder: (context, _) => ExcludeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, c) in letters.indexed)
+                        Container(
+                          margin: EdgeInsets.only(left: i == 0 ? 0 : 10),
+                          width: 58,
+                          height: 72,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: KColors.overlay(.09),
+                            borderRadius: BorderRadius.circular(
+                              d.controlRadius,
+                            ),
+                          ),
+                          child: Text(
+                            c,
+                            textScaler: TextScaler.noScaling,
+                            style: theme.headlineLarge?.copyWith(
+                              fontSize: 38,
+                              height: 1.1,
+                              letterSpacing: 0,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        WaitingLine(waiting),
-      ],
+          const SizedBox(height: 14),
+          WaitingLine(copied ? context.l10n.sourcesCodeCopied : waiting),
+        ],
+      ),
     );
   }
 }

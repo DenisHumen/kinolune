@@ -23,6 +23,7 @@
 //! shutdown future resolves, lets in-flight requests finish, withdraws the
 //! announcement, closes sync connections and checkpoints the databases.
 
+pub mod account;
 pub mod activity;
 pub mod anidb;
 pub mod announce;
@@ -33,6 +34,7 @@ pub mod compat;
 pub mod config;
 pub mod conns;
 pub mod deletion;
+pub mod discs;
 pub mod events;
 pub mod family;
 pub mod family_admin;
@@ -45,12 +47,14 @@ pub mod join;
 #[cfg(unix)]
 pub mod keeper;
 pub mod landlock;
+mod language;
 pub mod libraries;
 pub mod logging;
 mod machine;
 pub mod media;
 mod name;
 pub mod net;
+mod night_update;
 pub mod notice;
 pub mod os_update;
 pub mod pairing;
@@ -60,10 +64,12 @@ mod review;
 pub mod storage;
 pub mod stream;
 pub mod sync;
+mod system;
 pub mod tls;
 pub mod transcode;
 pub mod trickplay;
 pub mod twitch;
+mod upload;
 pub mod web;
 
 use std::future::{Future, IntoFuture as _};
@@ -72,6 +78,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pa_catalog::drive::DiscShelf;
+use pa_catalog::pa_disc_drive::{DiscDrives, SystemDrives};
 use pa_discovery::{Fingerprint, Interfaces, MdnsConfig};
 use pa_library::rusqlite::Connection;
 use tokio::net::TcpListener;
@@ -354,14 +362,20 @@ pub struct Server {
     twitch: twitch::TwitchControl,
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
+    account: account::Account,
     install_count: install_count::InstallCount,
     name: name::ServerName,
+    night: night_update::NightUpdater,
     os_updater: os_update::OsUpdater,
+    /// Where the administration of Kinolune OS comes in (DIST-048).
+    door: Option<system::Door>,
     /// Access from outside the home over iroh (SRV-013), switched from the
     /// owner's app too (SRV-029).
     remote: remote::RemoteControl,
     /// The web pages (SRV-026).
     web: web::Web,
+    /// The discs in the drives of this machine (PLAY-020).
+    discs: Arc<DiscShelf>,
     /// New devices of the family's people that ask to join (SUB-044).
     joins: join::JoinDesk,
 }
@@ -577,16 +591,35 @@ impl Server {
             context: "local address".to_owned(),
             source,
         })?;
+        let door = match &config.auth.system_door {
+            Some(path) => {
+                let guest = config.auth.system_door_user.as_deref();
+                Some(
+                    system::Door::open(path, guest.unwrap_or("alpha-admin")).map_err(|source| {
+                        Error::Io {
+                            context: format!("the door of the system {}", path.display()),
+                            source,
+                        }
+                    })?,
+                )
+            }
+            None => None,
+        };
+        let account =
+            account::Account::new(&config.account, media.catalog().clone(), hub.pairing());
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         let joins = join::JoinDesk::new(&hub, &name, &events);
         Ok(Self {
             name,
+            night: night_update::NightUpdater::new(data_dir),
             web,
             joins,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
+            account,
             install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
+            door,
             anidb,
             previews,
             storage,
@@ -609,6 +642,7 @@ impl Server {
             libraries,
             family,
             family_discover: config.family.discover,
+            discs: Arc::new(DiscShelf::new(Arc::new(SystemDrives::new()))),
         })
     }
 
@@ -633,6 +667,18 @@ impl Server {
     pub fn with_mdns(mut self, mdns: MdnsConfig) -> Self {
         self.mdns = mdns;
         self
+    }
+
+    /// Replaces the disc drives of this machine (tests: a virtual drive).
+    #[must_use]
+    pub fn with_drives(mut self, drives: Arc<dyn DiscDrives>) -> Self {
+        self.discs = Arc::new(DiscShelf::new(drives));
+        self
+    }
+
+    /// The discs in the drives (PLAY-020).
+    pub fn discs(&self) -> &Arc<DiscShelf> {
+        &self.discs
     }
 
     /// Stable server id (TXT `id`), the same as the sync hub id.
@@ -724,7 +770,17 @@ impl Server {
         &self.name
     }
 
+    /// The nightly update of the server itself (SRV-035).
+    pub(crate) fn night(&self) -> &night_update::NightUpdater {
+        &self.night
+    }
+
     /// The anonymous count of installs (SUB-030).
+    /// The account of the server (SUB-044).
+    pub fn account(&self) -> &account::Account {
+        &self.account
+    }
+
     pub fn install_count(&self) -> &install_count::InstallCount {
         &self.install_count
     }
@@ -855,6 +911,17 @@ impl Server {
                 }
             })
         };
+        // BUG-788: so did somebody with the computer itself.
+        let host_watch = {
+            let name = self.name.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                    let name = name.clone();
+                    let _ = tokio::task::spawn_blocking(move || name.follow_host()).await;
+                }
+            })
+        };
         // SRV-023: tell the administrators about other new servers on the
         // LAN; a fresh server may tell the push relay (Kinolune+, off).
         let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
@@ -927,6 +994,8 @@ impl Server {
         let storage_cleanup = self.storage.schedule_cleanup(self.jobs.clone());
         let trash_purge = deletion::schedule_purge(self.libraries.clone());
         let playback = self.events.forward_playback(&self.hub);
+        // PLAY-020: a disc put into the drive.
+        discs::follow(&self.discs, &self.events);
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
         let library_events = self.events.forward_libraries(&self.libraries);
@@ -1042,6 +1111,12 @@ impl Server {
             hub.close();
             events.close();
         };
+        // DIST-048: the administration of Kinolune OS has an entrance of its
+        // own. Ends with the server: it serves requests, not streams.
+        let door = self.door.map(|door| {
+            let app = system::router(app.clone(), &self.auth);
+            tokio::spawn(axum::serve(door, app.into_make_service()).into_future())
+        });
         let served = match &self.tls {
             Some(identity) => {
                 let config = identity.server_config()?;
@@ -1093,6 +1168,10 @@ impl Server {
                 .await
             }
         };
+        if let Some(door) = door {
+            door.abort();
+            let _ = door.await;
+        }
         remote_recheck.abort();
         remote.close().await;
         // The family links hold the announcer: stop them first.
@@ -1103,6 +1182,7 @@ impl Server {
             let _ = watch.await;
         }
         rename_watch.abort();
+        host_watch.abort();
         let _ = rename_watch.await;
         if let Some(new_devices) = new_devices {
             let _ = tokio::task::spawn_blocking(move || new_devices.stop()).await;
@@ -1124,6 +1204,9 @@ impl Server {
         self.transcoder.shutdown().await;
         revocations.abort();
         playback.abort();
+        let discs = Arc::clone(&self.discs);
+        // Not waited for: a disc may be spinning up.
+        drop(tokio::task::spawn_blocking(move || discs.stop()));
         library_events.abort();
         previews_after_scans.abort();
         if let Some(fixes) = fixes {

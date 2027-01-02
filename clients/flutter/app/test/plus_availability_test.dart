@@ -298,6 +298,21 @@ void main() {
         find.text('Тестовый режим: деньги не списываются.'),
         findsOneWidget,
       );
+      // BUG-496: on the page, a screen reader reads the account without that
+      // note.
+      final semantics = t.ensureSemantics();
+      await t.pumpWidget(
+        _host(
+          ListView(
+            children: [
+              KinolunePlusAccountSlot(checkoutLink: () async => 'token'),
+            ],
+          ),
+        ),
+      );
+      final account = t.getSemantics(find.text('Аккаунт Kinolune'));
+      expect(account.label, isNot(contains('Тестовый режим')));
+      semantics.dispose();
     });
 
     testWidgets('SUB-040: an address alone gives the account and no sale', (

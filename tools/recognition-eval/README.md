@@ -12,6 +12,7 @@
 | `src/` | крейт `pa-recognition-eval`: библиотека валидации и CLI `corpus-validate` |
 | [`corpus/`](corpus/README.md) | корпус v0: 2 035 групп файлов, генератор и сверка ID (META-002) |
 | [`baselines/v0/`](baselines/v0/README.md) | отчёты бейзлайнов `pa-eval` по корпусу v0 |
+| [`baselines/versus/`](baselines/versus/) | DOC-010: записанные ответы Jellyfin для [сравнения с Kinolune](../../docs/qa/recognition-versus.md); скрипт — [`external/baselines/versus.py`](external/baselines/README.md) |
 | [`label/`](label/README.md) | META-019: сбор имён из домашних библиотек, разметчик в браузере, согласие двух разметчиков |
 | [`external/`](external/README.md) | META-023: парсер на тест-кейсах guessit и anitomy — скачиваются при замере, в репозиторий не попадают; отчёт и порог CI |
 

@@ -12,21 +12,28 @@
 // (store_payments.dart, LEGAL-008).
 
 import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:pa_purchases/pa_purchases.dart';
 
+import '../account/account_backend.dart' show SubscriptionStatus;
+import '../account/account_controller.dart';
 import '../account/account_entry.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../plus/account_bound_billing.dart';
 import '../plus/plus_availability.dart';
+import '../plus/plus_entitlements.dart' show PlusGrantSource;
 import '../plus/plus_purchase_controller.dart';
 import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
+import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
+import 'logo.dart';
+import 'settings_tiles.dart' show SettingsFound;
 
 /// Test override of Kinolune+ being on sale ([PlusAvailability.selling]
 /// and [PlusAvailability.active] both); null — the build and remote config.
@@ -110,12 +117,11 @@ class KinolunePlusName extends StatelessWidget {
 /// but with selling stopped by the remote flag (SUB-035): the account row
 /// (signing in on a new device or after a reinstall brings back what was
 /// paid for) and, in store builds, "Restore purchases" — never a purchase
-/// button, price or upsell badge. On sale: a row that opens the
-/// cloud account screen (SUB-010) and, below it, the purchase buttons — in
-/// store builds with the store's billing the button to the paywall
-/// (SUB-016, [PlusStoreButton]); in full builds with a signed-in account the
-/// button to the site's checkout (ADR-0218). Full builds never offer store
-/// purchases (ADR-0208).
+/// button, price or upsell badge. On sale: one card with two rows, the
+/// cloud account (SUB-010) and the subscription (DSN-076) — in store builds
+/// with the store's billing it opens the paywall (SUB-016); in full builds
+/// with a signed-in account the site's checkout (ADR-0218). Full builds
+/// never offer store purchases (ADR-0208).
 class KinolunePlusAccountSlot extends StatelessWidget {
   const KinolunePlusAccountSlot({
     super.key,
@@ -149,28 +155,14 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final selling = _launched;
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
-    // The account itself is free: no badge on its row (DSN-054).
-    final account = invite ? const AccountEntry() : AccountCard(sign: sign);
-    final store = selling && plusStoreBillingForPaywall() != null;
+    final billing = plusStoreBillingForPaywall();
+    final store = selling && billing != null;
     final site = selling && plusWebCheckoutAllowed && issuer != null;
-    final buttons = Align(
-      alignment: invite ? Alignment.center : Alignment.centerLeft,
-      child: store || site
-          ? Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                // store builds: IAP (SUB-016)
-                if (store) PlusStoreButton(lens: invite),
-                // full builds: site checkout
-                if (site) _GetPlusButton(issuer: issuer, lens: invite),
-              ],
-            )
-          : !selling && kinolunePlusPayments
-          ? const _RestorePlusButton()
-          : const SizedBox.shrink(),
-    );
+    final restore = !selling && kinolunePlusPayments && billing != null;
+    final l = context.l10n;
+    final found = SettingsFound.shows(context, [
+      restore ? l.plusPaywallRestore : plusOpenLabel(l),
+    ]);
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -179,35 +171,125 @@ class KinolunePlusAccountSlot extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (invite) ...[
-            buttons,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                // store builds: IAP (SUB-016)
+                if (store) const PlusStoreButton(lens: true),
+                // full builds: site checkout
+                if (site) _GetPlusButton(issuer: issuer, lens: true),
+                if (restore) _RestorePlusButton(billing: billing),
+              ],
+            ),
             const SizedBox(height: 20),
             KPanel(
               borderRadius: BorderRadius.circular(
                 KDensity.of(context).panelRadius,
               ),
               padding: const EdgeInsets.all(6),
-              child: account,
+              // BUG-496: a button of its own for a screen reader, without
+              // the words that stand below it.
+              child: Semantics(container: true, child: const AccountEntry()),
             ),
-          ] else ...[
-            account,
-            Padding(padding: const EdgeInsets.only(top: 8), child: buttons),
-          ],
+          ] else
+            // The account itself is free: no badge on its row (DSN-054).
+            AccountCard(
+              sign: sign,
+              more: !found
+                  ? null
+                  : store
+                  ? _PlusRow(
+                      key: const ValueKey('kinolune-plus-open'),
+                      sign: sign,
+                      onTap: () => openPlusPaywall(context, billing),
+                    )
+                  : site
+                  ? _GetPlusButton(issuer: issuer, sign: sign)
+                  : restore
+                  ? _RestorePlusButton(billing: billing, sign: sign)
+                  : null,
+            ),
           // It is about the buttons that sell, not about the account, which
           // costs nothing.
           if ((store || site) && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                context.l10n.plusSandboxNote,
-                key: const ValueKey('kinolune-plus-sandbox'),
-                textAlign: invite ? TextAlign.center : TextAlign.start,
-                style: Theme.of(context).textTheme.bodySmall,
+              child: Semantics(
+                container: true,
+                child: Text(
+                  context.l10n.plusSandboxNote,
+                  key: const ValueKey('kinolune-plus-sandbox'),
+                  textAlign: invite ? TextAlign.center : TextAlign.start,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+/// The subscription in the card of the account (DSN-076): what it gives, or
+/// until when it works.
+class _PlusRow extends StatelessWidget {
+  const _PlusRow({
+    super.key,
+    required this.sign,
+    required this.onTap,
+    this.busy = false,
+  });
+
+  final double sign;
+  final VoidCallback onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = Services.maybeOf(context)?.secureStore;
+    final account = store == null ? null : sharedAccountController(store);
+    return ListenableBuilder(
+      listenable: Listenable.merge([account, plusEntitlements]),
+      builder: (context, _) {
+        final title = plusOpenLabel(context.l10n);
+        final hint = _plusHint(context, account);
+        return AccountCardRow(
+          sign: sign,
+          picture: (_) => const KinoluneLogo(size: 30, showName: false),
+          title: title,
+          hint: hint,
+          onTap: onTap,
+          busy: busy,
+        );
+      },
+    );
+  }
+}
+
+String _plusHint(BuildContext context, AccountController? account) {
+  final l = context.l10n;
+  if (!plusEntitlements.allows('remote_relay')) {
+    return l.plusPaywallFeatureRemote;
+  }
+  final sub = account?.phase == AccountPhase.signedIn
+      ? account!.subscription
+      : null;
+  if (sub?.status == SubscriptionStatus.grace) return l.accountPlanGrace;
+  // The end of a grant of our backend is the end of its grace, not of what
+  // was paid: that one the account knows.
+  final grant = plusEntitlements.value;
+  final until = sub != null && sub.status.entitles && sub.expiresAtMs != null
+      ? DateTime.fromMillisecondsSinceEpoch(sub.expiresAtMs!)
+      : grant.source == PlusGrantSource.store
+      ? grant.until
+      : null;
+  if (until == null) return l.plusRowActive;
+  final day = DateFormat.yMMMd(Localizations.localeOf(context).toString())
+      .format(until.toLocal())
+      .replaceAll(' ', '\u00a0');
+  return l.plusPaywallActive(day);
 }
 
 /// The words of the button that opens the subscription: what it is of, and
@@ -226,7 +308,7 @@ Widget? plusBuyButton() {
   if (plusStoreBillingForPaywall() != null) return const PlusStoreButton();
   final issuer = plusCheckoutLinkIssuer;
   if (!plusWebCheckoutAllowed || issuer == null) return null;
-  return _GetPlusButton(issuer: issuer, lens: false);
+  return _GetPlusButton(issuer: issuer);
 }
 
 /// "Restore purchases" while selling is stopped (store builds with the
@@ -234,7 +316,12 @@ Widget? plusBuyButton() {
 /// account-bound billing as the paywall, so restored purchases are claimed
 /// for the signed-in cloud account too.
 class _RestorePlusButton extends StatefulWidget {
-  const _RestorePlusButton();
+  const _RestorePlusButton({required this.billing, this.sign});
+
+  final PurchaseBackend billing;
+
+  /// In the card of the account: how wide its signs are. Null — a button.
+  final double? sign;
 
   @override
   State<_RestorePlusButton> createState() => _RestorePlusButtonState();
@@ -243,10 +330,10 @@ class _RestorePlusButton extends StatefulWidget {
 class _RestorePlusButtonState extends State<_RestorePlusButton> {
   bool _busy = false;
 
-  Future<void> _restore(PurchaseBackend billing) async {
+  Future<void> _restore() async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final l = context.l10n;
-    final c = plusController(accountBoundBilling(context, billing));
+    final c = plusController(accountBoundBilling(context, widget.billing));
     setState(() => _busy = true);
     try {
       await c.restore();
@@ -265,25 +352,36 @@ class _RestorePlusButtonState extends State<_RestorePlusButton> {
 
   @override
   Widget build(BuildContext context) {
-    final billing = plusStoreBillingForPaywall();
-    if (billing == null) return const SizedBox.shrink();
-    return KButton(
-      key: const ValueKey('kinolune-plus-restore'),
-      onPressed: _busy ? null : () => _restore(billing),
-      label: context.l10n.plusPaywallRestore,
-    );
+    const key = ValueKey('kinolune-plus-restore');
+    final label = context.l10n.plusPaywallRestore;
+    if (widget.sign case final sign?) {
+      return AccountCardRow(
+        key: key,
+        sign: sign,
+        picture: (ink) =>
+            Icon(Icons.restore, size: 26, color: ink ?? KColors.textPrimary),
+        title: label,
+        hint: '',
+        onTap: _restore,
+        busy: _busy,
+      );
+    }
+    return KButton(key: key, onPressed: _busy ? null : _restore, label: label);
   }
 }
 
 /// "Get Kinolune+" (full builds): asks the backend for a link token and
 /// opens the site's checkout in the browser.
 class _GetPlusButton extends StatefulWidget {
-  const _GetPlusButton({required this.issuer, required this.lens});
+  const _GetPlusButton({required this.issuer, this.lens = false, this.sign});
 
   final CheckoutLinkIssuer issuer;
 
   /// The one main action of its page.
   final bool lens;
+
+  /// In the card of the account: how wide its signs are. Null — a button.
+  final double? sign;
 
   @override
   State<_GetPlusButton> createState() => _GetPlusButtonState();
@@ -313,14 +411,28 @@ class _GetPlusButtonState extends State<_GetPlusButton> {
   }
 
   @override
-  Widget build(BuildContext context) => KButton(
-    key: const ValueKey('kinolune-plus-get'),
-    primary: !KDensity.of(context).isTv,
-    lens: widget.lens,
-    autofocus: widget.lens && KDensity.of(context).isTv,
-    icon: widget.lens ? Icons.add_rounded : null,
-    busy: _busy,
-    onPressed: _busy ? null : _open,
-    label: context.l10n.plusCheckoutGet(kPlusName),
-  );
+  Widget build(BuildContext context) {
+    const key = ValueKey('kinolune-plus-get');
+    if (widget.sign case final sign?) {
+      return _PlusRow(
+        key: key,
+        sign: sign,
+        busy: _busy,
+        // Who has it already is shown it, not sold it again.
+        onTap: plusEntitlements.allows('remote_relay')
+            ? () => openAccount(context)
+            : _open,
+      );
+    }
+    return KButton(
+      key: key,
+      primary: !KDensity.of(context).isTv,
+      lens: widget.lens,
+      autofocus: widget.lens && KDensity.of(context).isTv,
+      icon: widget.lens ? Icons.add_rounded : null,
+      busy: _busy,
+      onPressed: _busy ? null : _open,
+      label: context.l10n.plusCheckoutGet(kPlusName),
+    );
+  }
 }

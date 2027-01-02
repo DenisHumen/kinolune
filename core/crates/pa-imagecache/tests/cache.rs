@@ -304,6 +304,32 @@ fn clear_removes_everything() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
+/// BUG-735: one file that cannot be deleted does not keep the others.
+#[test]
+fn clear_goes_on_after_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::new(100);
+    let cache = ImageCache::open(dir.path(), options(1 << 20), fake.clone()).unwrap();
+    let paths: Vec<_> = (0..8)
+        .map(|i| {
+            cache
+                .get(&format!("https://example.org/{i}.jpg"), None)
+                .unwrap()
+        })
+        .collect();
+    // A directory in place of the file: deleting it as a file fails.
+    std::fs::remove_file(&paths[3]).unwrap();
+    std::fs::create_dir(&paths[3]).unwrap();
+    assert!(matches!(cache.clear(), Err(Error::Io(_))));
+    assert_eq!(cache.usage().bytes, 0);
+    assert_eq!(cache.usage().files, 0);
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(left, [paths[3].clone()]);
+}
+
 // --- A picture over the whole screen (BUG-260) -------------------------------
 
 const BACKDROP: &str = "https://image.tmdb.org/t/p/w1280/b.jpg";

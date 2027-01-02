@@ -59,6 +59,9 @@ abstract class Preferences {
   /// by itself.
   static const cloudNewsUnread = 'cloud_news_unread';
 
+  /// SUB-051: 'true' after «Не сейчас» to the key at our backend.
+  static const accountKeysLater = 'account_keys_later';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
@@ -182,6 +185,10 @@ abstract class Preferences {
   /// 'true': «Только громкие сцены»; absent = off.
   static const filmHapticsLoudOnly = 'haptics_film_loud_only';
 
+  /// DSN-064: how loud the app plays, whole per cent; absent = 100. Only a
+  /// computer changes it, elsewhere the system does.
+  static const loudness = 'loudness';
+
   /// When «Удерживайте ОК» was shown last on this TV (DSN-073).
   static const tvHoldHintAt = 'tv_hold_hint_at';
 
@@ -200,9 +207,47 @@ abstract class Preferences {
   /// '0' never; absent = 5.
   static const tvAmbientAfter = 'tv_ambient_after';
 
+  /// DSN-073: 'true': Home of a TV has more shelves and no large picture
+  /// («Больше полок»); absent = the large picture.
+  static const tvHomeDense = 'tv_home_dense';
+
+  /// DSN-073: 'false': the large picture of a TV's Home stays a picture
+  /// («Оживающие кадры»); absent = it comes alive.
+  static const tvLivingStills = 'tv_living_stills';
+
+  /// DSN-063: the monitor of the TV mode, by its own id; absent = never asked.
+  static const tvDisplay = 'tv_display';
+
+  /// DSN-073: 'true': «Personal» is a tab of the top bar of a TV; absent = it
+  /// opens from the screen of the profiles.
+  static const tvPersonalTab = 'tv_personal_tab';
+
+  /// DSN-073: 'true': a gamepad or a television that was just connected opens
+  /// the TV mode of a computer; absent = nothing happens.
+  static const tvOpenOnDevice = 'tv_open_on_device';
+
+  /// DSN-073: 'true': «OK» is the right button of a gamepad and Back the
+  /// lower one; absent = the other way round.
+  static const tvPadOkRight = 'tv_pad_ok_right';
+
+  /// DSN-073: 'false': no hints of what the remote can do besides; absent =
+  /// one in an evening.
+  static const tvHints = 'tv_hints';
+
+  /// DSN-075: 'true': subtitles for the part heard again after a skip back.
+  static const tvCaptionsAfterSkip = 'tv_captions_after_skip';
+
   /// DSN-067: how high the large pictures of titles were raised on a TV,
   /// JSON `{id: step}`; absent = none.
   static const tvRaisedPictures = 'tv_raised_pictures';
+
+  /// DSN-062: the sizes of screens this device is too slow for in the TV mode,
+  /// `3840x2160,…`; absent = none.
+  static const tvQuietScreens = 'tv_quiet_screens';
+
+  /// DSN-062: the sizes of screens the trial scene was drawn in time on;
+  /// absent = it was not tried yet.
+  static const tvTriedScreens = 'tv_tried_screens';
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
@@ -311,6 +356,10 @@ abstract class Preferences {
   /// on this device: it is about its hardware.
   static const musicExclusive = 'music_exclusive';
 
+  /// MUS-010: `true` sends DSD files to the DAC as DSD, with the exclusive
+  /// output. About the hardware of this device, too.
+  static const musicDsdToDac = 'music_dsd_to_dac';
+
   /// Size limit of the image cache in bytes (LIB-013); absent = default.
   static const imageCacheMaxBytes = 'image_cache_max_bytes';
 
@@ -346,6 +395,16 @@ abstract class Preferences {
   static const profilesPinAttempts = 'profiles_pin_attempts';
   static String profileHideTwitch(String syncId) =>
       'profiles_hide_twitch_$syncId';
+
+  /// PLAY-020: ids of the discs the banner has told about, while they are in
+  /// the drive: of the server with the source [place], or `here`.
+  static String discTold(String place) => 'disc_told_$place';
+
+  /// BUG-761: what the server of the source [id] called itself last.
+  static String serverSaid(String id) => 'server_said_$id';
+
+  /// PLAY-020: the film found for the disc [id], JSON (`DiscFilm`).
+  static String discFilm(String id) => 'disc_film_$id';
 
   /// UI-047: the profile is in the "just watch" mode (`true`; absent = off).
   static String profileJustWatch(String syncId) =>

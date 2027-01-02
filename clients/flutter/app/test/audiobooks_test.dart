@@ -12,6 +12,10 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/cast/cast_controller.dart';
+import 'package:kinolune/cast/cast_plan.dart';
+import 'package:kinolune/cast/cast_platform.dart';
+import 'package:kinolune/cast/cast_play.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
@@ -26,6 +30,7 @@ import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/fake_cast.dart';
 import 'support/test_app.dart';
 
 final ru = lookupAppLocalizations(const Locale('ru'));
@@ -140,6 +145,19 @@ Future<(AppServices, FakeLibrary, List<FakePlayerEngine>)> _open(
 Future<void> _close(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
+}
+
+/// Every film starts on the TV at once: no relay and no sockets.
+class _CastStarts extends CastController {
+  _CastStarts() : super(platform: FakeCastPlatform(), techs: const []);
+
+  @override
+  Future<CastResult> cast(
+    CastRequest request,
+    CastDevice device, {
+    Rect? anchor,
+    bool force = false,
+  }) async => const CastResult(CastOutcome.started);
 }
 
 void main() {
@@ -319,6 +337,32 @@ void main() {
     await _close(t);
   });
 
+  // BUG-730: on an iPhone the book would be heard on the TV over the film.
+  testWidgets('a film over AirPlay pauses the book', (t) async {
+    final (s, _, _) = await _open(t, section: Section.audiobooks);
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 2);
+    expect(s.audiobooks.player.playing, isTrue);
+    final c = _CastStarts();
+    addTearDown(c.dispose);
+    bool? started;
+    castItem(
+      t.element(find.byType(AppShell)),
+      const LibraryItem(
+        id: 'm1',
+        kind: ItemKind.movie,
+        title: 'Фильм',
+        filePath: '/media/film.mp4',
+      ),
+      const CastDevice(id: 'airplay', name: '', tech: CastTech.airPlay),
+      controller: c,
+    ).then((v) => started = v).ignore();
+    await settle(t, 4);
+    expect(started, isTrue);
+    expect(s.audiobooks.player.playing, isFalse);
+    await _close(t);
+  });
+
   testWidgets('TV: the remote starts at the speed that is set', (t) async {
     final (s, _, _) = await _open(
       t,
@@ -349,6 +393,47 @@ void main() {
     expect(row('book-sleep-end-of-chapter').tileColor, KColors.focusFill);
     expect(row('book-sleep-off').selected, isTrue);
     expect(row('book-sleep-off').selectedTileColor, isNot(KColors.focusFill));
+    await _close(t);
+  });
+
+  testWidgets('TV: the chapters open on the one that plays, and the remote '
+      'stays where it chose (BUG-815)', (t) async {
+    final (s, _, _) = await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      section: Section.audiobooks,
+      dpr: 2,
+    );
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 4);
+    openBookPlayer(t.element(find.byType(Navigator).last));
+    await settle(t, 20);
+    String? on() {
+      String? key;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        final k = e.widget.key;
+        if (k is ValueKey<String> && k.value.startsWith('book-chapter')) {
+          key = k.value;
+        }
+        return key == null;
+      });
+      return key;
+    }
+
+    final player = s.audiobooks.player;
+    await _tapKey(t, 'book-chapters');
+    await settle(t, 20);
+    expect(on(), 'book-chapter-${player.chapterIndex}');
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    final chosen = on();
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 6);
+    expect('book-chapter-${player.chapterIndex}', chosen);
+    expect(on(), chosen, reason: 'not the next one');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 20);
+    expect(on(), 'book-chapters', reason: 'the button that opened it');
     await _close(t);
   });
 
@@ -386,10 +471,18 @@ void main() {
     await capture(t, 'dsn-071-books-shelf');
     // «All» of it is the page of the books, still under «Music».
     final shell = t.state<AppShellState>(find.byType(AppShell))
-      ..select(Section.audiobooks);
-    await settle(t, 6);
+      ..openSection(Section.audiobooks);
+    await settle(t, 40);
     expect(_key('audiobooks-screen'), findsOneWidget);
     expect(shell.tab, Section.music);
+    // BUG-672: «Back» finds the tab, and the tab does not open «Music».
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 40);
+    expect(shell.menuFocus[Section.music]!.hasFocus, isTrue);
+    expect(shell.section, Section.audiobooks);
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(shell.section, Section.home);
     await _close(t);
   });
 

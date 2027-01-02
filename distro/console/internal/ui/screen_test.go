@@ -35,6 +35,8 @@ var screens = []struct {
 	{"pool", false, func(a *app) { a.open(secStorage); a.press1("pool:media") }},
 	{"pool-not-mounted", false, func(a *app) { notMounted(a); a.press1("pool:media") }},
 	{"storage-not-mounted", false, notMounted},
+	{"overview-one-disk", false, func(a *app) { oneDisk(a); a.open(secOverview) }},
+	{"storage-one-disk", false, func(a *app) { oneDisk(a); a.open(secStorage) }},
 	{"drive", false, func(a *app) { a.open(secStorage); a.press1("disk:WDC-WD-C5678") }},
 	{"wizard1", false, func(a *app) { a.open(secStorage); a.press1("create"); a.keys("space", "down") }},
 	{"wizard2", false, func(a *app) { wizard2(a) }},
@@ -95,6 +97,30 @@ func notMounted(a *app) {
 	a.api.Edit("storage", func(d map[string]any) {
 		p := d["pools"].([]any)[0].(map[string]any)
 		p["mounted"], p["health"], p["size"], p["free"] = false, nil, 0, 0
+	})
+	a.open(secStorage)
+	a.keys("f5")
+}
+
+// oneDisk is a mini PC: the system and the storage are on its only disk.
+func oneDisk(a *app) {
+	dev := ""
+	a.api.Edit("disks", func(d map[string]any) {
+		for _, x := range d["drives"].([]any) {
+			if x := x.(map[string]any); x["system"] == true {
+				dev = x["devices"].([]any)[0].(string) + "p4"
+				x["devices"] = append(x["devices"].([]any), dev)
+				d["drives"] = []any{x}
+				return
+			}
+		}
+		a.t.Fatal("no system disk")
+	})
+	a.api.Edit("storage", func(s map[string]any) {
+		p := s["pools"].([]any)[0].(map[string]any)
+		p["layout"] = "btrfs single/dup"
+		p["health"] = map[string]any{"state": "ok", "rebuild": -1, "members": []any{map[string]any{"device": dev, "devid": 1, "state": "ok"}}}
+		s["pools"], s["disks"] = []any{p}, []any{}
 	})
 	a.open(secStorage)
 	a.keys("f5")
@@ -320,7 +346,7 @@ func TestTexts(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit", "mouse"} {
+	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit", "mouse", "size"} {
 		used["tui.h."+k] = true
 	}
 	for _, lang := range i18n.Langs {

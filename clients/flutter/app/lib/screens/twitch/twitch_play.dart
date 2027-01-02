@@ -31,6 +31,7 @@ import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_source_pick.dart';
 import '../../twitch/twitch_watch_host.dart' show twitchSignInLinkKind;
 import '../../widgets/qr_code.dart';
+import '../../widgets/waiting.dart' show WaitingQr;
 import '../playback.dart' show ProgressWriter;
 import 'channel/channel_links.dart' show channelLinkToPhone;
 import '../video_opening.dart';
@@ -41,7 +42,6 @@ import '../../widgets/focusable.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/k_waiting.dart';
 import '../../widgets/k_window.dart';
-import 'stream_parts.dart' show StreamWaiting;
 
 /// How long a stream opened right after start waits for the player
 /// registrations (BUG-061); then the route is decided with what is there.
@@ -172,6 +172,7 @@ Future<void> playTwitchFile(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        loudness: Services.read(context).loudness,
         request: PlayRequest(
           uri: uri,
           title: title,
@@ -361,7 +362,7 @@ class _SignInDialogState extends State<_SignInDialog> {
       child: _failed
           ? null
           : login == null
-          ? const StreamWaiting()
+          ? WaitingQr(size: 160, style: theme.textTheme.displaySmall)
           : Column(
               children: [
                 if (widget.clips) ...[

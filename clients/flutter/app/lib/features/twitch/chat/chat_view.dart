@@ -27,14 +27,18 @@
 //   to you" for the user's own lines; a tap, Enter or OK on it opens the
 //   thread (chat_thread.dart), which is this view over the thread's lines.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../theme/room.dart' show roomLightest;
 import '../../../widgets/focusable.dart';
+import '../../../widgets/format.dart' show clockTimeOf;
 import '../../../widgets/k_waiting.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
@@ -103,7 +107,8 @@ class ChatStyle {
   factory ChatStyle.of(BuildContext context) {
     final d = KDensity.of(context);
     final c = KColors.palette.dark;
-    final font = d.type.body;
+    // 29 px of a 1920 frame on a TV (docs/design/tv-mode.md 10.8).
+    final font = d.isTv ? 14.5 : d.type.body;
     final over = ChatOverPicture.of(context);
     final onPage = ChatOnPage.of(context) || over;
     return ChatStyle(
@@ -169,7 +174,12 @@ class TwitchChatView extends StatefulWidget {
     this.mentionsOnly = false,
     this.thread,
     this.scrollController,
+    this.remote = false,
   });
+
+  /// The list is a stop of the remote, and its arrows read it: a page with
+  /// nothing but a chat (BUG-823). Beside a video the arrows are the video's.
+  final bool remote;
 
   final ChatController controller;
 
@@ -251,6 +261,8 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // The lines built so far are built again when the clock changes.
+    MediaQuery.alwaysUse24HourFormatOf(context);
     final style = ChatStyle.of(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     if (style.fontSize != _style?.fontSize || dpr != _dpr) {
@@ -266,6 +278,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   void dispose() {
     _c.removeListener(_changed);
     if (widget.scrollController == null) _scroll.dispose();
+    if (widget.remote) _read.dispose();
     super.dispose();
   }
 
@@ -383,7 +396,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       ChatConnection.stopped when count > 0 => l.twitchChatDisconnected,
       _ => null,
     };
-    return ColoredBox(
+    final view = ColoredBox(
       color: style.fill,
       child: TickerMode(
         enabled: !widget.pauseAnimations,
@@ -409,14 +422,18 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 left: 0,
                 right: 0,
                 child: Center(
-                  child: _NewMessages(
-                    key: const ValueKey('twitch-chat-new-messages'),
-                    text: _c.unseen > 0
-                        ? l.twitchChatNewMessages(_c.unseen)
-                        : l.twitchChatUxPaused,
-                    style: style,
-                    paused: _c.unseen == 0,
-                    onPressed: _toNewest,
+                  // OK on the list does the same.
+                  child: ExcludeFocus(
+                    excluding: widget.remote,
+                    child: _NewMessages(
+                      key: const ValueKey('twitch-chat-new-messages'),
+                      text: _c.unseen > 0
+                          ? l.twitchChatNewMessages(_c.unseen)
+                          : l.twitchChatUxPaused,
+                      style: style,
+                      paused: _c.unseen == 0,
+                      onPressed: _toNewest,
+                    ),
                   ),
                 ),
               ),
@@ -424,6 +441,97 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         ),
       ),
     );
+    if (!widget.remote) return view;
+    return KFocusable(
+      key: const ValueKey('twitch-chat-read'),
+      focusNode: _read,
+      autofocus: true,
+      light: false,
+      focusScale: 1,
+      builder: (_, _) => view,
+    );
+  }
+
+  /// Where the list is on its way to.
+  double? _to;
+
+  /// Hears the keys before the element turns OK into a press.
+  late final _read = FocusNode(
+    debugLabel: 'twitch-chat-read',
+    onKeyEvent: _onRemote,
+  );
+
+  /// Up to the older lines, Down to the newer ones; OK and Back to the newest.
+  /// At the oldest line Up goes on to the buttons over the list, Left and
+  /// Right go there from anywhere.
+  KeyEventResult _onRemote(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final on = FocusManager.instance.primaryFocus;
+    if (k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) {
+      return on?.focusInDirection(TraversalDirection.up) ?? false
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    if (_count == 0 || !_scroll.hasClients) return KeyEventResult.ignored;
+    final at = _scroll.position;
+    final away = at.pixels > 1;
+    final ok =
+        k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA;
+    final back =
+        k == LogicalKeyboardKey.goBack ||
+        k == LogicalKeyboardKey.escape ||
+        k == LogicalKeyboardKey.browserBack ||
+        k == LogicalKeyboardKey.gameButtonB;
+    if (ok || back) {
+      if (!away) return KeyEventResult.ignored;
+      _to = null;
+      _toNewest();
+      return KeyEventResult.handled;
+    }
+    final older = k == LogicalKeyboardKey.arrowUp;
+    if (!older && k != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    if (older && at.pixels >= at.maxScrollExtent - 1) {
+      // A held arrow stops at the oldest line; the next press goes on.
+      return e is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    if (e is KeyRepeatEvent) {
+      // Held: an even run. A move begun anew at every repeat stood still.
+      _to = null;
+      final run = at.viewportDimension * .06;
+      _scroll.jumpTo(
+        (at.pixels + (older ? run : -run)).clamp(0.0, at.maxScrollExtent),
+      );
+      return KeyEventResult.handled;
+    }
+    final step = at.viewportDimension * .4;
+    final to = ((_to ?? at.pixels) + (older ? step : -step)).clamp(
+      0.0,
+      at.maxScrollExtent,
+    );
+    if (_to == to) return KeyEventResult.handled;
+    _to = to;
+    if (PaMotion.of(context).reduceMotion) {
+      _scroll.jumpTo(to);
+      _to = null;
+    } else {
+      unawaited(
+        _scroll
+            .animateTo(to, duration: KMotion.focus, curve: Curves.easeOut)
+            .whenComplete(() {
+              if (_to == to) _to = null;
+            }),
+      );
+    }
+    return KeyEventResult.handled;
   }
 
   int _index(int i, int count) => widget.thread == null ? count - 1 - i : i;
@@ -505,7 +613,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     final tinted = notice != null || line.highlighted || mention || first;
     final nameColor = (tinted ? _tinted : _names)!.of(line.color, line.login);
     final secondary = tinted ? style.quiet : style.secondary;
-    final time = times ? chatTime(line.timeMs) : null;
+    final time = times ? chatTime(context, line.timeMs) : null;
     final spans = <InlineSpan>[
       if (time != null)
         TextSpan(
@@ -794,13 +902,11 @@ const _marks = <String, (int, IconData)>{
   'staff': (0xFF2D2D2D, Icons.build_rounded),
 };
 
-/// `HH:mm` of a line's server time in local time; null when unknown.
-String? chatTime(int? ms) {
-  if (ms == null || ms <= 0) return null;
-  final t = DateTime.fromMillisecondsSinceEpoch(ms);
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${two(t.hour)}:${two(t.minute)}';
-}
+/// A line's server time in local time, as the clock of this device shows it;
+/// null when unknown.
+String? chatTime(BuildContext context, int? ms) => ms == null || ms <= 0
+    ? null
+    : clockTimeOf(context, DateTime.fromMillisecondsSinceEpoch(ms));
 
 class _BuiltLine {
   _BuiltLine(

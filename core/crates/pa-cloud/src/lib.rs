@@ -26,6 +26,7 @@
 //!
 //! Errors never carry a token, a password, a session id or a download link.
 
+pub mod account;
 mod drive;
 pub mod dropbox;
 pub mod gdrive;

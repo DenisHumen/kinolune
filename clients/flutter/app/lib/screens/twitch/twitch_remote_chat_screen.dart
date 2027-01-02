@@ -288,7 +288,7 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
           ),
         Expanded(
           child: feed == null
-              ? const StreamWaiting()
+              ? const ChatShapes()
               : TwitchAppChatPanel(
                   key: ObjectKey(feed),
                   feed: feed,

@@ -20,6 +20,7 @@
     start [-Fresh] [-Exe <path>] [-Kill] [-Sound]   launch the app, open a new run (muted unless -Sound)
     stop                                   close the app, restore the profile (-Fresh)
     restart                                close and start again in the same run (persistence)
+    adopt                                  the app started itself again (an update): go on with the new process
     restore                                restore a profile left aside by -Fresh
     status                                 process, memory, new crashes, log errors
     tree [-All]                            what is on screen (-All: also off-screen)
@@ -487,7 +488,11 @@ function Tree-With($run, [string]$text) {
         $v = $all.view
         # Scroll the pane under the element's column: the left rail does not scroll.
         $x = [math]::Max($v[0] + 10, [math]::Min($target.X + 20, $v[0] + $v[2] - 10))
-        $notches = if ($target.Y -lt $v[1]) { 3 } else { -3 }
+        # As far as the element is from the middle, so that a short window is
+        # not scrolled past it; one notch is about 100 points.
+        $far = $v[1] + $v[3] / 2 - $target.Y
+        $notches = [int][math]::Max(-3, [math]::Min(3, [math]::Round($far / 100)))
+        if ($notches -eq 0) { $notches = if ($far -lt 0) { -1 } else { 1 } }
         [KqNative]::Front($all.hwnd)
         [KqNative]::Wheel($x, $v[1] + [int]($v[3] / 2), $notches)
         Start-Sleep -Milliseconds 350
@@ -637,6 +642,31 @@ function Cmd-Restart {
     Log $run 'START' ("restarted (pid {0}), window after {1:N1} s" -f $p.Id, ((Get-Date) - $t0).TotalSeconds)
     Start-Sleep -Seconds 2
     $f = Shot $run 'restart'; Log $run 'SHOT' $f
+    Check-Health $run
+}
+
+# The app closed and came back by itself, as after an update. Only the same
+# program, started within this run, and only when the old process is gone: a
+# Kinolune of the user is never taken.
+function Cmd-Adopt {
+    $run = Load-Run
+    if (App-Process $run) { throw "the app of the run is still there (pid $($run.pid))" }
+    $since = [datetime]$run.started
+    $deadline = (Get-Date).AddSeconds([int](Opt 'timeout' 40))
+    $p = $null
+    while (-not $p -and (Get-Date) -lt $deadline) {
+        $p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($run.exe)) -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $run.exe -and $_.StartTime -gt $since -and [KqNative]::MainWindow($_.Id) -ne [IntPtr]::Zero } |
+            Select-Object -First 1
+        if (-not $p) { Start-Sleep -Milliseconds 400 }
+    }
+    if (-not $p) { throw "no new process of $($run.exe)" }
+    $run.pid = $p.Id
+    $run.stopped = $false
+    $run.muted = $false
+    $run.version = (Get-Item $run.exe).VersionInfo.ProductVersion
+    Save-Run $run
+    Log $run 'START' "came back by itself (pid $($p.Id)), $($run.version)"
     Check-Health $run
 }
 
@@ -944,6 +974,7 @@ switch ($Command.ToLowerInvariant()) {
     'start' { Cmd-Start }
     'stop' { Cmd-Stop }
     'restart' { Cmd-Restart }
+    'adopt' { Cmd-Adopt }
     'restore' { Cmd-Restore }
     'status' { Cmd-Status }
     'tree' { Cmd-Tree }

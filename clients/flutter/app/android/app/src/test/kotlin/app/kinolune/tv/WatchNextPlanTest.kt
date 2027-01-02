@@ -52,9 +52,38 @@ class WatchNextPlanTest {
     }
 
     @Test
-    fun dismissalsOfEntriesNoLongerSentAreForgotten() {
-        val c = WatchNextPlan.plan(listOf(entry("b", 1)), emptyList(), mapOf("a" to 5L))
-        assertTrue(c.dismissed.isEmpty())
+    fun aRowTheLauncherDeletedIsARemovedCard() {
+        // BUG-671: no browsable = 0, the row is simply gone.
+        var c = WatchNextPlan.plan(listOf(entry("a", 5), entry("b", 4)), emptyList(), emptyMap())
+        assertEquals(mapOf("a" to 5L, "b" to 4L), c.shown)
+        val left = listOf(PublishedProgram(21, "b", true, 4))
+        c = WatchNextPlan.plan(listOf(entry("a", 5), entry("b", 4)), left, c.dismissed, c.shown)
+        assertTrue(c.inserts.isEmpty())
+        assertEquals(mapOf("a" to 5L), c.dismissed)
+        assertEquals(mapOf("b" to 4L), c.shown)
+
+        c = WatchNextPlan.plan(listOf(entry("a", 9), entry("b", 4)), left, c.dismissed, c.shown)
+        assertEquals(listOf("a"), c.inserts.map { it.key })
+        assertNull(c.dismissed["a"])
+    }
+
+    @Test
+    fun removedCardsStayAwayAfterALockOrAnotherProfile() {
+        // Locked: nothing is sent, and what the app takes away itself is not a removal.
+        var c = WatchNextPlan.plan(emptyList(), listOf(PublishedProgram(22, "b", true, 4)), mapOf("a" to 5L), mapOf("b" to 4L))
+        assertEquals(listOf(22L), c.deletes)
+        assertEquals(mapOf("a" to 5L), c.dismissed)
+        assertTrue(c.shown.isEmpty())
+        c = WatchNextPlan.plan(listOf(entry("a", 5), entry("b", 4)), emptyList(), c.dismissed, c.shown)
+        assertEquals(listOf("b"), c.inserts.map { it.key })
+    }
+
+    @Test
+    fun onlyTheLastDismissalsAreRemembered() {
+        val many = (1..300).associate { "k$it" to it.toLong() }
+        val c = WatchNextPlan.plan(emptyList(), emptyList(), many)
+        assertEquals(WatchNextPlan.DISMISSED_LIMIT, c.dismissed.size)
+        assertEquals(300L, c.dismissed["k300"])
     }
 
     @Test

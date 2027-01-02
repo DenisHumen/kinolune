@@ -11,10 +11,17 @@ import 'library_queries.dart';
 /// (UI-008: lazy builders over 10 000+ titles). The first page is watched,
 /// so a library change reloads it and drops the other pages.
 class PagedItems extends ChangeNotifier {
-  PagedItems(this.queries, this.query, {this.pageSize = 120}) {
-    _sub = queries
-        .watchQuery(query, limit: pageSize)
-        .listen(_onFirstPage, onError: _onError);
+  PagedItems(
+    this.queries,
+    this.query, {
+    this.pageSize = 120,
+    Stream<LibraryPage> Function(Stream<LibraryPage> Function() read)? follow,
+  }) {
+    Stream<LibraryPage> read() => queries.watchQuery(query, limit: pageSize);
+    _sub = (follow == null ? read() : follow(read)).listen(
+      _onFirstPage,
+      onError: _onError,
+    );
   }
 
   final LibraryQueries queries;

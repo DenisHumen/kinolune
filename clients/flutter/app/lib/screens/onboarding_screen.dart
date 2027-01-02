@@ -10,7 +10,8 @@
 //    one-tap «Добавить», plus «Папка на этом устройстве» and «Ввести
 //    адрес» (the add flow of UI-005); no question about the content type
 //    (ADR-0099); an added source is scanned at once and the home screen
-//    fills while it runs;
+//    fills while it runs. Nothing there yet: «Фильмы на другом
+//    компьютере?» shows how to connect it (UI-058, server_tour_screen);
 // 3. done — the scan, and pairing with another device (UI-019) if wanted.
 // DSN-054: one glass moon is the lamp of all three. It stands beside the
 // hello, looks round while the network is searched and has the first films
@@ -19,8 +20,10 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../account/account_controller.dart';
 import '../account/account_entry.dart';
 import '../account/start_sign_in.dart';
+import '../shell/app_shell.dart' show AppShellState, Section;
 import '../widgets/back_icon.dart';
 import '../widgets/local_pictures.dart';
 
@@ -35,11 +38,14 @@ import '../branding.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
+import '../platform/app_links.dart' show AppLinkQueue, FileLink;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../sync/cloud_sync_controller.dart';
+import '../sync/device_sync.dart' show AccountStep;
 import '../sync/family_join.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -57,44 +63,73 @@ import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
 import 'server_setup_screen.dart' show FoundKinoluneServers;
+import 'server_tour_screen.dart';
 
 /// Steps of the setup, in order.
 enum OnboardingStep { welcome, sources, done }
 
 /// Opens the setup again (Settings, the library). It closes itself when
-/// done or skipped. [step]: where it starts — the library opens it at what
-/// was found on the network.
+/// done or skipped; «Смотреть» goes to Home from wherever it was opened.
+/// [step]: where it starts — the library opens it at what was found on the
+/// network.
 Future<void> openOnboarding(
   BuildContext context, {
   OnboardingStep step = OnboardingStep.welcome,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (route) => OnboardingScreen(
-      initialStep: step,
-      onFinish: () {
-        unawaited(Services.read(route).completeOnboarding());
-        Navigator.of(route).pop();
+}) {
+  final shell = context.findAncestorStateOfType<AppShellState>();
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (route) {
+        void close() {
+          unawaited(Services.read(route).completeOnboarding());
+          // BUG-707: «Смотреть» after the devices were found goes to the first
+          // page by itself. One more pop would take Home away.
+          if (ModalRoute.of(route)?.isActive ?? false) {
+            Navigator.of(route).pop();
+          }
+        }
+
+        return OnboardingScreen(
+          initialStep: step,
+          reopened: true,
+          onFinish: close,
+          onWatch: () {
+            close();
+            if (shell == null || !shell.mounted) return;
+            shell.select(Section.home);
+            shell.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
+          },
+        );
       },
     ),
-  ),
-);
+  );
+}
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.onFinish,
+    this.onWatch,
     this.onTryDemo,
     this.initialStep = OnboardingStep.welcome,
+    this.reopened = false,
   });
 
   /// "Open home" on the last step or "Skip" on any.
   final VoidCallback onFinish;
+
+  /// «Смотреть»: this device is among the person's others, there is something
+  /// to watch. Null: [onFinish].
+  final VoidCallback? onWatch;
 
   /// Loads the built-in demo library (open films) to look around;
   /// null hides the button (setup opened again later).
   final VoidCallback? onTryDemo;
 
   final OnboardingStep initialStep;
+
+  /// Opened by the person later ([openOnboarding]), not the first run.
+  final bool reopened;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -123,6 +158,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool get _only => widget.initialStep == OnboardingStep.sources;
 
   void _go(int by) {
+    // The first step shares no button with the others, so the pressed one goes
+    // away. The scope would hand the remote back to where it was before, the
+    // language or «Skip» in the corner, and one more OK left the setup
+    // (BUG-665). Without that memory the new step's own action takes it.
+    if (_step == OnboardingStep.welcome ||
+        _step.index + by == OnboardingStep.welcome.index) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     _landed?.cancel();
     _landed = Timer(MoonFlight.duration, () {
       if (mounted) setState(() => _flying = false);
@@ -134,12 +177,59 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
-  void _next() => _last || _only ? widget.onFinish() : _go(1);
+  void _next() {
+    // BUG-748: the last button is «Открыть главную», also from Settings.
+    if (_last) {
+      (widget.onWatch ?? widget.onFinish)();
+    } else {
+      _only ? widget.onFinish() : _go(1);
+    }
+  }
 
   void _back() => _go(-1);
 
+  CloudSyncController? _cloud;
+
+  /// BUG-796: a page opened again on a device that had joined already is not
+  /// closed by that; only by joining while it is open.
+  late bool _closesWhenJoined = !widget.reopened;
+
+  @override
+  void initState() {
+    super.initState();
+    cloudSyncOfApp.addListener(_cloudThere);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _cloudThere());
+  }
+
+  void _cloudThere() {
+    if (!mounted) return;
+    _cloud?.removeListener(_arrived);
+    _cloud = cloudSyncOfApp.value?..addListener(_arrived);
+    _arrived();
+  }
+
+  /// BUG-721: the app was closed while it waited for the other device, and
+  /// the account let this one in since. «Готово» over this page says it
+  /// itself.
+  void _arrived() {
+    final cloud = _cloud;
+    if (!mounted || cloud == null) return;
+    if (cloud.step != AccountStep.joined) {
+      _closesWhenJoined = true;
+      return;
+    }
+    if (!_closesWhenJoined) return;
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      // BUG-795: the people of the account may come after this.
+      Services.read(context).profileControl.askWhenOthersCome(cloud);
+      (widget.onWatch ?? widget.onFinish)();
+    }
+  }
+
   @override
   void dispose() {
+    cloudSyncOfApp.removeListener(_cloudThere);
+    _cloud?.removeListener(_arrived);
     _landed?.cancel();
     _onward.dispose();
     super.dispose();
@@ -191,6 +281,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           onSkip: widget.onFinish,
                         ),
                       ),
+                    if (_step == OnboardingStep.welcome)
+                      _FileWaits(margin: fit.margin),
                     Expanded(
                       child: Semantics(
                         container: true,
@@ -226,7 +318,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       moon: _moon,
                                       onStart: _next,
                                       onTryDemo: widget.onTryDemo,
-                                      onSetupDone: widget.onFinish,
+                                      onSetupDone:
+                                          widget.onWatch ?? widget.onFinish,
                                     ),
                                     OnboardingStep.sources => _SourcesStep(
                                       only: _only,
@@ -295,6 +388,34 @@ class _Fit {
     final d = KDensity.of(context).pageInsets;
     return math.max(math.max(d.left, d.right), (width - 1240) / 2);
   }
+}
+
+/// A file opened from outside plays only after the setup: one line says so
+/// (BUG-733).
+class _FileWaits extends StatelessWidget {
+  const _FileWaits({required this.margin});
+
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppLinkQueue.instance,
+    builder: (context, _) =>
+        !AppLinkQueue.instance.pending.any((l) => l is FileLink)
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.fromLTRB(margin, 8, margin, 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.l10n.onboardingFileWaits,
+                key: const ValueKey('onboarding-file-waits'),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: KColors.textSecondary),
+              ),
+            ),
+          ),
+  );
 }
 
 /// The step, the language and the way out: quiet, in one row.
@@ -506,10 +627,10 @@ class _BottomRow extends StatelessWidget {
             focusNode: nextFocus,
             // While nothing is added the page's own action comes first
             // ([_SourcesStep]): one OK must not skip the only question.
-            autofocus: !d.isPhone && (last || services.sources.isNotEmpty),
+            autofocus: !d.isPhone && (last || services.shownSources.isNotEmpty),
             // One white action (DSN-054): while there is something to add,
             // that is «Добавить». A TV keeps white for the focus.
-            primary: !d.isTv && services.sources.isNotEmpty,
+            primary: !d.isTv && services.shownSources.isNotEmpty,
             lens: last,
             icon: last
                 ? Icons.play_arrow_rounded
@@ -692,33 +813,56 @@ class _WelcomeStep extends StatelessWidget {
         ? null
         : onTryDemo;
     final setUp = services.sync.available && !services.sync.paired;
+    // BUG-493: an iPhone keeps the sign-in when the app is removed. Then the
+    // first button leads to the person's devices and says whose they are.
+    final account = setUp && accountOffered && !signIn && !d.isTv
+        ? sharedAccountController(services.secureStore)
+        : null;
+    final known = account?.phase == AccountPhase.signedIn
+        ? account?.account?.label ?? l.accountSignedIn
+        : null;
+    KButton mine({required bool expand}) => KButton(
+      key: const ValueKey('onboarding-my-devices'),
+      autofocus: !d.isPhone,
+      lens: true,
+      expand: expand,
+      icon: Icons.devices_rounded,
+      label: l.findDevicesAction,
+      detail: known,
+      onPressed: () =>
+          openOwnDevices(context, onWatch: onSetupDone, onAlone: onStart),
+    );
+    final second = signIn || known != null;
     KButton start({required bool expand}) => KButton(
       key: const ValueKey('onboarding-next'),
-      autofocus: !d.isPhone && !signIn,
-      lens: !signIn,
-      tall: signIn && !d.isPhone,
+      autofocus: !d.isPhone && !second,
+      lens: !second,
+      tall: second && !d.isPhone,
       expand: expand,
-      icon: signIn ? null : Icons.arrow_forward_rounded,
+      icon: second ? null : Icons.arrow_forward_rounded,
       label: signIn ? l.accountPageSkip : l.onboardingStart,
       onPressed: onStart,
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
     // nothing while none is in sight.
     final family = FamilyJoinOffer(
+      // BUG-495: it stands elsewhere once this device is let in.
+      key: const ValueKey('onboarding-family'),
       gapAfter: 12,
       art: fit.wide,
       onWatch: onSetupDone,
     );
     // SUB-043: whoever has Kinolune elsewhere signs in, and everything comes
     // from there: nothing is set up a second time.
-    final have = !setUp || !accountOffered || signIn
+    final have = !setUp || !accountOffered || second
         ? null
         : FilterPill(
             key: const ValueKey('onboarding-have-devices'),
             icon: Icons.devices_rounded,
             label: l.onboardingHaveDevices,
             selected: false,
-            onTap: () => openOwnDevices(context, onWatch: onSetupDone),
+            onTap: () =>
+                openOwnDevices(context, onWatch: onSetupDone, onAlone: onStart),
           );
     if (!fit.wide) {
       final side = math
@@ -762,9 +906,14 @@ class _WelcomeStep extends StatelessWidget {
                           key: const ValueKey('onboarding-sign-in'),
                           maxWidth: double.infinity,
                           onWatch: onSetupDone,
+                          onAlone: onStart,
                         ),
                         const SizedBox(height: 14),
                         family,
+                      ],
+                      if (known != null) ...[
+                        mine(expand: true),
+                        const SizedBox(height: 12),
                       ],
                       start(expand: true),
                       const SizedBox(height: 14),
@@ -787,7 +936,7 @@ class _WelcomeStep extends StatelessWidget {
                           if (demo != null)
                             FilterPill(
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               selected: false,
                               onTap: demo,
@@ -835,6 +984,7 @@ class _WelcomeStep extends StatelessWidget {
                         StartSignIn(
                           key: const ValueKey('onboarding-sign-in'),
                           onWatch: onSetupDone,
+                          onAlone: onStart,
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -843,6 +993,7 @@ class _WelcomeStep extends StatelessWidget {
                         spacing: d.isTv ? 20 : 12,
                         runSpacing: 12,
                         children: [
+                          if (known != null) mine(expand: false),
                           start(expand: false),
                           if (have != null)
                             KButton(
@@ -850,14 +1001,17 @@ class _WelcomeStep extends StatelessWidget {
                               key: const ValueKey('onboarding-have-devices'),
                               icon: Icons.devices_rounded,
                               label: l.onboardingHaveDevices,
-                              onPressed: () =>
-                                  openOwnDevices(context, onWatch: onSetupDone),
+                              onPressed: () => openOwnDevices(
+                                context,
+                                onWatch: onSetupDone,
+                                onAlone: onStart,
+                              ),
                             ),
                           if (demo != null)
                             KButton(
                               tall: true,
                               key: const ValueKey('onboarding-demo'),
-                              icon: Icons.auto_awesome_outlined,
+                              icon: Icons.play_circle_outline_rounded,
                               label: l.onboardingTryDemo,
                               onPressed: demo,
                             ),
@@ -968,6 +1122,10 @@ class _SourcesStepState extends State<_SourcesStep> {
   final _folder = FocusNode(debugLabel: 'onboarding-folder');
   final _address = FocusNode(debugLabel: 'onboarding-address');
 
+  /// The row of the tour goes down the list when something is found; the
+  /// remote on it goes along.
+  final _tour = FocusNode(debugLabel: 'onboarding-tour');
+
   /// Nothing was focused by the user yet.
   bool get _untouched {
     final now = FocusManager.instance.primaryFocus;
@@ -980,11 +1138,11 @@ class _SourcesStepState extends State<_SourcesStep> {
   /// The first source is there: so the main action is «Далее» now, and a
   /// remote that still stands where it added goes there too.
   Future<void> _thenOnward(Future<void> Function() add) async {
-    final before = Services.read(context).sources.isEmpty;
+    final before = Services.read(context).shownSources.isEmpty;
     final at = FocusManager.instance.primaryFocus;
     await add();
     if (!mounted || !before || !KDensity.of(context).isTv) return;
-    if (Services.read(context).sources.isEmpty) return;
+    if (Services.read(context).shownSources.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final now = FocusManager.instance.primaryFocus;
       if (!mounted || widget.onward.context == null) return;
@@ -1008,6 +1166,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     _firstAdd.dispose();
     _folder.dispose();
     _address.dispose();
+    _tour.dispose();
     super.dispose();
   }
 
@@ -1095,7 +1254,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
     // The one white action: the first that can be added while nothing is.
-    final main = services.sources.isNotEmpty || _server
+    final main = services.shownSources.isNotEmpty || _server
         ? null
         : found
               .where((d) => _sourceOf(services.managedSources, d) == null)
@@ -1103,7 +1262,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     // Sources that are not among the found ones: a folder, an address.
     // With neither found nor added sources the page still has its one main
     // action: a folder here, or an address where folders cannot be read.
-    final alone = found.isEmpty && !_server && services.sources.isEmpty;
+    final alone = found.isEmpty && !_server && services.shownSources.isEmpty;
     final byAddress = localBadge != null;
     final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
     if (start != null) _start = start;
@@ -1112,11 +1271,27 @@ class _SourcesStepState extends State<_SourcesStep> {
     );
     void address() =>
         unawaited(_thenOnward(() => showAddSourceDialog(context)));
+    // UI-058: nobody is left at «nothing found» with an address to type.
+    Future<void> tour() async {
+      var ready = false;
+      await _thenOnward(() async => ready = await openServerTour(context));
+      if (ready) widget.onServerReady?.call();
+    }
+
+    final steps = SettingsTile(
+      key: const ValueKey('onboarding-tour'),
+      focusNode: _tour,
+      icon: Icons.live_help_outlined,
+      title: l.tourEntry,
+      subtitle: l.tourEntryHint,
+      subtitleLines: 2,
+      onTap: () => unawaited(tour()),
+    );
     final shown = {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
     final others = [
-      for (final s in services.sources)
+      for (final s in services.shownSources)
         if (!shown.contains(s.id)) s,
     ];
     final headline = <Widget>[
@@ -1155,7 +1330,7 @@ class _SourcesStepState extends State<_SourcesStep> {
           // SRV-021: «Найден сервер Kinolune — настроить?» first.
           FoundKinoluneServers(
             onSetUp: widget.onServerReady,
-            main: services.sources.isEmpty,
+            main: services.shownSources.isEmpty,
             onFound: (there) => setState(() => _server = there),
           ),
           if (found.isNotEmpty) ...[
@@ -1210,6 +1385,8 @@ class _SourcesStepState extends State<_SourcesStep> {
           ],
           _Panel(
             children: [
+              // Nothing to add in sight: how to get there comes first.
+              if (alone) steps,
               if (!alone || byAddress)
                 SettingsTile(
                   key: const ValueKey('onboarding-local'),
@@ -1230,6 +1407,7 @@ class _SourcesStepState extends State<_SourcesStep> {
                   subtitleLines: 2,
                   onTap: address,
                 ),
+              if (!alone) steps,
             ],
           ),
           if (widget.only && added.isNotEmpty) ...[
@@ -1715,6 +1893,9 @@ class _DoneStep extends StatelessWidget {
     final paired = sync.available
         ? sync.devices().where((d) => !d.thisDevice).length
         : 0;
+    final account = accountOffered
+        ? sharedAccountController(services.secureStore)
+        : null;
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: wide
@@ -1732,35 +1913,48 @@ class _DoneStep extends StatelessWidget {
         SizedBox(height: d.isTv ? 20 : 28),
         _ComeIn(
           order: 2,
-          child: _Panel(
-            children: [
-              SettingsTile(
-                key: const ValueKey('onboarding-pair'),
-                icon: Icons.devices,
-                title: paired > 0
-                    ? l.devicesTitle
-                    : l.onboardingDevicesTitle(kAppName),
-                subtitle: !sync.available
-                    ? l.devicesUnavailable
-                    : paired > 0
-                    ? l.settingsDevicesCount(paired)
-                    : l.onboardingDevicesPair,
-                subtitleLines: 2,
-                onTap: !sync.available
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DevicesScreen(),
-                        ),
-                      ),
-              ),
-              // Never in the way: «Открыть главную» goes on without it.
-              if (accountOffered)
-                const AccountEntry(
-                  key: ValueKey('onboarding-account'),
-                  firstRun: true,
-                ),
-            ],
+          child: ListenableBuilder(
+            listenable: Listenable.merge([account]),
+            builder: (context, _) {
+              // In the family or signed in there is nothing to pair: the
+              // devices of one account find each other.
+              final joined =
+                  sync.available && sync.paired ||
+                  account?.phase == AccountPhase.signedIn;
+              final devices = paired > 0 || !joined;
+              if (!devices && !accountOffered) return const SizedBox.shrink();
+              return _Panel(
+                children: [
+                  if (devices)
+                    SettingsTile(
+                      key: const ValueKey('onboarding-pair'),
+                      icon: Icons.devices,
+                      title: paired > 0
+                          ? l.devicesTitle
+                          : l.onboardingDevicesTitle(kAppName),
+                      subtitle: !sync.available
+                          ? l.devicesUnavailable
+                          : paired > 0
+                          ? l.settingsDevicesCount(paired)
+                          : l.onboardingDevicesPair,
+                      subtitleLines: 2,
+                      onTap: !sync.available
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const DevicesScreen(),
+                              ),
+                            ),
+                    ),
+                  // Never in the way: «Открыть главную» goes on without it.
+                  if (accountOffered)
+                    const AccountEntry(
+                      key: ValueKey('onboarding-account'),
+                      firstRun: true,
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],

@@ -15,13 +15,94 @@ import 'package:flutter/widgets.dart';
 
 import '../platform/form_factor.dart';
 import '../services/preferences.dart';
+import 'entry/tv_displays.dart';
+import 'tv_quality.dart';
 
 /// `kinolune --tv` starts in the TV mode.
 const kTvModeArgument = '--tv'; // l10n-ignore
 
 class TvMode extends ChangeNotifier {
-  TvMode({required this.preferences, bool? supported, this._fullscreen})
-    : supported = supported ?? _desktop;
+  TvMode({
+    required this.preferences,
+    bool? supported,
+    this._fullscreen,
+    this.displays,
+  }) : supported = supported ?? _desktop {
+    displays?.onChanged = () => unawaited(_displaysChanged());
+  }
+
+  /// The monitors; null where the system does not tell of them.
+  final TvDisplays? displays;
+
+  /// The monitor chosen for the mode, by its id; null: nobody chose yet.
+  String? get display => _display;
+  String? _display;
+
+  /// UI-088: the system shows the next start at once, where it will be.
+  void _tellStart() => unawaited(
+    displays?.startsIn(on: onStart.value, display: _display) ?? Future.value(),
+  );
+
+  /// Where the window is now because of the mode.
+  String? _shownOn;
+
+  Future<void> setDisplay(String id) {
+    if (id != _display) {
+      _display = id;
+      _tellStart();
+      notifyListeners();
+    }
+    return preferences.write(Preferences.tvDisplay, id);
+  }
+
+  /// Asks where to show, the first time there is a choice; null: the person
+  /// changed their mind.
+  Future<String?> Function(List<TvDisplay> displays)? askDisplay;
+
+  /// The television of the mode was switched off: the film waits.
+  VoidCallback? onDisplayGone;
+
+  /// The monitors there were when they were last looked at.
+  Set<String> _known = const {};
+
+  Future<void> _learnDisplays() async {
+    final all = await displays?.list();
+    if (all != null) _known = {for (final d in all) d.id};
+  }
+
+  Future<void> _displaysChanged() async {
+    if (!_on && openOnDevice.value) return _displayCame();
+    final shown = _shownOn;
+    if (!_on || shown == null) return;
+    final now = await displays!.list();
+    // An empty answer is no news of a television.
+    if (now.isEmpty || now.any((d) => d.id == shown)) return;
+    if (!_on || _shownOn != shown) return;
+    onDisplayGone?.call();
+    set(false);
+  }
+
+  Future<void> _displayCame() async {
+    final before = _known;
+    await _learnDisplays();
+    // All of them were away: the computer woke up, nobody brought a television.
+    if (_on || !_known.any(before.contains)) return;
+    final came = _known.difference(before);
+    if (_display == null ? came.isNotEmpty : came.contains(_display)) enter();
+  }
+
+  /// A gamepad was just connected.
+  void padFound() {
+    if (openOnDevice.value) enter();
+  }
+
+  Future<void> _moveWindow() async {
+    _shownOn = null;
+    final wanted = _display;
+    if (displays == null || wanted == null) return;
+    // Not there today (a television without power): where the window is.
+    if (await displays!.moveTo(wanted)) _shownOn = wanted;
+  }
 
   static bool get _desktop =>
       !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
@@ -37,8 +118,6 @@ class TvMode extends ChangeNotifier {
   /// «Открывать при запуске».
   final ValueNotifier<bool> onStart = ValueNotifier(false);
 
-  /// «Размер интерфейса»: how much larger than drawn, one of
-  /// [TvModeScale.sizes].
   /// After how many minutes without the remote the idle screen comes; 0:
   /// never (DSN-074).
   int get ambientMinutes => _ambientMinutes;
@@ -57,8 +136,72 @@ class TvMode extends ChangeNotifier {
     );
   }
 
+  /// «Размер интерфейса»: how much larger than drawn, one of
+  /// [TvModeScale.sizes].
   double get interfaceSize => _interfaceSize;
   double _interfaceSize = 1;
+
+  /// «Главная»: more shelves instead of the large picture.
+  final ValueNotifier<bool> denseHome = ValueNotifier(false);
+
+  Future<void> setDenseHome(bool on) {
+    denseHome.value = on;
+    return preferences.write(Preferences.tvHomeDense, on ? 'true' : null);
+  }
+
+  /// «Оживающие кадры»: the large picture of Home comes alive.
+  final ValueNotifier<bool> livingStills = ValueNotifier(true);
+
+  Future<void> setLivingStills(bool on) {
+    livingStills.value = on;
+    return preferences.write(Preferences.tvLivingStills, on ? null : 'false');
+  }
+
+  /// DSN-073: «Personal» is a tab of the top bar; otherwise it opens from the
+  /// screen of the profiles.
+  final ValueNotifier<bool> personalTab = ValueNotifier(false);
+
+  Future<void> setPersonalTab(bool on) {
+    personalTab.value = on;
+    return preferences.write(Preferences.tvPersonalTab, on ? 'true' : null);
+  }
+
+  /// DSN-073: a gamepad or a television that was just connected opens the mode.
+  final ValueNotifier<bool> openOnDevice = ValueNotifier(false);
+
+  Future<void> setOpenOnDevice(bool on) async {
+    openOnDevice.value = on;
+    if (on) unawaited(_learnDisplays());
+    await preferences.write(Preferences.tvOpenOnDevice, on ? 'true' : null);
+  }
+
+  /// DSN-073: «OK» is the right button of a gamepad, as on some of them, and
+  /// Back the lower one.
+  final ValueNotifier<bool> padOkRight = ValueNotifier(false);
+
+  Future<void> setPadOkRight(bool right) {
+    padOkRight.value = right;
+    return preferences.write(Preferences.tvPadOkRight, right ? 'true' : null);
+  }
+
+  /// DSN-073: the hints of what the remote can do besides.
+  final ValueNotifier<bool> hints = ValueNotifier(true);
+
+  Future<void> setHints(bool on) {
+    hints.value = on;
+    return preferences.write(Preferences.tvHints, on ? null : 'false');
+  }
+
+  /// DSN-075: a line not heard is read after a skip back.
+  final ValueNotifier<bool> captionsAfterSkip = ValueNotifier(false);
+
+  Future<void> setCaptionsAfterSkip(bool on) {
+    captionsAfterSkip.value = on;
+    return preferences.write(
+      Preferences.tvCaptionsAfterSkip,
+      on ? 'true' : null,
+    );
+  }
 
   /// DSN-067: the step to which the picture of a title was raised, by its id.
   final ValueNotifier<Map<String, int>> raised = ValueNotifier(const {});
@@ -90,6 +233,9 @@ class TvMode extends ChangeNotifier {
     }
   }
 
+  /// How much of the glass and the light this device is able to draw.
+  late final quality = TvQuality(preferences, log: debugPrint);
+
   bool _on = false;
   bool get on => _on;
 
@@ -102,17 +248,48 @@ class TvMode extends ChangeNotifier {
     for (final size in TvModeScale.sizes) {
       if (_percent(size) == percent) _interfaceSize = size;
     }
+    denseHome.value = await preferences.read(Preferences.tvHomeDense) == 'true';
+    livingStills.value =
+        await preferences.read(Preferences.tvLivingStills) != 'false';
+    captionsAfterSkip.value =
+        await preferences.read(Preferences.tvCaptionsAfterSkip) == 'true';
+    personalTab.value =
+        await preferences.read(Preferences.tvPersonalTab) == 'true';
+    hints.value = await preferences.read(Preferences.tvHints) != 'false';
     await _loadRaised();
-    if (!supported) return;
+    await quality.load();
     final ambient = int.tryParse(
       await preferences.read(Preferences.tvAmbientAfter) ?? '',
     );
     if (ambientChoices.contains(ambient)) _ambientMinutes = ambient!;
+    if (!supported) return;
+    _display = await preferences.read(Preferences.tvDisplay);
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
+    padOkRight.value =
+        await preferences.read(Preferences.tvPadOkRight) == 'true';
+    openOnDevice.value =
+        await preferences.read(Preferences.tvOpenOnDevice) == 'true';
+    if (openOnDevice.value) unawaited(_learnDisplays());
+    _tellStart();
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
 
-  void set(bool on) {
+  /// Hides the change of the window and of the layout (DSN-063): runs what it
+  /// is given when nothing can be seen. Null: the change is seen.
+  Future<void> Function(Future<void> Function() change)? curtain;
+  bool _changing = false;
+
+  /// The window did not go full screen; the mode is there all the same.
+  VoidCallback? onNoFullscreen;
+
+  /// Told with the first frame of a change the person asked for, before
+  /// anything of it is seen: into the mode or out of it.
+  void Function(bool entering)? onChange;
+
+  /// At once, with nothing to hide it: the start of the app.
+  void set(bool on) => unawaited(_set(on));
+
+  Future<void> _set(bool on) async {
     if (!supported || on == _on) return;
     _on = on;
     // The focus is always seen, as on a TV; here, before anything builds.
@@ -120,19 +297,67 @@ class TvMode extends ChangeNotifier {
         ? FocusHighlightStrategy.alwaysTraditional
         : FocusHighlightStrategy.automatic;
     notifyListeners();
-    final change = _fullscreen?.call(on);
-    if (change != null) {
-      unawaited(
-        change.catchError((Object e) => debugPrint('TV mode: window: $e')),
-      );
+    try {
+      if (on && displays != null) {
+        await _moveWindow();
+        if (!_on) return;
+      }
+      await _fullscreen?.call(on);
+      if (!on) {
+        _shownOn = null;
+        await displays?.back();
+      }
+    } catch (e) {
+      debugPrint('TV mode: window: $e');
+      if (on && _on) onNoFullscreen?.call();
     }
   }
 
-  void toggle() => set(!_on);
+  /// In or out; a press while it changes is not a second one.
+  void toggle() {
+    final hide = curtain;
+    if (hide == null) {
+      onChange?.call(!_on);
+      return set(!_on);
+    }
+    if (_changing || !supported) return;
+    _changing = true;
+    final to = !_on;
+    unawaited(
+      _askFirst(to)
+          .then((go) {
+            if (!go) return null;
+            onChange?.call(to);
+            return hide(() => _set(to));
+          })
+          .whenComplete(() => _changing = false),
+    );
+  }
+
+  /// Whether to go on: false when the question was closed without an answer.
+  Future<bool> _askFirst(bool entering) {
+    final ask = askDisplay;
+    if (!entering || ask == null || displays == null || _display != null) {
+      return SynchronousFuture(true);
+    }
+    return displays!.list().then((all) async {
+      if (all.length < 2) return true;
+      final id = await ask(all);
+      if (id == null) return false;
+      await setDisplay(id);
+      return true;
+    });
+  }
 
   Future<void> setOnStart(bool value) {
     onStart.value = value;
+    _tellStart();
     return preferences.write(Preferences.tvModeOnStart, value ? 'true' : null);
+  }
+
+  /// Asked for from outside: a second start with [kTvModeArgument].
+  void enter() {
+    if (!_on) toggle();
   }
 
   static int _percent(double size) => (size * 100).round();
@@ -155,6 +380,14 @@ class TvMode extends ChangeNotifier {
   void dispose() {
     onStart.dispose();
     raised.dispose();
+    livingStills.dispose();
+    captionsAfterSkip.dispose();
+    denseHome.dispose();
+    personalTab.dispose();
+    openOnDevice.dispose();
+    padOkRight.dispose();
+    hints.dispose();
+    quality.dispose();
     super.dispose();
   }
 }

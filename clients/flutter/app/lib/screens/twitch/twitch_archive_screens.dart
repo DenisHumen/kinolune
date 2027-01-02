@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
 
+import '../../errors/friendly_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../platform/local_path.dart';
 import '../../services/app_services.dart';
@@ -280,7 +281,9 @@ class _RecordingTile extends StatelessWidget {
     final state = switch (item.activity) {
       RecordingActivity.active => l.twitchRecordingActive,
       RecordingActivity.paused =>
-        item.state == TwitchDownloadState.waiting
+        item.state == TwitchDownloadState.waiting ||
+                item.waitingFor ==
+                    'resources' // l10n-ignore
             ? l.twitchRecordingWaiting
             : l.twitchRecordingPaused,
       RecordingActivity.done => l.twitchDownloadDone,
@@ -320,8 +323,7 @@ class _RecordingTile extends StatelessWidget {
         archiveDuration(item.media),
         if (item.bytesDone > 0) archiveSize(item.bytesDone),
         if (item.gaps > 0) l.twitchRecordingGaps(item.gaps),
-        ?item.waitingFor,
-        ?item.error,
+        ?twitchJobTrouble(l, error: item.error),
       ].join(' · '),
       detailLines: 3,
       actions: [
@@ -472,7 +474,7 @@ Future<TwitchExportResult?> exportForTwitchDownloader(
     return r;
   } catch (e) {
     messenger?.showSnackBar(
-      SnackBar(content: Text(l.twitchArchiveExportError('$e'))),
+      SnackBar(content: Text(l.twitchArchiveExportError(errorTextOf(l, e)))),
     );
     return null;
   }
@@ -516,7 +518,7 @@ Future<TwitchImportResult?> importTwitchFolder(
     return r;
   } catch (e) {
     messenger?.showSnackBar(
-      SnackBar(content: Text(l.twitchArchiveImportError('$e'))),
+      SnackBar(content: Text(l.twitchArchiveImportError(errorTextOf(l, e)))),
     );
     return null;
   }
@@ -985,7 +987,8 @@ class _TwitchArchiveSettingsScreenState
         _error = null;
       });
     } on TwitchTemplateError catch (e) {
-      setState(() => _error = e.message);
+      debugPrint('Archive template: $e');
+      setState(() => _error = context.l10n.errorInvalid);
     }
   }
 
@@ -998,10 +1001,11 @@ class _TwitchArchiveSettingsScreenState
       final usage = await _archive?.usage();
       if (mounted && usage != null) setState(() => _usage = usage);
     } on TwitchTemplateError catch (e) {
-      setState(() => _error = e.message);
+      debugPrint('Archive template: $e');
+      setState(() => _error = l.errorInvalid);
     } catch (e) {
       messenger?.showSnackBar(
-        SnackBar(content: Text(l.twitchArchiveSaveError('$e'))),
+        SnackBar(content: Text(l.twitchArchiveSaveError(errorTextOf(l, e)))),
       );
     }
   }

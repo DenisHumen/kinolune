@@ -28,22 +28,31 @@ import 'features/updates/update_controller.dart' show UpdateController;
 import 'features/updates/update_section.dart';
 import 'flavor.dart';
 import 'integration/library.dart' show LibraryItem, UntitledEpisode;
-import 'integration/player.dart' show PlayerScreen;
+import 'integration/player.dart' show PlayerScreen, SystemMediaSession;
 import 'l10n/l10n.dart';
 import 'licenses.dart';
 import 'achievements/achievement_window.dart';
 import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
+import 'notices/tv_message.dart' show showTvWords;
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/system_transparency.dart';
 import 'platform/apple_language.dart';
 import 'platform/app_links.dart'
-    show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
+    show
+        AppLink,
+        AppLinkQueue,
+        DownloadsLink,
+        ItemLink,
+        SetupLinks,
+        TwitchLiveLink;
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
 import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
+import 'platform/graphics_lost.dart';
 import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
 import 'platform/session_cover.dart';
@@ -58,6 +67,7 @@ import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
 import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/playback.dart' show nowPlayingOpen;
 import 'screens/routes.dart' show openItem;
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
@@ -73,6 +83,7 @@ import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
 import 'start/start_trace.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/k_waiting.dart';
 import 'widgets/local_pictures.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
@@ -82,11 +93,16 @@ import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
+import 'widgets/second_click.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/ambient/tv_ambient.dart';
+import 'tv_mode/entry/tv_curtain.dart';
+import 'tv_mode/entry/tv_display_picker.dart';
+import 'tv_mode/entry/tv_displays.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
+import 'tv_mode/tv_quality.dart' show TvQuality;
 import 'tv_mode/tv_root.dart';
 import 'widgets/secret_storage_text.dart';
 
@@ -146,11 +162,23 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   final _tvRoot = GlobalKey<TvRootState>();
   final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
+
+  /// Where the focus was when App Lock covered the app (BUG-742).
+  FocusNode? _beforeLock;
+  bool _wasLocked = false;
+
+  /// «Who is watching?» was on the screen: the page that takes its place does
+  /// not hear the second click of a double click (BUG-680).
+  bool _picked = false;
+
+  Widget _inPlaceOfPicker(Widget page) =>
+      _picked ? AfterClick(key: page.key, child: page) : page;
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
   /// UI-078: on the desktop of a Mac and in the menu of the app's icon.
   late ContinueWidget _continueWidget = _newContinueWidget(_services);
+  late final _graphicsLost = GraphicsLost(() => _services);
 
   static ContinueWidget _newContinueWidget(AppServices services) {
     final account = AppConfig.demo || AppConfig.accountBackendUrl.isEmpty
@@ -205,6 +233,32 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   );
 
   /// TV-005: a computer in «Режим ТВ» is a TV.
+  /// DSN-063: the TV mode stands in the window then, and says why.
+  void _noFullscreen() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final root = _tvRoot.currentState;
+    if (root == null || !_services.tvMode.on) return;
+    showTvWords(root, 'no-fullscreen', (l) => l.tvNoFullscreen);
+  });
+
+  /// DSN-063: the television was switched off. The film waits, and the window
+  /// is back on the desk with a word why.
+  void _displayGone() {
+    if (SystemMediaSession.instance.active?.info?.playing ?? false) {
+      SystemMediaSession.instance.togglePlay();
+    }
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      final context = _navigatorKey.currentContext;
+      if (!mounted || context == null || !context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(context.l10n.tvDisplayGone)));
+    });
+  }
+
+  Future<String?> _askDisplay(List<TvDisplay> displays) async {
+    final context = _navigatorKey.currentContext;
+    return context == null ? null : askTvDisplay(context, displays);
+  }
+
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
@@ -224,6 +278,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // Before the one of the navigator: what lies over the pages goes first.
     WidgetsBinding.instance.addObserver(this);
     _gamepad?.start();
+    _services.tvMode
+      ..onNoFullscreen = _noFullscreen
+      ..onDisplayGone = _displayGone
+      ..askDisplay = _askDisplay;
     if (!AppConfig.demo) widget.services.openDemo = _useDemo;
     registerAppLicenses();
     usePlayerCovers();
@@ -231,6 +289,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _noticeFeeds.start();
     _sessionCover.start();
     _continueWidget.start().ignore();
+    _graphicsLost.start();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
       _appleLanguage.start();
@@ -424,6 +483,7 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _systemIndex.dispose();
     _appleLanguage.dispose();
     _titleHandoff.dispose();
+    _graphicsLost.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
     _leaveDemoFocus.dispose();
@@ -580,7 +640,9 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
         profiles.pickerPending ||
         profiles.justWatchActive ||
         PlayerScreen.anyOpen.value ||
-        (_navigatorKey.currentState?.canPop() ?? false);
+        // The page of the music that plays has an idle screen of its own.
+        (!(nowPlayingOpen && _services.music.playing) &&
+            (_navigatorKey.currentState?.canPop() ?? false));
   }
 
   void _openFromAmbient(LibraryItem item) {
@@ -677,6 +739,48 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     child: UpdateBanner(controller: updates, navigatorKey: _navigatorKey),
   );
 
+  /// App Lock takes the focus off the whole app. Nobody gave it back: a
+  /// remote or a keyboard then had nothing to press and no way to move on
+  /// (BUG-742).
+  void _lockSeen(bool locked) {
+    if (locked == _wasLocked) return;
+    _wasLocked = locked;
+    if (locked) {
+      _beforeLock = FocusManager.instance.primaryFocus;
+    } else {
+      _focusAfterLock();
+    }
+  }
+
+  /// In the second frame: in the first the app is only given its focus back.
+  void _focusAfterLock([int frames = 2]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _wasLocked) return;
+        if (frames > 1) return _focusAfterLock(frames - 1);
+        final before = _beforeLock;
+        _beforeLock = null;
+        final now = FocusManager.instance.primaryFocus;
+        // Somebody has it already. A navigator that holds it for its pages
+        // is a plain node, not a scope, and is nobody.
+        if (now != null && now is! FocusScopeNode && now.children.isEmpty) {
+          return;
+        }
+        if (before != null &&
+            before is! FocusScopeNode &&
+            (before.context?.mounted ?? false) &&
+            before.canRequestFocus) {
+          return before.requestFocus();
+        }
+        if (_formFactor != FormFactor.tv) return;
+        final top = _rootRoutes.top;
+        if (top == null || top.isFirst && AppShell.focusTvMenu()) return;
+        final at = top is ModalRoute ? top.subtreeContext : null;
+        if (at != null) TvFocus.firstIn(FocusScope.of(at))?.requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
@@ -687,8 +791,8 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: kLocalizationsDelegates,
     debugShowCheckedModeBanner: false,
+    // Always dark, so there is no second theme: making one takes a moment.
     theme: buildKinoluneTheme(_formFactor),
-    darkTheme: buildKinoluneTheme(_formFactor),
     themeMode: ThemeMode.dark,
     scrollBehavior: KScrollBehavior(_formFactor),
     shortcuts: {
@@ -712,218 +816,233 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
       // DSN-031: by default it follows the system «reduce transparency»
       // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
       // value in effect.
-      final Widget page = ValueListenableBuilder<bool>(
-        valueListenable: _services.reduceTransparency,
-        builder: (context, reduceTransparency, _) => PaGlassSettings(
+      final quality = _services.tvMode.quality;
+      Widget glass(Widget child) => ListenableBuilder(
+        listenable: Listenable.merge([_services.reduceTransparency, quality]),
+        builder: (context, child) => PaGlassSettings(
           // DSN-030: the glass of the active palette (№12 by default).
           scheme: KColors.glass,
-          performance: widget.performance,
-          reduceTransparency: reduceTransparency,
-          // DSN-030: PaCard / PaCardHover in the palette and this density.
-          child: PaCardTheme(
-            style: PaCardStyle(
-              radius: KDensity.forFactor(_formFactor).cardRadius,
-              progressFill: KColors.accent,
-              progressTrack: KColors.scheme.cardProgressTrack,
-            ),
-            child: AppMenuBar(
-              enabled: widget.menuBar,
-              // TV-005: a computer keeps its keyboard.
-              shortcuts: tv && !_services.tvMode.on ? false : widget.shortcuts,
-              os: widget.desktopOs,
-              child: KeepFocusVisible(
-                enabled: !tv,
-                // TV-002: the D-pad moves by rows and remembers each row's place.
-                child: TvFocusEngine(
-                  enabled: tv,
-                  above: _leaveDemoFocus,
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _services,
-                      PlayerScreen.anyOpen,
-                    ]),
-                    builder: (context, _) {
-                      _openWaitingTaps();
-                      final l = context.l10n;
-                      // BUG-014: episodes without a title of their own are named
-                      // in the UI language («Серия 13»).
-                      UntitledEpisode.title = (n) =>
-                          l.showEpisodeUntitled(n ?? 0);
-                      // UI-015: App Lock covers everything until the PIN; the app
-                      // under it keeps its state but takes no focus.
-                      final profiles = _services.profileControl;
-                      final locked = _services.loaded && profiles.locked;
-                      // UI-081: nor do the menus and shortcuts reach it.
-                      AppMenuModel.instance.locked = locked;
-                      if (locked) {
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: ExcludeFocus(
-                                child: ExcludeSemantics(
-                                  child: TickerMode(
-                                    enabled: false,
+          // DSN-062: a computer that cannot keep up draws a TV more simply,
+          // unless the person asked for all of the glass.
+          performance:
+              tv &&
+                  _services.reduceTransparencyMode.value !=
+                      ReduceTransparencyMode.off
+              ? quality.of(widget.performance)
+              : widget.performance,
+          reduceTransparency: _services.reduceTransparency.value,
+          child: child!,
+        ),
+        child: child,
+      );
+      // DSN-030: PaCard / PaCardHover in the palette and this density.
+      final Widget page = PaCardTheme(
+        style: PaCardStyle(
+          radius: KDensity.forFactor(_formFactor).cardRadius,
+          progressFill: KColors.accent,
+          progressTrack: KColors.scheme.cardProgressTrack,
+        ),
+        child: AppMenuBar(
+          enabled: widget.menuBar,
+          // TV-005: a computer keeps its keyboard.
+          shortcuts: tv && !_services.tvMode.on ? false : widget.shortcuts,
+          os: widget.desktopOs,
+          child: KeepFocusVisible(
+            enabled: !tv,
+            // TV-002: the D-pad moves by rows and remembers each row's place.
+            child: TvFocusEngine(
+              enabled: tv,
+              above: _leaveDemoFocus,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_services, PlayerScreen.anyOpen]),
+                builder: (context, _) {
+                  _openWaitingTaps();
+                  final l = context.l10n;
+                  // BUG-014: episodes without a title of their own are named
+                  // in the UI language («Серия 13»).
+                  UntitledEpisode.title = (n) => l.showEpisodeUntitled(n ?? 0);
+                  // UI-015: App Lock covers everything until the PIN; the app
+                  // under it keeps its state but takes no focus.
+                  final profiles = _services.profileControl;
+                  final locked = _services.loaded && profiles.locked;
+                  // UI-081: nor do the menus and shortcuts reach it.
+                  AppMenuModel.instance.locked = locked;
+                  _lockSeen(locked);
+                  if (locked) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: TickerMode(enabled: false, child: child!),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Overlay(
+                            initialEntries: [
+                              OverlayEntry(
+                                builder: (_) =>
+                                    AppLockScreen(controller: profiles),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  // CORE-007: once, after the first-run setup.
+                  final secretNotice =
+                      _services.loaded &&
+                      !_services.onboardingPending &&
+                      _services.secretNoticePending;
+                  // PKG-018: always in the tree of full builds, empty until the
+                  // daily check finds a release.
+                  // UI-076: the place of the banners is always there, so
+                  // the page under them is not moved in the tree.
+                  final updates = AppFlavor.selfUpdate
+                      ? _services.updates
+                      : null;
+                  // BUG-016: nothing over the video while a player is open; the
+                  // banners come back when it closes, unless dismissed.
+                  // BUG-275: the navigator stays where it is in the tree
+                  // whatever banners there are. Moved by its global key, it
+                  // made the pages under the player ask for the focus again,
+                  // and the first film got no keys.
+                  final banners = !PlayerScreen.anyOpen.value;
+                  final libmpvWarning = banners && _showLibmpvWarning;
+                  final demoBanner = banners && _inDemo;
+                  final secretBanner = banners && secretNotice;
+                  // PKG-022: the capsule announces a new release too (with
+                  // its changelog), not a notice card. DSN-054: it stands
+                  // in the corner of all notices and waits for the banners
+                  // at the top of the window.
+                  final standing =
+                      banners &&
+                          updates != null &&
+                          !libmpvWarning &&
+                          !demoBanner
+                      ? _updateBanner(updates)
+                      : null;
+                  // UI-076: known only once the secret store is open,
+                  // after the first screen. It takes a strip under the
+                  // page on every screen, as on TV: above, the page
+                  // would jump; over the page, it would hide the title
+                  // and the Back button until it is dismissed.
+                  final secrets = secretBanner
+                      ? _TopBanner(
+                          key: const ValueKey('secret-fallback-notice'),
+                          icon: Icons.lock_open_outlined,
+                          text: secretFallbackNotice(
+                            l,
+                            _services.secretStorage,
+                          ),
+                          action: l.secretsNoticeOk,
+                          below: true,
+                          onAction: () =>
+                              unawaited(_services.dismissSecretNotice()),
+                        )
+                      : null;
+                  return _notices(
+                    standing: standing,
+                    Column(
+                      children: [
+                        if (libmpvWarning)
+                          _TopBanner(
+                            icon: Icons.warning_amber_rounded,
+                            text: l.appLibmpvMissing(kAppName),
+                            action: l.commonDismiss,
+                            onAction: () =>
+                                setState(() => _showLibmpvWarning = false),
+                          ),
+                        // PKG-013: what is on screen is not the
+                        // user's, and the way back.
+                        if (demoBanner)
+                          _TopBanner(
+                            key: const ValueKey('demo-banner'),
+                            icon: Icons.play_circle_outline_rounded,
+                            iconColor: KColors.accent,
+                            text: l.demoBanner,
+                            action: l.demoLeave,
+                            actionKey: const ValueKey('demo-leave'),
+                            actionFocus: _leaveDemoFocus,
+                            safeTop: !libmpvWarning,
+                            onAction: _leaveDemo,
+                          ),
+                        Expanded(
+                          key: const ValueKey('app-pages'),
+                          // BUG-604: a route hides from a screen reader
+                          // all that is drawn before it. In a container
+                          // of its own it does not reach the banners.
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: MediaQuery.removePadding(
+                                    context: context,
+                                    // The banner above has taken the status
+                                    // bar's space.
+                                    removeTop: libmpvWarning || demoBanner,
+                                    // The strip below pads for the edge of
+                                    // the screen.
+                                    removeBottom: !tv && secrets != null,
                                     child: child!,
                                   ),
                                 ),
-                              ),
+                                // On a TV the slot is page, not a strip.
+                                if (secrets != null)
+                                  tv
+                                      ? ColoredBox(
+                                          color: KColors.bgBase,
+                                          child: secrets,
+                                        )
+                                      : secrets,
+                              ],
                             ),
-                            Positioned.fill(
-                              child: Overlay(
-                                initialEntries: [
-                                  OverlayEntry(
-                                    builder: (_) =>
-                                        AppLockScreen(controller: profiles),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-                      // CORE-007: once, after the first-run setup.
-                      final secretNotice =
-                          _services.loaded &&
-                          !_services.onboardingPending &&
-                          _services.secretNoticePending;
-                      // PKG-018: always in the tree of full builds, empty until the
-                      // daily check finds a release.
-                      // UI-076: the place of the banners is always there, so
-                      // the page under them is not moved in the tree.
-                      final updates = AppFlavor.selfUpdate
-                          ? _services.updates
-                          : null;
-                      // BUG-016: nothing over the video while a player is open; the
-                      // banners come back when it closes, unless dismissed.
-                      // BUG-275: the navigator stays where it is in the tree
-                      // whatever banners there are. Moved by its global key, it
-                      // made the pages under the player ask for the focus again,
-                      // and the first film got no keys.
-                      final banners = !PlayerScreen.anyOpen.value;
-                      final libmpvWarning = banners && _showLibmpvWarning;
-                      final demoBanner = banners && _inDemo;
-                      final secretBanner = banners && secretNotice;
-                      // PKG-022: the capsule announces a new release too (with
-                      // its changelog), not a notice card. DSN-054: it stands
-                      // in the corner of all notices and waits for the banners
-                      // at the top of the window.
-                      final standing =
-                          banners &&
-                              updates != null &&
-                              !libmpvWarning &&
-                              !demoBanner
-                          ? _updateBanner(updates)
-                          : null;
-                      // UI-076: known only once the secret store is open,
-                      // after the first screen. It takes a strip under the
-                      // page on every screen, as on TV: above, the page
-                      // would jump; over the page, it would hide the title
-                      // and the Back button until it is dismissed.
-                      final secrets = secretBanner
-                          ? _TopBanner(
-                              key: const ValueKey('secret-fallback-notice'),
-                              icon: Icons.lock_open_outlined,
-                              text: secretFallbackNotice(
-                                l,
-                                _services.secretStorage,
-                              ),
-                              action: l.secretsNoticeOk,
-                              below: true,
-                              onAction: () =>
-                                  unawaited(_services.dismissSecretNotice()),
-                            )
-                          : null;
-                      return _notices(
-                        standing: standing,
-                        Column(
-                          children: [
-                            if (libmpvWarning)
-                              _TopBanner(
-                                icon: Icons.warning_amber_rounded,
-                                text: l.appLibmpvMissing(kAppName),
-                                action: l.commonDismiss,
-                                onAction: () =>
-                                    setState(() => _showLibmpvWarning = false),
-                              ),
-                            // PKG-013: what is on screen is not the
-                            // user's, and the way back.
-                            if (demoBanner)
-                              _TopBanner(
-                                key: const ValueKey('demo-banner'),
-                                icon: Icons.auto_awesome_outlined,
-                                iconColor: KColors.accent,
-                                text: l.demoBanner,
-                                action: l.demoLeave,
-                                actionKey: const ValueKey('demo-leave'),
-                                actionFocus: _leaveDemoFocus,
-                                safeTop: !libmpvWarning,
-                                onAction: _leaveDemo,
-                              ),
-                            Expanded(
-                              key: const ValueKey('app-pages'),
-                              // BUG-604: a route hides from a screen reader
-                              // all that is drawn before it. In a container
-                              // of its own it does not reach the banners.
-                              child: Semantics(
-                                container: true,
-                                explicitChildNodes: true,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                      child: MediaQuery.removePadding(
-                                        context: context,
-                                        // The banner above has taken the status
-                                        // bar's space.
-                                        removeTop: libmpvWarning || demoBanner,
-                                        // The strip below pads for the edge of
-                                        // the screen.
-                                        removeBottom: !tv && secrets != null,
-                                        child: child!,
-                                      ),
-                                    ),
-                                    // On a TV the slot is page, not a strip.
-                                    if (secrets != null)
-                                      tv
-                                          ? ColoredBox(
-                                              color: KColors.bgBase,
-                                              child: secrets,
-                                            )
-                                          : secrets,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      );
-                    },
-                  ),
-                ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
       );
       // DSN-054: every short message of the app is the same capsule.
-      final app = KMessenger(child: page);
+      final app = KMessenger(tv: tv ? _services.notices : null, child: page);
       // BUG-276: under the bars on every Android, not only from 15 on.
-      return AndroidSystemBars(
-        enabled: !tv,
-        // DSN-061: a TV box draws on the same canvas as a computer in the TV
-        // mode, and both have the frame of the mode around their pages.
-        child: tv || _services.tvMode.supported
-            ? TvModeScale(
-                enabled: tv,
-                interfaceSize: _services.tvMode.interfaceSize,
-                child: TvRoot(
-                  key: _tvRoot,
-                  enabled: tv,
-                  keys: _services.tvMode.on,
-                  locked: _services.loaded && _services.profileControl.locked,
-                  child: app,
-                ),
-              )
-            : app,
+      // BUG-669: the glass is set above the frame of the TV mode, whose menus
+      // lie over the pages: without it they took the spare scheme, a white
+      // veil under white words.
+      return glass(
+        AndroidSystemBars(
+          enabled: !tv,
+          // DSN-061: a TV box draws on the same canvas as a computer in the TV
+          // mode, and both have the frame of the mode around their pages.
+          child: tv || _services.tvMode.supported
+              ? TvCurtain(
+                  mode: _services.tvMode,
+                  trial: TvQuality.timesFrames,
+                  child: TvModeScale(
+                    enabled: tv,
+                    interfaceSize: _services.tvMode.interfaceSize,
+                    child: TvRoot(
+                      key: _tvRoot,
+                      enabled: tv,
+                      keys: _services.tvMode.on,
+                      quality: quality..busy = _tvBusy,
+                      locked:
+                          _services.loaded && _services.profileControl.locked,
+                      child: app,
+                    ),
+                  ),
+                )
+              : app,
+        ),
       );
     },
     home: ListenableBuilder(
@@ -939,29 +1058,40 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
             _services.profileControl.justWatchActive) {
           StartTrace.instance.mark('home');
         }
+        if (_services.setupUnsure) {
+          return const Scaffold(
+            key: ValueKey('setup-unsure'),
+            body: Center(child: KWaiting(size: 32)),
+          );
+        }
         if (_services.onboardingPending) {
-          return OnboardingScreen(
-            onTryDemo: _useDemo,
-            onFinish: () => unawaited(_services.completeOnboarding()),
+          return SetupLinks(
+            child: OnboardingScreen(
+              onTryDemo: _useDemo,
+              onFinish: () => unawaited(_services.completeOnboarding()),
+            ),
           );
         }
         final profiles = _services.profileControl;
         // UI-015: "who is watching?" at start (two or more profiles).
         if (profiles.pickerPending) {
+          _picked = true;
           return const ProfilePickerScreen(atStart: true);
         }
         // UI-047: a "just watch" profile sees only its screen of large
         // cards, never the shell (no navigation, settings or menus).
         if (profiles.justWatchActive) {
-          return JustWatchScreen(
-            key: ValueKey(('just-watch', profiles.active?.id)),
+          return _inPlaceOfPicker(
+            JustWatchScreen(key: ValueKey(('just-watch', profiles.active?.id))),
           );
         }
         // A new profile starts with fresh navigation: nothing the previous
         // one had open stays on screen.
-        return AppShell(
-          key: ValueKey((_services, profiles.active?.id)),
-          initialSection: widget.initialSection,
+        return _inPlaceOfPicker(
+          AppShell(
+            key: ValueKey((_services, profiles.active?.id)),
+            initialSection: widget.initialSection,
+          ),
         );
       },
     ),

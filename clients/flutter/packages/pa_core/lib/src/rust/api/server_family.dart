@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'server_admin.dart';
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `assemble`, `family`, `kind_name`, `list_kind`, `members`, `poster_file`, `posters`
+// These functions are ignored because they are not marked as `pub`: `assemble`, `family`, `kind_name`, `list_kind`, `members`, `own_name`, `poster_file`, `posters`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Member`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -206,12 +206,16 @@ class CoreFamilyServer {
   /// to sign it in again).
   final String state;
 
+  /// What the server calls itself (API 1.31); `None`: not known.
+  final String? ownName;
+
   const CoreFamilyServer({
     required this.sourceId,
     required this.name,
     required this.address,
     this.serverId,
     required this.state,
+    this.ownName,
   });
 
   @override
@@ -220,7 +224,8 @@ class CoreFamilyServer {
       name.hashCode ^
       address.hashCode ^
       serverId.hashCode ^
-      state.hashCode;
+      state.hashCode ^
+      ownName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -231,7 +236,8 @@ class CoreFamilyServer {
           name == other.name &&
           address == other.address &&
           serverId == other.serverId &&
-          state == other.state;
+          state == other.state &&
+          ownName == other.ownName;
 }
 
 /// Where a work is stored.

@@ -14,6 +14,8 @@ struct NowPlayingView: View {
 
     /// Nobody touched the remote for this long.
     static let idleDelay: Duration = .seconds(12)
+    /// BUG-805: shorter waits, as between two tracks, show no spinner.
+    static let spinnerDelay: Duration = .milliseconds(700)
 
     @EnvironmentObject private var player: MusicPlayer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,6 +23,8 @@ struct NowPlayingView: View {
     @State private var idle = false
     @State private var activity = 0
     @State private var tint: Color?
+    /// The track has been waited for longer than ``spinnerDelay``.
+    @State private var slow = false
     @FocusState private var focus: Control?
 
     enum Control: Hashable { case wake, scrubber, shuffle, previous, play, next, repeatMode, lyrics, queue }
@@ -31,6 +35,8 @@ struct NowPlayingView: View {
         if case .none = player.lyrics { return false }
         return true
     }
+
+    private var waits: Bool { player.buffering && player.playing }
 
     private var showsSide: Bool {
         switch side {
@@ -73,6 +79,12 @@ struct NowPlayingView: View {
             try? await Task.sleep(for: Self.idleDelay)
             if !Task.isCancelled { idle = true }
         }
+        .task(id: waits) {
+            slow = false
+            guard waits else { return }
+            try? await Task.sleep(for: Self.spinnerDelay)
+            if !Task.isCancelled { slow = true }
+        }
         .task(id: player.current?.artwork) {
             let track = player.current
             tint = await ArtworkTint.shared.tint(for: MusicArtwork.url(track?.artwork))?.color
@@ -84,6 +96,7 @@ struct NowPlayingView: View {
         .sheet(item: $player.passwordRequest) { request in
             SourcePasswordSheet(
                 sourceName: request.sourceName, username: request.username, refused: request.refused,
+                checking: request.checking,
                 onSubmit: { password in Task { await player.submitPassword(password) } },
                 onCancel: { player.passwordRequest = nil }
             )
@@ -168,8 +181,9 @@ struct NowPlayingView: View {
             control(.previous, "backward.fill", String(localized: "Previous")) { player.previous() }
             Button { player.playing ? player.pause() : player.resume() } label: {
                 ZStack {
-                    if player.buffering, player.playing {
-                        ProgressView()
+                    if slow, waits {
+                        // The button is white.
+                        ProgressView().tint(.black)
                     } else {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 42))
                     }
@@ -284,6 +298,7 @@ private struct MusicScrubber: View {
             }
             .animation(.easeOut(duration: 0.15), value: focused)
             .accessibilityIdentifier("now-playing-scrubber")
+            .accessibilityLabel("Position")
             .accessibilityValue(TimeText.clock(UInt64(clock.positionMs)))
             HStack {
                 Text(TimeText.clock(UInt64(max(0, clock.positionMs))))
@@ -469,7 +484,7 @@ private struct QueueLine: View {
     var body: some View {
         let p = V2.palette
         HStack(spacing: 22) {
-            CoverArt(reference: track.artwork)
+            CoverArt(reference: track.artwork, side: 64)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

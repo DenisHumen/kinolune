@@ -358,9 +358,16 @@ jobs:
           VERSION: ${{ steps.meta.outputs.full }}
           ALPHA_SIGNATURE_POLICY: ${{ steps.meta.outputs.policy }}
           ALPHA_IMAGE_REPO: ${{ env.IMAGE_REPO }}
+          # The project's TMDB key (DEC-008, BUG-775): published with it or not at all.
+          PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+          # SUB-044: the same address as in packaging/server.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
         run: |
-          sudo --preserve-env=ALPHA_SIGNATURE_POLICY,ALPHA_IMAGE_REPO \
+          [ -n "$PA_TMDB_API_KEY" ] || { echo "::error::The secret PA_TMDB_API_KEY is missing: the server would find no posters"; exit 1; }
+          sudo --preserve-env=ALPHA_SIGNATURE_POLICY,ALPHA_IMAGE_REPO,PA_TMDB_API_KEY,KINOLUNE_ACCOUNT_URL \
             distro/scripts/ci-build.sh "$LOCAL_TAG" "$VERSION"
+          printf '%s' "$PA_TMDB_API_KEY" | sudo podman run --rm -i "$LOCAL_TAG" grep -qFf - /usr/libexec/alpha/alpha-media ||
+            { echo "::error::the media server in the image has no TMDB key"; exit 1; }
 
       - name: SBOM (syft, SPDX)
         env:

@@ -1,0 +1,2 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+.up { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 32px 24px; } .up .pb { width: 240px; height: 4px; border-radius: 2px; margin: 36px 0 28px; background: var(--line-2); overflow: hidden; } .up .pb i { display: block; height: 100%; border-radius: 2px; background: var(--ink); } .up h1 { font-size: 20px; line-height: 28px; letter-spacing: 0; } .up p { color: var(--ink-2); max-width: 420px; text-wrap: balance; } .up .btn { margin-top: 20px; }

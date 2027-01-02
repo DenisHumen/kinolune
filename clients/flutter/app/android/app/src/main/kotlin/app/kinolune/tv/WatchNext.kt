@@ -21,6 +21,7 @@ object WatchNext {
     private const val TAG = "WatchNext"
     private const val PREFS = "tv_watch_next"
     private const val DISMISSED = "dismissed"
+    private const val SHOWN = "shown"
 
     /** Whether this device has a Watch Next row to write to. */
     fun supported(context: Context): Boolean =
@@ -57,7 +58,13 @@ object WatchNext {
             return
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val changes = WatchNextPlan.plan(entries, published, readDismissed(prefs.getString(DISMISSED, null)))
+        val changes = WatchNextPlan.plan(
+            entries,
+            published,
+            readDismissed(prefs.getString(DISMISSED, null)),
+            readDismissed(prefs.getString(SHOWN, null)),
+        )
+        val shown = changes.shown.toMutableMap()
         var failed = 0
         for (row in changes.deletes) {
             try {
@@ -80,10 +87,15 @@ object WatchNext {
                 resolver.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, program(context, e).toContentValues())
             } catch (ex: Exception) {
                 failed++
+                // Never shown, so its missing row is not a removal.
+                shown.remove(e.key)
                 Log.w(TAG, "insert ${e.key}: $ex")
             }
         }
-        prefs.edit().putString(DISMISSED, writeDismissed(changes.dismissed)).apply()
+        prefs.edit()
+            .putString(DISMISSED, writeDismissed(changes.dismissed))
+            .putString(SHOWN, writeDismissed(shown))
+            .apply()
         Log.i(
             TAG,
             "Watch Next: ${changes.inserts.size} added, ${changes.updates.size} updated, " +

@@ -114,7 +114,7 @@ flutter_project() { # flutter_project <dir>
   local what="all files"; [ ${#files[@]} -gt 0 ] && what="${#files[@]} files"
   (cd "$dir" && flutter pub get >/dev/null 2>&1) || true
   if [ "$FULL" = 1 ]; then
-    step "dart format $dir" "$LOGS/$tag-format.log" bash -c "cd '$dir' && dart format --output=none --set-exit-if-changed lib test"
+    step "dart format $dir" "$LOGS/$tag-format.log" bash -c "cd '$dir' && git ls-files -z -- lib/'*.dart' test/'*.dart' | grep -zv '\.g\.dart\$' | xargs -0 -r dart format --output=none --set-exit-if-changed"
     step "flutter analyze $dir" "$LOGS/$tag-analyze.log" bash -c "cd '$dir' && flutter analyze"
   fi
   if [ "$dir" != clients/flutter/app ] || [ "$FLAVORS" = store ] || [ "$FLAVORS" = full ]; then

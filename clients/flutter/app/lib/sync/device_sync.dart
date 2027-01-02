@@ -289,6 +289,36 @@ enum CloudNews {
   ask,
 }
 
+/// How the account and the devices of the person stand (SUB-051).
+enum AccountStep {
+  /// Whoever signs in next gets everything.
+  ready,
+
+  /// This device has just joined the others.
+  joined,
+
+  /// This device has just made room for the others.
+  created,
+
+  /// One of the other devices has to be opened (and updated) once.
+  waiting,
+
+  /// The person has to agree first: the key goes to our backend.
+  ask,
+
+  /// They do not want that.
+  off,
+
+  /// This device has others of its own; it moves only when told to.
+  separate,
+
+  /// This device was removed; it comes back only when told to.
+  removed,
+
+  /// The backend does not know of it.
+  unsupported,
+}
+
 /// Why a pairing call failed.
 enum SyncErrorCode {
   invalidCode,
@@ -1003,6 +1033,31 @@ abstract class DeviceSync {
   /// person ever switched it off.
   Future<CloudNews> cloudByItself({required bool signedIn});
 
+  /// SUB-051: brings this device to the others of the account, or makes room
+  /// for them. [agreed], [alone] and [moves] answer [AccountStep.ask],
+  /// [AccountStep.waiting] («Других устройств нет») and
+  /// [AccountStep.separate].
+  Future<AccountStep> accountStep({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  });
+
+  /// Whether our backend keeps the key that lets new devices in.
+  Future<AccountStep> setAccountKeys({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on,
+  });
+
+  /// The person signed in here or looks for the other devices: one that was
+  /// removed may come back.
+  Future<void> accountForgive();
+
   /// Events from now on (broadcast).
   Stream<SyncEvent> get events;
 
@@ -1302,6 +1357,24 @@ class NoDeviceSync implements DeviceSync {
   @override
   Future<CloudNews> cloudByItself({required bool signedIn}) async =>
       CloudNews.none;
+  @override
+  Future<AccountStep> accountStep({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) async => AccountStep.unsupported;
+  @override
+  Future<AccountStep> setAccountKeys({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on,
+  }) async => AccountStep.unsupported;
+  @override
+  Future<void> accountForgive() async {}
 }
 
 /// [DeviceSync] on the Rust core.
@@ -1861,6 +1934,59 @@ class CoreDeviceSync implements DeviceSync {
       CoreCloudNews.ask => CloudNews.ask,
     },
   );
+
+  static AccountStep _step(CoreAccountStep s) => switch (s) {
+    CoreAccountStep.ready => AccountStep.ready,
+    CoreAccountStep.joined => AccountStep.joined,
+    CoreAccountStep.created => AccountStep.created,
+    CoreAccountStep.waiting => AccountStep.waiting,
+    CoreAccountStep.ask => AccountStep.ask,
+    CoreAccountStep.off => AccountStep.off,
+    CoreAccountStep.separate => AccountStep.separate,
+    CoreAccountStep.removed => AccountStep.removed,
+    CoreAccountStep.unsupported => AccountStep.unsupported,
+  };
+
+  @override
+  Future<AccountStep> accountStep({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    bool agreed = false,
+    bool alone = false,
+    bool moves = false,
+  }) => _call(
+    () async => _step(
+      await _core.accountStep(
+        baseUrl: '$baseUrl',
+        accountId: accountId,
+        serviceToken: serviceToken,
+        agreed: agreed,
+        alone: alone,
+        moves: moves,
+      ),
+    ),
+  );
+
+  @override
+  Future<AccountStep> setAccountKeys({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on,
+  }) => _call(
+    () async => _step(
+      await _core.setAccountKeys(
+        baseUrl: '$baseUrl',
+        accountId: accountId,
+        serviceToken: serviceToken,
+        on_: on,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> accountForgive() => _call(() => _core.accountForgive());
 
   @override
   Future<void> setupSend(String request, Map<String, String> settings) => _call(

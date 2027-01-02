@@ -24,6 +24,7 @@ import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/while_seen.dart';
 import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
@@ -51,6 +52,7 @@ import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import 'search_start.dart' show personOpener, searchCardMenu;
 import 'season_art.dart' show DetailArt;
 
 /// PLAY-018: «Меню диска» of a Blu-ray in the «•••» menu.
@@ -110,6 +112,7 @@ class _MovieDetailState extends State<_MovieDetail> {
 
   /// The library knows details (not v0) and they were read.
   bool _probes = false;
+  bool _read = false;
 
   /// UI-036: the trailer banner and the «Трейлер» button.
   late final TrailerController _trailer = TrailerController(item: _item)
@@ -124,7 +127,8 @@ class _MovieDetailState extends State<_MovieDetail> {
     super.didChangeDependencies();
     if (_cw != null) return;
     final library = Services.of(context).library;
-    _cw = library.continueWatching().asyncMap((cw) async {
+    _cw = whileSeen(context, library.continueWatching).asyncMap((cw) async {
+      unawaited(_followVersion(library));
       Progress? progress;
       for (final (i, p) in cw) {
         if (i.id == _item.id) progress = p;
@@ -139,6 +143,18 @@ class _MovieDetailState extends State<_MovieDetail> {
     unawaited(_load());
     unawaited(_loadDeleteOffer());
     unawaited(_trailer.load(context));
+  }
+
+  @override
+  void didUpdateWidget(_MovieDetail old) {
+    super.didUpdateWidget(old);
+    // BUG-758: the versions, the badges and the facts of the file are read
+    // again with the item.
+    if (old.item.versionCount != _item.versionCount ||
+        old.item.filePath != _item.filePath) {
+      unawaited(_load());
+      unawaited(_loadDeleteOffer());
+    }
   }
 
   void _onTrailer() {
@@ -197,6 +213,7 @@ class _MovieDetailState extends State<_MovieDetail> {
     final disc = await discOf(library, _item);
     if (!mounted) return;
     setState(() {
+      _read = true;
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
       _discMenu = (disc?.menu ?? false) && library is LibraryDiscMenu;
@@ -205,6 +222,21 @@ class _MovieDetailState extends State<_MovieDetail> {
       _collection = collection;
       _probes = library is LibraryDetails;
     });
+  }
+
+  /// Another version became the default one: the badges and the facts of the
+  /// file are its own.
+  Future<void> _followVersion(Library library) async {
+    if (_versions.length < 2) return;
+    if (library case final LibraryLists lists) {
+      try {
+        final now = await lists.versions(_item.id);
+        final id = now.where((v) => v.isDefault).firstOrNull?.id;
+        if (mounted && id != _defaultVersion?.id) await _load();
+      } catch (e) {
+        debugPrint('Versions of ${_item.id} not read: $e');
+      }
+    }
   }
 
   /// LIB-029: after the delete the page of the gone item closes.
@@ -264,6 +296,12 @@ class _MovieDetailState extends State<_MovieDetail> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => MovieDetailScreen(item: item)),
     );
+  }
+
+  Future<void> _collectionItemMenu(LibraryItem item, Offset at) async {
+    await searchCardMenu(context, item, at);
+    // The menu may have taken it away.
+    if (mounted) await _load();
   }
 
   @override
@@ -486,6 +524,7 @@ class _MovieDetailState extends State<_MovieDetail> {
             facts: meta,
             badges: badges,
             ratings: details.ratings,
+            waits: !_read,
           ),
           // META-042: how a title nothing else knew was recognised.
           if (details.recognizedByFrames) ...[
@@ -559,6 +598,8 @@ class _MovieDetailState extends State<_MovieDetail> {
       backgroundColor: Colors.transparent,
       body: DetailPageBody(
         child: CustomScrollView(
+          // The end of the picture lies under the first shelf.
+          paintOrder: SliverPaintOrder.lastIsTop,
           slivers: [
             SliverToBoxAdapter(child: hero),
             // SUB-023: only where this title has achievements.
@@ -569,12 +610,17 @@ class _MovieDetailState extends State<_MovieDetail> {
                     DetailSection(title: title, child: strip),
               ),
             ),
-            if (cast.isNotEmpty)
+            // A film nobody recognised has no cast to wait for.
+            if (!_read && item.overview != null)
+              const SliverToBoxAdapter(child: CreditsWaiting())
+            else if (cast.isNotEmpty)
               SliverToBoxAdapter(
                 child: DetailSection(
                   title: l.detailCastCrew,
-                  // People pages are P1 (UI-009): no onPerson yet.
-                  child: CreditsRow(credits: cast),
+                  child: CreditsRow(
+                    credits: cast,
+                    onPerson: personOpener(context),
+                  ),
                 ),
               ),
             if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
@@ -595,6 +641,7 @@ class _MovieDetailState extends State<_MovieDetail> {
                     items: collection.$2,
                     current: item.id,
                     onOpen: _openCollectionItem,
+                    onMenu: _collectionItemMenu,
                   ),
                 ),
               ),

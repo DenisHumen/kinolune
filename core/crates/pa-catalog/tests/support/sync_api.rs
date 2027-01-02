@@ -19,8 +19,24 @@ struct State {
     /// The same writes in order: who, and which file.
     written: Vec<(String, String)>,
     log: Vec<String>,
+    /// The keys of the account (SUB-051): `off`, or the id and the text.
+    key: Option<(String, String)>,
+    /// Knows them ([`FakeApi::knows_keys`]).
+    knows_keys: bool,
+    /// Keep the next key put there, but fail the answer.
+    lose_key_answer: bool,
+    /// The subscription ended: nothing is written.
+    read_only: bool,
     /// Answer 429 with this `Retry-After`.
     busy: Option<String>,
+    /// The person finished on the sign-in page (SUB-044).
+    person: Option<String>,
+    /// The account has no Kinolune+.
+    no_plus: bool,
+    /// The session ended at the backend.
+    session_over: bool,
+    /// Sessions cannot be ended now.
+    no_logout: bool,
 }
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
@@ -97,6 +113,55 @@ impl FakeApi {
         self.state.lock().unwrap().busy = retry_after.map(str::to_owned);
     }
 
+    /// The backend with `/v1/sync/key`.
+    #[allow(dead_code)]
+    pub fn knows_keys(&self) {
+        self.state.lock().unwrap().knows_keys = true;
+    }
+
+    #[allow(dead_code)]
+    pub fn account_key(&self) -> Option<(String, String)> {
+        self.state.lock().unwrap().key.clone()
+    }
+
+    /// The next key of the account is kept, its answer is lost (BUG-724).
+    #[allow(dead_code)]
+    pub fn lose_key_answer(&self) {
+        self.state.lock().unwrap().lose_key_answer = true;
+    }
+
+    /// The month after the subscription ended, and back.
+    #[allow(dead_code)]
+    pub fn read_only(&self, on: bool) {
+        self.state.lock().unwrap().read_only = on;
+    }
+
+    /// The person signs in on the page with `account`.
+    pub fn person_done(&self, account: &str) {
+        self.state.lock().unwrap().person = Some(account.to_owned());
+    }
+
+    /// Whether the account has Kinolune+ (it does at first).
+    pub fn plus(&self, on: bool) {
+        self.state.lock().unwrap().no_plus = !on;
+    }
+
+    pub fn end_session(&self) {
+        self.state.lock().unwrap().session_over = true;
+    }
+
+    /// Whether a session can be ended (it can at first).
+    pub fn logout(&self, on: bool) {
+        self.state.lock().unwrap().no_logout = !on;
+    }
+
+    /// The cloud of another account, where nobody was yet.
+    pub fn empty(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.files.clear();
+        state.key = None;
+    }
+
     pub fn forget_files(&self) {
         self.state.lock().unwrap().files.clear();
     }
@@ -125,7 +190,9 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>, hook: &Mutex<Hook>) {
         .map_or(0, |v| v.parse().unwrap());
     let mut body = vec![0; len];
     reader.read_exact(&mut body).unwrap();
-    let device = headers["authorization"].replace("Bearer ", "");
+    let device = headers
+        .get("authorization")
+        .map_or_else(String::new, |v| v.replace("Bearer ", ""));
     if method == "PUT" {
         let hook = Arc::clone(&hook.lock().unwrap());
         hook();
@@ -158,7 +225,57 @@ fn answer(
     if let Some(after) = &state.busy {
         return (429, format!("retry-after: {after}\r\n"), b"{}".to_vec());
     }
+    if state.read_only && method != "GET" {
+        return plain(403, "{}");
+    }
     match (method, path) {
+        ("GET", "/v1/auth/providers") => plain(200, r#"{"providers": ["apple", "google"]}"#),
+        ("POST", "/v1/auth/google/browser") => plain(
+            200,
+            r#"{"request_id": "made-up-request", "url": "https://example.org/signin/1",
+                "user_code": "BCDF-GHJK", "interval_s": 1, "expires_in_s": 600}"#,
+        ),
+        ("POST", "/v1/auth/browser/poll") => match state.person.take() {
+            None => plain(202, "{}"),
+            Some(account) => {
+                let session = serde_json::json!({"account_id": account, "session": "made-up"});
+                plain(200, &session.to_string())
+            }
+        },
+        ("POST", "/v1/auth/logout") if state.no_logout => plain(503, "{}"),
+        ("POST", "/v1/auth/logout") => plain(204, ""),
+        (_, "/v1/devices" | "/v1/service-token") if state.session_over => {
+            plain(401, r#"{"error": "unauthorized"}"#)
+        }
+        ("POST", "/v1/devices") => plain(200, r#"{"device_id": "made-up-device"}"#),
+        ("POST", "/v1/service-token") if state.no_plus => {
+            plain(403, r#"{"error": "plus_required"}"#)
+        }
+        ("POST", "/v1/service-token") => plain(200, r#"{"token": "server", "exp_ms": 1}"#),
+        ("GET", "/v1/sync/key") if state.knows_keys => {
+            let all = match &state.key {
+                None => serde_json::json!({"state": "none"}),
+                Some((id, _)) if id == "off" => serde_json::json!({"state": "off"}),
+                Some((id, key)) => serde_json::json!({"state": "kept", "id": id, "key": key}),
+            };
+            plain(200, &all.to_string())
+        }
+        ("PUT", "/v1/sync/key") if state.knows_keys => {
+            let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let taken = b["instead"].as_str() == state.key.as_ref().map(|k| k.0.as_str());
+            if taken {
+                let text = |k: &str| b[k].as_str().unwrap_or("").to_owned();
+                state.key = Some(if b["off"] == true {
+                    ("off".to_owned(), String::new())
+                } else {
+                    (text("id"), text("key"))
+                });
+            }
+            if std::mem::take(&mut state.lose_key_answer) {
+                return plain(502, "");
+            }
+            plain(200, &serde_json::json!({ "taken": taken }).to_string())
+        }
         ("GET", "/v1/sync/files") => {
             let dir = format!("{}/", q["dir"]);
             let list: Vec<_> = state

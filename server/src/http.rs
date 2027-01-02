@@ -99,12 +99,21 @@ pub(crate) struct AppState {
     storage: crate::storage::Storage,
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
+    account: crate::account::Account,
     install_count: crate::install_count::InstallCount,
     name: crate::name::ServerName,
+    night: crate::night_update::NightUpdater,
     os_updater: crate::os_update::OsUpdater,
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
+    discs: std::sync::Arc<pa_catalog::drive::DiscShelf>,
     joins: crate::join::JoinDesk,
+}
+
+impl FromRef<AppState> for std::sync::Arc<pa_catalog::drive::DiscShelf> {
+    fn from_ref(state: &AppState) -> Self {
+        std::sync::Arc::clone(&state.discs)
+    }
 }
 
 impl FromRef<AppState> for crate::join::JoinDesk {
@@ -134,6 +143,18 @@ impl FromRef<AppState> for crate::compat::CompatWatch {
 impl FromRef<AppState> for crate::name::ServerName {
     fn from_ref(state: &AppState) -> Self {
         state.name.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::night_update::NightUpdater {
+    fn from_ref(state: &AppState) -> Self {
+        state.night.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::account::Account {
+    fn from_ref(state: &AppState) -> Self {
+        state.account.clone()
     }
 }
 
@@ -262,10 +283,24 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(crate::machine::machine))
         .routes(routes!(crate::logging::log))
-        .routes(routes!(crate::name::set))
+        .routes(routes!(crate::name::get, crate::name::set))
+        .routes(routes!(crate::language::get, crate::language::set))
+        .routes(routes!(
+            crate::night_update::status,
+            crate::night_update::set
+        ))
         .routes(routes!(
             crate::install_count::status,
             crate::install_count::set
+        ))
+        .routes(routes!(
+            crate::account::status,
+            crate::account::answer,
+            crate::account::sign_out
+        ))
+        .routes(routes!(
+            crate::account::sign_in,
+            crate::account::sign_in_cancel
         ))
         .routes(routes!(crate::web::info))
         .routes(routes!(crate::web::network))
@@ -285,6 +320,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
         .routes(routes!(media::libraries, libraries::create))
         .routes(routes!(crate::answers::answers))
+        .routes(routes!(crate::answers::picture))
         .routes(routes!(libraries::update, libraries::delete))
         .routes(routes!(libraries::status))
         .routes(routes!(libraries::scan))
@@ -302,6 +338,11 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(crate::deletion::restore))
         .routes(routes!(crate::deletion::purge))
+        .routes(routes!(
+            crate::upload::state,
+            crate::upload::piece,
+            crate::upload::cancel
+        ))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))
@@ -310,6 +351,9 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::file))
         .routes(routes!(media::library_sidecars))
         .routes(routes!(media::sidecar))
+        .routes(routes!(media::file_lyrics))
+        .routes(routes!(crate::discs::list))
+        .routes(routes!(crate::discs::clip))
         .routes(routes!(crate::stream::file_stream))
         .routes(routes!(crate::stream::sidecar_stream))
         .routes(routes!(crate::stream::stream))
@@ -403,11 +447,14 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             previews: server.previews().clone(),
             storage: server.storage().clone(),
             compat: server.compat().clone(),
+            account: server.account().clone(),
             install_count: server.install_count().clone(),
             name: server.name().clone(),
+            night: server.night().clone(),
             os_updater: server.os_updater().clone(),
             remote: server.remote_control().clone(),
             web: web.clone(),
+            discs: std::sync::Arc::clone(server.discs()),
             joins: server.joins().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
@@ -745,6 +792,7 @@ async fn devices(
     }
     Json(Devices {
         family: pairing.family_id(),
+        server_id: pairing.device_id(),
         devices: pairing
             .devices()
             .into_iter()

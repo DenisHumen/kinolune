@@ -3,14 +3,11 @@
 package notify
 
 import (
-	"bytes"
-	"context"
 	"fmt"
-	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // FromMdadm turns an event of `mdadm --monitor` (its PROGRAM gets the
@@ -88,11 +85,36 @@ func humanBytes(n uint64) string {
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
 }
 
+var (
+	units = strings.NewReplacer(" kB", " КБ", " MB", " МБ", " GB", " ГБ", " TB", " ТБ", " PB", " ПБ", " EB", " ЕБ", " B", " Б", ".", ",")
+	whole = regexp.MustCompile(`\.0\b`)
+)
+
+// roomIn is a size of humanBytes as people write it in lang: «500 ГБ», «1,5 ТБ».
+func roomIn(size, lang string) string {
+	size = whole.ReplaceAllString(size, "")
+	if lang == "ru" || lang == "uk" {
+		return units.Replace(size)
+	}
+	return size
+}
+
 var texts = map[string]map[string][2]string{
 	"ru": {
 		CodeRAIDFailed:        {"Отказал диск пула {array}", "Диск {disk} выбыл из массива {array}. Файлы целы, но запаса больше нет: замените диск."},
 		CodeRAIDDegraded:      {"Пул {array} без запаса", "В массиве {array} не хватает диска. Файлы целы, но следующий отказ их погубит: замените диск."},
 		CodeRAIDRebuilt:       {"Пул {array} восстановлен", "Массив {array} снова с полным запасом."},
+		CodeUPSBattery:        {"Пропал свет, сервер работает от батареи", "Заряд: {charge} %. Когда его станет мало, сервер сам закроет файлы и выключится."},
+		CodeUPSBack:           {"Свет вернулся", "Сервер работал от батареи, минут: {minutes}."},
+		CodeUPSShutdown:       {"Сервер выключался: не было света", "Батарея садилась, поэтому сервер закрыл файлы и выключился сам. Файлы целы."},
+		CodeUPSOld:            {"Пора менять батарею источника питания", "Она износилась: когда пропадёт свет, её может не хватить, чтобы закрыть файлы."},
+		CodeUPSLost:           {"Источник питания не отвечает", "Проверьте кабель USB между ним и сервером. Пока связи нет, сервер не узнает, что свет пропал."},
+		CodeStoppedHard:       {"Сервер выключился, не закрыв файлы", "Обычно это пропавший свет или кнопка, которую держали долго. Система запустилась сама, хранилища на месте. Файл, который записывался в ту минуту, скопируйте ещё раз."},
+		CodeCrashed:           {"Сервер завис и перезапустился сам", "Он снова работает. Если это повторится, скачайте файл для поддержки в разделе «Система» и пришлите его нам. Причина: {reason}"},
+		CodeDiskCheck:         {"Диск {disk} не прошёл проверку", "Он может сломаться в любой день. Сделайте копию важного и замените диск: в веб-управлении сказано как."},
+		CodeSpareUsed:         {"Сломался диск в хранилище {pool}, запасной встал на его место", "Файлы целы и доступны. Они переписываются на диск {disk}, это займёт несколько часов. Сломанный диск можно вынуть, когда хранилище снова станет целым."},
+		CodeSpareFailed:       {"Запасной диск не встал на место сломанного в хранилище {pool}", "Файлы целы, но защиты от поломки сейчас нет. Откройте хранилище в веб-управлении и замените диск."},
+		CodeTest:              {"Проверочное уведомление", "Сервер {server} может сообщать сюда о важном. Делать ничего не нужно."},
 		CodePoolChange:        {"Изменение хранилища {pool} остановилось", "Файлы целы и доступны. Откройте хранилище в веб-управлении: там сказано, что мешает, и можно продолжить или вернуть как было."},
 		CodeArchiveDegraded:   {"В архиве {pool} не стало диска", "Недоступны только файлы, которые лежали на нём; остальные открываются как обычно. Поставьте новый диск и выберите «Заменить диск»: файлы вернутся. Пока диска нет, не удаляйте файлы из архива."},
 		CodeArchiveHeld:       {"Из архива {pool} пропало много файлов: {files}", "Защита архива остановилась, чтобы их ещё можно было вернуть. Если вы удалили их сами, подтвердите это на странице архива."},
@@ -121,6 +143,17 @@ var texts = map[string]map[string][2]string{
 		CodeRAIDFailed:        {"Відмовив диск пулу {array}", "Диск {disk} вибув із масиву {array}. Файли цілі, але запасу більше немає: замініть диск."},
 		CodeRAIDDegraded:      {"Пул {array} без запасу", "У масиві {array} бракує диска. Файли цілі, але наступна відмова їх згубить: замініть диск."},
 		CodeRAIDRebuilt:       {"Пул {array} відновлено", "Масив {array} знову з повним запасом."},
+		CodeUPSBattery:        {"Зникло світло, сервер працює від батареї", "Заряд: {charge} %. Коли його стане мало, сервер сам закриє файли й вимкнеться."},
+		CodeUPSBack:           {"Світло повернулося", "Сервер працював від батареї, хвилин: {minutes}."},
+		CodeUPSShutdown:       {"Сервер вимикався: не було світла", "Батарея сідала, тому сервер закрив файли й вимкнувся сам. Файли цілі."},
+		CodeUPSOld:            {"Час міняти батарею джерела живлення", "Вона зносилася: коли зникне світло, її може не вистачити, щоб закрити файли."},
+		CodeUPSLost:           {"Джерело живлення не відповідає", "Перевірте кабель USB між ним і сервером. Поки зв’язку немає, сервер не дізнається, що світло зникло."},
+		CodeStoppedHard:       {"Сервер вимкнувся, не закривши файли", "Зазвичай це зникле світло або кнопка, яку тримали довго. Система запустилася сама, сховища на місці. Файл, який записувався тієї хвилини, скопіюйте ще раз."},
+		CodeCrashed:           {"Сервер завис і перезапустився сам", "Він знову працює. Якщо це повториться, завантажте файл для підтримки в розділі «Система» і надішліть його нам. Причина: {reason}"},
+		CodeDiskCheck:         {"Диск {disk} не пройшов перевірку", "Він може зламатися будь-якого дня. Зробіть копію важливого й замініть диск: у вебкеруванні сказано як."},
+		CodeSpareUsed:         {"Зламався диск у сховищі {pool}, запасний став на його місце", "Файли цілі й доступні. Вони переписуються на диск {disk}, це займе кілька годин. Зламаний диск можна вийняти, коли сховище знову стане цілим."},
+		CodeSpareFailed:       {"Запасний диск не став на місце зламаного у сховищі {pool}", "Файли цілі, але захисту від поломки зараз немає. Відкрийте сховище у вебкеруванні й замініть диск."},
+		CodeTest:              {"Перевірне сповіщення", "Сервер {server} може повідомляти сюди про важливе. Робити нічого не потрібно."},
 		CodePoolChange:        {"Зміна сховища {pool} зупинилася", "Файли цілі й доступні. Відкрийте сховище у вебкеруванні: там сказано, що заважає, і можна продовжити або повернути як було."},
 		CodeArchiveDegraded:   {"В архіві {pool} не стало диска", "Недоступні лише файли, що лежали на ньому; решта відкривається як завжди. Поставте новий диск і виберіть «Замінити диск»: файли повернуться. Поки диска немає, не видаляйте файли з архіву."},
 		CodeArchiveHeld:       {"З архіву {pool} зникло багато файлів: {files}", "Захист архіву зупинився, щоб їх іще можна було повернути. Якщо ви видалили їх самі, підтвердьте це на сторінці архіву."},
@@ -149,6 +182,17 @@ var texts = map[string]map[string][2]string{
 		CodeRAIDFailed:        {"A disk of pool {array} failed", "Disk {disk} dropped out of array {array}. Files are safe, but there is no spare left: replace the disk."},
 		CodeRAIDDegraded:      {"Pool {array} has no spare", "Array {array} is missing a disk. Files are safe, but the next failure loses them: replace the disk."},
 		CodeRAIDRebuilt:       {"Pool {array} is whole again", "Array {array} has its full redundancy again."},
+		CodeUPSBattery:        {"The power is out, the server runs on battery", "Charge: {charge} %. When little is left, the server closes its files and turns off by itself."},
+		CodeUPSBack:           {"The power is back", "The server ran on battery, minutes: {minutes}."},
+		CodeUPSShutdown:       {"The server was turned off: the power was out", "The battery was running low, so the server closed its files and turned itself off. The files are safe."},
+		CodeUPSOld:            {"The battery of the power supply needs replacing", "It is worn: in a power cut it may not last until all files are closed."},
+		CodeUPSLost:           {"The power supply does not answer", "Check the USB cable between it and the server. Without it the server will not know that the power is out."},
+		CodeStoppedHard:       {"The server went off without closing its files", "Usually the power was out, or somebody held the button. The system started by itself and the storage is there. Copy the file that was being written at that minute again."},
+		CodeCrashed:           {"The server froze and restarted by itself", "It is working again. If it happens once more, download the support file in “System” and send it to us. Reason: {reason}"},
+		CodeDiskCheck:         {"Disk {disk} failed its check", "It may break any day. Make a copy of what matters and replace the disk: the web admin says how."},
+		CodeSpareUsed:         {"A disk of pool {pool} broke, the spare one took its place", "Files are safe and can be used. They are being written to disk {disk}, this takes several hours. Take the broken disk out when the pool is whole again."},
+		CodeSpareFailed:       {"The spare disk did not take the place of the broken one in pool {pool}", "Files are safe, but nothing protects them from another failure now. Open the pool in the web admin and replace the disk."},
+		CodeTest:              {"Test notice", "Server {server} can tell you here about what matters. There is nothing to do."},
 		CodePoolChange:        {"The change of pool {pool} has stopped", "Files are safe and can be used. Open the pool in the web admin: it says what is in the way, and you can go on or take the change back."},
 		CodeArchiveDegraded:   {"Archive {pool} has lost a disk", "Only the files that were on it are away, the others open as usual. Put in a new disk and choose “Replace disk”: the files come back. Until then, delete nothing from the archive."},
 		CodeArchiveHeld:       {"Many files are gone from archive {pool}: {files}", "The protection of the archive has stopped, so that they can still be brought back. If you deleted them yourself, say so on the page of the archive."},
@@ -187,34 +231,12 @@ func Text(n Notice, lang string) (title, body string) {
 	}
 	fill := func(s string) string {
 		for k, v := range n.Params {
+			if k == "free" {
+				v = roomIn(v, lang)
+			}
 			s = strings.ReplaceAll(s, "{"+k+"}", v)
 		}
 		return s
 	}
 	return fill(pair[0]), fill(pair[1])
-}
-
-// SendNtfy posts n to an ntfy topic URL (https://ntfy.sh/<topic> or one's
-// own server), worded in lang.
-func SendNtfy(ctx context.Context, url string, n Notice, lang string) error {
-	title, body := Text(n, lang)
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBufferString(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Title", title)
-	prio := map[string]string{Critical: "urgent", Warning: "high", Info: "default"}[n.Level]
-	req.Header.Set("Priority", prio)
-	req.Header.Set("Tags", "kinolune,"+n.Level)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("ntfy: %s", resp.Status)
-	}
-	return nil
 }

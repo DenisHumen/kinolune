@@ -227,6 +227,35 @@ void main() {
       expect(touched, isNot(contains(const TouchedDir(''))));
     });
 
+    // SRV-037: the folders at the root of an own server are its libraries.
+    test('an own server: its libraries, never a new one', () async {
+      const picked = [
+        UploadRequest('/phone/Dune.2021.mkv'),
+        UploadRequest('/phone/Severance.S02E05.mkv'),
+      ];
+      Future<List<String>> dirs(List<String> folders) async {
+        final files = FakeSourceFiles(now: () => DateTime(2026, 11, 24, 12));
+        for (final f in folders) {
+          files.addFolder(7, f);
+        }
+        final plan = await LibraryPlanner(
+          files,
+          7,
+          fs: _Fs(),
+          libraries: true,
+        ).plan(picked);
+        return [for (final u in plan.uploads) u.dir];
+      }
+
+      expect(await dirs(['Films', 'Shows']), ['Films', 'Shows/Severance']);
+      // Kinolune OS starts with films alone.
+      expect(await dirs(['Фильмы']), ['Фильмы', 'Фильмы/TV Shows/Severance']);
+      expect(await dirs(['Media', 'Media/Кино', 'Media/Сериалы']), [
+        'Media/Кино',
+        'Media/Сериалы/Severance',
+      ]);
+    });
+
     test('a taken name keeps both', () async {
       final files = _nas()..addFolder(7, 'Фильмы/Наш отпуск');
       final plan =
@@ -369,6 +398,7 @@ void main() {
       Size size = const Size(1280, 800),
       bool second = false,
       bool kid = false,
+      bool locked = false,
     }) async {
       setSurface(t, size);
       files = FakeSourceFiles(
@@ -381,8 +411,9 @@ void main() {
         sourceManager: (lib) => FakeSourceManager(lib, numericIds: true),
         files: files,
         preferences: MemoryPreferences()
-          ..values[Preferences.profilesPickerOnStart] = 'false',
-        profiles: kid ? FakeProfiles.demo(kidActive: true) : null,
+          ..values[Preferences.profilesPickerOnStart] = 'false'
+          ..values[Preferences.profilesAppLock] = '$locked',
+        profiles: kid || locked ? FakeProfiles.demo(kidActive: kid) : null,
       );
       s.locale.value = const Locale('ru');
       final made = await s.createSource(
@@ -409,8 +440,9 @@ void main() {
       await settle(t);
     }
 
-    LibraryDropZoneState zone(WidgetTester t) =>
-        t.state<LibraryDropZoneState>(find.byType(LibraryDropZone));
+    LibraryDropZoneState zone(WidgetTester t) => t.state<LibraryDropZoneState>(
+      find.byType(LibraryDropZone, skipOffstage: false),
+    );
 
     testWidgets('a source kept out of the library is not offered '
         '(BUG-186)', (t) async {
@@ -425,6 +457,30 @@ void main() {
       );
       final to = await librarySources(s.filesControl!, personal: s.personal);
       expect([for (final x in to) x.id], ['$nas']);
+    });
+
+    testWidgets('an own server is offered when it takes films (SRV-037)', (
+      t,
+    ) async {
+      await open(t);
+      final server = await s.createSource(
+        const SourceDraft(
+          type: SourceType.kinolune,
+          name: 'kinolune',
+          address: 'https://kinolune.local:8487',
+        ),
+      );
+      Future<List<String>> offered() async => [
+        for (final x in await librarySources(
+          s.filesControl!,
+          personal: s.personal,
+        ))
+          x.id,
+      ];
+      // Signed in there without the right to add.
+      expect(await offered(), ['$nas']);
+      files.receiving.add(int.parse(server.id));
+      expect(await offered(), unorderedEquals(['$nas', server.id]));
     });
 
     testWidgets('desktop: a drop asks the source once and shows progress', (
@@ -486,6 +542,44 @@ void main() {
       unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
       await settle(t, 20);
       expect(_key('library-upload-source-dialog'), findsNothing);
+      expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isTrue);
+    });
+
+    testWidgets('a covered window takes no files (BUG-733)', (t) async {
+      await open(t);
+      libraryLocalFs = _Fs();
+      Future<void> dropped(Matcher there) async {
+        unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
+        await settle(t, 20);
+        expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), there);
+      }
+
+      // A page over the shell, as the player is.
+      final nav = Navigator.of(t.element(find.byType(LibraryDropZone)));
+      unawaited(
+        nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+      );
+      await settle(t, 4);
+      await dropped(isFalse);
+      nav.pop();
+      await settle(t, 4);
+      await dropped(isTrue);
+    });
+
+    testWidgets('App Lock takes no files (BUG-733)', (t) async {
+      await open(t, locked: true);
+      libraryLocalFs = _Fs();
+      expect(s.profileControl.locked, isTrue);
+      Future<void> drop() async {
+        unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
+        await settle(t, 20);
+      }
+
+      await drop();
+      expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isFalse);
+      await s.profileControl.unlockApp('1234');
+      await settle(t);
+      await drop();
       expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isTrue);
     });
 

@@ -112,6 +112,15 @@ func newHarness(t *testing.T, fixture string, opt Options) *harness {
 	return h
 }
 
+// focused: the cursor is in this field of the form on the screen.
+func (h *harness) focused(id string) {
+	h.t.Helper()
+	f := h.m.forms[h.m.scr]
+	if x := f.Visible()[f.Focus]; x.ID != id || (x.Kind == kit.Text && !x.In.Focused()) {
+		h.t.Errorf("the cursor is in %q, want %q", x.ID, id)
+	}
+}
+
 func (h *harness) send(msg tea.Msg) {
 	_, cmd := h.m.Update(msg)
 	h.run(cmd)
@@ -160,15 +169,26 @@ func (h *harness) want(s screen) {
 func (h *harness) golden(name string) {
 	h.t.Helper()
 	kittest.Golden(h.t, filepath.Join("testdata", "golden", name+".txt"), h.m.View(),
-		kittest.Screen{W: 80, H: 24, Forbidden: "…←↑→↓─│—"})
+		kittest.Screen{W: h.m.w, H: h.m.h, Forbidden: "│—"})
 }
 
 // quickToSummary goes from the language screen to the summary with the
 // defaults and a password.
 func (h *harness) quickToSummary() {
 	h.t.Helper()
-	h.keys("enter", "enter", "enter", "enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
+	h.keys("enter", "enter")
+	h.pastLayout()
+	h.keys("enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
 	h.want(scrSummary)
+}
+
+// pastLayout: as many fields as the layout has, with files on the disk or not.
+func (h *harness) pastLayout() {
+	h.t.Helper()
+	for h.want(scrLayout); h.m.scr == scrLayout && h.m.msg == ""; {
+		h.keys("enter")
+	}
+	h.want(scrHost)
 }
 
 // walkToSummary fills every screen with valid answers (data partition and a
@@ -186,7 +206,7 @@ func (h *harness) walkToSummary(goldenPrefix string) {
 	g("02-disk")
 	h.keys("enter")
 	h.want(scrLayout)
-	h.keys("space", "down")
+	h.keys("down")
 	h.typeField("100")
 	g("03-layout")
 	h.keys("enter", "enter")
@@ -231,7 +251,7 @@ func TestGoldenScreensEnglishAndRussian(t *testing.T) {
 			}
 			h.keys("enter")
 			h.golden(lang + "-02-disk")
-			h.keys("enter", "enter", "enter", "enter", "enter", "=correct horse", "down", "=correct horse", "enter", "enter", "enter")
+			h.keys("enter", "enter", "enter", "enter", "enter", "enter", "enter", "=correct horse", "down", "=correct horse", "enter", "enter", "enter")
 			h.want(scrSummary)
 			h.golden(lang + "-07-summary")
 		})
@@ -402,13 +422,14 @@ func TestValidation(t *testing.T) {
 	if !strings.Contains(h.m.msg, "Does not fit") {
 		t.Errorf("layout: %q", h.m.msg)
 	}
-	h.keys("up")
+	h.focused("root")
 	h.typeField("12")
 	h.keys("enter", "enter")
 	if !strings.Contains(h.m.msg, "at least 16") {
 		t.Errorf("root size: %q", h.m.msg)
 	}
-	h.keys("up", "up", "space", "enter")
+	h.focused("root")
+	h.keys("up", "space", "enter")
 	h.want(scrHost)
 
 	for _, bad := range []string{"Media_Box", "-box", strings.Repeat("a", 64)} {
@@ -427,11 +448,14 @@ func TestValidation(t *testing.T) {
 		h.typeField(bad)
 		h.keys("down", "down", "=password1", "down", "=password1", "enter")
 		h.want(scrUser)
-		if !strings.Contains(h.m.msg, "Name:") {
+		want := "User name:"
+		if answers.ReservedUser(bad) {
+			want = "The system uses this name"
+		}
+		if !strings.Contains(h.m.msg, want) {
 			t.Errorf("user %q: %q", bad, h.m.msg)
 		}
-		h.m.forms[scrUser].Focus = 0
-		h.m.focusForm()
+		h.focused("name")
 		for _, id := range []string{"pw", "pw2"} {
 			h.m.forms[scrUser].Get(id).In.SetValue("")
 		}
@@ -454,6 +478,7 @@ func TestPasswords(t *testing.T) {
 	if v := h.m.View(); strings.Contains(v, "secret1") || !strings.Contains(v, "********") {
 		t.Errorf("password shown in clear text:\n%s", v)
 	}
+	h.focused("pw2")
 	h.keys("up")
 	h.typeField("short")
 	h.keys("down")
@@ -462,7 +487,7 @@ func TestPasswords(t *testing.T) {
 	if !strings.Contains(h.m.msg, "at least 8") {
 		t.Errorf("short: %q", h.m.msg)
 	}
-	h.keys("up")
+	h.focused("pw")
 	h.typeField("пароль-кирилицею")
 	h.keys("down")
 	h.typeField("пароль-кирилицею")
@@ -479,13 +504,13 @@ func TestStaticNetwork(t *testing.T) {
 	if !strings.HasPrefix(h.m.msg, "Address:") {
 		t.Errorf("address: %q", h.m.msg)
 	}
-	h.keys("up", "up")
+	h.focused("address")
 	h.typeField("192.168.1.20/24")
 	h.keys("down", "down", "enter")
 	if !strings.HasPrefix(h.m.msg, "Gateway:") {
 		t.Errorf("gateway: %q", h.m.msg)
 	}
-	h.keys("up")
+	h.focused("gateway")
 	h.typeField("192.168.1.1")
 	h.keys("down")
 	h.typeField("")
@@ -493,6 +518,7 @@ func TestStaticNetwork(t *testing.T) {
 	if !strings.HasPrefix(h.m.msg, "DNS:") {
 		t.Errorf("dns: %q", h.m.msg)
 	}
+	h.focused("dns")
 	// Back to DHCP: the static fields are hidden and not part of the answers.
 	h.m.forms[scrNet].Focus = 0
 	h.keys("left", "down", "enter")
@@ -670,7 +696,7 @@ func TestQuitDialog(t *testing.T) {
 	if h.quit || h.m.quitOpen {
 		t.Fatal("continue quit")
 	}
-	h.keys("ctrl+c", "down", "enter")
+	h.keys("ctrl+c", "down", "down", "down", "enter")
 	if !h.quit || h.m.Action() != ActionMenu {
 		t.Errorf("menu: quit=%v action=%q", h.quit, h.m.Action())
 	}
@@ -688,13 +714,22 @@ func TestSerialConsoleSize(t *testing.T) {
 	}
 }
 
+// The computer's own screen: other signs, the same column in the middle.
+func TestConsoleScreens(t *testing.T) {
+	h := newHarness(t, "01-live-usb-nas", Options{Lang: "ru", Console: true})
+	h.send(tea.WindowSizeMsg{Width: 200, Height: 60})
+	h.golden("console-ru-01-language")
+	h.keys("enter")
+	h.golden("console-ru-02-disk")
+}
+
 func TestTextsComplete(t *testing.T) {
 	for k, v := range texts {
 		for i, s := range v {
 			if s == "" {
 				t.Errorf("%s: no %s text", k, Languages[i].Code)
 			}
-			if strings.ContainsAny(s, "…←↑→↓—") {
+			if strings.ContainsAny(s, "—") {
 				t.Errorf("%s/%s: glyph the console font may lack: %q", k, Languages[i].Code, s)
 			}
 		}
@@ -870,5 +905,80 @@ func TestWebOnFirstScreen(t *testing.T) {
 	h.send(webMsg{})
 	if v := h.m.View(); strings.Contains(v, "PIN") {
 		t.Errorf("a PIN of nobody:\n%s", v)
+	}
+}
+
+// The language under the cursor is the language of the whole first screen.
+func TestFirstScreenLanguage(t *testing.T) {
+	h := newHarness(t, "01-live-usb-nas", Options{})
+	h.keys("down")
+	h.golden("en-01-language")
+}
+
+// Automatic network: the screen says that a cable is needed, and louder when
+// there is none.
+func TestNetworkCable(t *testing.T) {
+	for _, x := range []struct {
+		name  string
+		cable bool
+	}{{"uk-06-network-dhcp", true}, {"uk-06-network-nocable", false}} {
+		h := newHarness(t, "04-qemu-ci", Options{})
+		h.env.ifaces = []Iface{{Name: "enp1s0", MAC: "52:54:00:12:34:56", Carrier: x.cable}}
+		h.m.ifaces = h.env.ifaces
+		h.keys("enter", "enter", "enter", "enter", "down", "down", "=password1", "down", "=password1", "enter")
+		h.want(scrNet)
+		h.golden(x.name)
+	}
+}
+
+// Whatever is wrong is readable whole, in every language, and the line to type
+// in stays on the last screen.
+func TestMessagesAreWhole(t *testing.T) {
+	for i, l := range Languages {
+		for _, x := range []struct {
+			scr  screen
+			text string
+		}{
+			{scrUser, tr(i, "err.user")}, {scrUser, tr(i, "err.user_taken")}, {scrHost, tr(i, "err.hostname")},
+			{scrLayout, tr(i, "err.data_pool")}, {scrLayout, tr(i, "layout.notpm")}, {scrNet, tr(i, "err.gateway")},
+		} {
+			h := newHarness(t, "04-qemu-ci", Options{Lang: l.Code})
+			h.keys("enter", "enter")
+			h.m.scr, h.m.msg = x.scr, x.text
+			v := h.m.View()
+			if n := strings.Count(v, "\n") + 1; n != 24 {
+				t.Errorf("%s: %d lines", l.Code, n)
+			}
+			if got := strings.Join(strings.Fields(v), " "); !strings.Contains(got, "▲ "+x.text) {
+				t.Errorf("%s: %q is cut:\n%s", l.Code, x.text, v)
+			}
+		}
+		h := newHarness(t, "04-qemu-ci", Options{Lang: l.Code})
+		h.quickToSummary()
+		h.m.msg = strings.Repeat("long words ", 40)
+		if v := h.m.View(); !strings.Contains(v, "> [ ") || strings.Count(v, "\n") != 23 {
+			t.Errorf("%s: no place to type in:\n%s", l.Code, v)
+		}
+	}
+}
+
+// After a failure with a long error and a full log every way on is there.
+func TestFailureMenuFits(t *testing.T) {
+	for _, l := range Languages {
+		h := newHarness(t, "04-qemu-ci", Options{Lang: l.Code, LogPath: "/run/alpha-installer/install.log"})
+		h.env.installFn = func(_ *answers.Answers, log io.Writer) (string, error) {
+			log.(ProgressSink).Progress(install.Event{Kind: install.EventStart, Step: install.StepPartition, Total: 1})
+			log.(ProgressSink).Progress(install.Event{Kind: install.EventFail, Step: install.StepPartition, Error: "x"})
+			for range 50 {
+				fmt.Fprintln(log, "a line of the log")
+			}
+			return "", errors.New(strings.Repeat("No space left on device ", 30))
+		}
+		h.quickToSummary()
+		h.keys("=nvme0n1", "enter")
+		h.want(scrDone)
+		if v := h.m.View(); !strings.Contains(v, tr(langIndex(l.Code), "act.menu")) {
+			t.Errorf("%s: the menu is cut:\n%s", l.Code, v)
+		}
 	}
 }

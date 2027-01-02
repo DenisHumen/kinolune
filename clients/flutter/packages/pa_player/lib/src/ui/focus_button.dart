@@ -61,9 +61,53 @@ class FocusIconButton extends StatefulWidget {
   State<FocusIconButton> createState() => _FocusIconButtonState();
 }
 
+/// The colour of the words of a row, for the buttons in it: dark while the
+/// row is white under the focus.
+class _RowInk extends InheritedWidget {
+  const _RowInk({required this.ink, required super.child});
+
+  final Color ink;
+
+  static Color? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RowInk>()?.ink;
+
+  @override
+  bool updateShouldNotify(_RowInk old) => old.ink != ink;
+}
+
 class _FocusIconButtonState extends State<FocusIconButton> {
   bool _focused = false;
   bool _hovered = false;
+
+  /// A button built anew with the focus already in it (a song that is moved,
+  /// a page laid out again) hears of neither its coming nor its going from
+  /// [FocusableActionDetector]: its node tells.
+  @override
+  void initState() {
+    super.initState();
+    _focused = widget.focusNode?.hasFocus ?? false;
+    widget.focusNode?.addListener(_onNode);
+  }
+
+  @override
+  void didUpdateWidget(FocusIconButton old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode == widget.focusNode) return;
+    old.focusNode?.removeListener(_onNode);
+    widget.focusNode?.addListener(_onNode);
+    _focused = widget.focusNode?.hasFocus ?? _focused;
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode?.removeListener(_onNode);
+    super.dispose();
+  }
+
+  void _onNode() {
+    final on = widget.focusNode?.hasFocus ?? false;
+    if (mounted && on != _focused) setState(() => _focused = on);
+  }
 
   Widget _withRing(bool active, Widget sign) => widget.ring
       ? PaMoonRing(
@@ -95,7 +139,7 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         ? PaTokens.focusLabel
         : widget.active
         ? PaTokens.accent
-        : PaTokens.text;
+        : _RowInk.of(context) ?? PaTokens.text;
     final colour = widget.onPressed == null ? PaTokens.textSecondary : fg;
     final glyphSize = widget.iconSize ?? widget.size * 0.55;
     // UI-021: at least 48×48 to touch and for a screen reader, whatever
@@ -170,7 +214,10 @@ class FocusListRow extends StatefulWidget {
     this.quiet,
     required this.onPressed,
     this.inHolder = false,
+    this.focusNode,
   });
+
+  final FocusNode? focusNode;
 
   /// Lies in something that already is one element for a screen reader, with
   /// actions of its own (a track that can be moved): the words go to it.
@@ -201,8 +248,55 @@ class FocusListRow extends StatefulWidget {
 }
 
 class _FocusListRowState extends State<FocusListRow> {
+  /// The row itself, not a button in it: both white, neither is seen.
   bool _focused = false;
+  bool _inside = false;
   bool _hovered = false;
+
+  FocusNode? _own;
+  late FocusNode _node;
+
+  @override
+  void initState() {
+    super.initState();
+    _node = (widget.focusNode ?? (_own = FocusNode()))..addListener(_onFocus);
+    _focused = _node.hasPrimaryFocus;
+    _inside = _node.hasFocus && !_focused;
+  }
+
+  @override
+  void didUpdateWidget(FocusListRow old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode == widget.focusNode) return;
+    _node.removeListener(_onFocus);
+    _node = (widget.focusNode ?? (_own ??= FocusNode()))..addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    _node.removeListener(_onFocus);
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final on = _node.hasPrimaryFocus;
+    final inside = _node.hasFocus && !on;
+    if (!mounted || (on == _focused && inside == _inside)) return;
+    final came = on && !_focused;
+    setState(() {
+      _focused = on;
+      _inside = inside;
+    });
+    if (came) {
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: PaMotion.of(context)
+            .duration(const Duration(milliseconds: 150)),
+      );
+    }
+  }
 
   /// The title over its second line, and what is set now at the end of the
   /// row: the title keeps its words, the value takes what is left.
@@ -323,21 +417,10 @@ class _FocusListRowState extends State<FocusListRow> {
 
   Widget _row(BuildContext context, bool lit, Color fg) {
     return FocusableActionDetector(
+      focusNode: _node,
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
       onShowHoverHighlight: (v) => setState(() => _hovered = v),
-      onFocusChange: (v) {
-        setState(() => _focused = v);
-        if (v) {
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.5,
-            duration: PaMotion.of(
-              context,
-            ).duration(const Duration(milliseconds: 150)),
-          );
-        }
-      },
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
@@ -362,7 +445,7 @@ class _FocusListRowState extends State<FocusListRow> {
             decoration: BoxDecoration(
               color: lit
                   ? PaTokens.focusRing
-                  : _hovered
+                  : _hovered || _inside
                   ? PaTokens.text.withValues(alpha: .12)
                   : const Color(0x00000000),
               borderRadius: BorderRadius.circular(12),
@@ -387,7 +470,7 @@ class _FocusListRowState extends State<FocusListRow> {
                     padding: const EdgeInsets.only(left: 8),
                     child: IconTheme(
                       data: IconThemeData(color: fg, size: 20),
-                      child: widget.trailing!,
+                      child: _RowInk(ink: fg, child: widget.trailing!),
                     ),
                   )
                 else if (widget.selected)

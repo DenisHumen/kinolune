@@ -54,6 +54,17 @@ String heroStillUrl(String url) => url.replaceFirstMapped(
   (m) => '${m[1]}original/',
 );
 
+/// The large picture of [show] on a TV, the same on Home and on its page, so
+/// that it stays where it is on the way between them (DSN-067): the show's
+/// own, else [still] of the episode it goes on with. The caller gives no
+/// still that would tell what happens.
+String? tvShowBackdrop(LibraryItem show, String? still) =>
+    _usable(show.backdropUrl) ??
+    switch (_usable(still)) {
+      final s? => heroStillUrl(s),
+      null => null,
+    };
+
 /// The art of [season] of [show]: its own poster and backdrop (in TMDB
 /// order only: other orders number their seasons differently), else for
 /// the backdrop a still of one of its episodes — the first one that has

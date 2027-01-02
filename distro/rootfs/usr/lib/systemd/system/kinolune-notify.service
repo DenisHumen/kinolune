@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: notices go out by mail and ntfy (DIST-073)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-notify send
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/alpha
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

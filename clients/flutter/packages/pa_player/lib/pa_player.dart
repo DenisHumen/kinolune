@@ -11,6 +11,7 @@ export 'src/engine/apple_engine.dart';
 export 'src/engine/audio_processing.dart';
 export 'src/engine/audio_profile.dart';
 export 'src/engine/android_exclusive_device.dart' show AndroidExclusiveDevice;
+export 'src/engine/dsd_output.dart';
 export 'src/engine/exclusive_device.dart' show LinuxExclusiveDevice;
 export 'src/engine/media_kit_engine.dart'
     show
@@ -55,9 +56,11 @@ export 'src/subtitles/subtitle_style.dart';
 export 'src/system/audio_output.dart';
 export 'src/system/audio_passthrough.dart';
 export 'src/system/display_match.dart';
+export 'src/system/loudness.dart';
 export 'src/system/media_session.dart';
 export 'src/system/music_session.dart';
 export 'src/system/pcm_output.dart';
+export 'src/system/phone_turn.dart';
 export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';
@@ -81,4 +84,5 @@ export 'src/video/progress_reporter.dart';
 export 'src/video/player_bar.dart';
 export 'src/video/player_bar_strings.dart';
 export 'src/video/track_panel_strings.dart';
+export 'src/video/tv/tv_panel.dart' show TvChoose;
 export 'src/video/up_next.dart';

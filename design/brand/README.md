@@ -105,7 +105,7 @@ npm run check                # CI: токены, иконки, «экспорт 
 
 - Бандл `apple/icon-composer/Kinolune.icon` собран без Mac и ещё не открывался в Icon Composer. Проверка и выбор «наше стекло или системное» — `docs/checks/ios/DSN-058.md`.
 - Проверка на настоящих устройствах — `docs/checks/*/DSN-058.md`. Поиск похожих знаков не проводился, см. [`v3/README.md`](v3/README.md#похожие-знаки).
-- Пакета MSIX ещё нет: ассеты и фрагмент манифеста готовы, `Package.appxmanifest` и сборка — в задаче упаковки для Microsoft Store. В metainfo нет `<releases>`: их добавит релизный скрипт, когда пакеты пойдут во Flathub.
+- Пакет MSIX собирает `tools/release/msix.py` (PKG-007) из этих ассетов; манифест — `packaging/app/windows/msix/AppxManifest.xml.in`. В metainfo нет `<releases>`: их добавит релизный скрипт, когда пакеты пойдут во Flathub.
 - ID `app.kinolune` из двух частей: `appstreamcli validate` предупреждает (`cid-desktopapp-is-not-rdns`). Смена ID трогает Android applicationId, GTK id и `.desktop` — решение владельца.
 - Живая луна загрузки Kinolune OS (DIST-043) собирается отдельно: `npm run boot:moon`, движение — `v3/boot/motion.mjs`, результат — `distro/branding/plymouth/kinolune`.
 - Плейсхолдеры арта (`../placeholders/`) несут плоский знак v3 (DSN-060); у `backdrop.svg` остался холодный фон v1. `BrandPlaceholder` в приложении рисует тот же знак сам, цветами текущей палитры.

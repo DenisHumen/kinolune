@@ -54,6 +54,14 @@ pub trait Opener: Send + Sync {
         let _ = (source_id, dir);
         Err("listing not supported".into())
     }
+
+    /// Whether files of `source_id` may be read now. False ends the run with
+    /// [`Error::Cancelled`] before the next file: a film needs the link for
+    /// itself (BUG-750). Default: always.
+    fn may_read(&self, source_id: i64) -> bool {
+        let _ = source_id;
+        true
+    }
 }
 
 /// What [`analyze_season`] did.
@@ -194,6 +202,9 @@ pub fn analyze_season(
         .collect();
     for (n, &i) in order.iter().enumerate() {
         let file = &files[i];
+        if !opener.may_read(file.source_id) {
+            return Err(Error::Cancelled);
+        }
         let now = now_ms();
         let result = opener
             .open(file.source_id, &file.path)

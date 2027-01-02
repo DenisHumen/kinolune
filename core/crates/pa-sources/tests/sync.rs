@@ -11,6 +11,7 @@ use pa_library::rusqlite::Connection;
 use pa_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sources::sync::{self, Applied};
 use pa_sources::{NewSource, PasswordChange, SourceKind, SourceManager, SourceSync, SourceUpdate};
+use pa_sync::folder::for_folder;
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpBody, Replica, outbox};
 
@@ -1129,4 +1130,99 @@ fn a_removal_of_an_id_alone_leaves_no_mark() {
     }
     assert_eq!(phone.apply(&only_id), Applied::Deleted);
     assert_eq!(mark_kept(&phone), None);
+}
+
+/// BUG-793: a shared folder brings the source without its password, before
+/// the same op comes with it over another way.
+#[test]
+fn a_password_that_comes_after_the_folder_is_taken() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::WithPassword, PASSWORD))
+        .unwrap();
+    let op = phone.outgoing().remove(0);
+    assert_eq!(tv.apply(&for_folder(&op).unwrap()), Applied::Changed);
+    let id = tv.manager.list().unwrap()[0].id;
+    assert!(!tv.manager.get(id).unwrap().has_password);
+
+    assert_eq!(tv.apply(&op), Applied::Changed);
+    assert!(tv.manager.get(id).unwrap().has_password);
+    assert_eq!(tv.password_of(id).as_deref(), Some(PASSWORD));
+    assert!(tv.outgoing().is_empty(), "nothing goes back");
+    assert_eq!(tv.apply(&op), Applied::Unchanged, "once is enough");
+}
+
+/// BUG-793: a change made here between the two still goes out.
+#[test]
+fn a_late_password_does_not_hide_a_change_made_here() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::WithPassword, PASSWORD))
+        .unwrap();
+    let op = phone.outgoing().remove(0);
+    tv.apply(&for_folder(&op).unwrap());
+    let id = tv.manager.list().unwrap()[0].id;
+    let name = SourceUpdate {
+        name: Some("NAS (TV)".into()),
+        ..Default::default()
+    };
+    tv.manager.update(id, name).unwrap();
+    assert_eq!(tv.apply(&op), Applied::Changed);
+    assert_eq!(tv.manager.get(id).unwrap().name, "NAS (TV)");
+    assert_eq!(tv.password_of(id).as_deref(), Some(PASSWORD));
+    assert_eq!(tv.outgoing().len(), 1, "the new name goes out");
+}
+
+/// BUG-793: only the password of the very op the source came with.
+#[test]
+fn a_late_password_of_another_op_or_address_is_not_taken() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let id = phone
+        .manager
+        .create(smb(SourceSync::WithPassword, "outdated"))
+        .unwrap()
+        .id;
+    let old = phone.outgoing().remove(0);
+    let password = SourceUpdate {
+        password: PasswordChange::Set(SecretString::new(PASSWORD)),
+        ..Default::default()
+    };
+    phone.manager.update(id, password).unwrap();
+    let op = phone.outgoing().remove(0);
+    tv.apply(&for_folder(&op).unwrap());
+    let id = tv.manager.list().unwrap()[0].id;
+
+    assert_eq!(tv.apply(&old), Applied::Unchanged);
+    let mut elsewhere = op.clone();
+    if let OpBody::SourceUpsert { config, .. } = &mut elsewhere.body {
+        *config = config.replace("nas.local", "elsewhere.example");
+    }
+    assert_eq!(tv.apply(&elsewhere), Applied::Unchanged);
+    assert_eq!(tv.password_of(id), None);
+}
+
+/// BUG-793: a second copy of a share stays here, for removing it would take
+/// the share from the other devices.
+#[test]
+fn a_new_source_is_shared_unless_it_is_a_copy() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    let add = |d: &Device| {
+        let id = d.manager.create(smb(SourceSync::Off, PASSWORD)).unwrap().id;
+        d.manager.share_new(id).unwrap()
+    };
+    assert_eq!(add(&phone).sync, SourceSync::WithPassword);
+    tv.apply(&phone.outgoing()[0]);
+    let here = tv.manager.list().unwrap()[0].id;
+    assert_eq!(tv.password_of(here).as_deref(), Some(PASSWORD));
+
+    let copy = add(&phone);
+    assert_eq!(copy.sync, SourceSync::Off);
+    phone.manager.delete(copy.id).unwrap();
+    assert!(phone.outgoing().is_empty());
 }

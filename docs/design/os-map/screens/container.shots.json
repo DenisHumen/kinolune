@@ -1,0 +1,23 @@
+[
+  ["y-box", "#container/immich", 1440, 900, ["full"]],
+  ["y-box-bad", "#container/paperless", 1440, 900, ["full"]],
+  ["y-box-off", "#container/kavita", 1440, 900, []],
+  ["y-box-access", "#container/immich/access", 1440, 900, []],
+  ["y-box-limits", "#container/paperless/limits", 1440, 900, []],
+  ["y-box-compose", "#container/immich/compose", 1440, 900, []],
+  ["y-box-text", "#container/immich/compose", 1440, 900, ["[data-e=\"side:text\"]"]],
+  ["y-box-log", "#container/paperless/log", 1440, 900, []],
+  ["y-box-details", "#container/immich/details", 1440, 900, []],
+  ["y-box-busy", "#catalog/mealie", 1440, 900, [".one .main", "#win .main"]],
+  ["y-box-error", "?state=error#container/immich", 1440, 900, []],
+  ["y-box-t", "#container/paperless", 1024, 768, []],
+  ["y-box-port", "#container/immich", 1440, 900, [".facts .btn", "key:Control+a", "type:8123"]],
+  ["y-box-update", "#container/home-assistant", 1440, 900, [".side [data-do^=\"dialog:container/update\"]"]],
+  ["y-box-folder", "#container/immich", 1440, 900, [".side [data-do^=\"dialog:container/folder\"]"]],
+  ["y-box-move", "#container/immich", 1440, 900, [".side [data-do^=\"dialog:container/move\"]"]],
+  ["yp-box", "#container/paperless", 390, 844, ["full"]],
+  ["yp-box-ok", "#container/immich", 390, 844, []],
+  ["yp-box-limits", "#container/paperless/limits", 390, 844, ["full"]],
+  ["yp-box-compose", "#container/immich/compose", 390, 844, ["full"]],
+  ["yp-box-log", "#container/paperless/log", 390, 844, ["full"]]
+]

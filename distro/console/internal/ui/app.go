@@ -35,6 +35,8 @@ type Options struct {
 	Console bool
 	// Kiosk: the server's own screen (tty1). Leaving returns to the log-in.
 	Kiosk bool
+	// TextSize sets the next size of the text on that screen (nil: it cannot).
+	TextSize func() bool
 	// Still: no ticks and no held-key guard (plain mode).
 	Still bool
 	// Ctx ends the running requests with the program.
@@ -672,6 +674,12 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 	}
 	if s == "f3" {
 		return m.toShell()
+	}
+	if s == "f9" && m.o.TextSize != nil {
+		if !m.o.TextSize() {
+			return nil
+		}
+		return tea.WindowSize()
 	}
 	if m.small() {
 		return nil // nobody sees what a key would do

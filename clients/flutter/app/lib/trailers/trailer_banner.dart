@@ -28,8 +28,9 @@ const trailerButtonKey = ValueKey('detail-trailer');
 /// YouTube's rules want a player of at least 200 × 200.
 const trailerFrameMinHeight = 200.0;
 
-/// A backdrop that drifts and zooms very slowly while [moving] (the
-/// «живой» фон of a page without a playable trailer). Still otherwise.
+/// A backdrop that drifts and zooms very slowly once [moving] (the «живой» фон
+/// of a page without a playable trailer): away and back where it was, then it
+/// rests. A page left open would draw the whole night otherwise (DSN-074).
 class LiveBackdrop extends StatefulWidget {
   const LiveBackdrop({super.key, required this.moving, required this.child});
 
@@ -61,7 +62,7 @@ class _LiveBackdropState extends State<LiveBackdrop>
 
   void _sync() {
     if (widget.moving) {
-      unawaited(_c.repeat(reverse: true));
+      unawaited(_c.repeat(reverse: true, count: 2));
     } else {
       _c.stop();
     }

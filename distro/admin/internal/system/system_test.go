@@ -105,6 +105,9 @@ echo '{"__REALTIME_TIMESTAMP":"1795593601000000","PRIORITY":"3","MESSAGE":[104,1
 	if _, err := sd.Journal(ctx, "../../etc/passwd", 10); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign unit journal: %v", err)
 	}
+	if _, err := sd.Kernel(ctx); err == nil || !strings.Contains(err.Error(), "bad unit --dmesg") {
+		t.Fatalf("the journal of the kernel: %v", err)
+	}
 	if _, err := sd.Journal(ctx, "smb.service", 10); err == nil {
 		t.Fatal("journalctl failure must be reported")
 	}
@@ -121,7 +124,7 @@ func TestNetworkStatus(t *testing.T) {
 		t.Errorf("%+v", st)
 	}
 	if len(st.Devices) != 2 {
-		t.Fatalf("loopback must be hidden: %+v", st.Devices)
+		t.Fatalf("loopback and the networks of apps must be hidden: %+v", st.Devices)
 	}
 	eth := st.Devices[0]
 	if eth.Interface != "enp1s0" || eth.Type != "ethernet" || eth.State != "activated" ||

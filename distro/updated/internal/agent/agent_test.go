@@ -380,6 +380,34 @@ func TestSettingsPersistAndChannelSwitch(t *testing.T) {
 	}
 }
 
+// BUG-776: the settings say what the system follows, and an empty channel has a name.
+func TestChannelThatCannotBeReachedIsTakenBack(t *testing.T) {
+	e := newEnv(t, ref)
+	_, _, err := e.a.SetSettings(settings.Patch{Channel: ptr("beta"), Window: ptr("01:00-02:30")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.a.Wait()
+	st := e.a.Status(context.Background())
+	if le := st.Update.LastError; le == nil || le.Op != OpSwitch || le.Code != CodeEmpty || le.Version != "beta" {
+		t.Fatalf("last error = %+v", le)
+	}
+	if got := e.a.Settings(); got.Channel != "stable" || got.Window != "01:00-02:30" {
+		t.Fatalf("settings = %+v", got)
+	}
+	e.fb.Registry["ghcr.io/denishumen/alpha-os:beta"] = v3
+	e.fb.SetFail("switch ghcr.io/denishumen/alpha-os:beta", "connection refused")
+	e.settings(settings.Patch{Channel: ptr("beta")})
+	e.a.Wait()
+	if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Code != CodeOffline {
+		t.Fatalf("a failed network has its own code: %+v", le)
+	}
+	e.restart()
+	if got := e.a.Settings().Channel; got != "stable" {
+		t.Fatalf("channel after a restart = %s", got)
+	}
+}
+
 func TestFreshDeviceFollowsInstalledChannel(t *testing.T) {
 	e := newEnv(t, "ghcr.io/denishumen/alpha-os:beta")
 	if got := e.a.Settings().Channel; got != "beta" {

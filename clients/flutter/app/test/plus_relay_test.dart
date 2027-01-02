@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // SUB-011: when the app grants our relay to this device and its servers.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/sources/plus_relay.dart';
@@ -20,6 +22,12 @@ void main() {
   /// What is kept over restarts.
   String? kept;
 
+  /// Holds the token back until it completes.
+  Completer<void>? hold;
+
+  /// The own servers on our relay.
+  Set<String> servers = {'s1'};
+
   PlusRelayController controller() => PlusRelayController(
     grant:
         ({
@@ -29,15 +37,16 @@ void main() {
         }) async {
           if (fail case final Object e) throw e;
           calls.add('$baseUrl $accountId $serviceToken');
-          return const PlusRelayGrant(
+          return PlusRelayGrant(
             device: 'aa',
-            servers: 1,
-            url: 'https://relay.example.test',
-            expiresMs: 42,
+            servers: servers.length,
+            url: servers.isEmpty ? null : 'https://relay.example.test',
+            expiresMs: servers.isEmpty ? null : 42,
           );
         },
     accountId: () => account,
     relayToken: () async {
+      await hold?.future;
       if (noToken case final Object e) throw e;
       return 'tok';
     },
@@ -49,6 +58,7 @@ void main() {
     remember: (id) async => kept = id,
     baseUrl: () => Uri.parse('https://api.example.test'),
     allowed: () => allowed,
+    servers: () async => servers,
     now: () => now,
   );
 
@@ -62,6 +72,8 @@ void main() {
     ends = 0;
     missed = 0;
     kept = null;
+    servers = {'s1'};
+    hold = null;
     relayRuns.value = null;
   });
 
@@ -177,5 +189,134 @@ void main() {
     await c.grantNow();
     expect(c.blocked, isNull);
     expect(calls, hasLength(1));
+  });
+
+  test('BUG-790: a grant without a server is not fresh', () async {
+    servers = {};
+    final c = controller();
+    await c.entitlementsChanged();
+    expect(calls, hasLength(1));
+    servers = {'s1'};
+    await c.grantNow();
+    expect(calls, hasLength(2));
+    // Now it is.
+    await c.grantNow();
+    expect(calls, hasLength(2));
+  });
+
+  test('BUG-790: a server that came later gets its grant, once', () async {
+    servers = {};
+    final c = controller();
+    await c.grantNow();
+    await c.serversChanged();
+    expect(calls, hasLength(1));
+    servers = {'s1'};
+    await c.serversChanged();
+    await c.serversChanged();
+    expect(calls, hasLength(2));
+    // A second one, though the last grant is fresh.
+    servers = {'s1', 's2'};
+    await c.serversChanged();
+    await c.serversChanged();
+    expect(calls, hasLength(3));
+    // One that left needs none.
+    servers = {'s2'};
+    await c.serversChanged();
+    expect(calls, hasLength(3));
+  });
+
+  test('BUG-790: a server that came during a grant gets its own', () async {
+    final c = controller();
+    hold = Completer<void>();
+    final running = c.grantNow();
+    await pumpEventQueue();
+    servers = {'s1', 's2'};
+    await c.serversChanged();
+    expect(calls, isEmpty);
+    hold!.complete();
+    await running;
+    await pumpEventQueue();
+    expect(calls, hasLength(2));
+  });
+
+  for (final code in ['network', 'server']) {
+    test('BUG-790: $code: asked again when the network is back', () async {
+      final c = controller();
+      addTearDown(c.dispose);
+      noToken = AccountException(code);
+      await c.grantNow();
+      noToken = null;
+      await c.networkChanged(online: false);
+      expect(calls, isEmpty);
+      await c.networkChanged(online: true);
+      await c.networkChanged(online: true);
+      expect(calls, hasLength(1));
+      expect(c.blocked, isNull);
+    });
+  }
+
+  test('BUG-790: a refusal is not asked again with the network', () async {
+    final c = controller();
+    addTearDown(c.dispose);
+    noToken = const AccountException('plus_required');
+    await c.grantNow();
+    noToken = null;
+    await c.networkChanged(online: true);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('BUG-806: a backend that is down is asked again by itself, '
+      'less and less often', (t) async {
+    final c = controller();
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow();
+    fail = null;
+    await t.pump(const Duration(seconds: 59));
+    expect(calls, isEmpty);
+    await t.pump(const Duration(seconds: 2));
+    expect(calls, hasLength(1));
+
+    // It works: nothing more by itself.
+    await t.pump(const Duration(minutes: 30));
+    expect(calls, hasLength(1));
+
+    // Down for long: after 1, 2, 5, 10 and 10 minutes.
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow(force: true);
+    for (final minutes in [1, 2, 5, 10]) {
+      await t.pump(Duration(minutes: minutes));
+    }
+    // A try from elsewhere does not put off the one that waits.
+    await t.pump(const Duration(minutes: 9));
+    await c.grantNow(force: true);
+    fail = null;
+    await t.pump(const Duration(seconds: 59));
+    expect(calls, hasLength(1));
+    await t.pump(const Duration(seconds: 2));
+    expect(calls, hasLength(2));
+
+    // The network came back, but not the backend: the short pause again.
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow(force: true);
+    await t.pump(const Duration(minutes: 1));
+    await c.networkChanged(online: true);
+    fail = null;
+    await t.pump(const Duration(seconds: 61));
+    expect(calls, hasLength(3));
+
+    // A refusal is not asked again.
+    fail = const PlusRelayException('unreachable');
+    await c.grantNow(force: true);
+    fail = const PlusRelayException('plus_required');
+    await c.grantNow(force: true);
+    fail = null;
+    await t.pump(const Duration(minutes: 30));
+    expect(calls, hasLength(3));
+
+    // No timer outlives the controller: the test fails on one.
+    fail = const PlusRelayException('unreachable');
+    c.onResume();
+    await t.pump();
+    c.dispose();
   });
 }

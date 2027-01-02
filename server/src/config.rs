@@ -29,6 +29,8 @@
 //! [auth]
 //! trust_loopback = false    # true: the server itself may administer
 //!                           # without signing in (SRV-003)
+//! # system_door, system_door_user, system_passwords: set by Kinolune OS,
+//! # one sign-in for the computer and the films (DIST-048)
 //!
 //! [secrets]                 # BUG-044: key of the secrets file (token
 //! key_file = "/run/secrets/kinolune-secrets-key"  # signing key, family
@@ -141,6 +143,10 @@ pub const ENV_MOVED: &str = "ALPHA_MEDIA_MOVED";
 pub const ENV_READ_ONLY: &str = "ALPHA_MEDIA_READ_ONLY";
 /// Where the keeper listens that deletes films for the server (SRV-030).
 pub const ENV_KEEPER: &str = "ALPHA_MEDIA_KEEPER";
+/// See [`ENV_LISTEN`]: [`AuthConfig::system_door`] (DIST-048).
+pub const ENV_SYSTEM_DOOR: &str = "ALPHA_MEDIA_SYSTEM_DOOR";
+/// See [`ENV_LISTEN`]: [`AuthConfig::system_passwords`] (DIST-048).
+pub const ENV_SYSTEM_PASSWORDS: &str = "ALPHA_MEDIA_SYSTEM_PASSWORDS";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`FoldersConfig::keep_files`].
 pub const ENV_KEEP_FILES: &str = "ALPHA_MEDIA_KEEP_FILES";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
@@ -225,6 +231,8 @@ pub struct Config {
     pub updates: UpdatesConfig,
     /// The anonymous count of installs (SUB-030).
     pub stats: StatsConfig,
+    /// The Kinolune account of the owner (SUB-044).
+    pub account: AccountConfig,
     /// Access from outside the home over iroh (SRV-013).
     pub remote: RemoteConfig,
 }
@@ -245,6 +253,25 @@ impl Default for StatsConfig {
     fn default() -> Self {
         Self {
             install_count: true,
+            url: option_env!("KINOLUNE_ACCOUNT_URL")
+                .unwrap_or_default()
+                .to_owned(),
+        }
+    }
+}
+
+/// Signing the server in to a Kinolune account (`[account]`, SUB-044).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccountConfig {
+    /// Address of our backend. The default comes from the build
+    /// (`KINOLUNE_ACCOUNT_URL`); empty: the server has no sign-in.
+    pub url: String,
+}
+
+impl Default for AccountConfig {
+    fn default() -> Self {
+        Self {
             url: option_env!("KINOLUNE_ACCOUNT_URL")
                 .unwrap_or_default()
                 .to_owned(),
@@ -711,6 +738,14 @@ pub struct AuthConfig {
     /// signing in. Off by default: loopback is trusted only until the first
     /// administrator exists (first-start setup).
     pub trust_loopback: bool,
+    /// Kinolune OS (DIST-048, [`crate::system`]): the unix socket where the
+    /// web administration of the system comes in for its people.
+    pub system_door: Option<PathBuf>,
+    /// The account of that web administration; `alpha-admin` if absent.
+    pub system_door_user: Option<String>,
+    /// The socket of the helper that checks the passwords of the system.
+    /// With it the system says who may sign in, and there is no setup.
+    pub system_passwords: Option<PathBuf>,
 }
 
 /// TLS settings (SRV-004).
@@ -794,6 +829,7 @@ impl Default for Config {
             twitch: TwitchConfig::default(),
             updates: UpdatesConfig::default(),
             stats: StatsConfig::default(),
+            account: AccountConfig::default(),
             remote: RemoteConfig::default(),
         }
     }
@@ -970,6 +1006,13 @@ impl Config {
             // by itself.
             self.folders.read_only = true;
         }
+        // Empty: off, over what the unit of the system says.
+        if let Some(value) = var(ENV_SYSTEM_DOOR) {
+            self.auth.system_door = (!value.is_empty()).then(|| PathBuf::from(value));
+        }
+        if let Some(value) = var(ENV_SYSTEM_PASSWORDS) {
+            self.auth.system_passwords = (!value.is_empty()).then(|| PathBuf::from(value));
+        }
         if let Some(value) = var(ENV_KEEP_FILES) {
             self.folders.keep_files = parse_switch(ENV_KEEP_FILES, &value)?;
         }
@@ -1063,6 +1106,13 @@ impl Config {
         );
         out.extend(self.storage.targets.iter().map(|t| t.path.clone()));
         out.extend(self.twitch.recordings_dir.clone());
+        out.extend(
+            self.auth
+                .system_door
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned),
+        );
         // Never the libraries: those are the keeper's (SRV-030). Without one
         // nothing is deleted, and the server is held all the same.
         Ok(out)

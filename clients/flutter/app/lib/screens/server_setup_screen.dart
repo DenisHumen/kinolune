@@ -30,6 +30,7 @@ import 'package:flutter/services.dart'
     show Clipboard, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/friendly_errors.dart';
 import '../l10n/l10n.dart';
 import '../platform/app_menu.dart' show AppMenuModel;
 import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
@@ -54,6 +55,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/stage_page.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// Opens the setup of [server]. Completes with true when the user went on
 /// to the library at the end. [code]: the setup code when it is known.
@@ -194,7 +196,7 @@ String serverErrorText(
   bool owner = false,
   bool folders = false,
 }) {
-  if (e is! ServerAdminException) return l.serverSetupErrorOther('$e');
+  if (e is! ServerAdminException) return errorTextOf(l, e);
   return switch (e.code) {
     ServerErrorCode.forbidden when owner => l.serverSetupErrorCode,
     ServerErrorCode.forbidden when folders => l.serverSetupErrorOutside,
@@ -208,7 +210,10 @@ String serverErrorText(
     ServerErrorCode.locked => l.serverSetupErrorLocked,
     ServerErrorCode.unauthorized => l.serverSetupErrorSignIn,
     ServerErrorCode.incompatible => l.serverSetupErrorUpdate,
-    _ => l.serverSetupErrorOther(e.message),
+    ServerErrorCode.notFound => l.errorNotFound,
+    ServerErrorCode.invalid => l.errorInvalid,
+    ServerErrorCode.forbidden => l.errorDenied,
+    ServerErrorCode.other => l.errorInternal,
   };
 }
 
@@ -247,7 +252,7 @@ String serverFolderProblem(AppLocalizations l, String raw) {
   ])) {
     return l.serverManageFolderSlow;
   }
-  return l.serverManageFolderUnread(raw);
+  return l.serverManageFolderUnread;
 }
 
 /// The label of a folder type.
@@ -262,7 +267,7 @@ String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     };
 
 IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
-  ServerFolderKind.auto => Icons.auto_awesome_outlined,
+  ServerFolderKind.auto => Icons.folder_outlined,
   ServerFolderKind.movies => Icons.movie_outlined,
   ServerFolderKind.shows => Icons.tv_outlined,
   ServerFolderKind.anime => Icons.animation,
@@ -1601,13 +1606,7 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
               ),
             )
           else if (_busy)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: KWaiting(size: ThingPicture.heightOf(context)),
-              ),
-            ),
+            const WorkWaiting(rows: 3),
           if (_error case final e?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -2003,7 +2002,7 @@ class _FoundServerRow extends StatelessWidget {
                 setup ? 'found-server-setup-$id' : 'found-server-add-$id',
               ),
               primary: main,
-              icon: setup ? Icons.auto_awesome_rounded : Icons.add_rounded,
+              icon: setup ? Icons.settings_rounded : Icons.add_rounded,
               label: setup ? l.serverSetupFoundAction : l.serverSetupAddServer,
               onPressed: () async {
                 if (setup) {

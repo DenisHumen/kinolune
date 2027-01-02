@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# PKG-007: Kinolune for the Microsoft Store: the store flavor (ADR-0007) as an
+# unsigned MSIX. The Store signs it; nothing is uploaded, signed or installed
+# here. Owner steps: docs/dev/microsoft-store.md.
+#
+#   gh workflow run microsoft-store.yml --ref app-v<version>
+#
+#   package  weekly and on pull requests of forks that touch the packaging
+#            (CI-023): a package of stand-in
+#            files with the real manifest, pictures and words (makepri and
+#            makeappx of the runner check them), a few minutes;
+#   build    by hand and weekly: the app itself, the artifact
+#            `microsoft-store-<version>` is what goes to Partner Center.
+#
+# The identity comes from the repository variables KINOLUNE_MSIX_NAME,
+# KINOLUNE_MSIX_PUBLISHER and KINOLUNE_MSIX_PUBLISHER_NAME. Without them the
+# package says NOT-FOR-STORE and the Store refuses it.
+name: Microsoft Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version of the app (x.y.z or x.y.z-alpha|beta|rc.N). Empty: of the tag, or of the source."
+        type: string
+        default: ""
+  schedule:
+    - cron: "45 3 * * 0"
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+    paths:
+      - "tools/release/msix.py"
+      - "tools/release/test_msix.py"
+      - "packaging/app/windows/msix/**"
+      - "design/brand/export/windows/msix/**"
+      - "core/crates/pa-scanner/src/rules.rs"
+      - ".github/workflows/microsoft-store.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in sync with flutter.yml and release-app.yml.
+  FLUTTER_VERSION: "3.50.4"
+  APP_DIR: clients/flutter/app
+  KINOLUNE_FLAVOR: store
+  CARGO_KINOLUNE_FLAVOR: store
+
+jobs:
+  package:
+    name: Manifest and pictures
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.fork) }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A package of stand-in files
+        shell: bash
+        run: |
+          # The test of the package skips itself without the SDK: not here.
+          python -B -c "import os, sys; sys.path.insert(0, 'tools/release'); import msix; print(msix.sdk_bin(os.environ))"
+          python -B -m unittest -v tools/release/test_msix.py
+
+  libmpv:
+    name: libmpv
+    if: ${{ github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      release: true
+      windows_only: true
+
+  libsmb2:
+    name: libsmb2
+    if: ${{ github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/libsmb2.yml
+    with:
+      release: true
+      windows_only: true
+
+  demo:
+    # PKG-013: who checks the app in the Store has no films at hand.
+    name: Clip of the demo library
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The site refuses a build machine now and then; the source never changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/demo-sources
+          key: demo-sources-${{ hashFiles('clients/flutter/app/assets/demo-clips/clips.json') }}
+      - name: Fetch by SHA-256 and encode
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+          python3 -B tools/demo/clips.py fetch --cache ~/demo-sources
+          python3 -B tools/demo/clips.py check --require
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-clips
+          path: clients/flutter/app/assets/demo-clips/*.mp4
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    name: Windows x64, store flavor
+    needs: [libmpv, libsmb2, demo]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$INPUT_VERSION"
+          if [ -z "$version" ] && [[ "$REF_NAME" == app-v* ]]; then version="${REF_NAME#app-v}"; fi
+          [ -n "$version" ] || version="$(python -B tools/release/apple_signing.py component-version clients/flutter/app | tr -d '\r')"
+          # Before half an hour of building: a version the Store has a place for.
+          python -B -c "import sys; sys.path.insert(0, 'tools/release'); import msix; print(msix.store_version(sys.argv[1]))" "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-windows-x86_64
+          path: ${{ runner.temp }}/libmpv-windows-x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libsmb2-windows-x86_64
+          path: ${{ runner.temp }}/libsmb2-windows-x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo-clips
+          path: clients/flutter/app/assets/demo-clips
+      - name: Our libmpv and ANGLE for media_kit (PKG-020)
+        run: |
+          packaging/app/windows/mpv-libs.sh clients/flutter/packages/media_kit_libs_windows_video/windows/libs \
+            "$RUNNER_TEMP/libmpv-windows-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Rust toolchain for the core (pa_core Native Assets, UI-024)
+        working-directory: core/crates/pa-frb
+        run: rustup toolchain install
+      - name: Bundled anime database (META-030, ODbL)
+        run: |
+          rustup toolchain install
+          tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
+          install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
+            "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
+      - name: flutter build windows (store)
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          # Project TMDB key (DEC-008), baked into the Rust core; the build
+          # hook passes only CARGO_* through (pa-metadata key.rs).
+          CARGO_PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+          # Project OpenSubtitles consumer key (PLAY-008), baked into the core
+          # the same way; without it users enter their own key in Settings.
+          CARGO_PA_OPENSUBTITLES_API_KEY: ${{ secrets.PA_OPENSUBTITLES_API_KEY }}
+          # Project Subdl key (PLAY-016), a repository secret: the second
+          # subtitle source; without it users may enter their own key.
+          CARGO_PA_SUBDL_API_KEY: ${{ secrets.PA_SUBDL_API_KEY }}
+          # Fanart.tv project key (META-012): clear logos and clear art;
+          # without it only users with a personal key in Settings get them.
+          CARGO_PA_FANART_API_KEY: ${{ secrets.PA_FANART_API_KEY }}
+          CARGO_PA_ACOUSTID_APP_KEY: ${{ secrets.PA_ACOUSTID_APP_KEY }}
+          # Trakt app (SYNC-011): client id, and the optional secret that
+          # Trakt marks deprecated for sign-in (not secret in an open-source
+          # app); without them users enter their own client id in Settings.
+          CARGO_PA_TRAKT_CLIENT_ID: ${{ secrets.PA_TRAKT_CLIENT_ID }}
+          CARGO_PA_TRAKT_CLIENT_SECRET: ${{ secrets.PA_TRAKT_CLIENT_SECRET }}
+          # Public OAuth client ids of the clouds (NET-017) and the MEGA app
+          # key, baked into the core; empty: users enter their own client id.
+          CARGO_PA_GDRIVE_CLIENT_ID: ${{ secrets.PA_GDRIVE_CLIENT_ID }}
+          CARGO_PA_GDRIVE_CLIENT_SECRET: ${{ secrets.PA_GDRIVE_CLIENT_SECRET }}
+          CARGO_PA_ONEDRIVE_CLIENT_ID: ${{ secrets.PA_ONEDRIVE_CLIENT_ID }}
+          CARGO_PA_DROPBOX_CLIENT_ID: ${{ secrets.PA_DROPBOX_CLIENT_ID }}
+          CARGO_PA_MEGA_APP_KEY: ${{ secrets.PA_MEGA_APP_KEY }}
+          # Last.fm API key and secret (MUS-015) for scrobbling; without them
+          # users enter their own in Settings. Owner decision: ADR-0156.
+          CARGO_PA_LASTFM_API_KEY: ${{ secrets.PA_LASTFM_API_KEY }}
+          CARGO_PA_LASTFM_SECRET: ${{ secrets.PA_LASTFM_SECRET }}
+          # Public Twitch client id (TWI-013), owner-registered app; a secret
+          # only so it stays out of git (DEC-006).
+          KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
+          KINOLUNE_MS_STORE_ID: ${{ vars.KINOLUNE_MS_STORE_ID }}
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build windows --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS" --dart-define=KINOLUNE_MS_STORE_ID="$KINOLUNE_MS_STORE_ID"
+      - name: No full-only code (CORE-013)
+        run: |
+          # Git Bash has no binutils: packaging/app/windows/bin/strings stands in.
+          command -v strings >/dev/null || export PATH="$PWD/packaging/app/windows/bin:$PATH"
+          app="$APP_DIR/build/windows/x64/runner/Release"
+          tools/flavor/check-artifacts.sh store "$app/pa_frb.dll" "$app/data/app.so" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Package (licences, VC++ runtime, then the MSIX)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          KINOLUNE_MSIX_NAME: ${{ vars.KINOLUNE_MSIX_NAME }}
+          KINOLUNE_MSIX_PUBLISHER: ${{ vars.KINOLUNE_MSIX_PUBLISHER }}
+          KINOLUNE_MSIX_PUBLISHER_NAME: ${{ vars.KINOLUNE_MSIX_PUBLISHER_NAME }}
+        run: |
+          vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')"
+          PA_VCREDIST_DIR="$(ls -d "$(cygpath -u "$vs")"/VC/Redist/MSVC/*/x64/Microsoft.VC14*.CRT | sort -V | tail -n1)"
+          export PA_VCREDIST_DIR
+          packaging/app/windows/package.sh "$APP_DIR/build/windows/x64/runner/Release" "$VERSION" dist \
+            "$RUNNER_TEMP/libsmb2-windows-x86_64"
+          python -B tools/release/msix.py --zip "dist/kinolune-$VERSION-windows-x64.zip" --version "$VERSION" --out store \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microsoft-store-${{ steps.v.outputs.version }}
+          path: store/
+          if-no-files-found: error
+          retention-days: 30

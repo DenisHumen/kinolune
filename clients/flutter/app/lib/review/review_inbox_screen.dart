@@ -1801,7 +1801,9 @@ class _ReviewStripState extends State<ReviewStrip> {
       setState(() => _entry = null);
       FollowedItem.fixed(context, widget.itemId, report);
     } catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text('$e')));
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l.reviewFolderFailed(errorTextOf(l, e)))),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1917,7 +1919,8 @@ ReviewHomeKind reviewHomeKind(Iterable<ReviewEntry> entries) {
 /// META-034, UI-043: the one quiet line on the home screen while there is
 /// something to check («3 фильма стоит проверить»); opens the review list.
 /// Hidden when the inbox is empty: sure recognitions never ask anything,
-/// and the list has no place in the navigation.
+/// and the list has no place in the navigation. It waits until the library
+/// has settled: a first scan still settles some of its doubts itself.
 class HomeReviewBanner extends StatefulWidget {
   const HomeReviewBanner({super.key});
 
@@ -1926,10 +1929,17 @@ class HomeReviewBanner extends StatefulWidget {
 }
 
 class _HomeReviewBannerState extends State<HomeReviewBanner>
-    with FirstFramePart {
+    with FirstFramePart, AutomaticKeepAliveClientMixin {
   ReviewInbox? _inbox;
   List<ReviewEntry> _entries = const [];
   StreamSubscription<void>? _sub;
+
+  /// Once shown it stays: a later scan does not move the page.
+  bool _shown = false;
+
+  /// Nor does scrolling past it in Home's lazy list.
+  @override
+  bool get wantKeepAlive => true;
 
   /// Upper bound of one read: far more than an inbox ever holds.
   static const _limit = 5000;
@@ -1966,9 +1976,19 @@ class _HomeReviewBannerState extends State<HomeReviewBanner>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final services = Services.of(context);
+    return ValueListenableBuilder(
+      valueListenable: services.recognitionStatus,
+      builder: (context, _, _) => _line(context, services),
+    );
+  }
+
+  Widget _line(BuildContext context, AppServices services) {
     final inbox = _inbox;
     final entries = _entries;
-    if (inbox == null || entries.isEmpty) return const SizedBox.shrink();
+    _shown = entries.isNotEmpty && (_shown || services.librarySettled);
+    if (inbox == null || !_shown) return const SizedBox.shrink();
     final d = KDensity.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),

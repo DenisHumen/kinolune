@@ -13,8 +13,6 @@ on:
       - "tools/ci/test_quarantine.py"
       - ".config/nextest.toml"
       - ".github/workflows/quarantine.yml"
-  push:
-    branches: [main]
   schedule:
     - cron: "23 5 * * *"   # daily: entries age even when nobody touches the list
   workflow_dispatch:
@@ -32,7 +30,8 @@ jobs:
   list:
     name: Quarantine list in sync
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ubuntu-24.04
+    # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,7 +47,7 @@ jobs:
     # Always exits 0: a failed job would turn the whole workflow run red, and
     # the lander refuses branches whose latest run of any workflow failed.
     name: Quarantine age (informational)
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

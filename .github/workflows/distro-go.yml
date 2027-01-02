@@ -11,15 +11,6 @@ name: Distro Go
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "distro/installer/**"
-      - "distro/updated/**"
-      - "distro/admin/**"
-      - "distro/console/**"
-      - "distro/i18n/**"
-      - "design/tokens/generated/web/**"
   schedule:
     - cron: "15 1 * * *"
 

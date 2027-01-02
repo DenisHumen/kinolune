@@ -105,8 +105,9 @@ class VideoPlaylistsRow extends StatefulWidget {
 
 class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
     with _PlaylistReload, FirstFramePart {
-  /// With the video whose still the card shows.
-  List<(VideoPlaylist, LibraryItem?)> _playlists = const [];
+  /// With the video whose still the card shows and how many of them are
+  /// here: another device may have put in more (BUG-809).
+  List<(VideoPlaylist, LibraryItem?, int)> _playlists = const [];
   int _load = 0;
 
   @override
@@ -120,10 +121,11 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
     final load = ++_load;
     try {
       final all = await lists.playlists();
-      final found = [
-        for (final p in all.take(VideoPlaylistsRow.limit))
-          (p, (await lists.playlistItems(p.id)).firstOrNull),
-      ];
+      final found = <(VideoPlaylist, LibraryItem?, int)>[];
+      for (final p in all.take(VideoPlaylistsRow.limit)) {
+        final items = await lists.playlistItems(p.id);
+        found.add((p, items.firstOrNull, items.length));
+      }
       if (mounted && load == _load) setState(() => _playlists = found);
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
@@ -147,17 +149,14 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
             cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
             (d.isTv ? 12 : 6),
         itemBuilder: (context, i) {
-          final (p, first) = _playlists[i];
+          final (p, first, count) = _playlists[i];
           return LandscapeCard(
             key: ValueKey('video-playlist-${p.id}'),
             width: d.landscapeWidth,
             seed: first?.id ?? 'playlist:${p.id}',
             imageUrl: first?.backdropUrl ?? posterOf(context, first),
             title: p.name,
-            subtitle: [
-              l.libraryPlaylistCount(p.itemCount),
-              ?p.server,
-            ].join(' · '),
+            subtitle: [l.libraryPlaylistCount(count), ?p.server].join(' · '),
             onTap: () => openVideoPlaylist(context, p),
           );
         },
@@ -186,6 +185,38 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
   /// Null until loaded.
   List<_Entry>? _entries;
   int _load = 0;
+
+  /// The focus of every row, by its video: a row that changes its place is
+  /// built anew and would lose it (BUG-688).
+  final _rows = <String, FocusNode>{};
+
+  FocusNode _rowOf(String id) =>
+      _rows.putIfAbsent(id, () => FocusNode(debugLabel: 'playlist row $id'));
+
+  @override
+  void dispose() {
+    for (final node in _rows.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Gives the focus to the row of [id] once the list stands, and brings the
+  /// row into view: it may have moved past the edge of the page.
+  void _focusRow(String id) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final node = mounted ? _rows[id] : null;
+        final row = node?.context;
+        if (node == null || row == null) return;
+        node.requestFocus();
+        for (final edge in const [
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ]) {
+          unawaited(Scrollable.ensureVisible(row, alignmentPolicy: edge));
+        }
+        wholeOnTv(node);
+      });
 
   @override
   Future<void> load(LibraryLists lists) async {
@@ -255,23 +286,18 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     final l = context.l10n;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final name = _playlist.name;
-    final ids = [for (final i in await lists.playlistItems(_playlist.id)) i.id];
-    await lists.deletePlaylist(_playlist.id);
+    final VideoPlaylist(:id, :name) = _playlist;
+    await lists.deletePlaylist(id);
     unawaited(nav.maybePop());
     final undone = await showUndoSnack(
       messenger,
       message: l.musicPlaylistDeleted(name),
       undoLabel: l.commonUndo,
     );
-    if (!undone) return;
-    final back = await lists.createPlaylist(name);
-    for (final id in ids) {
-      await lists.addToPlaylist(back.id, id);
-    }
+    if (undone) await lists.restorePlaylist(id);
   }
 
-  Future<void> _remove(LibraryItem item) async {
+  Future<void> _remove(LibraryItem item, {bool focused = false}) async {
     final lists = _lists;
     if (lists == null) return;
     final l = context.l10n;
@@ -279,6 +305,20 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     final id = _playlist.id;
     final before = [for (final i in _items) i.id];
     if (await lists.removeFromPlaylist(id, item.id) == 0) return;
+    if (!mounted) return;
+    // The row that takes its place, or the one before the end.
+    final at = before.indexOf(item.id);
+    final rest = [...before]..remove(item.id);
+    if (focused && at >= 0 && rest.isNotEmpty) {
+      final next = rest[at.clamp(0, rest.length - 1)];
+      setState(
+        () => _entries = [
+          for (final e in _entries!)
+            if (e.item.id != item.id) e,
+        ],
+      );
+      _focusRow(next);
+    }
     final undone = await showUndoSnack(
       messenger,
       message: l.musicPlaylistTrackRemoved(item.title),
@@ -290,30 +330,38 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
   }
 
   /// Shows the new order at once, then saves it.
-  void _move(int from, int to) {
+  void _move(int from, int to, {bool focused = false}) {
     final entries = [..._entries!];
     entries.insert(to, entries.removeAt(from));
     // A load that is still running has the old order.
     _load++;
     setState(() => _entries = entries);
+    if (focused) _focusRow(entries[to].item.id);
     unawaited(
       _lists?.reorderPlaylist(_playlist.id, [for (final i in _items) i.id]),
     );
   }
 
-  Future<void> _menu(int i, Offset at) => showLibraryItemMenu(
-    context,
-    _entries![i].item,
-    show: _entries![i].show,
-    position: at,
-    playlist: _playlist.fromServer
-        ? null
-        : PlaylistPlace(
-            onRemove: () => unawaited(_remove(_entries![i].item)),
-            onUp: i == 0 ? null : () => _move(i, i - 1),
-            onDown: i == _entries!.length - 1 ? null : () => _move(i, i + 1),
-          ),
-  );
+  Future<void> _menu(int i, Offset at) {
+    final item = _entries![i].item;
+    // Opened from the row with a remote or the keyboard: it stays there.
+    final focused = _rowOf(item.id).hasFocus;
+    return showLibraryItemMenu(
+      context,
+      item,
+      show: _entries![i].show,
+      position: at,
+      playlist: _playlist.fromServer
+          ? null
+          : PlaylistPlace(
+              onRemove: () => unawaited(_remove(item, focused: focused)),
+              onUp: i == 0 ? null : () => _move(i, i - 1, focused: focused),
+              onDown: i == _entries!.length - 1
+                  ? null
+                  : () => _move(i, i + 1, focused: focused),
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +453,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
               itemBuilder: (context, i) => _PlaylistTile(
                 key: ValueKey('video-playlist-item-${entries[i].item.id}'),
                 entry: entries[i],
+                focusNode: _rowOf(entries[i].item.id),
                 // A remote cannot drag: the menu moves the row there.
                 dragIndex: own && !d.isTv ? i : null,
                 onTap: () => _play(i),
@@ -426,12 +475,14 @@ class _PlaylistTile extends StatelessWidget {
   const _PlaylistTile({
     super.key,
     required this.entry,
+    required this.focusNode,
     required this.onTap,
     required this.onContextMenu,
     this.dragIndex,
   });
 
   final _Entry entry;
+  final FocusNode focusNode;
   final VoidCallback onTap;
   final ValueChanged<Offset> onContextMenu;
 
@@ -472,6 +523,7 @@ class _PlaylistTile extends StatelessWidget {
       children: [
         Expanded(
           child: KFocusable(
+            focusNode: focusNode,
             onActivate: onTap,
             onContextMenu: onContextMenu,
             focusScale: 1,

@@ -378,7 +378,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     column(search),
                     // First run: the main action stays on the first screen
                     // (it lives in the Library group otherwise).
-                    if (query.isEmpty && Services.of(context).sources.isEmpty)
+                    if (query.isEmpty &&
+                        Services.of(context).shownSources.isEmpty)
                       column(const _FirstSourceButton()),
                     column(
                       found ??
@@ -454,7 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         // SUB-002: the account place, hidden until M13.
         if (found == null) const KinolunePlusAccountSlot(),
-        if (found == null && Services.of(context).sources.isEmpty)
+        if (found == null && Services.of(context).shownSources.isEmpty)
           const _FirstSourceButton(),
         found ??
             _GroupList(
@@ -1027,7 +1028,7 @@ String? _groupAnswer(BuildContext context, SettingsGroup group) {
   final l = context.l10n;
   switch (group) {
     case SettingsGroup.library:
-      final n = services.sources.length;
+      final n = services.shownSources.length;
       return n == 0 ? null : l.settingsSourcesCount(n);
     case SettingsGroup.interface:
       return _languageName(l, services.locale.value);
@@ -1281,7 +1282,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.sourcesManage,
         l.addSourceTitle,
         l.settingsScanNow,
-        for (final s in services.sources) l.placeName(s.name),
+        for (final s in services.shownSources) l.placeName(s.name),
         if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
@@ -1322,28 +1323,52 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
-    // TV-005: a computer as a TV.
-    if (services.tvMode.supported)
+    // TV-005: a computer as a TV; a TV box has what belongs to a TV.
+    if (services.tvMode.supported || KDensity.of(context).isTv)
       _Entry(
         SettingsGroup.interface,
         const TvModeSettingsSection(),
         terms: [
           l.tvModeTitle,
-          services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
-          l.tvModeOnStart,
+          if (services.tvMode.supported) ...[
+            services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
+            l.tvModeOnStart,
+            services.tvMode.displays == null ? l.tvOpenOnPad : l.tvOpenOnDevice,
+            l.tvPadOk,
+            if (services.soundsOfTvMode && services.uiSounds.backend.available)
+              l.settingsUiSoundsTitle,
+          ],
           l.tvModeSize,
           l.tvAmbientAfter,
+          l.navHome,
+          l.tvLivingStills,
+          if (services.personal != null) l.tvPersonalTab,
+          l.tvHints,
+          if (KDensity.of(context).isTv) l.tvGlassLevel,
         ],
-        words: [l.tvModeSubtitle, 'Big Picture'],
+        hints: [
+          l.tvHomeLarge,
+          if (services.tvMode.supported) ...[l.tvPadOkLower, l.tvPadOkRight],
+          l.tvCaptionsAfterSkip,
+          l.tvHomeDense,
+          if (KDensity.of(context).isTv) ...[
+            l.tvGlassAuto,
+            l.tvGlassFull,
+            l.tvGlassQuiet,
+          ],
+        ],
+        words: [
+          l.tvModeSubtitle,
+          'Big Picture',
+          if (KDensity.of(context).isTv) l.settingsReduceTransparency,
+        ],
       ),
     _Entry(
       SettingsGroup.interface,
       const AppearanceSettingsSection(),
       terms: [
         l.settingsAppearanceTitle,
-        l.settingsReduceTransparency,
-        if (KDensity.of(context).isTv && !services.tvMode.supported)
-          l.tvModeSize,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparency,
         if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,
@@ -1354,7 +1379,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsPalette,
       ],
       hints: [
-        l.settingsReduceTransparencySubtitle,
+        if (!KDensity.of(context).isTv) l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
         l.settingsWatchedLastSubtitle,
       ],
@@ -1380,7 +1405,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
-    if (services.uiSounds.supported)
+    // On a computer they are a part of the TV mode and stand there.
+    if (services.uiSounds.supported && !services.soundsOfTvMode)
       _Entry(
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),
@@ -1504,6 +1530,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMusicGapless,
         l.settingsMusicReplayGain,
         if (AppServices.musicExclusiveAvailable) l.settingsMusicExclusive,
+        if (AppServices.musicDsdToDacAvailable) l.settingsMusicDsd,
         l.eqTitle,
         l.settingsMusicLyricsOnline,
       ],
@@ -1876,12 +1903,12 @@ class _LibrarySection extends StatelessWidget {
       title: l.settingsLibrarySourcesTitle,
       rowIcons: true,
       children: [
-        if (services.sources.isEmpty)
+        if (services.shownSources.isEmpty)
           SettingsNote(
             '${l.settingsNoSources}\n'
             '${l.settingsSourcesSubtitle(kAppName)}',
           ),
-        for (final s in services.sources) _SourceTile(source: s),
+        for (final s in services.shownSources) _SourceTile(source: s),
         SettingsTile(
           key: const ValueKey('settings-add-source'),
           icon: Icons.add,
@@ -1957,9 +1984,8 @@ class _SourceTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: l.settingsScanSource,
-            onPressed: services.scanning
-                ? null
-                : () => services.scan(sourceId: source.id),
+            // During a scan of another source it waits for its turn.
+            onPressed: scanning ? null : () => rescanSource(context, source.id),
             icon: scanning
                 ? const KWaiting(size: 24)
                 : const Icon(Icons.refresh),
@@ -1987,7 +2013,11 @@ class _ScanTile extends StatelessWidget {
     final l = context.l10n;
     final at = s.lastCheck;
     if (at == null) return l.settingsAutoCheckNotYet;
-    if (s.lastCheckError case final e?) return l.settingsAutoCheckFailed(e);
+    if (s.lastCheckError case final e?) {
+      return l.settingsAutoCheckFailed(
+        sourceErrorText(l, classifySourceMessage(e)),
+      );
+    }
     final ago = DateTime.now().difference(at);
     return l.settingsAutoCheckLast(
       ago < const Duration(minutes: 1)
@@ -2068,7 +2098,13 @@ class _ScanTile extends StatelessWidget {
                   ),
                 ValueListenableBuilder<RecognitionStatus?>(
                   valueListenable: services.recognitionStatus,
-                  builder: (context, s, _) => s == null
+                  // BUG-717: while it runs, and after it went well, what an
+                  // older check by itself said is no news.
+                  builder: (context, s, _) =>
+                      s == null ||
+                          scanning ||
+                          (s.lastCheckError != null &&
+                              services.scannedWellSince(s.lastCheck))
                       ? const SizedBox.shrink()
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2373,6 +2409,15 @@ class _MusicSection extends StatelessWidget {
                 : l.settingsMusicExclusiveSubtitle,
             value: profile.exclusive,
             onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
+        if (AppServices.musicDsdToDacAvailable && profile.exclusive)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-dsd'),
+            icon: Icons.graphic_eq,
+            title: l.settingsMusicDsd,
+            subtitle: l.settingsMusicDsdSubtitle,
+            value: profile.dsdToDac,
+            onChanged: (v) => services.setMusicAudio(dsdToDac: v),
           ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),

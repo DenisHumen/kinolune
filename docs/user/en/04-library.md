@@ -48,9 +48,10 @@ Right-click, long-press, the Menu key (or Shift+F10), or a long press of OK on a
 - Add to playlist — an existing or a new playlist;
 - Fix match — see [Recognition](03-recognition.md);
 - Download — an offline copy (network sources only, see below);
-- Move to personal media — see [Personal](05-personal-and-files.md).
+- Move to personal media — see [Personal](05-personal-and-files.md);
+- Delete — the app asks first and shows exactly what will disappear from the disk. If the source is read-only, the files cannot be deleted.
 
-You cannot delete a movie from the library: Kinolune does not touch your files. Remove the file from the source, or delete the source.
+To remove a movie from the library only and keep the file, take its folder out of the sources or delete the source.
 
 ## Movie and show pages
 

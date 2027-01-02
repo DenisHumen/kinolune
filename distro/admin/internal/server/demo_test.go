@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -34,6 +35,10 @@ import (
 // anna / "correct horse". Plain HTTP: open it as http://localhost:<port>
 // (an SSH tunnel), where browsers keep Secure cookies.
 //
+// ALPHA_ADMIN_DEMO_STATIC=<distro/admin/internal/webui/static> reads the pages
+// and the strings from disk, ALPHA_ADMIN_DEMO_FONT=<InterVariable.ttf> gives the
+// font (demoWeb), ALPHA_ADMIN_DEMO_PLAIN=1 has fewer things in it.
+//
 //	ALPHA_ADMIN_DEMO=127.0.0.1:8790 go test ./internal/server -run TestDemoServer -timeout 0
 func TestDemoServer(t *testing.T) {
 	addr := os.Getenv("ALPHA_ADMIN_DEMO")
@@ -41,17 +46,23 @@ func TestDemoServer(t *testing.T) {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
 	e := demoEnv(t)
-	// Only here: the fixtures of the console and its screens are made without them.
-	store := e.srv.Notices
-	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
-		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
-	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
-		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
-	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
-		Params: map[string]string{"pool": "media", "percent": "91"}})
-	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
-		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
-	demoArchives(e)
+	if !demoPlain() {
+		// Only here: the fixtures of the console and its screens are made without them.
+		store := e.srv.Notices
+		_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
+			Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+		_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
+			Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
+		_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
+			Params: map[string]string{"pool": "media", "percent": "91"}})
+		_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
+			Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
+		demoArchives(e)
+	}
+	if os.Getenv("ALPHA_ADMIN_DEMO_CONSOLE") == "" { // its script counts disks and pools
+		demoRich(t, e)
+	}
+	web := demoWeb(e.srv)
 	// Shorter than a minute for container-e2e.sh.
 	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
 		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
@@ -78,7 +89,7 @@ func TestDemoServer(t *testing.T) {
 	t.Fatal(http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("Origin")
 		r.Header.Del("Referer")
-		e.srv.ServeHTTP(w, r)
+		web.ServeHTTP(w, r)
 	})))
 }
 
@@ -94,10 +105,20 @@ func demoEnv(t *testing.T) *env {
 	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
 	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
-		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
+		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB", "free_bytes": "512000000000"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
+	e.srv.Load = demoLoad()
+	e.srv.Known = func(name string) bool { return name == "anna" || name == "boris" }
+	for _, n := range []auth.Login{
+		{Time: time.Now().Add(-40 * time.Hour), User: "anna", Addr: "192.168.1.14", Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15"},
+		{Time: time.Now().Add(-9 * time.Hour), User: "anna", Addr: "192.168.1.77", Agent: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36", Failed: 7},
+		{Time: time.Now().Add(-3 * time.Hour), User: "boris", Addr: "192.168.1.20", Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0"},
+	} {
+		_ = e.srv.Logins.Add(n)
+	}
+	e.srv.Sessions.Create("boris", 1001, auth.RoleUser, "192.168.1.20", "", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0")
 	demoPool(t, e)
 	demoJournal(t, e)
 	return e
@@ -232,6 +253,7 @@ func demoPool(t *testing.T, e *env) {
 	t.Cleanup(func() { storage.DefaultPaths = old })
 	d := newDemoStorage()
 	e.srv.Storage, e.srv.Backups = d, d
+	e.srv.Apps = newDemoApps()
 	if in := e.srv.Info.Install; in != nil {
 		in.DataPool = &struct {
 			Name       string `json:"name"`
@@ -297,6 +319,11 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 	if req.ActorPassword == "wrong" {
 		return r, privhelper.ErrDenied
 	}
+	if demoState != nil {
+		if r, ok, err := demoState.do(req, d.arch); ok {
+			return r, err
+		}
+	}
 	if d.arch != nil && strings.HasPrefix(req.Op, "archive") {
 		return d.arch.Do(req)
 	}
@@ -305,6 +332,8 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		r.Health = map[string]storage.Health{"media": {
 			State: storage.HealthDegraded, Rebuild: -1,
 			Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
+		}, "safe": {State: storage.HealthOK, Rebuild: -1,
+			Members: []storage.Member{{Device: "/dev/sde1", Devid: 1, State: storage.MemberOK}, {Device: "/dev/sdf1", Devid: 2, State: storage.MemberOK}},
 		}}
 	case privhelper.OpSnapshots:
 		r.Snapshots = d.subs
@@ -324,9 +353,16 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		r.Backups = &st
 	case privhelper.OpBackupCreate:
 		v := backup.View{Target: backup.Target{ID: "c3c3c3c3c3", Spec: *req.Backup.Spec, Created: time.Now()}, Status: backup.Status{Copies: []backup.Copy{}}}
-		v.Folder = "kinolune"
+		if v.Kind == backup.KindUSB {
+			v.Folder = "kinolune"
+		} else if v.Kind == backup.KindSFTP {
+			v.Warnings = []string{backup.WarnCanDeleteAll}
+		}
 		d.bk.Targets = append(d.bk.Targets, v)
 		r.Backup, r.RecoveryKey = &v, "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupHost:
+		r.Host = &backup.OtherHost{HostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+			Fingerprint: "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU", PublicKey: "ssh-ed25519 AAAAC3NzaDemoOnlyNotARealKey kinolune-backup"}
 	case privhelper.OpBackupConfirm:
 		if !strings.EqualFold(req.Backup.Key, "KEY2") {
 			return r, fmt.Errorf("%w: this is not the last group of the key", privhelper.ErrBadRequest)
@@ -347,6 +383,12 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		if t := d.target(req.Backup.ID); t != nil {
 			t.Status.Running, t.Status.Error, t.Status.Details = false, backup.FailCanceled, ""
 		}
+	case privhelper.OpBackupScan:
+		r.Folders = []string{"old-server", "kinolune"}
+	case privhelper.OpBackupConnect:
+		v := backup.View{Target: backup.Target{ID: "d4d4d4d4d4", Spec: *req.Backup.Spec, Confirmed: true, Created: time.Now()}, Status: d.bk.Targets[0].Status}
+		d.bk.Targets = append(d.bk.Targets, v)
+		r.Backup = &v
 	case privhelper.OpBackupInspect:
 		r.Inspection = &backup.Inspection{Copy: d.bk.Targets[0].Status.Copies[0], Missing: []backup.Person{{Name: "boris"}}}
 	case privhelper.OpBackupRestore:
@@ -391,4 +433,36 @@ func demoJournal(t *testing.T, e *env) {
 		return
 	}
 	sd.Journalctl = bin
+}
+
+// demoLoad is a day of a home server: a film in the evening, photos that an
+// app looks through at night, an app that was put in at noon.
+func demoLoad() *metrics.Load {
+	l := &metrics.Load{}
+	now := time.Now().Truncate(time.Minute)
+	var pts []metrics.LoadPoint
+	for i := 0; i < 24*60; i++ {
+		at := now.Add(time.Duration(i-24*60) * time.Minute)
+		h := float64(at.Hour()) + float64(at.Minute())/60
+		wave := 0.5 + 0.5*math.Sin(float64(i)/37)
+		film, photos := 0.0, 0.0
+		if h >= 19 && h < 22.5 {
+			film = 1
+		}
+		if h >= 2 && h < 4 {
+			photos = 1
+		}
+		use := map[string]metrics.Use{
+			metrics.GroupMedia:  {CPU: 0.01 + film*(0.04+0.03*wave), Memory: uint64((0.4 + 0.7*film) * 1e9), Cache: uint64(film * 2e9)},
+			metrics.GroupFiles:  {CPU: 0.004 + 0.01*wave, Memory: 9e7, Cache: 6e8},
+			metrics.GroupSystem: {CPU: 0.02 + 0.01*wave, Memory: uint64((1.1 + 0.1*wave) * 1e9)},
+			"app:immich":        {CPU: 0.01 + 0.45*photos, Memory: uint64((1.3 + 1.2*photos) * 1e9), Cache: 4e8},
+		}
+		if i > 12*60 {
+			use["app:nextcloud"] = metrics.Use{CPU: 0.015 * wave, Memory: 776e6, Cache: 2e8}
+		}
+		pts = append(pts, metrics.LoadPoint{T: at.Unix(), Temp: math.Round(41 + 9*film + 21*photos + 2*wave), Use: use})
+	}
+	l.Seed(pts)
+	return l
 }

@@ -16,6 +16,16 @@ import '../player_bar.dart' show PlayerBarSurface;
 
 double _px(double pixels) => pixels / 2;
 
+/// Makes one of the choices of the panel; [badge] lies over its button.
+typedef TvChoose = Widget Function(
+  Key key,
+  IconData icon,
+  String word,
+  VoidCallback onPressed, {
+  bool active,
+  Widget? badge,
+});
+
 /// One of the things to choose: a round button and its word.
 class TvPanelAction extends StatelessWidget {
   const TvPanelAction({super.key, required this.button, required this.word});
@@ -25,7 +35,11 @@ class TvPanelAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minWidth: _px(120), maxWidth: _px(220)),
+    // «Следующая серия» whole, in large letters too (BUG-813).
+    constraints: BoxConstraints(
+      minWidth: _px(120),
+      maxWidth: MediaQuery.textScalerOf(context).scale(_px(250)) + _px(24),
+    ),
     padding: EdgeInsets.symmetric(horizontal: _px(12)),
     child: Column(
       mainAxisSize: MainAxisSize.min,

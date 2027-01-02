@@ -11,6 +11,7 @@ import '../ui/focus_button.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/tokens.dart';
 import '../video/player_bar.dart';
+import '../video/player_bar_strings.dart';
 import 'artwork.dart';
 import 'lyrics.dart';
 import 'lyrics_view.dart';
@@ -111,6 +112,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   void dispose() {
     controller.removeListener(_onTrack);
     _session?.dispose();
+    for (final n in _openers.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -125,8 +129,24 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     _onTrack();
   }
 
-  void _toggle(_Beside what) =>
-      setState(() => _beside = _beside == what ? _Beside.nothing : what);
+  /// The buttons that open something beside the cover. The page is laid out
+  /// anew then, and the remote would be on «Pause» (BUG-810).
+  final _openers = {
+    _Beside.lyrics: FocusNode(debugLabel: 'np-lyrics'),
+    _Beside.queue: FocusNode(debugLabel: 'np-show-queue'),
+  };
+
+  void _toggle(_Beside what) {
+    final shown = _beside;
+    final next = shown == what ? _Beside.nothing : what;
+    setState(() => _beside = next);
+    // The queue takes the remote into itself.
+    if (!widget.tv || next == _Beside.queue) return;
+    final button = _openers[next == _Beside.nothing ? shown : next];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) button?.requestFocus();
+    });
+  }
 
   void _openFullscreen() {
     final session = _session;
@@ -241,6 +261,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       sideButton(
         layout,
         key: const ValueKey('np-lyrics'),
+        focusNode: _openers[_Beside.lyrics],
         icon: _beside == _Beside.lyrics
             ? Icons.lyrics_rounded
             : Icons.lyrics_outlined,
@@ -260,6 +281,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     sideButton(
       layout,
       key: const ValueKey('np-show-queue'),
+      focusNode: _openers[_Beside.queue],
       icon: Icons.queue_music_rounded,
       tooltip: l.showQueue,
       active: _beside == _Beside.queue,
@@ -278,7 +300,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       child: PopScope(
         canPop: _beside == _Beside.nothing,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) setState(() => _beside = _Beside.nothing);
+          if (!popped) _toggle(_beside);
         },
         child: Focus(
           // The keys work at once; no button is lit until one is aimed at.
@@ -296,14 +318,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 return PlayingStage(
                   tv: widget.tv,
                   cover: CoverSwap(request: t),
-                  playing: controller.playing || controller.buffering,
+                  playing:
+                      (controller.playing || controller.buffering) &&
+                      !controller.slow,
                   title: t?.title ?? l.nothingPlaying,
                   titleKey: const ValueKey('np-title'),
                   subtitle: [
                     t?.artist,
                     t?.album,
                   ].whereType<String>().join(' — '),
-                  note: switch (controller.formatLine) {
+                  note: switch (controller.slow
+                      ? PlayerBarStrings.of(context).waitingForNetwork
+                      : controller.formatLine) {
                     final f? => _FormatLine(
                       f,
                       bitPerfect: controller.bitPerfect,
@@ -339,6 +365,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       onFullscreen: _openFullscreen,
                     ),
                     _Beside.queue => NowPlayingQueue(
+                      tv: widget.tv,
                       controller: controller,
                       onSave: widget.onSaveQueue,
                     ),

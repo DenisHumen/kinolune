@@ -39,6 +39,7 @@ class FakeLibrary
         LibraryTitleFrames,
         LibraryMusic,
         LibraryMusicMetadata,
+        LibraryPeople,
         LibraryEpisodes,
         LibraryLooseFiles,
         LibraryAutoRecognition,
@@ -122,10 +123,42 @@ class FakeLibrary
 
   @override
   Future<ItemDetails> details(String itemId) async {
-    final own = _details[itemId];
-    if (own != null) return own;
     final item = _itemNow(itemId);
-    if (_demoDetails && item != null) {
+    return item == null
+        ? _details[itemId] ?? ItemDetails.empty
+        : _detailsNow(item);
+  }
+
+  @override
+  Future<List<LibraryPerson>> people(String text, {int limit = 20}) async {
+    final words = text.trim().toLowerCase().split(' ');
+    if (text.trim().length < 2) return const [];
+    final found = <String, LibraryPerson>{};
+    for (final i in _items.value) {
+      if (i.kind != ItemKind.movie && i.kind != ItemKind.show) continue;
+      for (final c in {
+        for (final c in _detailsNow(i).credits) c.name: c,
+      }.values) {
+        final name = c.name.toLowerCase().split(' ');
+        if (!words.every((w) => name.any((n) => n.startsWith(w)))) continue;
+        final was = found[c.name];
+        found[c.name] = LibraryPerson(
+          name: c.name,
+          photoUrl: was?.photoUrl ?? c.photoUrl,
+          titles: (was?.titles ?? 0) + 1,
+          acts: (was?.acts ?? 0) + (c.crew ? 0 : 1),
+        );
+      }
+    }
+    return (found.values.toList()..sort((a, b) => b.titles.compareTo(a.titles)))
+        .take(limit)
+        .toList();
+  }
+
+  ItemDetails _detailsNow(LibraryItem item) {
+    final own = _details[item.id];
+    if (own != null) return own;
+    if (_demoDetails) {
       if (openFilmDetails(item) case final open?) return open;
       return switch (item.kind) {
         ItemKind.movie => demoDetails(item, genres: demoGenres(item)),
@@ -346,6 +379,7 @@ class FakeLibrary
     supportsFilters: true,
     defaultSort: recentlyAddedFirst,
     genresOf: demoGenres,
+    peopleOf: (i) => _detailsNow(i).credits.map((c) => c.name),
     isFavorite: (i) => _favorites.value.any((f) => f.$1 == i.id),
     badgeSource: badges,
   );
@@ -744,6 +778,11 @@ class FakeLibrary
       for (final e in _progress.value.entries)
         if (!gone.contains(e.key)) e.key: e.value,
     };
+    // The core answers once the queries no longer have the title; here they
+    // hear of it through streams, a few microtasks later.
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.value();
+    }
     return DeleteReport(
       entries: plan.length,
       removed: gone.where((id) => !shows.contains(id)).length,
@@ -1128,8 +1167,19 @@ class FakeLibrary
   }
 
   @override
+  Future<void> restoreMusicPlaylist(String id) async {
+    final back = _deletedMusic.remove(id);
+    if (back != null) _musicPlaylists.value = [..._musicPlaylists.value, back];
+  }
+
+  final Map<String, (String, String, List<String>)> _deletedMusic = {};
+
+  @override
   Future<void> deleteMusicPlaylist(String id) async {
     _requireOwn(id);
+    for (final p in _musicPlaylists.value) {
+      if (p.$1 == id) _deletedMusic[id] = p;
+    }
     _musicPlaylists.value = [
       for (final p in _musicPlaylists.value)
         if (p.$1 != id) p,
@@ -1178,6 +1228,28 @@ class FakeLibrary
             if (t != trackId) t,
         ],
       );
+
+  @override
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds) async {
+    var added = 0;
+    for (final t in trackIds) {
+      if (await addToMusicPlaylist(id, t)) added++;
+    }
+    return added;
+  }
+
+  @override
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds) async {
+    _editMusicPlaylist(
+      id,
+      (ids) => [
+        for (final t in trackIds)
+          if (ids.contains(t)) t,
+        for (final t in ids)
+          if (!trackIds.contains(t)) t,
+      ],
+    );
+  }
 
   // -------------------------------------------------------------------------
   // versions, favorites, collections, playlists (LIB-010), in memory
@@ -1369,7 +1441,15 @@ class FakeLibrary
 
   @override
   Future<void> deletePlaylist(String id) async {
-    _playlists.remove(id);
+    if (_playlists.remove(id) case final gone?) _deletedPlaylists[id] = gone;
+    _playlistChanges.add(null);
+  }
+
+  final Map<String, (String, List<String>)> _deletedPlaylists = {};
+
+  @override
+  Future<void> restorePlaylist(String id) async {
+    if (_deletedPlaylists.remove(id) case final back?) _playlists[id] = back;
     _playlistChanges.add(null);
   }
 

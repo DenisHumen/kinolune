@@ -15,6 +15,7 @@ void main() {
     bool buffering = false,
     bool playing = true,
     bool away = true,
+    bool known = true,
     int? kbps,
   }) {
     final moves = <(int, int?)>[];
@@ -24,7 +25,7 @@ void main() {
         now,
         playing: playing,
         buffering: buffering,
-        link: QualityLink(away: away, kbps: kbps),
+        link: QualityLink(away: away, kbps: kbps, known: known),
       );
       if (m is QualityTo) moves.add((i + 1, m.kbps));
     }
@@ -50,7 +51,7 @@ void main() {
     run(10);
     expect(run(5, buffering: true), [(5, 8000)]);
     run(10);
-    expect(run(5, buffering: true, kbps: 300), [(5, 1200)]);
+    expect(run(5, buffering: true, kbps: 300), [(5, 700)]);
     run(10);
     expect(run(60, buffering: true, kbps: 300), isEmpty);
   });
@@ -114,6 +115,55 @@ void main() {
     run(10, kbps: 3000);
     run(5, buffering: true, kbps: 3000);
     expect(run(1, away: false), [(1, null)]);
+  });
+
+  test('a lost connection is not home: the quality stays (BUG-791)', () {
+    run(10, kbps: 3000);
+    run(5, buffering: true, kbps: 3000);
+    expect(g.kbps, 2000);
+    expect(run(30, away: false, known: false), isEmpty);
+    expect(run(30, away: false, known: false, buffering: true), isEmpty);
+    expect(g.kbps, 2000);
+    // It is back: the wait for data is new as well.
+    expect(run(8, buffering: true, kbps: 3000), isEmpty);
+    expect(run(20, kbps: 3000), isEmpty);
+    expect(run(1, away: false), [(1, null)]);
+  });
+
+  test('a request the network lost is made again soon (BUG-791)', () {
+    run(10, kbps: 3000);
+    expect(run(5, buffering: true, kbps: 3000), hasLength(1));
+    g.missed(now, stays: null);
+    expect(g.kbps, isNull);
+    expect(run(14, buffering: true, kbps: 3000), isEmpty);
+    expect(run(2, buffering: true, kbps: 3000), [(1, 2000)]);
+
+    // The third one in a row: the server is what cannot.
+    g.missed(now, stays: null);
+    expect(run(16, buffering: true, kbps: 3000), isNotEmpty);
+    g.missed(now, stays: null);
+    expect(run(290, buffering: true, kbps: 3000), isEmpty);
+    expect(run(20, buffering: true, kbps: 3000), hasLength(1));
+  });
+
+  test('a lower quality that lost its server opens again (BUG-791)', () {
+    const away = QualityLink(away: true);
+    const cut = QualityLink(away: false, known: false);
+    run(10, kbps: 3000);
+    run(5, buffering: true, kbps: 3000);
+    for (var i = 0; i < 10; i++) {
+      expect(g.lost(now, link: cut), isTrue);
+      now += const Duration(seconds: 1);
+      expect(g.lost(now, link: cut), isFalse, reason: 'not at once');
+      now += QualityGovernor.again;
+    }
+    expect(g.kbps, 2000, reason: 'without a way nothing is tried in vain');
+    for (var i = 1; i <= QualityGovernor.misses; i++) {
+      expect(g.kbps, 2000);
+      expect(g.lost(now, link: away), isTrue);
+      now += QualityGovernor.again;
+    }
+    expect(g.kbps, isNull);
   });
 
   test('a small file is not made bigger', () {

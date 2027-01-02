@@ -41,6 +41,10 @@ type Paths struct {
 	// ByUUID: udev's links to filesystems (/dev/disk/by-uuid); "" when there
 	// is no udev to wait for (tests).
 	ByUUID string
+	// Crypttab names the encrypted disks of the pools (/etc/crypttab), Keys
+	// has their keys (/etc/cryptsetup-keys.d), Mapper the opened ones
+	// (/dev/mapper). DIST-063.
+	Crypttab, Keys, Mapper string
 }
 
 // DefaultPaths are the paths on Kinolune OS.
@@ -52,6 +56,10 @@ var DefaultPaths = Paths{
 	Work:   "/run/alpha-storage",
 	Checks: "/var/lib/kinolune-pools",
 	ByUUID: "/dev/disk/by-uuid",
+
+	Crypttab: "/etc/crypttab",
+	Keys:     "/etc/cryptsetup-keys.d",
+	Mapper:   "/dev/mapper",
 }
 
 // NotifyProgram is mdadm's PROGRAM: it turns a failed disk into a notice.
@@ -200,6 +208,12 @@ type Creator struct {
 	Chown func(path string, uid, gid int) error
 	// Exists tells whether a device node is there (nil: look in /dev).
 	Exists func(string) bool
+	// Encrypt the disks of a new pool. Key is its recovery key afterwards, and
+	// before BringIn what the person typed. Exposed: they know that the disk of
+	// this system is open for everybody, and the key will lie on it.
+	Encrypt bool
+	Key     string
+	Exposed bool
 }
 
 // NewFilesystem returns the UUID of the filesystem just made on devices once
@@ -238,7 +252,7 @@ func NewFilesystem(ctx context.Context, run Runner, p Paths, devices ...string) 
 // array when the layout needs one, btrfs with the plan's profiles, the
 // subvolumes, and mount units that bring it up on every boot. The media
 // subvolume appears in the media folder at once.
-func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (Plan, error) {
+func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (_ Plan, err error) {
 	if err := ValidName(name); err != nil {
 		return Plan{}, err
 	}
@@ -257,6 +271,37 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	poolDir := filepath.Join(c.Paths.Pools, name)
 	if _, err := os.Stat(c.unitPath(poolDir)); err == nil {
 		return Plan{}, fmt.Errorf("a pool named %q exists", name)
+	}
+	crypt := ""
+	if c.Encrypt {
+		if !c.Paths.CanEncrypt() {
+			return Plan{}, &RefusedError{RefuseKeyExposed}
+		}
+		crypt, c.Key = newCryptID(), newKey()
+		if err := c.Paths.writeKey(crypt, c.Key); err != nil {
+			return Plan{}, err
+		}
+		volumes, e := c.encrypt(ctx, name, crypt, disks)
+		if e != nil {
+			_ = os.Remove(c.Paths.keyFile(crypt))
+			return Plan{}, e
+		}
+		for i, v := range volumes {
+			paths[i], sizes[i] = v.Path, v.Size
+		}
+		if plan, err = Compute(goal, sizes); err != nil {
+			return Plan{}, err
+		}
+		defer func() {
+			if _, e := os.Stat(c.unitPath(poolDir)); err != nil && e != nil {
+				if plan.Layout.MDLevel != "" {
+					_, _ = c.Run.Run(context.WithoutCancel(ctx), "", "mdadm", "--stop", "/dev/md/"+name)
+					_ = c.forgetArray(context.WithoutCancel(ctx), name)
+				}
+				c.forgetVolumes(context.WithoutCancel(ctx), crypt, volumes)
+				_ = os.Remove(c.Paths.keyFile(crypt))
+			}
+		}()
 	}
 	run := func(name string, args ...string) (string, error) {
 		out, err := c.Run.Run(ctx, "", name, args...)
@@ -296,46 +341,10 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	}
 	c.waitForUUID(ctx, uuid, devices)
 
-	tmp := filepath.Join(c.Paths.Work, name)
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
+	if err := c.furnish(ctx, devices[0], name); err != nil {
 		return Plan{}, err
 	}
-	if _, err := run("mount", "-o", "subvolid=5", devices[0], tmp); err != nil {
-		return Plan{}, err
-	}
-	for _, sv := range Subvolumes {
-		if _, err := run("btrfs", "subvolume", "create", filepath.Join(tmp, sv)); err != nil {
-			_, _ = run("umount", tmp)
-			return Plan{}, err
-		}
-	}
-	// The media subvolume as the media folder is: group alpha-users may
-	// write, new files keep the group (setgid), like /var/srv/media.
-	if st, err := os.Stat(c.Paths.Media); err == nil {
-		if sys, ok := statOwner(st); ok && c.Chown != nil {
-			_ = c.Chown(filepath.Join(tmp, "media"), sys.uid, sys.gid)
-		}
-		_ = os.Chmod(filepath.Join(tmp, "media"), st.Mode().Perm()|os.ModeSetgid)
-	}
-	// SELinux labels live on the filesystem (one superblock cannot be
-	// mounted twice with different context= options): the subvolumes are
-	// what Samba and the media server read; new files inherit the label.
-	if _, err := run("chcon", "system_u:object_r:var_t:s0", tmp); err != nil {
-		_, _ = run("umount", tmp)
-		return Plan{}, err
-	}
-	for _, sv := range Subvolumes {
-		if _, err := run("chcon", MediaContext, filepath.Join(tmp, sv)); err != nil {
-			_, _ = run("umount", tmp)
-			return Plan{}, err
-		}
-	}
-	if _, err := run("umount", tmp); err != nil {
-		return Plan{}, err
-	}
-	_ = os.Remove(tmp)
-
-	return plan, c.bringIn(ctx, Pool{Name: name, UUID: uuid, Layout: plan.Layout.Describe()})
+	return plan, c.bringIn(ctx, Pool{Name: name, UUID: uuid, Layout: plan.Layout.Describe(), Crypt: crypt})
 }
 
 // noteArray writes the array md into mdadm.conf: it gets its name at every
@@ -375,6 +384,16 @@ func (c *Creator) bringIn(ctx context.Context, x Pool) error {
 		what, poolDir, "subvolid=5,compress=zstd:1,noatime,nosuid,nodev,"+notBound, "")
 	if x.Title != "" {
 		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+titleKey+x.Title+"\n", 1)
+	}
+	if x.Crypt != "" {
+		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+cryptKey+x.Crypt+"\n", 1)
+	}
+	if x.System {
+		how := "open"
+		if x.Encrypted {
+			how = "encrypted"
+		}
+		pool = strings.Replace(pool, "[Unit]\n", "[Unit]\n"+systemKey+how+"\n", 1)
 	}
 	units := map[string]string{
 		c.unitPath(poolDir): pool,
@@ -493,6 +512,11 @@ type Pool struct {
 	Layout string `json:"layout"`
 	// UUID of its filesystem.
 	UUID string `json:"uuid,omitempty"`
+	// Encrypted: its disks are; Crypt is the id of its key.
+	Encrypted bool   `json:"encrypted"`
+	Crypt     string `json:"-"`
+	// System: a part of the disk of the system (DIST-077).
+	System bool `json:"system,omitempty"`
 	// Mounted: its top level is mounted now.
 	Mounted bool `json:"mounted"`
 	// Size and Free of the filesystem, bytes (0 when not mounted).
@@ -509,7 +533,7 @@ func List(p Paths) []Pool {
 		if err != nil {
 			continue
 		}
-		var where, desc, uuid, title string
+		var where, desc, uuid, title, crypt, system string
 		for _, l := range strings.Split(string(data), "\n") {
 			if v, ok := strings.CutPrefix(l, "Where="); ok {
 				where = v
@@ -520,11 +544,17 @@ func List(p Paths) []Pool {
 			if v, ok := strings.CutPrefix(l, titleKey); ok {
 				title = v
 			}
+			if v, ok := strings.CutPrefix(l, cryptKey); ok && cryptIDRE.MatchString(v) {
+				crypt = v
+			}
+			if v, ok := strings.CutPrefix(l, systemKey); ok {
+				system = v
+			}
 			if v, ok := strings.CutPrefix(l, "What=/dev/disk/by-uuid/"); ok {
 				uuid = v
 			}
 		}
-		pool := Pool{Name: filepath.Base(where), Title: title, UUID: uuid}
+		pool := Pool{Name: filepath.Base(where), Title: title, UUID: uuid, Crypt: crypt, System: system != "", Encrypted: crypt != "" || system == "encrypted"}
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}

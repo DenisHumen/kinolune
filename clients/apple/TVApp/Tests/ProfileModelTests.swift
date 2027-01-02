@@ -6,6 +6,32 @@
 import XCTest
 @testable import TVApp
 
+/// A library whose family comes after the launch (BUG-795).
+private final class LateProfiles: ProfileService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var inner = FixtureProfiles.single()
+    private var now: FixtureProfiles { lock.withLock { inner } }
+
+    func arrive(_ family: FixtureProfiles) { lock.withLock { inner = family } }
+
+    func profiles() throws -> [TVProfile] { now.profiles() }
+    func activeProfile() throws -> TVProfile { now.activeProfile() }
+    func hasParentPin() throws -> Bool { now.hasParentPin() }
+    func switchProfile(id: Int64, pin: String?, parentToken: String?) throws -> TVProfile {
+        try now.switchProfile(id: id, pin: pin, parentToken: parentToken)
+    }
+
+    func verifyParentPin(_ pin: String) throws -> PinOutcome { now.verifyParentPin(pin) }
+    func verifyProfilePin(id: Int64, pin: String, orParent: Bool) throws -> PinOutcome {
+        now.verifyProfilePin(id: id, pin: pin, orParent: orParent)
+    }
+
+    func pinState() throws -> PinOutcome { now.pinState() }
+    func parentAuthorized(token: String?) throws -> Bool { now.parentAuthorized(token: token) }
+    func endParentSession() { now.endParentSession() }
+    func status() throws -> TVLibraryStatus { now.status() }
+}
+
 @MainActor
 final class ProfileModelTests: XCTestCase {
     private func defaults(appLock: Bool = false) -> UserDefaults {
@@ -49,6 +75,76 @@ final class ProfileModelTests: XCTestCase {
         store.set(false, forKey: ProfileModel.Key.pickerAtLaunch)
         let model = ProfileModel(defaults: store)
         await model.start(service: FixtureProfiles.household())
+        XCTAssertNil(model.gate)
+    }
+
+    // BUG-795: signed in on an empty TV: who watches is asked when the
+    // family comes, before its lists are read, and once.
+    func testProfilesThatArriveLaterAskWhoIsWatching() async throws {
+        let service = LateProfiles()
+        let browse = BrowseModel { FixtureLibrary() }
+        let model = ProfileModel(defaults: defaults())
+        model.follow(browse)
+        await browse.onOpened?(service)
+        XCTAssertTrue(model.started)
+        XCTAssertNil(model.gate)
+        await browse.onOpened?(service)
+        XCTAssertNil(model.gate)
+
+        service.arrive(.household())
+        var video = true
+        model.isCovered = { video }
+        await browse.onOpened?(service)
+        XCTAssertNil(model.gate, "the video is not closed")
+        video = false
+        await browse.onOpened?(service)
+        XCTAssertEqual(model.gate, .picker(cancellable: false))
+        // The profile the TV is in asks its PIN, as at launch.
+        await model.choose(profile(FixtureProfiles.parentID, in: model))
+        let pad = try XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(pad.purpose, .confirm(profile(FixtureProfiles.parentID, in: model)))
+        await model.submit(FixtureProfiles.parentPin, for: pad)
+        XCTAssertNil(model.gate)
+        await browse.onOpened?(service)
+        XCTAssertNil(model.gate)
+    }
+
+    // BUG-795: tvOS purged the library of a TV with App Lock.
+    func testAppLockAsksWhenTheFamilyIsBack() async throws {
+        let service = LateProfiles()
+        let model = ProfileModel(defaults: defaults(appLock: true))
+        await model.start(service: service)
+        XCTAssertNil(model.gate)
+        service.arrive(.household())
+        await model.askLate()
+        let lock = try XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(lock.purpose, .appLock)
+        await model.submit(FixtureProfiles.parentPin, for: lock)
+        XCTAssertEqual(model.gate, .picker(cancellable: false))
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        XCTAssertNil(model.gate)
+        await model.askLate()
+        XCTAssertNil(model.gate)
+    }
+
+    // The profiles come first, the parent PIN after the choice.
+    func testAppLockAsksAlsoWhenThePinComesLast() async throws {
+        let service = LateProfiles()
+        let model = ProfileModel(defaults: defaults(appLock: true))
+        await model.start(service: service)
+        service.arrive(FixtureProfiles(
+            profiles: [TVProfile(id: 1, name: "Parent"), TVProfile(id: 2, name: "Guest")], pins: [:], active: 1
+        ))
+        await model.askLate()
+        XCTAssertEqual(model.gate, .picker(cancellable: false))
+        await model.choose(profile(1, in: model))
+        XCTAssertNil(model.gate)
+
+        service.arrive(.household())
+        await model.askLate()
+        let lock = try XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(lock.purpose, .appLock)
+        await model.submit(FixtureProfiles.parentPin, for: lock)
         XCTAssertNil(model.gate)
     }
 
@@ -337,7 +433,7 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(source.unreachable)
         source.lastErrorAt = scanned.addingTimeInterval(60)
         XCTAssertTrue(source.unreachable)
-        XCTAssertEqual(StatusView.state(of: source), "Unreachable: timed out")
+        XCTAssertEqual(StatusView.state(of: source), "Not answering")
         XCTAssertEqual(StatusView.state(of: TVSourceStatus(id: 2, name: "N", kind: "local", uri: "file:///")),
                        "Not scanned")
     }
@@ -373,8 +469,35 @@ final class EntitlementsTests: XCTestCase {
         for feature in PlusFeature.allCases {
             XCTAssertFalse(LocalFree().allows(feature), feature.rawValue)
         }
+        // BUG-727: nothing is promised that this app cannot do (the own
+        // server away from home: SUB-053).
+        XCTAssertEqual(PlusSettings.rows.map(\.feature), [.remoteRelay, .cloudSync])
         XCTAssertEqual(PlusSettings.state(of: .remoteRelay, in: LocalFree()), "Needs Kinolune+")
         XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: GrantedEntitlements(features: [.cloudSync])), "Included")
+    }
+
+    /// BUG-734: no row that only says what the account lacks.
+    func testSettingsShowOnlyWhatTheAccountHas() {
+        XCTAssertTrue(PlusSettings.shown(in: LocalFree()).isEmpty)
+        XCTAssertEqual(
+            PlusSettings.shown(in: GrantedEntitlements(features: [.cloudSync, .push])).map(\.feature), [.cloudSync]
+        )
+        XCTAssertEqual(PlusSettings.shown(in: GrantedEntitlements(features: Set(PlusFeature.allCases))), PlusSettings.rows)
+    }
+
+    /// SUB-053: the row says why our relay does not work, to a subscriber only.
+    func testTheRowSaysWhyOurRelayDoesNotWork() {
+        let plus = GrantedEntitlements(features: [.remoteRelay, .cloudSync])
+        func text(_ blocked: String?) -> String { PlusSettings.state(of: .remoteRelay, in: plus, blocked: blocked) }
+        XCTAssertEqual(text(nil), "Included")
+        XCTAssertEqual(text("unreachable"), "Included")
+        XCTAssertEqual(text("relay_not_ready"), "Coming soon")
+        XCTAssertEqual(text("relay_limit_reached"), "Limit reached")
+        XCTAssertEqual(text("relay_full"), "Limit reached")
+        XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: plus, blocked: "relay_not_ready"), "Included")
+        XCTAssertEqual(
+            PlusSettings.state(of: .remoteRelay, in: LocalFree(), blocked: "relay_not_ready"), "Needs Kinolune+"
+        )
     }
 
     /// The stable names of pa-runtime `Feature::ALL` (ADR-0136 §2).

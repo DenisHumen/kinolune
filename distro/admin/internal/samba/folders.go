@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -43,10 +44,44 @@ type Folder struct {
 	Trash bool `json:"trash"`
 	// Versions shows the "Previous Versions" of the pool in this folder.
 	Versions bool `json:"versions"`
-	// MoveTo: the pool the files are being copied to; nobody writes meanwhile.
-	MoveTo string `json:"move_to,omitempty"`
+	// MoveTo: the pool the files are being copied to, since MoveSince. People
+	// work in the folder meanwhile; only for the last look it is closed for
+	// writing, and MoveDir is then its place there.
+	MoveTo     string     `json:"move_to,omitempty"`
+	MoveSince  *time.Time `json:"move_since,omitempty"`
+	MoveClosed bool       `json:"move_closed,omitempty"`
+	MoveDir    string     `json:"move_dir,omitempty"`
+	// Carry: the folder is in its new place, its previous versions are still
+	// on their way (DIST-072).
+	Carry *Carry `json:"carry,omitempty"`
 	// MoveError: why the last move did not happen ("no_room", "failed").
 	MoveError string `json:"move_error,omitempty"`
+}
+
+// Carry is where the previous versions of a moved folder come from.
+type Carry struct {
+	Pool string `json:"pool"`
+	Dir  string `json:"dir"`
+	// Last version of the old pool and Fresh of the new one have the files of
+	// the moment of the move.
+	Last  string `json:"last"`
+	Fresh string `json:"fresh"`
+	// Before: versions from this one on are done.
+	Before string `json:"before,omitempty"`
+}
+
+// Busy: a move of the folder is not over.
+func (f Folder) Busy() bool { return f.MoveTo != "" || f.Carry != nil }
+
+// Settled is the folder without a move.
+func (f Folder) Settled() Folder {
+	f.MoveTo, f.MoveSince, f.MoveClosed, f.MoveDir, f.MoveError, f.Carry = "", nil, false, "", "", nil
+	return f
+}
+
+// Uses: the folder needs the pool, or will.
+func (f Folder) Uses(pool string) bool {
+	return f.Pool == pool || f.MoveTo == pool || f.Carry != nil && f.Carry.Pool == pool
 }
 
 var idRE = regexp.MustCompile(`^[0-9a-f]{12}$`)
@@ -126,7 +161,7 @@ func (f Folder) render(w func(string, ...any)) {
 	}
 	w("    valid users = %s", valid)
 	switch readers, writers := f.who(Read), f.who(Write); {
-	case f.MoveTo != "":
+	case f.MoveClosed:
 		w("    read only = yes")
 	case f.Everyone == Write:
 		w("    read only = no")

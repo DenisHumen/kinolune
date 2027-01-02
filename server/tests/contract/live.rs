@@ -263,6 +263,37 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("DELETE", "/api/v1/libraries/999", 404)],
         ),
         (
+            "GET /api/v1/libraries/{id}/uploads/{key}",
+            vec![
+                call(
+                    "GET",
+                    "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4",
+                    404,
+                ),
+                call(
+                    "GET",
+                    "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=run.sh&size=4",
+                    400,
+                ),
+            ],
+        ),
+        (
+            "PUT /api/v1/libraries/{id}/uploads/{key}",
+            vec![call(
+                "PUT",
+                "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4&offset=0",
+                404,
+            )],
+        ),
+        (
+            "DELETE /api/v1/libraries/{id}/uploads/{key}",
+            vec![call(
+                "DELETE",
+                "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4",
+                404,
+            )],
+        ),
+        (
             "GET /api/v1/deletions",
             vec![call("GET", "/api/v1/deletions", 200)],
         ),
@@ -304,10 +335,43 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             )],
         ),
         (
+            "GET /api/v1/metadata/picture",
+            vec![call(
+                "GET",
+                "/api/v1/metadata/picture?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw342%2Fa.jpg",
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/system/name",
+            vec![call("GET", "/api/v1/system/name", 401)],
+        ),
+        (
             "PUT /api/v1/system/name",
             vec![
                 json("PUT", "/api/v1/system/name", r#"{"name":"Den"}"#, 200),
                 json("PUT", "/api/v1/system/name", r#"{"name":"a\nb"}"#, 400),
+            ],
+        ),
+        (
+            "GET /api/v1/system/language",
+            vec![call("GET", "/api/v1/system/language", 401)],
+        ),
+        (
+            "PUT /api/v1/system/language",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/system/language",
+                    r#"{"language":"uk-UA"}"#,
+                    200,
+                ),
+                json(
+                    "PUT",
+                    "/api/v1/system/language",
+                    r#"{"language":"uk"}"#,
+                    400,
+                ),
             ],
         ),
         (
@@ -409,6 +473,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
         (
             "GET /api/v1/search",
             vec![call("GET", "/api/v1/search?q=dune", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}/lyrics",
+            vec![call("GET", "/api/v1/files/1/lyrics", 401)],
         ),
         (
             "GET /api/v1/files/{id}",
@@ -657,6 +725,20 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/system/install-count", 200)],
         ),
         (
+            "GET /api/v1/system/night-update",
+            vec![call("GET", "/api/v1/system/night-update", 200)],
+        ),
+        // No timer on this computer: nothing to switch.
+        (
+            "PUT /api/v1/system/night-update",
+            vec![json(
+                "PUT",
+                "/api/v1/system/night-update",
+                r#"{"enabled":false}"#,
+                400,
+            )],
+        ),
+        (
             "PUT /api/v1/system/install-count",
             vec![
                 json(
@@ -667,6 +749,39 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 ),
                 json("PUT", "/api/v1/system/install-count", "[]", 400),
             ],
+        ),
+        // SUB-044: a build without the account service; the sign-in itself is
+        // tests/account.rs.
+        (
+            "GET /api/v1/system/account",
+            vec![call("GET", "/api/v1/system/account", 200)],
+        ),
+        (
+            "PUT /api/v1/system/account",
+            vec![
+                json("PUT", "/api/v1/system/account", r#"{"moves":true}"#, 200),
+                json("PUT", "/api/v1/system/account", r#"{"stays":true}"#, 400),
+            ],
+        ),
+        (
+            "DELETE /api/v1/system/account",
+            vec![
+                call("DELETE", "/api/v1/system/account", 200),
+                call("DELETE", "/api/v1/system/account?close=true", 200),
+            ],
+        ),
+        (
+            "POST /api/v1/system/account/sign-in",
+            vec![json(
+                "POST",
+                "/api/v1/system/account/sign-in",
+                r#"{"provider":"google"}"#,
+                400,
+            )],
+        ),
+        (
+            "DELETE /api/v1/system/account/sign-in",
+            vec![call("DELETE", "/api/v1/system/account/sign-in", 200)],
         ),
         ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
         // Hardware transcoding (SRV-009): read and test again; the runs
@@ -696,6 +811,12 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
         (
             "DELETE /api/v1/anidb",
             vec![call("DELETE", "/api/v1/anidb", 204)],
+        ),
+        // PLAY-020: a virtual drive is in `server/tests/discs.rs`.
+        ("GET /api/v1/discs", vec![call("GET", "/api/v1/discs", 401)]),
+        (
+            "GET /api/v1/discs/{id}/clips/{name}",
+            vec![call("GET", "/api/v1/discs/0a/clips/00010.m2ts", 401)],
         ),
         (
             "GET /api/v1/files/{id}/trickplay",

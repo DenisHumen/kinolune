@@ -27,6 +27,11 @@ protocol LibrarySetup: Sendable {
     func cloudSync() throws -> FamilyCloud
     func setCloudSync(_ on: Bool) throws -> FamilyCloud
     func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud
+    /// SUB-051: brings this device to the others of the account, or makes
+    /// room for them.
+    func accountStep(base: URL, account: String, token: String, agreed: Bool, moves: Bool) throws -> FamilyAccount
+    /// The person signed in here: a removed device may come back.
+    func accountForgive()
     /// SUB-039: this device in its family.
     var deviceID: String { get }
     /// SUB-039: whether Kinolune+ covers the remote away from home, and
@@ -38,6 +43,18 @@ protocol LibrarySetup: Sendable {
     func awayFrame(_ json: String)
     /// What the core wants posted for devices away from home.
     func listenAway(_ post: @escaping @Sendable (String) -> Void)
+    /// SUB-053: whether Kinolune+ covers our relay to the own servers, and
+    /// until when (nil: until the next call).
+    func allowRelay(_ allowed: Bool, until: Date?)
+    /// Grants this Apple TV and the own servers our relay for some days;
+    /// throws ``RelayGrantError``.
+    func relayGrant(base: URL, account: String, token: String) throws -> RelayGrant
+    /// The own servers that use our relay, by their nodes; asks nothing over
+    /// the network.
+    func relayServers() -> [String]
+    /// The Apple TV is in another network: the ways to the own servers are
+    /// looked for again.
+    func networkChanged()
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -47,6 +64,8 @@ protocol LibrarySetup: Sendable {
     func add(_ form: NewSourceForm) throws -> AddedSource
     /// Every source (nil) or one; returns when it is done.
     func fill(source: Int64?, listener: FillListener) throws -> FillReport
+    /// Only the titles, posters and descriptions of what was read (BUG-806).
+    func describe(listener: FillListener) throws -> FillReport
     func stopFilling()
     /// Sources never read to the end here, as one of another device.
     func sourcesToFill() -> [Int64]
@@ -60,6 +79,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     init(library: CoreLibrary, layout: StorageLayout, name: String) throws {
         browser = library.browser
         cache = layout.cacheDirectory.appendingPathComponent("metadata", isDirectory: true)
+        // SYNC-027: what the other devices know comes instead of a scan.
+        do { try library.browser.shareReady(cacheDir: cache.path) } catch {
+            print("Ready library not shared: \(error)")
+        }
         let data = layout.dataDirectory.appendingPathComponent("family", isDirectory: true)
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         family = try FamilySync.open(
@@ -101,6 +124,14 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         try family.cloudSyncNow(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
     }
 
+    func accountStep(base: URL, account: String, token: String, agreed: Bool, moves: Bool) throws -> FamilyAccount {
+        try family.accountStep(
+            baseUrl: base.absoluteString, accountId: account, serviceToken: token, agreed: agreed, moves: moves
+        )
+    }
+
+    func accountForgive() { family.accountForgive() }
+
     private final class Away: FamilyAwayListener, @unchecked Sendable {
         let post: @Sendable (String) -> Void
         init(_ post: @escaping @Sendable (String) -> Void) { self.post = post }
@@ -116,6 +147,17 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func awayFrame(_ json: String) { _ = family.awayFrame(json: json) }
     func listenAway(_ post: @escaping @Sendable (String) -> Void) { family.listenAway(listener: Away(post)) }
 
+    func allowRelay(_ allowed: Bool, until: Date?) {
+        browser.setRelayAllowed(allowed: allowed, untilMs: until.map { Int64($0.timeIntervalSince1970 * 1000) })
+    }
+
+    func relayGrant(base: URL, account: String, token: String) throws -> RelayGrant {
+        try browser.relayGrant(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
+    }
+
+    func relayServers() -> [String] { browser.relayServers() }
+    func networkChanged() { browser.networkChanged() }
+
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
     func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
     func cancelOffer() { family.setupCancel() }
@@ -129,6 +171,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         try browser.fillLibrary(
             sourceId: source, cacheDir: cache.path, language: Self.language, listener: listener
         )
+    }
+
+    func describe(listener: FillListener) throws -> FillReport {
+        try browser.describeLibrary(cacheDir: cache.path, language: Self.language, listener: listener)
     }
 
     func stopFilling() { browser.stopFilling() }
@@ -175,7 +221,10 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
 
     func start() {}
     func stop() {}
-    func listen(_: FamilyListener) {}
+    private var listener: FamilyListener?
+    func listen(_ listener: FamilyListener) { lock.withLock { self.listener = listener } }
+    /// The family changed (tests).
+    func change(_ change: FamilyChange) { lock.withLock { listener }?.onChange(change: change) }
     /// What the family was sent, in order (tests).
     private var sent: [String] = []
     var told: [String] { lock.withLock { sent } }
@@ -208,6 +257,14 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         }
     }
 
+    /// What the account step answers, and how often a removal was forgiven (tests).
+    var accountAnswer: FamilyAccount = .unsupported
+    private(set) var forgiven = 0
+    func accountStep(base _: URL, account _: String, token _: String, agreed _: Bool, moves _: Bool) -> FamilyAccount {
+        accountAnswer
+    }
+
+    func accountForgive() { lock.withLock { forgiven += 1 } }
     func cloudSyncNow(base _: URL, account _: String, token _: String) -> FamilyCloud {
         lock.withLock {
             rounds += 1
@@ -232,6 +289,36 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func listenAway(_ post: @escaping @Sendable (String) -> Void) { lock.withLock { postAway = post } }
     /// The core has a frame for a device away from home (tests).
     func sendAway(_ body: String) { lock.withLock { postAway }?(body) }
+
+    /// SUB-053: what was asked about our relay, in order (tests).
+    private var relayCalls: [String] = []
+    var relayLog: [String] { lock.withLock { relayCalls } }
+    private var relaySays: Result<RelayGrant, Error> = .success(RelayGrant(
+        servers: 1, url: "https://relay.invalid", expiresMs: nil, told: 1, waiting: 0, refused: nil
+    ))
+    /// What the next grants answer (tests).
+    var relayAnswer: Result<RelayGrant, Error> {
+        get { lock.withLock { relaySays } }
+        set { lock.withLock { relaySays = newValue } }
+    }
+
+    private var relayNodes = ["n1"]
+    /// The own servers at our relay (tests).
+    var relayHomes: [String] {
+        get { lock.withLock { relayNodes } }
+        set { lock.withLock { relayNodes = newValue } }
+    }
+
+    func relayServers() -> [String] { relayHomes }
+    func allowRelay(_ allowed: Bool, until _: Date?) { lock.withLock { relayCalls.append("allowed \(allowed)") } }
+    func relayGrant(base _: URL, account _: String, token _: String) throws -> RelayGrant {
+        try lock.withLock { () -> Result<RelayGrant, Error> in
+            relayCalls.append("grant")
+            return relaySays
+        }.get()
+    }
+
+    func networkChanged() { lock.withLock { relayCalls.append("network") } }
 
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")
@@ -263,14 +350,16 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         lock.withLock { stopped = false }
         for (stage, total) in [(FillStage.listing, UInt64(0)), (.reading, 40), (.details, 20)] {
             for step in 1 ... 12 {
-                if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], cancelled: true) }
+                if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], detailsFailed: false, cancelled: true) }
                 Thread.sleep(forTimeInterval: 0.15)
                 let files = stage == .listing ? UInt64(step * 3) : 40
                 listener.onProgress(progress: FillProgress(stage: stage, files: files, done: total * UInt64(step) / 12, total: total))
             }
         }
-        return FillReport(files: 40, errors: [], cancelled: false)
+        return FillReport(files: 40, errors: [], detailsFailed: false, cancelled: false)
     }
+
+    func describe(listener: FillListener) throws -> FillReport { try fill(source: nil, listener: listener) }
 
     func stopFilling() { lock.withLock { stopped = true } }
     func sourcesToFill() -> [Int64] { lock.withLock { arrived } }

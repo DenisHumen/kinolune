@@ -483,6 +483,30 @@ void main() {
     },
   );
 
+  // UI-076: what the opening leaves out must still come.
+  test('a library closed in order is checked soon after it is open', () async {
+    final dataDir = p.join(tmp.path, 'data');
+    final first = await openAppLibrary(dataDir);
+    expect(await (first.library as RustLibrary).checkpoint(), isTrue);
+    await first.library.close();
+    final copies = Directory(p.join(dataDir, 'backups'));
+    bool copied() => copies.existsSync() && copies.listSync().isNotEmpty;
+    expect(copied(), isFalse);
+
+    RustLibrary.integrityCheckAfterOpen = const Duration(milliseconds: 200);
+    addTearDown(
+      () => RustLibrary.integrityCheckAfterOpen = const Duration(seconds: 10),
+    );
+    final lib = (await openAppLibrary(dataDir)).library;
+    expect(copied(), isFalse, reason: 'nothing before the library is open');
+    // The check found it healthy, so it has made the daily copy.
+    for (var i = 0; i < 100 && !copied(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(copied(), isTrue);
+    await lib.close();
+  });
+
   test('an older v0 backup is never overwritten', () async {
     final dataDir = p.join(tmp.path, 'data');
     final v0Path = await v0Library(dataDir);
@@ -686,6 +710,30 @@ void main() {
     expect(after.episodes.first.progress?.positionMs, 60000);
     expect(after.episodes.first.unseen, isFalse);
     expect(after.episodes.last.unseen, isTrue);
+  });
+
+  test('marking a show watched at once asks for its achievements '
+      '(BUG-731)', () async {
+    final lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
+    addTearDown(lib.close);
+    await addMedia(lib);
+    await lib.scan().drain<void>();
+    await pumpEventQueue();
+    final show = (await lib.shows().first).single;
+    final ids = [for (final e in await lib.episodes(show.id).first) e.id];
+    var due = 0;
+    final sub = lib.achievementsDue.listen((_) => due++);
+    addTearDown(sub.cancel);
+
+    final marks = watchMarksOf(lib)!;
+    expect(await marks.setWatchedMany(ids, watched: true), hasLength(2));
+    await pumpEventQueue();
+    expect(due, 1);
+    // Nothing changed, or nothing was watched: nothing to earn.
+    await marks.setWatchedMany(ids, watched: true);
+    await marks.setWatchedMany(ids, watched: false);
+    await pumpEventQueue();
+    expect(due, 1);
   });
 
   test(

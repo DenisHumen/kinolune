@@ -23,9 +23,13 @@
 //	                                       (alpha-pool-health.timer, every 5 minutes;
 //	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
-// A new or worse notice also goes to ntfy when /etc/alpha/notify.json has
-// {"ntfy_url": "https://ntfy.sh/<topic>"}, worded in the installation's
-// language. The admin page lists the notices (/var/lib/alpha/notify).
+//	alpha-notify started | stopped         how the computer went down the last time
+//	                                       (kinolune-last-stop.service, BUG-852)
+//	alpha-notify send                      what is new goes out by mail and ntfy, as
+//	                                       /etc/alpha/notify.json says (kinolune-notify.path
+//	                                       and .timer, DIST-073)
+//
+// The admin page lists the notices (/var/lib/alpha/notify).
 package main
 
 import (
@@ -39,6 +43,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"os/signal"
 	"regexp"
 	"slices"
 	"strconv"
@@ -50,13 +55,14 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 var log = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub …")
+		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub|started|stopped …")
 		os.Exit(2)
 	}
 	limit := 12 * time.Hour
@@ -66,6 +72,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	store := &notify.Store{Dir: notify.DefaultDir}
+	stops := notify.Stops{Root: "/", Dir: notify.DefaultDir}
 	var err error
 	switch os.Args[1] {
 	case "mdadm":
@@ -83,12 +90,28 @@ func main() {
 	case "space":
 		err = space(ctx, store)
 	case "scrub":
-		err = scrub(ctx, store)
+		ctx, done := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+		defer done()
+		err = tasks.Default().Run(ctx, "", tasks.Task{Kind: "scrub", CanStop: true}, nil, func(ctx context.Context) error { return scrub(ctx, store) })
+		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, tasks.ErrStopped) {
+			err = nil
+		}
 	case "health":
 		if e := storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, false); e != nil {
 			log.Error("mounts of the pools", "err", e)
 		}
-		err = errors.Join(health(ctx, store), archives(ctx, store))
+		err = errors.Join(health(ctx, store), archives(ctx, store), privhelper.New(nil, log).Repair(ctx))
+	case "send":
+		host, _ := os.Hostname()
+		err = (&notify.Sender{Store: store, Settings: notify.SettingsPath, Sent: notify.SentPath, Language: notify.Language(), Host: host, Now: time.Now, Log: log}).Send(ctx)
+	case "started":
+		var n notify.Notice
+		var ok bool
+		if n, ok, err = stops.Started(); ok {
+			err = errors.Join(err, add(ctx, store, n))
+		}
+	case "stopped":
+		err = stops.Stopped()
 	case "busy":
 		busy(ctx)
 	case "mounts":
@@ -390,7 +413,13 @@ func scrub(ctx context.Context, store *notify.Store) error {
 		if storage.ReadOnly(dir) {
 			continue // a disk is missing: nothing to compare with, nothing may be put right
 		}
-		out, err := exec.CommandContext(ctx, "btrfs", "scrub", "start", "-B", "-R", dir).CombinedOutput()
+		cmd := exec.CommandContext(ctx, "btrfs", "scrub", "start", "-B", "-R", dir)
+		// Killing it would leave the kernel at work.
+		cmd.Cancel = func() error { return exec.Command("btrfs", "scrub", "cancel", dir).Run() }
+		out, err := cmd.CombinedOutput()
+		if ctx.Err() != nil {
+			return context.Cause(ctx) // neither good nor bad: the next one is in a month
+		}
 		errs, fixed := 0, 0
 		uncorrectable := 0
 		for _, m := range statRE.FindAllStringSubmatch(string(out), -1) {

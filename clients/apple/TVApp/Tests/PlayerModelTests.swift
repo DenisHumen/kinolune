@@ -63,7 +63,11 @@ final class FakePlayerBackend: PlayerBackend {
         emit(.position(positionMs: positionMs, bufferedMs: positionMs))
     }
 
-    func setRate(_ rate: Double) throws { self.rate = rate }
+    func setRate(_ rate: Double) throws {
+        self.rate = rate
+        emit(.rateChanged(rate: rate))
+    }
+
     func setVolume(_ volume: Double) throws { emit(.volumeChanged(volume: volume)) }
     func setAudioTrack(_ id: String?) throws {
         audio = id
@@ -92,6 +96,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var _saves: [Save] = []
     private var _passwords: [Int64: String] = [:]
+    /// Only this password opens the source; nil: any.
+    var rightPassword: String?
     var resumeMs: UInt64 = 0
     /// Items in HDR and MP4, which the core gives to the system player.
     var systemPlayer: Set<String> = []
@@ -105,6 +111,26 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     var seekPreviews: SeekPreviews?
     /// Runs inside `checkPlay` (off the main actor), as a slow NAS would.
     var duringCheck: ((String) -> Void)?
+
+    /// SUB-053: the way to the own server, the size of its films and what it
+    /// answers for a lower quality.
+    var link = AwayLink(away: false, relayed: false, capKbps: nil, linkKbps: nil)
+    var fileSize: UInt64?
+    var live: String?
+    /// Runs while the server is asked (off the main actor).
+    var duringLive: (() -> Void)?
+    private var _liveAsked: [String] = []
+    /// «kbps audio subtitle», in order.
+    var liveAsked: [String] { lock.withLock { _liveAsked } }
+
+    func awayLink(sourceID _: Int64) -> AwayLink { link }
+    func serverFileSize(_: PlayTarget) -> UInt64? { fileSize }
+    func liveURI(_: PlayTarget, kbps: UInt32, audio: UInt32?, subtitle: UInt32?) -> String? {
+        let number = { (n: UInt32?) in n.map { String($0) } ?? "-" }
+        lock.withLock { _liveAsked.append("\(kbps) \(number(audio)) \(number(subtitle))") }
+        duringLive?()
+        return live
+    }
 
     var saves: [Save] { lock.withLock { _saves } }
     var passwords: [Int64: String] { lock.withLock { _passwords } }
@@ -139,7 +165,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
 
     func checkPlay(_ target: PlayTarget) -> PlayCheck {
         duringCheck?(target.itemId)
-        if askPassword, lock.withLock({ _passwords[target.sourceId] }) == nil {
+        let typed = lock.withLock { _passwords[target.sourceId] }
+        if askPassword, typed == nil || rightPassword != nil && typed != rightPassword {
             return .passwordNeeded(sourceId: target.sourceId, sourceName: "NAS", username: "viewer")
         }
         return check
@@ -192,13 +219,17 @@ final class PlayerModelTests: XCTestCase {
         addTeardownBlock { UserDefaults.standard.set(before, forKey: PlayerBackends.ownEngineKey) }
     }
 
-    private func model(_ id: String = "m1") -> PlayerModel {
+    private func model(
+        _ id: String = "m1", pace: PlayerModel.QualityPace = .init(),
+        reconnect: @escaping @MainActor () async -> Bool = { false }
+    ) -> PlayerModel {
         let backend = backend!
         return PlayerModel(
             itemID: id, library: library,
             makeBackend: { _ in backend },
             now: { [unowned self] in self.clock },
-            autosaveInterval: 10, osdHideDelay: 60
+            autosaveInterval: 10, osdHideDelay: 60,
+            makeMPV: { backend }, reconnect: reconnect, pace: pace
         )
     }
 
@@ -488,6 +519,356 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(backend.opened.count, 1)
     }
 
+    /// BUG-734: every wrong password is answered, not only the first one.
+    func testEachWrongPasswordIsRefusedAnew() async {
+        library.askPassword = true
+        library.rightPassword = "right"
+        let m = model()
+        await m.start()
+        var seen: [PlayerModel.Phase] = []
+        let phases = m.$phase.dropFirst().sink { seen.append($0) }
+        defer { phases.cancel() }
+        let asked = PlayerModel.PasswordRequest(sourceID: 7, sourceName: "NAS", username: "viewer")
+        var checking = asked, refused = asked, again = asked
+        checking.checking = true
+        refused.refused = true
+        again.refused = true
+        again.checking = true
+        await m.submitPassword("wrong")
+        await m.submitPassword("wrong too")
+        XCTAssertEqual(seen, [checking, refused, again, refused].map(PlayerModel.Phase.needsPassword))
+        await m.submitPassword("right")
+        XCTAssertEqual(m.phase, .playing)
+    }
+
+    /// BUG-734: another password waits for the answer about this one.
+    func testOnePasswordIsTriedAtATime() async {
+        library.askPassword = true
+        library.rightPassword = "right"
+        let m = model()
+        await m.start()
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 0.1) }
+        let first = Task { await m.submitPassword("wrong") }
+        while m.phase == .needsPassword(.init(sourceID: 7, sourceName: "NAS", username: "viewer")) { await Task.yield() }
+        await m.submitPassword("right")
+        await first.value
+        XCTAssertEqual(library.passwords[7], "wrong")
+    }
+
+    // MARK: Try again, from the beginning (BUG-734)
+
+    func testASourceThatWakesUpIsTriedAgain() async {
+        library.check = .unreachable(details: "timed out")
+        library.resumeMs = 600_000
+        let m = await started()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        XCTAssertEqual(m.lastError, "timed out")
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [600_000])
+        // Nothing to try again while it plays.
+        await m.retry()
+        XCTAssertEqual(backend.opened.count, 1)
+        XCTAssertFalse(backend.closed)
+    }
+
+    func testAFilmThatStoppedGoesOnInANewEngine() async {
+        let second = FakePlayerBackend()
+        var made = [backend!, second]
+        let m = PlayerModel(itemID: "m1", startAt: 0, library: library, makeBackend: { _ in made.removeFirst() })
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        m.openPanel(.audio)
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        // The place it stopped at, not the beginning it was started from.
+        await m.retry()
+        await settle()
+        XCTAssertTrue(backend.closed)
+        XCTAssertTrue(m.backend === second)
+        XCTAssertEqual(second.opened.map(\.startPositionMs), [900_000])
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertNil(m.panel)
+    }
+
+    func testAFilmGoesOnByItselfWhenItsSourceIsBack() async {
+        let m = model(pace: .init(ask: .milliseconds(20)))
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        XCTAssertEqual(backend.opened.count, 1)
+        library.check = .ready
+        await until("it goes on") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 900_000)
+        // BUG-804: the source may have seemed to be there too early, so it is
+        // tried again.
+        await stopsAgain(upTo: 1 + PlayerModel.comebackLimit)
+        XCTAssertEqual(m.phase, .playing)
+        // Past that place the count starts anew.
+        backend.emit(.position(positionMs: 920_000, bufferedMs: 920_000))
+        await settle()
+        await stopsAgain(upTo: 1 + 2 * PlayerModel.comebackLimit)
+        // It always stops there although the source is there: a broken file.
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+        XCTAssertEqual(backend.opened.count, 1 + 2 * PlayerModel.comebackLimit)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 920_000)
+        // «Try again» gives it all the tries once more.
+        await m.retry()
+        await settle()
+        await stopsAgain(upTo: 3 + 2 * PlayerModel.comebackLimit)
+        m.stop()
+    }
+
+    /// BUG-804: paused before the source went away: back, but still paused.
+    func testAPausedFilmComesBackPaused() async {
+        let m = model(pace: .init(ask: .milliseconds(20)))
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        m.playPause()
+        await settle()
+        XCTAssertFalse(m.playing)
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        library.check = .ready
+        await until("it is opened") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(backend.opened.last?.play, false)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 900_000)
+        // «Try again» is a wish to watch.
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(backend.opened.last?.play, true)
+        m.stop()
+    }
+
+    /// The source stops the film and it goes on, until it was opened `count`
+    /// times.
+    private func stopsAgain(upTo count: Int) async {
+        while backend.opened.count < count {
+            let next = backend.opened.count + 1
+            backend.emit(.error(error: .Source(details: "read error")))
+            await until("opened \(next) times") { self.backend.opened.count == next }
+            guard backend.opened.count == next else { return }
+            await settle()
+        }
+    }
+
+    /// BUG-804: also a film that was opened while the source was away.
+    func testAFilmOpensByItselfWhenItsSourceIsBack() async {
+        library.check = .unreachable(details: "no route")
+        library.resumeMs = 600_000
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        library.check = .ready
+        await until("it opens") { self.backend.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [600_000])
+        m.stop()
+    }
+
+    func testAClosedPlayerDoesNotWaitForItsSource() async {
+        library.check = .unreachable(details: "no route")
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        m.stop()
+        library.check = .ready
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(backend.opened.isEmpty)
+    }
+
+    /// BUG-804: the source goes away while the film opens from the beginning;
+    /// a file that never opens still ends on the card.
+    func testAFilmThatDoesNotOpenIsTriedAFewTimes() async {
+        backend.silent = true
+        let m = model(pace: .init(ask: .milliseconds(10)))
+        await m.start()
+        await settle()
+        await stopsAgain(upTo: 1 + PlayerModel.comebackLimit)
+        backend.emit(.error(error: .Source(details: "cannot open")))
+        await settle()
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(m.phase, .failed("This file could not be opened."))
+        XCTAssertEqual(backend.opened.count, 1 + PlayerModel.comebackLimit)
+        m.stop()
+    }
+
+    /// BUG-804: also when the film stops once more before it is open.
+    func testTheChosenTracksStayWhenAFilmGoesOn() async {
+        let second = FakePlayerBackend(), third = FakePlayerBackend()
+        second.silent = true
+        var made = [backend!, second, third]
+        let m = PlayerModel(
+            itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() },
+            pace: .init(ask: .milliseconds(10))
+        )
+        await m.start()
+        await settle()
+        m.selectAudio("a2")
+        m.selectSubtitle("s2")
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        backend.emit(.error(error: .Source(details: "read error")))
+        await until("it opens again") { second.opened.count == 1 }
+        await settle()
+        second.emit(.error(error: .Source(details: "read error")))
+        await until("and again") { third.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(third.audio, "a2")
+        XCTAssertEqual(third.subtitle, "s2")
+        XCTAssertEqual(m.audioTrack, "a2")
+        XCTAssertEqual(m.subtitleTrack, "s2")
+        XCTAssertEqual(third.opened.map(\.startPositionMs), [900_000])
+        m.stop()
+    }
+
+    /// The tracks of one episode are not those of the next one.
+    func testTheNextEpisodeDoesNotGetTheTracksOfTheLastOne() async {
+        let second = FakePlayerBackend()
+        var made = [backend!, second]
+        let m = PlayerModel(
+            itemID: "e1", library: library, makeBackend: { _ in made.removeFirst() },
+            reconnect: { false }, pace: .init(ask: .milliseconds(10))
+        )
+        await m.start()
+        await settle()
+        m.selectAudio("a2")
+        await settle()
+        library.check = .unreachable(details: "no route")
+        m.playNext()
+        await settle()
+        XCTAssertEqual(m.phase, .failed("«NAS» does not answer. Check that it is on."))
+        library.check = .ready
+        await until("the next episode") { second.opened.count == 1 }
+        await settle()
+        XCTAssertEqual(m.itemID, "e2")
+        XCTAssertNil(second.audio)
+        m.stop()
+    }
+
+    /// The library gives no place for the first 2 % and the last 5 %.
+    func testTryAgainKeepsAPlaceTheLibraryDoesNotGive() async {
+        for place: UInt64 in [30000, 2_900_000] {
+            let first = FakePlayerBackend(), second = FakePlayerBackend()
+            var made = [first, second]
+            let m = PlayerModel(itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() })
+            await m.start()
+            await settle()
+            first.emit(.position(positionMs: place, bufferedMs: place))
+            await settle()
+            first.emit(.error(error: .Source(details: "read error")))
+            await settle()
+            XCTAssertEqual(m.phase, .failed("«NAS» stopped sending the file. Your place is saved."))
+            await m.retry()
+            await settle()
+            XCTAssertEqual(second.opened.map(\.startPositionMs), [place])
+            XCTAssertEqual(m.phase, .playing)
+            m.stop()
+        }
+    }
+
+    /// Also when the first engine refuses the file and the next one plays it.
+    func testTryAgainKeepsTheSpeedAndTheVolume() async {
+        let first = FakePlayerBackend(), refusing = FakePlayerBackend(), next = FakePlayerBackend()
+        refusing.refuses = "no decoder"
+        refusing.fallback = { next }
+        var made = [first, refusing]
+        let m = PlayerModel(itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() })
+        await m.start()
+        await settle()
+        m.setRate(1.5)
+        m.setVolume(40)
+        first.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        first.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        await m.retry()
+        await settle()
+        XCTAssertTrue(m.backend === next)
+        XCTAssertEqual(next.opened.map(\.startPositionMs), [900_000])
+        XCTAssertEqual(next.rate, 1.5)
+        XCTAssertEqual(next.hub.state.volume, 40)
+        XCTAssertEqual(m.rate, 1.5)
+        XCTAssertEqual(m.volume, 40)
+        m.stop()
+    }
+
+    func testFromTheBeginningLeavesTheStoredPlace() async {
+        library.resumeMs = 600_000
+        library.check = .unreachable(details: "x")
+        let m = PlayerModel(itemID: "m1", startAt: 0, library: library, makeBackend: { [backend] _ in backend! })
+        await m.start()
+        XCTAssertTrue(backend.opened.isEmpty)
+        // Also when the source had to be woken up first.
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(backend.opened.map(\.startPositionMs), [0])
+        XCTAssertEqual(m.positionMs, 0)
+    }
+
+    func testAClosedPlayerDoesNotTryAgain() async {
+        library.check = .unreachable(details: "x")
+        let m = await started()
+        m.stop()
+        library.check = .ready
+        await m.retry()
+        XCTAssertTrue(backend.opened.isEmpty)
+    }
+
+    /// BUG-734: English words of the core are not for the screen.
+    func testTheWordsOfTheCoreStayOffTheScreen() async {
+        for check in [PlayCheck.unreachable(details: "raw words"), .notFound(details: "raw words"), .failed(details: "raw words")] {
+            library.check = check
+            let m = await started()
+            guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
+            XCTAssertFalse(message.contains("raw words"), message)
+            XCTAssertEqual(m.lastError, "raw words")
+        }
+    }
+
+    /// BUG-734: a film keeps the system screen saver away, a pause does not.
+    func testOnlyARunningFilmKeepsTheScreenAwake() async {
+        let m = model()
+        XCTAssertFalse(m.keepsAwake)
+        await m.start()
+        await settle()
+        XCTAssertTrue(m.keepsAwake)
+        m.playPause()
+        await settle()
+        XCTAssertFalse(m.keepsAwake)
+        m.playPause()
+        await settle()
+        backend.emit(.error(error: .Decoder(details: "x")))
+        await settle()
+        XCTAssertFalse(m.keepsAwake)
+    }
+
     /// EXT-005: asked before anything is closed; a source that says nothing
     /// does not hold the answer.
     func testWhyATitleCannotOpen() async {
@@ -500,13 +881,29 @@ final class PlayerModelTests: XCTestCase {
         ]
         for (check, why) in all {
             library.check = check
-            let said = await PlayerModel.refusal(of: "m1", in: library)
+            let said = await PlayerModel.refusal(of: "m1", in: library, reconnect: { false })
             XCTAssertEqual(said, why)
         }
         library.check = .ready
         library.duringCheck = { _ in Thread.sleep(forTimeInterval: 1) }
         let silent = await PlayerModel.refusal(of: "m1", in: library, limit: .milliseconds(50))
         XCTAssertEqual(silent, "source_off")
+    }
+
+    /// SUB-053: a title sent from a phone gets our relay as one started here.
+    func testATitleOfAnotherDeviceIsTriedThroughOurRelay() async {
+        library.check = .unreachable(details: "x")
+        let said = await PlayerModel.refusal(of: "m1", in: library, reconnect: { [library] in
+            library?.check = .ready
+            return true
+        })
+        XCTAssertNil(said)
+        library.check = .unreachable(details: "x")
+        let late = await PlayerModel.refusal(of: "m1", in: library, limit: .milliseconds(50), reconnect: {
+            try? await Task.sleep(for: .seconds(1))
+            return false
+        })
+        XCTAssertEqual(late, "source_off")
     }
 
     func testSplitMoviesPlayAsOneEDLTimeline() {
@@ -665,8 +1062,7 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 1_200_000, watched: false))
         XCTAssertFalse(closed)
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
-        XCTAssertTrue(message.contains("20:00"), message)
-        XCTAssertTrue(message.contains("NAS"), message)
+        XCTAssertEqual(message, "«NAS» stopped sending the file. Your place is saved.")
     }
 
     func testAnErrorMidFileStopsAndSaves() async {
@@ -677,7 +1073,7 @@ final class PlayerModelTests: XCTestCase {
         await settle()
         XCTAssertEqual(m.lastError, "read error")
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
-        XCTAssertTrue(message.contains("read error"), message)
+        XCTAssertEqual(message, "Playback stopped. Your place is saved.")
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 900_000, watched: false))
     }
 
@@ -787,12 +1183,318 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertNil(third.fallback)
     }
 
+    // MARK: Away from home (SUB-053)
+
+    private static let file = "http://127.0.0.1:1/token/1/m1.mkv"
+    private static let live = "http://127.0.0.1:1/token/1/live/m1.mkv/index.m3u8"
+
+    /// A film of 20 Mbit/s over a relay that lets 4 Mbit/s through.
+    private func throughARelay() {
+        library.link = AwayLink(away: true, relayed: true, capKbps: 4000, linkKbps: nil)
+        library.fileSize = 7_500_000_000
+        library.live = Self.live
+    }
+
+    private func until(_ what: String, _ ok: () -> Bool) async {
+        for _ in 0 ..< 500 where !ok() { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    private func uris(_ backend: FakePlayerBackend) -> [String?] { backend.opened.map { $0.items.first?.uri } }
+
+    func testAFilmTooBigForTheRelayGoesOnInALowerQuality() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let gate = DispatchSemaphore(value: 0)
+        library.duringLive = { gate.wait() }
+        let m = await started()
+        await until("asked") { self.library.liveAsked == ["4000 - -"] }
+        XCTAssertEqual(uris(backend), [Self.file], "the film plays meanwhile")
+        // Picked while the server was asked: it is asked again with them.
+        m.selectAudio("a2")
+        m.selectSubtitle("s2")
+        backend.emit(.position(positionMs: 605_000, bufferedMs: 605_000))
+        await settle()
+        gate.signal()
+        gate.signal()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(library.liveAsked, ["4000 - -", "4000 1 1"])
+        XCTAssertEqual(uris(backend), [Self.file, Self.live])
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 605_000)
+        XCTAssertEqual(backend.opened.last?.play, true)
+        XCTAssertTrue(m.playing)
+        // The panel shows the tracks of the file; the server sent one of them.
+        XCTAssertEqual(m.audioTracks.map(\.id), ["a1", "a2"])
+        XCTAssertEqual(m.audioTrack, "a2")
+        XCTAssertEqual(m.subtitleTrack, "s2")
+        XCTAssertEqual(backend.subtitle, "s1")
+
+        // Another track: the same quality with it.
+        gate.signal()
+        m.selectAudio("a1")
+        await until("the other track") { self.backend.opened.count == 3 }
+        XCTAssertEqual(library.liveAsked.last, "4000 0 1")
+        m.selectAudio("a2")
+        gate.signal()
+        await until("and back") { self.backend.opened.count == 4 }
+        await settle()
+
+        // The server gave up: the file goes on with the chosen tracks.
+        backend.emit(.position(positionMs: 700_000, bufferedMs: 700_000))
+        await settle()
+        library.live = nil
+        gate.signal()
+        backend.emit(.error(error: .Source(details: "gone")))
+        await until("the file") { self.backend.opened.count == 5 }
+        await settle()
+        XCTAssertEqual(uris(backend).last, Self.file)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 700_000)
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertTrue(m.playing)
+        XCTAssertEqual(m.audioTrack, "a2")
+        XCTAssertEqual(m.subtitleTrack, "s2")
+        XCTAssertEqual(backend.opened.count, 5)
+        XCTAssertEqual(library.liveAsked.count, 5, "asked once more, then left alone")
+        XCTAssertEqual(library.liveAsked.last, "4000 1 1")
+        XCTAssertFalse(library.saves.contains { $0.positionMs < 600_000 })
+        m.stop()
+    }
+
+    func testAServerWithoutAFreePlaceLeavesTheFilmAsItIs() async {
+        throughARelay()
+        library.live = nil
+        let m = await started()
+        await until("asked") { self.library.liveAsked.count == 1 }
+        await settle()
+        XCTAssertEqual(uris(backend), [Self.file])
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertTrue(m.playing)
+        m.stop()
+    }
+
+    func testAPausedFilmStaysPausedInTheLowerQuality() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let gate = DispatchSemaphore(value: 0)
+        library.duringLive = { gate.wait() }
+        let m = await started()
+        await until("asked") { self.library.liveAsked.count == 1 }
+        m.playPause()
+        await settle()
+        gate.signal()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(backend.opened.last?.play, false)
+        XCTAssertFalse(m.playing)
+        XCTAssertEqual(m.positionMs, 600_000)
+        m.stop()
+    }
+
+    /// The engine opens the lower quality and says «0» before it is there.
+    func testNoPlaceIsLostWhileTheQualityChanges() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let gate = DispatchSemaphore(value: 0)
+        library.duringLive = { gate.wait() }
+        let m = await started()
+        await until("asked") { self.library.liveAsked.count == 1 }
+        backend.silent = true
+        gate.signal()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        XCTAssertTrue(m.playing, "it loads, nobody paused it")
+        backend.emit(.loading(index: 0))
+        backend.emit(.loaded(durationMs: 2_999_000, videoWidth: 1280, videoHeight: 720))
+        backend.emit(.position(positionMs: 0, bufferedMs: 0))
+        await settle()
+        XCTAssertEqual(m.positionMs, 600_000)
+        XCTAssertEqual(m.durationMs, 3_000_000, "the length of the file")
+        m.stop()
+        await settle()
+        XCTAssertFalse(library.saves.isEmpty)
+        XCTAssertTrue(library.saves.allSatisfy { $0.positionMs == 600_000 && !$0.watched })
+    }
+
+    /// The stream broke off: its end is not the end of the film.
+    func testALowerQualityThatBreaksOffGoesBackToTheFile() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let m = await started()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        await settle()
+        library.live = nil
+        backend.emit(.position(positionMs: 660_000, bufferedMs: 660_000))
+        backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
+        backend.emit(.ended)
+        await until("the file") { self.backend.opened.count == 3 }
+        await settle()
+        XCTAssertEqual(uris(backend).last, Self.file)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 660_000)
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertFalse(library.saves.contains { $0.watched || $0.positionMs > 660_000 })
+        m.stop()
+    }
+
+    /// A lost connection: the same quality again, the file only when that
+    /// breaks at once too.
+    func testALowerQualityThatBreaksOffIsAskedForOnceMore() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let m = await started()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        await settle()
+        backend.emit(.position(positionMs: 660_000, bufferedMs: 660_000))
+        backend.emit(.error(error: .Source(details: "asleep")))
+        backend.emit(.playingChanged(playing: false))
+        await until("again") { self.backend.opened.count == 3 }
+        await settle()
+        XCTAssertEqual(library.liveAsked, ["4000 - -", "4000 - -"])
+        XCTAssertEqual(uris(backend).last, Self.live)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 660_000)
+        XCTAssertEqual(backend.opened.last?.play, true)
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertTrue(m.playing)
+
+        backend.emit(.error(error: .Source(details: "gone")))
+        await until("the file") { self.backend.opened.count == 4 }
+        await settle()
+        XCTAssertEqual(uris(backend).last, Self.file)
+        XCTAssertEqual(library.liveAsked.count, 2)
+        m.stop()
+    }
+
+    /// The file that comes back may not open over the relay either.
+    func testAFileThatDoesNotOpenAfterALowerQualityIsNotLeftWaiting() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        let m = model(pace: .init(slowOpen: .milliseconds(200)))
+        await m.start()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        await settle()
+        library.live = nil
+        backend.silent = true
+        backend.emit(.error(error: .Source(details: "gone")))
+        await until("the file") { self.backend.opened.count == 3 }
+        XCTAssertEqual(uris(backend).last, Self.file)
+        library.live = Self.live
+        await until("the lower quality again") { self.backend.opened.count == 4 }
+        XCTAssertEqual(uris(backend).last, Self.live)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 600_000)
+        XCTAssertEqual(m.phase, .playing)
+        m.stop()
+    }
+
+    /// Only libmpv plays the lower quality; the file gets its engine back.
+    func testTheLowerQualityPlaysInLibmpv() async {
+        throughARelay()
+        library.systemPlayer = ["m1"]
+        let low = FakePlayerBackend(), again = FakePlayerBackend()
+        backend.engines = [.avFoundation, .mpv]
+        again.engines = [.avFoundation, .mpv]
+        var made = [backend!, again]
+        let m = PlayerModel(
+            itemID: "m1", library: library, makeBackend: { _ in made.removeFirst() }, makeMPV: { low }
+        )
+        await m.start()
+        await until("the lower quality") { low.opened.count == 1 }
+        XCTAssertTrue(backend.closed)
+        XCTAssertEqual(uris(low), [Self.live])
+        XCTAssertTrue(m.backend === low)
+        await settle()
+        // Late words of the closed engine count for nothing.
+        backend.emit(.error(error: .Decoder(details: "late")))
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertTrue(m.backend === low)
+
+        library.live = nil
+        low.emit(.error(error: .Source(details: "gone")))
+        await until("the file") { again.opened.count == 1 }
+        XCTAssertTrue(low.closed)
+        XCTAssertEqual(uris(again), [Self.file])
+        XCTAssertEqual(m.phase, .playing)
+        m.stop()
+    }
+
+    func testAtHomeTheServerMakesNothing() async {
+        library.fileSize = 7_500_000_000
+        library.live = Self.live
+        let m = await started()
+        await settle()
+        XCTAssertEqual(library.liveAsked, [])
+        XCTAssertEqual(uris(backend), [Self.file])
+        m.stop()
+    }
+
+    private final class Uptime {
+        var seconds: TimeInterval = 0
+        func next() -> TimeInterval {
+            seconds += 1
+            return seconds
+        }
+    }
+
+    func testAFilmThatKeepsStoppingGetsALowerQuality() async {
+        throughARelay()
+        library.link = AwayLink(away: true, relayed: false, capKbps: nil, linkKbps: nil)
+        let uptime = Uptime()
+        let m = model(pace: .init(tick: .milliseconds(5), uptime: { uptime.next() }))
+        await m.start()
+        await until("a while") { uptime.seconds > 20 }
+        XCTAssertEqual(library.liveAsked, [], "nothing is known against the file")
+        backend.emit(.bufferingChanged(buffering: true))
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        XCTAssertEqual(library.liveAsked.first, "8000 - -")
+        m.stop()
+    }
+
+    func testAFileThatDoesNotOpenOverARelayComesInALowerQuality() async {
+        throughARelay()
+        library.resumeMs = 600_000
+        backend.silent = true
+        let m = model(pace: .init(slowOpen: .milliseconds(50)))
+        await m.start()
+        await until("the lower quality") { self.backend.opened.count == 2 }
+        XCTAssertEqual(library.liveAsked, ["4000 - -"])
+        XCTAssertEqual(uris(backend), [Self.file, Self.live])
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 600_000)
+        XCTAssertEqual(backend.opened.last?.play, true)
+        m.stop()
+    }
+
+    func testAServerOutOfReachIsTriedAgainThroughOurRelay() async {
+        library.check = .unreachable(details: "x")
+        var asked = 0
+        let refused = model(reconnect: {
+            asked += 1
+            return false
+        })
+        await refused.start()
+        guard case let .failed(message) = refused.phase else { return XCTFail("\(refused.phase)") }
+        XCTAssertFalse(message.contains("network"), message)
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(backend.opened.isEmpty)
+
+        let letIn = model(reconnect: { [library] in
+            library?.check = .ready
+            return true
+        })
+        await letIn.start()
+        await settle()
+        XCTAssertEqual(letIn.phase, .playing)
+        XCTAssertEqual(backend.opened.count, 1)
+        letIn.stop()
+    }
+
     func testTimesAndEndsAt() async {
         let m = await started()
         backend.emit(.position(positionMs: 1_000_000, bufferedMs: 1_000_000))
         await settle()
         XCTAssertEqual(m.remainingMs, 2_000_000)
         XCTAssertEqual(m.endsAt, clock.addingTimeInterval(2000))
+        backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
+        await settle()
+        XCTAssertNil(m.endsAt)
         XCTAssertEqual(TimeText.clock(3_723_000), "1:02:03")
         XCTAssertEqual(TimeText.clock(65000), "1:05")
     }

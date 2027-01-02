@@ -15,7 +15,14 @@ import SwiftUI
 /// An item the player is open for (`fullScreenCover(item:)`).
 struct PlayRequest: Identifiable, Equatable {
     var itemID: String
+    /// nil: where it was left; 0: from the beginning.
+    var startAt: UInt64?
     var id: String { itemID }
+}
+
+extension TVItem {
+    /// Left in the middle: it can go on, or start over (BUG-734).
+    var isStarted: Bool { (progress ?? 0) > 0 && !watched }
 }
 
 struct ItemDetailView: View {
@@ -54,11 +61,19 @@ struct ItemDetailView: View {
                     summary(item)
                         .frame(minHeight: compact ? nil : max(0, 960 - top), alignment: .bottomLeading)
                     if item.kind == .show { seasonSection }
+                } else if loaded, Self.isUnread(id, in: browse) {
+                    EmptyLibraryNote(
+                        title: String(localized: "The library could not be opened"),
+                        detail: String(localized: "Close Kinolune and open it again. If that does not help, restart the Apple TV."),
+                        id: "detail-error",
+                        refreshTitle: "Try again"
+                    ) { Task { await load() } }
                 } else if loaded {
                     EmptyLibraryNote(
                         title: String(localized: "This item is no longer in the library"),
                         detail: String(localized: "Its file may have been removed or renamed."),
-                        id: "detail-missing"
+                        id: "detail-missing",
+                        refreshTitle: "Back"
                     ) { router.pop() }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 400)
@@ -89,7 +104,7 @@ struct ItemDetailView: View {
             }
         }) { request in
             if let library = browse.playback {
-                PlayerView(itemID: request.itemID, library: library)
+                PlayerView(itemID: request.itemID, startAt: request.startAt, library: library)
             }
         }
         .alert("This library can't play here", isPresented: $noPlayer) {
@@ -103,17 +118,24 @@ struct ItemDetailView: View {
     /// A show: everything above its episodes is compact.
     private var compact: Bool { item?.kind == .show }
 
-    private func play(_ item: TVItem) {
+    private func play(_ item: TVItem, startAt: UInt64? = nil) {
         guard browse.playback != nil else {
             noPlayer = true
             return
         }
         if item.kind == .show {
             guard let episode = next else { return }
-            playing = PlayRequest(itemID: episode.id)
+            playing = PlayRequest(itemID: episode.id, startAt: startAt)
         } else {
-            playing = PlayRequest(itemID: item.id)
+            playing = PlayRequest(itemID: item.id, startAt: startAt)
         }
+    }
+
+    /// BUG-800: an item that did not come is not gone while the library cannot
+    /// be read, or while its lists, just read again, still have it.
+    static func isUnread(_ id: String, in browse: BrowseModel) -> Bool {
+        if case .failed = browse.phase { return true }
+        return browse.known(id) != nil
     }
 
     private func load() async {
@@ -240,6 +262,11 @@ struct ItemDetailView: View {
             .accessibilityValue(TVItem.left(progress: progress, durationMs: nil) ?? "")
             .focused($playFocused)
             .onAppear(perform: openOnPlay)
+            if played?.isStarted == true {
+                Button("From the beginning") { play(item, startAt: 0) }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .accessibilityIdentifier("detail-from-beginning")
+            }
             if item.kind == .episode, let showID = item.showID {
                 Button("Go to Show") {
                     router.open(.season(showID: showID, number: item.season ?? 1))
@@ -256,6 +283,8 @@ struct ItemDetailView: View {
                     .accessibilityIdentifier("detail-progress")
             }
         }
+        // Three buttons of an episode are a little wider than the text above.
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.top, compact ? 24 : 16)
     }
 

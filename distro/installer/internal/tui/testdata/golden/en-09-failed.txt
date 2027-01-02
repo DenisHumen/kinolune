@@ -1,24 +1,24 @@
- Kinolune OS 0.1.0 - Installer
+Kinolune OS 0.1.0  Installer
 
- The installation failed
+■ The installation failed
 
- partitioning /dev/nvme0n1: sfdisk: exit status 1
+You can try again: the disk is erased and written from the start. If it fails
+again, choose another disk or write the USB stick anew.
 
- The disk may be partly written. Other disks were not touched.
- ==> Partitioning /dev/nvme0n1
- sfdisk: cannot open /dev/nvme0n1: Device or resource busy
- Log: /run/alpha-installer/install.log
+partitioning /dev/nvme0n1: sfdisk: exit status 1
 
- > Back to the confirmation
-   Text menu and command line
-   Reboot
-   Power off
+The disk may be partly written. Other disks were not touched.
+==> Partitioning /dev/nvme0n1
+sfdisk: cannot open /dev/nvme0n1: Device or resource busy
+Log: /run/alpha-installer/install.log
 
-
-
-
-
+> Try again
+  Reboot
+  Power off
+  Text menu and command line
 
 
 
- Up/Down: select  Enter: run
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run

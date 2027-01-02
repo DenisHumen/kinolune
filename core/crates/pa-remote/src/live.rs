@@ -20,12 +20,15 @@
 //! has one audio track and no subtitles inside.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Mutex, PoisonError};
+use std::io::Read as _;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pa_vfs::{ErrorKind, VfsError, VfsPath};
 
 use crate::client::Client;
+use crate::fill::{Body, Filling};
+use crate::line::Line;
 use crate::model::{ClientProfile, Playback, PlaybackMethod};
 use crate::{Error, vfs_error};
 
@@ -198,36 +201,63 @@ impl Live {
         Ok(playback)
     }
 
-    /// The bytes of `path` of file `id`.
-    pub(crate) fn read(
+    /// The piece at `path` of file `id`, read while it arrives (BUG-722).
+    pub(crate) fn open(
         &self,
-        client: &Client,
+        client: &Arc<Client>,
         id: i64,
         path: &LivePath,
-    ) -> pa_vfs::Result<Vec<u8>> {
+        meter: &Arc<Meter>,
+    ) -> pa_vfs::Result<Filling> {
         let quality = (path.kbps, path.audio, path.subtitle);
-        let read = |again: bool| {
+        let ask = |again: bool| {
             let p = self.session(client, id, quality, again)?;
             let base = p
                 .url
                 .strip_suffix("index.m3u8")
                 .ok_or_else(|| Error::Decode("not a playlist".into()))?;
-            client.read_stream_url(&format!("{base}{}", path.piece), 0, MAX_PIECE)
+            let url = format!("{base}{}", path.piece);
+            let (len, body) = client.open_stream_url(&url)?;
+            Ok((url, len, body))
         };
-        match read(false) {
+        let asked = match ask(false) {
             // The server was restarted or dropped a film paused for long.
             Err(Error::NotFound(_) | Error::Unauthorized(_) | Error::Status(410, _))
                 if self.all().contains_key(&id) =>
             {
-                read(true)
+                ask(true)
             }
             r => r,
-        }
-        .map_err(|e| match e {
+        };
+        let (url, len, body) = asked.map_err(|e| match e {
             // No free place to make it: try again later.
             Error::Status(503, m) => VfsError::new(ErrorKind::Unavailable, m),
             e => vfs_error(&e),
-        })
+        })?;
+        let io = |e: std::io::Error| VfsError::new(ErrorKind::Unavailable, e.to_string());
+        let (len, body): (u64, Body) = match len {
+            Some(n) if n > MAX_PIECE => {
+                return Err(VfsError::new(ErrorKind::Other, "response is too large"));
+            }
+            Some(n) => (n, body),
+            // A server that does not say how long it is.
+            None => {
+                let mut all = Vec::new();
+                body.take(MAX_PIECE).read_to_end(&mut all).map_err(io)?;
+                (all.len() as u64, Box::new(std::io::Cursor::new(all)))
+            }
+        };
+        let client = Arc::clone(client);
+        let rest = move |from: u64| {
+            let (_, mut body) = client.open_stream_url(&url).map_err(|e| vfs_error(&e))?;
+            std::io::copy(&mut body.by_ref().take(from), &mut std::io::sink()).map_err(io)?;
+            Ok(body)
+        };
+        let piece = Filling::new(len, Box::new(rest), Some(body), Arc::clone(meter));
+        // The system player of Apple asks again for a broken segment itself,
+        // and those of a film as it is can be large.
+        let joined = path.kbps.is_some() && path.piece.ends_with(".m4s");
+        Ok(if joined { piece.whole() } else { piece })
     }
 }
 
@@ -239,26 +269,16 @@ const ENOUGH: u64 = 256 * 1024;
 /// How fast the server has been sending: bytes over the time spent waiting
 /// for them, so a player that reads slowly does not look like a slow link.
 #[derive(Debug, Default)]
-pub(crate) struct Meter(Mutex<VecDeque<(Instant, u64, Duration)>>);
+pub(crate) struct Meter {
+    reads: Mutex<VecDeque<(Instant, u64, Duration)>>,
+    /// Who reads first.
+    pub(crate) line: Line,
+}
 
 impl Meter {
-    /// Runs `read` and counts what it brought.
-    pub(crate) fn measure<E>(
-        &self,
-        read: impl FnOnce() -> Result<Vec<u8>, E>,
-    ) -> Result<Vec<u8>, E> {
-        let from = Instant::now();
-        let bytes = read()?;
-        self.add(
-            from,
-            u64::try_from(bytes.len()).unwrap_or(0),
-            from.elapsed(),
-        );
-        Ok(bytes)
-    }
-
-    fn add(&self, at: Instant, bytes: u64, took: Duration) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    /// `bytes` came in `took`, from `at` on.
+    pub(crate) fn add(&self, at: Instant, bytes: u64, took: Duration) {
+        let mut all = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
         all.push_back((at, bytes, took));
         while all.len() > 200 {
             all.pop_front();
@@ -267,7 +287,7 @@ impl Meter {
 
     /// kbit/s of the last [`WINDOW`]; `None` when little was read.
     pub(crate) fn kbps(&self) -> Option<u32> {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
         while all
             .front()
             .is_some_and(|(at, _, took)| at.elapsed() > WINDOW + *took)

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.wifi.WifiManager
@@ -154,6 +155,17 @@ object KinoluneEngine {
                 "secureWindow" -> {
                     secure = call.arguments as? Boolean ?: false
                     applySecure()
+                    result.success(null)
+                }
+                // BUG-676: the sign-in page is done. From the activity itself, so it stays in its own task and
+                // takes the browser tab above it away.
+                "returnToApp" -> {
+                    window?.get()?.let { activity ->
+                        activity.startActivity(
+                            Intent(activity, activity.javaClass)
+                                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        )
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

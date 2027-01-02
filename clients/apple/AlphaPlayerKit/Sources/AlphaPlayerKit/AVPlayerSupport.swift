@@ -211,3 +211,23 @@ enum AVPlaybackRules {
         return durationMs > 0 ? min(end, durationMs) : end
     }
 }
+
+/// AVPlayer does not say that its server is gone: it waits, asks less and less
+/// often, then not at all. Nothing that arrives for so long means it is lost
+/// (BUG-808); over a slow link something still comes.
+struct ArrivalWatch {
+    static let silence: TimeInterval = 30
+
+    private var end = -1.0
+    private var since: Date?
+
+    /// `end`: how many seconds of the film are there. True: give up.
+    mutating func lost(waiting: Bool, end: Double, now: Date) -> Bool {
+        guard waiting, end == self.end, let since else {
+            self.end = end
+            self.since = now
+            return false
+        }
+        return now.timeIntervalSince(since) >= Self.silence
+    }
+}

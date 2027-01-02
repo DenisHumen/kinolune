@@ -11,12 +11,13 @@ use pa_discovery::{Fingerprint, PinnedVerifier};
 use reqwest::Method;
 use reqwest::StatusCode;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RANGE};
+use reqwest::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, RANGE};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::de::DeserializeOwned;
 
+use crate::fill::Body;
 use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::ClientProfile;
 use crate::model::{
@@ -32,6 +33,23 @@ pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
 pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
 /// Largest HLS part read whole (a segment of a remuxed 4K film).
+/// Why there is no session: nobody signed in here yet.
+const NOT_SIGNED_IN: &str = "not signed in";
+/// The app tells this one apart (`SourceErrorCode.serverOld`).
+const TOO_OLD: &str = "the server is too old to let this device in";
+
+/// `why` there is no session, of a server that cannot sign devices in
+/// (`old`): waiting for it is no use (BUG-717).
+fn told(why: String, old: bool) -> String {
+    if old && why == NOT_SIGNED_IN {
+        TOO_OLD.to_owned()
+    } else {
+        why
+    }
+}
+
+/// The words of a song are text: no more is read of them.
+const MAX_LYRICS: u64 = 1024 * 1024;
 const MAX_PART: u64 = 128 * 1024 * 1024;
 
 /// Called with every new refresh token, so the caller can store it in place
@@ -346,24 +364,29 @@ pub(crate) fn status_error(response: Response) -> Error {
     }
 }
 
-/// The body of an answer to a `Range` request of `len` bytes at `offset`.
-fn ranged_body(response: Response, offset: u64, len: u64) -> Result<Vec<u8>> {
+/// The bytes of a range answer as they come, at most `len`.
+fn ranged(response: Response, offset: u64, len: u64) -> Result<Body> {
+    use std::io::Read as _;
     match response.status() {
-        StatusCode::PARTIAL_CONTENT => read_body(response, len),
+        StatusCode::PARTIAL_CONTENT => Ok(Box::new(response.take(len))),
         // The whole file: a server that ignored the range.
-        StatusCode::OK if offset == 0 => {
-            use std::io::Read as _;
-            let mut body = Vec::new();
-            response
-                .take(len)
-                .read_to_end(&mut body)
-                .map_err(|e| Error::Network(e.to_string()))?;
-            Ok(body)
-        }
-        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Vec::new()),
+        StatusCode::OK if offset == 0 => Ok(Box::new(response.take(len))),
+        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Box::new(std::io::empty())),
         StatusCode::OK => Err(Error::Decode("the server ignored the byte range".into())),
         _ => Err(status_error(response)),
     }
+}
+
+/// The body of a range answer: at most `len` bytes.
+fn ranged_body(response: Response, offset: u64, len: u64) -> Result<Vec<u8>> {
+    whole(ranged(response, offset, len)?)
+}
+
+fn whole(mut from: Body) -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    from.read_to_end(&mut body)
+        .map_err(|e| Error::Network(e.to_string()))?;
+    Ok(body)
 }
 
 #[derive(Default)]
@@ -376,6 +399,8 @@ struct Session {
     /// When the sign-in with the device key last did not work
     /// ([`crate::away::DEVICE_RETRY`]).
     device_refused: Option<Instant>,
+    /// It is a server from before the sign-in with a device key.
+    device_unknown: bool,
     /// Nothing more to do: the session ends with this device
     /// ([`Client::bind_to_device`]), or the server cannot do that.
     bound: bool,
@@ -406,8 +431,9 @@ pub struct Client {
     /// The server proved the setup code for its certificate
     /// ([`setup_proved`](Self::setup_proved)).
     proved: std::sync::atomic::AtomicBool,
-    /// The listings of the last look (SRV-032).
-    pub(crate) pages: crate::pages::Pages,
+    /// The listings of the last look (SRV-032), shared like the session: a
+    /// new route does not fetch them again (BUG-726).
+    pub(crate) pages: Arc<crate::pages::Pages>,
 }
 
 impl fmt::Debug for Client {
@@ -463,7 +489,7 @@ impl Client {
             route: None,
             device: None,
             proved: std::sync::atomic::AtomicBool::new(false),
-            pages: crate::pages::Pages::default(),
+            pages: Arc::default(),
         })
     }
 
@@ -491,7 +517,7 @@ impl Client {
         Self { sink, ..self }
     }
 
-    /// Goes on with the session of `other`, and its sink. A refresh token
+    /// Goes on with the session of `other`, its sink and its listings. A refresh token
     /// works once: a client made for another route takes the place of one
     /// that may still have requests under way, and two sessions with one
     /// token look like a stolen token to the server (BUG-642).
@@ -505,6 +531,7 @@ impl Client {
         Self {
             session: Arc::clone(&other.session),
             sink: other.sink.clone(),
+            pages: Arc::clone(&other.pages),
             ..self
         }
     }
@@ -714,7 +741,7 @@ impl Client {
             return Ok(access.clone());
         }
         let Some(refresh) = s.refresh.clone() else {
-            return self.sign_in_device(s, "not signed in".into());
+            return self.sign_in_device(s, NOT_SIGNED_IN.into());
         };
         let response = self
             .http
@@ -744,16 +771,17 @@ impl Client {
             .device_refused
             .is_some_and(|at| at.elapsed() < crate::away::DEVICE_RETRY);
         let Some(device) = self.device.as_ref().filter(|_| !waits) else {
-            return Err(Error::Unauthorized(why));
+            return Err(Error::Unauthorized(told(why, s.device_unknown)));
         };
         match self.device_tokens(device)? {
-            Some(tokens) => {
+            Ok(tokens) => {
                 s.device_refused = None;
                 Ok(self.renew(s, tokens))
             }
-            None => {
+            Err(refused) => {
                 s.device_refused = Some(Instant::now());
-                Err(Error::Unauthorized(why))
+                s.device_unknown = refused.too_old;
+                Err(Error::Unauthorized(told(why, s.device_unknown)))
             }
         }
     }
@@ -866,6 +894,21 @@ impl Client {
         }
     }
 
+    /// The picture of a provider at `url`, as the server has it (API 1.34);
+    /// `None` when it does not, and for a server that does not tell.
+    pub fn picture(&self, url: &str) -> Result<Option<Vec<u8>>> {
+        let at = self.url(&format!("/api/v1/metadata/picture?url={}", encode(url)));
+        let response = self.send(&|h| h.get(&at))?;
+        if response.status().is_success() {
+            return read_body(response, MAX_IMAGE).map(Some);
+        }
+        // 502: the provider does not answer the server; maybe it does us.
+        if matches!(response.status().as_u16(), 400 | 404 | 405 | 502) {
+            return Ok(None);
+        }
+        Err(status_error(response))
+    }
+
     /// A request whose answer has no body.
     pub(crate) fn done(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<()> {
         let response = self.send(build)?;
@@ -965,13 +1008,17 @@ impl Client {
     }
 
     fn range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        whole(self.open_range(path, offset, len)?)
+    }
+
+    fn open_range(&self, path: &str, offset: u64, len: u64) -> Result<Body> {
         if len == 0 {
-            return Ok(Vec::new());
+            return Ok(Box::new(std::io::empty()));
         }
         let url = self.url(path);
         let range = format!("bytes={offset}-{}", offset + len - 1);
         let response = self.send(&|h| h.request(Method::GET, &url).header(RANGE, &range))?;
-        ranged_body(response, offset, len)
+        ranged(response, offset, len)
     }
 
     /// Makes a stream link of media file `id` (direct play, SRV-007): a
@@ -1001,8 +1048,13 @@ impl Client {
     /// access token (fewer at the end). An expired link or an ended
     /// session gives [`Error::Unauthorized`]: make a new link.
     pub fn read_stream(&self, link: &StreamLink, offset: u64, len: u64) -> Result<Vec<u8>> {
+        whole(self.open_stream(link, offset, len)?)
+    }
+
+    /// [`read_stream`](Self::read_stream), the bytes as they come.
+    pub(crate) fn open_stream(&self, link: &StreamLink, offset: u64, len: u64) -> Result<Body> {
         if len == 0 {
-            return Ok(Vec::new());
+            return Ok(Box::new(std::io::empty()));
         }
         let range = format!("bytes={offset}-{}", offset + len - 1);
         let response = self
@@ -1011,7 +1063,7 @@ impl Client {
             .header(RANGE, &range)
             .send()
             .map_err(|e| network(&e))?;
-        ranged_body(response, offset, len)
+        ranged(response, offset, len)
     }
 
     /// How to play media file `id` with a player that can open `profile`
@@ -1108,6 +1160,40 @@ impl Client {
         ranged_body(response, offset, len)
     }
 
+    /// The whole answer to a link path the server gave (a part of an HLS
+    /// transcode), and its length when the server says it.
+    pub(crate) fn open_stream_url(&self, path: &str) -> Result<(Option<u64>, Body)> {
+        let response = self
+            .http
+            .get(self.url(path))
+            .send()
+            .map_err(|e| network(&e))?;
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        Ok((response.content_length(), Box::new(response)))
+    }
+
+    /// [`read_file`](Self::read_file), the bytes as they come.
+    pub(crate) fn open_file(&self, id: i64, offset: u64, len: u64) -> Result<Body> {
+        self.open_range(&format!("/api/v1/files/{id}"), offset, len)
+    }
+
+    /// [`read_optimized`](Self::read_optimized), the bytes as they come.
+    pub(crate) fn open_optimized(
+        &self,
+        id: i64,
+        bitrate_kbps: u32,
+        offset: u64,
+        len: u64,
+    ) -> Result<Body> {
+        self.open_range(
+            &format!("/api/v1/files/{id}/optimized/{bitrate_kbps}"),
+            offset,
+            len,
+        )
+    }
+
     /// Bytes `offset..offset + len` of media file `id` (fewer at the end).
     pub fn read_file(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/files/{id}"), offset, len)
@@ -1116,6 +1202,62 @@ impl Client {
     /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
     pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    /// The `.lrc` file beside song `id` (API 1.33); `None` where there is none
+    /// and for a server that does not tell.
+    pub fn lyrics(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        match self.range(&format!("/api/v1/files/{id}/lyrics"), 0, MAX_LYRICS) {
+            Ok(words) => Ok(Some(words)),
+            Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    // --- the disc in a drive of the server (PLAY-020) --------------------------
+
+    /// The discs in the drives of the server; none from a server before
+    /// API 1.30.
+    pub fn discs(&self) -> Result<Vec<crate::model::Disc>> {
+        match self.get_json::<crate::model::DiscList>("/api/v1/discs") {
+            Ok(l) => Ok(l.discs),
+            Err(Error::NotFound(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn disc_clip(id: &str, name: &str) -> String {
+        format!("/api/v1/discs/{}/clips/{}", encode(id), encode(name))
+    }
+
+    /// Size of clip `name` of disc `id`.
+    pub fn disc_clip_size(&self, id: &str, name: &str) -> Result<u64> {
+        let url = self.url(&Self::disc_clip(id, name));
+        let response = self.send(&|h| h.request(Method::HEAD, &url))?;
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        response
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .ok_or_else(|| Error::Decode("no size of the clip".into()))
+    }
+
+    /// Bytes `offset..offset + len` of clip `name` of disc `id`.
+    pub fn read_disc_clip(&self, id: &str, name: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        self.range(&Self::disc_clip(id, name), offset, len)
+    }
+
+    /// [`read_disc_clip`](Self::read_disc_clip), the bytes as they come.
+    pub(crate) fn open_disc_clip(
+        &self,
+        id: &str,
+        name: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Body> {
+        self.open_range(&Self::disc_clip(id, name), offset, len)
     }
 
     // --- optimized copies (SRV-012) ---------------------------------------------
@@ -1361,6 +1503,14 @@ fn ring_provider() -> rustls::crypto::CryptoProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-717: only a device that never signed in waits for the server.
+    #[test]
+    fn a_server_too_old_for_devices_says_so() {
+        assert_eq!(told(NOT_SIGNED_IN.into(), true), TOO_OLD);
+        assert_eq!(told(NOT_SIGNED_IN.into(), false), NOT_SIGNED_IN);
+        assert_eq!(told("session revoked".into(), true), "session revoked");
+    }
 
     #[test]
     fn addresses() {

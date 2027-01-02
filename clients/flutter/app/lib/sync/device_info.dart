@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/services.dart';
 
@@ -9,7 +10,8 @@ import '../platform/form_factor.dart';
 const _channel = MethodChannel('app.kinolune/device');
 
 /// The name other devices of the family see for this one (UI-019): the
-/// model on Android ("Pixel 8"), the host name on desktops.
+/// model on Android ("Pixel 8"), "iPhone" or "iPad" on iOS, the host name on
+/// desktops.
 Future<String> syncDeviceName(FormFactor formFactor) async {
   if (Platform.isAndroid) {
     try {
@@ -20,6 +22,14 @@ Future<String> syncDeviceName(FormFactor formFactor) async {
     } on MissingPluginException {
       // fall through
     }
+  }
+  // iOS calls every host "localhost" and keeps the name the person gave.
+  if (Platform.isIOS) {
+    final view = PlatformDispatcher.instance.views.firstOrNull;
+    final side = view == null
+        ? 0.0
+        : view.physicalSize.shortestSide / view.devicePixelRatio;
+    return side >= 600 ? 'iPad' : 'iPhone'; // l10n-ignore
   }
   final host = Platform.localHostname.trim();
   if (host.isNotEmpty && host != 'localhost') return host;

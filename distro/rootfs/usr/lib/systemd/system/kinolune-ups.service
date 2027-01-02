@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS (DIST-076): watches the uninterruptible power supply and turns
+# the server off in time. Started at boot and by udev when something is
+# plugged in; without a UPS it ends at once.
+[Unit]
+Description=Kinolune OS: power supply with a battery
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-admin-priv ups
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=kinolune-ups
+RuntimeDirectoryMode=0755
+# The last step of the shutdown reads it (system-shutdown/kinolune-ups).
+RuntimeDirectoryPreserve=yes
+# UPSes on USB and on a serial line belong to the group dialout. It lives in /usr/lib/group, where
+# neither sysusers nor usermod adds a member, so nut was not in it and no UPS was seen (BUG-783).
+ExecStartPre=/usr/bin/bash -c 'id -nG nut | grep -qw dialout && exit; grep -q ^dialout: /etc/group || grep ^dialout: /usr/lib/group >> /etc/group; usermod -aG dialout nut'
+# At the last step of a shutdown /etc is closed already, and the driver looks for its user there.
+ExecStartPre=/usr/bin/bash -c 'install -d /run/kinolune-ups/etc && getent passwd root nut > /run/kinolune-ups/etc/passwd && getent group root nut dialout > /run/kinolune-ups/etc/group'
+# NUT's drivers give up root for the user nut and keep their socket here.
+ExecStartPre=/usr/bin/install -d -o nut -g nut -m 0770 /run/kinolune-ups/state
+
+[Install]
+WantedBy=multi-user.target

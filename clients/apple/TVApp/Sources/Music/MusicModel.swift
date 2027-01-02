@@ -39,6 +39,13 @@ final class MusicModel: ObservableObject {
         await reload()
     }
 
+    /// The library itself did not open: said here, too, instead of an endless
+    /// wait (BUG-489).
+    func unavailable(_ text: String) {
+        guard library == nil else { return }
+        phase = .failed(text)
+    }
+
     /// Another profile: nothing of the one before stays (BUG-261).
     func clear() {
         loads += 1
@@ -64,7 +71,7 @@ final class MusicModel: ObservableObject {
             show(music, playlists)
             phase = .ready
         case let .failure(error):
-            phase = .failed(PlayerModel.describe(error))
+            phase = .failed(BrowseModel.describe(error))
         }
     }
 

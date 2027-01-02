@@ -10,6 +10,7 @@ import 'audiobooks.dart';
 import 'content_kind.dart';
 import 'details.dart';
 import 'disc.dart';
+import 'disc_drive.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
@@ -36,7 +37,7 @@ import 'ui_settings.dart';
 import 'watch_marks.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `open_connector`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `sync_service`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
@@ -66,6 +67,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// The active profile: every other call of this library runs for it.
   Future<CoreProfile> activeProfile();
+
+  /// Adds many tracks at once, in order; returns how many went in.
+  Future<int> addAllToMusicPlaylist({
+    required PlatformInt64 id,
+    required List<String> itemIds,
+  });
 
   /// Adds a folder of a source (path inside it, `""` for all of it) to an
   /// unlocked library.
@@ -292,6 +299,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String relPath,
   });
 
+  /// Where the active profile was on the disc `id`; `None`: never seen.
+  Future<CoreDiscPosition?> discPosition({required String id});
+
+  /// Follows the drives of this computer until the stream is closed: the
+  /// discs in them, at once, then after every change. `id`
+  /// comes from `core_stream_next_id`; in Dart use
+  /// `CoreLibrary.driveDiscs()` of pa_core. One stream at a time: a new one
+  /// takes the place of the old.
+  Stream<List<CoreDriveDisc>> driveDiscsListen({required PlatformInt64 id});
+
   /// Ends the parent token at once (the app locked its settings again).
   Future<void> endParentSession();
 
@@ -385,6 +402,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Deletes trash items older than 30 days; returns how many. A source
   /// that cannot be written has no trash: `0`.
   Future<int> filesPurgeTrash({required PlatformInt64 sourceId});
+
+  /// Whether source `source_id` is the user's own server and takes films
+  /// from this app now (SRV-037): [`files_upload`](Self::files_upload)
+  /// sends them there. Fails only when it cannot be reached.
+  Future<bool> filesReceives({required PlatformInt64 sourceId});
 
   /// Updates the library after a write: re-lists only the `touched`
   /// folders of source `source_id` and recognizes what is new there
@@ -544,11 +566,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<List<String>> itemTags({required String itemId});
 
   /// How the server of source `source_id` is reached now and how fast it
-  /// sends. Asks nothing over the network; for other sources, not away.
+  /// sends. Asks nothing over the network, except that after the device
+  /// changed networks it may connect again; for other sources, not known.
   Future<CoreAway> kinoluneAway({required PlatformInt64 sourceId});
 
   /// Size of film `rel_path` of the own server `source_id` in bytes, as
-  /// the server lists it; `None` for other sources or files.
+  /// the library knows it, else as the server lists it; `None` for other
+  /// sources or files.
   Future<BigInt?> kinoluneFileSize({
     required PlatformInt64 sourceId,
     required String relPath,
@@ -714,6 +738,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String language,
     String? tmdbApiKey,
   });
+
+  /// People of the library whose name has every word of `text` at the
+  /// beginning of a word (UI-087), best first; their titles are a query
+  /// with [`CoreLibraryFilter::people`].
+  Future<List<CorePerson>> people({required String text, required int limit});
 
   /// Categories of a personal library.
   Future<List<CoreCategory>> personalCategories({required PlatformInt64 id});
@@ -965,6 +994,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<int> renameWithIds({required String itemId});
 
   /// Orders the playlist as `item_ids`; others follow.
+  Future<void> reorderMusicPlaylist({
+    required PlatformInt64 id,
+    required List<String> itemIds,
+  });
+
+  /// Orders the playlist as `item_ids`; others follow.
   Future<void> reorderPlaylist({
     required PlatformInt64 id,
     required List<String> itemIds,
@@ -983,6 +1018,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Makes the next music metadata run ask MusicBrainz again for every
   /// album and artist, and Open Library for every audiobook.
   Future<void> resetMusicMetadata();
+
+  /// Brings back a playlist of videos or music deleted in this run, whole.
+  /// Returns its id; null if it is not kept any more.
+  Future<PlatformInt64?> restorePlaylist({required PlatformInt64 id});
 
   /// «Отменить» of [`CoreLibrary::set_watched_many`]: puts back the
   /// watched mark and the position of each item, in one transaction.
@@ -1061,6 +1100,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required bool finished,
   });
 
+  /// Records where the active profile is on the disc `id`.
+  Future<void> saveDiscPosition({
+    required String id,
+    required PlatformInt64 positionMs,
+    required PlatformInt64 durationMs,
+    required PlatformInt64 updatedAtMs,
+  });
+
   /// Records where a video of an unlocked library was left (UI-033;
   /// "watched" when asked or past 95 %). Stays in the library: never in
   /// the shared "Continue watching" or a sync op. `false` if the file is
@@ -1099,6 +1146,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required String query,
     required int perGroup,
   });
+
+  /// The discs in the drives of the own server `source_id`; none for any
+  /// other source. Asks the server.
+  Future<List<CoreDriveDisc>> serverDiscs({required PlatformInt64 sourceId});
 
   /// Makes a version (`CoreVersion::file_id`) the default of a movie, or
   /// goes back to its first file (`None`).
@@ -1216,6 +1267,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// `anime`; final. Between a movie and a series the provider data goes
   /// and the next metadata fetch looks the work up anew.
   Future<void> setWorkKind({required String itemId, required String kind});
+
+  /// SYNC-027: passes what is known about the files and titles on to the
+  /// other devices of the person, and takes what they know. `dir`: the
+  /// `cache_dir` of the metadata calls. Call it right after
+  /// [`CoreLibrary::open`].
+  Future<void> shareReady({required String dir});
 
   /// One page of a shelf's query.
   Future<CoreItemPage> shelfItems({
@@ -2099,6 +2156,41 @@ class CorePendingWork {
           unfinishedScans == other.unfinishedScans;
 }
 
+/// A person of the library, [`CoreLibrary::people`].
+class CorePerson {
+  final String name;
+
+  /// A photo of the provider's CDN.
+  final String? profileUrl;
+
+  /// Titles with the person, as an actor or in the crew.
+  final int titles;
+
+  /// In how many of them the person acts.
+  final int acts;
+
+  const CorePerson({
+    required this.name,
+    this.profileUrl,
+    required this.titles,
+    required this.acts,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ profileUrl.hashCode ^ titles.hashCode ^ acts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CorePerson &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          profileUrl == other.profileUrl &&
+          titles == other.titles &&
+          acts == other.acts;
+}
+
 /// Playback state of an item.
 class CoreProgress {
   final String itemId;
@@ -2455,6 +2547,10 @@ class CoreWatchEvent {
 
   /// The library may have changed: refresh the views.
   final bool mayHaveChanged;
+
+  /// Nothing was scanned: ask the server of the source for its discs
+  /// ([`CoreLibrary::server_discs`], PLAY-020).
+  final bool discs;
   final String? error;
 
   const CoreWatchEvent({
@@ -2465,6 +2561,7 @@ class CoreWatchEvent {
     required this.changed,
     required this.removed,
     required this.mayHaveChanged,
+    required this.discs,
     this.error,
   });
 
@@ -2477,6 +2574,7 @@ class CoreWatchEvent {
       changed.hashCode ^
       removed.hashCode ^
       mayHaveChanged.hashCode ^
+      discs.hashCode ^
       error.hashCode;
 
   @override
@@ -2491,6 +2589,7 @@ class CoreWatchEvent {
           changed == other.changed &&
           removed == other.removed &&
           mayHaveChanged == other.mayHaveChanged &&
+          discs == other.discs &&
           error == other.error;
 }
 

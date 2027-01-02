@@ -5,6 +5,8 @@
 # holds films of the share itself and of a btrfs pool, a disk of its own.
 #   - at once and to the trash, from both; the trash is on the disk of the film;
 #   - back from the trash, with a folder the people of the share may write to;
+#   - films sent from the app (SRV-037) land in the share and in the pool, as
+#     files the people of the share may change;
 #   - the server itself cannot change a file, whatever the rights say;
 #   - the keeper is out of the private shares and hears nobody but the server,
 #     also after the server got another account number.
@@ -52,6 +54,9 @@ timeout 60 systemctl is-system-running --wait >/dev/null || true
 mount --make-rshared /   # as systemd does on a machine
 for g in render video alpha-users alpha-admin; do groupadd -r "$g" 2>/dev/null || true; done
 useradd -G alpha-users maria
+# No Kinolune OS around the server here: it keeps its own accounts (DIST-048
+# is one-sign-in.sh).
+mkdir -p /etc/alpha-media && printf 'ALPHA_MEDIA_SYSTEM_DOOR=\nALPHA_MEDIA_SYSTEM_PASSWORDS=\n' > /etc/alpha-media/env
 cd /var/srv 2>/dev/null || { mkdir -p /var/srv && cd /var/srv; }
 install -d -o root -g alpha-users -m 2775 media
 install -d users users/maria timemachine
@@ -105,6 +110,21 @@ gone="$(api trash | tr '|' '\n' | grep mkv || true)"
 api scan
 [[ "$(api films)" == "Solaris Stalker" ]] || fail "films after all: $(api films)"
 ok "back from the trash, and out of it for good"
+
+# SRV-037: films from the app, in pieces. The one for the pool grows there.
+head -c 3000000 /dev/urandom > /tmp/new.mkv
+for to in "Brazil (1985)/Brazil.1985.mkv" "pool/Metropolis (1927)/Metropolis.1927.mkv"; do
+    api send "$to" /tmp/new.mkv >/tmp/sent || fail "not sent: $to: $(cat /tmp/sent)"
+    cmp /tmp/new.mkv "media/$to" || fail "another file: $to"
+    [[ "$(stat -c '%G %a' "media/${to%/*}")" == "alpha-users 2775" ]] || fail "people cannot write there: $(stat -c '%U:%G %a' "media/${to%/*}")"
+    setpriv --reuid maria --regid maria --init-groups sh -c 'mv "$1" "$1.x" && mv "$1.x" "$1" && : >> "$1"' - "media/$to" || fail "people cannot change it: $(stat -c '%U:%G %a' "media/$to")"
+done
+[[ -d media/pool/.kinolune-uploads ]] || fail "grew on the disk of the system"
+[[ -z "$(ls media/.kinolune-uploads media/pool/.kinolune-uploads | grep mkv)" ]] || fail "pieces are left"
+api send "notes/run.sh" /tmp/new.mkv >/dev/null 2>&1 && fail "took a program"
+api scan
+[[ "$(api films)" == "Brazil Metropolis Solaris Stalker" ]] || fail "films after sending: $(api films)"
+ok "films sent from the app, the share and the pool"
 
 as() { local unit=$1; shift; nsenter -t "$(systemctl show -p MainPID --value "$unit")" -m "$@"; }
 journalctl -u alpha-media --no-pager | grep 'changes files only in its own folders' >/dev/null || fail "the server kept the right to change files"

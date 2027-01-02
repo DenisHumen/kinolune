@@ -76,6 +76,10 @@ func (d *Dict) Keys(fn func(key, text string)) {
 	}
 }
 
+// SystemPool is the system disk where the name of a pool is expected
+// (distro/admin/internal/snapshots); people read «System disk».
+const SystemPool = "@system"
+
 // T is the text of key with {name} replaced from the name, value pairs in kv.
 // A missing key is returned as it is, like in the browser.
 func (d *Dict) T(key string, kv ...any) string {
@@ -88,7 +92,11 @@ func (d *Dict) T(key string, kv ...any) string {
 	}
 	pairs := make([]string, 0, len(kv))
 	for i := 0; i+1 < len(kv); i += 2 {
-		pairs = append(pairs, "{"+fmt.Sprint(kv[i])+"}", fmt.Sprint(kv[i+1]))
+		v := fmt.Sprint(kv[i+1])
+		if v == SystemPool {
+			v = d.m["pool.system"]
+		}
+		pairs = append(pairs, "{"+fmt.Sprint(kv[i])+"}", v)
 	}
 	// One pass: a value that itself contains "{x}" is never expanded.
 	return strings.NewReplacer(pairs...).Replace(s)

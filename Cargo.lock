@@ -1752,7 +1752,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4088,6 +4088,7 @@ name = "pa-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "pa-dsd",
  "pa-probe",
  "pa-vfs",
  "ringbuf",
@@ -4095,6 +4096,20 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "pa-away"
+version = "0.1.0"
+dependencies = [
+ "pa-iroh",
+ "pa-remote",
+ "pa-runtime",
+ "pa-secrets",
+ "pa-sources",
+ "pa-vfs",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4108,6 +4123,7 @@ dependencies = [
  "pa-achievements",
  "pa-ai",
  "pa-anime-mappings",
+ "pa-disc-drive",
  "pa-discovery",
  "pa-imagecache",
  "pa-jobs",
@@ -4157,6 +4173,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-disc-drive"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "pa-vfs",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "pa-discovery"
 version = "0.1.0"
 dependencies = [
@@ -4179,6 +4205,14 @@ dependencies = [
  "quick-xml",
  "socket2",
  "url",
+]
+
+[[package]]
+name = "pa-dsd"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4206,6 +4240,7 @@ dependencies = [
 name = "pa-ffi"
 version = "0.1.0"
 dependencies = [
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
  "pa-flavor",
@@ -4246,12 +4281,13 @@ dependencies = [
  "flutter_rust_bridge",
  "log",
  "pa-audio",
+ "pa-away",
  "pa-catalog",
  "pa-discovery",
+ "pa-dsd",
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
- "pa-iroh",
  "pa-jobs",
  "pa-library",
  "pa-log",
@@ -4287,6 +4323,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4308,6 +4345,7 @@ dependencies = [
  "hkdf",
  "iroh",
  "iroh-relay",
+ "pa-proxy",
  "pa-remote",
  "sha2",
  "thiserror 2.0.21",
@@ -4520,6 +4558,7 @@ version = "0.1.0"
 dependencies = [
  "pa-vfs",
  "tempfile",
+ "tokio",
  "uuid",
 ]
 
@@ -4595,6 +4634,7 @@ name = "pa-scanner"
 version = "0.1.0"
 dependencies = [
  "lofty",
+ "pa-dsd",
  "pa-library",
  "pa-model",
  "pa-vfs",
@@ -6012,7 +6052,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6104,7 +6144,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6879,10 +6919,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7911,7 +7951,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8435,9 +8475,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.2"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab2f4ff70bd33dde7eeb4f4cc8d227d919fdbb45227c26ea72e4e343fb9ffd7b"
+checksum = "02fe17943936ef422f1e867126531aff27e0380c0d7e4485deb083601536085b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -8481,9 +8521,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.2"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7c03dd632319a517712c52b4839b3ea69b4fe702dc4d695886db808dc5307bd"
+checksum = "3d49a8f2c32a21402df58d0ac294716baf057c957baddef07664074211a2c7cf"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",

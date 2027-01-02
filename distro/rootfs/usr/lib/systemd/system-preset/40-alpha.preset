@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
 # Services enabled in the NAS OS image (DIST-001). Applied with `systemctl preset` at build time.
 enable alpha-media.service
+enable alpha-media-auth.socket
 enable alpha-admin.service
 enable alpha-admin-auth.socket
 enable alpha-admin-console.socket
 enable alpha-admin-priv.socket
 enable alpha-admin-storage.socket
+enable alpha-admin-files.socket
 enable alpha-samba-config.service
 enable alpha-ssh-firstboot.service
 enable alpha-updated.service
@@ -27,12 +29,24 @@ enable alpha-scrub.timer
 enable raid-check.timer
 enable mdmonitor.service
 enable alpha-notify.service
+# BUG-852: a power cut or a crash is told after the start.
+enable kinolune-last-stop.service
 enable alpha-pool-health.timer
 # DIST-027: versions of files and backups.
 enable alpha-admin-backup.socket
+enable kinolune-personal-folders.service
 enable alpha-snapshots.timer
 enable alpha-backups.timer
 enable kinolune-archives.timer
+# DIST-050: apps in containers; they are updated by a person, not by Podman's timer.
+enable alpha-admin-apps.socket
+enable alpha-apps.service
+enable alpha-apps-newer.timer
+disable podman-auto-update.timer
+disable podman.socket
+# DIST-076: the uninterruptible power supply; NUT's own services stay off.
+enable kinolune-ups.service
+disable nut*
 # DIST-043: progress of an update on the screen while the machine goes down.
 enable kinolune-boot-progress.service
 # DIST-022: the TPM opens the encrypted disk again after a firmware update.
@@ -44,3 +58,6 @@ disable cockpit.socket
 # DIST-039: management on the server's own screen (the owner, 2026-12-23).
 enable kinolune-console@.service tty1
 disable bootc-fetch-apply-updates.timer
+# DIST-073: notices go out by mail and ntfy, when a person has set that up.
+enable kinolune-notify.path
+enable kinolune-notify.timer

@@ -13,6 +13,11 @@ kernel_args:
   - console=tty0
   - loglevel=3
   - systemd.show_status=error
+  # The faint text of the installer is readable on a monitor: as in the installed system,
+  # rootfs/usr/lib/bootc/kargs.d/21-kinolune-palette.toml.
+  - vt.default_red=0,170,0,170,0,170,0,170,144,255,85,255,85,255,85,255
+  - vt.default_grn=0,0,170,85,0,0,170,170,144,85,255,255,85,85,255,255
+  - vt.default_blu=0,0,0,0,170,170,170,170,144,85,85,85,255,255,255,255
 grub2:
   timeout: 5
   entries:

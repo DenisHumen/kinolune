@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
@@ -85,6 +86,20 @@ class _WaysRowState extends State<WaysRow> {
     );
   }
 
+  /// Two servers of one name differ by their address (BUG-817).
+  static String _place(BuildContext context, MediaWay way) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final source = services.managedSource(way.sourceId);
+    final twin = source == null
+        ? null
+        : sourceTwinPlace(l, source, services.managedSources);
+    return [
+      l.placeName(way.sourceName),
+      ?twin?.replaceFirst(RegExp(r'^\w+://'), ''),
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final ways = widget.version?.ways ?? _read;
@@ -111,7 +126,7 @@ class _WaysRowState extends State<WaysRow> {
                   KButton(
                     key: ValueKey('way-${w.id}'),
                     icon: Icons.play_arrow_rounded,
-                    label: context.l10n.placeName(w.sourceName),
+                    label: _place(context, w),
                     onPressed: () => _play(w),
                   ),
               ],

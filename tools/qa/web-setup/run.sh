@@ -43,6 +43,8 @@ for _ in $(seq 60); do
     code=$(docker exec "$name-server" cat /var/lib/kinolune-server/setup-code.txt 2>/dev/null) && break
     sleep 0.5
 done
+# SRV-035: as the timer of the computer writes it.
+docker exec -u 10001 "$name-server" sh -c 'echo "{\"result\":\"updated\",\"from\":\"9.9.8\",\"to\":\"9.9.9\",\"at\":1798772400}" > /var/lib/kinolune-server/night-update.json'
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-server")
 docker run --rm --name "$name-browser" --network "$name" --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$here:/t:ro" -v "$out:/out" kn-web-setup-browser \

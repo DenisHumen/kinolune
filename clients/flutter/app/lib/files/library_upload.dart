@@ -378,12 +378,20 @@ class LibraryPlan {
 
 /// Decides where the items of a drop go in source [sourceId].
 class LibraryPlanner {
-  LibraryPlanner(this.files, this.sourceId, {LocalFs? fs})
-    : fs = fs ?? libraryLocalFs;
+  LibraryPlanner(
+    this.files,
+    this.sourceId, {
+    LocalFs? fs,
+    this.libraries = false,
+  }) : fs = fs ?? libraryLocalFs;
 
   final SourceFiles files;
   final int sourceId;
   final LocalFs fs;
+
+  /// SRV-037: the source is an own server. The folders at its root are its
+  /// libraries: no new one can be made there.
+  final bool libraries;
 
   List<String>? _rootFolders;
   final _taken = <String>{};
@@ -398,10 +406,18 @@ class LibraryPlanner {
   Future<String> kindFolder(DropKind kind) async {
     final k = kind == DropKind.disc ? DropKind.movie : kind;
     final names = _kindFolders[k]!;
-    for (final r in await _roots()) {
+    final roots = await _roots();
+    for (final r in roots) {
       if (names.contains(_norm(r))) return r;
     }
-    return _defaultKindFolder[k]!;
+    if (!libraries || roots.isEmpty) return _defaultKindFolder[k]!;
+    // A library for everything, with folders inside.
+    for (final r in roots) {
+      for (final e in await files.list(sourceId, r)) {
+        if (e.isFolder && names.contains(_norm(e.name))) return '$r/${e.name}';
+      }
+    }
+    return '${roots.first}/${_defaultKindFolder[k]!}';
   }
 
   /// A free folder name for [name] in [dir]: `name`, `name (2)` …
@@ -541,16 +557,18 @@ Future<List<UploadJob>> enqueuePlan(
 
 // --- which source ------------------------------------------------------------
 
-/// The sources the library can be uploaded to: writable, not the app's
-/// own folder on this device and not a source of personal media.
+/// The sources the library can be uploaded to: writable or an own server
+/// that takes films (SRV-037), not the app's own folder on this device and not a source of personal media.
 Future<List<ManagedSource>> librarySources(
   FilesController files, {
   PersonalMedia? personal,
 }) async {
   final device = await files.deviceSourceId();
   final out = <ManagedSource>[];
-  for (final s in await files.writableSources()) {
+  final writable = {for (final s in await files.writableSources()) s.id};
+  for (final s in files.sources()) {
     if (s.id == '$device') continue;
+    if (!writable.contains(s.id) && !await files.receives(s)) continue;
     // BUG-186: a source kept out of the library would swallow the files.
     if (!s.scanIntoLibrary) continue;
     final id = int.tryParse(s.id);
@@ -699,7 +717,11 @@ Future<List<UploadJob>> _addToLibrary(
     }
     final id = int.parse(source.id);
     try {
-      plan = await LibraryPlanner(files.files, id).planItems(items);
+      plan = await LibraryPlanner(
+        files.files,
+        id,
+        libraries: source.type == SourceType.kinolune,
+      ).planItems(items);
       jobs = await enqueuePlan(files, id, plan);
     } catch (e) {
       if (context.mounted) _snack(context, filesErrorText(l, e));
@@ -852,42 +874,78 @@ Future<void> pickAndAddToLibrary(
   await addToLibrary(context, picked);
 }
 
+/// Asks «files or a folder» at [context] and adds what is picked.
+Future<void> chooseForLibrary(BuildContext context) async {
+  final l = context.l10n;
+  final folder = await showLongPressMenu<bool>(
+    context,
+    label: l.libUploadAdd,
+    anchor: boxOf(context),
+    sections: [
+      [
+        LongPressMenuAction(
+          key: const ValueKey('library-upload-files'),
+          value: false,
+          icon: Icons.insert_drive_file_outlined,
+          label: l.libUploadPickFiles,
+        ),
+        LongPressMenuAction(
+          key: const ValueKey('library-upload-folder'),
+          value: true,
+          icon: Icons.folder_open_rounded,
+          label: l.libUploadPickFolder,
+        ),
+      ],
+    ],
+  );
+  if (folder == null || !context.mounted) return;
+  await pickAndAddToLibrary(context, folder: folder);
+}
+
+/// Whether a picked film has somewhere to go (SRV-037): an own server that
+/// takes it or a folder that can be written. Asked once; `false`
+/// until then, and on a TV, which has no file pickers.
+class WhereFilmsGo extends StatefulWidget {
+  const WhereFilmsGo({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool somewhere) builder;
+
+  @override
+  State<WhereFilmsGo> createState() => _WhereFilmsGoState();
+}
+
+class _WhereFilmsGoState extends State<WhereFilmsGo> {
+  var _asked = false;
+  var _somewhere = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked || KDensity.of(context).isTv) return;
+    _asked = true;
+    unawaited(_ask(Services.read(context)));
+  }
+
+  Future<void> _ask(AppServices services) async {
+    final files = services.filesControl;
+    if (files == null) return;
+    final all = await librarySources(files, personal: services.personal);
+    if (mounted && all.isNotEmpty) setState(() => _somewhere = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _somewhere);
+}
+
 /// The «Добавить в медиатеку» button: files or a folder.
 class AddToLibraryButton extends StatelessWidget {
   const AddToLibraryButton({super.key});
-
-  Future<void> _choose(BuildContext context) async {
-    final l = context.l10n;
-    final folder = await showLongPressMenu<bool>(
-      context,
-      label: l.libUploadAdd,
-      anchor: boxOf(context),
-      sections: [
-        [
-          LongPressMenuAction(
-            key: const ValueKey('library-upload-files'),
-            value: false,
-            icon: Icons.insert_drive_file_outlined,
-            label: l.libUploadPickFiles,
-          ),
-          LongPressMenuAction(
-            key: const ValueKey('library-upload-folder'),
-            value: true,
-            icon: Icons.folder_open_rounded,
-            label: l.libUploadPickFolder,
-          ),
-        ],
-      ],
-    );
-    if (folder == null || !context.mounted) return;
-    await pickAndAddToLibrary(context, folder: folder);
-  }
 
   @override
   Widget build(BuildContext context) {
     const key = ValueKey('library-upload-add');
     final label = context.l10n.libUploadAdd;
-    void press() => unawaited(_choose(context));
+    void press() => unawaited(chooseForLibrary(context));
     // The words do not fit beside the way back of a phone.
     return KDensity.of(context).isCompact(context)
         ? RowButton(
@@ -955,10 +1013,16 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
     if (on != _hover) setState(() => _hover = on);
   }
 
+  /// Only the shell itself takes files: not under the player, a dialog or
+  /// App Lock. The system's target does not know what lies over it (BUG-733).
+  static bool _open(BuildContext context) =>
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !Services.read(context).profileControl.locked;
+
   /// Files or folders at [paths] were dropped.
   Future<List<UploadJob>> drop(List<String> paths) async {
     hover(false);
-    if (paths.isEmpty || !mounted) return const [];
+    if (paths.isEmpty || !mounted || !_open(context)) return const [];
     return addToLibrary(context, [
       for (final p in paths) UploadRequest(p),
     ], onOpenDownloads: widget.onOpenDownloads);
@@ -971,7 +1035,15 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Services.of(context).profileControl,
+    builder: (context, _) => _zone(context),
+  );
+
+  Widget _zone(BuildContext context) {
+    final open = _open(context);
+    // A target that is switched off does not tell that the files left.
+    if (!open) _hover = false;
     final motion = PaMotion.of(context);
     final stack = Stack(
       children: [
@@ -989,6 +1061,7 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
     );
     if (!(widget.enabled ?? systemDropAvailable)) return stack;
     return DropTarget(
+      enable: open,
       onDragEntered: (d) => hover(true, d.localPosition),
       onDragUpdated: (d) => _at.value = d.localPosition,
       onDragExited: (_) => hover(false),

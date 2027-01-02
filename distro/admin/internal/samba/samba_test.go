@@ -143,6 +143,8 @@ func TestFolderAccess(t *testing.T) {
 			[]string{"read only = yes", "write list = anna", "valid users = anna bob"}, []string{"invalid users = eve"}},
 		{"nobody", Folder{Everyone: None}, []string{"read only = yes", "valid users = nobody"}, nil},
 		{"on the way", Folder{Everyone: Write, People: people, MoveTo: "new"},
+			[]string{"read only = no"}, nil},
+		{"the last look of a move", Folder{Everyone: Write, People: people, MoveTo: "new", MoveClosed: true},
 			[]string{"read only = yes"}, []string{"read only = no", "write list = anna"}},
 	} {
 		tc.f.Name, tc.f.Pool, tc.f.Dir = "Дім 1", "tank", "Дім 1"

@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaWaiting;
 import 'package:pa_player/pa_player.dart' show CoverColour, PlayingLevel;
 
 import '../../integration/library.dart';
@@ -27,9 +28,11 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/waiting.dart';
 import '../detail_actions.dart' show DetailActionRow;
 import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
 import '../../widgets/local_pictures.dart';
+import '../../widgets/tv_focus.dart';
 
 /// Album title, or "Unknown album".
 String albumTitle(AppLocalizations l, MusicAlbum a) =>
@@ -549,7 +552,10 @@ class PlaylistCovers extends StatefulWidget {
 
   final LibraryMusic music;
   final MusicPlaylist playlist;
-  final Widget Function(List<CoverArt>? covers) builder;
+
+  /// With the covers, when read, and how many tracks are here: another
+  /// device may have put in more (BUG-809).
+  final Widget Function(List<CoverArt>? covers, int tracks) builder;
 
   @override
   State<PlaylistCovers> createState() => _PlaylistCoversState();
@@ -557,6 +563,7 @@ class PlaylistCovers extends StatefulWidget {
 
 class _PlaylistCoversState extends State<PlaylistCovers> {
   List<LibraryItem>? _items;
+  int? _tracks;
   int _asked = 0;
 
   @override
@@ -578,20 +585,26 @@ class _PlaylistCoversState extends State<PlaylistCovers> {
   Future<void> _read() async {
     final asked = ++_asked;
     var items = const <LibraryItem>[];
+    int? tracks;
     try {
       items = await widget.music.musicPlaylistItems(widget.playlist.id);
+      tracks = items.length;
     } catch (e) {
       // The drawn cover does as well.
       debugPrint('Covers of a playlist not read: ${e.runtimeType}');
     }
-    if (mounted && asked == _asked) setState(() => _items = items);
+    if (!mounted || asked != _asked) return;
+    setState(() {
+      _items = items;
+      _tracks = tracks;
+    });
   }
 
   @override
   Widget build(BuildContext context) => widget.builder(switch (_items) {
     final items? => playlistCovers(items, context),
     null => null,
-  });
+  }, _tracks ?? widget.playlist.trackCount);
 }
 
 /// Marks of the pictures pages open out of ([FilmOrigin]).
@@ -1207,15 +1220,11 @@ class CoverShelfShape extends StatelessWidget {
     final d = KDensity.of(context);
     final compact = d.isCompact(context);
     final hero = compact ? 140.0 : (d.isTv ? 190.0 : 232.0);
-    Widget plate(double w, double h, [double r = 8]) => DecoratedBox(
-      decoration: BoxDecoration(
-        color: KColors.overlay(.07),
-        borderRadius: BorderRadius.circular(r),
-      ),
-      child: SizedBox(width: w, height: h),
-    );
-    return ExcludeSemantics(
+    Widget plate(double w, double h, [double? r]) =>
+        WaitingShape(width: w, height: h, radius: r);
+    return PaWaiting(
       key: const ValueKey('cover-shelf-shape'),
+      label: context.l10n.libraryWaiting,
       child: ClipRect(
         child: Padding(
           padding: musicPagePadding(d),
@@ -1253,7 +1262,7 @@ class CoverShelfShape extends StatelessWidget {
                 child: Row(
                   children: [
                     for (var i = 0; i < 9; i++) ...[
-                      plate(d.albumWidth, d.albumWidth, d.cardRadius),
+                      plate(d.albumWidth, d.albumWidth),
                       SizedBox(width: d.gap),
                     ],
                   ],
@@ -1339,7 +1348,8 @@ class MusicPage extends StatelessWidget {
 
 /// The page of a list on a TV: [aside] stands still, [list] goes by beside it.
 /// The buttons are at the foot of the left column, so «Down» has nothing
-/// under it there and goes to the list, as «Right» does.
+/// under it there and goes to the list, as «Right» does; «Left» comes back
+/// (BUG-815). Each column keeps the place the remote had in it.
 class _Beside extends StatefulWidget {
   const _Beside({required this.aside, required this.list});
 
@@ -1350,25 +1360,40 @@ class _Beside extends StatefulWidget {
 }
 
 class _BesideState extends State<_Beside> {
-  final _list = FocusNode(
-    debugLabel: 'music-list',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
+  final _aside = _column('music-aside'), _list = _column('music-list');
+  final _was = <FocusNode, FocusNode?>{};
+
+  static FocusNode _column(String name) =>
+      FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
 
   @override
   void dispose() {
+    _aside.dispose();
     _list.dispose();
     super.dispose();
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowDown) {
-      return KeyEventResult.ignored;
-    }
-    final first = _list.traversalDescendants.firstOrNull;
-    if (first == null) return KeyEventResult.ignored;
-    first.requestFocus();
+  /// From column [from] to the other one. Inside its line an arrow is an
+  /// arrow: [TvFocus] says when it ends.
+  KeyEventResult _onKey(FocusNode from, KeyEvent e) {
+    final on = FocusManager.instance.primaryFocus;
+    if (e is KeyUpEvent || on == null) return KeyEventResult.ignored;
+    final toList = identical(from, _aside);
+    final side = toList ? TraversalDirection.right : TraversalDirection.left;
+    final leaves = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowDown => toList,
+      LogicalKeyboardKey.arrowRight when toList => TvFocus.endsHere(on, side),
+      LogicalKeyboardKey.arrowLeft when !toList => TvFocus.endsHere(on, side),
+      _ => false,
+    };
+    if (!leaves) return KeyEventResult.ignored;
+    final to = toList ? _list : _aside;
+    final there = to.traversalDescendants;
+    final was = _was[to];
+    final next = there.contains(was) ? was : there.firstOrNull;
+    if (next == null) return KeyEventResult.ignored;
+    _was[from] = on;
+    next.requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -1377,14 +1402,14 @@ class _BesideState extends State<_Beside> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
+        focusNode: _aside,
         onKeyEvent: _onKey,
         child: FocusTraversalGroup(child: widget.aside),
       ),
       Expanded(
         child: Focus(
           focusNode: _list,
+          onKeyEvent: _onKey,
           child: FocusTraversalGroup(child: widget.list),
         ),
       ),
@@ -1405,6 +1430,10 @@ class MusicSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 24, bottom: 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    child: Semantics(
+      container: true,
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
   );
 }

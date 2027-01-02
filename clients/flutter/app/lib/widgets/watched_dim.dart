@@ -44,6 +44,15 @@ List<double> watchedDimMatrix(double amount) {
   ];
 }
 
+/// The same on a TV: the colour goes and the brightness stays, for the dark
+/// of every card out of the focus (TvShade) lies over it, and two of them
+/// would lose a dark poster in the room.
+List<double> watchedDimMatrixTv(double amount) {
+  final b = 1 - (1 - watchedDimBrightness) * amount.clamp(0.0, 1.0);
+  final m = watchedDimMatrix(amount);
+  return [for (final (i, v) in m.indexed) i % 5 < 3 && i < 15 ? v / b : v];
+}
+
 /// Mutes [child] while [watched] and not [highlighted], when «Приглушать
 /// просмотренное» is on. The change is animated (instant with Reduce
 /// Motion). The widget tree is the same whether the card is watched or
@@ -85,8 +94,13 @@ class WatchedDim extends StatelessWidget {
         tween: Tween(end: on ? 1 : 0),
         duration: PaMotion.of(context).duration(KMotion.focus),
         curve: Curves.easeOut,
-        builder: (context, amount, child) =>
-            WatchedDimLayer(amount: amount, child: child!),
+        builder: (context, amount, child) => WatchedDimLayer(
+          amount: amount,
+          matrix: KDensity.of(context).isTv
+              ? watchedDimMatrixTv
+              : watchedDimMatrix,
+          child: child!,
+        ),
         child: child,
       );
 }
@@ -114,14 +128,21 @@ class WatchedDimLayer extends SingleChildRenderObjectWidget {
   void updateRenderObject(
     BuildContext context,
     RenderWatchedDim renderObject,
-  ) => renderObject.amount = amount;
+  ) => renderObject
+    ..amount = amount
+    ..matrix = matrix;
 }
 
 /// The render object of [WatchedDimLayer].
 class RenderWatchedDim extends RenderProxyBox {
   RenderWatchedDim(this._amount, this._matrix);
 
-  final List<double> Function(double amount) _matrix;
+  List<double> Function(double amount) _matrix;
+  set matrix(List<double> Function(double amount) v) {
+    if (v == _matrix) return;
+    _matrix = v;
+    markNeedsPaint();
+  }
 
   double _amount;
   double get amount => _amount;

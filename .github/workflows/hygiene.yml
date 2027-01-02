@@ -27,8 +27,8 @@ on:
     # Cheap checks (seconds): they run on draft PRs too, on every push
     # (CI-015); the per-PR concurrency group cancels the superseded run.
     types: [opened, reopened, synchronize, ready_for_review]
-  push:
-    branches: [main]
+  schedule: # the whole set, once a night (CI-023)
+    - cron: "50 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -43,11 +43,14 @@ concurrency:
 jobs:
   hygiene:
     name: Hygiene
-    runs-on: ubuntu-latest
+    # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
       actions: read # large-pr lists the runs of the head commit
+    outputs:
+      links: ${{ steps.links.outputs.changed }}
     env:
       GITLEAKS_VERSION: "8.30.1"
       GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
@@ -56,8 +59,23 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The link check needs a GitHub machine (ours reaches few hosts, ADR-0197):
+      # a PR asks for one only when it changes these files.
+      - name: Are there links to check
+        id: links
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- README.md README.uk.md README.ru.md .github AGENTS.md .claude/CLAUDE.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Not fsfe/reuse-action: it is a container, and the self-hosted image,
+      # which has the tool, runs no Docker. The same version in both places.
       - name: REUSE licences
-        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+        run: |
+          if command -v reuse >/dev/null; then reuse lint
+          else pipx run --spec "reuse[charset-normalizer]==6.3.0" reuse lint; fi
       - name: Install gitleaks (pinned, checksum-verified)
         id: gitleaks
         if: ${{ !cancelled() }}
@@ -124,6 +142,8 @@ jobs:
           python3 -I tools/ci/affected.py large-pr --ran "$RUNNER_TEMP/ran.txt"
 
   links:
+    needs: hygiene
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.hygiene.outputs.links != 'false' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,8 +155,9 @@ jobs:
             --no-progress
             --max-retries 3
             --accept 200,206,429
+            docs/user/README.md 'docs/user/*/*-step-*.md'
             --exclude '^https://github\.com/DenisHumen/kinolune/(actions|security)'
             --exclude '^https://img\.shields\.io/'
             --exclude '^https://github\.com/DenisHumen/kinolune/blob/progress/'
-            README.md README.uk.md README.ru.md .github/CONTRIBUTING.md .github/SECURITY.md .github/CODE_OF_CONDUCT.md AGENTS.md .claude/CLAUDE.md
+            README.md README.uk.md README.ru.md .github/CONTRIBUTING.md .github/SECURITY.md .github/CODE_OF_CONDUCT.md AGENTS.md .claude/CLAUDE.md docs/dev/app-links.md
           fail: true

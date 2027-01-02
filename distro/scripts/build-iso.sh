@@ -27,6 +27,8 @@
 #                       (default distro/.work/iso-storage; CI: /var/lib/containers/storage);
 #      ISO_HELPER_NAME  name of the helper container (default alpha-os-iso);
 #      MAX_ISO_BYTES    size limit (default 1.9 GiB);
+#      KINOLUNE_ACCOUNT_URL  the sign-in of the media server, without it there is none;
+#      PA_TMDB_API_KEY  the key of the media server, without it there are no posters;
 #      ALPHA_SIGNATURE_POLICY, ALPHA_IMAGE_REPO  passed to the OS build (see Containerfile);
 #      KEEP=1           leave the helper container running (faster rebuilds).
 set -euo pipefail
@@ -116,12 +118,21 @@ fi
 
 if [[ -z "${PAYLOAD_IMAGE}" ]]; then
     log "Building the OS image (payload), version ${VERSION}"
-    helper nice -n 10 podman build --isolation=chroot \
+    key=()
+    if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
+        key=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
+    else
+        log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
+    fi
+    # -e with a bare name: the value is taken from here and is in no command line.
+    "${ENGINE}" exec -i ${key[0]:+-e PA_TMDB_API_KEY} "${ISO_HELPER_NAME}" \
+        nice -n 10 podman build --isolation=chroot "${key[@]}" \
         --build-arg "ALPHA_OS_VERSION=${VERSION}" \
         --build-arg "ALPHA_SIGNATURE_POLICY=${ALPHA_SIGNATURE_POLICY:-auto}" \
         ${ALPHA_IMAGE_REPO:+--build-arg "ALPHA_IMAGE_REPO=${ALPHA_IMAGE_REPO}"} \
         --build-context media-src=/src/media-src \
         --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}" \
+        --build-arg "KINOLUNE_ACCOUNT_URL=${KINOLUNE_ACCOUNT_URL:-}" \
         -f /src/distro/Containerfile -t "${PAYLOAD_TARGET}" /src/distro
 else
     log "Payload: ${PAYLOAD_IMAGE} -> ${PAYLOAD_TARGET}"

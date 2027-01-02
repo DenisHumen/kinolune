@@ -1,0 +1,24 @@
+Kinolune OS 0.1.0  Installer                                         Step 1 of 7
+
+Мова / Language / Язык
+
+  Українська
+> English
+  Русский
+
+This wizard installs Kinolune OS onto one disk of this computer.
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter next · Ctrl+C exit

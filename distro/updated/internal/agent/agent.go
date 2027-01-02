@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,6 +69,14 @@ const (
 	// CodeOlder: the build of the channel (OpError.Version) is older than
 	// the running one, so it is not an update (BUG-387).
 	CodeOlder = "version-older"
+	// CodeEmpty: nothing was published on the channel (OpError.Version is
+	// its name) yet; the system stays on the one it was on (BUG-776).
+	CodeEmpty = "channel-empty"
+	// CodeOffline: the registry cannot be reached. CodeNoSpace: the system
+	// disk is full. CodeSignature: the image does not carry our signature.
+	CodeOffline   = "offline"
+	CodeNoSpace   = "no-space"
+	CodeSignature = "signature"
 )
 
 // versionError: the version the person agreed to is not the one that could
@@ -80,6 +89,8 @@ func (e versionError) Error() string {
 		return "version " + e.version + " is no longer in the registry"
 	case CodeOlder:
 		return "version " + e.version + " of the channel is older than the running one"
+	case CodeEmpty:
+		return "nothing is published on the channel " + e.version + " yet"
 	}
 	return "the chosen version was replaced by " + e.version + ": choose again"
 }
@@ -160,8 +171,29 @@ func (a *Agent) opError(op string, err error) *OpError {
 	var v versionError
 	if errors.As(err, &v) {
 		e.Code, e.Version = v.code, v.version
+		return e
 	}
+	e.Code = knownCause(e.Message)
 	return e
+}
+
+// knownCause names the causes a person can do something about; bootc and the
+// registry client tell them only in English words. Empty: the words are shown.
+func knownCause(message string) string {
+	m := strings.ToLower(message)
+	for _, c := range []struct {
+		code  string
+		words []string
+	}{
+		{CodeNoSpace, []string{"no space left on device", "disk quota exceeded"}},
+		{CodeSignature, []string{"signature was required", "no signature exists", "invalid signature", "source image rejected"}},
+		{CodeOffline, []string{"no such host", "dial tcp", "network is unreachable", "no route to host", "connection refused", "connection reset", "i/o timeout", "tls handshake timeout", "temporary failure in name resolution"}},
+	} {
+		if slices.ContainsFunc(c.words, func(w string) bool { return strings.Contains(m, w) }) {
+			return c.code
+		}
+	}
+	return ""
 }
 
 // ApplyRecord remembers the last applied update across the reboot.
@@ -1057,6 +1089,10 @@ func (a *Agent) SetSettings(p settings.Patch) (settings.Settings, *Operation, er
 	op, err := a.async(OpSwitch, func(ctx context.Context) error {
 		a.log.Info("switching channel", "image", target)
 		if err := a.bootc.Switch(ctx, target); err != nil {
+			a.backToChannel(next.Channel, prev.Channel)
+			if bootc.NoSuchImage(err) {
+				return versionError{CodeEmpty, next.Channel}
+			}
 			return err
 		}
 		a.mu.Lock()
@@ -1069,6 +1105,23 @@ func (a *Agent) SetSettings(p settings.Patch) (settings.Settings, *Operation, er
 		return next, nil, err
 	}
 	return next, &op, nil
+}
+
+// backToChannel takes back the choice of a channel the system could not go
+// to: what the settings say is what the system follows (BUG-776).
+func (a *Agent) backToChannel(from, to string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.settings.Channel != from {
+		return // changed again meanwhile
+	}
+	next := a.settings
+	next.Channel = to
+	if err := a.store.Save(next); err != nil {
+		a.log.Warn("the channel in the settings could not be set back", "err", err)
+		return
+	}
+	a.settings = next
 }
 
 // --- scheduler ------------------------------------------------------------

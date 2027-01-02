@@ -48,10 +48,11 @@ export const currentLang = () => lang;
 /** True when `key` exists in the current dictionary or the fallback. */
 export const has = (key) => key in dict || key in fallback;
 
-/** Translates `key`, replacing {name} placeholders from `vars`. A missing key returns the key. */
+/** Translates `key`, replacing {name} placeholders from `vars` (`@system`, the system disk
+ * among the pools, as words). A missing key returns the key. */
 export function t(key, vars) {
   let s = dict[key] ?? fallback[key] ?? key;
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (!(k in vars) ? m : vars[k] === '@system' ? t('pool.system') : String(vars[k])));
   return s;
 }
 
@@ -80,7 +81,7 @@ export function bytes(n, { zero = false } = {}) {
   if (!Number.isFinite(n) || n < 0 || (n === 0 && !zero)) return '—';
   const u = [t('unit.b'), t('unit.kb'), t('unit.mb'), t('unit.gb'), t('unit.tb')];
   let i = 0;
-  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  while (n >= 999.5 && i < u.length - 1) { n /= 1000; i++; }
   return `${new Intl.NumberFormat(lang, { maximumFractionDigits: n < 10 && i ? 1 : 0 }).format(n)} ${u[i]}`;
 }
 
@@ -91,9 +92,8 @@ export const rate = (n) => `${bytes(n, { zero: true })}/${t('graph.sec')}`;
 export function duration(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
-  if (d) return t('dur.dh', { d, h });
-  if (h) return t('dur.hm', { h, m });
-  return t('dur.m', { m });
+  const words = d ? (h ? t('dur.dh', { d, h }) : t('dur.d', { d })) : h ? (m ? t('dur.hm', { h, m }) : t('dur.h', { h })) : t('dur.m', { m });
+  return words.replaceAll(' ', '\u00a0');
 }
 
 const toDate = (s) => {

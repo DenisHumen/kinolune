@@ -29,6 +29,7 @@ import '../widgets/form_window.dart';
 import '../widgets/k_waiting.dart';
 import '../widgets/shift_guard.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkWaiting;
 
 /// A plain sentence with the next step for an error of the SMB setup.
 String sourcesSmbErrorText(
@@ -198,6 +199,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   final _path = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode(debugLabel: 'source-password');
   final _domain = TextEditingController();
   SmbSettings _smb = const SmbSettings();
 
@@ -277,6 +279,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   void dispose() {
     _patience?.cancel();
     _firstFound.dispose();
+    _passwordFocus.dispose();
     for (final c in [_server, _path, _user, _password, _domain]) {
       c.dispose();
     }
@@ -366,6 +369,9 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
         _busy = false;
         _error = e;
       });
+      if (e.code == SourceErrorCode.authFailed) {
+        selectRefusedPassword(context, _password, _passwordFocus);
+      }
     }
   }
 
@@ -383,6 +389,8 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       username: login.guest ? null : login.username,
       password: login.guest ? null : login.password,
       smb: login.smb,
+      // BUG-793: as the other forms do, it follows the user.
+      sync: SourceSyncMode.password,
       lanName: _picked?.host == _host ? _picked?.name : null,
     );
     final saved = await services.createSource(draft);
@@ -630,6 +638,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
           fieldKey: const ValueKey('smb-password'),
           label: l.sourcesSmbSetupPassword,
           controller: _password,
+          focusNode: _passwordFocus,
           secret: true,
           enabled: !_busy,
           onSubmitted: (_) => _connect(),
@@ -638,7 +647,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       if (error != null)
         _ErrorBox(
           sourcesSmbErrorText(l, error.code, guest: _guest),
-          detail: error.detail,
+          detail: sourceErrorDetail(error.detail) ?? '',
         ),
       FormMore(
         rowKey: const ValueKey('smb-advanced'),
@@ -1073,10 +1082,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
             ),
           )
         else if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: KWaiting(size: 40)),
-          )
+          const WorkWaiting(rows: 4)
         else ...[
           if (at == null && _shares.isEmpty && !_hidden)
             quiet(l.sourcesSmbSetupNoShares),

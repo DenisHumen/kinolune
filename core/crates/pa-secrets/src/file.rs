@@ -355,8 +355,20 @@ impl SecretStore for EncryptedFileStore {
     }
 }
 
+/// One of our files, `PASEC` and a letter for where the key is, with a number
+/// above [`MAGIC`]'s: it is whole, and only a newer version can read it.
+fn of_newer_version(bytes: &[u8]) -> bool {
+    let (ours, number) = (b"PASEC".len(), 6);
+    bytes.len() >= MAGIC.len()
+        && bytes[..ours] == MAGIC[..ours]
+        && bytes[number].is_ascii_digit()
+        && bytes[number] > MAGIC[number]
+        && bytes[number + 1] == b'\n'
+}
+
 fn read_existing(dir: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
     match fs::read(dir.join(SECRETS_FILE)) {
+        Ok(bytes) if of_newer_version(&bytes) => Err(SecretError::Newer),
         Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -882,6 +894,25 @@ mod tests {
             )
             .unwrap();
         [&magic[..], &salt, &nonce, &boxed].concat()
+    }
+
+    /// BUG-751: «damaged» sent people looking for a fault that is not there.
+    #[test]
+    fn a_file_of_a_newer_version_is_not_called_damaged() {
+        for magic in [b"PASECv3\n", b"PASECk9\n"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join(SECRETS_FILE);
+            let bytes = [magic.as_slice(), &[7; 100]].concat();
+            fs::write(&path, &bytes).unwrap();
+            let opened = EncryptedFileStore::open_with_machine_id(dir.path(), b"m1");
+            assert!(matches!(opened, Err(SecretError::Newer)));
+            assert_eq!(fs::read(&path).unwrap(), bytes, "left as it is");
+        }
+        assert!(!of_newer_version(MAGIC));
+        assert!(!of_newer_version(MAGIC_EXTERNAL));
+        assert!(!of_newer_version(old::MAGIC));
+        assert!(!of_newer_version(b"PASECv3"));
+        assert!(!of_newer_version(b"something else"));
     }
 
     #[test]

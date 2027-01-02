@@ -222,6 +222,7 @@ class SharpenedImage extends StatefulWidget {
     required this.first,
     this.sharp,
     this.errorBuilder,
+    this.frameBuilder,
   });
 
   final ImageProvider first;
@@ -229,6 +230,9 @@ class SharpenedImage extends StatefulWidget {
 
   /// Shown when [first] cannot be had.
   final ImageErrorWidgetBuilder? errorBuilder;
+
+  /// As [Image.frameBuilder].
+  final ImageFrameBuilder? frameBuilder;
 
   @override
   State<SharpenedImage> createState() => _SharpenedImageState();
@@ -308,6 +312,7 @@ class _SharpenedImageState extends State<SharpenedImage> {
     excludeFromSemantics: true,
     gaplessPlayback: true,
     errorBuilder: widget.errorBuilder,
+    frameBuilder: widget.frameBuilder,
   );
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -30,21 +31,122 @@ func TestTokensUpToDate(t *testing.T) {
 	}
 }
 
+func styles() (names []string) {
+	for _, name := range Names() {
+		if strings.HasSuffix(name, ".css") && name != "tokens.css" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // Colours only through semantic tokens, so the palette can be swapped.
 // color-mix() of tokens is allowed (DIST-040): it follows the palette; a
 // literal inside it is still caught by the hex and rgb/hsl/oklch patterns.
 func TestNoColorLiterals(t *testing.T) {
-	css, _ := File("app.css")
 	lit := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(|:\s*(white|black)\b`)
-	for i, line := range strings.Split(string(css), "\n") {
-		if lit.MatchString(line) {
-			t.Errorf("app.css:%d has a colour literal: %s", i+1, strings.TrimSpace(line))
+	tokens, _ := File("tokens.css")
+	known := string(tokens)
+	for _, name := range styles() {
+		css, _ := File(name)
+		known += string(css)
+	}
+	for _, name := range styles() {
+		css, _ := File(name)
+		for i, line := range strings.Split(string(css), "\n") {
+			if lit.MatchString(line) {
+				t.Errorf("%s:%d has a colour literal: %s", name, i+1, strings.TrimSpace(line))
+			}
+		}
+		for _, v := range regexp.MustCompile(`var\((--[a-z0-9-]+)\)`).FindAllStringSubmatch(string(css), -1) {
+			if !strings.Contains(known, v[1]+":") && !strings.Contains(known, v[1]+" :") && !setByScript(v[1]) {
+				t.Errorf("%s uses %s, which no style defines", name, v[1])
+			}
 		}
 	}
-	tokens, _ := File("tokens.css")
-	for _, v := range regexp.MustCompile(`var\((--pa-[a-z0-9-]+)`).FindAllStringSubmatch(string(css), -1) {
-		if !strings.Contains(string(tokens), v[1]+":") {
-			t.Errorf("app.css uses %s, which tokens.css does not define", v[1])
+}
+
+// Before Chrome 122 and Safari 17.4 ::backdrop does not inherit the variables of
+// :root: without a second value the page behind a window stays bright.
+func TestBackdropHasFallback(t *testing.T) {
+	bare := regexp.MustCompile(`::backdrop\s*\{[^}]*var\(--[a-z0-9-]+\)`)
+	for _, name := range styles() {
+		css, _ := File(name)
+		if m := bare.Find(css); m != nil {
+			t.Errorf("%s: a variable without a second value in %s", name, m)
+		}
+	}
+}
+
+// setByScript tells whether a module sets the custom property with setProperty.
+func setByScript(prop string) bool {
+	for _, name := range Names() {
+		if b, _ := File(name); strings.HasSuffix(name, ".js") && strings.Contains(string(b), prop) {
+			return true
+		}
+	}
+	return false
+}
+
+// A style that index.html does not link does nothing, a link to a missing one is an error in the browser.
+func TestStylesLinked(t *testing.T) {
+	index, _ := File("index.html")
+	for _, name := range append(styles(), "tokens.css") {
+		if !strings.Contains(string(index), `href="/static/`+name+`"`) {
+			t.Errorf("index.html does not link %s", name)
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?:href|src)="/static/([^"]+)"`).FindAllStringSubmatch(string(index), -1) {
+		if _, ok := File(m[1]); !ok && !strings.HasPrefix(m[1], "fonts/") {
+			t.Errorf("index.html links %s, which is missing", m[1])
+		}
+	}
+}
+
+// The judgement of what is wrong is plain JavaScript without a page, so node can test it.
+func TestPages(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	if out, err := exec.Command(node, "--test", "health_test.mjs", "dom_test.mjs").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestMatch(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	if out, err := exec.Command(node, "--test", "match_test.mjs").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// What people call an action is kept beside the search, the action itself in its
+// page: a renamed action would silently lose its words.
+func TestSearchKnowsItsActions(t *testing.T) {
+	code, err := os.ReadFile("static/js/find.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages strings.Builder
+	files, _ := filepath.Glob("static/js/pages/*.js")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages.Write(b)
+	}
+	found := regexp.MustCompile(`'([a-z]+)/([a-z-]+)': '`).FindAllStringSubmatch(string(code), -1)
+	if len(found) < 30 {
+		t.Fatalf("only %d actions have words", len(found))
+	}
+	for _, m := range found {
+		if !strings.Contains(pages.String(), "register('"+m[1]+"'") || !regexp.MustCompile(`(id: |act\()'`+m[2]+`'`).MatchString(pages.String()) {
+			t.Errorf("no action %s/%s", m[1], m[2])
 		}
 	}
 }
@@ -68,7 +170,7 @@ func TestNoInlineCodeOrCDN(t *testing.T) {
 					t.Errorf("%s: remote resource %q", name, m)
 				}
 			}
-			if strings.Contains(s, "setAttribute('style'") || strings.Contains(s, ".innerHTML = ") && name != "js/ui.js" {
+			if strings.Contains(s, "setAttribute('style'") || strings.Contains(s, ".innerHTML = ") && name != "js/dom.js" {
 				t.Errorf("%s: inline style attribute or innerHTML", name)
 			}
 		}
@@ -111,7 +213,7 @@ func TestI18nComplete(t *testing.T) {
 	dyn := map[string][]string{
 		"upd.state.":   {"up-to-date", "available", "downloaded", "staged", "rollback-queued", "unknown"},
 		"upd.op.":      {"check", "download", "apply", "switch", "rollback"},
-		"upd.err.":     {"version-replaced", "version-withdrawn", "version-older"},
+		"upd.err.":     {"version-replaced", "version-withdrawn", "version-older", "channel-empty"},
 		"upd.result.":  {"pending", "booted", "not-booted"},
 		"upd.channel.": {"stable", "beta"},
 		"upd.auto.":    {"off", "download", "install"},
@@ -163,6 +265,42 @@ func TestServe(t *testing.T) {
 		Static(rec, httptest.NewRequest("GET", p, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, rec.Code)
+		}
+	}
+}
+
+// A name that another module exports and this one uses without an import is an
+// error only when the line runs: the page of a storage was empty for it (BUG-778).
+func TestNamesAreImported(t *testing.T) {
+	export := regexp.MustCompile(`(?m)^export (?:async )?(?:const|let|function\*?|class) ([A-Za-z_$][\w$]*)`)
+	call := regexp.MustCompile(`(^|[^.\w$#])([A-Za-z_$][\w$]*)\(`)
+	// Comments of whole lines and plain strings have words that look like calls.
+	noise := regexp.MustCompile(`(?m)/\*(?s:.*?)\*/|^\s*//.*$|\s//\s.*$|'(?:[^'\\\n]|\\.)*'`)
+	src, exported := map[string]string{}, map[string]string{}
+	for _, n := range Names() {
+		if !strings.HasSuffix(n, ".js") {
+			continue
+		}
+		b, _ := File(n)
+		src[n] = string(b)
+		for _, m := range export.FindAllStringSubmatch(src[n], -1) {
+			exported[m[1]] = n
+		}
+	}
+	for n, s := range src {
+		s = noise.ReplaceAllString(s, "''")
+		told := map[string]bool{}
+		for _, m := range call.FindAllStringSubmatch(s, -1) {
+			name := m[2]
+			if exported[name] == "" || told[name] {
+				continue
+			}
+			told[name] = true
+			q := regexp.QuoteMeta(name)
+			// Imported, declared, a parameter or a method: the name is there without a call too.
+			if !regexp.MustCompile(`(^|[^.\w$])` + q + `([^\w$(]|$)|function\*? ` + q + `\(|(?m)^\s*(?:async )?` + q + `\([^)\n]*\) \{`).MatchString(s) {
+				t.Errorf("%s calls %s of %s and does not import it", n, name, exported[name])
+			}
 		}
 	}
 }

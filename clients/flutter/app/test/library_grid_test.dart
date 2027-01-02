@@ -472,6 +472,38 @@ void main() {
       expect(_title('Ab title 0'), findsNothing);
     });
 
+    test('only letters that lead somewhere, in the order of the grid', () {
+      List<(String, int)> strip(List<(String, int, int)> index) => [
+        for (final e in usefulAlphabet([
+          for (final (letter, offset, count) in index)
+            AlphabetEntry(letter: letter, offset: offset, count: count),
+        ]))
+          (e.letter, e.offset),
+      ];
+      // Watched titles last: «B» has only those. Two runs of «#», signs.
+      expect(
+        strip([
+          ('#', 0, 2),
+          ('A', 2, 10),
+          ('B', 19, 1),
+          ('C', 12, 0),
+          ('Д', 12, 4), // l10n-ignore
+          ('千', 16, 1),
+          ('君', 17, 1),
+          ('#', 18, 1),
+        ]),
+        [('#', 0), ('A', 2), ('Д', 12), ('千', 16), ('B', 19)], // l10n-ignore
+      );
+      // Few films, or one letter for all of them.
+      expect(strip([('A', 0, 2), ('B', 2, 3)]), isEmpty);
+      expect(strip([('A', 0, 50)]), isEmpty);
+    });
+
+    testWidgets('a few films have no index', (t) async {
+      await _pump(t, await _services(_items));
+      expect(find.byKey(const ValueKey('alphabet-index')), findsNothing);
+    });
+
     testWidgets('only shown when sorted by title', (t) async {
       await _pump(t, await _services(many));
       await _tapKey(t, 'sort-button');
@@ -535,6 +567,55 @@ void main() {
       prefs.values.containsKey(Preferences.libraryLayout('movies')),
       false,
     );
+  });
+
+  for (final scale in [2.0, 3.0]) {
+    testWidgets('BUG-731: a row of the list holds its text at x$scale', (
+      t,
+    ) async {
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final prefs = MemoryPreferences();
+      await prefs.write(Preferences.libraryLayout('movies'), 'list');
+      // Only the row is looked at: other parts of the page at this size are
+      // not what the test is about.
+      final before = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!d.exceptionAsString().contains('overflowed')) before?.call(d);
+      };
+      try {
+        await _pump(
+          t,
+          await _services(_items, progress: _progress, preferences: prefs),
+          ff: FormFactor.phone,
+        );
+        final row = t.getRect(find.byKey(const ValueKey('m-bravo')));
+        // The bar is the last line of a started title; 10 is under it.
+        final bar = t.getRect(
+          find.byKey(const ValueKey('badge-progress-m-bravo')),
+        );
+        expect(bar.bottom, lessThanOrEqualTo(row.bottom - 10));
+      } finally {
+        FlutterError.onError = before;
+      }
+    });
+  }
+
+  testWidgets('BUG-731: a library that was not read is not an empty one', (
+    t,
+  ) async {
+    late final _FailingQueries queries;
+    final s = await _services(
+      _items,
+      wrap: (q) => queries = _FailingQueries(q),
+    );
+    await _pump(t, s);
+    expect(find.text('Could not read the library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-add-source')), findsNothing);
+    queries.fails = false;
+    await _tapKey(t, 'library-retry');
+    expect(find.text('Could not read the library'), findsNothing);
+    expect(find.byType(PosterCard), findsNWidgets(5));
   });
 
   testWidgets('badges: watched, progress, new', (t) async {
@@ -660,6 +741,23 @@ void main() {
       expect(find.text('on this device'), findsNothing);
       await _tapKey(t, 'item-menu-download');
       expect(backend.items.map((d) => d.itemId).toSet(), {'e-1', 'e-2'});
+
+      // BUG-486: on its way: the entry says so and does not queue it again.
+      await settle(t, 40);
+      await t.tap(_poster('s-harbor'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      final entry = t.widget<LongPressMenuEntry>(
+        find.byKey(const ValueKey('item-menu-download')),
+      );
+      expect(entry.enabled, isFalse);
+      expect(find.text('on this device'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('item-menu-download')),
+          matching: find.textContaining(RegExp('Queued|Downloading|Waiting')),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('long press on a phone, Play opens the player', (t) async {
@@ -921,6 +1019,22 @@ void main() {
     // profiled in QA-006.
     expect(watch.elapsed, lessThan(const Duration(seconds: 60)));
   });
+}
+
+/// The lists are not read while it [fails].
+class _FailingQueries extends _CountingQueries {
+  _FailingQueries(LibraryQueries inner) : super(inner, []);
+
+  bool fails = true;
+
+  @override
+  Stream<LibraryPage> watchQuery(
+    LibraryQuery query, {
+    int offset = 0,
+    int limit = 100,
+  }) => fails
+      ? Stream.error(StateError('locked'))
+      : super.watchQuery(query, offset: offset, limit: limit);
 }
 
 /// Records (offset, limit) of every page query.

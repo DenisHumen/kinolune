@@ -36,7 +36,7 @@ release="$(lsinitrd -f usr/lib/initrd-release "${img}" 2>/dev/null)"
 grep -q '^PRETTY_NAME="Kinolune OS' <<< "${release}" || bad "os-release of the initramfs: ${release}"
 
 kargs="$(cat /usr/lib/bootc/kargs.d/*.toml)"
-for k in quiet splash loglevel=3 vt.global_cursor_default=0; do
+for k in panic=30 quiet splash loglevel=3 vt.global_cursor_default=0 vt.default_red=0,170,0,170,0,170,0,170,144,255,85,255,85,255,85,255; do
     grep -qF "\"${k}\"" <<< "${kargs}" || bad "no kernel argument ${k}"
 done
 grep -q '^set timeout_style=hidden' /usr/lib/bootupd/grub2-static/configs.d/13_kinolune_quiet.cfg || bad "the GRUB menu is not hidden"

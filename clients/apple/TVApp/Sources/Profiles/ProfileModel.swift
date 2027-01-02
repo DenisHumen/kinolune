@@ -90,6 +90,12 @@ final class ProfileModel: ObservableObject {
     private let defaults: UserDefaults
     private var settingsToken: String?
     private var launching = true
+    /// BUG-795: at launch the library had no profiles to choose from, or no
+    /// PIN for the App Lock that is on: both are asked when they arrive.
+    private var pickerOwed = false
+    private var lockOwed = false
+    /// A video or another page is over the tabs: the gate would close it.
+    var isCovered: @MainActor () -> Bool = { false }
     /// The start that ``follow(_:)`` began.
     private var starting: Task<Void, Never>?
     /// The picker App Lock covered when the app went to the background: it
@@ -134,6 +140,8 @@ final class ProfileModel: ObservableObject {
         self.service = service
         await refresh()
         gate = launchGate()
+        pickerOwed = profiles.count < 2 && !hasParentPin
+        lockOwed = appLockEnabled && !hasParentPin
         started = service != nil
         if gate == nil { launching = false }
     }
@@ -143,13 +151,34 @@ final class ProfileModel: ObservableObject {
     /// (BUG-261).
     func follow(_ browse: BrowseModel) {
         browse.onOpened = { [weak self] service in
-            guard let self, let service, !self.started else { return }
+            guard let self, let service else { return }
+            if self.started { return await self.askLate() }
             // Loads that overlap all wait: none shows its lists before the
             // gate is up.
             if self.starting == nil {
                 self.starting = Task { await self.start(service: service) }
             }
             await self.starting?.value
+        }
+    }
+
+    /// The profiles came after the launch, with the sign-in or after tvOS
+    /// purged the library (BUG-795): asks what the launch could not.
+    func askLate() async {
+        guard started, pickerOwed || lockOwed, !isCovered() else { return }
+        await refresh()
+        guard !isCovered() else { return }
+        if lockOwed, hasParentPin {
+            lockOwed = false
+            if appLockActive { coverWithAppLock() }
+        }
+        if pickerOwed, profiles.count >= 2 {
+            pickerOwed = false
+            guard wantsPicker else { return }
+            // As at launch: the active profile asks its PIN, too. Under App
+            // Lock the picker follows its PIN.
+            launching = true
+            if !appLockIsUp { gate = .picker(cancellable: false) }
         }
     }
 
@@ -214,6 +243,7 @@ final class ProfileModel: ObservableObject {
                     subtitle: nil, cancellable: true
                 ))
             } else {
+                pickerOwed = false
                 finishGate()
             }
             return
@@ -276,7 +306,9 @@ final class ProfileModel: ObservableObject {
             pinError = String(localized: "This profile is gone.")
             await refresh()
         case let .failure(.failed(details)):
-            pinError = details
+            // The words of the core are English: for the log only.
+            print("Profile not entered: \(details)")
+            pinError = String(localized: "The profile could not be opened. Try again.")
         }
     }
 
@@ -288,6 +320,7 @@ final class ProfileModel: ObservableObject {
     }
 
     private func profileEntered() {
+        pickerOwed = false
         guard appLockIsUp else { return finishGate() }
         // Its PIN opens the app: the choice under it is made.
         resumeAfterAppLock = nil
@@ -443,6 +476,11 @@ final class ProfileModel: ObservableObject {
         lockSettings()
         clearPad()
         guard appLockActive else { return }
+        coverWithAppLock()
+    }
+
+    private func coverWithAppLock() {
+        lockOwed = false
         switch gate {
         case .none:
             resumeAfterAppLock = nil

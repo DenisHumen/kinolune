@@ -97,6 +97,7 @@ fn deleted_playlist_stays_deleted_against_older_writes() {
             profile: "default".into(),
             playlist: "p1".into(),
             items: vec![movie()],
+            also: Vec::new(),
         },
     ));
     assert_eq!(s.playlist("default", "p1").unwrap().1, &[movie()]);

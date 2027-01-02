@@ -56,11 +56,15 @@ final class AccountModel: ObservableObject {
     @Published private(set) var busy = false
     /// The last failure (``AccountError/code``), until the next action.
     @Published private(set) var error: String?
+    /// The backend answered about the subscription since the sign-in or start.
+    @Published private(set) var checked = false
     /// The account is gone, its store subscription may still run.
     @Published private(set) var storeSubscriptionMayContinue = false
 
     /// Signed in or out, Kinolune+ came or went.
     var onChange: (() -> Void)?
+    /// SUB-051: a sign-in on this screen ended well, not a session read at start.
+    var onSignIn: (() -> Void)?
 
     let backend: AccountBackend?
     private let keys: DeviceKeys
@@ -71,17 +75,34 @@ final class AccountModel: ObservableObject {
     private var syncToken: ServiceToken?
     private var asking: Task<ServiceToken, Error>?
     private var signingIn: Task<Void, Never>?
+    /// nil while the first answer, or the registration of this device, is missing.
     private var refreshed: Date?
+    /// The backend could not register this device just now.
+    private var deviceLater = false
+    /// BUG-727: the pauses before a lost first answer is asked for again; the
+    /// last one repeats.
+    private let pauses: [Duration]
+    private var tries = 0
+    private var retrying: Task<Void, Never>?
     private var started = false
+    /// BUG-801: the last known end of the paid time, and how often the backend
+    /// was asked after it without naming a later one.
+    private var ends: Date?
+    private var endTries = 0
+    private var ending: Task<Void, Never>?
+    private let endPause: TimeInterval
 
     init(
         backend: AccountBackend? = nil, keys: DeviceKeys = CoreDeviceKeys(), store: SessionStore = .core,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        pauses: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(60)], endPause: TimeInterval = 10
     ) {
+        self.endPause = endPause
         self.backend = backend
         self.keys = keys
         self.store = store
         self.now = now
+        self.pauses = pauses
         phase = backend == nil ? .unavailable : .signedOut
     }
 
@@ -120,6 +141,9 @@ final class AccountModel: ObservableObject {
         await refresh()
     }
 
+    /// What a lost poll answers: nothing about the sign-in itself.
+    private static let passing: Set = ["network", "server", "not_configured", "rate_limited"]
+
     /// Shows a page for a phone and waits until the user finished there.
     func signIn(_ provider: AccountProvider) {
         guard let backend, phase == .signedOut, signingIn == nil else { return }
@@ -139,8 +163,11 @@ final class AccountModel: ObservableObject {
                     guard ContinuousClock.now < deadline else { throw AccountError(code: "expired") }
                     try await Task.sleep(for: page.interval)
                     do { session = try await backend.pollSignIn(page) }
-                    // The network may blink while the user types on the phone.
-                    catch let e as AccountError where e.code == "network" { continue }
+                    // The network or the backend may blink while the user types
+                    // on the phone (BUG-800): the same page goes on.
+                    catch let e as AccountError where Self.passing.contains(e.code) {
+                        if e.code == "rate_limited" { try await Task.sleep(for: page.interval * 2) }
+                    }
                 }
                 try Task.checkCancellation()
                 if let session { await signedIn(session) }
@@ -174,6 +201,7 @@ final class AccountModel: ObservableObject {
         phase = .signedIn
         save()
         await refresh()
+        onSignIn?()
     }
 
     func refreshIfOlder(than age: TimeInterval) async {
@@ -193,13 +221,15 @@ final class AccountModel: ObservableObject {
             if fresh.banReason != nil {
                 plus = PlusStatus()
                 syncToken = nil
+                deviceLater = false
             } else {
                 try await registerDevice(backend, token, fresh.id)
                 let status = try await status(backend, token, fresh.id)
                 guard token == self.token else { return }
                 plus = status
             }
-            refreshed = now()
+            refreshed = deviceLater ? nil : now()
+            checked = true
             error = nil
             save()
         } catch let e as AccountError {
@@ -207,11 +237,57 @@ final class AccountModel: ObservableObject {
             error = e.code
             // The session is gone. Anything else: the last known state.
             if e.code == "unauthorized" { forget() }
+            // BUG-727: the registration was lost on the way: not fresh any more.
+            if thumbprint == nil { refreshed = nil }
         } catch {
             // The Keychain does not answer: nothing paid works now.
             self.error = "device_key"
+            if thumbprint == nil { refreshed = nil }
         }
+        askAgain()
+        followEnd()
         onChange?()
+    }
+
+    /// BUG-727: without the first answer a subscriber has nothing, and nobody
+    /// else would ask while the app stays open.
+    private func askAgain() {
+        retrying?.cancel()
+        retrying = nil
+        guard phase == .signedIn, refreshed == nil, let last = pauses.last else {
+            tries = 0
+            return
+        }
+        let pause = tries < pauses.count ? pauses[tries] : last
+        tries += 1
+        retrying = Task { [weak self] in
+            guard (try? await Task.sleep(for: pause)) != nil else { return }
+            // Not in the task that waited: the next try cancels this one.
+            Task { await self?.refresh() }
+        }
+    }
+
+    /// BUG-801: a renewed subscription has a later end, and only the backend
+    /// knows it. Asked when the known one is over; a renewal may reach the
+    /// backend a little late.
+    private func followEnd() {
+        ending?.cancel()
+        ending = nil
+        guard phase == .signedIn, account?.banReason == nil else {
+            ends = nil
+            return
+        }
+        if plus.plus, let until = plus.until, until > now() { (ends, endTries) = (until, 0) }
+        guard let ends, endTries < 6 else { return }
+        var pause = ends.timeIntervalSince(now()) + 1
+        if pause <= 1 {
+            pause = endPause
+            endTries += 1
+        }
+        ending = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
+            Task { await self?.refresh() }
+        }
     }
 
     func signOut() async {
@@ -243,6 +319,13 @@ final class AccountModel: ObservableObject {
         // The key stays: the next sign-in is the same device.
         (token, account, thumbprint, syncToken, refreshed) = (nil, nil, nil, nil, nil)
         plus = PlusStatus()
+        checked = false
+        deviceLater = false
+        tries = 0
+        retrying?.cancel()
+        retrying = nil
+        ending?.cancel()
+        (ending, ends) = (nil, nil)
         phase = .signedOut
         keep(nil)
     }
@@ -269,6 +352,7 @@ final class AccountModel: ObservableObject {
     }
 
     private func registerDevice(_ backend: AccountBackend, _ token: String, _ account: String) async throws {
+        deviceLater = false
         let keys = keys
         var key = try await Task.detached { try keys.key(of: account) }.value
         if !key.created, key.thumbprint == thumbprint { return }
@@ -281,6 +365,8 @@ final class AccountModel: ObservableObject {
         } catch let e as AccountError where e.code != "unauthorized" && e.code != "network" {
             // The account still works, only the paid services do not.
             thumbprint = nil
+            // A full account stays full; a backend that restarts does not.
+            deviceLater = ["server", "not_configured", "rate_limited"].contains(e.code)
             print("Device not registered: \(e.code)")
             return
         }
@@ -319,6 +405,15 @@ final class AccountModel: ObservableObject {
         let fresh = try await task.value
         guard token == self.token else { throw AccountError(code: "not_configured") }
         syncToken = fresh
+        return fresh.token
+    }
+
+    /// SUB-053: a token to ask for our relay. Not kept: it is asked for about
+    /// twice a day.
+    func relayToken() async throws -> String {
+        guard let backend, let token, let account, thumbprint != nil else { throw AccountError(code: "not_configured") }
+        let fresh = try await backend.serviceToken(token, audience: "relay", proof: proof(for: account.id))
+        guard token == self.token else { throw AccountError(code: "not_configured") }
         return fresh.token
     }
 

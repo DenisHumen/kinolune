@@ -1,24 +1,24 @@
- Kinolune OS 0.1.0 - Installer
+Kinolune OS 0.1.0  Installer
 
- Installing Kinolune OS
+Installing Kinolune OS
 
-      Total                      [##################--]  88%  ~4s left
-      Elapsed 30s
+  Total                        █████████████████████░░░  88 %  ~0:04 left
+  Elapsed 0:30
 
- [ok] Partitioning the disk      [####################] 100%     0s
- [ok] Creating file systems      [####################] 100%     0s
- [ok] Copying the system image   [####################] 100%    29s
- [>>] Installing the bootloader  [----------####------]          0s
- [  ] User and network
- [  ] Finishing
-
-
+● Partitioning the disk        ████████████████████████ 100 %   0:00
+● Creating file systems        ████████████████████████ 100 %   0:00
+● Copying the system image     ████████████████████████ 100 %   0:29
+► Installing the bootloader    ░░████░░░░░░░░░░░░░░░░░░         0:00
+○ User and network
+○ Finishing
 
 
 
 
 
 
- Log: /run/alpha-installer/install.log
 
- L: command log  Please wait, do not power off the computer
+Log: /run/alpha-installer/install.log
+
+────────────────────────────────────────────────────────────────────────────────
+L command log · Please wait, do not power off the computer

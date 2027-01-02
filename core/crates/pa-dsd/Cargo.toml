@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-dsd"
+version = "0.1.0"
+description = "DSD music (MUS-010): reads DSF and DSDIFF over any pa-vfs ByteSource and gives it as PCM or DoP, as samples or as a WAV file that is made while it is read"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pa-vfs = { path = "../pa-vfs" }
+thiserror.workspace = true

@@ -251,11 +251,12 @@ impl Catalog {
 
     /// Creates an empty audio playlist.
     pub fn create_music_playlist(&self, name: &str) -> Result<PlaylistInfo, Error> {
-        let conn = self.lock();
-        Ok(
+        let made = {
+            let conn = self.lock();
             lists::create_playlist(&conn, profile(&conn)?, name, PlaylistKind::Audio, now_ms())?
-                .into(),
-        )
+        };
+        self.playlists_changed();
+        Ok(made.into())
     }
 
     pub fn rename_music_playlist(&self, id: i64, name: &str) -> Result<(), Error> {
@@ -263,6 +264,8 @@ impl Catalog {
         require_audio_playlist(&conn, id)?;
         crate::server_playlists::require_own(&conn, id)?;
         lists::rename_playlist(&conn, id, name, now_ms())?;
+        drop(conn);
+        self.playlists_changed();
         Ok(())
     }
 
@@ -270,7 +273,9 @@ impl Catalog {
         let conn = self.lock();
         require_audio_playlist(&conn, id)?;
         crate::server_playlists::require_own(&conn, id)?;
-        lists::delete_playlist(&conn, id)?;
+        self.take_playlist(&conn, id)?;
+        drop(conn);
+        self.playlists_changed();
         Ok(())
     }
 
@@ -292,7 +297,46 @@ impl Catalog {
         crate::server_playlists::require_own(&conn, id)?;
         crate::profiles::require_visible(&conn, item)?;
         let key = track_key(&conn, item)?;
-        Ok(lists::add_to_playlist(&conn, id, &key, now_ms())?)
+        let added = lists::add_to_playlist(&conn, id, &key, now_ms())?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(added)
+    }
+
+    /// Appends many tracks at once, in order; one that already is there or
+    /// that the library does not know is skipped. Returns how many were
+    /// added. The other devices hear of it once (SYNC-029).
+    pub fn add_all_to_music_playlist(&self, id: i64, items: &[ItemRef]) -> Result<usize, Error> {
+        let mut conn = self.lock();
+        require_audio_playlist(&conn, id)?;
+        crate::server_playlists::require_own(&conn, id)?;
+        let now = now_ms();
+        let mut added = 0;
+        let tx = conn.transaction()?;
+        for item in items {
+            if crate::profiles::require_visible(&tx, *item).is_err() {
+                continue;
+            }
+            if let Ok(key) = track_key(&tx, *item) {
+                added += usize::from(lists::add_to_playlist(&tx, id, &key, now)?);
+            }
+        }
+        tx.commit()?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(added)
+    }
+
+    /// Puts the tracks of a playlist in the order of `items`, as
+    /// [`Catalog::reorder_playlist`] does.
+    pub fn reorder_music_playlist(&self, id: i64, items: &[ItemRef]) -> Result<(), Error> {
+        let mut conn = self.lock();
+        require_audio_playlist(&conn, id)?;
+        crate::server_playlists::require_own(&conn, id)?;
+        crate::lists::reorder(&mut conn, id, items)?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(())
     }
 
     /// Removes a track; `false` if it was not in the playlist.
@@ -301,7 +345,10 @@ impl Catalog {
         require_audio_playlist(&conn, id)?;
         crate::server_playlists::require_own(&conn, id)?;
         let key = track_key(&conn, item)?;
-        Ok(lists::remove_from_playlist(&conn, id, &key, now_ms())?)
+        let removed = lists::remove_from_playlist(&conn, id, &key, now_ms())?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(removed)
     }
 }
 

@@ -126,6 +126,34 @@ void main() {
       expect(s.session.last.method, 'clear');
     });
 
+    test('BUG-663: the claim that plays again is shown and commanded', () {
+      final s = _System();
+      final got = <String>[];
+      final book = s.media.claim((c, _) => got.add('book ${c.name}'));
+      book.update(_info('Book'));
+      book.update(_info('Book', playing: false));
+      final song = s.media.claim((c, _) => got.add('song ${c.name}'));
+      song.update(_info('Song'));
+      // Its playhead or a pause does not take the place of what plays.
+      book.update(
+        _info('Book', playing: false, position: const Duration(minutes: 1)),
+      );
+      expect(s.lastUpdate['title'], 'Song');
+
+      book.update(_info('Book'));
+      song.update(_info('Song', playing: false));
+      expect(s.lastUpdate['title'], 'Book');
+      expect(s.lastUpdate['playing'], isTrue);
+      s.media.togglePlay();
+      expect(got, ['book pause']);
+
+      // The last one that played stays, and a release gives way as before.
+      book.update(_info('Book', playing: false));
+      expect(s.lastUpdate['title'], 'Book');
+      book.release();
+      expect(s.lastUpdate['title'], 'Song');
+    });
+
     test('BUG-267: a covered film has no name, picture or id outside', () {
       final s = _System();
       String? name = 'App';
@@ -314,6 +342,43 @@ void main() {
       music.dispose();
     });
 
+    test('BUG-663: a book started again takes the session back', () async {
+      final s = _System();
+      final book = BookPlayerController(
+        engineFactory: ({bool video = false}) =>
+            FakePlayerEngine(loadedDuration: const Duration(minutes: 40)),
+        mediaSession: s.media,
+      );
+      final music = MusicPlayerController(
+        engineFactory: ({bool video = true}) =>
+            FakePlayerEngine(loadedDuration: const Duration(minutes: 3)),
+        mediaSession: s.media,
+      );
+      addTearDown(book.dispose);
+      addTearDown(music.dispose);
+      await book.open(
+        const AudiobookRequest(
+          key: 'b',
+          title: 'Book',
+          parts: [BookPart(uri: '/b.m4b', durationMs: 40 * 60 * 1000)],
+        ),
+      );
+      book.pause();
+      await music.play(_tracks(1));
+      expect(s.lastUpdate['title'], 'Track 0');
+
+      music.pause();
+      book.play();
+      expect(s.lastUpdate['title'], 'Book');
+      // The button of the headphones pauses the book, not starts the song.
+      s.media.togglePlay();
+      expect(book.playing, isFalse);
+      expect(music.playing, isFalse);
+
+      music.resume();
+      expect(s.lastUpdate['title'], 'Track 0');
+    });
+
     test('stop leaves the session but keeps the queue', () async {
       final s = _System();
       final engine = FakePlayerEngine(
@@ -381,6 +446,7 @@ void main() {
       bool mac = false,
       bool alreadyFullscreen = false,
       bool pushed = false,
+      Future<UpNextItem?> Function()? loadNext,
     }) async {
       final s = _System(
         window: window || mac,
@@ -403,6 +469,7 @@ void main() {
         mediaSession: s.media,
         pip: s.pip,
         liveBar: liveBar,
+        loadNext: loadNext,
         pauseInBackground: pauseInBackground,
       );
       await t.pumpWidget(MaterialApp(home: pushed ? const SizedBox() : player));
@@ -448,6 +515,28 @@ void main() {
         s.pipCalls.lastWhere((c) => c.method == 'configure').arguments,
         containsPair('autoEnter', false),
       );
+    });
+
+    testWidgets('BUG-729: «previous» comes with «next», never alone', (
+      t,
+    ) async {
+      final (film, _) = await open(t);
+      expect(film.lastUpdate['hasNext'], false);
+      expect(film.lastUpdate['hasPrevious'], false);
+      await t.pumpWidget(const SizedBox());
+
+      final (episode, engine) = await open(
+        t,
+        loadNext: () async => UpNextItem(
+          request: const PlayRequest(uri: '/media/e2.mkv', title: 'Episode 2'),
+          onProgress: (_, _) {},
+        ),
+      );
+      expect(episode.lastUpdate['hasNext'], true);
+      expect(episode.lastUpdate['hasPrevious'], true);
+      episode.media.dispatch(MediaSessionCommand.previous);
+      expect(engine.calls.last, 'seek:0');
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('UI-081: the menu bar jumps, opens the tracks and sets the '

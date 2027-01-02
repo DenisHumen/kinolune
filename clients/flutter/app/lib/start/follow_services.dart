@@ -31,6 +31,7 @@ import '../services/app_services.dart';
 import '../services/library_auto_check.dart';
 import '../sources/plus_relay.dart';
 import '../sources/remote_access.dart';
+import '../sources/server_names.dart';
 import '../sync/cloud_sync_controller.dart' show watchCloudSync;
 import '../sync/family_notice.dart';
 import '../sync/join_notices.dart';
@@ -121,8 +122,28 @@ void followOffline(AppServices services, FormFactor form) {
 
 /// What follows the own Kinolune server (SRV-006): from [followServices], or
 /// when a late one is there. [account]: this build has our backend.
+void _followServerNames(AppServices services) {
+  final family = services.serverFamily;
+  if (family == null || _named[services] != null) return;
+  _named[services] = true;
+  Future<void> last = Future<void>.value();
+  void take() {
+    final servers = family.servers;
+    // One after another: two would write the same source at once.
+    last = last
+        .then((_) => takeServerNames(services, servers))
+        .catchError((Object e) => debugPrint('Server names not taken: $e'));
+  }
+
+  family.addListener(take);
+  take();
+}
+
+final _named = Expando<bool>('server names');
+
 void followOwnServer(AppServices services, {bool? account}) {
   unawaited(services.serverNotices?.start());
+  _followServerNames(services);
   if (services.remoteAccess case final link?) {
     services.homeMemory.watch(
       services.availability,
@@ -140,6 +161,8 @@ void followOwnServer(AppServices services, {bool? account}) {
       sharedAccountController(services.secureStore),
       availability: services.availability,
       preferences: services.preferences,
+      sources: () => services.managedSources,
+      sourcesChanged: services,
     );
   }
 }
@@ -232,6 +255,27 @@ void _joinNotices(AppStart start) {
   ).start();
 }
 
+/// BUG-718: the system asks about notifications when the addresses are first
+/// taken. On the first run not over the first page but after the films.
+Future<void> libraryIsThere(AppServices services) async {
+  bool there() =>
+      !services.onboardingPending &&
+      !services.scanning &&
+      services.shownSources.any((s) {
+        final scan = services.sessionScans[s.id];
+        return scan != null && scan.error == null;
+      });
+  if (!services.firstRun || there()) return;
+  final done = Completer<void>();
+  void look() {
+    if (there() && !done.isCompleted) done.complete();
+  }
+
+  services.addListener(look);
+  await done.future;
+  services.removeListener(look);
+}
+
 /// What an account of our backend brings: cloud sync, the relay, pushes.
 void _followAccount(AppServices services) {
   final account = sharedAccountController(services.secureStore);
@@ -244,7 +288,10 @@ void _followAccount(AppServices services) {
     account,
     tokens,
     inbox: PushInbox(services.localNotifier, open: services.sync.openPush),
-    start: tokens.start,
+    start: () async {
+      await libraryIsThere(services);
+      await tokens.start();
+    },
   );
   AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
   // SUB-048: the text of a push on the Lock Screen of an iPhone.

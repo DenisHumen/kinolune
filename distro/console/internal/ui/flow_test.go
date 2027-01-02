@@ -170,7 +170,8 @@ func TestCreatePool(t *testing.T) {
 	})
 	a.run(cmd)
 	a.has("Хранилище / archive", "Хранилище archive")
-	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"mirror","name":"archive"}`)
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"mirror","name":"archive"}`,
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 }
 
 func TestCreatePoolRefused(t *testing.T) {
@@ -260,7 +261,8 @@ func TestEraseCopies(t *testing.T) {
 	a.sent()
 	a.press1("go")
 	a.press1("ok")
-	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"erase_copies":true,"goal":"mirror","name":"archive"}`)
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"erase_copies":true,"goal":"mirror","name":"archive"}`,
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 	a.has("Хранилище archive")
 
 	a = home(t, fake.New(t).Home())
@@ -806,7 +808,8 @@ func TestArchive(t *testing.T) {
 	a.typed("password", fake.Password)
 	editArchive(a, nil)
 	a.press1("go")
-	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"archive","name":"films"}`)
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"goal":"archive","name":"films"}`,
+		`POST /library-films {"language":"ru","name":"Фильмы"}`)
 	a.has("Хранилище / Фильмы", "Защищён", "Диск защиты", "Файлы", "веб-управлении")
 	for _, x := range []struct {
 		more map[string]any
@@ -820,4 +823,59 @@ func TestArchive(t *testing.T) {
 		a.run(a.refresh(true))
 		a.has(x.want...)
 	}
+}
+
+// An encrypted pool (DIST-063): the choice, the key shown once, a new key.
+func TestEncryptedPool(t *testing.T) {
+	const key = "aaaaaaaa-bbbbbbbb-cccccccc-dddddddd-eeeeeeee-ffffffff-gggggggg-hhhhwxyz"
+	a := wizardTo2(t)
+	for _, r := range a.page().rows() {
+		if r.id == "encrypt" {
+			t.Error("encryption is offered though the key has no safe place")
+		}
+	}
+	a.api.Edit("storage", func(d map[string]any) { d["can_encrypt"] = true })
+	a.keys("f5")
+	a.has("[ ] Зашифровать диски")
+	a.choose("encrypt")
+	a.keys("space")
+	a.has("[x] Зашифровать диски")
+	a.press1("next")
+	a.api.On("POST /storage/pools", func(fake.Request) *fake.Answer {
+		return &fake.Answer{Status: 201, Body: map[string]any{"pool": "safe", "recovery_key": key}}
+	})
+	a.api.Edit("storage", func(d map[string]any) {
+		d["pools"] = append(d["pools"].([]any), map[string]any{"name": "safe", "layout": "btrfs raid1/raid1", "encrypted": true, "mounted": true, "size": 4e12, "free": 4e12})
+	})
+	a.typed("name", "safe")
+	a.typed("disks", "sdc sdd")
+	a.typed("password", fake.Password)
+	a.press1("go")
+	a.has("Ключ восстановления", "aaaaaaaa-bbbbbbbb-", "gggggggg-hhhhwxyz", "пропадут навсегда")
+	a.typed("end", "aaaa")
+	a.press1("done")
+	a.has("Не совпадает с концом ключа", "aaaaaaaa-bbbbbbbb-")
+	a.typed("end", "WXYZ")
+	a.press1("done")
+	a.has("Хранилище / safe", "Ключ хранилища safe записан", "Шифрование", "Включено")
+	a.hasNot("aaaaaaaa")
+
+	a.press1("key")
+	a.has("Прежний ключ хранилища safe")
+	a.api.On("POST /storage/pools/safe/recovery-key", func(fake.Request) *fake.Answer { return fake.Error(409, "degraded") })
+	a.typed("password", fake.Password)
+	a.press1("go")
+	a.has("нужны все диски хранилища")
+	a.api.On("POST /storage/pools/safe/recovery-key", func(fake.Request) *fake.Answer {
+		return &fake.Answer{Status: 200, Body: map[string]any{"pool": "safe", "recovery_key": key}}
+	})
+	a.typed("password", fake.Password)
+	a.press1("go")
+	a.has("aaaaaaaa-bbbbbbbb-")
+	a.keys("esc")
+	a.has("Хранилище / safe", "не подтверждён")
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"encrypt":true,"goal":"mirror","name":"safe"}`,
+		`POST /library-films {"language":"ru","name":"Фильмы"}`,
+		`POST /storage/pools/safe/recovery-key {"admin_password":"correct horse"}`,
+		`POST /storage/pools/safe/recovery-key {"admin_password":"correct horse"}`)
 }

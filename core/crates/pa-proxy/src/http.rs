@@ -202,6 +202,26 @@ pub(crate) fn content_type(resource: &str) -> &'static str {
     }
 }
 
+/// A player asks for a segment of a film again at once, and after a number of
+/// refusals leaves it out: while the server is away the refusals come no
+/// faster than this (BUG-802).
+const SEGMENT_REFUSAL: Duration = Duration::from_secs(2);
+
+/// Refuses `resource`, asked for at `asked`.
+fn refuse(
+    w: &mut impl Write,
+    resource: &str,
+    kind: ErrorKind,
+    asked: Instant,
+    keep_alive: bool,
+) -> io::Result<()> {
+    let status = status_of(kind);
+    if status >= 500 && resource.ends_with(".m4s") {
+        std::thread::sleep(SEGMENT_REFUSAL.saturating_sub(asked.elapsed()));
+    }
+    write_status(w, status, keep_alive)
+}
+
 fn write_status(w: &mut impl Write, status: u16, keep_alive: bool) -> io::Result<()> {
     write!(
         w,
@@ -272,10 +292,11 @@ fn respond(w: &mut impl Write, req: &Request, shared: &Shared) -> io::Result<boo
         write_status(w, 400, req.keep_alive)?;
         return Ok(true);
     };
+    let asked = Instant::now();
     let source = match shared.opener.open(&resource) {
         Ok(s) => s,
         Err(e) => {
-            write_status(w, status_of(e.kind()), req.keep_alive)?;
+            refuse(w, &resource, e.kind(), asked, req.keep_alive)?;
             return Ok(true);
         }
     };
@@ -307,7 +328,7 @@ fn respond(w: &mut impl Write, req: &Request, shared: &Shared) -> io::Result<boo
         first = match first_chunk(source.as_ref(), len, shared.options.chunk_size) {
             Ok(b) => b,
             Err(e) => {
-                write_status(w, status_of(e.kind()), req.keep_alive)?;
+                refuse(w, &resource, e.kind(), asked, req.keep_alive)?;
                 return Ok(true);
             }
         };

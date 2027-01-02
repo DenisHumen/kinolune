@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
@@ -32,7 +33,9 @@ import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/tv_input_signal.dart';
 import 'key_hold.dart';
+import 'popup_route_watch.dart';
 import 'tv_idle.dart';
 
 export 'key_hold.dart' show kLongSelect;
@@ -240,6 +243,9 @@ class _KFocusableState extends State<KFocusable>
 
   Offset _pointer = _stillLight;
 
+  /// Until the light rests ([_live]).
+  Timer? _rest;
+
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
   late final _hold = KeyHold(
@@ -273,12 +279,62 @@ class _KFocusableState extends State<KFocusable>
   void dispose() {
     TvIdle.idle.removeListener(_onIdle);
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
+    _uncover();
     _hold.cancel();
+    _settle();
     _breath.dispose();
     if (identical(_lamp.value, this)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
     }
     super.dispose();
+  }
+
+  /// The routes that the navigators of this page are in, while one of them is
+  /// covered: what tells when the window or the page over it has gone.
+  Listenable? _cover;
+
+  /// Whether the element may take the focus by itself. A page under another
+  /// one, or under a window of the whole app, still reads its data: what came
+  /// first there took the focus from what is on top (BUG-820, BUG-821). It
+  /// gets its turn when the page is back.
+  bool _mayAutofocus(BuildContext context) {
+    final own = ModalRoute.of(context);
+    var covered = own != null && !own.isCurrent;
+    final outer = <Listenable>[];
+    for (var at = own?.navigator?.context; at != null && at.mounted;) {
+      final route = ModalRoute.of(at);
+      if (route == null) break;
+      if (!route.isCurrent) {
+        covered = true;
+        outer
+          ..add(PopupRouteWatch.open)
+          ..addAll([?route.secondaryAnimation]);
+      }
+      at = route.navigator?.context;
+    }
+    _uncover();
+    if (outer.isNotEmpty) {
+      _cover = Listenable.merge(outer)..addListener(_coverChanged);
+    }
+    return !covered;
+  }
+
+  void _uncover() {
+    _cover?.removeListener(_coverChanged);
+    _cover = null;
+  }
+
+  void _coverChanged() {
+    if (!mounted) return;
+    // A page that goes tells of it while the app is being built.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   void _openContextMenuAtCentre() {
@@ -308,11 +364,29 @@ class _KFocusableState extends State<KFocusable>
     _syncHighlight();
     final d = KDensity.of(context);
     if (d.isTv && widget.lift) _light(f);
-    if (f && d.isTv && !_reduceMotion) {
-      _breath.repeat(reverse: true);
+    if (f && d.isTv && widget.light) {
+      TvInputSignal.instance.addListener(_live);
+      _live();
     } else {
-      _breath.stop();
+      _settle();
     }
+  }
+
+  /// The light of the focused element drifts while somebody holds the remote
+  /// and rests after it, as the ring does (DSN-062). A TV always has a focus:
+  /// a light without rest would draw the whole night (DSN-074).
+  void _live() {
+    if (!mounted || _reduceMotion) return;
+    _rest?.cancel();
+    _rest = Timer(tvIdleAfter, _breath.stop);
+    if (!_breath.isAnimating) _breath.repeat(reverse: true);
+  }
+
+  void _settle() {
+    TvInputSignal.instance.removeListener(_live);
+    _rest?.cancel();
+    _rest = null;
+    _breath.stop();
   }
 
   void _tap() {
@@ -330,7 +404,10 @@ class _KFocusableState extends State<KFocusable>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Reduce Motion switched on while focused: stop the breathing light.
-    if (_reduceMotion && _breath.isAnimating) _breath.stop();
+    if (_reduceMotion && _breath.isAnimating) {
+      _rest?.cancel();
+      _breath.stop();
+    }
   }
 
   Widget _withBelow(Widget element) => switch (widget.below) {
@@ -485,7 +562,7 @@ class _KFocusableState extends State<KFocusable>
           onKeyEvent: _onKey,
           child: FocusableActionDetector(
             focusNode: widget.focusNode,
-            autofocus: widget.autofocus,
+            autofocus: widget.autofocus && _mayAutofocus(context),
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,
@@ -999,6 +1076,47 @@ class PlacedByPage extends InheritedWidget {
   bool updateShouldNotify(PlacedByPage old) => false;
 }
 
+/// What is read together with the focused element inside it: on a TV all of
+/// [child] comes into the picture, as far as the element itself stays there.
+/// Without it text under the last focus of a page is out of reach of a remote
+/// (BUG-690).
+class SeenTogether extends InheritedWidget {
+  const SeenTogether({super.key, required super.child});
+
+  static BuildContext? _around(BuildContext context) =>
+      context.getElementForInheritedWidgetOfExactType<SeenTogether>();
+
+  @override
+  bool updateShouldNotify(SeenTogether old) => false;
+}
+
+/// A card at the end of what a row shows stands inside the margins of the
+/// page, ring and all: a TV cuts the edges off (DSN-065).
+void _insideRow(BuildContext ctx) {
+  final d = KDensity.of(ctx);
+  final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position;
+  final box = ctx.findRenderObject();
+  if (!d.isTv ||
+      row == null ||
+      !row.hasContentDimensions ||
+      box is! RenderBox ||
+      !box.attached) {
+    return;
+  }
+  final view = RenderAbstractViewport.maybeOf(box);
+  if (view == null) return;
+  // A row that is not as wide as the page has margins of its own.
+  if (row.viewportDimension < MediaQuery.sizeOf(ctx).width - 1) return;
+  final start = view.getOffsetToReveal(box, 0).offset - d.pageInsets.left;
+  final end = view.getOffsetToReveal(box, 1).offset + d.pageInsets.right;
+  // Wider than the page: its beginning.
+  final to = (end > start ? start : row.pixels.clamp(end, start)).clamp(
+    row.minScrollExtent,
+    row.maxScrollExtent,
+  );
+  if ((to - row.pixels).abs() >= .5) row.jumpTo(to);
+}
+
 /// DSN-053: on a TV the focused element is the lamp of the screen, so all of
 /// it is in the picture: its ring and, in a row of cards, the caption under
 /// it, inside the area no TV cuts off. Going [up] the heading of a row comes
@@ -1008,6 +1126,7 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = node.context;
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    _insideRow(ctx);
     if (PlacedByPage.holds(ctx)) return;
     final d = KDensity.of(ctx);
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
@@ -1019,7 +1138,13 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     // The row holds the cards with their captions.
     final own = focused.inflate(_ringReach);
     final rowRect = row == null ? null : _onCanvas(row.context, page);
-    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final around = SeenTogether._around(ctx);
+    final block = around == null ? null : _onCanvas(around, page);
+    final bottom = [
+      own.bottom,
+      ?rowRect?.bottom,
+      ?block?.bottom,
+    ].reduce(math.max);
     final p = page.position;
     final floor = math.min(
       view.bottom,
@@ -1257,6 +1382,9 @@ class _KButtonState extends State<KButton> {
 
 const _discInset = 5.0;
 double _discOf(KDensity d) => d.isTv ? 36 : (d.isPhone ? 46 : 44);
+
+/// How tall a [KButton.lens] and the [KButton.tall] beside it are.
+double lensButtonHeight(KDensity d) => _discOf(d) + 2 * _discInset;
 
 extension on _KButtonState {
   /// White capsule, black disc: the radii are concentric.

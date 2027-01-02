@@ -11,7 +11,7 @@ publish.workspace = true
 
 [features]
 # The app's side: `IrohTunnel` implements `pa_remote::access::Tunnel`.
-tunnel = ["dep:pa-remote"]
+tunnel = ["dep:pa-proxy", "dep:pa-remote"]
 # The relay built into the server (only the server enables it).
 relay-server = ["dep:iroh-relay", "iroh-relay/server"]
 
@@ -20,6 +20,8 @@ relay-server = ["dep:iroh-relay", "iroh-relay/server"]
 hkdf.workspace = true
 iroh.workspace = true
 iroh-relay = { workspace = true, optional = true }
+# The loopback listener that outlives a suspended app (BUG-726).
+pa-proxy = { path = "../pa-proxy", optional = true }
 pa-remote = { path = "../pa-remote", optional = true }
 sha2.workspace = true
 thiserror.workspace = true

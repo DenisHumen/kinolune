@@ -131,7 +131,7 @@ func newHelper(t *testing.T) (*Helper, *fakeRunner, string) {
 			RootKeys:    filepath.Join(dir, "root_keys"), HomeGlobKeys: filepath.Join(dir, "home", "*", ".ssh", "keys"),
 			SSHUnit: "sshd.service",
 			Lock:    filepath.Join(dir, "run", "users.lock"), UIDHigh: filepath.Join(dir, "lib", "uid-high"),
-			Proc: filepath.Join(dir, "proc"),
+			Proc: filepath.Join(dir, "proc"), LibraryMove: filepath.Join(dir, "lib", "library-move.json"),
 		},
 		RootUID:     os.Getuid(),
 		AdminGroups: []string{"wheel", "alpha-admin"},
@@ -407,7 +407,7 @@ func TestSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, err := h.Handle(ctx, Request{Op: OpSSHGet})
-	if err != nil || *resp.SSH != (SSHState{AuthorizedKeys: 3}) {
+	if err != nil || resp.SSH.AuthorizedKeys != 3 || resp.SSH.Enabled || resp.SSH.Active {
 		t.Fatal(resp.SSH, err)
 	}
 	if _, err := h.Handle(ctx, Request{Op: OpSSHSet, Enabled: bptr(true)}); err != nil {

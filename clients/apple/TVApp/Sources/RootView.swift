@@ -25,6 +25,8 @@ struct RootView: View {
     @StateObject private var notices = NoticeFeeds()
     @StateObject private var plus = PlusScope.Models()
     @Environment(\.scenePhase) private var scenePhase
+    /// Between the background and the front there may be `.inactive`.
+    @State private var wasHidden = false
 
     var body: some View {
         ZStack {
@@ -58,13 +60,21 @@ struct RootView: View {
         // TV-008: the family's sync and scans on this TV.
         .task(id: browse.phase) {
             guard browse.phase == .ready else { return }
-            setup.onLibraryChanged = { [browse, music, profiles] in
+            setup.onLibraryChanged = { [browse, music, profiles, away = plus.away] in
+                // SUB-053: an own server may have come with it.
+                Task { await away.sourcesChanged() }
                 await browse.load()
                 await music.reload()
                 await profiles.refresh()
             }
             await setup.open(browse.library)
-            await plus.cloud.open(setup.service)
+            // SUB-053: beside the cloud: each may wait for the network long.
+            plus.away.onReachable = { [setup] in Task { await setup.tryAgain() } }
+            // BUG-806: what was watched meanwhile comes and goes at once.
+            plus.away.onNetwork = { [cloud = plus.cloud] in cloud.networkChanged() }
+            Task { await plus.away.open(setup.service) }
+            Task { await plus.cloud.open(setup.service) }
+            await keepFresh()
         }
         // SYNC-023: the Kinolune+ account and the sync through the cloud.
         .modifier(PlusScope(models: plus, account: plus.account, setup: setup))
@@ -74,9 +84,13 @@ struct RootView: View {
         .modifier(FreeEndTold(
             feeds: notices, account: plus.account, profiles: profiles, router: router, topShelf: topShelf
         ))
-        .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
+        .environment(\.videoStarted) { [musicPlayer, setup] in
+            musicPlayer.videoStarted()
+            setup.stopChecking()
+        }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
+            if case let .failed(text) = browse.phase { music.unavailable(text) }
             guard browse.phase == .ready, music.library == nil else { return }
             musicPlayer.use(browse.music)
             await music.load(browse.music)
@@ -105,6 +119,8 @@ struct RootView: View {
                 await browse.load()
                 Task { await music.load(browse.music) }
             }
+            profiles.isCovered = Self.isCovered
+            setup.isCovered = Self.isCovered
             // App Lock and the picker come before the first lists, also when
             // the library opens only at a later try (BUG-261).
             profiles.follow(browse)
@@ -113,18 +129,20 @@ struct RootView: View {
         .onChange(of: router.selection) { old, _ in
             if old == .settings { lockSettings { profiles.lockSettings() } }
         }
-        .onChange(of: scenePhase) { old, phase in
+        .onChange(of: scenePhase) { _, phase in
             if phase == .background { lockSettings { profiles.enteredBackground() } }
             // BUG-100: back in the app, the rows and counts are read again
             // (files may have come and gone meanwhile).
             if phase == .background {
+                wasHidden = true
                 setup.background()
                 // LIB-030: the log goes into the file, in background time
                 // and off the main thread; tvOS may end the app in the
                 // background without a word.
                 if let library = browse.library { BackgroundCheckpoint.start { library.checkpoint() } }
             }
-            if phase == .active, old == .background {
+            if phase == .active, wasHidden {
+                wasHidden = false
                 Task {
                     await setup.foreground()
                     await browse.load()
@@ -132,6 +150,25 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// While the library is open: new files, and what had to wait for the
+    /// end of a video (BUG-795, BUG-799). Mostly there is nothing to do.
+    private func keepFresh() async {
+        repeat {
+            await profiles.askLate()
+            await setup.checkAll { [library = browse.library] in
+                guard let core = library as? PlaybackLibrary else { return false }
+                return await Task.detached(priority: .utility) { (try? core.sources())?.isEmpty == false }.value
+            }
+        } while (try? await Task.sleep(for: .seconds(30))) != nil
+    }
+
+    /// A player or another full-screen page is over the tabs.
+    private static func isCovered() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .contains { $0.presentedViewController != nil }
     }
 
     /// Locks Settings again and, when they are locked, drops the pages

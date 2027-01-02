@@ -620,6 +620,16 @@ class FilesController extends ChangeNotifier {
       if (j.toLibrary) j,
   ];
 
+  /// The library upload that goes on now, or the next that will by itself.
+  UploadJob? get sending {
+    UploadJob? next;
+    for (final j in libraryUploads) {
+      if (j.state == UploadState.running) return j;
+      if (j.state == UploadState.waiting || j.retryAt != null) next ??= j;
+    }
+    return next;
+  }
+
   /// The unfinished file of [name] in [dir], if there is one: `name.part`,
   /// or `.name.part.ext` in a folder of an Android phone (BUG-643).
   Future<String?> _partOf(int sourceId, String dir, String name) async {
@@ -738,6 +748,18 @@ class FilesController extends ChangeNotifier {
       if (await writable(id, fresh: _writable[id] != true)) out.add(s);
     }
     return out;
+  }
+
+  /// Whether [s] is an own server that takes films now (SRV-037). Asked
+  /// every time: who is signed in there changes.
+  Future<bool> receives(ManagedSource s) async {
+    final id = int.tryParse(s.id);
+    if (id == null || s.type != SourceType.kinolune || !s.enabled) return false;
+    try {
+      return await files.receives(id).timeout(const Duration(seconds: 15));
+    } catch (_) {
+      return false;
+    }
   }
 
   // --- personal storage --------------------------------------------------

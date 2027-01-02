@@ -4,6 +4,7 @@
 // (no bundled third-party art). Placeholders are seeded by a string, so a
 // title always gets the same colours and shapes.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -192,25 +193,122 @@ class Artwork extends StatelessWidget {
           )
         : BrandPlaceholder(style: style, title: title, subtitle: subtitle);
     if (u == null || u.isEmpty) return fallback;
-    Widget err(BuildContext _, Object _, StackTrace? _) => fallback;
+    return _ArtPicture(url: u, wholeScreen: wholeScreen, fallback: fallback);
+  }
+}
+
+/// Whether a picture that failed may come back with the network: a file or an
+/// asset does not.
+bool artworkMayReturn(String url) =>
+    url.startsWith('http://') || url.startsWith('https://');
+
+/// How long to wait after so many [failures] in a row; the last pause repeats.
+Duration artworkRetryPause(int failures) =>
+    Duration(seconds: const [3, 10, 30, 60][math.min(failures, 3)]);
+
+/// The picture of an [Artwork]. BUG-807: one from the network that failed is
+/// asked for again while it is on screen, else the placeholder would stay
+/// after the network returns.
+class _ArtPicture extends StatefulWidget {
+  const _ArtPicture({
+    required this.url,
+    required this.wholeScreen,
+    required this.fallback,
+  });
+
+  final String url;
+  final bool wholeScreen;
+  final Widget fallback;
+
+  @override
+  State<_ArtPicture> createState() => _ArtPictureState();
+}
+
+class _ArtPictureState extends State<_ArtPicture> {
+  Timer? _retry;
+
+  /// Failures in a row.
+  int _failures = 0;
+
+  /// Part of the key: an [Image] does not ask again for an equal picture.
+  int _attempt = 0;
+
+  /// The failure already counted.
+  Object? _lastError;
+
+  @override
+  void didUpdateWidget(_ArtPicture old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _reset();
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  void _reset() {
+    _retry?.cancel();
+    _retry = null;
+    _failures = 0;
+  }
+
+  void _failed(ImageProvider image, Object error) {
+    // A rebuild shows the same failure again.
+    if (identical(error, _lastError)) return;
+    _lastError = error;
+    if (!artworkMayReturn(widget.url)) return;
+    // Not every provider forgets its failure by itself.
+    unawaited(image.evict());
+    if (_retry != null) return;
+    _retry = Timer(artworkRetryPause(_failures++), () {
+      _retry = null;
+      setState(() => _attempt++);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Remote art comes from the core's disk cache in the size on screen and
     // is decoded at that size off the UI thread (LIB-013).
     return LayoutBuilder(
       builder: (context, c) {
         final width = decodeWidth(context, c.maxWidth);
-        if (wholeScreen) {
-          final art = screenArtworkProvider(context, u, width: width);
+        final art = widget.wholeScreen
+            ? screenArtworkProvider(context, widget.url, width: width)
+            : (first: artworkProvider(widget.url, width: width), sharp: null);
+        Widget error(BuildContext _, Object error, StackTrace? _) {
+          _failed(art.first, error);
+          return widget.fallback;
+        }
+
+        Widget frame(BuildContext _, Widget child, int? frame, bool _) {
+          if (frame != null) {
+            _reset();
+            return child;
+          }
+          // The placeholder stays while a new try loads.
+          return _failures > 0 ? widget.fallback : child;
+        }
+
+        final key = ValueKey(_attempt);
+        if (widget.wholeScreen) {
           return SharpenedImage(
+            key: key,
             first: art.first,
             sharp: art.sharp,
-            errorBuilder: err,
+            errorBuilder: error,
+            frameBuilder: frame,
           );
         }
         return Image(
-          image: artworkProvider(u, width: width),
+          key: key,
+          image: art.first,
           excludeFromSemantics: true,
           fit: BoxFit.cover,
-          errorBuilder: err,
+          errorBuilder: error,
+          frameBuilder: frame,
           gaplessPlayback: true,
         );
       },

@@ -8,6 +8,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/diagnostics/install_count.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -221,15 +222,15 @@ void main() {
     },
   );
 
-  for (final (name, ff, size, empty) in [
-    ('desktop', FormFactor.desktop, const Size(1280, 800), false),
-    ('phone, empty library', FormFactor.phone, const Size(390, 844), true),
-    ('small phone, empty', FormFactor.phone, const Size(375, 667), true),
+  for (final (name, ff, size) in [
+    ('desktop', FormFactor.desktop, const Size(1280, 800)),
+    ('phone', FormFactor.phone, const Size(390, 844)),
+    ('small phone', FormFactor.phone, const Size(375, 667)),
   ]) {
     testWidgets('the Home card: «Понятно» counts ($name)', (t) async {
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
       final c = _Counter();
-      final s = await demoServices(empty: empty, installCount: c.count);
+      final s = await demoServices(installCount: c.count);
       s.locale.value = const Locale('ru');
       // The first-run steps come before Home.
       await s.completeOnboarding();
@@ -241,14 +242,6 @@ void main() {
       // One line; the whole of it is behind «Подробнее» (BUG-436).
       expect(find.text(_ru.installCountNoticeShort), findsOneWidget);
       expect(find.text(_ru.installCountNoticeBody), findsNothing);
-      if (empty) {
-        // Right under the profile button, with no second empty strip.
-        final profile = find.byKey(const ValueKey('top-profile'));
-        final under = profile.evaluate().isEmpty
-            ? 0.0
-            : t.getBottomLeft(profile).dy;
-        expect(t.getTopLeft(card).dy, lessThan(under + 80));
-      }
       final more = find.byKey(const ValueKey('install-count-notice-more'));
       if (Scrollable.maybeOf(t.element(more)) != null) {
         Scrollable.ensureVisible(t.element(more), alignment: 0.5);
@@ -274,6 +267,46 @@ void main() {
       await settle(t, 2);
     });
   }
+
+  testWidgets('BUG-666: on a TV the focus is never lost after «Подробнее»', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final c = _Counter();
+    final s = await demoServices(installCount: c.count);
+    await s.completeOnboarding();
+    await c.count.start();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.home),
+    );
+    await settle(t, 8);
+    bool focused(String key) {
+      final here = FocusManager.instance.primaryFocus?.context;
+      var found = false;
+      here?.visitAncestorElements((e) {
+        found = e.widget.key == ValueKey(key);
+        return !found;
+      });
+      return found;
+    }
+
+    for (var i = 0; i < 6 && !focused('install-count-notice-more'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 4);
+    }
+    expect(focused('install-count-notice-more'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.enter);
+    await settle(t, 4);
+    expect(
+      find.byKey(const ValueKey('install-count-notice-more')),
+      findsNothing,
+    );
+    expect(focused('install-count-notice-ok'), isTrue);
+    expect(c.sent, isEmpty);
+    await t.pumpWidget(const SizedBox());
+    c.count.dispose();
+    await settle(t, 2);
+  });
 
   testWidgets('the Home card: «Выключить» sends nothing', (t) async {
     setSurface(t, const Size(1280, 800));

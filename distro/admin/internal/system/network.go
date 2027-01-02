@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"time"
 
@@ -76,6 +77,7 @@ type NetworkManager struct {
 	Reach func(ctx context.Context, what, device, address string) (answers bool, err error)
 
 	trial addressTrial
+	wifi  wifiTrial
 }
 
 var nmStates = map[uint32]string{
@@ -103,6 +105,13 @@ func name(m map[uint32]string, v uint32) string {
 	return "unknown"
 }
 
+// containerPorts are the bridges and the cables between the containers:
+// kapp… is the network of one app, the rest is what podman makes itself.
+// They come and go with the apps, and cutting one breaks the app (BUG-780).
+var containerPorts = regexp.MustCompile(`^(kapp[0-9a-f]{8}|veth.*|podman[0-9]+|cni-.*)$`)
+
+func ofContainers(iface string) bool { return containerPorts.MatchString(iface) }
+
 // Status returns the overview with every device and its addresses.
 func (n *NetworkManager) Status(ctx context.Context) (NetworkStatus, error) {
 	p, err := n.Bus.getAll(ctx, nmDest, nmPath, nmIface)
@@ -123,7 +132,7 @@ func (n *NetworkManager) Status(ctx context.Context) (NetworkStatus, error) {
 		if err != nil {
 			return NetworkStatus{}, err
 		}
-		if d.Type == "loopback" {
+		if d.Type == "loopback" || ofContainers(d.Interface) {
 			continue
 		}
 		st.Devices = append(st.Devices, d)
@@ -213,6 +222,9 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 		}
 		if c.Type == "loopback" {
 			continue // NetworkManager has a profile of "lo" too
+		}
+		if ofContainers(names[c.UUID]) {
+			continue
 		}
 		if v, ok := s["connection"]["autoconnect"].Value().(bool); ok {
 			c.Autoconnect = v

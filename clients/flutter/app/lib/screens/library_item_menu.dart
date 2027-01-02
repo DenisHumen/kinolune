@@ -62,6 +62,7 @@ import '../widgets/k_window.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
+import 'detail_actions.dart' show runDetailAction;
 import 'detail_sections.dart' show TechInfoSection;
 import 'episode_marks.dart' show setEpisodesWatched;
 import 'fix_match_dialog.dart';
@@ -159,9 +160,14 @@ Future<void> showLibraryItemMenu(
   final l = context.l10n;
   final services = Services.read(context);
   final tv = FormFactorScope.of(context) == FormFactor.tv;
-  final language = Localizations.localeOf(context).toLanguageTag();
+  final locale = Localizations.localeOf(context);
+  final language = locale.toLanguageTag();
   final episode = item.kind == ItemKind.episode;
-  final watched = badge?.state == WatchState.watched;
+  // A card without the mark does not know: a page of a playlist (BUG-809).
+  final watched = badge == null && item.kind != ItemKind.show
+      ? (await services.library.progress(item.id))?.watched ?? false
+      : badge?.state == WatchState.watched;
+  if (!context.mounted) return;
   final lists = libraryListsOf(context);
   // LIB-029: deleting files needs a writable source. Asked first and
   // awaited last, so it runs alongside the other lookups (it is cached
@@ -177,13 +183,26 @@ Future<void> showLibraryItemMenu(
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
   // BUG-334: a show has no file of its own, its network episodes have.
-  final toDownload = offline == null || item.kind != ItemKind.show
-      ? const <String>[]
+  final (
+    toDownload,
+    activeEpisode,
+  ) = offline == null || item.kind != ItemKind.show
+      ? (const <String>[], null)
       : await _episodesToDownload(services.library, offline, item);
   if (!context.mounted) return;
-  final downloadable = item.kind == ItemKind.show
-      ? toDownload.isNotEmpty
-      : offlineCapable(item);
+  // BUG-486: on its way already: the entry says so instead of queueing it
+  // again.
+  final downloading = item.kind == ItemKind.show
+      ? (toDownload.isEmpty ? activeEpisode : null)
+      : switch (offline?.stateOf(item.id)) {
+          final d? when d.state.isActive => d,
+          _ => null,
+        };
+  final downloadable =
+      downloading == null &&
+      (item.kind == ItemKind.show
+          ? toDownload.isNotEmpty
+          : offlineCapable(item));
   final marks = watchMarksOf(services.library);
   final missing = {
     if (marks == null) LibraryItemAction.markUnwatched,
@@ -256,6 +275,8 @@ Future<void> showLibraryItemMenu(
     enabled: !missing.contains(a),
     note: !missing.contains(a)
         ? null
+        : a == LibraryItemAction.download && downloading != null
+        ? offlineStateText(l, locale, downloading, offline!.settings)
         // BUG-334: nothing to wait for, the file is here already.
         : a == LibraryItemAction.download
         ? l.libraryMenuOnDevice
@@ -382,17 +403,25 @@ Future<void> showLibraryItemMenu(
     ],
   );
   if (chosen == null || !context.mounted) return;
+  // BUG-731: a write that failed is told.
+  Future<void> told(Future<void> Function() action) => runDetailAction(
+    context,
+    'Menu action of ${item.id}', // l10n-ignore
+    action,
+  );
   switch (chosen) {
     case LibraryItemAction.play:
       await playLibraryItem(context, item);
     case LibraryItemAction.markWatched:
-      await markWatched(services.library, item, services: services);
+      await told(() => markWatched(services.library, item, services: services));
     case LibraryItemAction.markUnwatched when marks != null:
-      await markUnwatched(services.library, marks, item, services: services);
+      await told(
+        () => markUnwatched(services.library, marks, item, services: services),
+      );
     case LibraryItemAction.favorite when lists != null:
-      await setFavorite(context, lists, item, !favorite);
+      await told(() => setFavorite(context, lists, item, !favorite));
     case LibraryItemAction.playlist when lists != null:
-      await showAddToPlaylistDialog(context, lists, item);
+      await told(() => showAddToPlaylistDialog(context, lists, item));
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
     case LibraryItemAction.download:
@@ -771,22 +800,28 @@ Future<void> _openShow(
 typedef _Peek = ({double? progress, LibraryItem? resume});
 
 /// The network episodes of [show] that are not on this device yet.
-Future<List<String>> _episodesToDownload(
+Future<(List<String>, OfflineDownload?)> _episodesToDownload(
   Library library,
   OfflineController offline,
   LibraryItem show,
 ) async {
+  final ids = <String>[];
+  OfflineDownload? active;
   try {
-    return [
-      for (final e in await library.episodes(show.id).first)
-        if (offlineCapable(e) &&
-            offline.stateOf(e.id)?.state != OfflineState.done)
-          e.id,
-    ];
+    for (final e in await library.episodes(show.id).first) {
+      if (!offlineCapable(e)) continue;
+      final d = offline.stateOf(e.id);
+      if (d != null && d.state.isActive) {
+        active ??= d;
+      } else if (d?.state != OfflineState.done) {
+        ids.add(e.id);
+      }
+    }
   } catch (e) {
     debugPrint('Episodes of ${show.id} not read: $e');
-    return const [];
+    return (const <String>[], null);
   }
+  return (ids, active);
 }
 
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
@@ -988,6 +1023,18 @@ Future<void> markWatched(
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
+  // All of a show at once: a failure leaves none of it marked.
+  if (item.kind == ItemKind.show) {
+    if (watchMarksOf(library) case final marks?) {
+      await marks.setWatchedMany([
+        for (final t in targets) t.id,
+      ], watched: true);
+      for (final t in targets) {
+        await _tellWatched(services, t.id, true);
+      }
+      return;
+    }
+  }
   final now = DateTime.now();
   for (final t in targets) {
     final d = t.durationMs ?? 0;
@@ -1032,8 +1079,12 @@ Future<void> markUnwatched(
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
+  if (item.kind == ItemKind.show) {
+    await marks.setWatchedMany([for (final t in targets) t.id], watched: false);
+  } else {
+    await marks.markUnwatched(item.id);
+  }
   for (final t in targets) {
-    await marks.markUnwatched(t.id);
     await _tellWatched(services, t.id, false);
   }
 }

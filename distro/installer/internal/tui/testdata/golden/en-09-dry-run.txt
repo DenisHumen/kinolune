@@ -1,19 +1,17 @@
- Kinolune OS 0.1.0 - Installer
+Kinolune OS 0.1.0  Installer
 
- Dry run finished
+● Dry run finished
 
- The answers are valid, the disk was not changed.
+The answers are valid, the disk was not changed.
 
- Kinolune OS installation plan
- Disk:     QEMU NVMe Ctrl, 21 GB
- Dry run: nothing was written.
+Kinolune OS installation plan
+Disk:     QEMU NVMe Ctrl, 21 GB
+Dry run: nothing was written.
 
- > Save an answer file for repeat installs
-   Text menu and command line
-   Reboot
-   Power off
-
-
+> Save an answer file for repeat installs
+  Reboot
+  Power off
+  Text menu and command line
 
 
 
@@ -21,4 +19,6 @@
 
 
 
- Up/Down: select  Enter: run
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter run

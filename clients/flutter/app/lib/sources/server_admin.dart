@@ -590,6 +590,35 @@ class ServerMachine {
   final List<ServerDisk> disks;
 }
 
+/// What the last night brought to the server (SRV-035).
+enum ServerNightResult {
+  /// No night yet, or something this app does not know.
+  waiting,
+  current,
+  updated,
+  failed,
+  busy,
+  unverified,
+  unreachable,
+}
+
+/// The server updates itself at night; only where its timer is set up.
+class ServerNightUpdate {
+  const ServerNightUpdate({
+    required this.enabled,
+    this.result = ServerNightResult.waiting,
+    this.version = '',
+    this.at,
+  });
+
+  final bool enabled;
+  final ServerNightResult result;
+
+  /// The version it was about; empty when there was none.
+  final String version;
+  final DateTime? at;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -631,6 +660,13 @@ abstract class ServerSession {
 
   /// The computer under the server (UI-086); null for an older server.
   Future<ServerMachine?> machine();
+
+  /// The nightly update of the server (SRV-035); null where it is not set
+  /// up, and for an older server.
+  Future<ServerNightUpdate?> nightUpdate();
+
+  /// Turns it on or off; the state after.
+  Future<ServerNightUpdate?> setNightUpdate({required bool enabled});
 
   /// Renames the server for everyone; an empty name goes back to the one
   /// given when it was installed. The name now.

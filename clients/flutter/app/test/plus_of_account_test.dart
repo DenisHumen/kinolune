@@ -6,6 +6,7 @@
 // server, achievements.
 //   flutter test test/plus_of_account_test.dart
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -20,6 +21,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sources/plus_relay.dart';
 import 'package:kinolune/sources/remote_access.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,6 +99,13 @@ class _Backend extends HttpAccountBackend {
 class _RelayLink implements CoreRemoteAccessLink {
   int grants = 0;
 
+  /// The node of the server when it is on our relay.
+  String? plusNode;
+  bool unreachable = false;
+
+  @override
+  void Function()? onPlusServer;
+
   @override
   Future<PlusRelayGrant> grantPlusRelay({
     required Uri baseUrl,
@@ -104,12 +113,16 @@ class _RelayLink implements CoreRemoteAccessLink {
     required String serviceToken,
   }) async {
     grants++;
+    if (unreachable) throw const PlusRelayException('unreachable');
     return const PlusRelayGrant(device: 'aa', servers: 1);
   }
 
   @override
-  Future<RemoteAccessState> state(String sourceId) async =>
-      const RemoteAccessState(enabled: true, nodeId: 'n');
+  Future<RemoteAccessState> state(String sourceId) async => RemoteAccessState(
+    enabled: true,
+    nodeId: plusNode ?? 'n',
+    serverRelayMode: plusNode == null ? null : 'kinolune-plus',
+  );
 
   @override
   Future<RemoteAccessState> check(String sourceId) => state(sourceId);
@@ -358,6 +371,62 @@ void main() {
     expect(account.cloudAllowed, isFalse);
     expectShown(t, plus: false);
     expect(await relayGranted(), isFalse);
+    // It asks again until it is answered (BUG-727), and a few times more
+    // whether it was renewed (BUG-801).
+    backend.offline = false;
+    await account.refresh();
+    await account.signOut();
+  });
+
+  testWidgets('BUG-790: a server that came later and a network that is back '
+      'bring a grant', (t) async {
+    backend.sub = gift();
+    await signIn(t);
+    final sources = ValueNotifier<List<ManagedSource>>(const []);
+    late void Function(List<ConnectivityResult>) network;
+    final c = watchPlusRelay(
+      link,
+      account,
+      sources: () => sources.value,
+      sourcesChanged: sources,
+      connectivity: (report) => network = report,
+    );
+    await settle(t);
+    expect(link.grants, 1);
+    List<ManagedSource> server() => [
+      const ManagedSource(
+        id: '7',
+        type: SourceType.kinolune,
+        name: 'Home',
+        address: 'https://nas.local:8487',
+      ),
+    ];
+    // Not seen at home yet, then on our relay, then read once more.
+    sources.value = server();
+    await settle(t);
+    expect(link.grants, 1);
+    link.plusNode = 'n1';
+    sources.value = server();
+    await settle(t);
+    expect(link.grants, 2);
+    sources.value = server();
+    await settle(t);
+    expect(link.grants, 2);
+
+    link
+      ..plusNode = 'n2'
+      ..unreachable = true;
+    sources.value = server();
+    await settle(t);
+    expect(link.grants, 3);
+    link.unreachable = false;
+    network(const [ConnectivityResult.none]);
+    await settle(t);
+    expect(link.grants, 3);
+    network(const [ConnectivityResult.mobile]);
+    await settle(t);
+    expect(link.grants, 4);
+    c.dispose();
   });
 
   test('a build where Kinolune+ does not work gives nothing', () async {

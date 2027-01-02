@@ -4,7 +4,11 @@
 // height is (a TV, large text), in a face of the theme, and an error is
 // alone on the screen.
 
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
@@ -32,6 +36,7 @@ Future<(FakePlayerEngine, PlayerScreenState)> _open(
   SkipMode mode = SkipMode.button,
   List<SkipSegment> segments = const [_intro],
   bool next = false,
+  ValueNotifier<bool>? gamepad,
 }) async {
   t.view
     ..devicePixelRatio = 1
@@ -44,6 +49,7 @@ Future<(FakePlayerEngine, PlayerScreenState)> _open(
     MaterialApp(
       home: PlayerScreen(
         tvLayout: tv,
+        gamepad: gamepad,
         request: PlayRequest(
           uri: '/m/1.mkv',
           title: 'E1',
@@ -100,6 +106,113 @@ UpNextItem _next({bool picture = true}) => UpNextItem(
 );
 
 void main() {
+  for (final tv in [false, true]) {
+    testWidgets('a film after a film is not an episode (BUG-689), tv: $tv', (
+      t,
+    ) async {
+      final (_, state) = await _open(t, size: const Size(1280, 720), tv: tv);
+      const l = PaPlayerStrings.en;
+      for (final (episode, said) in [
+        (true, l.nextEpisode),
+        (false, l.upNext),
+      ]) {
+        state.upNext.show(
+          UpNextItem(
+            request: const PlayRequest(uri: '/m/2.mkv', title: 'Two'),
+            onProgress: (_, _) {},
+            episode: episode,
+          ),
+        );
+        await _wait(t);
+        if (tv) {
+          expect(
+            t.widget<TvNextCapsule>(find.byType(TvNextCapsule)).heading,
+            said,
+          );
+        }
+        expect(
+          find.text(l.nextEpisode),
+          tv && episode ? findsWidgets : findsNothing,
+        );
+      }
+      await _close(t);
+    });
+  }
+
+  testWidgets('a TV: the sign on «Skip» is of what is in the hands', (t) async {
+    final gamepad = ValueNotifier(false);
+    addTearDown(gamepad.dispose);
+    final (_, state) = await _open(
+      t,
+      size: const Size(960, 540),
+      tv: true,
+      gamepad: gamepad,
+    );
+    state.osd.hide();
+    await _wait(t);
+    expect(_key('osd-skip-segment'), findsOneWidget);
+    expect(find.text('OK'), findsOneWidget);
+    expect(_key('osd-pad-sign'), findsNothing);
+    // It is taken while the offer stands.
+    gamepad.value = true;
+    await _wait(t, 2);
+    expect(find.text('OK'), findsNothing);
+    expect(_key('osd-pad-sign'), findsOneWidget);
+    if (Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] case final dir?) {
+      final box = t.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(
+              of: _key('osd-skip-segment'),
+              matching: find.byType(RepaintBoundary),
+            )
+            .last,
+      );
+      await t.runAsync(() async {
+        final image = await box.toImage(pixelRatio: 2);
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/pad-sign.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+    gamepad.value = false;
+    await _wait(t, 2);
+    expect(find.text('OK'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('BUG-691: the lit skip button is round without glass', (t) async {
+    // No blur, as on a TV box.
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final (_, state) = await _open(t, size: const Size(960, 540), tv: true);
+    state.osd.hide();
+    await _wait(t);
+    final button = _key('osd-skip-segment');
+    final at = t.getRect(
+      find.descendant(of: button, matching: find.byType(ClipRRect)).first,
+    );
+    final box = t.renderObject<RenderRepaintBoundary>(
+      find.ancestor(of: button, matching: find.byType(RepaintBoundary)).last,
+    );
+    await t.runAsync(() async {
+      final image = await box.toImage();
+      final px = (await image.toByteData())!;
+      int red(Offset p) =>
+          px.getUint8((p.dy.floor() * image.width + p.dx.floor()) * 4);
+      expect(red(at.centerLeft + const Offset(8, 0)), greaterThan(200));
+      for (final corner in [
+        at.topLeft + const Offset(2, 2),
+        at.topRight + const Offset(-3, 2),
+        at.bottomLeft + const Offset(2, -3),
+        at.bottomRight + const Offset(-3, -3),
+      ]) {
+        expect(red(corner), lessThan(80), reason: '$corner');
+      }
+      image.dispose();
+    });
+    await _close(t);
+  });
+
   for (final (name, size, tv, text) in [
     ('phone', const Size(390, 844), false, 1.0),
     // Wider than a real one: the letters of the test font are square.

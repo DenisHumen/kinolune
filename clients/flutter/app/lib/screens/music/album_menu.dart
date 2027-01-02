@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Context menu of an album card (UI-063 style, LIB-029): a long press, a
-// right click, the menu key or a held OK on an album in the music Home,
-// the Library grid, «More by» and an artist page. The cover lifts into a
-// preview (title, artist, year, track count) with a quick row (Play,
-// Shuffle), the queue entries, «Go to artist» and, at the bottom in red,
+// right click, the menu key or a held OK on an album in Home, the music
+// Home, Search, the Library grid, «More by» and an artist page. The cover
+// lifts into a preview (title, artist, year, track count) with a quick row
+// (Play, Shuffle), the queue entries, «Go to artist» and, at the bottom in red,
 // «Удалить»: every track of the album leaves its source (to the source's
 // trash by default) after the confirmation that lists the files
 // (media_delete_ui.dart). A kid profile gets no «Удалить»; an album with
@@ -59,6 +59,35 @@ Future<bool> confirmDeleteAlbum(BuildContext context, MusicAlbum album) {
     items: [for (final t in album.tracks) t.item],
     title: albumTitle(context.l10n, album),
   );
+}
+
+/// [showAlbumMenu] for a card made of plain [tracks] (Home): the album is
+/// the one of the Music section.
+Future<void> showAlbumMenuOf(
+  BuildContext context,
+  List<LibraryItem> tracks, {
+  required Offset position,
+}) async {
+  final first = MusicTrack.fromItem(tracks.first);
+  var index = MusicIndex.empty;
+  try {
+    final all = await libraryMusic(Services.read(context).library)
+        .musicTracks()
+        .first;
+    index = MusicIndex([
+      for (final t in all)
+        if (!t.audiobook) t,
+    ]);
+  } catch (e) {
+    debugPrint('Music of the album menu not read: $e');
+  }
+  if (!context.mounted) return;
+  if (index.albumOf(first) == null) {
+    index = MusicIndex([for (final t in tracks) MusicTrack.fromItem(t)]);
+  }
+  final album = index.albumOf(first);
+  if (album == null) return;
+  await showAlbumMenu(context, index, album, position: position);
 }
 
 /// Shows the menu of [album] (of [index]) opened at [position] (global) and

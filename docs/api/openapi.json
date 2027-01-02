@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.30"
+    "version": "1.38"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -1401,6 +1401,147 @@
         ]
       }
     },
+    "/api/v1/discs": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The discs in the drives of the server.",
+        "description": "An unprotected Blu-ray or DVD comes with what it plays; a protected one\nand an audio CD are only named. `discs.changed` on the event stream says\nwhen to ask again.",
+        "operationId": "listDiscs",
+        "responses": {
+          "200": {
+            "description": "The discs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discs/{id}/clips/{name}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Streams a clip of a disc.",
+        "description": "Only the clips named by a title of `GET /api/v1/discs`, with one HTTP\n`Range` (`bytes=a-b`, `bytes=a-`, `bytes=-n`). 404 once the disc is out.",
+        "operationId": "getDiscClip",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Disc id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Clip name (`00010.m2ts`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such clip, or the disc was taken out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range outside the clip"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "tags": [
@@ -1824,6 +1965,71 @@
           },
           "416": {
             "description": "The range is outside the file"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/lyrics": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The words of a song kept beside it.",
+        "description": "The `.lrc` file with the name of the file `id` in the same folder, as it\nis (API 1.33).",
+        "operationId": "getFileLyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The .lrc file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or no words beside it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4050,6 +4256,368 @@
         ]
       }
     },
+    "/api/v1/libraries/{id}/uploads/{key}": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How much of a file the server has.",
+        "description": "Asked before the first piece and after a broken connection. Refused where\nthe server cannot write. For administrators.",
+        "operationId": "getUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "32 hexadecimal digits the app makes of the contents of the file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Path inside the library, folders and name: `Dune (2021)/Dune.mkv`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Bytes of the whole file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How far it got",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a file of a library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Takes the next piece of a file, at most 16 MiB.",
+        "description": "`offset` is what the server has so far; anything else is refused with 409,\nand the app asks how much there is. The last piece puts the file into the\nlibrary; when all bytes are there already, an empty piece does.\nFor administrators.",
+        "operationId": "putUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "32 hexadecimal digits the app makes of the contents of the file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Path inside the library, folders and name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Bytes of the whole file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where the piece begins: what the server has of the file so far.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a file of a library, or too long a piece",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The file goes on from another place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Not enough room on the disk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Forgets an unfinished file.",
+        "description": "For administrators.",
+        "operationId": "cancelUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "32 hexadecimal digits the app makes of the contents of the file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Path inside the library, folders and name: `Dune (2021)/Dune.mkv`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Bytes of the whole file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone"
+          },
+          "400": {
+            "description": "Not a file of a library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or the folder is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/metadata/answers": {
       "post": {
         "tags": [
@@ -4112,6 +4680,80 @@
           },
           "403": {
             "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/metadata/picture": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "A poster or another picture of a provider, from this server.",
+        "description": "For the apps of the household, so that not every device fetches it\n(SRV-036). Kept by the server once anybody asked. Only pictures of the\nproviders whose answers are told on.",
+        "operationId": "metadataPicture",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Its address at the provider, as it stands in the library.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (JPEG, PNG, WebP, GIF or AVIF)",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture, or not one of these providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached and nothing is kept",
             "content": {
               "application/json": {
                 "schema": {
@@ -6296,13 +6938,308 @@
         }
       }
     },
+    "/api/v1/system/account": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The server in the Kinolune account of its owner.",
+        "description": "For administrators.",
+        "operationId": "account",
+        "responses": {
+          "200": {
+            "description": "How the server and the account stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Answers what joining the family of the account waits for.",
+        "description": "For administrators.",
+        "operationId": "accountAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How they stand now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Signs the server out of the account.",
+        "description": "The devices it knows stay. With `close` the account lets no new ones in,\nalso when the server is signed out already. For administrators.",
+        "operationId": "accountSignOut",
+        "parameters": [
+          {
+            "name": "close",
+            "in": "query",
+            "description": "The account lets no new devices in any more\n([`AccountStatus::lets_in`]). Those that are in stay; a device that is\nstill signed in to the account opens it again.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/account/sign-in": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Starts a sign-in to the account.",
+        "description": "The answer has the page to open and the code it asks for; a sign-in that\nwaited is over. For administrators.",
+        "operationId": "accountSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page to open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider, or no account service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Signed in already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Cancels the sign-in that waits.",
+        "description": "For administrators.",
+        "operationId": "accountSignInCancel",
+        "responses": {
+          "200": {
+            "description": "No sign-in waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/activity": {
       "get": {
         "tags": [
           "system"
         ],
         "summary": "Reports whether the server is busy (for OS updates).",
-        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. Allowed from the server\nmachine itself only (loopback, not through a proxy); needs no token.",
+        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. The server machine itself\n(loopback, not through a proxy) needs no token; anybody else has to be\nan administrator.",
         "operationId": "systemActivity",
         "responses": {
           "200": {
@@ -6316,7 +7253,7 @@
             }
           },
           "403": {
-            "description": "Not from the server machine itself",
+            "description": "Neither the server machine itself nor an administrator",
             "content": {
               "application/json": {
                 "schema": {
@@ -6405,6 +7342,108 @@
           },
           "400": {
             "description": "Not a choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/language": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The language films are described in, for anybody who signed in.",
+        "operationId": "metadataLanguage",
+        "responses": {
+          "200": {
+            "description": "The language now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Changes the language films are described in.",
+        "description": "Films found already are looked up again in the background. Answers with\nthe language now. For administrators.",
+        "operationId": "setMetadataLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a language",
             "content": {
               "application/json": {
                 "schema": {
@@ -6552,6 +7591,40 @@
       }
     },
     "/api/v1/system/name": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The name of the server, for anybody who signed in: every device of the\nfamily calls it the same (BUG-761).",
+        "operationId": "serverName",
+        "responses": {
+          "200": {
+            "description": "The name now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerNameBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "system"
@@ -6634,6 +7707,120 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NetworkCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/night-update": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Whether the server updates itself at night, and what the last night\nbrought.",
+        "description": "For administrators.",
+        "operationId": "nightUpdate",
+        "responses": {
+          "200": {
+            "description": "What is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Turns the nightly update on or off.",
+        "description": "Only where its timer is set up (`installed`). For administrators.",
+        "operationId": "setNightUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NightUpdateSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NightUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The timer is not set up here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -7769,6 +8956,117 @@
   },
   "components": {
     "schemas": {
+      "AccountPage": {
+        "type": "object",
+        "description": "The sign-in page that waits for the person.",
+        "required": [
+          "url",
+          "user_code",
+          "expires_in_secs"
+        ],
+        "properties": {
+          "expires_in_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds the page can still be used.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Open it on any device."
+          },
+          "user_code": {
+            "type": "string",
+            "description": "The code the page asks for."
+          }
+        }
+      },
+      "AccountSignIn": {
+        "type": "object",
+        "description": "`POST /api/v1/system/account/sign-in`.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "`apple` or `google`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountState": {
+        "type": "string",
+        "description": "How the server and the account stand.",
+        "enum": [
+          "signed_out",
+          "signing_in",
+          "joining",
+          "ready",
+          "plus_required",
+          "separate",
+          "ask",
+          "waiting_for_device",
+          "off",
+          "removed",
+          "unreachable",
+          "unsupported"
+        ]
+      },
+      "AccountStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/system/account`.",
+        "required": [
+          "available",
+          "state",
+          "providers",
+          "lets_in"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this build knows the account service at all."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last sign-in failed: `denied`, `expired`, `unreachable`,\n`busy` or `failed`."
+          },
+          "lets_in": {
+            "type": "boolean",
+            "description": "Whether a new device gets in by signing in to the account, without a\ncode. Also when the server itself is signed out: a device of the\nfamily that is signed in opens it."
+          },
+          "page": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountPage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it is signed in."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ways to sign in: `apple`, `google`. Empty: none, or the service\ncannot be reached."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState"
+          }
+        }
+      },
       "ActivityReport": {
         "type": "object",
         "description": "What the server is doing that a reboot must not interrupt (SRV-019).\n\nThe OS update agent postpones an update and a reboot while `busy` is\ntrue or `sessions` is above zero.",
@@ -8591,6 +9889,7 @@
         "description": "The device family of the server.",
         "required": [
           "family",
+          "server_id",
           "devices"
         ],
         "properties": {
@@ -8604,6 +9903,209 @@
           "family": {
             "type": "string",
             "description": "Family id."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "The `device_id` of this server itself, one of `devices`."
+          }
+        }
+      },
+      "DiscClip": {
+        "type": "object",
+        "description": "A file a title plays.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "length_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Length of the part that plays; absent: the whole clip.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Ask for it at `/api/v1/discs/{id}/clips/{name}` (`00010.m2ts`)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscInfo": {
+        "type": "object",
+        "description": "A disc in a drive of this server.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "extras"
+        ],
+        "properties": {
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTitleInfo"
+            },
+            "description": "Other titles longer than about two minutes."
+          },
+          "id": {
+            "type": "string",
+            "description": "The same every time the disc is put in; `file:<id>` is the key of the\nposition on it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bluray`, `dvd`, `audio_cd` or `files` (ordinary video files: each is a\ntitle with a position of its own); more may come."
+          },
+          "main": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscTitleInfo",
+                "description": "The film; absent when there is nothing to play."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the volume (`MY_MOVIE`); may be empty."
+          },
+          "protection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`aacs`, `bdplus` or `css`: the disc is protected and does not play."
+          }
+        }
+      },
+      "DiscList": {
+        "type": "object",
+        "description": "The discs in the drives.",
+        "required": [
+          "discs"
+        ],
+        "properties": {
+          "discs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscInfo"
+            },
+            "description": "Empty: no disc."
+          }
+        }
+      },
+      "DiscTitleInfo": {
+        "type": "object",
+        "description": "A title of a disc: the film or an extra.",
+        "required": [
+          "id",
+          "duration_ms",
+          "angles",
+          "chapters_ms",
+          "streams",
+          "uhd",
+          "is_3d"
+        ],
+        "properties": {
+          "angles": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscClip"
+              }
+            },
+            "description": "The clips to play back to back for each angle; at least one angle."
+          },
+          "chapters_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Chapter starts, ms."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Length, ms; 0: unknown until it plays.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Playlist (`00800`), title set (`VTS_01`) or the path of the file on a\ndisc of the kind `files`."
+          },
+          "is_3d": {
+            "type": "boolean",
+            "description": "Stereoscopic 3D; plays as 2D."
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTrack"
+            },
+            "description": "Audio and subtitle streams in the order of the disc."
+          },
+          "uhd": {
+            "type": "boolean",
+            "description": "Ultra HD Blu-ray."
+          }
+        }
+      },
+      "DiscTrack": {
+        "type": "object",
+        "description": "An audio or subtitle stream of a title.",
+        "required": [
+          "kind",
+          "id",
+          "codec",
+          "language"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "`TrueHD`, `PGS`, `AC-3`, `VobSub`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Id of the stream as demuxers report it (`0x1100`).",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`audio` or `subtitle`."
+          },
+          "language": {
+            "type": "string",
+            "description": "ISO 639-2 (`eng`, Blu-ray) or 639-1 (`en`, DVD); empty if unknown."
+          }
+        }
+      },
+      "DiscsChanged": {
+        "type": "object",
+        "description": "`discs.changed`: a disc was put into a drive of the server or taken out\n(PLAY-020). `GET /api/v1/discs` says what is on it.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of the discs in the drives now."
           }
         }
       },
@@ -9506,6 +11008,19 @@
             "format": "int64",
             "description": "How many events were dropped.",
             "minimum": 0
+          }
+        }
+      },
+      "LanguageBody": {
+        "type": "object",
+        "description": "The language as `/api/v1/system/language` takes and gives it, and as the\nfile keeps it.",
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "Language and country, as `uk-UA`; empty: the one of the configuration."
           }
         }
       },
@@ -10865,6 +12380,59 @@
           }
         },
         "additionalProperties": false
+      },
+      "NightUpdate": {
+        "type": "object",
+        "description": "What the last night brought.",
+        "required": [
+          "installed",
+          "enabled",
+          "result",
+          "from",
+          "to",
+          "at_ms"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, ms since 1970; 0 without the timer.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The server updates itself at night."
+          },
+          "from": {
+            "type": "string",
+            "description": "The version before."
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "The timer is set up on this computer."
+          },
+          "result": {
+            "type": "string",
+            "description": "`on` (no night yet), `current` (nothing newer), `updated`, `failed`\n(the new version did not start, the old one is back), `busy`\n(somebody used the server all night), `unverified` (no signature of\nours) or `unreachable` (no internet); empty without the timer. New\nresults may be added."
+          },
+          "to": {
+            "type": "string",
+            "description": "The version it was about; empty when there was none."
+          }
+        }
+      },
+      "NightUpdateSwitch": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/night-update`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Update at night."
+          }
+        }
       },
       "NowPlaying": {
         "type": "object",
@@ -12366,6 +13934,29 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/DiscsChanged",
+                "description": "A disc was put in or taken out."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "discs.changed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A disc was put in or taken out."
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/NowPlaying",
                 "description": "What a device plays."
               },
@@ -12504,7 +14095,7 @@
       },
       "ServerNameBody": {
         "type": "object",
-        "description": "Body of `PUT /api/v1/system/name`, and what the file keeps.",
+        "description": "The name as `/api/v1/system/name` takes and gives it, and as the file\nkeeps it.",
         "required": [
           "name"
         ],
@@ -13422,6 +15013,33 @@
           }
         }
       },
+      "Upload": {
+        "type": "object",
+        "description": "How far a file got.",
+        "required": [
+          "received",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "description": "The file is whole and in the library."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it is, inside the library, once it is done. Another name than\nasked for when a different file had that one."
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes the server has.",
+            "minimum": 0
+          }
+        }
+      },
       "UserInfo": {
         "type": "object",
         "description": "A user, without secrets.",
@@ -13431,7 +15049,8 @@
           "role",
           "has_password",
           "has_pin",
-          "created_ms"
+          "created_ms",
+          "sessions"
         ],
         "properties": {
           "created_ms": {
@@ -13458,6 +15077,12 @@
           "role": {
             "$ref": "#/components/schemas/Role",
             "description": "Role."
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Open sign-ins: apps and browsers the account is signed in on, with a\npassword or a paired device (API 1.32).",
+            "minimum": 0
           }
         }
       },

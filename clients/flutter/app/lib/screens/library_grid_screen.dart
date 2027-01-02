@@ -7,13 +7,14 @@
 // v0 fallback (Rust core off) the filters are hidden.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaWaiting;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -21,6 +22,7 @@ import '../library/library_queries.dart';
 import '../library/live_upload_card.dart';
 import '../library/paged_items.dart';
 import '../library/show_unwatched.dart';
+import '../library/while_seen.dart';
 import '../review/review_marks.dart';
 import '../services/app_services.dart';
 import '../services/preferences.dart';
@@ -32,6 +34,7 @@ import '../theme/kinolune_theme.dart';
 import '../tv_mode/library/tv_library.dart';
 import '../tv_mode/library/tv_marks.dart';
 import '../tv_mode/parts/tv_parts.dart' show tvPx;
+import '../tv_mode/parts/tv_shade.dart';
 import '../tv_mode/tv_root.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/anchored_grid.dart';
@@ -43,13 +46,16 @@ import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
+import '../widgets/library_empty_reason.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/poster_art.dart';
 import '../widgets/reach_art.dart';
 import '../widgets/type_to_search.dart';
+import '../widgets/waiting.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
+import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'playback.dart' show playVideo;
@@ -152,6 +158,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   int _pagedGeneration = -1;
   LibraryFacets? _facets;
   List<AlphabetEntry> _alphabet = const [];
+
+  /// Until then the room of the index is kept: the wall does not jump.
+  bool _alphabetRead = false;
   Map<String, ItemBadge> _badges = const {};
   StreamSubscription<Map<String, ItemBadge>>? _badgeSub;
 
@@ -174,14 +183,20 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = Services.of(context);
+    final tv = KDensity.of(context).isTv;
+    // The TV mode over a wall that was open: its marks were not read
+    // (BUG-765).
+    if (_paged case final p? when tv && !_tv) unawaited(_loadMarks(p));
+    _tv = tv;
     if (_started) return;
     _started = true;
     HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placeIndex);
     _searchFocus.addListener(_onSearchFocus);
-    _badgeSub = _queries
-        .badges(widget.kind)
-        .listen((b) => setState(() => _badges = b));
+    _badgeSub = whileSeen(context, () => _queries.badges(widget.kind)).listen(
+      (b) => setState(() => _badges = b),
+      onError: (Object e) => debugPrint('Badges not read: $e'),
+    );
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
     // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
@@ -230,8 +245,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _choose.cancel();
     _selected.value = null;
     _pendingSelected = null;
-    _paged = PagedItems(_queries, _query)..addListener(_onPaged);
+    _paged = PagedItems(
+      _queries,
+      _query,
+      follow: (read) => whileSeen(context, read),
+    )..addListener(_onPaged);
     _alphabet = const [];
+    _alphabetRead = false;
     // BUG-121: the saved view may arrive between the first build and the first
     // layout; a position without dimensions throws on jumpTo.
     if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
@@ -268,12 +288,22 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Future<void> _loadIndex(PagedItems p) async {
-    if (_sort.field != SortField.title) return;
+    if (_sort.field != SortField.title) {
+      _alphabetRead = true;
+      return;
+    }
     try {
       final a = await _queries.alphabetIndex(p.query);
-      if (mounted && identical(p, _paged)) setState(() => _alphabet = a);
+      if (!mounted || !identical(p, _paged)) return;
+      setState(() {
+        _alphabet = usefulAlphabet(a);
+        _alphabetRead = true;
+      });
     } catch (_) {
       // No index; the grid still scrolls.
+      if (mounted && identical(p, _paged)) {
+        setState(() => _alphabetRead = true);
+      }
     }
   }
 
@@ -426,6 +456,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   Widget _tvHead(AppLocalizations l, bool movies, int? total) => TvLibraryHead(
+    empty: total == 0 && _filter.isEmpty,
     title: movies ? l.navMovies : l.navShows,
     count: total,
     choice: tvChoiceWords(
@@ -455,6 +486,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   );
 
   List<TvMark> _tvMarks = const [];
+  bool _tv = false;
 
   /// Said large over the wall while it jumps.
   final _tvSaid = ValueNotifier<String?>(null);
@@ -683,22 +715,35 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   List<(String, List<TvChoice>)> _tvGroups(AppLocalizations l) {
     final t = _toolbar;
+    final cleared = !_filter.isEmpty;
     return [
-      if (_tvMarks.length > 1)
+      if (cleared || _tvMarks.length > 1)
         (
           '',
           [
-            TvChoice(
-              id: 'go-to',
-              label: l.libraryJumpTo,
-              chosen: false,
-              onTap: () => showTvChoices(
-                context,
-                title: l.libraryJumpTo,
-                changes: _tvChoice,
-                groups: () => _tvGoTo(l),
+            // BUG-686: all of them at once, and back to the wall.
+            if (cleared)
+              TvChoice(
+                id: 'filter-clear',
+                label: l.libraryFilterClear,
+                chosen: false,
+                onTap: () {
+                  TvRoot.maybeOf(context)?.hide(TvSlot.sheet);
+                  _setFilter(const LibraryFilter());
+                },
               ),
-            ),
+            if (_tvMarks.length > 1)
+              TvChoice(
+                id: 'go-to',
+                label: l.libraryJumpTo,
+                chosen: false,
+                onTap: () => showTvChoices(
+                  context,
+                  title: l.libraryJumpTo,
+                  changes: _tvChoice,
+                  groups: () => _tvGoTo(l),
+                ),
+              ),
           ],
         ),
       (
@@ -768,7 +813,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               (total == 0 ? null : paged?.itemAt(0)) ??
               (total == null ? _shown : null);
           _shown = item;
-          if (height == 0 || item == null) return const SizedBox.shrink();
+          if (height == 0 || item == null) {
+            // The place is kept while the wall is read: it does not jump.
+            return height == 0 || total != null
+                ? const SizedBox.shrink()
+                : PaWaiting(child: WaitingWords(height: height, bottom: 24));
+          }
           return _LibraryBanner(
             item: item,
             height: height,
@@ -814,7 +864,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   /// keeps its dense wall.
   int _titleLines(KDensity d) => d.isPhone || d.isTv ? 1 : 2;
 
-  double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
+  /// BUG-731: as tall as its two lines and the bar need with large text.
+  double _rowExtent(KDensity d) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return math
+        .max(
+          d.isTv ? 104 : 88,
+          20 +
+              scaler.scale(d.type.caption) * 1.3 +
+              scaler.scale(d.type.caption2) * 1.5 +
+              9,
+        )
+        .ceilToDouble();
+  }
 
   /// Scrolls so that item [index] is at the top, with room [above] it.
   void _jumpTo(int index, {double above = 0}) {
@@ -1058,11 +1120,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     // away with the page.
     final bannerHeight = _bannerHeight(d);
     final banner = _banner(d, bannerHeight, paged, total);
-    final hasBanner =
-        bannerHeight > 0 && (total == null ? _shown != null : total > 0);
+    final hasBanner = bannerHeight > 0 && (total == null || total > 0);
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
-    final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    final indexRoom =
+        showIndex ||
+        (!_alphabetRead &&
+            _sort.field == SortField.title &&
+            !d.isTv &&
+            (total == null || total >= kAlphabetFrom));
+    final right = indexRoom ? d.pageInsets.right + 28 : d.pageInsets.right;
     // UI-080: half open, the middle of the grid is the fold.
     final left = d.foldGutter == null ? d.pageInsets.left : right;
     _indexMinTop = d.safeTop(context) + 56;
@@ -1214,7 +1281,43 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             ),
           ),
           if (paged == null || total == null)
-            const SliverToBoxAdapter(child: SizedBox.shrink())
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(left, d.isTv ? 6 : 0, right, 0),
+              sliver: _list && !d.isTv
+                  ? WaitingSliver(
+                      key: const ValueKey('library-waiting'),
+                      label: l.libraryWaiting,
+                      child: ListView.builder(
+                        primary: false,
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemExtent: _rowExtent(d),
+                        itemBuilder: (_, _) => const _WaitingListRow(),
+                      ),
+                    )
+                  : WaitingWall(
+                      key: const ValueKey('library-waiting'),
+                      grid: _gridDelegate(d),
+                      aspect: 2 / 3,
+                      // On a TV only the poster in the focus has its name.
+                      captioned: !d.isTv,
+                    ),
+            )
+          // BUG-731: a library that was not read is not an empty one.
+          else if (total == 0 && paged.error != null)
+            EmptySliver(
+              child: EmptyState(
+                key: const ValueKey('library-error'),
+                icon: Icons.error_outline,
+                title: l.searchGenreFailed,
+                action: KButton(
+                  key: const ValueKey('library-retry'),
+                  icon: Icons.refresh_rounded,
+                  label: l.commonScreenErrorRetry,
+                  onPressed: _requery,
+                ),
+              ),
+            )
           // LIB-028: a first file on its way is not an empty library.
           else if (total == 0 &&
               _services.liveUploads
@@ -1223,23 +1326,64 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (total == 0)
             EmptySliver(
-              child: EmptyState(
-                icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
-                art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
-                title: _filter.isEmpty
-                    ? (movies ? l.libraryNoMovies : l.libraryNoShows)
-                    : l.libraryNoMatches,
-                message: !_filter.isEmpty
-                    ? null
-                    : (_services.profileControl.restricted
-                          ? l.profilesKidEmptyHint
-                          : l.libraryEmptyHint),
-                // UI-042: back to what was found on the network.
-                action: _filter.isEmpty && !_services.profileControl.restricted
-                    ? const FindSourcesButton(
-                        key: ValueKey('library-find-sources'),
-                      )
-                    : null,
+              // The scan goes on while the page is open.
+              child: CloudSaid(
+                builder: (context) => ListenableBuilder(
+                  listenable: _services,
+                  builder: (context, _) {
+                    final why =
+                        _filter.isEmpty && !_services.profileControl.restricted
+                        ? whyLibraryEmpty(_services, l)
+                        : null;
+                    // Without trouble it may have only the other kind.
+                    final told = why != null && (why.trouble || why.searching)
+                        ? why
+                        : null;
+                    return EmptyState(
+                      icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+                      art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
+                      title:
+                          told?.title ??
+                          (_filter.isEmpty
+                              ? (movies ? l.libraryNoMovies : l.libraryNoShows)
+                              : l.libraryNoMatches),
+                      message:
+                          told?.message ??
+                          (!_filter.isEmpty
+                              ? null
+                              : (_services.profileControl.restricted
+                                    ? l.profilesKidEmptyHint
+                                    : why != null
+                                    ? l.homeEmptyNothingHint
+                                    : l.libraryEmptyHint)),
+                      // UI-042: back to what was found on the network.
+                      action:
+                          !(told?.searching ?? false) &&
+                              _filter.isEmpty &&
+                              !_services.profileControl.restricted
+                          ? Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 20,
+                              runSpacing: 10,
+                              children: [
+                                // The one thing to do from a sofa is said whole.
+                                if (d.isTv)
+                                  KButton(
+                                    key: const ValueKey('library-add-source'),
+                                    label: l.homeAddSource,
+                                    icon: Icons.add_rounded,
+                                    onPressed: () =>
+                                        showAddSourceDialog(context),
+                                  ),
+                                const FindSourcesButton(
+                                  key: ValueKey('library-find-sources'),
+                                ),
+                              ],
+                            )
+                          : null,
+                    );
+                  },
+                ),
               ),
             )
           else
@@ -1307,7 +1451,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         gridDelegate: _gridDelegate(d),
         delegate: SliverChildBuilderDelegate((context, i) {
           final item = paged.itemAt(i);
-          if (item == null) return const _LoadingPoster();
+          if (item == null) return const _WaitingPoster();
           if (item.id == _pendingSelected?.id) {
             // Its page is back after a library change: the banner follows the
             // poster that still holds the focus.
@@ -1362,7 +1506,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         itemExtent: _rowExtent(d),
         delegate: SliverChildBuilderDelegate((context, i) {
           final item = paged.itemAt(i);
-          if (item == null) return const SizedBox.shrink();
+          if (item == null) return const _WaitingListRow();
           final badge = _badges[item.id];
           return _ListRow(
             key: ValueKey(item.id),
@@ -2047,22 +2191,46 @@ class _StateMark extends StatelessWidget {
   }
 }
 
-/// A poster whose page is still loading.
-class _LoadingPoster extends StatelessWidget {
-  const _LoadingPoster();
+/// A poster whose page is still being read.
+class _WaitingPoster extends StatelessWidget {
+  const _WaitingPoster();
+
+  @override
+  Widget build(BuildContext context) => const Align(
+    alignment: Alignment.topCenter,
+    child: ExcludeSemantics(
+      child: WaitingCard(aspect: 2 / 3, captioned: false),
+    ),
+  );
+}
+
+/// The same for a [_ListRow].
+class _WaitingListRow extends StatelessWidget {
+  const _WaitingListRow();
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: AspectRatio(
-        aspectRatio: 2 / 3,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(d.cardRadius),
-          ),
+    final theme = Theme.of(context).textTheme;
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+        child: Row(
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: WaitingShape(radius: d.cardRadius / 2),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WaitingLine(width: 190, style: theme.titleMedium),
+                WaitingLine(width: 110, style: theme.labelMedium),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -2112,7 +2280,8 @@ class _ListRow extends StatelessWidget {
           semanticLabel: [
             item.title,
             if (off) l.outOfReachMark,
-            if (b?.progress case final p?) l.watchedPercent((p * 100).round()),
+            if (b?.progress case final p? when p >= .005)
+              l.watchedPercent((p * 100).round()),
           ].join(', '),
           builder: (context, focused) => AnimatedContainer(
             duration: KMotion.focus,
@@ -2131,12 +2300,15 @@ class _ListRow extends StatelessWidget {
                     // UI-085: and has no colour while its server is off.
                     child: ReachBuilder(
                       id: item.id,
-                      builder: (context, away) => ReachArt(
-                        away: away,
-                        child: WatchedDim(
-                          watched: b?.state == WatchState.watched,
-                          highlighted: focused,
-                          child: PosterArt(item: item),
+                      builder: (context, away) => TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: WatchedDim(
+                            watched: b?.state == WatchState.watched,
+                            highlighted: focused,
+                            child: PosterArt(item: item),
+                          ),
                         ),
                       ),
                     ),

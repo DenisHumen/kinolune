@@ -62,9 +62,15 @@ func (n Notices) resolve(key string) {
 
 // Manager works on the snapshots of the pools.
 type Manager struct {
-	Run     storage.Runner
-	Paths   storage.Paths
-	Dir     string
+	Run   storage.Runner
+	Paths storage.Paths
+	Dir   string
+	// System: where the part of the system disk with the personal folders is
+	// mounted, Users: where people see them ("": there are none).
+	System, Users string
+	// Disk: the filesystem beside the system that the installer made for
+	// files (DIST-077); the personal folders go there. "": the system's own.
+	Disk    string
 	Notices Notices
 	Log     *slog.Logger
 	Now     func() time.Time
@@ -142,7 +148,24 @@ func (m *Manager) run(ctx context.Context, name string, args ...string) (string,
 	return m.Run.Run(ctx, "", name, args...)
 }
 
-func (m *Manager) pool(name string) string { return filepath.Join(m.Paths.Pools, name) }
+func (m *Manager) pool(name string) string {
+	if name == SystemPool {
+		return m.System
+	}
+	return filepath.Join(m.Paths.Pools, name)
+}
+
+// pools by name, the system disk last. Some may not be mounted.
+func (m *Manager) pools() []string {
+	var out []string
+	for _, p := range storage.List(m.Paths) {
+		out = append(out, p.Name)
+	}
+	if m.System != "" {
+		out = append(out, SystemPool)
+	}
+	return out
+}
 
 // PathOf is the folder of snapshot id.
 func (m *Manager) PathOf(pool, sv, id string) string {
@@ -151,7 +174,7 @@ func (m *Manager) PathOf(pool, sv, id string) string {
 
 // check validates names that come from a request.
 func (m *Manager) check(pool, sv string) error {
-	if storage.ValidName(pool) != nil || !slices.Contains(Subvolumes, sv) {
+	if pool != SystemPool && storage.ValidName(pool) != nil || pool == SystemPool && m.System == "" || !slices.Contains(Of(pool), sv) {
 		return fmt.Errorf("%w: unknown pool or subvolume", ErrInvalid)
 	}
 	if _, _, mounted := m.usage(m.pool(pool)); !mounted {
@@ -239,16 +262,16 @@ func (m *Manager) times(pool, sv string) []time.Time {
 func (m *Manager) List() []Subvolume {
 	s, now := m.Load(), m.now()
 	out := []Subvolume{}
-	for _, p := range storage.List(m.Paths) {
-		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted {
+	for _, pool := range m.pools() {
+		if _, _, mounted := m.usage(m.pool(pool)); !mounted {
 			continue
 		}
-		for _, sv := range Subvolumes {
-			x := Subvolume{Pool: p.Name, Subvolume: sv, Policy: s.policy(p.Name, sv), Default: DefaultPolicy(sv), Snapshots: []Snapshot{}}
-			if pa, ok := s.Paused[p.Name]; ok {
+		for _, sv := range Of(pool) {
+			x := Subvolume{Pool: pool, Subvolume: sv, Policy: s.policy(pool, sv), Default: DefaultPolicy(sv), Snapshots: []Snapshot{}}
+			if pa, ok := s.Paused[pool]; ok {
 				x.Paused = &pa
 			}
-			for _, t := range m.times(p.Name, sv) {
+			for _, t := range m.times(pool, sv) {
 				x.Snapshots = append(x.Snapshots, Snapshot{ID: t.Format(Layout), Time: t, Protected: x.Policy.Protected(t, now)})
 			}
 			out = append(out, x)
@@ -289,7 +312,7 @@ func (m *Manager) ForgetPool(pool string) error {
 	delete(s.Paused, pool)
 	delete(s.Accepted, pool)
 	delete(s.Looked, pool)
-	for _, sv := range Subvolumes {
+	for _, sv := range Of(pool) {
 		delete(s.Policies, pool+"/"+sv)
 		delete(s.Compared, pool+"/"+sv)
 		delete(s.Stuck, pool+"/"+sv)
@@ -314,6 +337,9 @@ func selinux() bool {
 // Ensure makes the folders of snapshots in pool and mounts the media ones
 // into the share; on a pool made before DIST-027 too.
 func (m *Manager) Ensure(ctx context.Context, pool string) error {
+	if pool == SystemPool {
+		return os.MkdirAll(filepath.Join(m.pool(pool), "snapshots", UsersSubvolume), 0o755)
+	}
 	// Pools made before DIST-047 have no subvolume for the shared folders.
 	if at := filepath.Join(m.pool(pool), samba.FoldersDir); !exists(at) {
 		if _, err := m.run(ctx, "btrfs", "subvolume", "create", at); err != nil {
@@ -499,15 +525,15 @@ func (m *Manager) settle(ctx context.Context, pool string) {
 func (m *Manager) Tick(ctx context.Context) error {
 	trusted := m.ClockOK(ctx)
 	errs := []error{Flock(ctx, m.lockFile(), Forever, func() error { return m.mend(ctx) })}
-	for _, p := range storage.List(m.Paths) {
-		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted || m.writable(p.Name) != nil {
+	for _, pool := range m.pools() {
+		if _, _, mounted := m.usage(m.pool(pool)); !mounted || m.writable(pool) != nil {
 			continue
 		}
-		key := "snapshot:" + p.Name
-		if err := m.tickPool(ctx, p.Name, trusted); err != nil {
-			m.log().Error("snapshots", "pool", p.Name, "err", err)
+		key := "snapshot:" + pool
+		if err := m.tickPool(ctx, pool, trusted); err != nil {
+			m.log().Error("snapshots", "pool", pool, "err", err)
 			m.Notices.raise(notify.Notice{Key: key, Code: notify.CodeSnapshotFailed, Level: notify.Critical,
-				Params: map[string]string{"pool": p.Name, "error": short(err)}})
+				Params: map[string]string{"pool": pool, "error": short(err)}})
 			errs = append(errs, err)
 			continue
 		}
@@ -530,7 +556,7 @@ func (m *Manager) tickPool(ctx context.Context, pool string, trusted bool) error
 		if err := m.Ensure(ctx, pool); err != nil {
 			errs = append(errs, err)
 		}
-		for _, sv := range Subvolumes {
+		for _, sv := range Of(pool) {
 			if trusted {
 				if err := m.fromFuture(pool, sv); err != nil {
 					errs = append(errs, err)
@@ -558,7 +584,7 @@ func (m *Manager) tickPool(ctx context.Context, pool string, trusted bool) error
 	}
 	// Always before anything is deleted; if the look fails, nothing is.
 	compared := true
-	for _, sv := range Subvolumes {
+	for _, sv := range Of(pool) {
 		if err := m.compare(ctx, pool, sv); err != nil {
 			errs = append(errs, err)
 			compared = false
@@ -624,7 +650,7 @@ func (m *Manager) floor(pool string, live bool) {
 	key, s := "floor:"+pool, m.Load()
 	size, free, _ := m.usage(m.pool(pool))
 	held, spare := 0, 0
-	for _, sv := range Subvolumes {
+	for _, sv := range Of(pool) {
 		held += len(m.times(pool, sv))
 		spare += len(m.spare(pool, sv, s))
 	}
@@ -667,13 +693,30 @@ func (m *Manager) massChange(ctx context.Context, pool, sv string, ts []time.Tim
 	}
 	var total, lost int64
 	n := 0
-	err := files(ctx, m.PathOf(pool, sv, old.Format(Layout)), func(i uint64, id fileID, _ int64) {
+	count := func(i uint64, id fileID, _ int64) {
 		total += id.size
 		if live[i] != id {
 			lost += id.size
 			n++
 		}
-	})
+	}
+	before := m.PathOf(pool, sv, old.Format(Layout))
+	var err error
+	if sv != samba.FoldersDir {
+		err = files(ctx, before, count)
+	} else {
+		// A whole shared folder goes only by an administrator's hand, moved or
+		// removed: whoever writes into one cannot do that.
+		var es []fs.DirEntry
+		if es, err = os.ReadDir(before); err != nil {
+			return Pause{}, false, err
+		}
+		for _, e := range es {
+			if exists(filepath.Join(dir, e.Name())) {
+				err = errors.Join(err, files(ctx, filepath.Join(before, e.Name()), count))
+			}
+		}
+	}
 	if err == nil {
 		// Deleted while it was read: what was not seen is not lost.
 		_, err = os.Lstat(dir)

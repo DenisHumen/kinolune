@@ -5,6 +5,7 @@ package auth
 import (
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -72,4 +73,52 @@ func (f GroupFiles) Groups(user string) ([]string, bool) {
 func (f GroupFiles) IsAdminNow(user string, adminGroups []string) bool {
 	groups, ok := f.Groups(user)
 	return ok && IsAdmin(groups, adminGroups)
+}
+
+// Account is a person of this computer with the numbers of their groups.
+type Account struct {
+	UID, GID int
+	Groups   map[string]int
+}
+
+// Account looks user up.
+func (f GroupFiles) Account(user string) (Account, bool) {
+	a := Account{UID: -1, Groups: map[string]int{}}
+	gid := ""
+	for _, r := range colonRecords(f.Passwd) {
+		if len(r) > 3 && r[0] == user {
+			uid, err1 := strconv.Atoi(r[2])
+			g, err2 := strconv.Atoi(r[3])
+			if err1 != nil || err2 != nil {
+				return Account{}, false
+			}
+			a.UID, a.GID, gid = uid, g, r[3]
+			break
+		}
+	}
+	if a.UID < 0 {
+		return Account{}, false
+	}
+	seen := map[string]bool{}
+	for _, r := range colonRecords(f.Group) {
+		if len(r) < 4 || seen[r[0]] {
+			continue
+		}
+		seen[r[0]] = true
+		if n, err := strconv.Atoi(r[2]); err == nil && (r[2] == gid || slices.Contains(strings.Split(r[3], ","), user)) {
+			a.Groups[r[0]] = n
+		}
+	}
+	return a, true
+}
+
+// GroupID is the number of the group name.
+func (f GroupFiles) GroupID(name string) (int, bool) {
+	for _, r := range colonRecords(f.Group) {
+		if len(r) > 3 && r[0] == name {
+			n, err := strconv.Atoi(r[2])
+			return n, err == nil
+		}
+	}
+	return 0, false
 }

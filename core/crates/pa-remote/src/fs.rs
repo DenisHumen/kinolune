@@ -35,6 +35,7 @@ use pa_vfs::{
 };
 
 use crate::client::{Client, MAX_IMAGE};
+use crate::fill::{Body, Filling};
 use crate::live::{self, Live, Meter};
 use crate::model::{File, FileWork, Sidecar, StreamLink};
 use crate::{Error, vfs_error};
@@ -276,17 +277,29 @@ fn build(libraries: &[Listing]) -> Tree {
     tree
 }
 
+/// The last listing and when it was made; `None`: to be made again.
+type Kept = (Option<Instant>, Arc<Tree>);
+
 /// The server's libraries as a read-only tree.
 pub struct ServerFs {
     client: Arc<Client>,
     ttl: Duration,
     read_ahead: usize,
-    tree: Mutex<Option<(Instant, Arc<Tree>)>>,
+    /// An old one still tells where a film is ([`ServerFs::film_id`]).
+    tree: Mutex<Option<Kept>>,
+    /// Held while the server is listed: one listing at a time, and a film
+    /// that plays does not wait for it.
+    listing: Mutex<()>,
     /// Films made at a lower bit rate while they play (SRV-031).
     live: Live,
     /// How fast the server sends.
     meter: Arc<Meter>,
+    /// The words asked for last: looked at first, then read.
+    words: Mutex<Option<(String, Words)>>,
 }
+
+/// The `.lrc` file beside a song, if there is one.
+type Words = Option<Arc<[u8]>>;
 
 impl fmt::Debug for ServerFs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -308,6 +321,8 @@ impl ServerFs {
             ttl: DEFAULT_TTL,
             read_ahead: DEFAULT_READ_AHEAD,
             tree: Mutex::new(None),
+            listing: Mutex::new(()),
+            words: Mutex::new(None),
             live: Live::default(),
             meter: Arc::default(),
         }
@@ -334,7 +349,10 @@ impl ServerFs {
 
     /// Drops the cached listing: the next call lists the server again.
     pub fn refresh(&self) {
-        *lock(&self.tree) = None;
+        let _listing = lock(&self.listing);
+        if let Some((at, _)) = lock(&self.tree).as_mut() {
+            *at = None;
+        }
     }
 
     /// A stream link of the media file at `path` (direct play, SRV-007):
@@ -390,6 +408,21 @@ impl ServerFs {
         VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))).map(Some)
     }
 
+    /// The library whose folder at the root is `folder`.
+    pub(crate) fn library_at(&self, folder: &str) -> pa_vfs::Result<Option<i64>> {
+        let tree = self.tree()?;
+        Ok(tree
+            .roots
+            .iter()
+            .find(|(_, name)| *name == folder)
+            .map(|(id, _)| *id))
+    }
+
+    /// Some library of the server, if it has any.
+    pub(crate) fn any_library(&self) -> pa_vfs::Result<Option<i64>> {
+        Ok(self.tree()?.roots.keys().min().copied())
+    }
+
     /// Id at the server of the media file at `path`.
     pub(crate) fn media_id(&self, path: &VfsPath) -> pa_vfs::Result<Option<i64>> {
         Ok(match self.node(path)?.1 {
@@ -419,11 +452,11 @@ impl ServerFs {
     }
 
     fn tree(&self) -> pa_vfs::Result<Arc<Tree>> {
-        let mut cached = lock(&self.tree);
-        if let Some((at, tree)) = cached.as_ref()
+        let _listing = lock(&self.listing);
+        if let Some((Some(at), tree)) = self.kept()
             && at.elapsed() < self.ttl
         {
-            return Ok(Arc::clone(tree));
+            return Ok(tree);
         }
         let fetch = || -> Result<(Vec<Listing>, HashMap<i64, String>), Error> {
             let mut out = Vec::new();
@@ -443,8 +476,106 @@ impl ServerFs {
         let mut tree = build(&libraries);
         tree.roots = roots;
         let tree = Arc::new(tree);
-        *cached = Some((Instant::now(), Arc::clone(&tree)));
+        *lock(&self.tree) = Some((Some(Instant::now()), Arc::clone(&tree)));
         Ok(tree)
+    }
+
+    fn kept(&self) -> Option<Kept> {
+        lock(&self.tree).clone()
+    }
+
+    /// Id at the server of the media file at `path`, from the last listing
+    /// whatever its age: a film that plays asks with every piece, and a
+    /// listing may take long or fail on mobile data (BUG-726). The server is
+    /// listed only when the file is not in it.
+    fn film_id(&self, path: &VfsPath) -> pa_vfs::Result<Option<i64>> {
+        if let Some((_, tree)) = self.kept()
+            && let Some(Node::Media { id, .. }) = tree.nodes.get(path.as_str())
+        {
+            return Ok(Some(*id));
+        }
+        self.media_id(path)
+    }
+
+    /// Runs `ask` with the id of the film at `path`. When the server does not
+    /// know the id of an old listing, a new one may have another.
+    fn with_film<T>(
+        &self,
+        path: &VfsPath,
+        ask: impl Fn(i64) -> pa_vfs::Result<T>,
+    ) -> pa_vfs::Result<T> {
+        let id = self
+            .film_id(path)?
+            .ok_or_else(|| VfsError::new(ErrorKind::NotFound, format!("{path}: not a film")))?;
+        match ask(id) {
+            Err(e) if e.kind() == ErrorKind::NotFound => match self.media_id(path) {
+                Ok(Some(now)) if now != id => ask(now),
+                _ => Err(e),
+            },
+            r => r,
+        }
+    }
+
+    /// The media file at `path` of an old listing, if the server still has
+    /// it as it was: one question instead of a whole listing (BUG-726).
+    fn still_there(&self, path: &VfsPath) -> pa_vfs::Result<Option<RemoteFile>> {
+        let Some((at, tree)) = self.kept() else {
+            return Ok(None);
+        };
+        let Some(Node::Media { id, size, .. }) = tree.nodes.get(path.as_str()) else {
+            return Ok(None);
+        };
+        if at.is_some_and(|at| at.elapsed() < self.ttl) {
+            return Ok(None);
+        }
+        match self.client.stream_link(*id) {
+            Ok(link) if link.size == *size => {
+                let file = self.remote_file(*id, *size, Part::File);
+                *lock(&file.from.link) = Some(link);
+                Ok(Some(file))
+            }
+            // Another file now, or an older server without links.
+            Ok(_) | Err(Error::NotFound(_) | Error::Status(405, _)) => Ok(None),
+            Err(e) => Err(vfs_error(&e)),
+        }
+    }
+
+    /// `Album/01.lrc` beside `Album/01.flac`: the server does not list such
+    /// files, it is asked for the words of the song (BUG-811).
+    fn words(&self, path: &VfsPath) -> pa_vfs::Result<Words> {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(None);
+        };
+        let Some((stem, ext)) = name.rsplit_once('.') else {
+            return Ok(None);
+        };
+        if !ext.eq_ignore_ascii_case("lrc") {
+            return Ok(None);
+        }
+        if let Some((at, words)) = &*lock(&self.words)
+            && at == path.as_str()
+        {
+            return Ok(words.clone());
+        }
+        let tree = self.tree()?;
+        let Some(Node::Dir(names)) = tree.nodes.get(dir.as_str()) else {
+            return Ok(None);
+        };
+        let song = names
+            .iter()
+            .filter(|n| n.rsplit_once('.').is_some_and(|(s, _)| s == stem))
+            .filter_map(|n| tree.nodes.get(dir.join(n).ok()?.as_str()))
+            .find_map(|n| match n {
+                Node::Media { id, .. } => Some(*id),
+                _ => None,
+            });
+        let words = match song {
+            Some(id) => self.client.lyrics(id).map_err(|e| vfs_error(&e))?,
+            None => None,
+        }
+        .map(Arc::from);
+        *lock(&self.words) = Some((path.as_str().to_owned(), words.clone()));
+        Ok(words)
     }
 
     fn node(&self, path: &VfsPath) -> pa_vfs::Result<(Arc<Tree>, Node)> {
@@ -494,6 +625,10 @@ impl Vfs for ServerFs {
         Some(self)
     }
 
+    fn as_media_receiver(&self) -> Option<&dyn pa_vfs::MediaReceiver> {
+        Some(self)
+    }
+
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let (tree, node) = self.node(dir)?;
         let Node::Dir(children) = node else {
@@ -519,58 +654,71 @@ impl Vfs for ServerFs {
     }
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
-        if let Some(bytes) = self.live_bytes(path)? {
+        if let Some(piece) = self.live_piece(path)? {
             return Ok(Metadata {
                 kind: EntryKind::File,
-                size: bytes.len() as u64,
+                size: piece.size(),
                 modified_ms: None,
             });
         }
-        if let Some((id, kbps)) = self.optimized_path(path)? {
-            let size = self.ready_size(id, kbps)?;
+        if let Some((_, size, _)) = self.ready_copy(path)? {
             return Ok(Metadata {
                 kind: EntryKind::File,
                 size,
                 modified_ms: None,
             });
         }
-        Ok(metadata(&self.node(path)?.1))
+        match self.node(path) {
+            Ok((_, node)) => Ok(metadata(&node)),
+            Err(e) if e.kind() == ErrorKind::NotFound => match self.words(path)? {
+                Some(words) => Ok(Metadata {
+                    kind: EntryKind::File,
+                    size: words.len() as u64,
+                    modified_ms: None,
+                }),
+                None => Err(e),
+            },
+            Err(e) => Err(e),
+        }
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
-        if let Some(bytes) = self.live_bytes(path)? {
-            return Ok(Box::new(Memory(Arc::from(bytes))));
+        if let Some(piece) = self.live_piece(path)? {
+            return Ok(Box::new(piece));
         }
-        if let Some((id, kbps)) = self.optimized_path(path)? {
-            let size = self.ready_size(id, kbps)?;
-            return Ok(Box::new(RemoteFile {
-                client: Arc::clone(&self.client),
-                id,
-                size,
-                block: AtomicU64::new(self.read_ahead as u64),
-                cache: Mutex::new(VecDeque::new()),
-                link: Mutex::new(None),
-                legacy: AtomicBool::new(false),
-                optimized: Some(kbps),
-                meter: Arc::clone(&self.meter),
-            }));
+        if let Some((id, size, kbps)) = self.ready_copy(path)? {
+            return Ok(Box::new(self.remote_file(id, size, Part::Optimized(kbps))));
         }
-        match self.node(path)?.1 {
+        if let Some((disc, name)) = clip_path(path) {
+            let size = self
+                .client
+                .disc_clip_size(disc, name)
+                .map_err(|e| vfs_error(&e))?;
+            let part = Part::Clip {
+                disc: disc.to_owned(),
+                name: name.to_owned(),
+            };
+            return Ok(Box::new(self.remote_file(0, size, part)));
+        }
+        if let Some(file) = self.still_there(path)? {
+            return Ok(Box::new(file));
+        }
+        let node = match self.node(path) {
+            Ok((_, node)) => node,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return match self.words(path)? {
+                    Some(words) => Ok(Box::new(Memory(words))),
+                    None => Err(e),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        match node {
             Node::Dir(_) => Err(VfsError::new(
                 ErrorKind::IsADirectory,
                 format!("{path}: is a folder"),
             )),
-            Node::Media { id, size, .. } => Ok(Box::new(RemoteFile {
-                client: Arc::clone(&self.client),
-                id,
-                size,
-                block: AtomicU64::new(self.read_ahead as u64),
-                cache: Mutex::new(VecDeque::new()),
-                link: Mutex::new(None),
-                legacy: AtomicBool::new(false),
-                optimized: None,
-                meter: Arc::clone(&self.meter),
-            })),
+            Node::Media { id, size, .. } => Ok(Box::new(self.remote_file(id, size, Part::File))),
             Node::Sidecar { id, .. } => {
                 let bytes = self
                     .client
@@ -655,6 +803,17 @@ impl Vfs for ServerFs {
 /// tree never lists it).
 pub const OPTIMIZED_DIR: &str = ".kinolune-optimized";
 
+/// First folder of the clips of a disc in a drive of the server (PLAY-020):
+/// `/.kinolune-disc/<disc id>/00010.m2ts`. Not a library name either.
+pub const DISC_DIR: &str = ".kinolune-disc";
+
+/// The disc and the clip of a path below [`DISC_DIR`].
+fn clip_path(path: &VfsPath) -> Option<(&str, &str)> {
+    let rest = path.as_str().strip_prefix('/')?.strip_prefix(DISC_DIR)?;
+    let (disc, name) = rest.strip_prefix('/')?.split_once('/')?;
+    (!name.contains('/')).then_some((disc, name))
+}
+
 /// `/.kinolune-optimized/<kbps>/<path>`: the optimized copy of `path`.
 fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
     VfsPath::parse(&format!(
@@ -665,23 +824,18 @@ fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
 
 impl ServerFs {
     /// Bytes of a film at a lower bit rate (SRV-031); `None`: another path.
-    fn live_bytes(&self, path: &VfsPath) -> pa_vfs::Result<Option<Vec<u8>>> {
+    fn live_piece(&self, path: &VfsPath) -> pa_vfs::Result<Option<Filling>> {
         let Some(p) = live::parse(path)? else {
             return Ok(None);
         };
-        let Node::Media { id, .. } = self.node(&p.film)?.1 else {
-            return Err(VfsError::new(
-                ErrorKind::NotFound,
-                format!("{path}: not a film"),
-            ));
-        };
-        self.meter
-            .measure(|| self.live.read(&self.client, id, &p))
-            .map(Some)
+        self.with_film(&p.film, |id| {
+            self.live.open(&self.client, id, &p, &self.meter)
+        })
+        .map(Some)
     }
 
-    /// The media file id and bit rate of an optimized copy's path.
-    fn optimized_path(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u32)>> {
+    /// The media file id, size and bit rate of an optimized copy's path.
+    fn ready_copy(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u64, u32)>> {
         let Some(rest) = path
             .as_str()
             .strip_prefix('/')
@@ -694,9 +848,23 @@ impl ServerFs {
         let (kbps, original) = rest.split_once('/').ok_or_else(not_found)?;
         let kbps: u32 = kbps.parse().map_err(|_| not_found())?;
         let original = VfsPath::parse(&format!("/{original}")).map_err(|_| not_found())?;
-        match self.node(&original)?.1 {
-            Node::Media { id, .. } => Ok(Some((id, kbps))),
-            _ => Err(not_found()),
+        self.with_film(&original, |id| Ok((id, self.ready_size(id, kbps)?, kbps)))
+            .map(Some)
+    }
+
+    fn remote_file(&self, id: i64, size: u64, part: Part) -> RemoteFile {
+        RemoteFile {
+            from: Arc::new(Origin {
+                client: Arc::clone(&self.client),
+                id,
+                link: Mutex::new(None),
+                legacy: AtomicBool::new(false),
+                part,
+            }),
+            size,
+            block: AtomicU64::new(self.read_ahead as u64),
+            cache: Mutex::new(VecDeque::new()),
+            meter: Arc::clone(&self.meter),
         }
     }
 
@@ -736,25 +904,40 @@ impl ByteSource for Memory {
     }
 }
 
-/// A media file read with HTTP ranges, a block at a time, through a
-/// stream link (SRV-007): playback does not depend on the access token,
-/// and the server counts the stream as playback while it runs.
-struct RemoteFile {
+/// What a [`RemoteFile`] reads.
+enum Part {
+    /// The media file `id`.
+    File,
+    /// Its optimized copy at this bit rate (SRV-012), with the access token.
+    Optimized(u32),
+    /// A clip of a disc in a drive of the server (PLAY-020), with the access
+    /// token.
+    Clip { disc: String, name: String },
+}
+
+/// Where the bytes of a [`RemoteFile`] come from.
+struct Origin {
     client: Arc<Client>,
     id: i64,
-    size: u64,
-    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
-    block: AtomicU64,
-    /// (offset, bytes), most recent last.
-    cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
     /// The current stream link.
     link: Mutex<Option<StreamLink>>,
     /// The server has no stream links (API before 1.4): read with the
     /// access token.
     legacy: AtomicBool,
-    /// The optimized copy at this bit rate (SRV-012), read with the access
-    /// token, instead of the file.
-    optimized: Option<u32>,
+    part: Part,
+}
+
+/// A media file read with HTTP ranges, a block at a time, through a
+/// stream link (SRV-007): playback does not depend on the access token,
+/// and the server counts the stream as playback while it runs. The bytes of
+/// a block are read as they arrive ([`Filling`]).
+struct RemoteFile {
+    from: Arc<Origin>,
+    size: u64,
+    /// Bytes per request; smaller after [`ByteSource::hint_random_access`].
+    block: AtomicU64,
+    /// (offset, block), most recent last.
+    cache: Mutex<VecDeque<(u64, Arc<Filling>)>>,
     /// Shared by everything read from this server.
     meter: Arc<Meter>,
 }
@@ -762,38 +945,44 @@ struct RemoteFile {
 impl fmt::Debug for RemoteFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemoteFile")
-            .field("id", &self.id)
+            .field("id", &self.from.id)
             .field("size", &self.size)
             .finish_non_exhaustive()
     }
 }
 
 impl RemoteFile {
+    /// A handle that seeks around is not a film that plays.
+    fn aside(&self) -> bool {
+        self.block.load(Ordering::Relaxed) <= RANDOM_BLOCK
+    }
+
     /// Block `index` of blocks of `size` bytes.
-    fn block(&self, index: u64, size: u64) -> pa_vfs::Result<Arc<[u8]>> {
+    fn block(&self, index: u64, size: u64) -> Arc<Filling> {
         let start = index * size;
-        {
-            let mut cache = lock(&self.cache);
-            if let Some(pos) = cache.iter().position(|(i, _)| *i == start) {
-                let hit = cache.remove(pos).expect("position is valid");
-                let bytes = Arc::clone(&hit.1);
-                cache.push_back(hit);
-                return Ok(bytes);
-            }
-        }
-        let len = size.min(self.size.saturating_sub(start));
-        let bytes = self.meter.measure(|| self.fetch(start, len));
-        let bytes: Arc<[u8]> = Arc::from(bytes.map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
-        cache.push_back((start, Arc::clone(&bytes)));
+        let found = cache.iter().position(|(i, _)| *i == start);
+        let block = if let Some((_, b)) = found.and_then(|at| cache.remove(at)) {
+            b
+        } else {
+            let len = size.min(self.size.saturating_sub(start));
+            let from = Arc::clone(&self.from);
+            let open = move |at: u64| from.open(start + at, len - at).map_err(|e| vfs_error(&e));
+            let new = Filling::new(len, Box::new(open), None, Arc::clone(&self.meter));
+            Arc::new(if self.aside() { new.aside() } else { new })
+        };
+        for (_, other) in cache.iter() {
+            other.leave();
+        }
+        cache.push_back((start, Arc::clone(&block)));
         while cache.len() > CACHE_BLOCKS {
             cache.pop_front();
         }
-        Ok(bytes)
+        block
     }
 }
 
-impl RemoteFile {
+impl Origin {
     /// A link valid for at least another minute (`fresh`: a new one).
     fn link(&self, fresh: bool) -> Result<StreamLink, Error> {
         let mut link = lock(&self.link);
@@ -808,9 +997,15 @@ impl RemoteFile {
         Ok(new)
     }
 
-    fn fetch(&self, start: u64, len: u64) -> Result<Vec<u8>, Error> {
-        if let Some(kbps) = self.optimized {
-            return self.client.read_optimized(self.id, kbps, start, len);
+    fn open(&self, start: u64, len: u64) -> Result<Body, Error> {
+        match &self.part {
+            Part::File => {}
+            Part::Optimized(kbps) => {
+                return self.client.open_optimized(self.id, *kbps, start, len);
+            }
+            Part::Clip { disc, name } => {
+                return self.client.open_disc_clip(disc, name, start, len);
+            }
         }
         if !self.legacy.load(Ordering::Relaxed) {
             for fresh in [false, true] {
@@ -823,14 +1018,14 @@ impl RemoteFile {
                     }
                     Err(e) => return Err(e),
                 };
-                match self.client.read_stream(&link, start, len) {
+                match self.client.open_stream(&link, start, len) {
                     // Expired (a long pause) or restarted server: new link.
                     Err(Error::Unauthorized(_)) if !fresh => {}
                     other => return other,
                 }
             }
         }
-        self.client.read_file(self.id, start, len)
+        self.client.open_file(self.id, start, len)
     }
 }
 
@@ -857,14 +1052,11 @@ impl ByteSource for RemoteFile {
         }
         let size = self.block.load(Ordering::Relaxed);
         let index = offset / size;
-        let bytes = self.block(index, size)?;
-        let at = usize::try_from(offset - index * size).unwrap_or(usize::MAX);
-        if at >= bytes.len() {
-            return Ok(0);
-        }
-        let n = buf.len().min(bytes.len() - at);
-        buf[..n].copy_from_slice(&bytes[at..at + n]);
-        Ok(n)
+        let block = self.block(index, size);
+        // What is there already costs nothing.
+        let _turn =
+            (self.aside() && !block.has(offset - index * size)).then(|| self.meter.line.turn());
+        block.read_at(offset - index * size, buf)
     }
 
     /// Two ends of 64 KiB for a hash, a header for the probe: not 2 MiB of

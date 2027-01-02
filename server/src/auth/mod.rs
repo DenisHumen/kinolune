@@ -27,6 +27,7 @@ pub(crate) mod api;
 pub mod limit;
 pub mod paseto;
 pub mod store;
+pub(crate) mod system;
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -147,6 +148,9 @@ pub enum AuthError {
     /// Too many failed attempts: try again after this (429).
     #[error("too many attempts, try again later")]
     Locked(Duration),
+    /// The disk has no room for it (507).
+    #[error("not enough room on the disk of the library")]
+    Full,
     /// Storage failed (500).
     #[error("internal error")]
     Internal(String),
@@ -194,6 +198,10 @@ pub struct UserInfo {
     pub has_pin: bool,
     /// Created, Unix ms.
     pub created_ms: i64,
+    /// Open sign-ins: apps and browsers the account is signed in on, with a
+    /// password or a paired device (API 1.32).
+    #[schema(minimum = 0)]
+    pub sessions: u32,
 }
 
 impl From<&User> for UserInfo {
@@ -205,6 +213,7 @@ impl From<&User> for UserInfo {
             has_password: u.password_hash.is_some(),
             has_pin: u.pin_hash.is_some(),
             created_ms: u.created_ms,
+            sessions: 0,
         }
     }
 }
@@ -286,6 +295,10 @@ struct Inner {
     /// Session id → the refresh token the device was last seen to have.
     seen: Mutex<HashMap<String, String>>,
     trust_loopback: bool,
+    /// Kinolune OS checks the passwords (DIST-048).
+    passwords: Option<crate::system::Passwords>,
+    /// Account → its session of the door ([`crate::system`]).
+    door_sessions: Mutex<HashMap<String, String>>,
     has_admin: AtomicBool,
     setup_code: Mutex<Option<String>>,
     setup_file: PathBuf,
@@ -509,6 +522,11 @@ impl Auth {
                 challenges: Mutex::new(HashMap::new()),
                 seen: Mutex::new(HashMap::new()),
                 trust_loopback: config.trust_loopback,
+                passwords: config
+                    .system_passwords
+                    .clone()
+                    .map(crate::system::Passwords::new),
+                door_sessions: Mutex::new(HashMap::new()),
                 has_admin: AtomicBool::new(has_admin),
                 setup_code: Mutex::new(None),
                 setup_file,
@@ -516,7 +534,7 @@ impl Auth {
                 accounts_changed: tokio::sync::broadcast::channel(16).0,
             }),
         };
-        if has_admin {
+        if auth.has_admin() {
             let _ = std::fs::remove_file(&auth.inner.setup_file);
         } else {
             // The printed code stays good after a restart (SRV-026): whoever
@@ -587,9 +605,10 @@ impl Auth {
         lock(&self.inner.store)
     }
 
-    /// Whether an administrator account exists.
+    /// Whether an administrator account exists: here, or in the system that
+    /// signs people in (then there is nothing to set up).
     pub fn has_admin(&self) -> bool {
-        self.inner.has_admin.load(Ordering::Acquire)
+        self.system_signs_in() || self.inner.has_admin.load(Ordering::Acquire)
     }
 
     /// The public key of access tokens (for tests and other members).
@@ -653,14 +672,8 @@ impl Auth {
         })
     }
 
-    fn open_session(
-        &self,
-        user: Option<&User>,
-        device_id: Option<String>,
-        method: Method,
-    ) -> Result<Tokens, AuthError> {
-        let now = now_ms();
-        let session = Session {
+    fn new_session(user: Option<&User>, device_id: Option<String>, method: Method) -> Session {
+        Session {
             id: hex(&random::<16>()),
             user_id: user.map(|u| u.id.clone()),
             device_id,
@@ -672,9 +685,19 @@ impl Auth {
                 None => Scope::Device,
             },
             method,
-            created_ms: now,
+            created_ms: now_ms(),
             revoked_ms: None,
-        };
+        }
+    }
+
+    fn open_session(
+        &self,
+        user: Option<&User>,
+        device_id: Option<String>,
+        method: Method,
+    ) -> Result<Tokens, AuthError> {
+        let now = now_ms();
+        let session = Self::new_session(user, device_id, method);
         let store = self.store();
         store.prune(now - ms(REFRESH_TTL))?;
         store.insert_session(&session)?;
@@ -797,6 +820,10 @@ impl Auth {
                 None => format!("name:{}", name.trim().to_lowercase()),
             };
             this.throttle(&[&account, &address])?;
+            let device = device.and_then(|p| p.device_id);
+            if let Some(system) = this.system_name_for(name.trim(), user.as_ref())? {
+                return this.system_login(&system, &password, &account, peer, device);
+            }
             let hash = user.as_ref().and_then(|u| u.password_hash.as_deref());
             let ok =
                 pin_matches(hash.unwrap_or(&this.inner.dummy_hash), &password) && hash.is_some();
@@ -805,7 +832,6 @@ impl Auth {
                 return Err(AuthError::Unauthorized("wrong name or password"));
             };
             this.inner.limiter.succeed(&account);
-            let device = device.and_then(|p| p.device_id);
             tracing::info!(user = %user.id, device = ?device, "auth: signed in with a password");
             this.open_session(Some(&user), device, Method::Password)
         })
@@ -892,6 +918,17 @@ impl Auth {
                 return Err(AuthError::Unauthorized("unknown or expired challenge"));
             }
             let pairing = &this.inner.pairing;
+            // Known before the proof, told only after it.
+            let account_user = match user.as_deref().map(str::trim) {
+                None => None,
+                Some(name) => {
+                    let store = this.store();
+                    match store.user_by_name(name)? {
+                        Some(u) if store.family_sign_in(&u.id)? => Some(u),
+                        _ => None,
+                    }
+                }
+            };
             let proved = match &user {
                 Some(user) => pairing.verify_account(
                     &device_id,
@@ -900,6 +937,7 @@ impl Auth {
                     &sig,
                     user,
                     family.as_deref(),
+                    account_user.is_some(),
                 ),
                 None => pairing.verify(&device_id, &nonce, &challenge, &sig),
             };
@@ -909,20 +947,12 @@ impl Auth {
                 return Err(AuthError::Unauthorized("device is not paired"));
             }
             this.inner.limiter.succeed(&account);
-            let user = match user.as_deref().map(str::trim) {
-                None => None,
-                Some(name) => {
-                    let store = this.store();
-                    let user = store.user_by_name(name)?;
-                    let allowed = match &user {
-                        Some(u) => store.family_sign_in(&u.id)?,
-                        None => false,
-                    };
-                    Some(user.filter(|_| allowed).ok_or(AuthError::Forbidden(
-                        "this account asks for its password on every device",
-                    ))?)
-                }
-            };
+            if user.is_some() && account_user.is_none() {
+                return Err(AuthError::Forbidden(
+                    "this account asks for its password on every device",
+                ));
+            }
+            let user = account_user;
             tracing::info!(
                 device = %device_id,
                 user = user.as_ref().map(|u| u.id.as_str()),
@@ -966,6 +996,7 @@ impl Auth {
                 &sig,
                 &user,
                 family.as_deref(),
+                true,
             );
             if let Err(e) = proved {
                 tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");
@@ -1147,7 +1178,8 @@ impl Auth {
             tracing::info!(user = %user.id, "auth: first administrator created");
             this.accounts_changed();
             let tokens = this.open_session(Some(&user), None, Method::Password)?;
-            Ok((UserInfo::from(&user), tokens))
+            let info = Self::info(&this.store(), &user)?;
+            Ok((info, tokens))
         })
         .await
     }
@@ -1180,13 +1212,31 @@ impl Auth {
     /// All accounts.
     pub async fn users(&self) -> Result<Vec<UserInfo>, AuthError> {
         let this = self.clone();
-        blocking(move || Ok(this.store().users()?.iter().map(UserInfo::from).collect())).await
+        blocking(move || {
+            let store = this.store();
+            let users = store.users()?;
+            users.iter().map(|u| Self::info(&store, u)).collect()
+        })
+        .await
     }
 
     /// The account `id`.
     pub async fn user(&self, id: String) -> Result<Option<UserInfo>, AuthError> {
         let this = self.clone();
-        blocking(move || Ok(this.store().user(&id)?.as_ref().map(UserInfo::from))).await
+        blocking(move || {
+            let store = this.store();
+            let user = store.user(&id)?;
+            user.as_ref().map(|u| Self::info(&store, u)).transpose()
+        })
+        .await
+    }
+
+    /// An account whose password the system checks has one too.
+    fn info(store: &Store, user: &User) -> Result<UserInfo, AuthError> {
+        let mut info = UserInfo::from(user);
+        info.has_password |= store.system_name(&user.id)?.is_some();
+        info.sessions = store.open_sessions(&user.id, now_ms())?;
+        Ok(info)
     }
 
     /// Adds an account.
@@ -1238,6 +1288,10 @@ impl Auth {
                 .store()
                 .user(&id)?
                 .ok_or(AuthError::NotFound("no such user"))?;
+            let linked = this.store().system_name(&id)?.is_some();
+            if linked && patch.password.is_some() {
+                Self::not_linked(&this.store(), &id)?;
+            }
             let password = match patch.password.as_deref() {
                 None => None,
                 Some("") if user.role == Role::Admin => {
@@ -1255,7 +1309,7 @@ impl Auth {
             };
             let has_password = password
                 .as_ref()
-                .map_or(user.password_hash.is_some(), Option::is_some);
+                .map_or(linked || user.password_hash.is_some(), Option::is_some);
             let has_pin = pin
                 .as_ref()
                 .map_or(user.pin_hash.is_some(), Option::is_some);
@@ -1280,9 +1334,10 @@ impl Auth {
             let user = store
                 .user(&id)?
                 .ok_or(AuthError::NotFound("no such user"))?;
+            let info = Self::info(&store, &user)?;
             drop(store);
             this.accounts_changed();
-            Ok(UserInfo::from(&user))
+            Ok(info)
         })
         .await
     }
@@ -1296,7 +1351,8 @@ impl Auth {
             let user = store
                 .user(&id)?
                 .ok_or(AuthError::NotFound("no such user"))?;
-            if user.role == Role::Admin && store.admin_count()? <= 1 {
+            Self::not_linked(&store, &id)?;
+            if user.role == Role::Admin && !this.system_signs_in() && store.admin_count()? <= 1 {
                 return Err(AuthError::Conflict(
                     "the last administrator cannot be deleted",
                 ));

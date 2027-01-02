@@ -7,12 +7,30 @@ import '../frb_generated.dart';
 import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app_events`, `app_item_id`, `catalog_error`, `cloud_changed`, `found_family`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
+// These functions are ignored because they are not marked as `pub`: `app_events`, `app_item_id`, `catalog_error`, `cloud_access`, `cloud_changed`, `found_family`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `leave`, `pending`, `refuse_device`, `refused_devices`, `restate`, `restored_at`, `set_seal_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_brought`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `leave`, `pending`, `refuse_device`, `refused_devices`, `restate`, `restored_at`, `set_seal_key`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
+  /// The person signed in here or looks for the other devices: one that
+  /// was removed may come back.
+  Future<void> accountForgive();
+
+  /// SUB-051: brings this device to the others of the account, or makes
+  /// room for them. Call it with Kinolune+ after the sign-in, at start and
+  /// again while it answers [`CoreAccountStep::Waiting`]; a round goes
+  /// next after `Joined` and `Created`. `agreed`, `alone` and `moves`
+  /// answer `Ask`, `Waiting` («Других устройств нет») and `Separate`.
+  Future<CoreAccountStep> accountStep({
+    required String baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool agreed,
+    required bool alone,
+    required bool moves,
+  });
+
   /// Closes the open invitation.
   Future<void> cancelInvite();
 
@@ -317,6 +335,15 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// device: only a salted mark goes into the announcements at home.
   Future<void> setAccount({String? accountId});
 
+  /// Whether our backend keeps the key that lets new devices in by
+  /// themselves. Off: it is erased there and the family takes a new one.
+  Future<CoreAccountStep> setAccountKeys({
+    required String baseUrl,
+    required String accountId,
+    required String serviceToken,
+    required bool on_,
+  });
+
   /// The app is in front (`foreground`) or not, and its network is
   /// metered (mobile data) or not: folder sync slows down in the
   /// background and on a metered network (SYNC-014). No setting.
@@ -434,6 +461,36 @@ abstract class CoreSync implements RustOpaqueInterface {
 
   /// Live progress of the other devices' uploads now.
   List<CoreUploadTick> uploads();
+}
+
+/// How the account and the devices of the person stand (SUB-051).
+enum CoreAccountStep {
+  /// Whoever signs in next gets everything.
+  ready,
+
+  /// This device has just joined the others.
+  joined,
+
+  /// This device has just made room for the others.
+  created,
+
+  /// One of the other devices has to be opened (and updated) once.
+  waiting,
+
+  /// The person has to agree first: the key goes to our backend.
+  ask,
+
+  /// They do not want that.
+  off,
+
+  /// This device has others of its own; it moves only when told to.
+  separate,
+
+  /// This device was removed; it comes back only when told to.
+  removed,
+
+  /// The backend does not know of it.
+  unsupported,
 }
 
 /// The files the other devices wrote after the number `since`, as the event

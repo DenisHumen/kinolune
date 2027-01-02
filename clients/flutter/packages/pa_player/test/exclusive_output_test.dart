@@ -17,6 +17,19 @@ void main() {
     expect(e.active, isFalse);
   });
 
+  test('ALSA: an unplugged DAC is given up, in any language', () {
+    final e = ExclusiveOutput()..wanted = true;
+    expect(e.refusedBy(prefix: 'ao/alsa', text: 'pcm recover'), isFalse);
+    expect(
+      e.refusedBy(
+        prefix: 'ao/alsa',
+        text: 'snd_pcm_status: Geräte nicht gefunden',
+      ),
+      isTrue,
+    );
+    expect(e.active, isFalse);
+  });
+
   test('a busy device: shared output until the next start', () {
     final e = ExclusiveOutput()..wanted = true;
     expect(

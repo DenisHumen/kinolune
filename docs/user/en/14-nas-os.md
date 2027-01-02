@@ -11,6 +11,8 @@ Kinolune OS is a system for a separate computer that stays on at home: a mini PC
 
 This is an alpha. Install it on a computer with nothing valuable on it: the installer **erases the chosen disk completely**.
 
+Doing this for the first time? There is [a step-by-step guide with pictures](20-step-kinolune-os.md).
+
 If you already have a NAS or a Linux computer, you don't need this system: [your own server in one command](13-server.md) is enough.
 
 ## What you need
@@ -19,7 +21,7 @@ If you already have a NAS or a Linux computer, you don't need this system: [your
 |---|---|
 | Computer | x86-64 (Intel or AMD) with UEFI. Old BIOS-only machines are not supported |
 | Memory | 4 GB |
-| System disk | 20 GB or more, preferably SSD or NVMe. It will be erased |
+| System disk | 40 GB or more, preferably SSD or NVMe. It will be erased. A second disk is optional: files can live next to the system |
 | Network | a cable. Wi-Fi can be turned on later in the admin page, but a server is better on a cable |
 | USB stick | 4 GB or more, it will be erased too |
 
@@ -46,7 +48,7 @@ New virtual machines often come with the old BIOS, and Kinolune OS needs UEFI. T
 - **Proxmox:** when creating the machine, on the "System" tab choose "BIOS: OVMF (UEFI)" and a storage for "EFI Storage". For an existing machine: "Hardware" → "BIOS" → "OVMF (UEFI)", then "Add" → "EFI Disk".
 - **VirtualBox:** "Settings" → "System" → "Enable EFI".
 
-Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO as a CD. Choose a bridged network, or the devices at home will not see the server.
+Give the machine 4 GB of memory and a disk of 40 GB or more, and attach the ISO as a CD. Choose a bridged network, or the devices at home will not see the server.
 
 ## Installing
 
@@ -58,7 +60,7 @@ Give the machine 4 GB of memory and a disk of 20 GB or more, and attach the ISO 
 |---|---|
 | Language | Ukrainian, English or Russian |
 | Disk | the disk for the system. The installer shows its model, size and what is on it now. It does not offer the USB stick or disks that are too small |
-| Layout | "whole disk for the system" or "rest for data": the system takes the size you set (20 GB or more), the rest becomes a partition for your films. "Encrypt the disk" is here too ([below](#encrypting-the-disk)) |
+| Layout | the system takes a part of the disk (up to 64 GiB), the rest becomes a storage: films, shared folders, apps. Usually there is nothing to change. If you have other disks for files, turn off "Keep files on this disk too". "Encrypt the disk" is here too ([below](#encrypting-the-disk)) |
 | Name | the computer's name on the network, `kinolune` by default. The admin page will then open at `https://kinolune.local` |
 | Administrator | a name (`admin` by default) and a password of at least 8 characters. The same password opens the shared folders |
 | Network | usually DHCP. A static address if your network needs one |
@@ -101,16 +103,17 @@ After it starts, the computer's screen shows a sign-in prompt. You don't need th
 2. The browser warns about the certificate once: the system made it itself, not a certificate authority. Continue.
 3. Sign in with the administrator's name and password.
 
-If `.local` does not open (this happens on some networks with Windows), use the IP address: your router lists it with its devices.
+If `.local` does not open (this happens on some networks with Windows), use the IP address: it is in the top line of the server's screen, and your router lists it with its devices.
 
 The admin page opens only from your home network.
 
 ## Films and shows
 
-Put your films into the **Media** shared folder (below). The Kinolune server is already running on this system and watches it.
+The Kinolune server is already running on this system and has no sign-in of its own: the name and the password are the administrator's.
 
-1. Open `https://kinolune.local:8487` and create the server's administrator, as on the page of [your own server](13-server.md).
+1. On the page `https://kinolune.local` open "Library" → "Add films" and choose the files. Many films are easier to copy from a computer into the shared folder **Media** (below): inside is the folder of your storage, and in it the folder with films. Files outside that folder do not get into the library.
 2. Open Kinolune on a TV, phone or computer: it finds the server by itself. Sign in with the same name and password.
+   With Kinolune+ it is even simpler: Media library → Devices → Sign in with Google or Sign in with Apple. Open the sign-in page and type the code from the screen. The server then appears by itself on every phone and TV with the same account.
 
 ## Shared folders
 
@@ -140,6 +143,8 @@ The admin page → Shared folders → Create a shared folder (the page of a stor
 - **Remove.** The admin page asks what to do with the files: keep them on the server or erase them. Erasing needs the administrator's password. Kept files come back when you create a folder with the same name.
 
 ## Disks
+
+**Only one disk.** You have a storage already: the installer made it next to the system. Everything works on it: shared folders, apps, earlier versions, personal folders. It cannot be disconnected or deleted. If the disk breaks, the files are gone, so set up a copy on a USB disk or another NAS: "Backups" in the admin.
 
 The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.
 
@@ -238,6 +243,7 @@ If you don't remember the password, or the system does not see its disk, start t
 |---|---|
 | The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
 | The installer says the computer is in the old BIOS mode | the disks are untouched. Power off, turn off CSM (Legacy) in the BIOS settings and start from the stick marked UEFI. For a virtual machine, see "Virtual machine" above |
+| The power is back but the server is off | in the settings of the computer (BIOS) set "Restore on AC Power Loss", or a similar name, to "Power On". From then on it starts by itself |
 | The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
 | The installer page doesn't open | wait 2 minutes after power-on; use the IP address instead of the name; check the cable and that the phone is not on the guest network |
 | `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |

@@ -219,7 +219,7 @@ func TestProgressTeatest(t *testing.T) {
 			t.Errorf("%s not finished", k.ID)
 		}
 	}
-	if got, want := fm.elapsed(), (time.Duration(evs[len(evs)-1].At) * time.Millisecond).Round(time.Second).String(); got != want {
+	if got, want := fm.elapsed(), dur(time.Duration(evs[len(evs)-1].At)*time.Millisecond); got != want {
 		t.Errorf("elapsed %s, want %s", got, want)
 	}
 }

@@ -1,344 +1,275 @@
 // SPDX-License-Identifier: MPL-2.0
-// Network (DIST-040 spec §4.4): the group (#/network: ports + saved networks,
-// Wi-Fi switch in the header) and one interface (#/network/<iface>: Summary ·
-// Saved networks). Firewall openings live in Node › Access (§4.9).
+// The network (#/network): how the home is joined, what the server opens to it, details;
+// and one port of the server (#/network/<iface>).
 
-import { post, put } from '../api.js';
-import { levels } from '../store.js';
-import { addressPanel, changeAddress, pending } from './address.js';
+import { register } from '../actions.js';
+import { ApiError, post, put } from '../api.js';
+import { hostname } from '../objects.js';
+import { levels, store } from '../store.js';
 import {
-  alert, button, confirmDialog, copyButton, empty, errText, errorBox, h, kv, lamp, linkButton, objectPage, panel,
-  status, switchEl, t, table, uid,
+  alert, art, blank, button, confirmDialog, copyButton, facts, fold, h, icon, keepFocus, kv, linkButton, live, nameCell, obj, page, panel, points, say, settingRow, switchEl, t, table, uid, withMark,
 } from '../ui.js';
-
-const ifaceHref = (name, tab) => `#/network/${encodeURIComponent(name)}${tab ? `/${tab}` : ''}`;
+import { addressPanel, changeAddress, pending } from './address.js';
+import { checkNetwork } from './network-check.js';
+import { chooseWifi, forgetWifi, joinSaved, wifiIsOnlyWay, wifiPanel, wifiSignal } from './network-wifi.js';
 
 // --- words ----------------------------------------------------------------------------------
 
-const LEVEL_WORD = {
-  ok: () => t('level.ok'), warn: () => t('level.warn'), bad: () => t('level.bad'), off: () => t('level.off'), unknown: () => t('level.unknown'),
-};
-const levelWord = (lv) => (LEVEL_WORD[lv] || LEVEL_WORD.unknown)();
-
-/** NM device / connection type → kind id (ethernet | wifi | bridge | other). */
-function kindId(type) {
-  switch (type) {
-    case 'ethernet':
-    case '802-3-ethernet': return 'ethernet';
-    case 'wifi':
-    case '802-11-wireless': return 'wifi';
-    case 'bridge': return 'bridge';
-    default: return 'other';
-  }
-}
-const KIND = {
-  ethernet: () => t('net.kind.ethernet'), wifi: () => t('net.kind.wifi'), bridge: () => t('net.kind.bridge'), other: () => t('net.kind.other'),
-};
-const kindWord = (type) => KIND[kindId(type)]();
-
-/** NM device state → localized word (sentence case). */
+/** Type of NetworkManager → ethernet | wifi | bridge | other. */
+const kindOf = (type) => ({ ethernet: 'ethernet', '802-3-ethernet': 'ethernet', wifi: 'wifi', '802-11-wireless': 'wifi', bridge: 'bridge' }[type] || 'other');
+const kindWord = (type) => ({ ethernet: t('net.kind.ethernet'), wifi: t('net.kind.wifi'), bridge: t('net.kind.bridge'), other: t('net.kind.other') }[kindOf(type)]);
 function stateWord(state) {
-  switch (state) {
-    case 'activated': return t('net.st.connected');
-    case 'disconnected': return t('net.st.disconnected');
-    case 'unavailable': return t('net.st.unavailable');
-    case 'unmanaged': return t('net.st.unmanaged');
-    case 'prepare': case 'config': case 'need-auth': case 'ip-config': case 'ip-check': case 'secondaries':
-      return t('net.st.connecting');
-    case 'deactivating': return t('net.st.disconnecting');
-    case 'failed': return t('net.st.failed');
-    default: return t('net.st.unknown');
-  }
+  if (['prepare', 'config', 'need-auth', 'ip-config', 'ip-check', 'secondaries'].includes(state)) return t('net.st.connecting');
+  return { activated: t('net.st.connected'), disconnected: t('net.st.disconnected'), unavailable: t('net.st.unavailable'), unmanaged: t('net.st.unmanaged'), deactivating: t('net.st.disconnecting'), failed: t('net.st.failed') }[state] || t('net.st.unknown');
 }
+const methodWord = (m) => ({ auto: t('net.method.auto'), manual: t('net.method.manual'), 'link-local': t('net.method.link_local'), shared: t('net.method.shared'), disabled: t('net.method.disabled') }[m] || m || '—');
 
-/** Connectivity chip text (net.conn.* are listed in webui_test.go dyn). */
-const connWord = (net) => t(`net.conn.${(net && net.connectivity) || 'unknown'}`);
+/** Names of networks belong to the person, except the automatic "Wired connection N" in our languages. */
+const WIRED = /^(Wired connection|Проводное подключение|Дротове з’єднання|Дротове підключення) (\d+)$/;
+const connName = (id) => { const m = WIRED.exec(String(id || '')); return m ? t('net.wired_n', { n: m[2] }) : id || '—'; };
+const listOr = (a) => (a?.length ? a.join(', ') : '—');
+const bare = (a) => String(a || '').replace(/\/\d+$/, '');
 
-/** ipv4.method of a saved connection → "Automatic (DHCP)" etc. */
-const METHOD = {
-  auto: () => t('net.method.auto'), manual: () => t('net.method.manual'), 'link-local': () => t('net.method.link_local'),
-  shared: () => t('net.method.shared'), disabled: () => t('net.method.disabled'),
-};
-const methodWord = (m) => (m ? (METHOD[m] ? METHOD[m]() : m) : '—');
+// --- what there is ----------------------------------------------------------------------------
 
-/**
- * Connection ids are user data and stay as they are, except NetworkManager's
- * auto-generated "Wired connection N" in any of our languages.
- */
-const WIRED_RE = /^(Wired connection|Проводное подключение|Дротове з’єднання|Дротове підключення) (\d+)$/;
-const connName = (id) => {
-  const m = WIRED_RE.exec(String(id || ''));
-  return m ? t('net.wired_n', { n: m[2] }) : (id || '—');
-};
-
-const listOr = (a) => ((a && a.length) ? a.join(', ') : '—');
-
-// --- header helpers -------------------------------------------------------------------------
-
-/** Replaces the header dot and fact in place (the header is built once). */
-function patchHeader(main, level, fact) {
-  const head = main.querySelector('header.objhead');
-  if (!head) return;
-  const dot = head.querySelector(':scope > .dot');
-  if (dot) dot.replaceWith(lamp(level, levelWord(level)));
-  const f = head.querySelector(':scope > .fact');
-  if (f && f.textContent !== fact) f.textContent = fact;
-}
-
-/**
- * The Wi-Fi switch for the object header (spec §4.4: a header action). The
- * header actions only take buttons, so this is placed after the header spacer.
- * Returns {el, sync(net)}. INTEGRATOR: may become an `objectHeader` "control" action.
- */
-function wifiControl(ctx) {
-  const id = uid('wifi');
-  const sw = switchEl({
-    checked: false, labelledby: id, testid: 'wifi',
-    onChange: async (on) => {
-      await put('/api/v1/network/wireless', { enabled: on }, { label: on ? t('net.wifi_on') : t('net.wifi_off') });
-      if (ctx.alive()) await ctx.refresh(['network', 'connections']);
-    },
-  });
-  const input = sw.querySelector('input');
-  const el = h('span.row.net-wifi', { 'data-testid': 'wifi-control' }, h('span', { id }, t('net.wifi')), sw);
-  return {
-    el,
-    sync(net) {
-      if (!net || input.getAttribute('aria-busy') === 'true') return;
-      input.checked = Boolean(net.wireless_enabled);
-      const hwOff = net.wireless_hardware_enabled === false;
-      input.disabled = hwOff;
-      el.title = hwOff ? t('net.wifi_hw_off') : '';
-    },
-  };
-}
-
-/** Puts the Wi-Fi control into the header once a Wi-Fi port exists. */
-function mountWifi(main, ctx, holder) {
-  if (holder.ctl) return holder.ctl;
-  const head = main.querySelector('header.objhead');
-  if (!head || !head.addControl) return null;
-  holder.ctl = wifiControl(ctx);
-  head.addControl(holder.ctl.el);
-  return holder.ctl;
-}
+const real = (list) => (list || []).filter((x) => x.type !== 'loopback');
+const devices = () => real(store.data('network')?.devices);
+const connections = () => real(store.data('connections')?.connections);
+/** The port the home reaches the server by. */
+const mainDevice = () => devices().find((d) => d.state === 'activated' && d.gateway4) || devices().find((d) => d.ipv4?.length) || null;
+/** The connection whose address can be changed here. */
+const editable = (name) => connections().find((c) => c.device === name && c.address_editable) || null;
+const mayChange = (d) => d && editable(d.interface) && !pending(store.data('network')?.address_change);
+/** Wi-Fi is there and on: a network can be chosen. */
+const wifiReady = () => { const n = store.data('network'); return Boolean(n?.wireless_enabled && n.wireless_hardware_enabled !== false && devices().some((d) => kindOf(d.type) === 'wifi' && d.state !== 'unmanaged')); };
+const change = (ctx, d) => changeAddress(ctx, editable(d.interface), d);
 
 // --- actions --------------------------------------------------------------------------------
 
+const again = (ctx) => (ctx.alive() ? ctx.refresh(['network', 'connections']) : null);
 async function connUp(ctx, c) {
   await post(`/api/v1/network/connections/${encodeURIComponent(c.uuid)}/up`, undefined, { label: t('net.up_named', { name: connName(c.id) }) });
-  if (ctx.alive()) await ctx.refresh(['network', 'connections']);
+  await again(ctx);
 }
-
 async function connDown(ctx, c) {
   const label = t('net.down_named', { name: connName(c.id) });
-  if (!(await confirmDialog({ title: label, text: t('net.down_warn'), ok: label, danger: true }))) return;
+  if (!(await confirmDialog({ title: `${label}?`, ok: t('net.down'), danger: true, testid: 'confirm-down', points: [['offline', t('net.down_warn')], ['check', t('net.down_files')]] }))) return;
   await post(`/api/v1/network/connections/${encodeURIComponent(c.uuid)}/down`, undefined, { label });
-  if (ctx.alive()) await ctx.refresh(['network', 'connections']);
+  await again(ctx);
 }
 
-/** Connect / Disconnect: the one inline non-destructive row action (button.small). */
-const connAction = (ctx, c) => button({
-  label: c.active ? t('net.down') : t('net.up_btn'), small: true,
-  ariaLabel: c.active ? t('net.down_named', { name: connName(c.id) }) : t('net.up_named', { name: connName(c.id) }),
-  testid: c.active ? 'conn-down' : 'conn-up',
-  onClick: () => (c.active ? connDown(ctx, c) : connUp(ctx, c)),
+register('network', (ctx) => {
+  const d = mainDevice();
+  return [[
+    mayChange(d) ? { id: 'address', label: t('net.addr.change'), hint: t('net.addr.change_hint'), icon: 'globe', run: () => change(ctx, d) } : null,
+    wifiReady() ? { id: 'wifi', label: t('wifi.connect'), hint: t('wifi.connect_hint'), icon: 'wifi', run: () => chooseWifi(ctx) } : null,
+  ], [
+    { id: 'check', label: t('chk.title'), hint: t('chk.hint'), icon: 'pulse', run: () => checkNetwork() },
+    { id: 'doors', label: t('net.doors'), hint: t('net.doors_hint'), icon: 'shield', href: '#/network/doors' },
+  ]];
+});
+register('device', (ctx, d) => {
+  const on = connections().find((c) => c.device === d.interface && c.active);
+  return [
+    [mayChange(d) ? { id: 'address', label: t('net.addr.change'), hint: t('net.addr.change_hint'), icon: 'globe', testid: 'address-change', run: () => change(ctx, d) } : null,
+      kindOf(d.type) === 'wifi' && wifiReady() ? { id: 'choose', label: t('wifi.connect'), hint: t('wifi.connect_hint'), icon: 'wifi', run: () => chooseWifi(ctx) } : null],
+    [on ? { id: 'down', label: t('net.down'), hint: connName(on.id), icon: 'offline', danger: true, run: () => connDown(ctx, on) } : null],
+  ];
 });
 
-// --- tables ---------------------------------------------------------------------------------
+/** Wi-Fi of the server on and off; a hardware switch has the last word. */
+function wifiRow(ctx, net) {
+  const id = uid('wifi');
+  const noteId = uid('wifin');
+  const hw = net.wireless_hardware_enabled !== false;
+  const d = devices().find((x) => kindOf(x.type) === 'wifi');
+  const note = !hw ? t('net.wifi_hw_off') : !net.wireless_enabled ? t('net.wifi_off_text') : d?.state === 'activated' ? [connName(d.connection), wifiSignal().toLowerCase(), bare(listOr(d.ipv4))].filter(Boolean).join(', ') : t('net.wifi_idle');
+  return h('li', { 'data-testid': 'wifi-control' }, icon('wifi'), h('span', h('b', { id }, t('net.wifi')), h('small', { id: noteId }, note)),
+  wifiReady() ? button({ label: t('wifi.choose'), small: true, testid: 'wifi-choose', onClick: () => chooseWifi(ctx) }) : null, switchEl({
+    checked: Boolean(net.wireless_enabled), disabled: !hw, labelledby: id, describedby: noteId, testid: 'wifi',
+    onChange: async (on) => {
+      if (!on && wifiIsOnlyWay() && !(await confirmDialog({ title: t('wifi.off_q'), ok: t('net.wifi_off'), danger: true, testid: 'confirm-wifi-off', points: [['offline', t('wifi.off_lost')], ['server', t('wifi.off_back')]] }))) throw new ApiError(0, 'aborted', 'aborted');
+      await put('/api/v1/network/wireless', { enabled: on }, { label: on ? t('net.wifi_on') : t('net.wifi_off') });
+      await again(ctx);
+    },
+  }));
+}
 
-function portsTable() {
-  return table({
-    testid: 'net-ports',
-    label: t('net.ports'),
+// --- the way from the internet to the server ------------------------------------------------------
+
+/** Where the way is broken: between us and the router, or beyond it. */
+const cutAt = (net, d) => (['none', 'limited', 'portal'].includes(net.connectivity) ? (d?.gateway4 ? 'net' : 'router') : '');
+function way(net) {
+  const d = mainDevice();
+  const cut = cutAt(net, d);
+  const step = (picture, name, note, cls = '') => h('li', { class: cls }, h('span.pic', picture), h('b', name), h('small', note));
+  const wire = (broken) => h('li.wire', { 'aria-hidden': 'true', class: broken ? 'broken' : null });
+  return h('ol.way4',
+    step(art.globe(), t('net.internet'), net.connectivity === 'full' ? t('net.there') : net.connectivity === 'portal' ? t('net.conn.portal') : cut ? t('net.not_there') : t('net.conn.unknown'), `net${cut ? ' cut' : ''}`), wire(cut),
+    step(art.router(), t('net.router'), d?.gateway4 || t('net.no_router'), d?.gateway4 ? '' : 'cut'), wire(cut === 'router'),
+    step(art.server(), hostname(), bare(d?.ipv4?.[0]) || t('net.no_address')));
+}
+
+function overview(body, ctx) {
+  body.append(live(ctx, ['network', 'connections', 'system'], (net) => {
+    const d = mainDevice();
+    const c = d && connections().find((x) => x.device === d.interface && x.active);
+    const cut = cutAt(net, d);
+    const ip = bare(d?.ipv4?.[0]);
+    const name = store.data('system')?.hostname;
+    return [
+      panel({ title: cut ? t('net.where_cut') : t('net.way'), tools: cut ? null : button({ label: t('chk.title'), small: true, testid: 'net-check', onClick: () => checkNetwork() }) }, way(net)),
+      cut ? panel({ title: t('net.what_check') }, points(cut === 'net'
+        ? [['check', t('net.check_home')], ['refresh', t('net.check_router')], ['clock', t('net.check_call')]]
+        : [['server', t('net.check_cable')], ['refresh', t('net.check_router')]])) : null,
+      panel({ title: t('net.joined'), testid: 'net-ports' }, h('ul.facts', devices().filter((x) => kindOf(x.type) !== 'wifi').map((x) => h('li', icon('server'),
+        h('span', h('b', kindWord(x.type)), h('small', [x.interface, stateWord(x.state).toLowerCase()].join(', '))), linkButton({ label: t('act.open'), href: `#/network/${encodeURIComponent(x.interface)}`, small: true }))),
+      devices().some((x) => kindOf(x.type) === 'wifi') ? wifiRow(ctx, net) : null,
+      ip ? h('li', icon('globe'), h('span', h('b', t('net.addr.title')), h('small', `${ip}. ${c?.ipv4_method === 'manual' ? t('net.addr.is_manual') : t('net.addr.is_auto')}`)),
+        mayChange(d) ? button({ label: t('net.addr.change_short'), small: true, testid: 'address-change', ariaLabel: t('net.addr.change'), onClick: () => change(ctx, d) }) : null) : null,
+      name ? h('li', icon('link'), h('span', h('b', t('net.local_name')), h('small', `${name}.local. ${t('net.local_name_text')}`)), copyButton(`${name}.local`, t('net.local_name'), 'net-copy-name')) : null)),
+    ];
+  }, { title: t('net.unread'), text: t('net.unread_text'), rows: 6 }));
+}
+
+// --- what is open to the home ------------------------------------------------------------------------
+
+const DOOR = {
+  media: () => ['library', t('fw.media'), t('fw.media_who')], smb: () => ['folder', t('fw.smb'), t('fw.smb_who')],
+  discovery: () => ['network', t('fw.discovery'), t('fw.discovery_who')], cockpit: () => ['server', t('fw.cockpit'), t('fw.cockpit_who')],
+};
+const portsOf = (o) => [...(o.ports || []), ...(o.services || [])].join(', ');
+
+function doors(body, ctx) {
+  const list = h('div.s-rows', { 'data-testid': 'fw-openings' });
+  const rows = new Map();
+  let drawn = '';
+  const set = (o, name) => async (on) => {
+    await put(`/api/v1/firewall/openings/${encodeURIComponent(o.name)}`, { open: on }, { label: on ? t('node.task_fw_open', { name }) : t('node.task_fw_close', { name }) });
+    await store.refresh(['firewall']);
+  };
+  const zones = table({
+    testid: 'fw-zones', label: t('fw.zones'), key: (z) => z.name, empty: t('common.none'),
     columns: [
-      { key: 'interface', label: t('net.col.port'), render: (d) => d.interface },
-      { key: 'kind', label: t('net.col.kind'), render: (d) => kindWord(d.type) },
-      { key: 'state', label: t('net.state'), status: true, render: (d) => status(levels.device(d), stateWord(d.state)) },
-      { key: 'ipv4', label: t('net.col.ipv4'), render: (d) => listOr(d.ipv4) },
-      { key: 'gateway', label: t('net.gateway'), opt: true, render: (d) => d.gateway4 || '—' },
-      { key: 'dns', label: t('net.col.dns'), opt: true, render: (d) => listOr(d.dns4) },
-      { key: 'mac', label: t('net.col.mac'), mono: true, opt: true, meta: false, render: (d) => d.hw_address || '—' },
+      { key: 'name', label: t('node.fw_zone'), render: (z) => z.title },
+      { key: 'interfaces', label: t('node.fw_ifaces'), render: (z) => listOr(z.interfaces) },
+      { key: 'services', label: t('node.fw_services'), render: (z) => listOr(z.services) },
+      { key: 'ports', label: t('node.fw_ports'), render: (z) => listOr(z.ports) },
     ],
-    rows: [],
-    key: (d) => d.interface,
-    href: (d) => ifaceHref(d.interface),
-    empty: t('net.empty'),
   });
+  const folded = fold(t('fw.zones'), zones);
+  body.append(h('p.mut', t('fw.subtitle')), live(ctx, 'firewall', (fw) => {
+    const open = (fw.openings || []).filter((o) => o.name !== 'ssh');
+    const key = JSON.stringify(open.map((o) => [o.name, portsOf(o)]));
+    if (key !== drawn) {
+      drawn = key;
+      rows.clear();
+      keepFocus(list, () => list.replaceChildren(...(open.length ? open.map((o) => {
+        const [sign, name, whom] = DOOR[o.name]?.() || ['network', o.title || o.name, ''];
+        const row = settingRow({ title: name, description: [whom, t('fw.ports', { list: portsOf(o) || '—' })].filter(Boolean).join(' '), checked: o.open, testid: `fw-${o.name}`, onChange: set(o, name) });
+        row.prepend(obj(sign, 'ok', 'x24'));
+        rows.set(o.name, row.querySelector('input'));
+        return row;
+      }) : [h('p.mut', t('node.fw_none'))])));
+    }
+    // The same doors: only their switches, never one that is being changed.
+    for (const o of open) { const i = rows.get(o.name); if (i && i.getAttribute('aria-busy') !== 'true') i.checked = Boolean(o.open); }
+    zones.update((fw.zones || []).map((z) => ({ ...z, title: z.name === fw.default_zone ? `${z.name} (${t('node.fw_default')})` : z.name })));
+    return [fw.running ? null : alert('warn', t('fw.not_running')), list, folded];
+  }, { title: t('fw.unread') }));
 }
 
-function savedTable(ctx, emptyText) {
+// --- details --------------------------------------------------------------------------------------------
+
+const sheetOf = (d) => kv([
+  [t('net.state'), say(levels.device(d), stateWord(d.state)), { testid: 'iface-state' }],
+  [t('net.addr.mask'), d.ipv4?.length ? [h('code', listOr(d.ipv4)), copyButton(bare(d.ipv4[0]), t('net.kv.ipv4'), 'iface-copy-ip')] : '—'],
+  [t('net.gateway'), d.gateway4 ? h('code', d.gateway4) : '—'],
+  [t('net.kv.dns'), d.dns4?.length ? h('code', listOr(d.dns4)) : '—'],
+  [t('net.kv.ipv6'), d.ipv6?.length ? h('code', listOr(d.ipv6)) : '—'],
+  [t('net.kv.connection'), d.connection ? connName(d.connection) : '—'],
+  [t('net.kv.mac'), d.hw_address ? [h('code', d.hw_address), copyButton(d.hw_address, t('net.kv.mac'), 'iface-copy-mac')] : '—'],
+], { testid: 'iface-summary' });
+
+function savedTable(ctx) {
   return table({
-    testid: 'net-saved',
-    label: t('net.saved'),
+    testid: 'net-saved', label: t('net.saved'), key: (c) => c.uuid, empty: t('net.saved_empty'),
     columns: [
-      { key: 'id', label: t('net.name'), render: (c) => connName(c.id) },
-      { key: 'kind', label: t('net.col.kind'), render: (c) => kindWord(c.type) },
-      { key: 'address', label: t('net.col.address'), cls: 'wrap', render: (c) => methodWord(c.ipv4_method) },
-      { key: 'port', label: t('net.col.port'), opt: true, render: (c) => c.device || '—' },
-      { key: 'state', label: t('net.state'), status: true, render: (c) => (c.active ? status('ok', t('net.active')) : status('off', t('net.inactive'))) },
+      { key: 'id', label: t('net.name'), render: (c) => nameCell({ name: connName(c.id), note: `${kindWord(c.type)}${c.device ? `, ${c.device}` : ''}` }) },
+      { key: 'state', label: t('net.state'), status: true, render: (c) => say(c.active ? 'ok' : 'off', c.active ? t('net.active') : t('net.inactive')) },
+      { key: 'address', label: t('net.col.address'), opt: true, render: (c) => methodWord(c.ipv4_method) },
     ],
-    rows: [],
-    key: (c) => c.uuid,
-    actions: (c) => connAction(ctx, c),
-    actionsLabel: (c) => t('common.actions_for', { name: connName(c.id) }),
-    empty: emptyText || t('net.saved_empty'),
+    actions: (c) => (kindOf(c.type) === 'wifi' ? [
+      c.active ? { id: 'down', label: t('net.down'), icon: 'offline', testid: 'conn-down', onSelect: () => connDown(ctx, c) }
+        : wifiReady() ? { id: 'up', label: t('net.up_btn'), icon: 'wifi', testid: 'conn-up', onSelect: () => joinSaved(ctx, c.uuid, c.id) } : null,
+      { id: 'forget', label: t('wifi.forget'), icon: 'delete', danger: true, testid: 'wifi-forget', onSelect: () => forgetWifi(ctx, c.uuid, c.id) },
+    ].filter(Boolean) : button({
+      label: c.active ? t('net.down') : t('net.up_btn'), small: true, testid: c.active ? 'conn-down' : 'conn-up', ariaLabel: c.active ? t('net.down_named', { name: connName(c.id) }) : t('net.up_named', { name: connName(c.id) }),
+      onClick: () => (c.active ? connDown(ctx, c) : connUp(ctx, c)),
+    })),
   });
 }
-
-/**
- * Fills `slot` from a store source: error box when there is no data, a small
- * warning above the data when a later poll failed, else the node from `build`.
- */
-function fill(ctx, slot, st, key, build) {
-  if (!st.data && st.error) {
-    slot.replaceChildren(errorBox(st.error, () => ctx.refresh([key])));
-    return;
-  }
-  if (!st.data) return;
-  const node = build(st.data);
-  const warn = st.error ? alert('warn', errText(st.error)) : null;
-  const want = [warn, node].filter(Boolean);
-  if (want.length !== slot.childNodes.length || want.some((n, i) => slot.childNodes[i] !== n)) slot.replaceChildren(...want);
+/** Saved networks, all or those a port can use (NetworkManager names a port only for the ones in use). */
+function saved(ctx, device) {
+  const tbl = savedTable(ctx);
+  return panel({ title: t('net.saved'), testid: 'net-saved-panel' }, live(ctx, ['connections', 'network'], () => {
+    const d = device && devices().find((x) => x.interface === device);
+    tbl.update(connections().filter((c) => !device || c.device === device || (!c.device && !c.active && d && kindOf(c.type) === kindOf(d.type))));
+    return tbl;
+  }, { title: t('net.unread') }));
 }
 
-/** The host name for https://<name>.local, "" while it is not known. */
-const hostOf = (ctx) => { const s = ctx.store.data('system'); return (s && s.hostname) || ''; };
-
-const nonLoop = (list) => (list || []).filter((x) => x.type !== 'loopback');
-
-// --- #/network ------------------------------------------------------------------------------
-
-export async function group(main, ctx) {
-  const net0 = ctx.store.data('network');
-  const lv0 = net0 ? levels.connectivity(net0) : 'unknown';
-  const content = objectPage(main, {
-    ctx, level: lv0, levelLabel: levelWord(lv0), name: t('tree.network'),
-    fact: net0 ? connWord(net0) : t('common.loading'), testid: 'network-head',
-  });
-  const wifi = {};
-
-  const ports = portsTable();
-  const portsSlot = h('div.stack.tight');
-  const saved = savedTable(ctx);
-  const savedSlot = h('div.stack.tight');
-  content.append(
-    addressPanel(ctx, () => hostOf(ctx)),
-    panel({ title: t('net.ports'), testid: 'net-ports-panel' }, portsSlot),
-    panel({ title: t('net.saved'), testid: 'net-saved-panel' }, savedSlot),
-  );
-
-  ctx.watch(['network'], (s) => {
-    const st = s.get('network');
-    if (st.data) {
-      patchHeader(main, levels.connectivity(st.data), connWord(st.data));
-      if (nonLoop(st.data.devices).some((d) => kindId(d.type) === 'wifi')) {
-        const c = mountWifi(main, ctx, wifi);
-        if (c) c.sync(st.data);
-      }
-    } else if (st.error) patchHeader(main, 'unknown', t('status.unknown'));
-    fill(ctx, portsSlot, st, 'network', (d) => { ports.update(nonLoop(d.devices)); return ports; });
-  });
-  ctx.watch(['connections'], (s) => {
-    fill(ctx, savedSlot, s.get('connections'), 'connections', (d) => { saved.update(nonLoop(d.connections)); return saved; });
-  });
+function details(body, ctx) {
+  body.append(live(ctx, ['network'], () => devices().filter((d) => d.state === 'activated').map((d) => panel({ title: `${kindWord(d.type)}, ${d.interface}` }, sheetOf(d))), { title: t('net.unread'), rows: 6 }), saved(ctx));
 }
 
-// --- #/network/<iface> ----------------------------------------------------------------------
+// --- pages ----------------------------------------------------------------------------------------------
+
+function head() {
+  const st = store.get('network');
+  const net = st.data;
+  if (!net) return { art: withMark(art.router(), st.error ? 'unknown' : 'ok'), level: 'unknown', state: st.error ? t('status.unknown') : t('common.loading') };
+  const d = mainDevice();
+  const cut = cutAt(net, d);
+  const tech = [bare(d?.ipv4?.[0]), d?.interface].filter(Boolean).join(', ');
+  const retry = button({ label: t('chk.title'), icon: 'pulse', kind: 'primary', testid: 'net-retry', onClick: async () => { await checkNetwork(); await store.refresh(['network', 'connections']); } });
+  if (cut === 'router') return { art: withMark(art.router(), 'bad'), level: 'bad', state: t('net.head_no_router'), text: t('net.head_no_router_text'), main: retry, tech };
+  if (cut) return { art: withMark(art.router(), levels.connectivity(net)), level: levels.connectivity(net), state: net.connectivity === 'portal' ? t('net.conn.portal') : cut === 'net' ? t('trouble.net_limited') : t('trouble.net_none'), text: t('net.head_no_net_text'), main: retry, tech };
+  return { art: art.router(), level: net.connectivity === 'full' ? 'ok' : 'unknown', state: net.connectivity === 'full' ? t('net.head_ok') : t('net.head_unsure'), text: t('net.head_text'), tech };
+}
+
+const TABS = { summary: overview, doors, details };
+export function network(main, ctx, tab = 'summary') {
+  const open = (store.data('firewall')?.openings || []).filter((o) => o.open).length;
+  const body = page(main, {
+    ctx, ref: 'network/all', keys: ['network', 'connections', 'system'], head, active: tab, testid: 'network-page',
+    tabs: [{ id: 'summary', label: t('tab.summary') }, { id: 'doors', label: t('net.doors'), count: open || null }, { id: 'details', label: t('node.details') }],
+  });
+  if (tab === 'summary') body.append(addressPanel(ctx), wifiPanel(ctx));
+  TABS[tab](body, ctx);
+}
 
 export async function iface(main, ctx) {
   const name = ctx.params.iface;
-  const tab = ctx.params.tab === 'connections' ? 'connections' : 'summary';
-  const findDev = (net) => nonLoop(net && net.devices).find((x) => x.interface === name) || null;
-  const factOf = (d) => [kindWord(d.type), (d.ipv4 && d.ipv4[0]) || stateWord(d.state)].join(' · ');
-
-  const d0 = findDev(ctx.store.data('network'));
-  const lv0 = d0 ? levels.device(d0) : 'unknown';
-  const content = objectPage(main, {
-    ctx, level: lv0, levelLabel: levelWord(lv0), name,
-    fact: d0 ? factOf(d0) : t('common.loading'),
-    tabs: [
-      { id: 'summary', label: t('tab.summary'), href: ifaceHref(name) },
-      { id: 'connections', label: t('net.saved'), href: ifaceHref(name, 'connections') },
-    ],
-    active: tab,
-    testid: 'iface-head',
-  });
-  const wifi = {};
-  const slot = h('div.stack.tight');
-  const notFound = () => panel({ title: tab === 'summary' ? t('tab.summary') : t('net.saved') },
-    empty(t('net.not_found', { name }), linkButton({ label: t('net.back'), href: '#/network', small: true })));
-
-  // Header (and the Wi-Fi switch on a Wi-Fi port) follows the network source on both tabs.
-  ctx.watch(['network'], (s) => {
-    const st = s.get('network');
-    const d = findDev(st.data);
-    if (d) {
-      patchHeader(main, levels.device(d), factOf(d));
-      if (kindId(d.type) === 'wifi') {
-        const c = mountWifi(main, ctx, wifi);
-        if (c) c.sync(st.data);
-      }
-    } else if (st.data || st.error) patchHeader(main, 'unknown', st.data ? t('net.st.unknown') : t('status.unknown'));
-  });
-
-  if (tab === 'summary') {
-    const active = (s) => ((s.data('connections') || {}).connections || []).find((c) => c.device === name && c.address_editable);
-    const change = button({
-      label: t('net.addr.change'), small: true, testid: 'address-change',
-      onClick: () => changeAddress(ctx, active(ctx.store), findDev(ctx.store.data('network'))),
-    });
-    const pnl = panel({ title: t('net.details'), testid: 'iface-summary', tools: change }, slot);
-    const partOf = h('p.caption', { hidden: true, 'data-testid': 'iface-controller' });
-    content.append(addressPanel(ctx, () => hostOf(ctx)), pnl, partOf);
-    ctx.watch(['connections', 'network'], (s) => {
-      const part = ((s.data('connections') || {}).connections || []).find((c) => c.device === name && c.controller);
-      partOf.hidden = !part;
-      partOf.textContent = part ? t('net.addr.port_of', { name: part.controller }) : '';
-      change.hidden = !active(s) || pending((s.data('network') || {}).address_change);
-    });
-    let shown = null;
-    ctx.watch(['network'], (s) => {
-      const st = s.get('network');
-      if (!st.data && st.error) { slot.replaceChildren(errorBox(st.error, () => ctx.refresh(['network']))); shown = null; return; }
-      if (!st.data) return;
-      const d = findDev(st.data);
-      if (!d) { if (shown !== 'missing') { content.replaceChildren(notFound()); shown = 'missing'; } return; }
-      if (shown === 'missing') { content.replaceChildren(pnl); }
-      shown = 'dev';
-      const ip4 = d.ipv4 && d.ipv4[0];
-      // Keep focus on the copy button between polls (it is rebuilt with the sheet).
-      const hadFocus = slot.contains(document.activeElement) && document.activeElement.dataset.testid === 'iface-copy-ip';
-      const copy = ip4 ? copyButton(ip4.replace(/\/\d+$/, ''), t('net.kv.ipv4')) : null;
-      if (copy) copy.dataset.testid = 'iface-copy-ip';
-      slot.replaceChildren(...[
-        st.error ? alert('warn', errText(st.error)) : null,
-        kv([
-          [t('net.state'), status(levels.device(d), stateWord(d.state)), { testid: 'iface-state' }],
-          [t('net.col.kind'), kindWord(d.type)],
-          d.connection ? [t('net.kv.connection'), connName(d.connection)] : null,
-          [t('net.kv.ipv4'), ip4 ? h('span.row', listOr(d.ipv4), copy) : '—'],
-          [t('net.kv.ipv6'), listOr(d.ipv6)],
-          [t('net.gateway'), d.gateway4 || '—'],
-          [t('net.kv.dns'), listOr(d.dns4)],
-          [t('net.kv.mac'), d.hw_address || '—', { mono: true }],
-        ], { two: true }),
-      ].filter(Boolean));
-      if (hadFocus && copy) copy.focus({ preventScroll: true });
-    });
+  const find = () => devices().find((x) => x.interface === name) || null;
+  if (!store.data('network')) await ctx.refresh(['network']);
+  if (!ctx.alive()) return;
+  if (store.data('network') && !find()) {
+    main.append(blank({ level: 1, art: withMark(art.router(), 'off'), title: t('net.not_found', { name }), action: linkButton({ label: t('tree.network'), href: '#/network' }) }));
     return;
   }
-
-  // Saved networks of this port: the ones active on it, plus inactive ones of the
-  // same kind (NetworkManager reports a device only for active connections).
-  const saved = savedTable(ctx, t('net.saved_empty'));
-  content.append(panel({ title: t('net.saved'), testid: 'iface-saved' }, slot), h('p.caption', t('net.saved_caption')));
-  ctx.watch(['connections', 'network'], (s) => {
-    const dev = findDev(s.data('network'));
-    const kind = dev ? kindId(dev.type) : null;
-    fill(ctx, slot, s.get('connections'), 'connections', (d) => {
-      saved.update(nonLoop(d.connections).filter((c) => c.device === name || (!c.device && !c.active && kind && kindId(c.type) === kind)));
-      return saved;
-    });
+  const body = page(main, {
+    ctx, ref: `device/${name}`, keys: ['network', 'connections'], testid: 'iface-page',
+    head: () => {
+      const d = find();
+      if (!d) return { art: art.router(), name, level: 'unknown', state: t('status.unknown') };
+      const level = levels.device(d);
+      return { art: withMark(art.router(), level), name, level, state: stateWord(d.state), text: [kindWord(d.type), d.connection ? connName(d.connection) : ''].filter(Boolean).join(', '), tech: bare(d.ipv4?.[0]) };
+    },
   });
+  body.append(addressPanel(ctx), wifiPanel(ctx), panel({ title: t('net.details') }, live(ctx, ['network', 'connections'], (net) => {
+    const d = find();
+    const part = connections().find((c) => c.device === name && c.controller);
+    return d ? [kindOf(d.type) === 'wifi' ? h('ul.facts', wifiRow(ctx, net)) : null, sheetOf(d), part ? h('p.caption', { 'data-testid': 'iface-controller' }, t('net.addr.port_of', { name: part.controller })) : null] : null;
+  }, { title: t('net.unread'), rows: 6 })), saved(ctx, name));
 }

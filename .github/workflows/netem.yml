@@ -14,14 +14,6 @@ name: Netem
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
-  push:
-    branches: [main]
-    paths:
-      - "clients/flutter/packages/pa_player/lib/src/engine/**"
-      - "clients/flutter/packages/pa_player/test/netem_libmpv_test.dart"
-      - "clients/flutter/packages/pa_player/pubspec.yaml"
-      - "tools/qa/netem/**"
-      - ".github/workflows/netem.yml"
   workflow_dispatch:
   schedule:
     - cron: "15 1 * * *"

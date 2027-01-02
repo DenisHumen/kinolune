@@ -2487,9 +2487,30 @@ struct TitlesPart {
     error: Option<String>,
     /// The run must stop (rejected key).
     fatal: Option<String>,
+    /// Without a TMDB key, and the own server does not know the work
+    /// (SRV-036): the rest is from `keyless`.
+    keyless: bool,
 }
 
-fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
+/// The titles stage. Without a TMDB key the own server may know the work;
+/// what it does not know is looked up as if it were not there (`keyless`),
+/// not taken for a failure of TMDB.
+fn fetch_titles(
+    providers: &MetadataProviders,
+    keyless: Option<&MetadataProviders>,
+    work: &WorkInfo,
+) -> TitlesPart {
+    let part = titles_from(providers, work);
+    match keyless {
+        Some(k) if part.error.is_some() && part.fetched.tmdb.is_none() => TitlesPart {
+            keyless: true,
+            ..titles_from(k, work)
+        },
+        _ => part,
+    }
+}
+
+fn titles_from(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
     let mut part = TitlesPart {
         fetched: Fetched {
             explanation: json!({}),
@@ -2498,6 +2519,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         local: None,
         error: None,
         fatal: None,
+        keyless: false,
     };
     // Works someone decided (user fix, NFO ids) keep that decision.
     // A decision taken again is asked whole, as the first time: its AniList id
@@ -3604,7 +3626,10 @@ fn film_again(tx: &Transaction<'_>, work: i64) -> Result<(), Error> {
             [work],
         )?;
         tx.execute("DELETE FROM episodes WHERE work_id = ?1", [work])?;
-        tx.execute("UPDATE works SET kind = 'movie' WHERE id = ?1", [work])?;
+        tx.execute(
+            "UPDATE works SET kind = 'movie', anime_type = NULL WHERE id = ?1",
+            [work],
+        )?;
     }
     Ok(())
 }
@@ -4295,7 +4320,8 @@ fn apply(
             .as_ref()
             .is_some_and(|t| t.kind == MediaKind::Movie)
         && tx.execute(
-            "UPDATE works SET kind = 'movie' WHERE id = ?1 AND kind IN ('show', 'anime')",
+            "UPDATE works SET kind = 'movie', anime_type = NULL
+             WHERE id = ?1 AND kind IN ('show', 'anime')",
             [target],
         )? > 0
     {
@@ -4701,6 +4727,9 @@ impl Catalog {
         cancel: &CancelToken,
         on_progress: &mut dyn FnMut(&MetadataProgress),
     ) -> Result<MetadataReport, Error> {
+        // SYNC-027: answers on their way from another device are not asked
+        // for.
+        self.ready_wait(std::time::Duration::from_secs(60), cancel);
         let joined = providers.with_joined_mappings();
         let providers = joined.as_ref().unwrap_or(providers);
         let report = self.fetch_provider_metadata(providers, options, cancel, on_progress)?;
@@ -4735,6 +4764,19 @@ impl Catalog {
             tracing::info!(target: "pa_catalog::metadata", "metadata run skipped: no provider");
             return Ok(report);
         }
+        // Without a key the own server may answer (SRV-036); these look up
+        // what it does not know.
+        let keyless = providers
+            .tmdb()
+            .filter(|t| t.at_home())
+            .map(|t| MetadataProviders {
+                tmdb: Some(Arc::new(t.without_way())),
+                ..providers.clone()
+            });
+        let without_tmdb = |w: &WorkInfo| {
+            let dated = w.kind == "show" && !w.dates.is_empty() && providers.extra.dates();
+            w.kind == "anime" || dated
+        };
         let works: Vec<WorkInfo> = {
             let conn = self.lock();
             let ids = pending(&conn, &language, options, crate::now_ms())?;
@@ -4744,8 +4786,7 @@ impl Catalog {
                     // Works without TMDB support (non-anime without a TMDB
                     // key) are not asked for, but daily shows still get
                     // their episodes from TVmaze / TheTVDB (META-012).
-                    let dated = w.kind == "show" && !w.dates.is_empty() && providers.extra.dates();
-                    if providers.tmdb().is_some() || w.kind == "anime" || dated {
+                    if providers.tmdb().is_some() || without_tmdb(&w) {
                         works.push(w);
                     }
                 }
@@ -4856,7 +4897,7 @@ impl Catalog {
             TITLE_WORKERS,
             &stop,
             cancel,
-            &|w: &WorkInfo| fetch_titles(providers, w),
+            &|w: &WorkInfo| fetch_titles(providers, keyless.as_ref(), w),
             &mut |event| {
                 let Some((i, mut part)) = event else {
                     progress.waiting = provider_waits(providers);
@@ -4882,6 +4923,14 @@ impl Catalog {
                     _ => failures_in_a_row = 0,
                 }
                 progress.done += 1;
+                if part.keyless && !without_tmdb(work) {
+                    // Nobody was asked: nothing is known, and nothing is
+                    // written, so a key or the server finds it later.
+                    report.works -= 1;
+                    progress.decided += 1;
+                    on_progress(&progress);
+                    return Ok(());
+                }
                 if has_anime_stage(providers, work, &part) {
                     // Titles and posters now; the anime stage writes the
                     // work again with everything.
@@ -4937,6 +4986,10 @@ impl Catalog {
                         .unwrap_or_else(|e| e.into_inner())
                         .take()
                         .expect("each part is fetched once");
+                    let providers = match &keyless {
+                        Some(k) if part.keyless => k,
+                        _ => providers,
+                    };
                     let result = fetch_anime_part(providers, &works[index[k]], &mut part);
                     (part, result)
                 },
@@ -4992,7 +5045,15 @@ impl Catalog {
         if cancel.is_cancelled() {
             report.stopped = true;
         }
-        pa_library::search::sync(&self.lock())?;
+        {
+            let mut conn = self.lock();
+            // BUG-711: what other devices said of a title by an id this one
+            // learned just now.
+            let tx = conn.transaction()?;
+            crate::label_sync::retry_parked(&tx)?;
+            tx.commit()?;
+            pa_library::search::sync(&conn)?;
+        }
         let left = {
             let conn = self.lock();
             pending(&conn, &language, options, crate::now_ms())?.len()

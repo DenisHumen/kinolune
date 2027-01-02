@@ -1,6 +1,7 @@
 {
   "notices": [
     {
+      "alarm": "2026-12-20T12:00:00Z",
       "code": "space_low",
       "count": 1,
       "first": "2026-12-20T12:00:00Z",
@@ -10,12 +11,14 @@
       "level": "warning",
       "params": {
         "free": "512 GB",
+        "free_bytes": "512000000000",
         "path": "/srv/media",
         "percent": "87"
       },
       "read": false
     },
     {
+      "alarm": "2026-12-20T12:00:00Z",
       "code": "disk_smart",
       "count": 1,
       "first": "2026-12-20T12:00:00Z",

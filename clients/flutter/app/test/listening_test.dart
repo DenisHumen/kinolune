@@ -322,15 +322,39 @@ void main() {
     await settle(t, 20);
     await t.tap(_key('np-show-queue'));
     await settle(t, 20);
-    // The line, then the nearest row, not the tabs over the list.
-    await pressKey(t, LogicalKeyboardKey.arrowUp, times: 2);
-    await settle(t, 6);
-    String? key;
-    FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
-      if (e.widget.key case final ValueKey<String> k) key = k.value;
-      return key == null;
-    });
-    expect(key, startsWith('queue-'));
+    String? on() {
+      String? key;
+      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
+        if (e.widget.key case final ValueKey<String> k) key = k.value;
+        return key == null;
+      });
+      return key;
+    }
+
+    // It opens at its first song (BUG-769).
+    expect(on(), startsWith('queue-'));
+    // Down to the bar; from there the line, then the nearest row, not the
+    // tabs over the list.
+    for (var i = 0; i < 12 && on()!.startsWith('queue-'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 2);
+    }
+    for (var i = 0; i < 2 && !on()!.startsWith('np-'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 2);
+    }
+    expect(on(), startsWith('np-'));
+    for (var i = 0; i < 2 && !on()!.startsWith('queue-'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 6);
+    }
+    expect(on(), startsWith('queue-'));
+    // BUG-825: and over the songs the tab that is open.
+    for (var i = 0; i < 12 && on()!.startsWith('queue-'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 2);
+    }
+    expect(on(), 'np-tab-queue');
     await _done(t, s);
   });
 

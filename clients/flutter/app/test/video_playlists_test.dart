@@ -5,12 +5,14 @@
 // playlist plays in its own order.
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart' show AppShell;
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,7 +116,14 @@ void main() {
       expect(_key('video-playlist-page'), findsNothing);
       expect(_key('home-row-playlists'), findsNothing);
 
-      await t.tap(_key('snack-undo'));
+      if (ff == FormFactor.tv) {
+        // BUG-687: a remote finds it in the quick menu.
+        final page = t.element(find.byType(AppShell));
+        final notices = Services.read(page).notices;
+        await notices.open(notices.kept.single, page);
+      } else {
+        await t.tap(_key('snack-undo'));
+      }
       await settle(t, 8);
       final back = (await lib.playlists()).single;
       expect(back.name, 'Выходные');
@@ -125,6 +134,25 @@ void main() {
       await close(t);
     });
   }
+
+  testWidgets('the menu knows that a video is watched (BUG-809)', (t) async {
+    await openPage(t, FormFactor.desktop, const Size(1280, 1000));
+    await lib.saveProgress(
+      Progress(
+        itemId: videos[0].id,
+        positionMs: 1000,
+        durationMs: 1000,
+        updatedAt: DateTime(2027),
+        watched: true,
+      ),
+    );
+    await menu(t, videos[0]);
+    expect(_key('item-menu-markUnwatched'), findsOneWidget);
+    expect(_key('item-menu-markWatched'), findsNothing);
+    await t.tapAt(const Offset(4, 4));
+    await settle(t, 8);
+    await close(t);
+  });
 
   testWidgets('a video is moved and taken out from its menu', (t) async {
     await openPage(t, FormFactor.desktop, const Size(1280, 1000));
@@ -144,6 +172,65 @@ void main() {
     await t.tap(_key('snack-undo'));
     await settle(t, 8);
     expect(await ids(), [b, a, c]);
+    await close(t);
+  });
+
+  testWidgets('the focus stays with the row that moves (BUG-688)', (t) async {
+    await openPage(t, FormFactor.desktop, const Size(1280, 1000));
+    final [a, b, c] = [for (final v in videos) v.id];
+    bool on(String id) {
+      final row = t.element(_key('video-playlist-item-$id'));
+      var inside = false;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        inside = e == row;
+        return !inside;
+      });
+      return inside;
+    }
+
+    Future<void> pick(String entry) async {
+      await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(t, 6);
+      await t.tap(_key('item-menu-$entry'));
+      await settle(t, 8);
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 2);
+    expect(on(a), isTrue);
+
+    await pick('playlistDown');
+    expect(await ids(), [b, a, c]);
+    expect(on(a), isTrue);
+    await pick('playlistDown');
+    expect(await ids(), [b, c, a]);
+    expect(on(a), isTrue);
+
+    // Taken out at the end: the row before it.
+    await pick('playlistRemove');
+    expect(await ids(), [b, c]);
+    expect(on(c), isTrue);
+    await t.tap(_key('snack-undo'));
+    await settle(t, 8);
+    await close(t);
+  });
+
+  testWidgets('a row moved past the edge of a TV is in view (BUG-688)', (
+    t,
+  ) async {
+    await openPage(t, FormFactor.tv, const Size(960, 540));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+    for (var i = 0; i < 2; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(t, 6);
+      await t.tap(_key('item-menu-playlistDown'));
+      await settle(t, 20);
+    }
+    expect((await ids()).last, videos.first.id);
+    final row = t.getRect(_key('video-playlist-item-${videos.first.id}'));
+    expect(row.bottom, lessThanOrEqualTo(540));
+    expect(row.top, greaterThanOrEqualTo(0));
     await close(t);
   });
 

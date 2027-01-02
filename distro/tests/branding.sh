@@ -82,7 +82,7 @@ others="$(rpm -qa --qf '%{VENDOR}\t%{NAME}\n' | grep -v -E '^Fedora Project\s|\s
 [ -z "${others}" ] && ok "every package is Fedora's or ours" || bad "packages of others, see docs/legal/distro.md: ${others}"
 nolicence="$(rpm -qa --qf '%{NAME}\t%{LICENSE}\n' | grep -E '\s(\(none\))?$' | grep -v ^gpg-pubkey)"
 [ -z "${nolicence}" ] || bad "packages without a licence: ${nolicence}"
-closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x nvidia-gpu-firmware)"
+closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x -e nvidia-gpu-firmware -e noopenh264)"
 [ -z "${closed}" ] && ok "no NVIDIA driver, OpenH264 or RPM Fusion" || bad "not allowed in an image: ${closed}"
 grep -q "https://fedoraproject.org/" /usr/share/kinolune-os/sources/README.md || bad "README of the sources lacks the notice about Fedora"
 
@@ -160,10 +160,14 @@ done
 # BUG-381: root is locked, so an administrator signs in to the recovery mode.
 case "$(getent shadow root | cut -d: -f2)" in [\!*]*) ;; *) bad "root is not locked in the image" ;; esac
 [ -x /usr/libexec/alpha/alpha-rescue-login ] || bad "no alpha-rescue-login"
-for m in rescue emergency; do
-    grep -qx "ExecStart=-/usr/libexec/alpha/alpha-rescue-login ${m}" "/usr/lib/systemd/system/${m}.service.d/50-kinolune.conf" \
-        && ok "${m}: an administrator signs in" || bad "nobody can sign in to the ${m} mode"
+# A part of the system that did not start shows the recovery screen first (DIST-039), the
+# sign-in is behind it.
+for m in "rescue alpha-rescue-login" "emergency kinolune-recovery"; do
+    grep -qx "ExecStart=-/usr/libexec/alpha/${m#* } ${m%% *}" "/usr/lib/systemd/system/${m%% *}.service.d/50-kinolune.conf" \
+        && ok "${m%% *}: an administrator signs in" || bad "nobody can sign in to the ${m%% *} mode"
 done
+grep -q "exec /usr/libexec/alpha/alpha-rescue-login emergency" /usr/libexec/alpha/kinolune-recovery \
+    || bad "no way from the recovery screen to the sign-in"
 semodule -l | grep -qx kinolune-rescue && ok "SELinux rules for the recovery login" || bad "no SELinux module kinolune-rescue: the recovery login gets no shell"
 [ -n "$(find /usr/lib/kbd/consolefonts -name 'ter-v16n*' -print -quit)" ] || bad "no Cyrillic font for the recovery mode"
 if [ "${VARIANT_ID:-}" = nas ]; then

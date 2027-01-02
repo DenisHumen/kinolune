@@ -47,6 +47,7 @@ import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/subsonic_link.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/trakt/trakt_link.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart' show TvMode;
 import 'package:kinolune/twitch/live_notifications.dart'
     show LiveNotifier, NoLiveNotifier;
 import 'package:kinolune/twitch/twitch_archive.dart';
@@ -160,6 +161,7 @@ Future<AppServices> demoServices({
   DeviceSync? sync,
   TwitchBackend? twitch,
   Preferences? preferences,
+  TvMode? tvMode,
   SecretStorageInfo secretStorage = const SecretStorageInfo.unknown(),
   SourceManager Function(Library library)? sourceManager,
   PlayerEngineFactory? engineFactory,
@@ -244,6 +246,7 @@ Future<AppServices> demoServices({
     availability: availability,
     clock: () => demoNow,
     imageCache: demoImageCache(),
+    tvMode: tvMode,
     preferences: preferences,
     // TWI-013: the fake Helix with made-up channels, signed in.
     twitchBackend: twitch ?? FakeTwitchBackend.demo(now: demoNow),
@@ -465,6 +468,10 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
   }
 }
 
+/// In or out of the TV mode (DSN-063): a test has no window that answers, so
+/// the curtain waits for it as long as it ever does.
+Future<void> throughCurtain(WidgetTester tester) => settle(tester, 45);
+
 /// Empties Flutter's image cache, the pictures still loading included.
 ///
 /// The cache lives through every test of a file, and a picture an earlier
@@ -637,6 +644,27 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
 /// the page (DSN-053): what stands at the very edge is under it.
 Future<void> showClear(WidgetTester tester, Finder finder) =>
     Scrollable.ensureVisible(tester.element(finder), alignment: .4);
+
+/// Scrolls Home from its top until [finder] is on the screen; to the end
+/// when it is not there.
+Future<void> lookOnHomeFor(WidgetTester tester, Finder finder) async {
+  final page = find
+      .descendant(
+        of: find.byKey(const ValueKey('home-list')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  final p = tester.state<ScrollableState>(page).position;
+  p.jumpTo(0);
+  await settle(tester, 2);
+  while (finder.evaluate().isEmpty && p.pixels < p.maxScrollExtent) {
+    p.jumpTo((p.pixels + 300).clamp(0, p.maxScrollExtent));
+    await settle(tester, 2);
+  }
+  if (finder.evaluate().isEmpty) return;
+  await showClear(tester, finder);
+  await settle(tester, 2);
+}
 
 /// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
 /// the first card.

@@ -4,6 +4,7 @@
 #include <flutter_windows.h>
 
 #include "resource.h"
+#include "window_place.h"
 
 namespace {
 
@@ -22,9 +23,6 @@ namespace {
 #endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
-
-/// The app's background (#0B0B0F, as the Linux runner's) for the title bar.
-constexpr COLORREF kCaptionColor = RGB(0x0B, 0x0B, 0x0F);
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
@@ -134,11 +132,20 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  RECT place{Scale(origin.x, scale_factor), Scale(origin.y, scale_factor), 0,
+             0};
+  place.right = place.left + Scale(size.width, scale_factor);
+  place.bottom = place.top + Scale(size.height, scale_factor);
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfo(monitor, &info)) {
+    place = PlaceInWork(place, info.rcWork);
+  }
+
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW, place.left, place.top,
+      place.right - place.left, place.bottom - place.top, nullptr, nullptr,
+      GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -150,7 +157,7 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, show_command_);
 }
 
 // static
@@ -282,7 +289,7 @@ void Win32Window::UpdateTheme(HWND const window) {
   BOOL enable_dark_mode = TRUE;
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                         &enable_dark_mode, sizeof(enable_dark_mode));
-  COLORREF caption = kCaptionColor;
+  COLORREF caption = kWindowBackground;
   DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption,
                         sizeof(caption));
 }

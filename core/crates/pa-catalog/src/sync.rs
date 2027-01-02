@@ -158,8 +158,16 @@ impl Catalog {
         };
         let tx = conn.transaction()?;
         let now = now_ms();
-        let n = crate::label_sync::reconcile(&tx, &mut |c, body, aliases| {
-            Ok(replica.record_aliased(c, body, aliases, now)?)
+        let n = crate::label_sync::reconcile(&tx, &mut |c, body, aliases, since| {
+            let Some(since) = since.and_then(|ms| u64::try_from(ms).ok()) else {
+                return Ok(replica.record_aliased(c, body, aliases, now)?);
+            };
+            let changed = pa_sync::Hlc {
+                wall_ms: since,
+                counter: 0,
+                device: replica.device_id().to_owned(),
+            };
+            Ok(replica.record_after(c, body, &changed, now)?)
         })?;
         tx.commit()?;
         Ok(n)
@@ -186,29 +194,63 @@ impl Catalog {
     /// the source manager changed a source; sync start calls it too.
     /// Returns the number of ops queued; 0 while sync is off.
     pub fn sync_sources(&self) -> Result<usize, Error> {
-        let mut conn = self.lock();
-        let mut sync = self.sync_lock();
-        let Some(replica) = sync.as_mut() else {
+        if self.sync_lock().is_none() {
             return Ok(0);
+        }
+        let seal = self.seal_key();
+        let due = {
+            let conn = self.lock();
+            pa_sources::sync::passwords_due(&conn, seal.as_ref(), false)
+                .map_err(|e| Error::Sync(e.to_string()))?
         };
-        let ctx = self.source_sync_lock();
-        let secrets = ctx
-            .secrets
-            .as_deref()
-            .map(|store| pa_sources::sync::ReadAhead::new(&conn, store, ctx.seal.as_ref()))
-            .transpose()
+        self.with_secrets(due, |secrets| {
+            let mut conn = self.lock();
+            let mut sync = self.sync_lock();
+            let Some(replica) = sync.as_mut() else {
+                return Ok(0);
+            };
+            let seal = self.seal_key();
+            let tx = conn.transaction()?;
+            let now = now_ms();
+            let n = pa_sources::sync::reconcile(&tx, secrets, seal.as_ref(), &mut |c, body| {
+                replica.record(c, body, now).map(|op| (op.hlc, op.op_id))
+            })
             .map_err(|e| Error::Sync(e.to_string()))?;
-        let tx = conn.transaction()?;
-        let now = now_ms();
-        let n = pa_sources::sync::reconcile(
-            &tx,
-            secrets.as_ref().map(|s| s as &dyn SecretStore),
-            ctx.seal.as_ref(),
-            &mut |c, body| replica.record(c, body, now).map(|op| (op.hlc, op.op_id)),
-        )
-        .map_err(|e| Error::Sync(e.to_string()))?;
-        tx.commit()?;
-        Ok(n)
+            tx.commit()?;
+            Ok(n)
+        })
+    }
+
+    /// Runs `work`, which takes the locks of the library itself, with a
+    /// secret store that never asks the keychain under them (BUG-735).
+    /// `due` is read before. `work` runs again after each password it
+    /// missed or has to save first.
+    pub(crate) fn with_secrets<T>(
+        &self,
+        due: Vec<pa_secrets::SecretKey>,
+        mut work: impl FnMut(Option<&dyn SecretStore>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let Some(store) = self.source_secrets() else {
+            return work(None);
+        };
+        // One at a time: the same change may arrive over the LAN and through
+        // the cloud at once, and both would save its password under one key.
+        // Taken before every other lock, and never on the interface thread.
+        let _turn = self.secret_work.lock().unwrap_or_else(|e| e.into_inner());
+        let later = pa_sources::sync::Later::new(store.as_ref());
+        let run = || {
+            later.read(due).map_err(crate::error::source_op)?;
+            loop {
+                match work(Some(&later)) {
+                    Err(e) if !later.settle().map_err(crate::error::source_op)? => return Err(e),
+                    Err(_) => {}
+                    done => return done,
+                }
+            }
+        };
+        let result = run();
+        later.finish(result.is_ok());
+        result
     }
 
     /// The owner let a device into the family and left «Передать источники
@@ -237,10 +279,10 @@ impl Catalog {
         let Some(replica) = sync.as_mut() else {
             return Ok(0);
         };
-        let ctx = self.source_sync_lock();
+        let seal = self.seal_key();
         let tx = conn.transaction()?;
         let now = now_ms();
-        let n = pa_sync::profiles::reconcile(&tx, ctx.seal.as_ref(), &mut |c, body| {
+        let n = pa_sync::profiles::reconcile(&tx, seal.as_ref(), &mut |c, body| {
             replica.record(c, body, now).map(|op| (op.hlc, op.op_id))
         })?;
         tx.commit()?;
@@ -255,16 +297,16 @@ impl Catalog {
             return Ok(false);
         };
         replica.receive_saved(&conn, op, now_ms())?;
-        let ctx = self.source_sync_lock();
+        let seal = self.seal_key();
         let tx = conn.transaction()?;
-        let applied = pa_sync::profiles::apply_remote(&tx, ctx.seal.as_ref(), op, now_ms())?;
+        let applied = pa_sync::profiles::apply_remote(&tx, seal.as_ref(), op, now_ms())?;
         if applied == pa_sync::profiles::Applied::Changed {
             // Labels and progress of this profile that came before it.
             crate::label_sync::retry_parked(&tx)?;
             pa_library::progress_parts::write_waiting(&tx)?;
         }
         if applied == pa_sync::profiles::Applied::Kept {
-            pa_sync::profiles::send_kept(&tx, ctx.seal.as_ref(), &mut |c, body| {
+            pa_sync::profiles::send_kept(&tx, seal.as_ref(), &mut |c, body| {
                 replica
                     .record_after(c, body, &op.hlc, now_ms())
                     .map(|op| (op.hlc, op.op_id))
@@ -285,32 +327,33 @@ impl Catalog {
     /// Writes a `source.*` op of another device (with its password, if
     /// sealed for this family, into the secret store only).
     fn apply_remote_source(&self, op: &Op) -> Result<bool, Error> {
-        let mut conn = self.lock();
-        let mut sync = self.sync_lock();
-        let Some(replica) = sync.as_mut() else {
-            return Ok(false);
-        };
-        // Orders this device's next ops after it; the durable last-writer-
-        // wins check is against the stamps in `sources`.
-        replica.receive_saved(&conn, op, now_ms())?;
-        let ctx = self.source_sync_lock();
-        let tx = conn.transaction()?;
-        let applied =
-            pa_sources::sync::apply_remote(&tx, ctx.secrets.as_deref(), ctx.seal.as_ref(), op)
-                .map_err(|e| Error::Sync(e.to_string()))?;
-        if applied == pa_sources::sync::Applied::Deleted {
-            crate::recognize::remove_orphans(&tx)?;
-            pa_library::music::remove_orphans(&tx)?;
-        }
-        tx.commit()?;
-        if applied == pa_sources::sync::Applied::Deleted {
-            pa_library::search::sync(&conn)?;
-        }
-        // SUB-043: one share under two ids became one, or a source the
-        // family removed stays here only: the others have to hear of it.
-        let answer =
-            pa_sources::sync_leave::has_pending(&conn).map_err(|e| Error::Sync(e.to_string()))?;
-        drop((ctx, sync, conn));
+        let (applied, answer) = self.with_secrets(Vec::new(), |secrets| {
+            let mut conn = self.lock();
+            let mut sync = self.sync_lock();
+            let Some(replica) = sync.as_mut() else {
+                return Ok((pa_sources::sync::Applied::Unchanged, false));
+            };
+            // Orders this device's next ops after it; the durable last-writer-
+            // wins check is against the stamps in `sources`.
+            replica.receive_saved(&conn, op, now_ms())?;
+            let seal = self.seal_key();
+            let tx = conn.transaction()?;
+            let applied = pa_sources::sync::apply_remote(&tx, secrets, seal.as_ref(), op)
+                .map_err(crate::error::source_op)?;
+            if applied == pa_sources::sync::Applied::Deleted {
+                crate::recognize::remove_orphans(&tx)?;
+                pa_library::music::remove_orphans(&tx)?;
+            }
+            tx.commit()?;
+            if applied == pa_sources::sync::Applied::Deleted {
+                pa_library::search::sync(&conn)?;
+            }
+            // SUB-043: one share under two ids became one, or a source the
+            // family removed stays here only: the others have to hear of it.
+            let answer =
+                pa_sources::sync_leave::has_pending(&conn).map_err(crate::error::source_op)?;
+            Ok((applied, answer))
+        })?;
         if answer {
             self.sync_sources()?;
         }

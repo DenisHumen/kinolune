@@ -20,10 +20,13 @@ class RelayPlay {
 
 /// The way to the own server now.
 class ServerWay {
-  const ServerWay({required this.away, this.kbps});
+  const ServerWay({required this.away, this.kbps, this.known = true});
 
   /// Not in the home network.
   final bool away;
+
+  /// False while the connection is lost: [away] says nothing then (BUG-791).
+  final bool known;
 
   /// How fast the server has been sending lately, kbit/s; null unknown.
   final int? kbps;

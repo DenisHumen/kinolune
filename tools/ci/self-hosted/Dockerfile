@@ -13,6 +13,9 @@ FROM ${RUNNER_IMAGE}
 
 ARG RUSTUP_VERSION=1.29.3
 ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+ARG GH_VERSION=2.108.0
+ARG GH_SHA256=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+ARG REUSE_VERSION=6.3.0
 ARG ANDROID_CMDLINE_TOOLS=16111833
 ARG ANDROID_CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
 
@@ -28,7 +31,7 @@ RUN apt-get update -qq \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
       build-essential clang cmake ninja-build pkg-config nasm musl-tools \
       git git-lfs curl ca-certificates jq unzip zip xz-utils file gnupg rsync \
-      python3 python3-yaml openjdk-17-jdk-headless \
+      python3 python3-yaml python3-venv openjdk-17-jdk-headless \
       libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev libasound2-dev \
       libpam0g-dev libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64 \
       libfontconfig1 fonts-dejavu-core xvfb dbus dbus-daemon gnome-keyring \
@@ -45,6 +48,17 @@ RUN curl -fsSLo /usr/local/bin/rustup-init \
       "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
  && echo "${RUSTUP_SHA256}  /usr/local/bin/rustup-init" | sha256sum -c - \
  && chmod 0755 /usr/local/bin/rustup-init
+
+# For the quick checks of pull requests (CI-023): gh asks GitHub with the
+# read-only token of the job, reuse replaces the container of its action.
+RUN curl -fsSLo /tmp/gh.tar.gz \
+      "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+ && echo "${GH_SHA256}  /tmp/gh.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/gh.tar.gz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh" \
+ && rm /tmp/gh.tar.gz \
+ && python3 -m venv /opt/reuse \
+ && /opt/reuse/bin/pip install --no-cache-dir --quiet "reuse[charset-normalizer]==${REUSE_VERSION}" \
+ && ln -s /opt/reuse/bin/reuse /usr/local/bin/reuse
 
 # Android command-line tools as a seed; entrypoint.sh copies them into the
 # cache volume once, where sdkmanager adds the NDK and platforms.

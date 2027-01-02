@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
+import '../../../screens/twitch/stream_parts.dart' show ChatShapes;
 import '../../../screens/twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
@@ -38,7 +39,6 @@ import '../../../screens/detail_sections.dart' show DetailPageBody;
 import '../../../shell/glass_nav_bar.dart' show BarBack;
 import '../../../widgets/art_room.dart';
 import '../../../widgets/glass_pill.dart' show FilterPill;
-import '../../../widgets/k_waiting.dart';
 import '../../../widgets/long_press_menu.dart';
 import '../../../widgets/thing_row.dart' show RowButton;
 
@@ -103,7 +103,11 @@ class TwitchChatPanel extends StatefulWidget {
     this.accountLogin,
     this.onHistorySettings,
     this.notice,
+    this.remote = false,
   });
+
+  /// [TwitchChatView.remote].
+  final bool remote;
 
   final ChatFeed feed;
 
@@ -535,6 +539,48 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         widget.pauseAnimations ?? MediaQuery.disableAnimationsOf(context);
     final toggle = widget.onPauseAnimationsChanged;
     final style = ChatStyle.of(context);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.title ?? l.twitchChatTitle(widget.feed.channel),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (widget.subtitle != null || !widget.feed.canSend)
+          Text(
+            widget.subtitle ?? l.twitchChatReadOnly,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: d.type.caption,
+              color: KColors.textSecondary,
+            ),
+          ),
+      ],
+    );
+    final buttons = [
+      ...widget.actions,
+      if (toggle != null)
+        RowButton(
+          key: const ValueKey('twitch-chat-pause'),
+          label: paused
+              ? l.twitchChatPlayAnimations
+              : l.twitchChatPauseAnimations,
+          // Not a ring: that says «loading» in this app.
+          icon: paused ? Icons.gif_box_outlined : Icons.gif_box_rounded,
+          onPressed: () => toggle(!paused),
+        ),
+      if (widget.onSettingsChanged != null)
+        RowButton(
+          key: const ValueKey('twitch-chat-settings'),
+          label: l.twitchChatSettings,
+          icon: Icons.tune_rounded,
+          onPressed: _openSettings,
+        ),
+    ];
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
         style.padding.left,
@@ -542,52 +588,23 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         style.padding.right - 6,
         d.gap / 4,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      // The column of a TV is narrow and its buttons are large: they stand
+      // under the name of the channel.
+      child: d.isTv && buttons.length > 1
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  widget.title ?? l.twitchChatTitle(widget.feed.channel),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (widget.subtitle != null || !widget.feed.canSend)
-                  Text(
-                    widget.subtitle ?? l.twitchChatReadOnly,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: d.type.caption,
-                      color: KColors.textSecondary,
-                    ),
-                  ),
+                words,
+                SizedBox(height: d.gap / 4),
+                Row(children: buttons),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: words),
+                ...buttons,
               ],
             ),
-          ),
-          ...widget.actions,
-          if (toggle != null)
-            RowButton(
-              key: const ValueKey('twitch-chat-pause'),
-              label: paused
-                  ? l.twitchChatPlayAnimations
-                  : l.twitchChatPauseAnimations,
-              // Not a ring: that says «loading» in this app.
-              icon: paused ? Icons.gif_box_outlined : Icons.gif_box_rounded,
-              onPressed: () => toggle(!paused),
-            ),
-          if (widget.onSettingsChanged != null)
-            RowButton(
-              key: const ValueKey('twitch-chat-settings'),
-              label: l.twitchChatSettings,
-              icon: Icons.tune_rounded,
-              onPressed: _openSettings,
-            ),
-        ],
-      ),
     );
     final c = _controller!;
     final chat = TwitchChatView(
@@ -596,6 +613,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       onLineAction: _lineActions,
       onLineTap: _lineTap,
       onThreadTap: _thread,
+      remote: widget.remote,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -630,7 +648,10 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                 // Under another list nothing in it has to move.
                 child: TickerMode(
                   enabled: _tab == 0,
-                  child: Offstage(offstage: _tab != 0, child: chat),
+                  child: Offstage(
+                    offstage: _tab != 0,
+                    child: ExcludeFocus(excluding: _tab != 0, child: chat),
+                  ),
                 ),
               ),
               if (_tab == 1)
@@ -640,6 +661,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                     controller: c,
                     pauseAnimations: paused,
                     mentionsOnly: true,
+                    remote: widget.remote,
                     onLineAction: _lineActions,
                     onLineTap: _lineTap,
                     onThreadTap: _thread,
@@ -809,7 +831,8 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
       padding: EdgeInsets.only(
         // «Back» of a phone floats in the corner over the page.
         top: MediaQuery.paddingOf(context).top + (barBack || d.isTv ? 8 : 58),
-        bottom: MediaQuery.paddingOf(context).bottom,
+        // The light round the chat stays on the screen of a TV.
+        bottom: MediaQuery.paddingOf(context).bottom + (d.isTv ? 20 : 0),
       ),
       child: Center(
         child: ConstrainedBox(
@@ -820,14 +843,15 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
                   key: ObjectKey(feed),
                   feed: feed,
                   onReopen: widget.demoRate == null ? _reopen : null,
+                  remote: d.isTv,
                 )
+              : _error == null
+              ? const ChatShapes()
               : Center(
-                  child: _error == null
-                      ? const KWaiting(size: 40)
-                      : Text(
-                          context.l10n.twitchChatDisconnected,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
+                  child: Text(
+                    context.l10n.twitchChatDisconnected,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
                 ),
         ),
       ),

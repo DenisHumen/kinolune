@@ -29,6 +29,7 @@ import '../../services/app_services.dart';
 import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
 import '../../theme/kinolune_theme.dart' show KColors;
 import '../../theme/room.dart' show KRoomBackdrop;
+import '../../tv_mode/quick_menu/quick_menu.dart' show quickMenuOverFilm;
 import '../../widgets/art_room.dart';
 import '../detail_actions.dart';
 import '../../twitch/core_chat_replay.dart' show openSavedChatReplay;
@@ -45,7 +46,8 @@ import 'twitch_player_screen.dart'
         saveTwitchChatWidth,
         twitchChatLayout,
         twitchFold,
-        twitchSideChatWidth;
+        twitchSideChatWidth,
+        twitchTvChatWidth;
 import 'twitch_widgets.dart' show TwitchChapterStrip;
 
 /// Opens the chat of a saved file; null: it has none.
@@ -219,6 +221,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
               n.onProgress(pos, dur);
             },
             loadNext: _next(n.loadNext),
+            episode: false,
           );
         };
 
@@ -263,10 +266,24 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     ];
   }
 
+  List<Widget> _tvActions(BuildContext context, TvChoose choose) => [
+    if (_chat != null)
+      choose(
+        const ValueKey('twitch-saved-chat-toggle'),
+        (_chatOn ?? true)
+            ? Icons.chat_bubble_rounded
+            : Icons.chat_bubble_outline_rounded,
+        context.l10n.twitchChatUxTabChat,
+        toggleChat,
+        active: (_chatOn ?? true),
+      ),
+  ];
+
   Widget _player(BuildContext context) {
     final services = _services;
     final tv = FormFactorScope.of(context) == FormFactor.tv;
     return PlayerScreen(
+      loudness: Services.read(context).loudness,
       key: _playerKey,
       request: widget.request,
       onProgress: widget.onProgress,
@@ -277,7 +294,11 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
       subtitleLanguages: services.subtitleLanguages,
       seekStep: Duration(seconds: services.skipSeconds.value),
       speeds: const [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3],
-      osdActions: _osdActions,
+      osdActions: tv ? null : _osdActions,
+      // DSN-072: the panel of a film.
+      tvLayout: tv,
+      onQuickMenu: quickMenuOverFilm(context),
+      tvActions: tv ? _tvActions : null,
       sleepTimer: services.sleepTimer,
       arrowChapters: tv && _file.chapterList.length > 1,
       timelineHeader: _file.chapterList.length < 2
@@ -293,8 +314,13 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     );
   }
 
+  /// The page of a route of its own: without it the words of the chat had the
+  /// yellow lines of a text that belongs nowhere.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Scaffold(backgroundColor: KColors.sunken, body: _page(context));
+
+  Widget _page(BuildContext context) {
     // The cover of the saved stream lights its chat.
     final video = KeyedSubtree(
       key: _videoKey,
@@ -373,7 +399,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
               final tv = f == FormFactor.tv;
               final book = fold != null && !fold.horizontal;
               final width = tv
-                  ? c.maxWidth * 0.28
+                  ? twitchTvChatWidth
                   : book
                   ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);

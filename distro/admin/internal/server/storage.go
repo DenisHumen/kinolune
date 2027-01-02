@@ -14,6 +14,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
 
 // StorageCandidate is a disk a pool may be built on.
@@ -75,6 +76,9 @@ func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []
 		if d.System || d.Removable && !removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
+		if d.Erase != nil && d.Erase.State == tasks.Running {
+			continue // zeros are written over it
+		}
 		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
 			return len(b.MountPoints) > 0 || b.Usage == "raid" || b.UUID != "" && taken[b.UUID]
 		})
@@ -99,16 +103,18 @@ func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []
 
 // storageInfo is GET /api/v1/storage: goals, pools, candidate disks.
 func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
 	}
+	pools, canEncrypt := s.poolsAndKeys(r.Context(), 20*time.Second)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"goals":    append(slices.Clone(storage.Goals), GoalArchive),
-		"pools":    s.poolsWithHealth(r.Context(), 20*time.Second),
-		"archives": s.archiveStates(r.Context(), 20*time.Second),
-		"disks":    candidates(rep, s.takenDisks(r)),
+		"goals":       append(slices.Clone(storage.Goals), GoalArchive),
+		"pools":       pools,
+		"can_encrypt": canEncrypt,
+		"archives":    s.archiveStates(r.Context(), 20*time.Second),
+		"disks":       candidates(rep, s.takenDisks(r)),
 	})
 }
 
@@ -121,13 +127,20 @@ type PoolView struct {
 // poolsWithHealth asks the storage helper how each pool is doing; without
 // an answer the pools are listed without health.
 func (s *Server) poolsWithHealth(ctx context.Context, wait time.Duration) []PoolView {
+	pools, _ := s.poolsAndKeys(ctx, wait)
+	return pools
+}
+
+// poolsAndKeys also tells whether this system can keep the keys of encrypted
+// pools (DIST-063).
+func (s *Server) poolsAndKeys(ctx context.Context, wait time.Duration) (_ []PoolView, canEncrypt bool) {
 	pools := storage.List(storage.DefaultPaths)
 	var health map[string]storage.Health
-	if s.Storage != nil && len(pools) > 0 {
+	if s.Storage != nil {
 		ctx, cancel := context.WithTimeout(ctx, wait)
 		defer cancel()
 		if resp, err := s.Storage.Do(ctx, privhelper.Request{Op: privhelper.OpPoolStatus}); err == nil {
-			health = resp.Health
+			health, canEncrypt = resp.Health, resp.CanEncrypt
 		} else {
 			s.log().Warn("pool status", "err", err)
 		}
@@ -140,7 +153,7 @@ func (s *Server) poolsWithHealth(ctx context.Context, wait time.Duration) []Pool
 		}
 		out = append(out, v)
 	}
-	return out
+	return out, canEncrypt
 }
 
 // PoolWork is the owner ("who") of the inhibitors that poolWork adds.
@@ -213,12 +226,13 @@ type storageRequest struct {
 	Goal          string   `json:"goal"`
 	Disks         []string `json:"disks"` // candidate ids
 	EraseCopies   bool     `json:"erase_copies"`
+	Encrypt       bool     `json:"encrypt"`
 	AdminPassword string   `json:"admin_password"`
 }
 
 // chosen maps candidate ids to the disks.
 func (s *Server) chosen(w http.ResponseWriter, r *http.Request, ids []string) ([]StorageCandidate, bool) {
-	rep, err := s.Disks.List(r.Context())
+	rep, err := s.listDisks(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return nil, false
@@ -295,6 +309,10 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return
 	}
 	if req.Goal == GoalArchive {
+		if req.Encrypt {
+			writeError(w, http.StatusBadRequest, "bad_request", "encrypt")
+			return
+		}
 		s.archiveDo(w, r, sess, privhelper.Request{Op: privhelper.OpArchiveCreate, ActorPassword: req.AdminPassword,
 			Pool: req.Name, Disks: devices, EraseCopies: req.EraseCopies}, true, http.StatusCreated)
 		return
@@ -303,10 +321,14 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
 	resp, ok := s.doWith(w, r, sess, s.Storage, privhelper.Request{
 		Op: privhelper.OpPoolCreate, ActorPassword: req.AdminPassword,
-		Pool: req.Name, Goal: req.Goal, Disks: devices, EraseCopies: req.EraseCopies,
+		Pool: req.Name, Goal: req.Goal, Disks: devices, EraseCopies: req.EraseCopies, Encrypt: req.Encrypt,
 	})
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"pool": req.Name, "plan": resp.Plan})
+	out := map[string]any{"pool": req.Name, "plan": resp.Plan}
+	if resp.RecoveryKey != "" {
+		out["recovery_key"] = resp.RecoveryKey
+	}
+	writeJSON(w, http.StatusCreated, out)
 }

@@ -285,7 +285,7 @@ func TestInstallNowFallsBackToTheDownloadedVersion(t *testing.T) {
 			e.fb.SetFail(cmd, "error: network is unreachable")
 		}
 		e.now()
-		if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Op != OpApply || le.Code != "" {
+		if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Op != OpApply || le.Code != CodeOffline {
 			t.Fatalf("asked %v: the failure is not shown: %+v", asked, le)
 		}
 		e.wantOffer(PhaseDownloaded, v2, v2.Digest)

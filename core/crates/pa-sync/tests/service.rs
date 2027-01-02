@@ -5,7 +5,7 @@
 //! stops it.
 
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -18,6 +18,7 @@ use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
+use pa_sync::account::AccountPeer as _;
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
     ALONE_FILE, InputRequest, PlatformBonjour, RemoteControl, RemoteInput, RemoteMusic,
@@ -36,6 +37,8 @@ struct TestLibrary {
     conn: Mutex<Connection>,
     replica: Mutex<Option<Replica>>,
     left: Mutex<Option<Left>>,
+    /// Something new that was no op.
+    brought: AtomicBool,
 }
 
 impl TestLibrary {
@@ -44,6 +47,7 @@ impl TestLibrary {
             conn: Mutex::new(pa_library::open_in_memory().unwrap()),
             replica: Mutex::new(None),
             left: Mutex::new(None),
+            brought: AtomicBool::new(false),
         })
     }
 
@@ -120,6 +124,10 @@ impl SyncLibrary for TestLibrary {
         };
         r.receive_into(&conn, op, now_ms())
             .map_err(|e| e.to_string())
+    }
+
+    fn chat_brought(&self) -> bool {
+        self.brought.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -339,8 +347,14 @@ fn a_removed_device_hears_of_it_and_can_come_back() {
     // The phone is away while the PC removes it.
     pc.service.unpair(phone.service.device_id()).unwrap();
     assert!(phone.service.is_paired());
+    // The PC restarts its node after a removal, and a dial to the old one is
+    // tried again only after a pause: on a busy machine, longer than the wait.
+    let mut told = Instant::now();
     introduce(&pc, &phone);
-    wait("the phone hears of it", Duration::from_secs(15), || {
+    wait("the phone hears of it", Duration::from_secs(30), || {
+        if told.elapsed() > Duration::from_secs(3) && introduce_running(&pc, &phone) {
+            told = Instant::now();
+        }
         !phone.service.is_paired() && !phone.service.is_running()
     });
     assert_eq!(*phone.library.left.lock().unwrap(), Some(Left::Removed));
@@ -418,6 +432,44 @@ fn keys_left_over_from_a_family_are_replaced_once() {
     let phone = open();
     assert!(phone.is_paired());
     assert_eq!(phone.fingerprint(), new);
+}
+
+/// BUG-724: the secrets outlive the files of an app that was in a family.
+/// Under the old id it would take its journal in the cloud for its own and
+/// begin it anew.
+#[test]
+fn a_reinstall_in_a_family_is_another_device() {
+    let store = Arc::new(MemoryStore::new());
+    let open = |dir: &std::path::Path| {
+        let config = ServiceConfig {
+            bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            ..ServiceConfig::new(dir, "Phone", DeviceClass::Mobile)
+        };
+        SyncService::open(config, store.clone(), TestLibrary::new()).unwrap()
+    };
+    let (first, second, third) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let phone = open(first.path());
+    let old = phone.device_id().to_owned();
+    let pc = app("PC", DeviceClass::Desktop, None);
+    phone.join(&pc.service.invite().unwrap().qr).unwrap();
+    drop(phone);
+
+    let phone = open(second.path());
+    let id = phone.device_id().to_owned();
+    assert_ne!(id, old);
+    assert!(!phone.is_paired());
+    // The journal under the old id is still its own.
+    assert!(phone.account_state().devices.contains(&old));
+    drop(phone);
+    // Once, and only after a family.
+    let phone = open(second.path());
+    assert_eq!(phone.device_id(), id);
+    drop(phone);
+    assert_eq!(open(third.path()).device_id(), id);
 }
 
 #[test]
@@ -1822,4 +1874,17 @@ fn the_next_code_outlives_the_pairing_before_it() {
         );
         tv.service.join(&next.qr).unwrap();
     }
+}
+
+/// BUG-725: what the library shows without an op (films another device has
+/// read) is told to the app, too.
+#[test]
+fn what_came_without_an_op_is_told_to_the_app() {
+    let (phone, _tablet) = family_of_two(None);
+    let events = phone.service.subscribe();
+    phone.library.brought.store(true, Ordering::SeqCst);
+    saw(&events, "change of the library", |e| {
+        matches!(e, ServiceEvent::LibraryChanged)
+    });
+    assert!(!phone.library.brought.load(Ordering::SeqCst));
 }

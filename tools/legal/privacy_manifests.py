@@ -47,11 +47,18 @@ ACCOUNT = {
     "UserID": (True, {"AppFunctionality"}),
     "DeviceID": (True, {"AppFunctionality"}),
 }
-APP = ACCOUNT | {
+#: The cloud copy of a subscriber, whose key our server keeps too (SUB-051).
+CLOUD = {
+    "ProductInteraction": (True, {"AppFunctionality"}),
+    "OtherUserContent": (True, {"AppFunctionality"}),
+}
+#: The bytes that went through our relay away from home (SUB-053).
+RELAY = {"OtherUsageData": (True, {"AppFunctionality"})}
+APP = ACCOUNT | CLOUD | RELAY | {
     "PurchaseHistory": (True, {"AppFunctionality"}),
     "PhotosorVideos": (True, {"AppFunctionality"}),
-    "OtherUsageData": (True, {"AppFunctionality"}),
-    "ProductInteraction": (False, {"Analytics"}),
+    # The count of installs as well.
+    "ProductInteraction": (True, {"Analytics", "AppFunctionality"}),
 }
 
 #: What the Swift and Objective-C sources call.
@@ -114,7 +121,7 @@ TARGETS = (
             "tools/bindings/PACore/Sources",
         ),
         CORE,
-        ACCOUNT,
+        ACCOUNT | CLOUD | RELAY,
     ),
     Target(f"{TV}/Privacy/TopShelf/PrivacyInfo.xcprivacy", (f"{TV}/TopShelf", f"{TV}/Shared")),
     Target("clients/apple/MPVLGPL/privacy/Libmpv.xcprivacy", native=CORE | {"SystemBootTime"}),

@@ -48,6 +48,7 @@ type raw struct {
 	rx, tx            uint64
 	sectRd, sectWr    uint64
 	memUsed, memTotal uint64
+	cores             int
 }
 
 func (s *Sampler) proc() string {
@@ -157,6 +158,11 @@ func read(proc string) raw {
 				}
 			}
 			r.cpuAll = all
+		}
+		for line := range bytes.Lines(b) { // cpu0, cpu1, …
+			if len(line) > 3 && bytes.HasPrefix(line, []byte("cpu")) && line[3] >= '0' && line[3] <= '9' {
+				r.cores++
+			}
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(proc, "meminfo")); err == nil {

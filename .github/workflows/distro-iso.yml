@@ -4,17 +4,12 @@
 # that it stays below 1.9 GiB and boot it in QEMU/OVMF up to the installer (serial
 # console smoke test). See distro/installer/README.md, section "Live-ISO".
 #
-# Fork-safe: read-only token, no secrets. The ISO itself is kept as an artifact only for
+# Fork-safe: read-only token; the only secret is the TMDB key, which a fork does not get. The ISO itself is kept as an artifact only for
 # runs on main and manual runs (to try on real hardware), not for pull requests.
 name: distro-iso
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
-  push:
-    branches: [main]
-    paths:
-      - "distro/**"
-      - ".github/workflows/distro-iso.yml"
   workflow_dispatch:
   schedule:
     - cron: "15 1 * * *"
@@ -63,7 +58,14 @@ jobs:
       - name: Build the ISO (OS image, installer image, image-builder generic-iso, size check)
         env:
           PR: ${{ github.event.pull_request.number }}
+          # The project's TMDB key (DEC-008, BUG-775); a pull request from a fork has none.
+          PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+          # SUB-044: the same address as in packaging/server.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            [ -n "$PA_TMDB_API_KEY" ] || { echo "::error::The secret PA_TMDB_API_KEY is missing: the server would find no posters"; exit 1; }
+          fi
           VERSION="${PR:+0.0.0-pr.$PR}"
           export VERSION="${VERSION:-$(distro/scripts/os-version.sh "iso$GITHUB_RUN_NUMBER")}"
           distro/scripts/build-iso.sh "$ISO_DIR"

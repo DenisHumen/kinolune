@@ -121,15 +121,7 @@ func writeSynced(path string, data []byte) error {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		return err
-	}
-	// Without this the power can take the new name away.
-	d, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	return errors.Join(d.Sync(), d.Close())
+	return renameSynced(tmp, path)
 }
 
 // --- what a change would give ---------------------------------------------------------
@@ -270,7 +262,11 @@ const (
 // rotates: one of the disks has platters.
 func rotates(devs []string) bool {
 	for _, d := range devs {
-		b, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(d), "queue/rotational"))
+		at, _ := filepath.EvalSymlinks(filepath.Join("/sys/class/block", filepath.Base(Backing(d))))
+		b, err := os.ReadFile(filepath.Join(at, "queue/rotational"))
+		if err != nil { // a partition: the disk is the folder above
+			b, err = os.ReadFile(filepath.Join(filepath.Dir(at), "queue/rotational"))
+		}
 		if err != nil || strings.TrimSpace(string(b)) != "0" {
 			return true
 		}
@@ -288,9 +284,17 @@ func (c *Creator) PlanChange(ctx context.Context, pool string, w Wish) (ChangePl
 	mnt := filepath.Join(c.Paths.Pools, pool)
 	h := Status(ctx, c.Run, c.Paths, pool, c.Exists)
 	refuse := ""
+	if x.Crypt != "" {
+		w.Add = slices.Clone(w.Add)
+		for i := range w.Add {
+			w.Add[i].Size -= min(w.Add[i].Size, luksHeader)
+		}
+	}
 	switch {
 	case !x.Mounted || h.ReadOnly:
 		return ChangePlan{Refuse: RefuseAway}, nil
+	case x.System && x.Encrypted && len(w.Add) > 0:
+		refuse = RefuseSystemOpen
 	case h.Change != nil, h.State == HealthRebuilding, h.State == HealthChecking:
 		refuse = RefuseBusy
 	case h.State != HealthOK:
@@ -443,7 +447,7 @@ btrfs filesystem show . | sed -n "s|.*devid *\([0-9]*\) .* path $new\$|\1|p"`
 
 // StartChange checks a wish once more, takes the new disks into the pool and
 // starts the job for the rest.
-func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (ChangePlan, error) {
+func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (_ ChangePlan, err error) {
 	plan, err := c.PlanChange(ctx, pool, w)
 	if err != nil {
 		return plan, err
@@ -453,6 +457,16 @@ func (c *Creator) StartChange(ctx context.Context, pool string, w Wish) (ChangeP
 	}
 	x := info(c.Paths, pool)
 	mnt := filepath.Join(c.Paths.Pools, pool)
+	if x.Crypt != "" && len(w.Add) > 0 {
+		if w.Add, err = c.encrypt(ctx, x.Name, x.Crypt, w.Add); err != nil {
+			return plan, err
+		}
+		defer func() {
+			if err != nil && LoadChange(c.Paths, x) == nil { // they have not joined
+				c.forgetVolumes(context.WithoutCancel(ctx), x.Crypt, w.Add)
+			}
+		}()
+	}
 	ch := &Change{Goal: plan.Then.Goal, From: x.Layout, To: plan.Then.Layout, Remove: w.Remove, Started: time.Now().UTC().Truncate(time.Second), Phase: PhaseConvert}
 	if mdLayoutRE.MatchString(x.Layout) {
 		ch.Phase, ch.Array = PhaseGrow, plan.Then.Disks
@@ -861,6 +875,16 @@ func (c *Creator) growArray(ctx context.Context, x Pool, ch *Change) error {
 	}
 	_, err := c.guarded(ctx, x, poolGuard+"exec btrfs filesystem resize max .", "", "")
 	return err
+}
+
+// ChangeProgress of the change that runs in pool, 0–1; -1: not known.
+func ChangeProgress(ctx context.Context, run Runner, p Paths, pool string) float64 {
+	x := info(p, pool)
+	ch := LoadChange(p, x)
+	if ch == nil {
+		return -1
+	}
+	return changing(ctx, run, p, x, ch).Progress
 }
 
 // changing fills in how far the noted change of a pool is.

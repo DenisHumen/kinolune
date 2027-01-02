@@ -5,6 +5,7 @@ package backup
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base32"
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,16 +40,21 @@ const (
 	FailCanceled = "canceled" // the owner stopped the job
 	FailDamaged  = "damaged"  // the check found errors
 	FailMismatch = "mismatch" // restored files differ
+	FailHostKey  = "host_key" // another machine answers there
+	FailNoShell  = "no_shell" // our key has to be added by hand
 	FailOther    = "other"
 )
 
-// ResticError is a failed run of restic.
+// ResticError is a failed run of restic, or of the Program of OpenSSH.
 type ResticError struct {
-	Exit int
-	Text string
+	Program string
+	Exit    int
+	Text    string
 }
 
-func (e *ResticError) Error() string { return fmt.Sprintf("restic: %s (exit %d)", e.Text, e.Exit) }
+func (e *ResticError) Error() string {
+	return fmt.Sprintf("%s: %s (exit %d)", cmp.Or(e.Program, "restic"), e.Text, e.Exit)
+}
 
 // failure with a code of its own.
 type failure struct {
@@ -73,7 +80,11 @@ func ErrorCode(err error) string {
 		}
 		return FailOther
 	}
-	switch r.Exit {
+	exit := r.Exit
+	if r.Program != "" {
+		exit = 0 // means something else there
+	}
+	switch exit {
 	case 3:
 		return FailPartial
 	case 10:
@@ -93,11 +104,14 @@ func ErrorCode(err error) string {
 		return false
 	}
 	switch {
+	case has("host key verification failed", "remote host identification has changed", "no matching host key type"):
+		return FailHostKey
 	case has("no space left", "disk quota exceeded", "storage cap", "quota"):
 		return FailFull
-	case has("access denied", "accessdenied", "forbidden", "invalidaccesskeyid", "signaturedoesnotmatch", "access key", "unauthorized"):
+	case has("access denied", "accessdenied", "forbidden", "invalidaccesskeyid", "signaturedoesnotmatch", "access key", "unauthorized", "permission denied (", "permission denied, please", "too many authentication failures"):
 		return FailAuth
-	case has("no such host", "connection refused", "network is unreachable", "no route to host", "i/o timeout", "tls:", "x509", "connection reset", "deadline exceeded"):
+	case has("no such host", "connection refused", "network is unreachable", "no route to host", "i/o timeout", "tls:", "x509", "connection reset", "deadline exceeded", "could not resolve hostname",
+		"connection timed out", "connection closed", "closed by remote host", "broken pipe", "connection lost", "unable to start the sftp session"):
 		return FailNetwork
 	// Only what restic itself says about the content of the repository: a
 	// disk that went away or a name it cannot find is no damage.
@@ -148,7 +162,8 @@ func (t *tail) text() string {
 
 // ExecRestic runs the real restic.
 func ExecRestic(ctx context.Context, env []string, out io.Writer, args ...string) error {
-	cmd := exec.CommandContext(ctx, "restic", args...)
+	env, ssh := sftpArgs(env)
+	cmd := exec.CommandContext(ctx, "restic", append(ssh, args...)...)
 	cmd.Env = append([]string{"PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8"}, env...)
 	// SIGINT first: restic removes its lock.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -190,6 +205,13 @@ func (m *Manager) env(ctx context.Context, t Target, sec Secret, passwordFile st
 			env = append(env, "AWS_DEFAULT_REGION="+t.Region)
 		}
 	}
+	if t.Kind == KindSFTP {
+		opts, err := m.sshOptions(t)
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, sftpArgsEnv+"="+strings.Join(append(opts, "-o", "BatchMode=yes"), " "))
+	}
 	return env, nil
 }
 
@@ -208,6 +230,10 @@ func (m *Manager) feature(ctx context.Context) bool {
 func (m *Manager) repository(t Target) string {
 	if t.Kind == KindS3 {
 		return "s3:" + strings.TrimSuffix(t.Endpoint, "/") + "/" + t.Bucket + "/" + t.Prefix
+	}
+	if t.Kind == KindSFTP {
+		// One slash: from the home folder; two: from the root.
+		return "sftp://" + t.User + "@" + net.JoinHostPort(t.Host, t.port()) + "/" + t.Path
 	}
 	return filepath.Join(m.mountPoint(t.ID), Folder, t.Folder)
 }

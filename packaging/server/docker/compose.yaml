@@ -59,6 +59,8 @@ services:
     cap_add:
       - SETUID
       - SETGID
+      # A film sent from the app becomes yours, not root's (SRV-037).
+      - CHOWN
       - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
@@ -75,6 +77,12 @@ services:
     # group_add:
     #   - "${RENDER_GID:-105}"
     #   - "${VIDEO_GID:-44}"
+    # A Blu-ray or DVD in the drive of this machine, watched on your devices: the
+    # same with the drive and its group (ls -ln /dev/sr0).
+    # devices:
+    #   - /dev/sr0:/dev/sr0:r
+    # group_add:
+    #   - "${CDROM_GID:-24}"
     # NVIDIA: needs nvidia-container-toolkit and `nvidia-ctk cdi generate`.
     # deploy:
     #   resources:

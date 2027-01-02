@@ -283,7 +283,7 @@ Future<void> showAddToMusicPlaylist(
                   art: PlaylistCovers(
                     music: music,
                     playlist: p,
-                    builder: (covers) =>
+                    builder: (covers, _) =>
                         PlaylistArt(name: p.name, covers: covers),
                   ),
                   onTap: () => Navigator.pop(context, p),
@@ -783,9 +783,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final music = _music;
     final id = _playlist.id;
-    final after = [
-      for (final t in _tracks.skipWhile((t) => t.id != track.id).skip(1)) t.id,
-    ];
+    final order = [for (final t in _tracks) t.id];
     if (!await music.removeFromMusicPlaylist(id, track.id)) return;
     final undone = await showUndoSnack(
       messenger,
@@ -793,13 +791,9 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
       undoLabel: l.commonUndo,
     );
     if (!undone) return;
-    // The library adds to the end: what stood after the track follows it.
+    // The library adds to the end.
     await music.addToMusicPlaylist(id, track.id);
-    for (final next in after) {
-      if (await music.removeFromMusicPlaylist(id, next)) {
-        await music.addToMusicPlaylist(id, next);
-      }
-    }
+    await music.reorderMusicPlaylist(id, order);
   }
 
   @override

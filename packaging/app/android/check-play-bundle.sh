@@ -7,7 +7,8 @@
 #
 # Every ABI has the core, the Dart code, libmpv and libsmb2; 64-bit libraries
 # are aligned to 16 KB pages; nothing of the full flavor is inside; the store
-# billing is; the demo clips are.
+# billing is; the demo clips are. With BUNDLETOOL also: no device is left out
+# for a camera or a microphone it does not have.
 set -euo pipefail
 
 aab="${1:?check-play-bundle.sh <bundle.aab>}"
@@ -35,6 +36,14 @@ done
 
 if grep -a -q -F -e REQUEST_INSTALL_PACKAGES -e InstallResultReceiver -r "$work/base/manifest"; then
     bad "the in-app updater is in the manifest (PKG-018)"
+fi
+if grep -a -q -F android.permission.RECORD_AUDIO -r "$work/base/manifest"; then
+    bad "the app asks for the microphone, which it never uses (BUG-662)"
+fi
+if [ -n "${BUNDLETOOL:-}" ]; then
+    # What is required here hides the app from TV boxes and tablets without it.
+    need="$(java -jar "$BUNDLETOOL" dump manifest --bundle "$aab" | tr '\n' ' ' | grep -oE '<uses-feature[^>]*>' | grep -v 'required="false"' || true)"
+    [ -z "$need" ] || bad "Google Play hides the app from devices without: $need (BUG-662)"
 fi
 grep -a -q -F com.android.vending.BILLING -r "$work/base/manifest" || bad "no Play Billing in the manifest: nothing can be bought"
 compgen -G "$work/base/assets/flutter_assets/assets/demo-clips/*.mp4" > /dev/null || bad "no demo clips (tools/demo/clips.py)"

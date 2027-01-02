@@ -19,18 +19,23 @@
 //!   are closed with `unauthorized`, its sessions end (SRV-003), the family
 //!   key rotates, and connected members get the new roster and key.
 
+mod account;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::extract::ws::{Message as WsMessage, WebSocket};
+use pa_pairing::account::is_account;
 use pa_pairing::pair::{Invitation, Inviter, Joiner, PairMessage, code};
 use pa_pairing::{Device, DeviceIdentity, DeviceKind, Family, FamilyUpdate};
 use pa_secrets::{EncryptedFileStore, SecretKey, SecretStore, SecretString};
 use pa_sync::lan::join::{AccountKey, JoinAsk};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
+
+pub(crate) use account::AccountDevice;
 
 use crate::Error;
 use crate::config::{ENV_SECRETS_KEY_FILE, SecretsConfig};
@@ -425,6 +430,21 @@ impl Pairing {
         keys.into_iter().filter_map(AccountKey::from_hex).collect()
     }
 
+    /// Forgets the keys of devices that are in the family no more: its
+    /// people may be others now.
+    fn forget_marks_of_strangers(&self) {
+        let here: BTreeSet<String> = {
+            let family = self.family();
+            let active = family.roster().active();
+            active.map(|m| m.device_id.clone()).collect()
+        };
+        self.change_marks(|marks| {
+            let before = marks.len();
+            marks.retain(|device, _| here.contains(device));
+            marks.len() != before
+        });
+    }
+
     /// Changes the keys and saves them if `change` says so.
     fn change_marks(&self, change: impl FnOnce(&mut BTreeMap<String, AccountMark>) -> bool) {
         let mut marks = lock(&self.inner.marks);
@@ -445,17 +465,25 @@ impl Pairing {
         }
     }
 
-    /// The device list, newest first.
+    /// The device list, newest first; the owner's account in the family is
+    /// none (SUB-044).
     pub fn devices(&self) -> Vec<Device> {
-        self.family().roster().devices()
+        let mut all = self.family().roster().devices();
+        all.retain(|d| !is_account(&d.device_id));
+        all
     }
 
     /// Revokes `device_id`, rotates the family key, closes the device's
-    /// connections and sends the others the new key. Blocking (saves).
+    /// connections and sends the others the new key. The device may have kept
+    /// the keys of the account (SUB-044): they let nobody in any more, and a
+    /// device that is signed in leaves new ones. Blocking (saves).
     pub fn revoke(&self, device_id: &str) -> Result<(), pa_pairing::Error> {
         {
             let mut family = self.family();
             family.revoke(device_id, now_ms())?;
+            if let Err(e) = family.drop_account(now_ms()) {
+                tracing::error!(error = %e, "pairing: the account stays in the family");
+            }
             self.save(&family);
         }
         self.set_account_mark(device_id, None);
@@ -464,6 +492,27 @@ impl Pairing {
             .inner
             .events
             .send(FamilyEvent::Revoked(vec![device_id.to_owned()]));
+        let _ = self.inner.events.send(FamilyEvent::Changed);
+        Ok(())
+    }
+
+    /// Whether a new device that signs in to the account of the family gets
+    /// in by itself: also when this server is not signed in (SUB-044).
+    pub(crate) fn account_lets_in(&self) -> bool {
+        self.family().account().is_some()
+    }
+
+    /// The account lets nobody in any more; the devices stay. A device that
+    /// is still signed in opens the family to it again. Blocking (saves).
+    pub(crate) fn close_account(&self) -> Result<(), pa_pairing::Error> {
+        {
+            let mut family = self.family();
+            if !family.drop_account(now_ms())? {
+                return Ok(());
+            }
+            self.save(&family);
+        }
+        tracing::info!("pairing: the account lets nobody in any more");
         let _ = self.inner.events.send(FamilyEvent::Changed);
         Ok(())
     }
@@ -526,8 +575,10 @@ impl Pairing {
     /// `family` is the family's device list as the device knows it (JSON of
     /// [`pa_pairing::Roster`]). Every record in it is signed by a member, so
     /// the device proves that the family let it in; a device revoked here
-    /// stays revoked. The list is taken over only when the proof holds.
-    /// Blocking (saves).
+    /// stays revoked. The list is taken over only when the proof holds and
+    /// `allowed` says that this account lets devices in: whoever cannot sign
+    /// in changes nothing here. Blocking (saves).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn verify_account(
         &self,
         device: &str,
@@ -536,6 +587,7 @@ impl Pairing {
         sig: &str,
         user: &str,
         family: Option<&str>,
+        allowed: bool,
     ) -> Result<(), pa_pairing::Error> {
         let fingerprint = self
             .tls_fingerprint()
@@ -560,7 +612,9 @@ impl Pairing {
         let mut copy = self.family().duplicate();
         copy.apply_update(&update)?;
         sign_in.verify(copy.roster(), sig)?;
-        self.take_update(device, &update);
+        if allowed {
+            self.take_update(device, &update);
+        }
         Ok(())
     }
 
@@ -810,7 +864,12 @@ impl Pairing {
 /// Whether this server may go to the family `theirs`: it has no devices, or
 /// it is in that family already.
 fn may_join(current: &Family, theirs: Option<&str>) -> bool {
-    current.roster().active().count() <= 1 || theirs == Some(current.family_id())
+    let devices = current
+        .roster()
+        .active()
+        .filter(|m| !is_account(&m.device_id))
+        .count();
+    devices <= 1 || theirs == Some(current.family_id())
 }
 
 async fn send(socket: &mut WebSocket, msg: &PairMessage) {

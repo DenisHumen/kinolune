@@ -24,8 +24,15 @@ final class CloudSync: ObservableObject {
     struct Pace {
         var every: Duration = .seconds(300)
         var settle: Duration = .seconds(1)
-        /// The first wait after a failure; doubles up to `every`.
+        /// While another device has to be opened first: how often this one
+        /// looks whether it was.
+        var look: Duration = .seconds(12)
+        /// The first wait after a failure; doubles up to `every`, but not
+        /// over ``longest``.
         var retry: Duration = .seconds(5)
+        /// BUG-806: the system does not tell when only the internet behind
+        /// the router went away and came back.
+        static let longest: Duration = .seconds(60)
     }
 
     static let off = FamilyCloud(
@@ -36,6 +43,14 @@ final class CloudSync: ObservableObject {
     /// Why the last round did not start (``AccountError/code``).
     @Published private(set) var blocked: String?
     @Published private(set) var busy = false
+    /// How the account and the devices of the person stand (SUB-051); nil:
+    /// not known yet.
+    @Published private(set) var step: FamilyAccount?
+    /// BUG-798: the step is being asked for, and whether the last try was lost.
+    @Published private(set) var joining = false
+    @Published private(set) var joinFailed = false
+    /// The person read ``step`` and said «Not now».
+    @Published private(set) var later = false
 
     private let account: AccountModel
     private let pace: Pace
@@ -50,6 +65,9 @@ final class CloudSync: ObservableObject {
     private var retrying: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
     private var news: Task<Void, Never>?
+    private var looking: Task<Void, Never>?
+    /// How often the switch was set: who used it during a step keeps it so.
+    private var switched = 0
     /// This device's id in its family; nil: it has none.
     private var familyID: String?
     /// Whom the open news take the remote's frames for; nil: nobody.
@@ -62,6 +80,7 @@ final class CloudSync: ObservableObject {
         self.account = account
         self.pace = pace
         account.onChange = { [weak self] in self?.accountChanged() }
+        account.onSignIn = { [weak self] in Task { await self?.signedIn() } }
     }
 
     var isListening: Bool { news != nil }
@@ -82,16 +101,84 @@ final class CloudSync: ObservableObject {
         could = can
         listen()
         await runNow()
+        await join()
     }
+
+    /// SUB-051: with Kinolune+ this Apple TV comes to the person's other
+    /// devices by itself, also while they are off, and cloud sync goes on.
+    /// `agreed` and `moves` answer ``FamilyAccount/ask`` and
+    /// ``FamilyAccount/separate``.
+    func join(agreed: Bool = false, moves: Bool = false) async {
+        guard !joining, let service, account.cloudAllowed, let base = account.backend?.baseURL,
+            let id = account.account?.id
+        else { return }
+        looking?.cancel()
+        joining = true
+        defer { joining = false }
+        var lookAgain = true
+        let synced = status.enabled
+        let switched = switched
+        do {
+            let token = try await account.cloudToken()
+            let step = try await Task.detached(priority: .userInitiated) {
+                try service.accountStep(base: base, account: id, token: token, agreed: agreed, moves: moves)
+            }.value
+            if step != self.step { later = false }
+            self.step = step
+            joinFailed = false
+            lookAgain = step == .waiting
+            // BUG-798: ready and off: linked at home before the sign-in, or the
+            // app was closed right after it joined. Who switched it off gets
+            // ``FamilyAccount/off`` instead.
+            if step == .joined || step == .created || (step == .ready && !status.enabled) {
+                await readFamily()
+                if status.enabled {
+                    await runNow()
+                } else if !synced, switched == self.switched {
+                    // Else the person switched it off meanwhile.
+                    await setEnabled(true)
+                }
+            }
+        } catch {
+            print("Account step: \(error)")
+            joinFailed = account.cloudAllowed
+        }
+        guard lookAgain, foreground else { return }
+        looking = Task { [weak self, look = pace.look] in
+            guard (try? await Task.sleep(for: look)) != nil else { return }
+            // Not in the task that waited: the next look cancels this one.
+            Task { await self?.join() }
+        }
+    }
+
+    func notNow() { later = true }
+
+    /// The person signed in here: a removed Apple TV may come back.
+    func signedIn() async {
+        guard let service else { return }
+        await Task.detached { service.accountForgive() }.value
+        await join()
+    }
+
+    /// The last round was lost, and another one comes by itself.
+    var roundFailed: Bool {
+        guard status.enabled, account.cloudAllowed else { return false }
+        return blocked != nil || (status.lastError != nil && status.lastError != "unpaired")
+    }
+
+    private var settled: Bool { step == .ready || step == .joined || step == .created }
 
     func setEnabled(_ on: Bool) async {
         guard let service else { return }
+        switched += 1
         await call { try service.setCloudSync(on) }
         could = can
         failures = 0
         tick()
         await runNow()
         listen()
+        // BUG-727: switched off here, this Apple TV did not join either.
+        if on, status.enabled, !settled { await join() }
     }
 
     /// One round now; during a round, one more right after it.
@@ -147,6 +234,7 @@ final class CloudSync: ObservableObject {
         Task {
             await readFamily()
             listen()
+            await join()
         }
     }
 
@@ -157,13 +245,29 @@ final class CloudSync: ObservableObject {
         could = can
         listen()
         go()
-        Task { await account.refreshIfOlder(than: 15 * 60) }
+        Task {
+            // BUG-801: bought or renewed a moment ago on the phone.
+            await account.refreshIfOlder(than: account.cloudAllowed ? 15 * 60 : 30)
+            if !settled { await join() }
+        }
+    }
+
+    /// BUG-806: the network is back or another one: nothing waits for its
+    /// next try, and the open request may be dead.
+    func networkChanged() {
+        guard foreground else { return }
+        failures = 0
+        closeNews()
+        could = can
+        listen()
+        go()
     }
 
     /// tvOS suspends the app: no open request, but what was changed just now
     /// still goes out.
     func hide() {
         foreground = false
+        looking?.cancel()
         listen()
         guard settling != nil || busy, can else { return }
         let app = UIApplication.shared
@@ -201,12 +305,19 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func backoff(_ failures: Int) -> Duration {
-        min(pace.retry * (1 << (min(failures, 10) - 1)), pace.every)
+    func backoff(_ failures: Int) -> Duration {
+        min(pace.retry * (1 << (min(failures, 10) - 1)), pace.every, Pace.longest)
     }
 
     private func accountChanged() {
         allowAway()
+        if !account.cloudAllowed {
+            step = nil
+            joinFailed = false
+            looking?.cancel()
+        } else if !settled {
+            Task { await join() }
+        }
         let can = can
         guard can != could else { return listen() }
         could = can

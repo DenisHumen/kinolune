@@ -25,6 +25,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
@@ -46,6 +47,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/tv_focus.dart' show TvFocus;
 import 'detail_actions.dart';
 import 'twitch/stream_parts.dart';
 import 'twitch/twitch_archive_screens.dart';
@@ -854,8 +856,10 @@ class _LeadStream extends StatelessWidget {
     final several =
         live.length >= 2 &&
         !multiviewIsPhone(FormFactorScope.of(context), screen);
+    // A TV shows the first shelf whole, with the names of its channels
+    // (DSN-072).
     final height = d.isTv
-        ? screen.height * .74
+        ? screen.height - twitchTvShelfHeight(context)
         : compact
         ? (screen.height * .62).clamp(400.0, 580.0)
         : (screen.height * .68).clamp(420.0, 860.0);
@@ -866,7 +870,8 @@ class _LeadStream extends StatelessWidget {
           picture: stream.preview(1920, 1080),
           seed: 'live-${stream.login}',
           height: height,
-          top: d.safeTop(context) + 72,
+          top: d.safeTop(context) + (d.isTv ? 54 : 72),
+          bottom: d.isTv ? 10 : null,
           onTap: watch,
           words: AnimatedSwitcher(
             duration: PaMotion.of(context).fast,
@@ -1524,10 +1529,38 @@ class _SearchTabState extends State<_SearchTab> {
   final _controller = TextEditingController();
   final _debounce = Debouncer(const Duration(milliseconds: 250));
   Future<TwitchSearchResults>? _results;
+  final _field = FocusNode(debugLabel: 'twitch-search');
+  final _add = FocusNode(debugLabel: 'twitch-add');
+
+  /// The field is as wide as the page: what lies under its middle is the
+  /// second button, «Add» comes first (BUG-823).
+  KeyEventResult _down(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent ||
+        e.logicalKey != LogicalKeyboardKey.arrowDown ||
+        _add.context == null) {
+      return KeyEventResult.ignored;
+    }
+    TvFocus.toRow(_add, TraversalDirection.down);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Whoever pressed «Search» is going to type: the focus was left on the
+    // button, or went to whatever was beside it (BUG-822).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final d = KDensity.of(context);
+      if (d.isTv || d.formFactor == FormFactor.desktop) _field.requestFocus();
+    });
+  }
 
   @override
   void dispose() {
     _debounce.dispose();
+    _field.dispose();
+    _add.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -1614,24 +1647,31 @@ class _SearchTabState extends State<_SearchTab> {
             alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: NamedField(
-                name: l.twitchSearchHint,
-                controller: _controller,
-                child: TextField(
-                  autocorrect: false,
-                  key: const ValueKey('twitch-search-field'),
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onKeyEvent: d.isTv ? _down : null,
+                child: NamedField(
+                  name: l.twitchSearchHint,
                   controller: _controller,
-                  autofocus: !d.isPhone,
-                  textInputAction: TextInputAction.search,
-                  decoration: searchDecoration(
-                    hintText: l.twitchSearchHint,
-                    prefixIcon: const Icon(Icons.search_rounded),
+                  child: TextField(
+                    autocorrect: false,
+                    key: const ValueKey('twitch-search-field'),
+                    controller: _controller,
+                    focusNode: _field,
+                    autofocus: !d.isPhone,
+                    textInputAction: TextInputAction.search,
+                    decoration: searchDecoration(
+                      hintText: l.twitchSearchHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                    ),
+                    onChanged: (q) => _debounce(() => _search(q)),
+                    onSubmitted: (q) {
+                      _search(q);
+                      _remember();
+                    },
                   ),
-                  onChanged: (q) => _debounce(() => _search(q)),
-                  onSubmitted: (q) {
-                    _search(q);
-                    _remember();
-                  },
                 ),
               ),
             ),
@@ -1680,6 +1720,7 @@ class _SearchTabState extends State<_SearchTab> {
                       children: [
                         KButton(
                           key: const ValueKey('twitch-add-by-name'),
+                          focusNode: _add,
                           label: l.twitchAddChannel(add),
                           icon: Icons.star_outline_rounded,
                           onPressed: () async {

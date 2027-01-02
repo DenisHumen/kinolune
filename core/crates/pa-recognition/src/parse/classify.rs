@@ -258,9 +258,11 @@ fn push_episode(eps: &mut Vec<EpisodeNumber>, n: u32, range: bool) -> Option<()>
     Some(())
 }
 
-/// Episode list after the first number: `e02`, `-03`, `-e03`, `x02`, `v2`.
+/// Episode list after the first number: `e02`, `-03`, `-e03`, `x02`, `v2`,
+/// and the same season once more: `-s01e03`, `-1x03`.
 fn episode_tail(
     c: &mut Cur<'_>,
+    season: Option<u32>,
     eps: &mut Vec<EpisodeNumber>,
     x_style: bool,
 ) -> Option<Option<u32>> {
@@ -275,6 +277,23 @@ fn episode_tail(
         }
         let plus = c.eat(b'+');
         let range = !plus && c.eat(b'-');
+        if range && let Some(season) = season {
+            let start = c.i;
+            let marked = x_style || c.eat(b's');
+            let mark = if x_style { b'x' } else { b'e' };
+            if marked
+                && let Some(s) = c.num(4)
+                && c.eat(mark)
+            {
+                let n = c.num(4)?;
+                // Into another season: only the first number is certain.
+                if s == season {
+                    push_episode(eps, n, true)?;
+                }
+                continue;
+            }
+            c.i = start;
+        }
         let sep = c.eat(b'e') || (x_style && c.eat(b'x')) || plus;
         if !range && !sep {
             return None;
@@ -317,7 +336,7 @@ fn parse_sxxexx(lower: &str) -> Option<Tag> {
     }
     let first = c.num(4)?;
     let mut eps = vec![EpisodeNumber::whole(first)];
-    let version = episode_tail(&mut c, &mut eps, false)?;
+    let version = episode_tail(&mut c, Some(season), &mut eps, false)?;
     Some(Tag::SeasonEp {
         season: Some(season),
         episodes: eps,
@@ -348,7 +367,7 @@ fn parse_nxnn(lower: &str) -> Option<Tag> {
     }
     let first = c.num(4)?;
     let mut eps = vec![EpisodeNumber::whole(first)];
-    let version = episode_tail(&mut c, &mut eps, true)?;
+    let version = episode_tail(&mut c, Some(season), &mut eps, true)?;
     Some(Tag::SeasonEp {
         season: Some(season),
         episodes: eps,
@@ -378,7 +397,7 @@ fn parse_episode_glued(lower: &str) -> Option<Tag> {
             version: None,
         });
     }
-    let version = episode_tail(&mut c, &mut eps, false)?;
+    let version = episode_tail(&mut c, None, &mut eps, false)?;
     Some(Tag::SeasonEp {
         season: None,
         episodes: eps,
@@ -1619,6 +1638,11 @@ mod tests {
         assert_eq!(parse_sxxexx("s02"), Some(Tag::Season(2)));
         assert_eq!(parse_nxnn("1x06-07"), Some(ep(Some(1), &[6, 7])));
         assert_eq!(parse_nxnn("1x01x02"), Some(ep(Some(1), &[1, 2])));
+        assert_eq!(parse_nxnn("3x01-3x02"), Some(ep(Some(3), &[1, 2])));
+        assert_eq!(parse_nxnn("3x01-3"), Some(ep(Some(3), &[1, 2, 3])));
+        assert_eq!(parse_nxnn("3x10-4x01"), Some(ep(Some(3), &[10])));
+        assert_eq!(parse_sxxexx("s01e01-s01e02"), Some(ep(Some(1), &[1, 2])));
+        assert_eq!(parse_sxxexx("s01e10-s02e01"), Some(ep(Some(1), &[10])));
         assert_eq!(parse_sxxexx("s01e03-e01"), None);
         assert_eq!(parse_sxxexx("steins"), None);
     }

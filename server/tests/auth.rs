@@ -457,6 +457,34 @@ async fn device_pin_profiles_and_revocation() {
     let kid_id = r.json()["id"].as_str().unwrap().to_owned();
     assert_eq!(r.json()["has_pin"], true);
     assert_eq!(r.json()["has_password"], false);
+    assert_eq!(r.json()["sessions"], 0);
+
+    // The list tells who is signed in: the sign-in of the setup, a second
+    // one with the password, and one less after it ends.
+    let open = async || {
+        let r = server
+            .call("GET", "/api/v1/users", Some(admin_bearer), None)
+            .await;
+        let users = r.json()["users"].as_array().unwrap().clone();
+        let of = |kid| {
+            let of = |u: &&serde_json::Value| (u["id"] == kid_id.as_str()) == kid;
+            users.iter().find(of).unwrap()["sessions"].clone()
+        };
+        (of(false), of(true))
+    };
+    assert_eq!(open().await, (json!(1), json!(0)));
+    let second = server.login("Admin", ADMIN_PASSWORD).await.json();
+    assert_eq!(open().await, (json!(2), json!(0)));
+    let r = server
+        .call(
+            "POST",
+            "/api/v1/auth/logout",
+            None,
+            Some(json!({"refresh_token": second["refresh_token"]})),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(open().await, (json!(1), json!(0)));
 
     // The TV pairs (SYNC-005) and signs in with its device key.
     let family = pair_device(&server).await;
@@ -808,11 +836,12 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     );
     assert!(!server.pairing.is_active("laptop"), "nothing taken over");
 
-    // The owner has not allowed it: known now, but not as the owner.
-    let r = sign_in(&laptop, Some(&list), "Admin").await;
-    assert_eq!(r.status, 403, "{}", r.body);
-    assert!(server.pairing.is_active("laptop"));
-    assert_eq!(sign_in(&laptop, None, "Nobody").await.status, 403);
+    // The owner has not allowed it: whoever cannot sign in changes nothing.
+    for user in ["Admin", "Nobody"] {
+        let r = sign_in(&laptop, Some(&list), user).await;
+        assert_eq!(r.status, 403, "{}", r.body);
+        assert!(!server.pairing.is_active("laptop"));
+    }
 
     assert_eq!(allow(&bearer, true).await, 200);
     let me = server
@@ -823,11 +852,12 @@ async fn a_new_device_of_the_family_signs_in_as_the_owner() {
     // challenge on, or for another account: of no use here.
     let foreign_cert = format!("sha256:{}", "ab".repeat(32));
     for (as_signed, seen) in [("Admin", foreign_cert.as_str()), ("Kid", own.as_str())] {
-        let r = signed(&laptop, None, "Admin", as_signed, seen).await;
+        let r = signed(&laptop, Some(&list), "Admin", as_signed, seen).await;
         assert_eq!(r.status, 401, "{}", r.body);
     }
-    let r = sign_in(&laptop, None, "admin").await;
+    let r = sign_in(&laptop, Some(&list), "admin").await;
     assert_eq!(r.status, 200, "{}", r.body);
+    assert!(server.pairing.is_active("laptop"));
     let tokens = r.json();
     assert_eq!(tokens["scope"], "member");
     let device = token(&tokens, "access_token").to_owned();

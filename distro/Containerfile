@@ -39,6 +39,7 @@ COPY admin/ /src/admin/
 RUN cd /src/admin && \
     export GOTOOLCHAIN=local GOFLAGS="-trimpath -mod=readonly" GOCACHE=/tmp/gocache GOPATH=/tmp/gopath && \
     CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-admin ./cmd/alpha-admin && \
+    CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-admin-files ./cmd/alpha-admin-files && \
     CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-auth ./cmd/alpha-admin-auth && \
     CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-priv ./cmd/alpha-admin-priv && \
     CGO_ENABLED=0 go build -ldflags=-s -o /out/alpha-notify ./cmd/alpha-notify
@@ -76,9 +77,19 @@ FROM ${BASE_IMAGE} AS media-build
 RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
 COPY --from=media-src / /src/
 ARG MEDIA_JOBS=4
-RUN --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
+# BUG-775: the project's TMDB key (DEC-008), baked in as in packaging/server/Dockerfile:
+# without it the server finds no posters and no descriptions. A build secret, so that it
+# is in no layer and no history. Engines do not look at secrets when they reuse a layer:
+# MEDIA_KEY says whether there is one.
+ARG MEDIA_KEY=none
+# SUB-044: where the server signs in to the owner's account; empty: it has no sign-in.
+ARG KINOLUNE_ACCOUNT_URL=
+RUN --mount=type=secret,id=tmdb \
+    --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
     --mount=type=cache,id=alpha-media-target,target=/src/target \
-    cd /src && \
+    cd /src && echo "TMDB key: ${MEDIA_KEY}" && \
+    CARGO_PA_TMDB_API_KEY="$(cat /run/secrets/tmdb 2>/dev/null || true)" \
+    KINOLUNE_ACCOUNT_URL="${KINOLUNE_ACCOUNT_URL}" \
     CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
     cargo build --locked --release -j "${MEDIA_JOBS}" -p pa-server --features twitch --bin alpha-media && \
     install -D -m 0755 target/release/alpha-media /out/alpha-media
@@ -155,6 +166,8 @@ RUN set -eux; \
     dnf clean all; \
     rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
 
+# openh264 is Cisco's build, not for an image of ours (LEGAL-010): noopenh264 of Fedora has the
+# same library without the codec, and dnf takes either of them (BUG-773).
 # hadolint ignore=DL3041
 RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     set -eux; \
@@ -162,6 +175,7 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     cp -a "${subs}" /tmp/subs_dist.base; \
     dnf -y install --setopt=install_weak_deps=False \
         --exclude='kde-settings*' --exclude=plasma-lookandfeel-fedora --exclude='fedora-logos*' \
+        --exclude=openh264 \
         /run/settings/noarch/*.rpm \
         $(grep -Ev '^\s*(#|$|iwl)' /usr/share/alpha/packages.txt); \
     # As on Server: keep the path substitutions of the bootc base (DIST-008).
@@ -174,6 +188,9 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
 # everything that changes with every version: 120 MB that an update need not download again.
 COPY branding/plymouth/ /usr/share/plymouth/themes/
 COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+# The recovery screen is in the initramfs as well (DIST-039).
+COPY rootfs/usr/lib/dracut/modules.d/95kinolune-recovery/ /usr/lib/dracut/modules.d/95kinolune-recovery/
+COPY rootfs/usr/libexec/alpha/kinolune-recovery /usr/libexec/alpha/kinolune-recovery
 RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
 
 # The app: a local package (build-image.sh, APP_RPM=...) or the signed DNF
@@ -193,7 +210,7 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
             > /etc/yum.repos.d/kinolune-build.repo; \
         app="kinolune${KINOLUNE_VERSION:+-${KINOLUNE_VERSION}}"; \
     fi; \
-    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' "${app}"; \
+    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --exclude=openh264 "${app}"; \
     # The app is updated together with the image, not by dnf.
     rm -f /etc/yum.repos.d/kinolune-build.repo /etc/yum.repos.d/kinolune.repo; \
     test -x /opt/kinolune/kinolune; \
@@ -315,13 +332,16 @@ RUN set -eux; \
 # everything that changes with every version: 120 MB that an update need not download again.
 COPY branding/plymouth/ /usr/share/plymouth/themes/
 COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+# The recovery screen is in the initramfs as well (DIST-039).
+COPY rootfs/usr/lib/dracut/modules.d/95kinolune-recovery/ /usr/lib/dracut/modules.d/95kinolune-recovery/
+COPY rootfs/usr/libexec/alpha/kinolune-recovery /usr/libexec/alpha/kinolune-recovery
 RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
 
 COPY rootfs/ /
 # Update agent (DIST-009), see distro/updated/README.md.
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 # Admin backend (DIST-013), see distro/admin/README.md.
-COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-priv /out/alpha-notify /usr/libexec/alpha/
+COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-files /out/alpha-admin-priv /out/alpha-notify /usr/libexec/alpha/
 # Terminal interface (DIST-039), see distro/console/README.md.
 COPY --from=console-build /out/kinolune-console /usr/bin/kinolune-console
 COPY --from=console-build /out/licenses/ /usr/share/licenses/kinolune-console/
@@ -380,17 +400,22 @@ RUN set -eux; \
     systemctl mask boot.automount; \
     # chpasswd of the admin helper runs in its own SELinux domain (BUG-382).
     # The recovery login may hand over to sulogin (BUG-381).
-    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil; \
+    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil \
+        /usr/share/alpha/selinux/kinolune-apps.cil; \
     # Samba may share the folder of a media archive, which mergerfs mounts (DIST-023).
     setsebool -P -N samba_share_fusefs on; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
     # Cockpit is shipped but off; the admin UI turns it on for LAN only (05 §5.1).
-    systemctl preset alpha-media.service alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \
-        alpha-admin-priv.socket alpha-admin-storage.socket alpha-admin-console.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
+    systemctl preset alpha-media.service alpha-media-auth.socket alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \
+        alpha-admin-priv.socket alpha-admin-storage.socket alpha-admin-files.socket alpha-admin-console.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
-        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
-        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-console@tty1.service; \
+        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service kinolune-last-stop.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
+        alpha-admin-backup.socket kinolune-personal-folders.service alpha-snapshots.timer alpha-backups.timer kinolune-archives.timer kinolune-notify.path kinolune-notify.timer kinolune-ups.service kinolune-console@tty1.service \
+        alpha-admin-apps.socket alpha-apps.service alpha-apps-newer.timer podman-auto-update.timer podman.socket; \
+    # NUT: our own service runs its drivers (DIST-076).
+    systemctl mask nut-driver-enumerator.service nut-driver-enumerator.path nut-server.service nut.target; \
+    chmod 0755 /usr/lib/systemd/system-shutdown/kinolune-ups; \
     # restic stops at a feature flag it does not know (internal/backup checks it
     # at run time too): a new version without it only makes copies bigger.
     restic features | grep -q device-id-for-hardlinks || echo "WARNING: restic has no device-id-for-hardlinks"; \

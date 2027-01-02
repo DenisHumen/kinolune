@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 30;
+pub const API_MINOR: u32 = 38;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -276,6 +276,8 @@ impl From<pa_pairing::Device> for DeviceInfo {
 pub struct Devices {
     /// Family id.
     pub family: String,
+    /// The `device_id` of this server itself, one of `devices`.
+    pub server_id: String,
     /// Devices of the family, revoked ones too.
     pub devices: Vec<DeviceInfo>,
 }

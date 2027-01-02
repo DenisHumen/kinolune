@@ -43,7 +43,7 @@ alpha-installer install --answers answers.json --dry-run --from DIR   # план
    | 1 | `EFI-SYSTEM` | 1 GiB | vfat | `/boot/efi` |
    | 2 | `boot` | 2 GiB | ext4 | `/boot` |
    | 3 | `root` | остаток или `root_size_gib` | btrfs | `/`, `/var` = сабволюм `@var` |
-   | 4 | `kinolune-data` (если `data_partition`) | остаток | btrfs | `/var/srv/data/<data_pool>` |
+   | 4 | `kinolune-data` (если `data_partition`) | остаток | btrfs | `/var/srv/pools/<data_pool>` |
 
 3. **`bootc install to-filesystem`** из `containers-storage` (офлайн-образ ISO) с `--target-imgref` на реестр, `--enforce-container-sigpolicy` и `--skip-finalize`. По умолчанию bootc запускается в привилегированном контейнере самого образа (`podman run --pull=never …`), `runner: "host"` вызывает `bootc` живой системы с `--source-imgref`.
    С `disk.encrypt` (DIST-022, [ADR](../../docs/adr/NNNN-system-disk-encryption.md)) разделы 3 и 4 — тома LUKS2 `kinolune-root` и `kinolune-data`, файловые системы на них. Ключи: TPM (PCR 7), запасной ключ (показывается один раз: на экране, на странице или в конце `install --answers`) и файл в `/etc/cryptsetup-keys.d` на самом корне. Аргументы ядра — `rd.luks.name` и `rd.luks.options=…=tpm2-device=auto,tries=0`, раздел данных — в `/etc/crypttab`. В установленной системе ключами занимается `/usr/libexec/alpha/kinolune-disk-key`.
@@ -57,10 +57,10 @@ JSON, неизвестные поля — ошибка, все ошибки по
 |---|---|---|---|
 | `version` | да | — | всегда `1` |
 | `disk.path` | да | — | весь диск: `/dev/disk/by-id/…` или `/dev/nvme0n1` |
-| `disk.data_partition` | | `false` | оставить остаток диска под данные |
+| `disk.data_partition` | | `false` | остаток диска становится хранилищем (DIST-077): общие папки, приложения, версии и личные папки на том же диске |
 | `disk.root_size_gib` | | `64` (только с `data_partition`) | размер корня, не меньше 16 |
 | `disk.encrypt` | | `false` | зашифровать корень и раздел данных (LUKS2), нужен TPM 2.0 |
-| `disk.data_pool` | | `media` (только с `data_partition`) | имя пула: `/var/srv/data/<имя>` |
+| `disk.data_pool` | | `media` (только с `data_partition`) | имя хранилища: строчные латинские буквы и цифры, до 16 |
 | `hostname` | | `kinolune` | имя хоста (a-z, 0-9, `-`) |
 | `user.name` | да | — | администратор (a-z, 0-9, `-`, `_`; не `root`) |
 | `user.full_name` | | — | полное имя |
@@ -197,7 +197,7 @@ go vet ./... && go test ./...          # go test -run TestGolden -update — о�
 | `09-dual-nvme-previous-install` | модель из sysfs при пустом lsblk, прошлая установка с разделом `media`, `root=live:/dev/sda1` |
 | `10-workstation-host` | реальный снимок рабочей станции (S/N скрыты): диск с `/` исключается |
 
-TUI (`internal/tui/tui_test.go`) тестируется прямыми вызовами `Update()` на снимках дисков из `internal/disks/testdata` и фейковом окружении: навигация и возврат назад, проверки полей, отказ от загрузочного и смонтированного диска, несовпадение и длина паролей, ввод имени диска, ошибка и повтор, сохранение файла ответов с хешем. Эталонные экраны 80×24 на uk/en/ru — `internal/tui/testdata/golden/` (`go test ./internal/tui -update` — обновить).
+TUI (`internal/tui/tui_test.go`) тестируется прямыми вызовами `Update()` на снимках дисков из `internal/disks/testdata` и фейковом окружении: навигация и возврат назад, проверки полей, отказ от загрузочного и смонтированного диска, несовпадение и длина паролей, ввод имени диска, ошибка и повтор, сохранение файла ответов с хешем. Эталонные экраны 80×24 на uk/en/ru — `internal/tui/testdata/golden/` (`go test ./internal/tui -update` — обновить). Вид общий с управлением в терминале (`distro/console`, [описание](../../docs/design/console-tui-spec.md)): одна колонка из 80 знаков посередине, строка в фокусе инвертирована, цвет только у знаков состояния. Шрифт live-системы — Terminus: `ter-v16n`, на больших мониторах `ter-v24n` и `ter-v32n`. При сборке образа `TestFont` проверяет, что в нём есть каждый знак экранов `console-*`. Половинных блоков `▀▄` в Terminus нет, поэтому QR-код запасного ключа на экране компьютера рисуется крупнее, а если не помещается (меньше 42 строк или 112 знаков) — показывается только сам ключ.
 
 Установка тестируется на фейковом runner (`internal/install/install_test.go`): `sfdisk`, `mkfs`, `mount`, `btrfs`, `bootc`/`podman`, `chpasswd`, `setfiles` не запускаются, а их результат эмулируется во временном каталоге. Тесты проверяют порядок команд, что ни одна команда не называет чужой диск, содержимое `/etc` и `@var`, `install.json` и отказы (загрузочный диск, смонтированный диск, раздел, нет `--yes`).
 

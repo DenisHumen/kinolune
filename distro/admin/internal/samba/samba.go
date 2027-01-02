@@ -29,8 +29,10 @@ const (
 	ImportPath   = "/var/lib/alpha/samba/import.smbpasswd"
 	MediaDir     = "/var/srv/media"
 	UsersDir     = "/var/srv/users"
-	TimeMachDir  = "/var/srv/timemachine"
-	PoolsDir     = "/var/srv/pools"
+	// UsersSnapshots: the versions of the personal folders (DIST-027).
+	UsersSnapshots = "/var/srv/system/snapshots/users"
+	TimeMachDir    = "/var/srv/timemachine"
+	PoolsDir       = "/var/srv/pools"
 )
 
 // UsersGroup is the group of NAS users (sysusers.d/alpha.conf).
@@ -155,6 +157,12 @@ func Render(s Settings) string {
 	w("    hide unreadable = yes")
 	w("    create mask = 0600")
 	w("    directory mask = 0700")
+	// Their versions lie beside them (snapshots.SystemDir).
+	w("    vfs objects = shadow_copy2 catia fruit streams_xattr")
+	w("    shadow:mountpoint = %s", UsersDir)
+	w("    shadow:snapdir = %s", UsersSnapshots)
+	w("    shadow:format = %%Y%%m%%dT%%H%%M%%SZ")
+	w("    shadow:sort = desc")
 	if s.TimeMachine() {
 		w("")
 		w("[TimeMachine]")
@@ -225,5 +233,13 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	// The new name has to reach the disk too, or a power cut brings the old file back.
+	d, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }

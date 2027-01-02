@@ -1091,7 +1091,11 @@ pub(crate) async fn image(
             let (remote, local) = match kind {
                 ImageKind::Poster => (
                     item.poster_url.clone(),
-                    item.local_poster.clone().map(|p| (item.source_id, p)),
+                    // A picture inside a song is taken out of the song.
+                    item.local_poster.as_deref().map(|p| {
+                        let file = pa_catalog::embedded_cover_of(p).unwrap_or(p);
+                        (item.source_id, file.to_owned())
+                    }),
                 ),
                 ImageKind::Backdrop => (item.backdrop_url.clone(), None),
                 ImageKind::Logo => {
@@ -1171,11 +1175,31 @@ pub(crate) async fn provider_image(
     found_image(found).await
 }
 
-/// The image file at `path`, if it is one.
-async fn image_response(path: &std::path::Path) -> Result<Response, AuthError> {
-    let body = tokio::fs::read(path)
-        .await
-        .map_err(|_| AuthError::NotFound("no such image"))?;
+/// The cover inside the song at `path`.
+fn song_cover(path: &Path) -> Option<Vec<u8>> {
+    let folder = pa_vfs::LocalFs::new(path.parent()?).ok()?;
+    let name = pa_vfs::VfsPath::parse(path.file_name()?.to_str()?).ok()?;
+    let art = pa_scanner::read_embedded_art(&folder, &name).ok()??;
+    Some(art.data)
+}
+
+/// The image file at `path`, or the cover inside it if it is a song.
+async fn image_response(path: &Path) -> Result<Response, AuthError> {
+    let missing = || AuthError::NotFound("no such image");
+    let song = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| pa_scanner::AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    let body = if song {
+        let path = path.to_owned();
+        tokio::task::spawn_blocking(move || song_cover(&path))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(missing)?
+    } else {
+        tokio::fs::read(path).await.map_err(|_| missing())?
+    };
     let Some(ext) = pa_imagecache::sniff_image(&body) else {
         return Err(AuthError::NotFound("no such image"));
     };
@@ -1449,6 +1473,63 @@ pub(crate) async fn file(
     send(&media, source, rel, &headers, Some(guard)).await
 }
 
+/// The words of a song kept beside it.
+///
+/// The `.lrc` file with the name of the file `id` in the same folder, as it
+/// is (API 1.33).
+#[utoipa::path(
+    get,
+    path = "/api/v1/files/{id}/lyrics",
+    tag = "media",
+    operation_id = "getFileLyrics",
+    params(("id" = i64, Path, description = "File id")),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The .lrc file", content_type = "application/octet-stream"),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "A device session without a profile", body = ApiError),
+        (status = 404, description = "No such file, or no words beside it", body = ApiError),
+    )
+)]
+pub(crate) async fn file_lyrics(
+    State(library): State<Library>,
+    State(media): State<Media>,
+    who: Option<Extension<Principal>>,
+    UrlPath(id): UrlPath<i64>,
+) -> Result<Response, AuthError> {
+    user(who)?;
+    let missing = || AuthError::NotFound("no words beside this file");
+    let (rel, path) = crate::stream::file_path(&library, &media, id)
+        .await
+        .map(|(path, rel)| (rel, path))?;
+    let found = tokio::task::spawn_blocking(move || {
+        let wanted = path.with_extension("lrc");
+        let wanted = wanted.file_name()?.to_str()?.to_owned();
+        // The extension may be written in any case.
+        std::fs::read_dir(path.parent()?)
+            .ok()?
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .find(|n| n.eq_ignore_ascii_case(&wanted))
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(missing)?;
+    let source = library
+        .with(move |conn| {
+            conn.query_row("SELECT source_id FROM files WHERE id = ?1", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .await?;
+    let rel = match rel.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{found}"),
+        None => found,
+    };
+    send(&media, source, rel, &HeaderMap::new(), None).await
+}
+
 /// Lists the sidecars of a library.
 ///
 /// Subtitles, NFO files and art next to the media that are not files of
@@ -1493,6 +1574,33 @@ pub(crate) async fn library_sidecars(
     marked(&headers, &page)
 }
 
+/// The cover beside an album (`cover.jpg`) is no asset of a file group: it is
+/// listed as the sidecar with this much more than the id of its album.
+const ALBUM_COVERS: i64 = 1 << 40;
+
+/// Library and path of sidecar `id`.
+pub(crate) fn sidecar_row(
+    conn: &Connection,
+    id: i64,
+) -> pa_library::rusqlite::Result<Option<(i64, String)>> {
+    let (sql, id) = if id > ALBUM_COVERS {
+        (
+            "SELECT art_source_id, art_path FROM music_albums
+             WHERE id = ?1 AND art_kind = 'folder'",
+            id - ALBUM_COVERS,
+        )
+    } else {
+        (
+            "SELECT g.source_id, a.path FROM group_assets a
+             JOIN file_groups g ON g.id = a.group_id
+             WHERE a.id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')",
+            id,
+        )
+    };
+    conn.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+}
+
 fn sidecars_page(
     conn: &Connection,
     source: i64,
@@ -1505,11 +1613,14 @@ fn sidecars_page(
          JOIN file_groups g ON g.id = a.group_id
          WHERE g.source_id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')
            AND a.id > ?2 AND a.id <= ?4
-         ORDER BY a.id LIMIT ?3",
+         UNION ALL
+         SELECT ?5 + id, art_path, 'art', 0 FROM music_albums
+         WHERE art_source_id = ?1 AND art_kind = 'folder' AND id > ?2 - ?5 AND id <= ?4 - ?5
+         ORDER BY 1 LIMIT ?3",
     )?;
     let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
     let mut sidecars: Vec<MediaSidecar> = stmt
-        .query_map(params![source, after, fetch, until], |r| {
+        .query_map(params![source, after, fetch, until, ALBUM_COVERS], |r| {
             Ok(MediaSidecar {
                 id: r.get(0)?,
                 path: r.get::<_, String>(1)?.trim_start_matches('/').to_owned(),
@@ -1525,9 +1636,12 @@ fn sidecars_page(
             .prepare_cached(
                 "SELECT 1 FROM group_assets a JOIN file_groups g ON g.id = a.group_id
                  WHERE g.source_id = ?1 AND a.file_id IS NULL
-                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2 LIMIT 1",
+                   AND a.role IN ('subtitle', 'nfo', 'art') AND a.id > ?2
+                 UNION ALL
+                 SELECT 1 FROM music_albums
+                 WHERE art_source_id = ?1 AND art_kind = 'folder' AND id > ?2 - ?3 LIMIT 1",
             )?
-            .exists(params![source, until])?;
+            .exists(params![source, until, ALBUM_COVERS])?;
     let next = next_page(sidecars.last().map(|s| s.id), more, until, behind);
     Ok(MediaSidecarPage { sidecars, next })
 }
@@ -1563,18 +1677,7 @@ pub(crate) async fn sidecar(
     headers: HeaderMap,
 ) -> Result<Response, AuthError> {
     user(who)?;
-    let row = library
-        .with(move |conn| {
-            conn.query_row(
-                "SELECT g.source_id, a.path FROM group_assets a
-                 JOIN file_groups g ON g.id = a.group_id
-                 WHERE a.id = ?1 AND a.file_id IS NULL AND a.role IN ('subtitle', 'nfo', 'art')",
-                [id],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()
-        })
-        .await?;
+    let row = library.with(move |conn| sidecar_row(conn, id)).await?;
     let Some((source, rel)) = row else {
         return Err(AuthError::NotFound("no such sidecar"));
     };

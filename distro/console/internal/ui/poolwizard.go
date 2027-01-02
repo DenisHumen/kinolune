@@ -143,6 +143,7 @@ func (m *Model) askCopies(list []client.Candidate, run func() tea.Cmd) (tea.Cmd,
 type newPool struct {
 	ids   []string // of the picked candidates
 	goal  string
+	crypt bool // encrypt the disks
 	plans map[string]*client.PlanAnswer
 	errs  map[string]error
 	seq   int
@@ -291,6 +292,10 @@ func (m *Model) wizardGoal(w *newPool) *page {
 			rows = append(rows, row{})
 			rows = append(rows, m.facts(m.t("pool.layout"), m.layoutName(a.Layout))...)
 		}
+		if m.canEncrypt(w) {
+			rows = append(rows, row{}, row{id: "encrypt", text: checkbox(w.crypt, m.t("pool.encrypt")), toggle: func() tea.Cmd { w.crypt = !w.crypt; return nil }})
+			rows = append(rows, m.indented(m.t("pool.encrypt_hint"))...)
+		}
 		return append(rows, row{}, button("next", m.t("tui.next"), "tui.k.next", func() tea.Cmd {
 			switch e := m.goalTrouble(w, w.goal); {
 			case e != "":
@@ -304,6 +309,12 @@ func (m *Model) wizardGoal(w *newPool) *page {
 		}))
 	}
 	return p
+}
+
+// canEncrypt tells whether the pool may be encrypted: a media archive may not.
+func (m *Model) canEncrypt(w *newPool) bool {
+	st := data[client.Storage](m, "storage")
+	return st != nil && st.CanEncrypt && w.goal != "archive"
 }
 
 // wizardErase is step 3: the name of the pool, the names of the disks and
@@ -379,6 +390,9 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 		return nil
 	}
 	body := map[string]any{"name": name, "goal": w.goal, "disks": slices.Clone(w.ids), "admin_password": p.form.Get("password").In.Value()}
+	if w.crypt && m.canEncrypt(w) {
+		body["encrypt"] = true
+	}
 	if eraseCopies {
 		body["erase_copies"] = true
 	} else if cmd, asked := m.askCopies(list, func() tea.Cmd { return m.create(w, p, true) }); asked {
@@ -396,8 +410,17 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 		return append(rows, row{}, button("list", m.t("tui.to_pools"), "tui.k.open", toList))
 	}
 	show := m.push(run)
+	var made keyAnswer
+	films := map[string]string{"name": m.t("library.films_folder"), "language": m.d.Lang}
 	return tea.Batch(show, m.long(func() string { return m.t("pool.task_create", "name", name) },
-		func(ctx context.Context) error { return m.c.Long(ctx, "POST", "/storage/pools", body, nil) },
+		func(ctx context.Context) error {
+			if err := m.c.Long(ctx, "POST", "/storage/pools", body, &made); err != nil {
+				return err
+			}
+			// The folder of films and its library; the web page makes them if this fails.
+			_ = m.c.Change(ctx, "POST", "/library-films", films, nil)
+			return nil
+		},
 		func(err error) tea.Cmd {
 			m.stale("storage", "disks")
 			open := slices.Contains(m.stacks[secStorage], run)
@@ -417,7 +440,13 @@ func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 					m.stacks[secStorage][1] = m.archivePage(name)
 				}
 			}
+			if made.Key != "" && open {
+				m.stacks[secStorage] = append(m.stacks[secStorage], m.keyPage(name, made.Key))
+			}
 			m.say(m.t("pool.created", "name", name), false)
+			if made.Key != "" && !open {
+				m.say(m.t("pool.key_missed", "name", name), true)
+			}
 			return m.refresh(false)
 		}))
 }
@@ -442,7 +471,7 @@ func (m *Model) replacePage(name string) *page {
 		case len(list) == 1:
 			pick = list[0].ID
 		}
-		rows := append(m.para(m.t("tui.replace_text", "disk", m.memberName(lost[0]))), row{})
+		rows := append(m.para(m.t("tui.replace_text", "disk", m.memberName(x, lost[0]))), row{})
 		var disk *client.Candidate
 		for i, c := range list {
 			box := "( ) "

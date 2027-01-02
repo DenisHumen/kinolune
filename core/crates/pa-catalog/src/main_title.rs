@@ -136,6 +136,10 @@ fn rekey(tx: &Transaction<'_>, old: &str, new: &str) -> Result<(), Error> {
         "UPDATE playlist_items SET media_key = ?2 WHERE media_key = ?1",
         params![old, new],
     )?;
+    tx.execute(
+        "UPDATE playlist_items SET also = ?2 WHERE also = ?1",
+        params![old, new],
+    )?;
     Ok(())
 }
 

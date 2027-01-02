@@ -180,8 +180,6 @@ struct TrackListPage: View {
             if let artist {
                 Button("Go to artist") { router.open(.artist(key: artist.key)) }
                     .buttonStyle(SectionPillStyle(selected: false))
-                    // Its text in line with the rest of the column.
-                    .padding(.leading, -30)
                     .padding(.top, 14)
                     .accessibilityIdentifier("music-go-artist")
             }

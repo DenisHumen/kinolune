@@ -17,6 +17,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import '../integration/library.dart';
 import '../library/library_queries.dart';
@@ -42,6 +44,7 @@ class FamilyServer {
     required this.address,
     required this.state,
     this.serverId,
+    this.ownName,
   });
 
   /// The app's source of the server.
@@ -54,6 +57,9 @@ class FamilyServer {
 
   /// Known once it answered.
   final String? serverId;
+
+  /// What the server calls itself; null: an older server, or not known.
+  final String? ownName;
 
   /// `host:port`, as other members of a family link to it.
   String get peerAddress {
@@ -69,10 +75,12 @@ class FamilyServer {
       other.name == name &&
       other.address == address &&
       other.state == state &&
-      other.serverId == serverId;
+      other.serverId == serverId &&
+      other.ownName == ownName;
 
   @override
-  int get hashCode => Object.hash(sourceId, name, address, state, serverId);
+  int get hashCode =>
+      Object.hash(sourceId, name, address, state, serverId, ownName);
 }
 
 /// One server that has a title.
@@ -360,6 +368,7 @@ class ServerFamily extends ChangeNotifier {
   final _loading = <ItemKind, Future<void>>{};
   List<FamilyServer> _servers = const [];
   Timer? _timer;
+  AppLifecycleListener? _lifecycle;
   bool _disposed = false;
 
   /// The active profile is limited (a child, an age, a list of folders).
@@ -387,7 +396,47 @@ class ServerFamily extends ChangeNotifier {
   List<FamilyTitle> _read(ItemKind kind) {
     final c = _catalogs[kind];
     if (c == null) unawaited(refresh(kind));
-    return c?.titles ?? const [];
+    final titles = c?.titles ?? const <FamilyTitle>[];
+    return withoutDeleted(titles);
+  }
+
+  /// [titles] of a server without what was deleted here ([deleted]).
+  List<FamilyTitle> withoutDeleted(List<FamilyTitle> titles) => _deleted.isEmpty
+      ? titles
+      : [
+          for (final t in titles)
+            if (!_deleted.containsKey((t.kind, t.key))) t,
+        ];
+
+  /// What the person deleted while a server still names it, and since when.
+  final _deleted = <(ItemKind, String), DateTime>{};
+
+  /// A server that names a title this long after it was deleted still has it.
+  static const _deletedFor = Duration(minutes: 10);
+
+  /// [items] were deleted in the app (BUG-759). Their servers are asked once
+  /// a minute, and until then a film would come back as the card of a server.
+  void deleted(Iterable<LibraryItem> items) {
+    if (_disposed) return;
+    final now = DateTime.now();
+    final had = _deleted.length;
+    for (final MapEntry(key: kind, value: c) in _catalogs.entries) {
+      for (final t in c.titles) {
+        if (items.any((i) => _same(i, t))) _deleted[(kind, t.key)] = now;
+      }
+    }
+    if (_deleted.length != had) notifyListeners();
+  }
+
+  /// A title the server no longer names may come again as a new one.
+  void _forgetDeleted(ItemKind kind, FamilyCatalogSnapshot answer) {
+    if (_deleted.isEmpty) return;
+    final named = {for (final t in answer.titles) t.key};
+    final old = DateTime.now().subtract(_deletedFor);
+    _deleted.removeWhere(
+      (k, since) =>
+          k.$1 == kind && !named.contains(k.$2) || since.isBefore(old),
+    );
   }
 
   /// Reads [kind] again (now, or joins a read that runs). The titles come
@@ -421,6 +470,7 @@ class ServerFamily extends ChangeNotifier {
 
   void _take(ItemKind kind, FamilyCatalogSnapshot answer) {
     if (_disposed) return;
+    _forgetDeleted(kind, answer);
     final before = _catalogs[kind];
     final next = before == null ? answer : _withSilent(before, answer);
     _catalogs[kind] = next;
@@ -512,10 +562,21 @@ class ServerFamily extends ChangeNotifier {
     await Future.wait([refresh(ItemKind.movie), refresh(ItemKind.show)]);
   }
 
-  /// Refreshes every [period] (the app; tests call [refreshAll]).
+  /// Refreshes every [period] (the app; tests call [refreshAll]) while the
+  /// app is on the screen, and when it comes back to it: music goes on with
+  /// the phone locked, and nobody looks at the catalog then (BUG-731).
   void startAutoRefresh([Duration period = const Duration(minutes: 1)]) {
     _timer?.cancel();
-    _timer = Timer.periodic(period, (_) => unawaited(refreshAll()));
+    _timer = Timer.periodic(period, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.paused) {
+        return;
+      }
+      unawaited(refreshAll());
+    });
+    // Not onResume: a computer resumes on every click into the window.
+    _lifecycle ??= AppLifecycleListener(onShow: () => unawaited(refreshAll()));
   }
 
   static bool _sameTitles(List<FamilyTitle> a, List<FamilyTitle> b) {
@@ -668,6 +729,7 @@ class ServerFamily extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 }
@@ -700,6 +762,7 @@ class FamilyLibraryQueries implements LibraryQueries {
         f.categories.isNotEmpty ||
         f.tags.isNotEmpty ||
         f.ratings.isNotEmpty ||
+        f.people.isNotEmpty ||
         f.favorites) {
       return const [];
     }

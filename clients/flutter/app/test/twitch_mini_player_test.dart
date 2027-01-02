@@ -8,6 +8,7 @@
 // minimizes on a phone; nothing of it on TV. Fake usher, proxy, engine
 // and chat; no network.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
@@ -390,6 +391,31 @@ void main() {
     final tabs = t.getRect(find.byType(PhoneTabBar));
     expect(window.bottom, lessThanOrEqualTo(tabs.top));
     expect(h.engines, hasLength(1));
+    await _close(t);
+  });
+
+  testWidgets('BUG-729: the window lets the phone turn again', (t) async {
+    final asked = <List<Object?>>[];
+    final m = t.binding.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'SystemChrome.setPreferredOrientations') {
+        asked.add(c.arguments as List<Object?>);
+      }
+      return null;
+    });
+    addTearDown(
+      () => m.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    setSurface(t, _phone);
+    final h = await _harness();
+    await _play(t, h, 'pixelheron', formFactor: FormFactor.phone);
+    t.state<PlayerScreenState>(find.byType(PlayerScreen)).turn();
+    expect(asked, hasLength(1));
+    _shell(t).twitchMini.minimize();
+    await settle(t, 6);
+    expect(_window, findsOneWidget);
+    expect(asked, hasLength(2));
+    expect(asked.last, isEmpty);
     await _close(t);
   });
 

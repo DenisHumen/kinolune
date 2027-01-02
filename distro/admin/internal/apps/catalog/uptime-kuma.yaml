@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Uptime Kuma
+services:
+  main:
+    image: docker.io/louislam/uptime-kuma:2
+    ports: ["3001:3001"]
+    volumes: ["data:/app/data"]
+x-kinolune:
+  category: tools
+  license: MIT
+  site: https://uptimekuma.org
+  web: { port: 3001 }
+  what:
+    en: Watches your sites
+    ru: Следит за сайтами
+    uk: Стежить за сайтами
+  about:
+    en: Watches your sites and devices and tells you when one stops answering.
+    ru: Следит за сайтами и устройствами и сообщает, когда что-то не отвечает.
+    uk: Стежить за сайтами та пристроями й повідомляє, коли щось не відповідає.

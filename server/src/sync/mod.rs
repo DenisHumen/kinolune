@@ -43,7 +43,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::extract::ws::{Message as WsMessage, Utf8Bytes, WebSocket};
-use pa_sync::cluster::{ClusterFrame, MemberRow};
+use pa_sync::cluster::{ClusterFrame, MemberRow, Membership};
 use pa_sync::hlc::HlcClock;
 use pa_sync::nodelog::{Adoption, BasePacer, Entry, Inserted, Range, VersionVector, is_run_log};
 use pa_sync::op::{Op, OpBody};
@@ -119,9 +119,11 @@ struct Inner {
     family_epoch: watch::Sender<u64>,
     /// Counts the fixes of recognition devices sent (SRV-032).
     fixes: watch::Sender<u64>,
-    /// The servers of the family and what each holds (SYNC-019). Never
-    /// locked together with the journal.
+    /// The servers of the family and what each holds (SYNC-019). The
+    /// journal is never locked while this is.
     cluster: Mutex<Cluster>,
+    /// The member list as it is on disk ([`Hub::save_new_members`]).
+    saved_members: Mutex<Membership>,
     /// Display name of this server, for the others.
     name: std::sync::Mutex<String>,
     /// How often the journal is compacted; zero: never.
@@ -195,6 +197,7 @@ impl Hub {
                 family: std::sync::RwLock::new(None),
                 family_epoch: watch::channel(0).0,
                 fixes: watch::channel(0).0,
+                saved_members: Mutex::new(cluster.members.clone()),
                 cluster: Mutex::new(cluster),
                 name: std::sync::Mutex::default(),
                 compact_every: Duration::from_secs(config.compact_secs),
@@ -310,9 +313,36 @@ impl Hub {
 
     /// Blocking.
     fn save_cluster(&self) {
-        let json = self.cluster().to_json();
-        if let Err(e) = self.journal().set_meta(cluster::META, &json) {
-            tracing::warn!(error = %e, "family: member list not saved");
+        // The journal first: of two writers the later one has the newer list.
+        let journal = self.journal();
+        let (json, members) = {
+            let cluster = self.cluster();
+            (cluster.to_json(), cluster.members.clone())
+        };
+        match journal.set_meta(cluster::META, &json) {
+            Ok(()) => *self.saved_members() = members,
+            Err(e) => tracing::warn!(error = %e, "family: member list not saved"),
+        }
+    }
+
+    fn saved_members(&self) -> std::sync::MutexGuard<'_, Membership> {
+        self.inner
+            .saved_members
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Saves the member list if it changed, at once: a server that crashes
+    /// and forgets a member drops deletions that member has not seen, and
+    /// its older ops bring the deleted back (BUG-789). What the members hold
+    /// may be saved later: an old acknowledgement only keeps more.
+    async fn save_new_members(&self) {
+        let unsaved = self.cluster().members != *self.saved_members();
+        if unsaved {
+            let hub = self.clone();
+            tokio::task::spawn_blocking(move || hub.save_cluster())
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
         }
     }
 
@@ -354,14 +384,16 @@ impl Hub {
     }
 
     /// The member `peer` said that it holds `vv`.
-    pub(crate) fn heard(&self, peer: &str, proto: u16, vv: &VersionVector) {
+    pub(crate) async fn heard(&self, peer: &str, proto: u16, vv: &VersionVector) {
         self.cluster().heard(peer, proto, vv, cluster_ms());
+        self.save_new_members().await;
     }
 
     /// Takes a `family.cluster` frame of a member.
-    pub(crate) fn take_cluster(&self, frame: &ClusterFrame) {
+    pub(crate) async fn take_cluster(&self, frame: &ClusterFrame) {
         self.cluster()
             .take(frame, self.hub_id(), &self.name(), cluster_ms());
+        self.save_new_members().await;
     }
 
     /// The other servers of the family.
@@ -1211,7 +1243,7 @@ impl Connection {
                 let rx = member.auth().account_changes();
                 self.send_accounts().await?;
                 if let Some(vv) = &remote.vv {
-                    self.hub.heard(&remote.device_id, version, vv);
+                    self.hub.heard(&remote.device_id, version, vv).await;
                 }
                 self.send_cluster().await?;
                 Some(rx)
@@ -1460,7 +1492,7 @@ impl Connection {
                 }
                 if self.peer {
                     let (device, version) = (self.device().to_owned(), self.version);
-                    self.hub.heard(&device, version, &v.vv);
+                    self.hub.heard(&device, version, &v.vv).await;
                     // The member sends what is missing here: an op that
                     // could not be stored (a full disk) comes again, not
                     // only after the next handshake (SYNC-020).
@@ -1538,7 +1570,7 @@ impl Connection {
                 if self.peer
                     && let Some(frame) = ClusterFrame::parse(text.as_str())
                 {
-                    self.hub.take_cluster(&frame);
+                    self.hub.take_cluster(&frame).await;
                 } else if self.peer
                     && let Some(member) = self.hub.family()
                     && let Some(frame) = AccountsFrame::parse(text.as_str())

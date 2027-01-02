@@ -51,8 +51,116 @@ class _CoreRows extends V0Library {
       );
 }
 
+/// The lists of films and shows are not read while it [fails]; [broken] ends
+/// the next refresh of them with an error. With [music] the library has
+/// nothing else, and it is the music that is not read.
+class _Unread extends FakeLibrary {
+  _Unread({this.music = false}) : super.demo(scanStepDelay: Duration.zero);
+
+  final bool music;
+  bool fails = false;
+  final broken = StreamController<void>.broadcast();
+
+  Stream<List<LibraryItem>> _read(Stream<List<LibraryItem>> of) =>
+      Stream.multi((c) {
+        if (fails) return c.addError(StateError('locked'));
+        final items = of.listen(c.add);
+        final errors = broken.stream.listen(null, onError: c.addError);
+        c.onCancel = () async {
+          await items.cancel();
+          await errors.cancel();
+        };
+      });
+
+  @override
+  Stream<List<LibraryItem>> movies() =>
+      music ? Stream.value(const []) : _read(super.movies());
+
+  @override
+  Stream<List<LibraryItem>> shows() =>
+      music ? Stream.value(const []) : _read(super.shows());
+
+  // Music alone would fill Home.
+  @override
+  Stream<List<LibraryItem>> tracks() =>
+      music ? _read(super.tracks()) : Stream.value(const []);
+}
+
 void main() {
   setUpAll(loadAppFonts);
+
+  testWidgets('BUG-731: a library that was not read is not an empty one', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = _Unread()..fails = true;
+    await t.pumpWidget(testApp(await demoServices(library: library)));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-empty')), findsNothing);
+    library.fails = false;
+    await t.tap(find.byKey(const ValueKey('home-retry')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-error')), findsNothing);
+    expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
+  });
+
+  testWidgets('BUG-731: a refresh that failed keeps what Home shows', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = _Unread();
+    await t.pumpWidget(testApp(await demoServices(library: library)));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
+    library.broken.addError(StateError('locked'));
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-error')), findsNothing);
+  });
+
+  testWidgets('BUG-731: music alone is kept after a failed refresh too', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = _Unread(music: true)..fails = true;
+    await t.pumpWidget(testApp(await demoServices(library: library)));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-error')), findsOneWidget);
+    library.fails = false;
+    await t.tap(find.byKey(const ValueKey('home-retry')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
+    library.broken.addError(StateError('locked'));
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('home-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-empty')), findsNothing);
+  });
+
+  testWidgets('BUG-731: a source card holds its text at x3', (t) async {
+    setSurface(t, const Size(1280, 800));
+    t.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    // Only the card is looked at: other parts of the page at this size are
+    // not what the test is about.
+    final before = FlutterError.onError;
+    FlutterError.onError = (d) {
+      if (!d.exceptionAsString().contains('overflowed')) before?.call(d);
+    };
+    try {
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      final card = find.byKey(const ValueKey('home-source-src-demo'));
+      await t.scrollUntilVisible(card, 300, scrollable: _homeScroll);
+      await settle(t, 4);
+      final texts = find.descendant(of: card, matching: find.byType(Text));
+      final box = t.getRect(card);
+      expect(t.getRect(texts.first).top, greaterThanOrEqualTo(box.top));
+      expect(t.getRect(texts.last).bottom, lessThanOrEqualTo(box.bottom));
+    } finally {
+      FlutterError.onError = before;
+    }
+  });
 
   testWidgets('the Continue row updates on a library event in place', (
     t,

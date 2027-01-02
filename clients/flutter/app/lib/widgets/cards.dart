@@ -19,8 +19,11 @@ import '../screens/quick_look.dart';
 import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
+import '../tv_mode/home/tv_dense.dart';
 import '../tv_mode/home/tv_turn.dart';
 import '../tv_mode/parts/tv_parts.dart' show TvMatte;
+import '../tv_mode/parts/tv_floor.dart' show TvFloorLamp;
+import '../tv_mode/parts/tv_shade.dart';
 import 'artwork.dart';
 import 'poster_art.dart';
 import 'card_preview.dart';
@@ -29,6 +32,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'local_pictures.dart' show posterOf;
 import 'reach_art.dart';
 import 'whole_words.dart';
 
@@ -149,94 +153,113 @@ class PosterCard extends StatelessWidget {
         (item.kind == ItemKind.movie || item.kind == ItemKind.episode
             ? () => playVideo(context, item)
             : null);
-    return KHoverCard(
-      preview: preview && d.isTv && onTap != null
-          ? (context) => KItemPreview(
-              item: item,
-              subtitle: caption,
-              onPlay: play,
-              onDetails: onTap,
-            )
-          : null,
-      onHighlight: onHighlight,
-      onQuickLook: quickLook && onTap != null
-          ? () => unawaited(
-              showQuickLook(context, item, onPlay: play, onDetails: onTap),
-            )
-          : null,
-      builder: (onHighlight) => SizedBox(
-        width: width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KFocusable(
-              haptic: HapticEvent.cardTap,
-              autofocus: autofocus,
-              onActivate: onTap,
-              onFocusChange: onFocus,
-              onContextMenu: onContextMenu,
-              focusScale: d.isDesktop
-                  ? PaTokens.posterHoverScale
-                  : d.focusScalePoster,
-              lift: true,
-              onHighlightChange: onHighlight,
-              // UI-068: «просмотрено» not only by colour; an [overlay]
-              // with watch marks says it itself.
-              semanticLabel: [
-                item.title,
-                if (watched && overlay == null) context.l10n.watchedDone,
-                if (away) context.l10n.outOfReachMark,
-                ?spokenNote,
-              ].join(', '),
-              builder: (context, active) {
-                final art = ReachArt(
-                  away: away,
-                  child: WatchedDim(
-                    watched: watched,
-                    highlighted: active,
-                    child: Builder(
-                      builder: (context) {
-                        picture = context;
-                        return poster();
-                      },
-                    ),
-                  ),
-                );
-                // UI-057: «Новая серия в чт» / «Сериал завершён».
-                final airing = item.kind == ItemKind.show
-                    ? AiringPosterLabel(item: item)
-                    : null;
-                return AspectRatio(
-                  aspectRatio: 2 / 3,
-                  child: overlay == null && review == null && airing == null
-                      ? art
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [art, ?overlay, ?review, ?airing],
+    return TvDenseCard(
+      child: KHoverCard(
+        preview: preview && d.isTv && onTap != null
+            ? (context) => KItemPreview(
+                item: item,
+                subtitle: caption,
+                onPlay: play,
+                onDetails: onTap,
+              )
+            : null,
+        onHighlight: onHighlight,
+        onQuickLook: quickLook && onTap != null
+            ? () => unawaited(
+                showQuickLook(context, item, onPlay: play, onDetails: onTap),
+              )
+            : null,
+        builder: (onHighlight) => SizedBox(
+          width: width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              KFocusable(
+                haptic: HapticEvent.cardTap,
+                autofocus: autofocus,
+                onActivate: onTap,
+                onFocusChange: onFocus,
+                onContextMenu: onContextMenu,
+                focusScale: d.isDesktop
+                    ? PaTokens.posterHoverScale
+                    : d.focusScalePoster,
+                lift: true,
+                onHighlightChange: onHighlight,
+                // UI-068: «просмотрено» not only by colour; an [overlay]
+                // with watch marks says it itself.
+                semanticLabel: [
+                  item.title,
+                  if (watched && overlay == null) context.l10n.watchedDone,
+                  if (away) context.l10n.outOfReachMark,
+                  ?spokenNote,
+                ].join(', '),
+                builder: (context, active) {
+                  final art = TvFloorLamp(
+                    focused: active,
+                    url: posterOf(context, item),
+                    seed: item.id,
+                    child: TvShade(
+                      focused: active,
+                      child: ReachArt(
+                        away: away,
+                        child: WatchedDim(
+                          watched: watched,
+                          highlighted: active,
+                          child: Builder(
+                            builder: (context) {
+                              picture = context;
+                              return poster();
+                            },
+                          ),
                         ),
-                );
-              },
-            ),
-            SizedBox(height: d.isTv ? 10 : 8),
-            _Caption(
-              onTap: onTap,
-              shown: captioned,
-              children: [
-                Text(
-                  title ?? item.title,
-                  maxLines: titleLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  );
+                  // UI-057: «Новая серия в чт» / «Сериал завершён».
+                  final airing = item.kind == ItemKind.show
+                      ? AiringPosterLabel(item: item)
+                      : null;
+                  return AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: overlay == null && review == null && airing == null
+                        ? art
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [art, ?overlay, ?review, ?airing],
+                          ),
+                  );
+                },
+              ),
+              SizedBox(height: d.isTv ? 10 : 8),
+              if (TvDense.of(context) && captioned)
+                TvIdleCaption(
+                  child: TvDenseCaption(
+                    name: title ?? item.title,
+                    fact: caption ?? (item.year?.toString() ?? ''),
+                  ),
+                )
+              else
+                _Caption(
+                  onTap: onTap,
+                  onContextMenu: onContextMenu,
+                  shown: captioned,
+                  children: [
+                    Text(
+                      title ?? item.title,
+                      maxLines: titleLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      caption ?? (item.year?.toString() ?? ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
                 ),
-                Text(
-                  caption ?? (item.year?.toString() ?? ''),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -313,8 +336,9 @@ class LandscapeCard extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) =>
-      ReachBuilder(id: itemId, builder: _card);
+  Widget build(BuildContext context) => TvDenseCard(
+    child: ReachBuilder(id: itemId, builder: _card),
+  );
 
   Widget _card(BuildContext context, bool away) {
     final d = KDensity.of(context);
@@ -353,32 +377,40 @@ class LandscapeCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ReachArt(
-                      away: away,
-                      child: switch (progress) {
-                        final p? => ProgressStill(
-                          fraction: p,
-                          remaining: remaining,
-                          child:
-                              art ??
-                              Artwork(
-                                url: imageUrl,
-                                seed: seed,
-                                style: ArtStyle.backdrop,
-                              ),
+                    TvFloorLamp(
+                      focused: focused,
+                      url: imageUrl,
+                      seed: seed,
+                      child: TvShade(
+                        focused: focused,
+                        child: ReachArt(
+                          away: away,
+                          child: switch (progress) {
+                            final p? => ProgressStill(
+                              fraction: p,
+                              remaining: remaining,
+                              child:
+                                  art ??
+                                  Artwork(
+                                    url: imageUrl,
+                                    seed: seed,
+                                    style: ArtStyle.backdrop,
+                                  ),
+                            ),
+                            null => WatchedDim(
+                              watched: watched,
+                              highlighted: focused,
+                              child:
+                                  art ??
+                                  Artwork(
+                                    url: imageUrl,
+                                    seed: seed,
+                                    style: ArtStyle.backdrop,
+                                  ),
+                            ),
+                          },
                         ),
-                        null => WatchedDim(
-                          watched: watched,
-                          highlighted: focused,
-                          child:
-                              art ??
-                              Artwork(
-                                url: imageUrl,
-                                seed: seed,
-                                style: ArtStyle.backdrop,
-                              ),
-                        ),
-                      },
+                      ),
                     ),
                     if (badge != null)
                       Positioned(
@@ -425,24 +457,30 @@ class LandscapeCard extends StatelessWidget {
               ),
             ),
             SizedBox(height: d.isTv ? 10 : 8),
-            _Caption(
-              onTap: onTap,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (subtitle != null)
+            if (TvDense.of(context))
+              TvIdleCaption(
+                child: TvDenseCaption(name: title, fact: subtitle ?? ''),
+              )
+            else
+              _Caption(
+                onTap: onTap,
+                onContextMenu: onContextMenu,
+                children: [
                   Text(
-                    subtitle!,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall,
+                    style: theme.textTheme.titleSmall,
                   ),
-              ],
-            ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -626,62 +664,80 @@ class AlbumCard extends StatelessWidget {
             );
             this.onTap!();
           };
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KFocusable(
-            haptic: HapticEvent.cardTap,
-            onActivate: onTap,
-            onContextMenu: onContextMenu,
-            onHighlightChange: onHighlight,
-            focusScale: d.focusScalePoster,
-            lift: true,
-            semanticLabel: title,
-            builder: (context, _) {
-              picture = context;
-              return AspectRatio(
-                aspectRatio: 1,
-                child: mark == null
-                    ? art()
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          art(),
-                          Positioned(
-                            left: 10,
-                            top: 10,
-                            child: Icon(
-                              mark,
-                              size: 20,
-                              color: KColors.onArt.withValues(alpha: .9),
+    return TvDenseCard(
+      child: SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KFocusable(
+              haptic: HapticEvent.cardTap,
+              onActivate: onTap,
+              onContextMenu: onContextMenu,
+              onHighlightChange: onHighlight,
+              focusScale: d.focusScalePoster,
+              lift: true,
+              semanticLabel: title,
+              builder: (context, focused) {
+                picture = context;
+                return AspectRatio(
+                  aspectRatio: 1,
+                  child: mark == null
+                      ? TvFloorLamp(
+                          focused: focused,
+                          url: artUrl,
+                          seed: seed,
+                          child: TvShade(focused: focused, child: art()),
+                        )
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            TvFloorLamp(
+                              focused: focused,
+                              url: artUrl,
+                              seed: seed,
+                              child: TvShade(focused: focused, child: art()),
                             ),
-                          ),
-                        ],
-                      ),
-              );
-            },
-          ),
-          SizedBox(height: d.isTv ? 10 : 8),
-          _Caption(
-            onTap: onTap,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
+                            Positioned(
+                              left: 10,
+                              top: 10,
+                              child: Icon(
+                                mark,
+                                size: 20,
+                                color: KColors.onArt.withValues(alpha: .9),
+                              ),
+                            ),
+                          ],
+                        ),
+                );
+              },
+            ),
+            SizedBox(height: d.isTv ? 10 : 8),
+            if (TvDense.of(context))
+              TvIdleCaption(
+                child: TvDenseCaption(name: title, fact: subtitle),
+              )
+            else
+              _Caption(
+                onTap: onTap,
+                onContextMenu: onContextMenu,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ],
               ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall,
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -858,6 +914,10 @@ class _RowNote extends StatelessWidget {
               ),
               child: AnimatedSwitcher(
                 duration: PaMotion.of(context).fast,
+                // The usual one names the fade by the text, and a note that
+                // comes back while it still fades would be there twice.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 layoutBuilder: (current, before) => Stack(
                   alignment: AlignmentDirectional.topStart,
                   children: [...before, ?current],
@@ -1041,7 +1101,49 @@ class EmptyState extends StatelessWidget {
     );
   }
 
+  /// A TV (docs/design/tv-mode.md 10.13): one large phrase, one explanation
+  /// and what to do. No picture: the moon of an empty library is the only one.
+  Widget _tv(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: text.headlineLarge?.copyWith(
+                  fontSize: 24,
+                  height: 56 / 48,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (message case final m?) ...[
+                const SizedBox(height: 10),
+                Text(
+                  m,
+                  style: text.bodyLarge?.copyWith(
+                    fontSize: 14.5,
+                    height: 40 / 29,
+                    color: KColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (action case final a?) ...[const SizedBox(height: 24), a],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context, Widget? picture) {
+    if (KDensity.of(context).isTv) return _tv(context);
     final theme = Theme.of(context);
     // Scrolls when large text (QA-009) makes it taller than its space.
     return Center(
@@ -1206,12 +1308,20 @@ class _FoldedTileLayout extends SliverGridRegularTileLayout {
 
 /// Caption under a card: clickable with mouse/touch, not a separate focus stop.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.children, this.onTap, this.shown = true});
+  const _Caption({
+    required this.children,
+    this.onTap,
+    this.onContextMenu,
+    this.shown = true,
+  });
 
   final bool shown;
 
   final List<Widget> children;
   final VoidCallback? onTap;
+
+  /// The menu of the card: without it a long press here would open the card.
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) => TvIdleCaption(
@@ -1220,6 +1330,15 @@ class _Caption extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPressStart: onContextMenu == null
+            ? null
+            : (e) {
+                Haptics.play(HapticEvent.longPress);
+                onContextMenu!(e.globalPosition);
+              },
+        onSecondaryTapUp: onContextMenu == null
+            ? null
+            : (e) => onContextMenu!(e.globalPosition),
         // The card above is the button for screen readers; a second "tap"
         // node with the caption would be a duplicate (UI-021).
         excludeFromSemantics: true,

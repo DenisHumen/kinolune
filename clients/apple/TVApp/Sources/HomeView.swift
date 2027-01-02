@@ -8,12 +8,16 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
+    @EnvironmentObject private var cloud: CloudSync
+    @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
     @State private var top: CGFloat = 158
     @State private var topIsRead = false
+    @Namespace private var page
+    @Environment(\.resetFocus) private var resetFocus
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -42,6 +46,13 @@ struct HomeView: View {
         .pageTop($top, read: $topIsRead)
         .scrollClipDisabled()
         .scrollTargetBehavior(TopOfPageBehavior())
+        .focusScope(page)
+        .onChange(of: isEmpty) { was, empty in
+            // BUG-723: the library came by itself, and the buttons of the empty
+            // page left with the focus: the first film takes it.
+            guard was, !empty, router.selection == .home, router.stack(of: .home).isEmpty else { return }
+            Task { resetFocus(in: page) }
+        }
         .background(LampBackground(
             item: below ? dwell.shown : lead, art: lead.flatMap(browse.light), page: .home, picture: !below
         ))
@@ -57,6 +68,45 @@ struct HomeView: View {
         } else {
             router.open(.setup, in: .settings)
         }
+    }
+
+    private func openAccount() {
+        if profiles.settingsLocked {
+            router.selection = .settings
+        } else {
+            router.open(.account, in: .home)
+        }
+    }
+
+    /// BUG-712: the sign-in starts here, its page (QR code) opens over Home.
+    private func signIn(_ provider: AccountProvider) {
+        router.open(.account, in: .home)
+        account.signIn(provider)
+    }
+
+    /// A kid's profile does not sign in, as it does not open Settings.
+    private var signInOffered: Bool { account.phase == .signedOut && !profiles.settingsLocked }
+
+    /// Why Home is empty and what fills it.
+    private var emptyDetail: String {
+        // SUB-051: they come from the person's other devices.
+        if cloud.step == .waiting {
+            return String(localized: "Open Kinolune once on another device of yours, with the latest version. Then everything comes by itself.")
+        }
+        if signInOffered {
+            return String(localized: "Sign in: with Kinolune+ the library of your other devices comes by itself.")
+        }
+        // BUG-727: nothing comes before the person does something.
+        if let held = AccountView.homeLine(cloud.step, later: cloud.later, synced: cloud.status.enabled) {
+            return held
+        }
+        // BUG-798: they are on their way, or the cloud does not answer.
+        if let joining = AccountView.joinLine(cloud.step, joining: cloud.joining, failed: cloud.joinFailed) {
+            return joining
+        }
+        if account.phase == .signedIn, cloud.busy { return String(localized: "Syncing…") }
+        if cloud.roundFailed { return String(localized: "Could not reach the cloud; we will try again") }
+        return String(localized: "Movies and shows appear here after a source is scanned.")
     }
 
     private func startDemo() {
@@ -85,8 +135,10 @@ struct HomeView: View {
         case .ready where browse.home.isEmpty:
             EmptyLibraryNote(
                 title: String(localized: "Your library is empty"),
-                detail: String(localized: "Movies and shows appear here after a source is scanned."),
+                detail: emptyDetail,
                 id: "home-empty",
+                signIn: signInOffered ? signIn : nil,
+                openAccount: AccountView.isAsked(cloud.step, later: cloud.later, synced: cloud.status.enabled) ? openAccount : nil,
                 openSources: openSources,
                 openDemo: browse.demoOffered ? startDemo : nil
             ) { reload() }
@@ -98,8 +150,14 @@ struct HomeView: View {
     @ViewBuilder
     private var rows: some View {
         ForEach(browse.home.rows, id: \.self) { row in
-            if row == leadRow { leadCards(row) } else { shelf(row) }
+            if row == leadRow {
+                leadCards(row)
+            } else {
+                shelf(Self.title(row), row.rawValue, browse.home.items(row))
+            }
         }
+        // TV-023: the person's own playlists, each under its name.
+        ForEach(browse.home.playlists) { shelf($0.name, $0.row, $0.items) }
         if browse.demo != nil { demoLine }
     }
 
@@ -119,7 +177,7 @@ struct HomeView: View {
             LeadCard(
                 item: item, show: item.showID.flatMap(browse.known), isWide: item.id == items.first?.id,
                 named: item.id == lead?.id && !below,
-                focus: .from(dwell, row: row.rawValue, around: leadDark(item))
+                focus: .from(dwell, row: row.rawValue, around: leadDark(item)), page: page
             ) { open(item) }
         }
         .overlay(alignment: .topLeading) { SpokenHeading(text: Self.title(row), id: row.rawValue) }
@@ -134,11 +192,9 @@ struct HomeView: View {
         return dwell.resting && !voiceOver && contrast != .increased ? CardLight.far : CardLight.neighbour
     }
 
-    private func shelf(_ row: HomeContent.Row) -> some View {
-        CardRow(
-            title: Self.title(row), id: row.rawValue, lit: dwell.litRow == row.rawValue, items: browse.home.items(row)
-        ) { item in
-            PosterCard(item: item, words: .shelf, focus: .from(dwell, row: row.rawValue, around: CardLight.neighbour)) {
+    private func shelf(_ title: String, _ row: String, _ items: [TVItem]) -> some View {
+        CardRow(title: title, id: row, lit: dwell.litRow == row, items: items) { item in
+            PosterCard(item: item, words: .shelf, focus: .from(dwell, row: row, around: CardLight.neighbour)) {
                 open(item)
             }
         }
@@ -183,10 +239,16 @@ struct EmptyLibraryNote: View {
     let title: String
     let detail: String
     let id: String
+    /// BUG-712: the account comes first, the ways without one below; nil: no buttons.
+    var signIn: ((AccountProvider) -> Void)?
+    /// BUG-727: the account has a question; nil: no button.
+    var openAccount: (() -> Void)?
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
     /// PKG-013: the demo library; nil: no button.
     var openDemo: (() -> Void)?
+    /// What the last button says: it does not always read again (BUG-800).
+    var refreshTitle: LocalizedStringKey = "Refresh"
     let refresh: () -> Void
     @Namespace private var focusScope
 
@@ -202,22 +264,43 @@ struct EmptyLibraryNote: View {
                 .font(.system(size: 29))
                 .foregroundStyle(V2.palette.accent2)
                 .frame(maxWidth: 1000, alignment: .leading)
+            if let openAccount {
+                Button("Open account", action: openAccount)
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .accessibilityIdentifier(id + "-account")
+                    .focusSection()
+                    .padding(.top, 8)
+            }
+            if let signIn {
+                HStack(spacing: 24) {
+                    Button("Sign in with Apple") { signIn(.apple) }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-apple")
+                        .prefersDefaultFocus(in: focusScope)
+                    Button("Sign in with Google") { signIn(.google) }
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-google")
+                }
+                .focusSection()
+                .padding(.top, 8)
+            }
             HStack(spacing: 24) {
                 if let openSources {
                     Button("Add a source", action: openSources)
-                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .buttonStyle(PillButtonStyle(kind: signIn == nil ? .primary : .secondary))
                         .accessibilityIdentifier(id + "-sources")
-                        .prefersDefaultFocus(in: focusScope)
+                        .prefersDefaultFocus(signIn == nil, in: focusScope)
                 }
                 if let openDemo {
                     Button("Try the demo", action: openDemo)
                         .buttonStyle(PillButtonStyle(kind: .secondary))
                         .accessibilityIdentifier(id + "-demo")
                 }
-                Button("Refresh", action: refresh)
+                Button(refreshTitle, action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
                     .accessibilityIdentifier(id + "-refresh")
             }
+            .focusSection()
             .padding(.top, 8)
         }
         .focusScope(focusScope)
@@ -231,4 +314,5 @@ struct EmptyLibraryNote: View {
     HomeView()
         .environmentObject(BrowseModel { FixtureLibrary() })
         .environmentObject(AppRouter())
+        .environmentObject(AccountModel())
 }

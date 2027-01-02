@@ -413,3 +413,19 @@ fn the_first_part_is_sent_once() {
     let part = request(&mut r, "GET", &path, "Range: bytes=0-99\r\n");
     assert_eq!((part.status, part.body.len()), (206, 100));
 }
+
+/// BUG-802: a player asks for a segment again at once and leaves it out after
+/// a number of refusals, so they do not come faster than the network returns.
+#[test]
+fn a_segment_is_refused_slowly_while_the_server_is_away() {
+    let opener = Sleeping {
+        good: 0,
+        asked: Arc::default(),
+    };
+    let proxy = Proxy::start(Arc::new(opener), ProxyOptions::default()).unwrap();
+    let path = path_of(&proxy.url("film.mkv/12.m4s"));
+    let mut r = connect(&proxy);
+    let asked = std::time::Instant::now();
+    assert_eq!(request(&mut r, "GET", &path, "").status, 504);
+    assert!(asked.elapsed() >= std::time::Duration::from_millis(1900));
+}

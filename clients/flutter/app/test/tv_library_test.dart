@@ -159,6 +159,25 @@ void main() {
     expect(count(), inExclusiveRange(0, all));
     await capture(t, 'dsn-066-sheet-filter');
 
+    // BUG-686: to the first line, its heading is in sight.
+    final glass = t.getRect(_key('tv-sheet'));
+    for (var i = 0; i < 30 && _button() != 'tv-choice-filter-clear'; i++) {
+      await _press(t, LogicalKeyboardKey.arrowUp);
+      await settle(t, 12);
+      expect(_focus.rect.top, greaterThan(glass.top + 16));
+    }
+    expect(_button(), 'tv-choice-filter-clear');
+    await capture(t, 'bug-686-sheet-clear');
+    // All the filters go at once.
+    await _press(t, LogicalKeyboardKey.select);
+    await settle(t);
+    expect(_key('tv-sheet'), findsNothing);
+    expect(words(), isNot(contains(' · ')));
+    expect(count(), all);
+    expect(_button(), 'tv-library-choice');
+    await _press(t, LogicalKeyboardKey.select);
+    expect(_key('tv-choice-filter-clear'), findsNothing);
+
     await _press(t, LogicalKeyboardKey.escape);
     expect(_key('tv-sheet'), findsNothing);
     expect(_button(), 'tv-library-choice');
@@ -274,6 +293,49 @@ void main() {
     expect(_poster(), isNotNull);
     expect(column(), 2);
     expect(number(), from, reason: 'the first row');
+    await end(t);
+  });
+
+  testWidgets('the TV mode over a wall that was open: its marks are there, and '
+      'there is nothing over the menu (BUG-764, BUG-765)', (t) async {
+    setSurface(t, const Size(1920, 1080), dpr: 1);
+    final s = await demoServices(
+      library: FakeLibrary.items([
+        for (var i = 0; i < 200; i++)
+          LibraryItem(
+            id: 'm$i',
+            kind: ItemKind.movie,
+            title:
+                '${String.fromCharCode(65 + i ~/ 8)} film '
+                '${'$i'.padLeft(3, '0')}',
+            filePath: '/m$i.mkv',
+            addedAt: DateTime(2026, 1, 1).subtract(Duration(days: i)),
+          ),
+      ]),
+    );
+    await s.tvMode.load();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.desktop, section: Section.movies),
+    );
+    await settle(t, 20);
+    s.tvMode.set(true);
+    await settle(t, 20);
+    _shell(t).enterTvPage();
+    await settle(t, 6);
+    expect(_poster(), isNotNull);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    }
+    expect(_key('tv-mark-said'), findsOneWidget);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 20);
+
+    final tab = _shell(t).menuFocus[Section.movies]!..requestFocus();
+    await settle(t, 6);
+    await _press(t, LogicalKeyboardKey.arrowUp);
+    expect(tab.hasPrimaryFocus, isTrue);
     await end(t);
   });
 
