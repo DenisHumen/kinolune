@@ -511,7 +511,11 @@ class _KFocusableState extends State<KFocusable>
           onKeyEvent: _onKey,
           child: FocusableActionDetector(
             focusNode: widget.focusNode,
-            autofocus: widget.autofocus,
+            // A page under another one still reads its data: what came first
+            // there took the focus from the page on top (BUG-820). It gets
+            // its turn when the page is back.
+            autofocus:
+                widget.autofocus && (ModalRoute.of(context)?.isCurrent ?? true),
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,

@@ -216,8 +216,6 @@ void main() {
     }
     await settle(t, 40);
     expect(page, findsOneWidget);
-    final now = FocusManager.instance.primaryFocus;
-    debugPrint('NOW $now ${now?.ancestors.take(6).toList()}');
     expect(on(add), isTrue);
   });
 }
