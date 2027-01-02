@@ -36,11 +36,13 @@ final class LicenceTests: XCTestCase {
             XCTAssertTrue(text.contains("GNU LESSER GENERAL PUBLIC LICENSE"), library.title)
             XCTAssertTrue(text.contains("Source code: https://"), library.title)
         }
-        XCTAssertEqual(notices.others.map(\.id), ["kinolune", "rust-crates", "lucide", "sintel"])
-        for notice in notices.others where notice.crateTable == nil {
+        XCTAssertEqual(notices.others.map(\.id), ["kinolune", "rust-crates", "anime-offline-database", "lucide", "sintel"])
+        // The release build puts the anime database and its licence here.
+        for notice in notices.others where notice.crateTable == nil && notice.id != "anime-offline-database" {
             XCTAssertEqual(notice.files.count, 1, notice.title)
         }
         XCTAssertTrue(try XCTUnwrap(notices.find("kinolune")).text().contains("Mozilla Public License"))
+        XCTAssertTrue(try XCTUnwrap(notices.find("anime-offline-database")).text().contains("ODbL"))
         XCTAssertTrue(try XCTUnwrap(notices.find("lucide")).text().contains("Lucide Icons and Contributors"))
         let crates = try XCTUnwrap(notices.find("rust-crates")).text()
         for name in ["\niroh ", "\nuniffi ", "\ntokio "] { XCTAssertTrue(crates.contains(name), name) }

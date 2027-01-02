@@ -273,6 +273,8 @@ pub struct CoreLibraryBrowser {
     pub(crate) filling: Mutex<Option<c::CancelToken>>,
     /// Posters of films another device brought (BUG-725).
     pub(crate) arrived: crate::fill::Arrived,
+    /// What recognises anime without asking anyone (BUG-902).
+    pub(crate) anime: Arc<crate::fill::AnimeData>,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
@@ -317,6 +319,7 @@ impl CoreLibraryBrowser {
             family: Mutex::default(),
             filling: Mutex::new(None),
             arrived: crate::fill::Arrived::default(),
+            anime: Arc::default(),
         }))
     }
 

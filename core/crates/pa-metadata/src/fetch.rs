@@ -164,9 +164,20 @@ impl Fetcher {
         let result = match hooks.proxied(request) {
             Some(r) if r.status == 200 => Ok(r),
             Some(r) => Err(self.http_error(request, &r, hooks)),
-            None => hooks
-                .direct()
-                .and_then(|()| self.send_with_retries(request, body, hooks)),
+            None => match hooks.direct() {
+                Ok(()) => {
+                    self.limiter.acquire(self.clock.as_ref());
+                    // BUG-902: another device may have brought the answer
+                    // while this one stood in the queue.
+                    if let Some(entry) = self.cache.get(&cache_key).ok().flatten()
+                        && entry.is_fresh(self.clock.unix_secs())
+                    {
+                        return Ok(entry.body);
+                    }
+                    self.send_with_retries(request, body, hooks)
+                }
+                Err(e) => Err(e),
+            },
         };
         let result = result.and_then(|response| {
             hooks.check_ok(&response.body)?;
@@ -187,6 +198,7 @@ impl Fetcher {
         }
     }
 
+    /// The caller has the token of the first attempt.
     fn send_with_retries(
         &self,
         request: &HttpRequest,
@@ -196,7 +208,9 @@ impl Fetcher {
         let policy = self.retry;
         let mut retry = 0;
         loop {
-            self.limiter.acquire(self.clock.as_ref());
+            if retry > 0 {
+                self.limiter.acquire(self.clock.as_ref());
+            }
             let response = match body {
                 Some(b) => self.transport.post_json(request, b),
                 None => self.transport.get(request),

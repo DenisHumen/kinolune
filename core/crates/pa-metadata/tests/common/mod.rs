@@ -6,6 +6,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pa_metadata::cache::{CacheEntry, CacheError, ProviderCache};
 use pa_metadata::clock::{Clock, ManualClock};
 use pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 
@@ -91,5 +92,41 @@ pub fn ok(body: &str, headers: &[(&str, &str)]) -> HttpResponse {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect(),
         body: body.to_owned(),
+    }
+}
+
+/// A cache whose answers come from another device while this one stands in
+/// the queue of the provider: the first two looks find nothing (BUG-902).
+pub struct LateCache {
+    pub inner: Arc<dyn ProviderCache>,
+    pub looks: Mutex<usize>,
+}
+
+impl LateCache {
+    pub fn new(inner: Arc<dyn ProviderCache>) -> Self {
+        Self {
+            inner,
+            looks: Mutex::new(0),
+        }
+    }
+}
+
+impl ProviderCache for LateCache {
+    fn get(&self, key: &str) -> Result<Option<CacheEntry>, CacheError> {
+        let mut looks = self.looks.lock().unwrap();
+        *looks += 1;
+        if *looks <= 2 {
+            return Ok(None);
+        }
+        self.inner.get(key)
+    }
+    fn put(&self, provider: &str, key: &str, entry: &CacheEntry) -> Result<(), CacheError> {
+        self.inner.put(provider, key, entry)
+    }
+    fn purge_older_than(&self, cutoff: u64) -> Result<usize, CacheError> {
+        self.inner.purge_older_than(cutoff)
+    }
+    fn purge_provider(&self, provider: &str) -> Result<usize, CacheError> {
+        self.inner.purge_provider(provider)
     }
 }

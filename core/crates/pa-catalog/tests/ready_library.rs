@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use pa_catalog::pa_metadata::anilist::{AniListClient, AniListConfig};
 use pa_catalog::pa_metadata::cache::{CacheEntry, ProviderCache, SqliteCache};
 use pa_catalog::pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 use pa_catalog::pa_metadata::key::Keys;
@@ -19,7 +20,9 @@ use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_sync::pages::LIBRARY;
 use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::watch::{LibraryWatcher, WatchOptions, WatchReason};
-use pa_catalog::{Catalog, Connector, Error, MetadataOptions, MetadataProviders, Source};
+use pa_catalog::{
+    AnimeTitles, Catalog, Connector, Error, MetadataOptions, MetadataProviders, Source,
+};
 use pa_library::rusqlite::Connection;
 use pa_scanner::CancelToken;
 use pa_vfs::{ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath};
@@ -652,4 +655,103 @@ fn films_that_were_not_recognized_are_shown_by_a_scan_after_a_restart() {
     phone.catalog.set_connector(Arc::new(phone.share.clone()));
     phone.scan();
     assert_eq!(phone.shelves().len(), 3);
+}
+
+/// AniList with one show: how often it is asked by number and by name.
+#[derive(Default)]
+struct AniList {
+    by_id: AtomicU64,
+    by_name: AtomicU64,
+}
+
+impl HttpTransport for AniList {
+    fn get(&self, _: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        Err(TransportError("not here".into()))
+    }
+    fn post_json(&self, _: &HttpRequest, body: &str) -> Result<HttpResponse, TransportError> {
+        let media = serde_json::json!({
+            "id": 700_001, "idMal": 600_001, "format": "TV", "episodes": 2, "isAdult": false,
+            "title": {"romaji": "Kitsune Relay", "english": "Fox Relay", "native": null},
+            "synonyms": [], "startDate": {"year": 2018, "month": 4, "day": 1},
+            "description": "Foxes run.", "status": "FINISHED",
+        });
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        let data = if asked["variables"]["id"].is_null() {
+            self.by_name.fetch_add(1, Ordering::SeqCst);
+            serde_json::json!({"Page": {"media": [media]}})
+        } else {
+            self.by_id.fetch_add(1, Ordering::SeqCst);
+            serde_json::json!({"Media": media})
+        };
+        Ok(HttpResponse {
+            status: 200,
+            headers: vec![],
+            body: serde_json::json!({"data": data}).to_string(),
+        })
+    }
+}
+
+/// A run with AniList alone; `database`: the anime database is on the device.
+fn describe_anime(device: &Device, database: bool) -> Arc<AniList> {
+    let anilist = Arc::new(AniList::default());
+    let entry = serde_json::from_value(serde_json::json!({
+        "anidb": 70_001, "anilist": 700_001, "mal": 600_001, "title": "Kitsune Relay",
+        "type": "TV", "episodes": 2, "year": 2018, "synonyms": ["Лисья эстафета"],
+    }))
+    .unwrap();
+    let cache = SqliteCache::open(&device.cache.join("provider-cache.sqlite")).unwrap();
+    let providers = MetadataProviders {
+        anilist: Some(Arc::new(AniListClient::new(
+            AniListConfig::default(),
+            Arc::clone(&anilist) as Arc<dyn HttpTransport>,
+            Arc::new(cache),
+            Arc::new(pa_catalog::pa_metadata::clock::SystemClock::default()),
+        ))),
+        anime_titles: database.then(|| Arc::new(AnimeTitles::new(vec![entry]))),
+        ..MetadataProviders::default()
+    };
+    device
+        .catalog
+        .fetch_metadata(
+            &providers,
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+    anilist
+}
+
+/// BUG-902: an Apple TV knew no anime database and asked AniList by name for
+/// what the phone had asked by number: every title waited for its turn.
+#[test]
+fn the_next_device_with_the_anime_database_asks_anilist_nothing() {
+    let (dir, (_c, cloud)) = (tempfile::tempdir().unwrap(), storage());
+    let show = dir.path().join("Anime/Лисья эстафета");
+    std::fs::create_dir_all(&show).unwrap();
+    write(&show, "Лисья эстафета - 01.mkv", 1);
+    write(&show, "Лисья эстафета - 02.mkv", 2);
+    let phone = device("phone", dir.path());
+    phone.scan();
+    phone.probed();
+    sql(&phone.db, "UPDATE works SET kind = 'anime'");
+    let asked = describe_anime(&phone, true);
+    assert_eq!(asked.by_name.load(Ordering::SeqCst), 0);
+    assert!(asked.by_id.load(Ordering::SeqCst) > 0);
+    phone.round(&cloud, &key(1));
+
+    for (name, database) in [("tv", true), ("laptop", false)] {
+        let tv = device(name, dir.path());
+        tv.round(&cloud, &key(1));
+        tv.scan();
+        sql(&tv.db, "UPDATE works SET kind = 'anime'");
+        let asked = describe_anime(&tv, database);
+        let questions = asked.by_id.load(Ordering::SeqCst) + asked.by_name.load(Ordering::SeqCst);
+        if database {
+            assert_eq!(questions, 0, "AniList was asked again");
+            assert_eq!(tv.shelves(), phone.shelves());
+        } else {
+            assert!(questions > 0, "then the database would not be needed");
+        }
+    }
 }

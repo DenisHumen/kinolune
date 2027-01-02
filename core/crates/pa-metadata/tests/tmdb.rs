@@ -3,6 +3,8 @@
 //! No network: every response comes from the cassette, time from a manual
 //! clock.
 
+mod common;
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -80,6 +82,23 @@ impl Fixture {
     fn requests(&self) -> usize {
         self.transport.requests().len()
     }
+}
+
+/// BUG-902: as `an_answer_that_comes_while_waiting_is_taken` of AniList.
+#[test]
+fn an_answer_that_comes_while_waiting_is_taken() {
+    let f = fixture();
+    f.client.search_movie("Lunar Harbor", Some(2019)).unwrap();
+    let client = TmdbClient::new(
+        TmdbConfig::default(),
+        Keys::none().with_user_key(Some(USER_KEY)),
+        f.transport.clone(),
+        Arc::new(common::LateCache::new(f.cache.clone())),
+        f.clock.clone(),
+    );
+    let page = client.search_movie("Lunar Harbor", Some(2019)).unwrap();
+    assert_eq!(page.results.len(), 1);
+    assert_eq!(f.requests(), 1, "asked although the answer was there");
 }
 
 // --- Endpoints ---------------------------------------------------------------

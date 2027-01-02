@@ -3,6 +3,7 @@
 // and that the room is dark enough wherever words stand.
 @testable import TVApp
 import UIKit
+import os
 import XCTest
 
 final class LightTests: XCTestCase {
@@ -99,6 +100,69 @@ final class LightTests: XCTestCase {
         let sharp = await store.sharp(art)
         XCTAssertNotNil(sharp)
         XCTAssertNotNil(store.readySharp(art))
+    }
+
+    // MARK: Changing (DSN-077)
+
+    func testTheStepsAroundTheFocusArePreparedAhead() throws {
+        func film(_ id: String) -> LightArt? { LightArt(item(id, .movie, backdrop: "https://a.invalid/\(id)")) }
+        let arts = [film("a"), film("b"), film("b"), nil, film("e"), LightArt(item("p", .movie, poster: "https://a.invalid/p"))]
+        XCTAssertEqual(LightArt.around(0, of: arts), [film("b")].compactMap(\.self), "one picture once")
+        XCTAssertEqual(LightArt.around(2, of: arts), [film("e")].compactMap(\.self), "not its own")
+        XCTAssertEqual(LightArt.around(4, of: arts), [], "a poster is no picture for the screen")
+        XCTAssertEqual(LightArt.around(9, of: arts), [])
+    }
+
+    func testAPictureIsMadeOnceForAllWhoWantIt() async throws {
+        let data = picture(1280, 720, top: 0.3, bottom: 0.3)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let store = LightStore { _ in
+            reads.withLock { $0 += 1 }
+            try? await Task.sleep(for: .milliseconds(50))
+            return data
+        }
+        let art = try XCTUnwrap(LightArt(item("m", .movie, backdrop: "https://a.invalid/b")))
+        async let one = store.sharp(art)
+        async let two = store.sharp(art, within: .seconds(10))
+        let (first, second) = await (one, two)
+        XCTAssertNotNil(first)
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(reads.withLock { $0 }, 1)
+    }
+
+    func testAStepDoesNotWaitLongForAPicture() async throws {
+        let store = LightStore { _ in
+            try? await Task.sleep(for: .seconds(3))
+            return nil
+        }
+        let art = try XCTUnwrap(LightArt(item("m", .movie, backdrop: "https://a.invalid/b")))
+        let start = ContinuousClock.now
+        let late = await store.sharp(art, within: .milliseconds(100))
+        XCTAssertNil(late)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+
+    /// Without the network a picture is asked for again, a small one is not.
+    func testOnlyASmallPictureIsGivenUp() async throws {
+        let art = try XCTUnwrap(LightArt(item("m", .movie, backdrop: "https://a.invalid/b")))
+        let away = LightStore { _ in nil }
+        _ = await away.sharp(art)
+        XCTAssertFalse(away.hasNoSharp(art))
+        let small = store(picture(780, 439, top: 1, bottom: 1))
+        _ = await small.sharp(art)
+        XCTAssertTrue(small.hasNoSharp(art))
+    }
+
+    func testAWalkIsTwoStepsCloseTogether() {
+        let now = Date()
+        XCTAssertTrue(LampPace.isWalk(since: now.addingTimeInterval(-0.2), now: now))
+        XCTAssertFalse(LampPace.isWalk(since: now.addingTimeInterval(-0.5), now: now))
+        XCTAssertEqual(LampPace.side(from: 1, to: 2), 1)
+        XCTAssertEqual(LampPace.side(from: 3, to: 2), -1)
+        XCTAssertEqual(LampPace.side(from: nil, to: 2), 0)
+        // The edges of a moved picture stay outside the screen.
+        XCTAssertLessThanOrEqual(LampPace.shift, 1920 * (LampPace.scale - 1) / 2)
+        XCTAssertLessThanOrEqual(LampPace.driftShift / 2, 1920 * (LampPace.driftScale - 1) / 2)
     }
 
     // MARK: Shade

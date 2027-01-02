@@ -50,6 +50,11 @@ final class SetupModel: ObservableObject {
     private var reloadAgain = false
     /// Between two rounds.
     private let reloadPause: Duration
+    /// BUG-902: between two looks at the titles and posters that come.
+    private let detailsPause: Duration
+    private var looking = false
+    private var lookAgain = false
+    private var nextLook = ContinuousClock.now
     /// The app is in front.
     private var front = false
     /// BUG-799: the scan that runs is a check of every source that nobody
@@ -92,10 +97,11 @@ final class SetupModel: ObservableObject {
     nonisolated static let retryPauses: [Duration] = [65, 120, 180, 300, 300, 600].map { .seconds($0) }
 
     init(
-        reloadPause: Duration = .seconds(1), retryPauses: [Duration] = SetupModel.retryPauses,
+        reloadPause: Duration = .seconds(1), detailsPause: Duration = .seconds(2), retryPauses: [Duration] = SetupModel.retryPauses,
         checkEvery: TimeInterval = 15 * 60, now: @escaping () -> Date = Date.init
     ) {
         self.reloadPause = reloadPause
+        self.detailsPause = detailsPause
         self.retryPauses = retryPauses
         self.checkEvery = checkEvery
         self.now = now
@@ -526,11 +532,32 @@ final class SetupModel: ObservableObject {
     private func step(_ step: FillProgress) async {
         guard filling else { return }
         if stopping { tellStop() }
-        // The titles are there before their posters.
-        let files = step.stage == .details && latest?.stage != .details
+        // The titles are there before their posters, and the posters before
+        // the rest of the files is read.
+        let turned = (step.stage == .details) != (latest?.stage == .details)
         latest = step
         if !quiet { progress = step }
-        if files { await onLibraryChanged?() }
+        if turned || step.stage == .details { await look(now: turned) }
+    }
+
+    /// BUG-902: every title is written as soon as it is known, and the run
+    /// may take minutes: the screens show what came so far.
+    private func look(now: Bool) async {
+        if looking {
+            if now { lookAgain = true }
+            return
+        }
+        guard now || ContinuousClock.now >= nextLook else { return }
+        looking = true
+        defer { looking = false }
+        repeat {
+            lookAgain = false
+            let start = ContinuousClock.now
+            await onLibraryChanged?()
+            // A large library is read for longer, and not more often.
+            let end = ContinuousClock.now
+            nextLook = end + max(detailsPause, (end - start) * 5)
+        } while lookAgain
     }
 
     func stopFilling() {
