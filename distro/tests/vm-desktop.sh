@@ -479,11 +479,16 @@ if [[ " ${ONLY:-} " == *" store "* ]]; then
     [[ "${opens}" == ${office}* ]] || die "a document of Word opens with: ${opens:-nothing}"
     [[ "$(running)" == desktop ]] || { select_session desktop && wait_for 60 "the desktop" in_desktop; }
     wait_for 30 "a picture" lit
+    vm "rm -rf ~${TV_USER}/.var/app/${office}" # the first start again, also with the disk of an earlier run
     us "systemd-run --user --collect -q flatpak run ${office} --writer" || die "LibreOffice does not start"
     sleep 40
     shot 15-program-of-flathub
+    # Its window of the first start is open: the program does not let the session end.
     select_session tv
-    wait_for 60 "TV mode" in_tv
+    sleep 20
+    shot 16-program-holds-the-session
+    # Plasma names the program and asks; without an answer it goes on after two minutes.
+    wait_for 170 "TV mode" in_tv
     log "OK LibreOffice from Flathub is installed and opens documents of Word"
 fi
 

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `install`, `server_answer`, `size_in_library`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// The way to the own server while a film plays (SRV-031).
 class CoreAway {
@@ -445,4 +445,45 @@ class CoreServerRemote {
           state == other.state &&
           internetClients == other.internetClients &&
           plusUsers == other.plusUsers;
+}
+
+/// Something the system of a server wants its owner to know (DIST-073).
+class CoreSystemNotice {
+  /// The same problem keeps its id.
+  final String id;
+
+  /// `info`, `warning` or `critical`.
+  final String level;
+
+  /// When it happened or got worse.
+  final PlatformInt64 atMs;
+  final String title;
+  final String body;
+
+  const CoreSystemNotice({
+    required this.id,
+    required this.level,
+    required this.atMs,
+    required this.title,
+    required this.body,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      level.hashCode ^
+      atMs.hashCode ^
+      title.hashCode ^
+      body.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreSystemNotice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          level == other.level &&
+          atMs == other.atMs &&
+          title == other.title &&
+          body == other.body;
 }

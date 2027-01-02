@@ -110,6 +110,65 @@ fn a_new_file_appears_in_the_library_in_under_5_seconds() {
     watcher.stop();
 }
 
+/// Writes into `file` for `time`, a piece every 100 ms, as a copy over the
+/// network does.
+#[cfg(target_os = "linux")]
+fn write_for(file: &mut std::fs::File, time: Duration) {
+    use std::io::Write as _;
+    let t = Instant::now();
+    while t.elapsed() < time {
+        file.write_all(&[7; 20_000]).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// BUG-873: a film copied for minutes was scanned and looked up again every
+/// three seconds.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_being_written_is_not_rescanned_all_the_time() {
+    let (_dir, root, cat) = setup();
+    let (watcher, rx) = start(&cat, WatchOptions::default());
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
+
+    let mut file = std::fs::File::create(root.join("Movies/Heat.1995.mkv")).unwrap();
+    write_for(&mut file, Duration::from_secs(12));
+    let during: Vec<WatchEvent> = rx.try_iter().collect();
+    assert_eq!(during.len(), 1, "once, when it appeared: {during:?}");
+    assert_eq!(during[0].report.added, 1, "{during:?}");
+    assert!(movie_titles(&cat).iter().any(|t| t == "Heat"));
+
+    // The end of the copy is seen at once.
+    drop(file);
+    let end = rx.recv_timeout(LIMIT).unwrap();
+    assert_eq!((end.report.changed, end.full), (1, false), "{end:?}");
+    assert!(rx.recv_timeout(Duration::from_secs(2)).is_err());
+    watcher.stop();
+}
+
+/// A program may keep the file open for days (a torrent client): it is read
+/// after [`WatchOptions::writing_delay`] all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_that_stays_open_is_rescanned_now_and_then() {
+    let (_dir, root, cat) = setup();
+    let options = WatchOptions {
+        writing_delay: Duration::from_secs(4),
+        ..WatchOptions::default()
+    };
+    let (watcher, rx) = start(&cat, options);
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
+
+    let path = root.join("Movies/Heat.1995.mkv");
+    let mut file = std::fs::File::create(&path).unwrap();
+    write_for(&mut file, Duration::from_secs(5));
+    assert_eq!(rx.recv_timeout(LIMIT).unwrap().report.added, 1);
+    let later = rx.recv_timeout(Duration::from_secs(8)).unwrap();
+    assert_eq!(later.report.changed, 1, "{later:?}");
+    drop(file);
+    watcher.stop();
+}
+
 #[test]
 fn a_new_episode_joins_its_show() {
     let (_dir, root, cat) = setup();
@@ -231,4 +290,64 @@ fn a_cancelled_scan_is_finished_by_the_next_watcher() {
     let folder = VfsPath::parse("/Music").unwrap();
     cat.rescan_folders(id, &[folder], &cancel).unwrap();
     assert_eq!(cat.sources_to_finish().unwrap(), [id]);
+}
+
+/// Nobody may read `dir`, as the trash of another person.
+#[cfg(target_os = "linux")]
+fn lock_out(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+}
+
+/// BUG-897: one folder that may not be read switched the whole source to the
+/// timer, and a new film came after fifteen minutes.
+#[cfg(target_os = "linux")]
+#[test]
+fn folders_of_other_people_do_not_stop_the_watch() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (_dir, root, cat) = setup();
+    let locked = [root.join(".trash/kira"), root.join("Private")];
+    locked.iter().for_each(|d| lock_out(d));
+    if std::fs::read_dir(&locked[0]).is_ok() {
+        return; // root reads everything
+    }
+    let (watcher, rx) = start(&cat, WatchOptions::default());
+    assert_eq!(watcher.sources()[0].mode, WatchMode::Events);
+    let first = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(first.full, "{first:?}");
+
+    let seen = |title: &str| {
+        let took = wait_for(LIMIT, || {
+            movie_titles(&cat).iter().any(|t| t.contains(title))
+        });
+        assert!(took.is_some(), "{title} is not in the library");
+    };
+    media(&root, "Movies/Arrival (2016)/Arrival.2016.1080p.mkv", 7);
+    seen("Arrival");
+    // The new folder is watched too, and so is one with another name.
+    media(&root, "Movies/Arrival (2016)/Heat.1995.1080p.mkv", 8);
+    seen("Heat");
+    std::fs::rename(root.join("Movies"), root.join("Films")).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    media(&root, "Films/Arrival (2016)/Alien.1979.1080p.mkv", 9);
+    seen("Alien");
+    // Into the trash, and a new folder with the old name.
+    std::fs::create_dir_all(root.join(".trash/me")).unwrap();
+    std::fs::rename(root.join("Films"), root.join(".trash/me/Films")).unwrap();
+    std::fs::create_dir_all(root.join("Films")).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    std::fs::remove_dir_all(root.join(".trash/me")).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    media(&root, "Films/Solaris.1972.1080p.mkv", 11);
+    seen("Solaris");
+    // Open to all from now on.
+    std::fs::set_permissions(&locked[1], std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    media(&root, "Private/Tenet.2020.1080p.mkv", 10);
+    seen("Tenet");
+    watcher.stop();
+    for d in locked {
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }

@@ -81,7 +81,8 @@ DiscoveredServer? discoveredServerFromCore(CoreDiscoveredService s) {
   if (s.kind != CoreServiceKind.server) return null;
   final host = s.addresses.isNotEmpty ? s.addresses.first : s.host;
   return DiscoveredServer(
-    name: s.instance,
+    // The instance keeps the old name of a renamed server (BUG-889).
+    name: s.name,
     host: host,
     port: s.port == 0 ? null : s.port,
     id: s.id,

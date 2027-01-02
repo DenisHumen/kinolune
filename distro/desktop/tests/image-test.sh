@@ -25,7 +25,8 @@ for lang in en ru uk ja zh-cn zh-tw ko ar he th hi el; do
     [ -n "$(fc-list ":lang=${lang}" family)" ] || bad "no font for ${lang}"
 done
 [ "$(systemctl is-enabled flatpak-add-fedora-repos.service)" = masked ] || bad "the Fedora Flatpaks source is added at the first start"
-[ -z "$(find /etc/flatpak/remotes.d /usr/share/flatpak/remotes.d -type f 2>/dev/null)" ] || bad "a preset Flatpak source"
+[ "$(find /etc/flatpak/remotes.d /usr/share/flatpak/remotes.d -type f 2>/dev/null)" = /usr/share/flatpak/remotes.d/flathub.flatpakrepo ] \
+    || bad "the preset sources of programs are not Flathub alone"
 for p in aplay amixer flock kdialog notify-send cec-ctl cage kwin_wayland startplasma-wayland; do
     command -v "$p" >/dev/null || bad "no program $p"
 done

@@ -353,12 +353,16 @@ impl SourceManager {
     /// The backend of a stored source. A source with a stable LAN name
     /// (BUG-004) is tried once at its saved address; when that does not
     /// answer, the server is looked for by its name, its new address saved
-    /// and the backend built for it. Other sources are not touched.
+    /// and the backend built for it. Our own server is found by its
+    /// certificate (BUG-887). Other sources are not touched.
     fn backend_of(
         &self,
         stored: &Stored,
         password: Option<SecretString>,
     ) -> pa_vfs::Result<Box<dyn Vfs>> {
+        if stored.source.kind == SourceKind::Kinolune {
+            return Ok(Box::new(self.kinolune_backend(stored, password)?));
+        }
         let vfs = backend(self, stored, password.clone())?;
         let Some(identity) = relocate::identity(&stored.source) else {
             return Ok(vfs);

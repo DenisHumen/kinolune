@@ -79,6 +79,7 @@ void main() {
       CoreDiscoveredService mdns(String host) => CoreDiscoveredService(
         kind: CoreServiceKind.smb,
         instance: 'Home NAS',
+        name: 'Home NAS',
         host: host,
         port: 445,
         addresses: const ['192.168.1.10'],

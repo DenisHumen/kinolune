@@ -115,7 +115,9 @@ truncate -s 40G "${W}/target.raw"
 # QEMU keeps the boot areas of an eMMC and its RPMB at the start of the file: the disk itself is after them.
 areas=0; [[ "${DISK}" != emmc ]] || areas=$((2 * 1048576 + 131072))
 rm -f "${W}/table.raw"; truncate -s "$((40 * 1073741824 - areas))" "${W}/table.raw"
-PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q --sector-size "${SECTOR}" "${W}/table.raw" <<'EOF'
+# The sfdisk of Ubuntu 24.04, where GitHub runs this, knows only sectors of 512 bytes.
+sector=(); [[ "${SECTOR}" == 512 ]] || sector=(--sector-size "${SECTOR}")
+PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q "${sector[@]}" "${W}/table.raw" <<'EOF'
 label: gpt
 size=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE

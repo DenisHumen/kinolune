@@ -344,9 +344,6 @@ fn pause_on_one_device_shows_on_another_within_a_second() {
     let hub_addr = hub_addr.unwrap();
     let via_wifi = rt.block_on(wifi(hub_addr));
     let pc_id = pc.service.device_id().to_owned();
-    for a in [&phone, &tv] {
-        a.service.peer_up(&pc_id, DeviceClass::Desktop, via_wifi);
-    }
     wait(
         "phone and TV link to the hub",
         Duration::from_secs(15),
@@ -355,6 +352,9 @@ fn pause_on_one_device_shows_on_another_within_a_second() {
             for (a, class) in [(&phone, DeviceClass::Mobile), (&tv, DeviceClass::Tv)] {
                 pc.service
                     .peer_up(a.service.device_id(), class, a.service.sync_addr().unwrap());
+                if a.service.hub().as_deref() != Some(pc_id.as_str()) {
+                    a.service.peer_up(&pc_id, DeviceClass::Desktop, via_wifi);
+                }
             }
             phone.service.hub().as_deref() == Some(pc_id.as_str())
                 && tv.service.hub().as_deref() == Some(pc_id.as_str())
