@@ -87,7 +87,7 @@ export function picker({ taken, add }) {
       ] : []));
       // A name with a mistake is the reason then, not a container without folders.
       if (!shortcuts.length && answer.container && !lost.length) { list.replaceChildren(...noFolders()); return; }
-      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
+      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), lost.length ? '' : t('folders.noroots'), from);
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
     }
