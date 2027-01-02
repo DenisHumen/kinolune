@@ -164,6 +164,13 @@ s = state()
 if s["state"] != "degraded" or not run(f"find {TOP} -name '*.mkv'"):
     fail(f"a start without the disk: {s}")
 ok("a start without the disk")
+# Somebody saved a film while the disk was dying: mergerfs holds it read-only since then.
+run(f"""python3 -I - <<'P'
+import os
+at, name = '{TOP}/.mergerfs', 'user.mergerfs.branches'
+os.setxattr(at, name, os.getxattr(at, name).replace(b'{victim}/files=RW', b'{victim}/files=RO'))
+assert b'{victim}/files=RO' in os.getxattr(at, name)
+P""")
 good("archive_replace", pool="films", slot=victim, disks=[DISKS[3]], **ADMIN)
 if state()["state"] not in ("rebuilding", "protecting", "ok"):
     fail(f"after a replacement: {state()}")
@@ -184,6 +191,8 @@ same("the loss of a disk")
 bad = run(f"find {TOP} ! -group alpha-users; find {TOP} -type d ! -perm -2775")
 if bad:
     fail(f"owners after a restore: {bad[:300]}")
+if b"=RO" in os.getxattr(f"{TOP}/.mergerfs", "user.mergerfs.branches"):
+    fail("the new disk is not written")
 ok("everybody may still change the files")
 
 # --- one more disk ---------------------------------------------------------------------------

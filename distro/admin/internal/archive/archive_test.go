@@ -131,14 +131,15 @@ func TestLog(t *testing.T) {
 }
 
 func TestADiskIsInTheArchiveOnce(t *testing.T) {
-	const branches = "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RW"
-	for dir, want := range map[string]bool{
-		"/var/srv/archive/films/d1/files": true,
-		"/var/srv/archive/films/d2/files": true,
-		"/var/srv/archive/films/d3/files": false,
+	const branches = "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RO,2G:var/srv/archive/films/d4/files=RO"
+	for slot, want := range map[string]string{
+		"d1": "",
+		"d2": "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RW,2G:var/srv/archive/films/d4/files=RO",
+		"d3": "+>/var/srv/archive/films/d3/files",
+		"d4": "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RO,2G:var/srv/archive/films/d4/files=RW",
 	} {
-		if got := hasBranch(branches, dir); got != want {
-			t.Errorf("%s: %v, want %v", dir, got, want)
+		if got := withBranch(branches, "/var/srv/archive/films/"+slot+"/files"); got != want {
+			t.Errorf("%s: %q, want %q", slot, got, want)
 		}
 	}
 }

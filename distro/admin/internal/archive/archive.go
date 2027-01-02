@@ -481,7 +481,7 @@ func (m *Manager) Add(ctx context.Context, name string, d storage.Disk) error {
 	return m.Start(ctx, a, JobSync)
 }
 
-// showDisk adds the folder dir of a disk to a mounted archive, unless it is there.
+// showDisk makes a mounted archive read and write the folder dir of a disk.
 var showDisk = func(mount, dir string) error {
 	const attr = "user.mergerfs.branches"
 	control := filepath.Join(mount, ".mergerfs")
@@ -490,22 +490,33 @@ var showDisk = func(mount, dir string) error {
 	if err != nil {
 		return err
 	}
-	if hasBranch(string(buf[:n]), dir) {
-		return nil
+	if change := withBranch(string(buf[:n]), dir); change != "" {
+		return syscall.Setxattr(control, attr, []byte(change), 0)
 	}
-	return syscall.Setxattr(control, attr, []byte("+>"+dir), 0)
+	return nil
 }
 
-// hasBranch reports whether dir is among the branches of mergerfs ("PATH=RW:…").
+// withBranch is what to tell mergerfs ("PATH=RW:…") so that dir is among its
+// branches and may be written, "" for nothing. A dying disk refuses a write,
+// and mergerfs keeps it read-only from then on, the new disk in its place too.
+//
 // The unit names them without the first "/": a disk that is there twice makes
 // mergerfs delete a folder twice and report the second time as a failure.
-func hasBranch(branches, dir string) bool {
-	for _, b := range strings.Split(branches, ":") {
-		if at, _, _ := strings.Cut(b, "="); strings.TrimPrefix(at, "/") == strings.TrimPrefix(dir, "/") {
-			return true
+func withBranch(branches, dir string) string {
+	all := strings.Split(branches, ":")
+	for i, b := range all {
+		at, mode, _ := strings.Cut(b, "=")
+		if strings.TrimPrefix(at, "/") != strings.TrimPrefix(dir, "/") {
+			continue
 		}
+		rest, readOnly := strings.CutPrefix(mode, "RO")
+		if !readOnly {
+			return ""
+		}
+		all[i] = at + "=RW" + rest
+		return strings.Join(all, ":")
 	}
-	return false
+	return "+>" + dir
 }
 
 // ready returns the archive when no job runs in it and every disk but that of
