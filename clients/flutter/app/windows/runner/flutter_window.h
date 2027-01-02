@@ -54,6 +54,10 @@ class FlutterWindow : public Win32Window {
   // The project to run.
   flutter::DartProject project_;
 
+  // Started in the place of a copy that could not draw, and when.
+  bool started_again_ = false;
+  ULONGLONG created_ = 0;
+
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
@@ -109,6 +113,16 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       graphics_channel_;
   bool graphics_lost_ = false;
+
+  // BUG-827: a thread of Flutter that never comes back from the graphics
+  // driver. The device is not gone, no error is told, and the window stands
+  // still for good. Dart sees that a frame it has built does not come to the
+  // screen (`still`); a frame asked for here makes sure, and the app starts
+  // again as with a lost device.
+  void OnDrawingStill();
+  void OnDrawingLooked();
+  bool draw_asked_ = false;
+  bool drawing_stuck_ = false;
   // The arguments of the next start, once Dart has answered or is late.
   bool again_ready_ = false;
   std::vector<std::string> again_args_;
