@@ -5,7 +5,6 @@ package privhelper
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"strings"
 	"time"
 
@@ -106,13 +105,28 @@ func (h *Helper) notifyOp(ctx context.Context, req Request) (resp Response, err 
 	if req.By == notify.ByMail && req.Notify.Mail == nil || req.By == notify.ByNtfy && req.Notify.Ntfy == "" || req.By != notify.ByMail && req.By != notify.ByNtfy {
 		return resp, fail(CodeBadRequest, "by")
 	}
-	host, _ := os.Hostname()
-	err = h.Out.Test(ctx, *req.Notify, req.By, notify.Language(), host)
-	if err != nil {
-		h.log().Warn("test notice", "by", req.By, "err", err)
-	}
-	resp.Notify = &NotifyState{Error: notify.Reason(err)}
+	resp.Notify = &NotifyState{Error: h.testNotice(ctx, *req.Notify, req.By)}
 	return resp, nil
+}
+
+// testNotice is sent by the program that sends the notices: another one would
+// trust other servers, and a test that arrives must not promise what then does
+// not come (DIST-081). It answers with a code of notify.Reason and, in the next
+// line, what went wrong.
+func (h *Helper) testNotice(ctx context.Context, s notify.Settings, by string) string {
+	in, err := json.Marshal(s)
+	if err == nil {
+		var out string
+		if out, err = h.Run.Run(ctx, string(in), "/usr/libexec/alpha/alpha-notify", "test", by); err == nil {
+			reason, why, _ := strings.Cut(strings.TrimSpace(out), "\n")
+			if reason != "" {
+				h.log().Warn("test notice", "by", by, "reason", reason, "err", why)
+			}
+			return reason
+		}
+	}
+	h.log().Error("test notice", "by", by, "err", err)
+	return "failed"
 }
 
 func (h *Helper) notifyState(s notify.Settings) *NotifyState {

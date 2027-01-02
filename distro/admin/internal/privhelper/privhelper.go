@@ -360,8 +360,6 @@ type Helper struct {
 	// Snapshots, Backups: nil for the real system (DIST-027).
 	Snapshots *snapshots.Manager
 	Backups   *backup.Manager
-	// Out: how notices leave the machine (tests).
-	Out notify.Out
 	// DiskNotices: nil for the real ones (DIST-070).
 	DiskNotices *snapshots.Notices
 	// AppManager: nil for the real system (DIST-050).

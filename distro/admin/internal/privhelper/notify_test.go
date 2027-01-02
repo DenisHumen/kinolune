@@ -14,7 +14,7 @@ import (
 
 // The password of the mailbox is never shown, and never goes to another server.
 func TestNotifySettings(t *testing.T) {
-	h, _, _ := newHelper(t)
+	h, run, _ := newHelper(t)
 	dir := t.TempDir()
 	h.Paths.Notify, h.Paths.NotifySent = filepath.Join(dir, "etc", "notify.json"), filepath.Join(dir, "sent.json")
 	box := func(pass string) *notify.Settings {
@@ -49,7 +49,21 @@ func TestNotifySettings(t *testing.T) {
 			t.Errorf("%s: %v", op, err)
 		}
 	}
-	if said, err := do(Request{Op: OpNotifyTest, By: notify.ByMail, Notify: box("")}); err != nil || !strings.Contains(said, `"error":"connect"`) {
+	// alpha-notify sends the test, as it sends the notices. It gets the
+	// password, and not where others see it.
+	const test = "/usr/libexec/alpha/alpha-notify test mail"
+	for out, want := range map[string]string{"\n": "", "tls\nnot trusted\n": "tls"} {
+		run.calls, run.out[test] = nil, out
+		said, err := do(Request{Op: OpNotifyTest, By: notify.ByMail, Notify: box("")})
+		if err != nil || strings.Contains(said, `"error":"`) != (want != "") || !strings.Contains(said, want) {
+			t.Error(out, said, err)
+		}
+		if len(run.calls) != 1 || strings.Join(run.argvs(), "") != test || !strings.Contains(run.calls[0].stdin, `"password":"s3cret"`) {
+			t.Errorf("%+v", run.calls)
+		}
+	}
+	run.fail[test] = true
+	if said, err := do(Request{Op: OpNotifyTest, By: notify.ByMail, Notify: box("")}); err != nil || !strings.Contains(said, `"error":"failed"`) {
 		t.Error(said, err)
 	}
 	if _, err := do(Request{Op: OpNotifyTest, By: notify.ByNtfy, Notify: box("")}); code(err) != CodeBadRequest {

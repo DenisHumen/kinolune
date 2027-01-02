@@ -29,7 +29,7 @@ use ureq::{
         time::{Duration, Instant},
     },
 };
-use x509_parser::prelude::{FromDer, X509Certificate};
+use x509_parser::prelude::{FromDer, X509Certificate, X509Error, X509Extension, X509Version};
 
 /// The certificates the system trusts.
 pub fn system_roots() -> Vec<CertificateDer<'static>> {
@@ -45,11 +45,15 @@ fn ring() -> CryptoProvider {
 
 pub fn config(roots: &[CertificateDer<'static>]) -> Result<Arc<ClientConfig>, Error> {
     let provider = Arc::new(ring());
-    let config = ClientConfig::builder_with_provider(Arc::clone(&provider))
+    let listed = Listed {
+        list: roots.to_vec(),
+        provider: Arc::clone(&provider),
+    };
+    let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         // Every check is made, see `Listed`.
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Listed::new(roots, provider)))
+        .with_custom_certificate_verifier(Arc::new(listed))
         .with_no_client_auth();
     Ok(Arc::new(config))
 }
@@ -57,36 +61,24 @@ pub fn config(roots: &[CertificateDer<'static>]) -> Result<Arc<ClientConfig>, Er
 /// Believes whom the list vouches for: as rustls does, and also a server whose
 /// certificate is in the list itself. Such is the one that `openssl req -x509`
 /// makes for a server at home: it calls itself an authority, and rustls takes
-/// no authority for a server. The test letter of the page (Go) goes to it, so
-/// the notices have to go too.
+/// no authority for a server.
 #[derive(Debug)]
 struct Listed {
-    /// None when the list is empty.
-    chains: Option<Arc<WebPkiServerVerifier>>,
     list: Vec<CertificateDer<'static>>,
     provider: Arc<CryptoProvider>,
 }
 
-impl Listed {
-    fn new(roots: &[CertificateDer<'static>], provider: Arc<CryptoProvider>) -> Self {
-        let mut store = RootCertStore::empty();
-        store.add_parsable_certificates(roots.iter().cloned());
-        let chains =
-            WebPkiServerVerifier::builder_with_provider(Arc::new(store), Arc::clone(&provider));
-        Self {
-            chains: chains.build().ok(),
-            list: roots.to_vec(),
-            provider,
-        }
-    }
+fn bad(_: X509Error) -> Error {
+    CertificateError::BadEncoding.into()
 }
 
-/// What is left to check of a certificate that the list has: whose it is, when
-/// and what for.
-fn itself(cert: &CertificateDer, name: &ServerName, now: UnixTime) -> Result<(), Error> {
-    verify_server_name(&ParsedCertificate::try_from(cert)?, name)?;
-    let bad = |_| Error::from(CertificateError::BadEncoding);
+fn read<'a>(cert: &'a CertificateDer) -> Result<X509Certificate<'a>, Error> {
     let (_, x) = X509Certificate::from_der(cert).map_err(|e| bad(e.into()))?;
+    Ok(x)
+}
+
+/// Its dates, and that it is for servers.
+fn in_use(x: &X509Certificate, now: UnixTime) -> Result<(), Error> {
     let now = i64::try_from(now.as_secs()).unwrap_or(i64::MAX);
     if now < x.validity().not_before.timestamp() {
         return Err(CertificateError::NotValidYet.into());
@@ -102,6 +94,25 @@ fn itself(cert: &CertificateDer, name: &ServerName, now: UnixTime) -> Result<(),
     }
 }
 
+/// A certificate of the list vouches for others: rustls asks no more of it than
+/// a name and a key. One that is out of date does not, nor one that is only
+/// that of a server.
+fn vouches(cert: &CertificateDer, now: UnixTime) -> Result<bool, Error> {
+    let x = read(cert)?;
+    in_use(&x, now)?;
+    let strange = |e: &X509Extension| e.critical && e.parsed_extension().unsupported();
+    if x.extensions().iter().any(strange) {
+        return Err(CertificateError::UnhandledCriticalExtension.into());
+    }
+    // Before version 3 there was nowhere to say it.
+    let authority = x.version() != X509Version::V3
+        || x.basic_constraints()
+            .map_err(bad)?
+            .is_some_and(|b| b.value.ca);
+    let signs = x.key_usage().map_err(bad)?;
+    Ok(authority && signs.is_none_or(|u| u.value.key_cert_sign()))
+}
+
 impl ServerCertVerifier for Listed {
     fn verify_server_cert(
         &self,
@@ -112,12 +123,22 @@ impl ServerCertVerifier for Listed {
         now: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
         if self.list.iter().any(|c| c == cert) {
-            return itself(cert, name, now).map(|()| ServerCertVerified::assertion());
+            verify_server_name(&ParsedCertificate::try_from(cert)?, name)?;
+            in_use(&read(cert)?, now)?;
+            return Ok(ServerCertVerified::assertion());
         }
-        match &self.chains {
-            Some(chains) => chains.verify_server_cert(cert, between, name, ocsp, now),
-            None => Err(CertificateError::UnknownIssuer.into()),
+        let mut roots = RootCertStore::empty();
+        let list = self.list.iter();
+        let list = list.filter(|c| vouches(c, now).unwrap_or(false));
+        roots.add_parsable_certificates(list.cloned());
+        if roots.is_empty() {
+            return Err(CertificateError::UnknownIssuer.into());
         }
+        let provider = Arc::clone(&self.provider);
+        WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+            .build()
+            .map_err(|e| Error::General(e.to_string()))?
+            .verify_server_cert(cert, between, name, ocsp, now)
     }
 
     // That the server has the key of its certificate.
@@ -231,8 +252,8 @@ impl Transport for Encrypted {
 #[cfg(test)]
 pub mod tests {
     use rcgen::{
-        BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa,
-        KeyPair, date_time_ymd,
+        BasicConstraints, CertificateParams, CertifiedIssuer, CustomExtension,
+        ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, date_time_ymd,
     };
     use rustls::{ServerConfig, pki_types::PrivatePkcs8KeyDer};
 
@@ -268,7 +289,8 @@ pub mod tests {
         let ask = |list: &[&CertificateDer<'static>], cert: &CertificateDer, name: &str| {
             let list: Vec<_> = list.iter().map(|c| (*c).clone()).collect();
             let name = ServerName::try_from(name.to_string()).unwrap();
-            let all = Listed::new(&list, Arc::new(ring()));
+            let provider = Arc::new(ring());
+            let all = Listed { list, provider };
             match all.verify_server_cert(cert, &[], &name, &[], now) {
                 Ok(_) => "yes".to_string(),
                 Err(Error::InvalidCertificate(e)) => {
@@ -328,5 +350,42 @@ pub mod tests {
         // An authority that is not in the list is no server.
         assert_ne!(ask(&[&home], &below, HERE), "yes");
         assert!(ask(&[&home], &home, HERE).starts_with("NotValidForName"));
+
+        // What the list has is not enough to vouch for others.
+        let signed = |change: fn(&mut CertificateParams)| {
+            let mut p = params(true);
+            change(&mut p);
+            let home = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
+            let key = KeyPair::generate().unwrap();
+            let leaf = params(false).signed_by(&key, &home).unwrap();
+            ask(&[home.der()], leaf.der(), HERE)
+        };
+        assert_eq!(signed(|_| {}), "yes");
+        assert_eq!(
+            signed(|p| p.key_usages = vec![KeyUsagePurpose::KeyCertSign]),
+            "yes"
+        );
+        for (why, change) in [
+            (
+                "out of date",
+                (|p| p.not_after = date_time_ymd(2026, 12, 31)) as fn(&mut CertificateParams),
+            ),
+            ("too early", |p| p.not_before = date_time_ymd(2050, 1, 1)),
+            ("no authority", |p| p.is_ca = IsCa::ExplicitNoCa),
+            ("not said", |p| p.is_ca = IsCa::NoCa),
+            ("signs no certificates", |p| {
+                p.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+            }),
+            ("for clients", |p| {
+                p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
+            }),
+            ("a rule that is not known here", |p| {
+                let mut rule = CustomExtension::from_oid_content(&[1, 2, 3, 4], vec![5, 0]);
+                rule.set_criticality(true);
+                p.custom_extensions = vec![rule];
+            }),
+        ] {
+            assert_eq!(signed(change), "UnknownIssuer", "{why}");
+        }
     }
 }

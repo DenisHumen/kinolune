@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{CRITICAL, INFO, Notice, Store, mail, mail::Trouble, ntfy, text, tls};
 use crate::{
-    error::Result,
+    error::{Error, Result},
     files::{self, Temp},
     json::{self, is_default},
     log,
@@ -112,6 +112,15 @@ impl Settings {
         let quiet = self.quiet.as_ref().is_some_and(|q| q.at(now));
         (disks || !self.off.iter().any(|t| t == about)) && (grave || !quiet)
     }
+
+    /// The way out `by`, if it is set up.
+    fn way(&self, by: &str) -> Option<Way<'_>> {
+        match &self.mail {
+            Some(m) if by == BY_MAIL => Some(Way::Mail(m)),
+            _ if by == BY_NTFY && !self.ntfy.is_empty() => Some(Way::Ntfy(&self.ntfy)),
+            _ => None,
+        }
+    }
 }
 
 /// How one way out is doing. The pages show it.
@@ -181,13 +190,9 @@ impl<'a> Sender<'a> {
     }
 
     fn send_by(&self, cfg: &Settings, by: &str, d: &mut Delivery, list: &[Notice], now: Time) {
-        let way = match &cfg.mail {
-            Some(m) if by == BY_MAIL => Way::Mail(m),
-            _ if by == BY_NTFY && !cfg.ntfy.is_empty() => Way::Ntfy(&cfg.ntfy),
-            _ => {
-                *d = Delivery::default();
-                return;
-            }
+        let Some(way) = cfg.way(by) else {
+            *d = Delivery::default();
+            return;
         };
         let since = match way {
             Way::Mail(m) => m.since,
@@ -233,6 +238,18 @@ impl<'a> Sender<'a> {
         d.fails = d.fails.saturating_add(1);
         // 5, 10, 20 … minutes, at most six hours.
         d.next = now + Duration::from_secs((300 << (d.fails - 1).min(10)).min(6 * 3600));
+    }
+
+    /// Sends a notice that says it is only a test, as `settings` say, which are
+    /// not kept yet. It goes the way of all others, so that a test that arrives
+    /// means that they will too.
+    pub fn test(&self, by: &str, settings: &[u8]) -> Result<Option<Trouble>> {
+        let cfg: Settings = json::parse(settings)?;
+        let Some(way) = cfg.way(by) else {
+            return Err(Error::new(format!("{by:?} is not set up")));
+        };
+        let n = Notice::new("test", "test", INFO, &[("server", &self.host)]);
+        Ok(self.send_all(&way, &[&n]).1)
     }
 
     /// Sends the notices and tells how many of them went.
@@ -339,6 +356,25 @@ mod tests {
         let go = r#"{"mail":{"sent":{"00aa":"2027-01-01T21:00:00.5+02:00"},"last":"2027-01-01T21:00:01+02:00","error":"auth","fails":2,"next":"2027-01-01T21:10:01+02:00"},"ntfy":{}}"#;
         let state: BTreeMap<String, Delivery> = json::parse(go.as_bytes()).unwrap();
         assert_eq!(json::compact(&state).unwrap(), go);
+    }
+
+    /// The page asks for it before anything is kept.
+    #[test]
+    fn only_a_test() {
+        let (url, posts) = web("");
+        let (_dir, store, _) = store();
+        let s = Sender::new(&store, "en".into(), "nas".into());
+        let ntfy = |to: &str| {
+            let text = format!(r#"{{"ntfy_url":"{to}","quiet":{{"from":"00:00","to":"23:59"}}}}"#);
+            let trouble = s.test(BY_NTFY, text.as_bytes()).unwrap();
+            trouble.map(|e| e.reason())
+        };
+        assert_eq!(ntfy(&format!("{url}/t")), None);
+        assert!(posts.lock().unwrap()[0].2.contains("nas"));
+        assert_eq!(ntfy("http://127.0.0.1:1/t"), Some("connect"));
+        assert!(s.test(BY_MAIL, b"{}").is_err());
+        assert!(s.test(BY_NTFY, b"{").is_err());
+        assert!(store.list().unwrap().is_empty());
     }
 
     static ROOTS: Mutex<Vec<CertificateDer<'static>>> = Mutex::new(Vec::new());

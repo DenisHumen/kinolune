@@ -19,6 +19,9 @@
 //! alpha-notify health                    the same, and pools without their full set of
 //!                                        disks (alpha-pool-health.timer, every 5 minutes;
 //!                                        btrfs pools: mdadm --monitor tells about arrays)
+//! alpha-notify test mail|ntfy            sends a test notice as the settings in the
+//!                                        standard input say, and answers why not: the
+//!                                        page asks (DIST-081)
 //! alpha-notify started | stopped         how the computer went down the last time
 //!                                        (kinolune-last-stop.service, BUG-852)
 //! alpha-notify send                      what is new goes out by mail and ntfy, as
@@ -48,7 +51,13 @@ mod sys;
 mod tasks;
 mod time;
 
-use std::{env, io, process::exit, thread, time::Duration};
+use std::{
+    env,
+    io::{self, Read},
+    process::exit,
+    thread,
+    time::Duration,
+};
 
 use crate::{
     checks::Checks,
@@ -81,6 +90,11 @@ fn main() {
 fn failed(cmd: &str, e: &Error) -> i32 {
     log::error("alpha-notify", &[("cmd", cmd.into()), log::err(e)]);
     1
+}
+
+fn sender(store: &Store) -> Sender<'_> {
+    let host = files::text("/proc/sys/kernel/hostname").unwrap_or_default();
+    Sender::new(store, notify::language(), host.trim().into())
 }
 
 fn run(cmd: &str, args: &[String]) -> Result<()> {
@@ -121,9 +135,17 @@ fn run(cmd: &str, args: &[String]) -> Result<()> {
             }
             checks.health()
         }
-        "send" => {
-            let host = files::text("/proc/sys/kernel/hostname").unwrap_or_default();
-            Sender::new(&store, notify::language(), host.trim().into()).send(Time::now())
+        "send" => sender(&store).send(Time::now()),
+        "test" => {
+            let mut settings = Vec::new();
+            io::stdin().read_to_end(&mut settings)?;
+            let by = args.first().map_or("", String::as_str);
+            let (reason, why) = match sender(&store).test(by, &settings)? {
+                None => ("", String::new()),
+                Some(e) => (e.reason(), e.to_string()),
+            };
+            println!("{reason}\n{why}");
+            Ok(())
         }
         "started" => {
             let (notice, saved) = stops.started();
