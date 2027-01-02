@@ -152,6 +152,22 @@ impl AnimeDb {
         }))
     }
 
+    /// Names what [`load`](Self::load) would read without reading it: it is
+    /// another one after an update, or with another app. `None`: nothing.
+    pub fn key(&self) -> Option<String> {
+        let update = self.updater.offline_db_status().ok().flatten();
+        let bundled = self.bundled_header().map(|h| h.upstream_tag);
+        if update.is_none() && bundled.is_none() {
+            return None;
+        }
+        let update = update.map(|e| e.sha256).unwrap_or_default();
+        Some(format!(
+            "{update} {} {:?}",
+            bundled.unwrap_or_default(),
+            self.bundled
+        ))
+    }
+
     /// What [`load`](Self::load) would read; of the bundled file only the
     /// header is read.
     pub fn info(&self) -> Option<AnimeDbInfo> {

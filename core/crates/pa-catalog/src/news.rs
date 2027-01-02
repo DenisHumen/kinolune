@@ -141,6 +141,24 @@ pub(crate) fn follow(
     }
 }
 
+/// [`follow`] for an app that has no [change watcher](crate::watch): the
+/// Apple TV reads its sources itself (BUG-905). Blocks until `stop`, or
+/// returns at once for a source whose server has no news.
+pub fn follow_source(
+    catalog: &crate::Catalog,
+    source: &Source,
+    stop: &AtomicBool,
+    heard: &dyn Fn(Heard),
+) {
+    follow(
+        &*catalog.connector(),
+        source,
+        stop,
+        Pauses::default(),
+        heard,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;

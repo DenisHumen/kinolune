@@ -28,6 +28,9 @@ use crate::model::{
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
+/// A library is described while this is asked, and the provider has the
+/// answer too: a server that hangs is not waited for (BUG-903).
+const ANSWERS_TIMEOUT: Duration = Duration::from_secs(10);
 /// Largest JSON body the client reads.
 pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
@@ -509,6 +512,18 @@ impl Client {
         self.route.as_ref()
     }
 
+    /// A client of the same server over the same route, with the same pinned
+    /// certificate and no session: somebody else signs in with it and this
+    /// one stays who it is (BUG-904).
+    pub fn without_session(&self) -> Result<Self> {
+        let trust = self.pinned.map_or(Trust::System, Trust::Pinned);
+        let client = Self::new(&Config::new(&self.base, trust)?)?;
+        Ok(match &self.route {
+            Some(route) => client.with_route(route),
+            None => client,
+        })
+    }
+
     /// Resumes a session with a stored refresh token; `sink` gets every
     /// rotated one.
     #[must_use]
@@ -884,6 +899,7 @@ impl Client {
         let body = serde_json::json!({ "keys": keys }).to_string();
         let response = self.send(&|h| {
             h.post(&url)
+                .timeout(ANSWERS_TIMEOUT)
                 .header(CONTENT_TYPE, "application/json")
                 .body(body.clone())
         })?;

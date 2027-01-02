@@ -15,7 +15,7 @@ use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_sync::OpBody;
 use pa_catalog::{Catalog, ItemRef, MetadataOptions, MetadataProviders};
-use pa_library::rusqlite::Connection;
+use pa_library::rusqlite::{Connection, params};
 use pa_scanner::CancelToken;
 
 const FOLDER: &str = "Anime/Frieren";
@@ -514,6 +514,66 @@ fn a_rule_received_for_scanned_files_moves_them() {
         )
         .unwrap();
     assert!(left == 0 || after.work == before.work);
+}
+
+/// BUG-832: «a show, not a film» was said before the providers knew the title;
+/// by now the same device calls it anime. Another device does not make it a
+/// plain show, and one that did mends it with the next scan.
+#[test]
+fn a_show_that_turned_out_to_be_anime_stays_anime() {
+    let file = "Anime/Pilot/Pilot S01E01.mkv".to_owned();
+    let set = |lib: &Lib, kind: &str| {
+        lib.db()
+            .execute(
+                "UPDATE works SET kind = ?2, anime_type = NULL WHERE id = ?1",
+                params![lib.work_of_path(&file), kind],
+            )
+            .unwrap();
+    };
+    let kind = |lib: &Lib| -> String {
+        lib.db()
+            .query_row(
+                "SELECT kind FROM works WHERE id = ?1",
+                [lib.work_of_path(&file)],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let a = library(std::slice::from_ref(&file), true);
+    synced(&a, "dev-a");
+    a.cat
+        .set_work_kind(ItemRef::Show(a.work_of_path(&file)), "show")
+        .unwrap();
+    let mut op = a
+        .cat
+        .pending_ops(100)
+        .unwrap()
+        .into_iter()
+        .rfind(|op| matches!(op.body, OpBody::FolderRule { .. }))
+        .unwrap();
+    // The providers answered meanwhile: to the sender it is anime by now.
+    let text = serde_json::to_string(&op.body).unwrap();
+    let sent = text.replacen(r#"\"kind\":\"show\""#, r#"\"kind\":\"anime\""#, 1);
+    assert_ne!(sent, text);
+    op.body = serde_json::from_str(&sent).unwrap();
+
+    let b = library(std::slice::from_ref(&file), true);
+    synced(&b, "dev-b");
+    set(&b, "anime");
+    assert!(b.cat.apply_remote(&op).unwrap());
+    assert_eq!(kind(&b), "anime");
+
+    // As a server before this left it.
+    set(&b, "show");
+    b.db()
+        .execute_batch(
+            "UPDATE folder_rules SET kind_override = 'show';
+             UPDATE folder_rule_sync SET rule =
+                 json_set(rule, '$.kind_override', 'show', '$.work.kind', 'anime');",
+        )
+        .unwrap();
+    b.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    assert_eq!(kind(&b), "anime");
 }
 
 /// BUG-753: an OVA that becomes a plain series, here or by the rule of

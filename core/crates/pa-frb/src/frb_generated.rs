@@ -68,7 +68,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -727356431;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1572375829;
 
 // Section: executor
 
@@ -40316,6 +40316,69 @@ fn wire__crate__api__server_family__server_family_title_impl(
         },
     )
 }
+fn wire__crate__api__server_family__server_owner_sign_in_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "server_owner_sign_in",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sources = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSources>,
+            >>::sse_decode(&mut deserializer);
+            let api_source_id = <i64>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::server_admin::CoreServerAdminError>(
+                    (move || {
+                        let mut api_sources_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_sources,
+                                    0,
+                                    false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_sources_guard = Some(api_sources.lockable_decode_sync_ref())
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_sources_guard = api_sources_guard.unwrap();
+                        let output_ok = crate::api::server_family::server_owner_sign_in(
+                            &*api_sources_guard,
+                            api_source_id,
+                            api_name,
+                            api_password,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__server_admin__server_probe_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -55896,21 +55959,27 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        789 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        792 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        793 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
+        789 => wire__crate__api__server_family__server_owner_sign_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        795 => wire__crate__api__app_update__update_latest_manifest_impl(
+        790 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        793 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        794 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        796 => wire__crate__api__app_update__update_verify_artifact_impl(
+        796 => wire__crate__api__app_update__update_latest_manifest_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        797 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -56363,15 +56432,15 @@ fn pde_ffi_dispatcher_sync_impl(
         786 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        790 => {
+        791 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        791 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        792 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        794 => {
+        795 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),

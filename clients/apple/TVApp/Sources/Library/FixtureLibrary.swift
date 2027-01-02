@@ -78,11 +78,14 @@ struct FixtureLibrary: LibraryBrowsing {
     static let kidShowCount = 2
 
     var profileService: ProfileService? { profiles }
+    /// TV-024: what was done with the titles.
+    var changes = FixtureChanges()
+    var actions: LibraryActing? { changes }
 
     private var kid: Bool { profiles.kidIsActive }
 
     private func visible(_ item: TVItem) -> Bool {
-        guard !Self.vanished.contains(item.id) else { return false }
+        guard !Self.vanished.contains(item.id), !changes.isDeleted(item) else { return false }
         guard kid else { return true }
         let id = item.kind == .episode ? (item.showID ?? item.id) : item.id
         let number = Int(id.dropFirst()) ?? Int.max
@@ -161,15 +164,27 @@ struct FixtureLibrary: LibraryBrowsing {
 
     func home(rowLimit: Int) throws -> HomeContent {
         guard !empty else { return HomeContent() }
-        if let demo = DemoFilms.current { return demo.home }
+        if let demo = DemoFilms.current { return changed(demo.home) }
         var started = Self.movieList[2]
         started.progress = Self.startedProgress
         var next = Self.episodeList(showID: "s1")[1]
         next.upNext = true
-        return HomeContent(
+        return changed(HomeContent(
             continueWatching: [started, next].filter(visible),
             recentMovies: Array(Self.movieList.reversed().filter(visible).prefix(rowLimit)),
             recentShows: Array(Self.showList.filter(visible).prefix(rowLimit))
+        ))
+    }
+
+    private func changed(_ home: HomeContent) -> HomeContent {
+        let all = Self.movieList + Self.showList
+        return HomeContent(
+            continueWatching: home.continueWatching.filter { visible($0) && !changes.isHidden($0) }
+                .map(changes.marked).filter { !$0.watched },
+            recentMovies: home.recentMovies.filter(visible).map(changes.marked),
+            recentShows: home.recentShows.filter(visible).map(changes.marked),
+            favorites: changes.favoriteIDs.compactMap { id in all.first { $0.id == id } }
+                .filter(visible).map(changes.marked)
         )
     }
 
@@ -178,7 +193,7 @@ struct FixtureLibrary: LibraryBrowsing {
 
     private func sorted(_ items: [TVItem], _ watchedLast: Bool) -> [TVItem] {
         guard !empty else { return [] }
-        let seen = items.filter(visible)
+        let seen = items.filter(visible).map(changes.marked)
         return watchedLast ? seen.filter { !$0.watched } + seen.filter(\.watched) : seen
     }
 
@@ -197,7 +212,7 @@ struct FixtureLibrary: LibraryBrowsing {
     func familySettings() throws -> [String: String?] { [:] }
     func recordSetting(_: String, _: String?) throws -> Bool { false }
     func episodes(showID: String) throws -> [TVItem] {
-        empty ? [] : Self.episodeList(showID: showID).filter(visible)
+        empty ? [] : Self.episodeList(showID: showID).filter(visible).map(changes.marked)
     }
 
     func item(id: String) throws -> TVItem? {
@@ -205,10 +220,10 @@ struct FixtureLibrary: LibraryBrowsing {
         Self.vanished.asked(id)
         if var found = (Self.movieList + Self.showList).first(where: { $0.id == id }) {
             if started, id == "m3" { found.progress = Self.startedProgress }
-            return visible(found) ? found : nil
+            return visible(found) ? changes.marked(found) : nil
         }
         return Self.showList.lazy.flatMap { Self.episodeList(showID: $0.id) }.first { $0.id == id }.flatMap {
-            visible($0) ? $0 : nil
+            visible($0) ? changes.marked($0) : nil
         }
     }
 

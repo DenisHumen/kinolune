@@ -8,7 +8,7 @@ import { levelOf } from '../objects.js';
 import { poolTitle } from '../store.js';
 import { art, blank, button, errText, h, linkButton, num, page, t, tally, tn, toast } from '../ui.js';
 import { moment, placeOf } from './files-api.js';
-import { filmPlace } from './film-place.js';
+import { filmName, filmPlace } from './film-place.js';
 import { deviceAction, deviceCount, devices } from './library-devices.js';
 import { canOpen, folderAction, folderCount, folders, howToOpen, trouble } from './library-folders.js';
 import { away } from './library-item.js';
@@ -40,7 +40,7 @@ register('library', (ctx) => {
   const last = Math.max(0, ...libs.map((l) => l.last_scan_finished_ms || 0));
   return [
     [
-      canAdd() ? { id: 'add', label: t('library.add'), hint: t('library.add_hint'), icon: 'movie', run: () => addFilms(ctx) } : null,
+      canAdd() ? { id: 'add', label: t('library.add'), hint: t('library.add_hint', { folder: filmName() }), icon: 'movie', run: () => addFilms(ctx) } : null,
       libs.length ? { id: 'scan', label: t('library.scan'), hint: last ? t('library.last_scan', { when: moment(last) }) : t('library.scan_hint'), icon: 'refresh', why: status.scan ? t('library.scanning') : undefined, run: () => scan(ctx) } : null,
       status ? deviceAction() : null,
     ],
@@ -61,7 +61,7 @@ const empty = (store) => {
   const s = store.data('libraryStatus');
   return Boolean(s && counts()?.all === 0 && !s.scan && !s.queued_scans && !away().length);
 };
-const moon = (ctx) => blank({ art: art.moon(), level: 1, title: t('library.empty'), text: t('library.empty_text'),
+const moon = (ctx) => blank({ art: art.moon(), level: 1, title: t('library.empty'), text: t('library.empty_text', { folder: filmName() }),
   action: h('div.go', canAdd() ? addButton(ctx) : null, linkButton({ label: t('library.take_folder'), href: '#/library/folders', testid: 'library-take' })) });
 
 export function view(main, ctx, tab = 'all') {

@@ -7,7 +7,8 @@
 #
 # tests/apps_check.py asks the helper as the web daemon does: an app of the catalog, an
 # own Compose file, what an app may see and reach, an update that fails and comes back,
-# a move to the other pool, a restart, a removal and the data that stays.
+# a move to the other pool, a restart, a removal and the data that stays; then
+# tests/moves_check.py: a container that writes while its folders are moved and put back.
 # KNOWN=1: tests/apps_known.py instead, the Compose files of ten well-known projects
 # are started as they are (~20 min, 15 GB of downloads; each goes away before the next).
 # SELinux and the real image are only in the VM.
@@ -34,7 +35,7 @@ set -euo pipefail
 for _ in $(seq 1 60); do [[ ! -d /sys/fs/cgroup/init.scope ]] || break; sleep 1; done # a busy host
 echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs
 timeout 60 systemctl is-system-running --wait >/dev/null || true
-dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs podman crun netavark aardvark-dns nftables iproute curl >/dev/null
+dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel python3 btrfs-progs samba podman crun netavark aardvark-dns nftables iproute curl >/dev/null
 # The machine of the test shares its few inotify instances with all others.
 # aardvark-dns (names inside the networks) ends when it gets none; it only
 # watches resolv.conf with it. Kinolune OS has a higher limit (sysctl.d).
@@ -60,13 +61,15 @@ install -D -m 0644 "${src}/usr/share/alpha/apps.nft" /usr/share/alpha/apps.nft
 install -D -m 0644 "${src}/usr/share/alpha/containers/apps-policy.json" /usr/share/alpha/containers/apps-policy.json
 # As on a signed system: nothing but Kinolune OS may be fetched.
 echo '{"default":[{"type":"reject"}],"transports":{"containers-storage":{"":[{"type":"insecureAcceptAnything"}]}}}' > /etc/containers/policy.json
+install -D -m 0644 "${src}/etc/samba/smb.conf" /etc/samba/smb.conf
+install -d /etc/samba/smb.conf.d
 systemd-sysusers "${src}/usr/lib/sysusers.d/alpha.conf" "${src}/usr/lib/sysusers.d/alpha-admin.conf"
 cp "${src}/usr/lib/tmpfiles.d/alpha.conf" /usr/lib/tmpfiles.d/alpha.conf
 systemd-tmpfiles --create 2>/dev/null || true
 useradd -m -G wheel anna
 echo 'anna:Anna-pass-1' | chpasswd
 useradd -M -s /usr/sbin/nologin -G alpha-users petro
-cp "${src}"/usr/lib/systemd/system/alpha-admin-apps{.socket,@.service} "${src}"/usr/lib/systemd/system/alpha-apps{,-firewall}.service /etc/systemd/system/
+cp "${src}"/usr/lib/systemd/system/alpha-admin-{apps,storage}{.socket,@.service} "${src}"/usr/lib/systemd/system/alpha-apps{,-firewall}.service /etc/systemd/system/
 
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
 mount --make-rshared / # as systemd does on a machine
@@ -89,9 +92,15 @@ for p in one two; do
         chgrp alpha-users "/var/srv/pools/${p}/${sv}"; chmod 2775 "/var/srv/pools/${p}/${sv}"
     done
 done
-systemctl start alpha-admin-apps.socket
+systemctl start alpha-admin-apps.socket alpha-admin-storage.socket
+/usr/libexec/alpha/alpha-admin-priv render-samba
+systemctl start smb.service
 EOS
 log "The helper and two pools are up; running checks"
 "${ENGINE}" exec -e ONLY="${ONLY:-}" "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -B "$1"' sh \
     "/src/distro/admin/tests/$([[ "${KNOWN:-0}" == 1 ]] && echo apps_known.py || echo apps_check.py)"
+if [[ "${KNOWN:-0}" != 1 ]]; then
+    log "Folders that move under a running container"
+    "${ENGINE}" exec "${NAME}" sh -c 'echo $$ > /sys/fs/cgroup/init.scope/cgroup.procs; exec python3 -B /src/distro/admin/tests/moves_check.py'
+fi
 log "ALL CHECKS PASSED"

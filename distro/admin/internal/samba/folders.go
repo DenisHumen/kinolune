@@ -54,6 +54,9 @@ type Folder struct {
 	// Carry: the folder is in its new place, its previous versions are still
 	// on their way (DIST-072).
 	Carry *Carry `json:"carry,omitempty"`
+	// Was: where the folder was (pool/dir), until the containers that were given
+	// it know its new place.
+	Was string `json:"was,omitempty"`
 	// MoveError: why the last move did not happen ("no_room", "failed").
 	MoveError string `json:"move_error,omitempty"`
 }

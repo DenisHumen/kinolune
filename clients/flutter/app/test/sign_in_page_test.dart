@@ -288,6 +288,54 @@ void main() {
     await _end(t, c);
   });
 
+  testWidgets('a window over the whole app meets the picture on a page that '
+      'lies inside a tab too (BUG-499)', (t) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      appleSheetChannel,
+      (call) async => call.method == 'draw' ? _dot : null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(appleSheetChannel, null),
+    );
+    SignInMarks.debugDraw = box;
+    SignInMarks.debugAppleOwn = (_) =>
+        const ColoredBox(key: ValueKey('own'), color: Color(0xFFFFFFFF));
+    final c = signInController(
+      SignInBackend(offered: AccountProvider.values.toSet()),
+    );
+    setSurface(t, const Size(390, 844));
+    final s = await demoServices();
+    await s.setLocale(const Locale('en'));
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t, 10);
+    final root = t.state<NavigatorState>(find.byType(Navigator).first);
+    final tab = t
+        .stateList<NavigatorState>(find.byType(Navigator))
+        .firstWhere((n) => n != root);
+    unawaited(
+      tab.push(
+        MaterialPageRoute<void>(builder: (_) => AccountScreen(controller: c)),
+      ),
+    );
+    await settle(t, 12);
+    expect(_key('own'), findsOne);
+    unawaited(
+      showDialog<void>(
+        context: t.element(_key('account-sign-in-apple')),
+        builder: (_) => const SizedBox(),
+      ),
+    );
+    await settle(t, 6);
+    expect(_key('own'), findsNothing);
+    expect(_key('apple-button-picture'), findsOne);
+    root.pop();
+    await settle(t, 6);
+    expect(_key('own'), findsOne);
+    await _end(t, c);
+  });
+
   for (final (name, answer) in [('a picture', _dot), ('no picture', null)]) {
     testWidgets('on a Mac the view of the system stands on the page only when '
         'there is no picture: $name (BUG-714)', (t) async {

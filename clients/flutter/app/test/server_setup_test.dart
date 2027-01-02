@@ -372,6 +372,13 @@ class FakeSetupLink implements ServerSetupLink {
     }
     return s;
   }
+
+  @override
+  Future<ServerSession> signInToSource({
+    required String sourceId,
+    required String name,
+    required String password,
+  }) => signIn(address: _address, name: name, password: password);
 }
 
 /// Signs the server in as a source of the fake manager.

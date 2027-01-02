@@ -3,10 +3,11 @@
 // One cause gives one trouble and one mark, on its culprit: a sick disk marks the disk, not its
 // storage; a stopped media service marks the library, not "System". Tested by health_test.mjs.
 //
-//   examine(slots)  → { level, bad, warn, troubles, marks, failed, loaded }
+//   examine(slots)  → { level, bad, warn, troubles, marks, full, failed, loaded }
 //     slots         { disks: { data, status }, storage: …, … } (status: 'loading' | 'ok' | 'error' | 'off')
 //     troubles      [{ ref, family, level: 'bad' | 'warn', code, item, device?, notices: [] }], the worst first
 //     marks         { 'disk/WDC-1': 'warn', 'container/kavita': 'off', 'pool/media': 'busy', … }; fine has no entry
+//     full          { 'pool/media': 'bad' }: storages with almost no room, also when the message was hidden
 //     failed        keys of sources that could not be read
 
 const RANK = { ok: 0, off: 0, unknown: 1, busy: 1, warn: 2, bad: 3 };
@@ -63,16 +64,23 @@ function aboutNotice(n, { disk, pool }) {
   if (n.code === 'disk_check_failed' && disk(p.disk)) return [`disk/${disk(p.disk).id}`, 'health'];
   if (n.code === 'raid_disk_failed' && disk(p.disk)) return [`disk/${disk(p.disk).id}`, family];
   if (p.pool || p.array) return [pool(p.pool || p.array), family];
+  // The part of the disk for the system: no storage is full, and nothing in a storage makes room there.
+  if (p.path === '/var') return ['system/all', family];
   if (n.code.startsWith('space_')) return [pool(String(p.path || '').split('/').pop()), family];
   if (n.code.startsWith('backup_')) return [`backup/${p.id}`, family];
   if (n.code === 'restore_failed') return ['group/backups', family];
   return ['system/all', family];
 }
 
+const FULL = ['space_low', 'space_full', 'pool_full_of_files', 'snapshots_floor'];
+/** How bad it is that a storage is nearly full: 'warn', 'bad' or ''. A message put away by a person does not make room. */
+export const tight = (health, ref) => health.full[ref] || '';
+
 export function examine(slots) {
   const data = (k) => slots[k]?.data;
   const troubles = [];
   const marks = {};
+  const full = {};
   const mark = (ref, level) => { if (level !== 'ok') marks[ref] = marks[ref] ? worst(marks[ref], level) : level; };
   const add = (ref, family, level, code, item, more = {}) => {
     const was = troubles.find((x) => x.ref === ref && x.family === family);
@@ -153,8 +161,10 @@ export function examine(slots) {
 
   for (const n of data('notices')?.notices || []) {
     const level = levels.notice(n);
-    if (n.read || level === 'ok') continue;
+    if (level === 'ok') continue;
     const [ref, family] = aboutNotice(n, { disk, pool });
+    if (FULL.includes(n.code)) full[ref] = worst(full[ref] || 'ok', level);
+    if (n.read) continue;
     // Pending and failed copies are known from their own state; a notice of a copy deleted since says nothing new.
     if (n.code.startsWith('backup_') && slots.backups?.status === 'ok' && !(data('backups').targets || []).some((b) => `backup/${b.id}` === ref)) continue;
     // A storage that is whole again knows it before its notice is taken back (BUG-855).
@@ -171,5 +181,5 @@ export function examine(slots) {
   const bad = troubles.filter((x) => x.level === 'bad').length;
   const warn = troubles.length - bad;
   const level = bad ? 'bad' : warn ? 'warn' : failed.length || !loaded ? 'unknown' : 'ok';
-  return { level, bad, warn, troubles, marks, failed, loaded };
+  return { level, bad, warn, troubles, marks, full, failed, loaded };
 }

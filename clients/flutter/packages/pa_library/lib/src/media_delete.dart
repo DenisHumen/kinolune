@@ -82,6 +82,12 @@ enum MediaDeleteError {
   /// A source of the items cannot be written: nothing was deleted.
   readOnly,
 
+  /// The owner of the server switched deleting off there (BUG-904).
+  off,
+
+  /// The session of the server ended: sign in to the source again (BUG-904).
+  signedOut,
+
   /// The source cannot be reached now.
   unavailable,
 
@@ -112,6 +118,8 @@ class MediaDeleteException implements Exception {
   factory MediaDeleteException.fromCode(String code, [String message = '']) =>
       MediaDeleteException(switch (code) {
         'read_only' => MediaDeleteError.readOnly,
+        'delete_off' => MediaDeleteError.off,
+        'signed_out' => MediaDeleteError.signedOut,
         'denied' => MediaDeleteError.denied,
         'file_in_use' => MediaDeleteError.inUse,
         'outdated' => MediaDeleteError.outdated,
@@ -119,6 +127,19 @@ class MediaDeleteException implements Exception {
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);
+
+  /// What stands before the folder in the message of `read_only`
+  /// (`read_only_message` in `pa-frb/src/api/files.rs`).
+  static const _folderMark = 'read_only: folder=';
+
+  /// The folder the server has no right to write to (BUG-904); null when it
+  /// named none.
+  String? get folder {
+    if (error != MediaDeleteError.readOnly) return null;
+    if (!message.startsWith(_folderMark)) return null;
+    final path = message.substring(_folderMark.length);
+    return path.isEmpty ? null : path;
+  }
 
   @override
   String toString() => 'MediaDeleteException(${error.name}: $message)';

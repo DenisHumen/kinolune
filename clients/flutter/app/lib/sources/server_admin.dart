@@ -812,6 +812,14 @@ abstract class ServerSetupLink {
     required String name,
     required String password,
   });
+
+  /// [signIn] at the server of source [sourceId], over the way the source
+  /// itself uses now: also away from home (BUG-904).
+  Future<ServerSession> signInToSource({
+    required String sourceId,
+    required String name,
+    required String password,
+  });
 }
 
 /// Owner sessions opened in this run of the app, by server address: the

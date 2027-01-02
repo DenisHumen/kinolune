@@ -321,6 +321,21 @@ void main() {
       MediaDeleteException.fromCode('read_only').error,
       MediaDeleteError.readOnly,
     );
+    expect(
+      MediaDeleteException.fromCode('delete_off').error,
+      MediaDeleteError.off,
+    );
+    expect(
+      MediaDeleteException.fromCode('signed_out').error,
+      MediaDeleteError.signedOut,
+    );
+    // BUG-904: the folder the server cannot write to.
+    String? folder(String code, String message) =>
+        MediaDeleteException.fromCode(code, message).folder;
+    expect(folder('read_only', 'read_only: folder=/media/a: b'), '/media/a: b');
+    expect(folder('read_only', 'read_only: folder='), isNull);
+    expect(folder('read_only', 'read_only: the source keeps'), isNull);
+    expect(folder('denied', 'read_only: folder=/media'), isNull);
     // A refused sign-in is not a read-only source.
     expect(
       MediaDeleteException.fromCode('denied').error,

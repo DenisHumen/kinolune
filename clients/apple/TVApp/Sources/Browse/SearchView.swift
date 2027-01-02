@@ -50,6 +50,7 @@ struct SearchView: View {
             recent = store.all
         }
         .task(id: query) { await search(query) }
+        .modifier(AfterMediaAction { await search(query) })
     }
 
     private func search(_ query: String) async {
