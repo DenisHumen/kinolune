@@ -31,6 +31,7 @@ type mediaLibrary struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
 	Managed string `json:"managed"`
+	Content string `json:"content"`
 }
 
 func within(dir, p string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -57,17 +58,15 @@ func (s *Server) startLibraryMove(w http.ResponseWriter, r *http.Request, sess *
 		writeError(w, http.StatusServiceUnavailable, "media_unavailable", "the media server is not installed")
 		return
 	}
-	var all struct {
-		Libraries []mediaLibrary `json:"libraries"`
-	}
-	if err := s.Media.Do(r.Context(), sess.User, http.MethodGet, "libraries/status", nil, &all); err != nil {
+	all, err := s.mediaLibraries(r.Context(), sess.User)
+	if err != nil {
 		s.mediaFailed(w, err)
 		return
 	}
 	var lib *mediaLibrary
-	for i, l := range all.Libraries {
+	for i, l := range all {
 		if l.ID == req.Library {
-			lib = &all.Libraries[i]
+			lib = &all[i]
 		}
 	}
 	if lib == nil {
@@ -81,7 +80,7 @@ func (s *Server) startLibraryMove(w http.ResponseWriter, r *http.Request, sess *
 		return
 	}
 	// The media server takes no library inside another one.
-	for _, l := range all.Libraries {
+	for _, l := range all {
 		if l.ID != lib.ID && l.Path != "" && within(l.Path, path.Join(samba.MediaDir, req.Pool)) {
 			writeError(w, http.StatusConflict, "conflict", "library_there")
 			return

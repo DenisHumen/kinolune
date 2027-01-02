@@ -7,12 +7,15 @@ import (
 	"errors"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/i18n"
 )
 
 // filmsPlace is POST /api/v1/library-films: where films go to. A fresh system
@@ -38,8 +41,7 @@ func (s *Server) filmsPlace(w http.ResponseWriter, r *http.Request, sess *auth.S
 		writeJSON(w, http.StatusOK, map[string]any{"path": at, "made": false})
 		return
 	}
-	resp, ok := s.ask(w, r, sess, s.Storage, privhelper.Request{Op: privhelper.OpFilmsFolder,
-		Library: &privhelper.LibraryMove{Title: req.Name, Pool: s.filmsStorage()}}, false)
+	resp, ok := s.ask(w, r, sess, s.Storage, s.filmsFolder(req.Name), false)
 	if !ok {
 		return
 	}
@@ -48,41 +50,129 @@ func (s *Server) filmsPlace(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return
 	}
 	at = resp.LibraryMove.To
-	// The films of a new server are described in the language of who sets it
-	// up (BUG-771). An older media server has no such setting.
-	if l := filmLanguages[req.Language]; l != "" {
-		if err := s.Media.Do(r.Context(), sess.User, http.MethodPut, "system/language", map[string]string{"language": l}, nil); err != nil {
-			s.log().Warn("language of descriptions", "err", err)
-		}
-	}
-	if err := s.Media.Do(r.Context(), sess.User, http.MethodPost, "libraries",
-		map[string]string{"name": req.Name, "path": path.Join(samba.MediaDir, at), "content": "video"}, nil); err != nil {
+	if err := s.addFilms(r.Context(), sess.User, req.Name, at, req.Language); err != nil {
 		s.mediaFailed(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": at, "made": true})
 }
 
+// filmsFolder asks the helper for the folder of the films on their storage.
+func (s *Server) filmsFolder(name string) privhelper.Request {
+	return privhelper.Request{Op: privhelper.OpFilmsFolder, Library: &privhelper.LibraryMove{Title: name, Pool: s.filmsStorage()}}
+}
+
+// addFilms makes the first library, of the folder at (below Media).
+func (s *Server) addFilms(ctx context.Context, user, name, at, language string) error {
+	// The films of a new server are described in the language of who sets it
+	// up (BUG-771). An older media server has no such setting.
+	if l := filmLanguages[language]; l != "" {
+		if err := s.Media.Do(ctx, user, http.MethodPut, "system/language", map[string]string{"language": l}, nil); err != nil {
+			s.log().Warn("language of descriptions", "err", err)
+		}
+	}
+	return s.Media.Do(ctx, user, http.MethodPost, "libraries",
+		map[string]string{"name": name, "path": path.Join(samba.MediaDir, at), "content": "video"}, nil)
+}
+
+// FirstFilms makes the first library of a server whose storage came with the
+// installation (BUG-850), once in its life: whoever signs in on a phone before
+// ever opening these pages would otherwise be asked for a folder of films on
+// a server that has none. It ends when that is settled, or with ctx.
+func (s *Server) FirstFilms(ctx context.Context, language string) {
+	for wait := 2 * time.Second; ; wait = min(2*wait, 5*time.Minute) {
+		once, cancel := context.WithTimeout(ctx, 30*time.Second)
+		settled, err := s.firstFilms(once, language)
+		cancel()
+		if settled {
+			return
+		}
+		if err != nil {
+			s.log().Debug("first library", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// firstFilms: true when there is nothing left to do, now and later.
+func (s *Server) firstFilms(ctx context.Context, language string) (bool, error) {
+	if s.Media == nil || s.Accounts == nil || s.Storage == nil {
+		return true, nil
+	}
+	s.stepsMu.Lock()
+	known := s.loadSteps().Library
+	s.stepsMu.Unlock()
+	if known {
+		return true, nil
+	}
+	if s.filmsStorage() == "" {
+		return false, nil // Comes with the first storage, or from the pages.
+	}
+	people, err := s.Accounts.Do(ctx, privhelper.Request{Op: privhelper.OpUsers})
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(people.Users, func(u privhelper.User) bool { return u.Admin })
+	if i < 0 {
+		return false, nil
+	}
+	s.filmsMu.Lock()
+	defer s.filmsMu.Unlock()
+	all, err := s.mediaLibraries(ctx, people.Users[i].Name)
+	if err != nil {
+		return false, err
+	}
+	if len(all) == 0 {
+		words, ok := i18n.Load(language)
+		if !ok {
+			words, _ = i18n.Load("en")
+		}
+		name := words.T("library.films_folder")
+		resp, err := s.Storage.Do(ctx, s.filmsFolder(name))
+		if err == nil && resp.LibraryMove == nil {
+			err = errors.New("no folder")
+		}
+		if err == nil {
+			err = s.addFilms(ctx, people.Users[i].Name, name, resp.LibraryMove.To, language)
+		}
+		if err != nil {
+			return false, err
+		}
+		s.log().Info("first library made", "path", resp.LibraryMove.To)
+	}
+	// A library that is removed later stays away.
+	s.stepsMu.Lock()
+	defer s.stepsMu.Unlock()
+	f := s.loadSteps()
+	f.Library = true
+	err = s.saveSteps(f)
+	return err == nil, err
+}
+
 // filmLanguages: of the pages, as the media server takes them.
 var filmLanguages = map[string]string{"ru": "ru-RU", "en": "en-US", "uk": "uk-UA"}
 
+func (s *Server) mediaLibraries(ctx context.Context, user string) ([]mediaLibrary, error) {
+	var all struct {
+		Libraries []mediaLibrary `json:"libraries"`
+	}
+	err := s.askMedia(ctx, user, "libraries/status", &all)
+	return all.Libraries, err
+}
+
 // filmLibrary is the folder of the first library of films in Media, "" without one.
 func (s *Server) filmLibrary(ctx context.Context, user string) (string, error) {
-	var all struct {
-		Libraries []struct {
-			Path    string `json:"path"`
-			Content string `json:"content"`
-		} `json:"libraries"`
-	}
-	if err := s.askMedia(ctx, user, "libraries/status", &all); err != nil {
-		return "", err
-	}
-	for _, l := range all.Libraries {
+	all, err := s.mediaLibraries(ctx, user)
+	for _, l := range all {
 		if at, ok := strings.CutPrefix(l.Path, samba.MediaDir+"/"); ok && (l.Content == "" || l.Content == "video") {
 			return at, nil
 		}
 	}
-	return "", nil
+	return "", err
 }
 
 // filmsStorage is where the first films go: a media archive is made for them,

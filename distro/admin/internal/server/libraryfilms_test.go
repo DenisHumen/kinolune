@@ -96,4 +96,30 @@ func TestFilmsPlace(t *testing.T) {
 		}
 	}
 	want(t, e.client().do("POST", "/api/v1/library-films", map[string]string{"name": "Films"}), 401, "unauthorized")
+
+	// A phone signs in before anybody opens the pages (BUG-850).
+	withAccounts(e)
+	media := e.srv.Media
+	e.srv.FirstSteps = t.TempDir() + "/steps.json"
+	first := func(settled bool, libraries int, why string) {
+		t.Helper()
+		if got, err := e.srv.firstFilms(t.Context(), "uk"); got != settled || len(list) != libraries {
+			t.Errorf("%s: %v %v %v", why, got, err, list)
+		}
+	}
+	list, archives, pools, language = nil, nil, nil, ""
+	first(false, 0, "no storage yet")
+	pools = []storage.Pool{{Name: "media"}}
+	e.srv.Media = mediaproxy.New(dir + "/none")
+	first(false, 0, "the media server is not up yet")
+	e.srv.Media = media
+	first(true, 1, "a fresh system")
+	if list[0]["path"] != "/var/srv/media/media/Фільми" || list[0]["name"] != "Фільми" || language != `{"language":"uk-UA"}` {
+		t.Errorf("%v %s", list, language)
+	}
+	list = nil
+	first(true, 0, "removed by its owner")
+	e.srv.FirstSteps = t.TempDir() + "/steps.json"
+	list = []map[string]any{{"path": "/var/srv/media/tank/Music", "content": "music"}}
+	first(true, 1, "set up already")
 }
