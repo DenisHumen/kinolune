@@ -319,7 +319,13 @@ impl Hub {
             let cluster = self.cluster();
             (cluster.to_json(), cluster.members.clone())
         };
-        match journal.set_meta(cluster::META, &json) {
+        // A new member must outlive a power cut as well (BUG-912).
+        let saved = if members == *self.saved_members() {
+            journal.set_meta(cluster::META, &json)
+        } else {
+            journal.set_meta_durably(cluster::META, &json)
+        };
+        match saved {
             Ok(()) => *self.saved_members() = members,
             Err(e) => tracing::warn!(error = %e, "family: member list not saved"),
         }
@@ -1224,10 +1230,13 @@ impl Connection {
         let mut accounts = match self.hub.family() {
             Some(member) if self.peer => {
                 let rx = member.auth().account_changes();
-                self.send_accounts().await?;
+                // Written down first: with an account people change things on
+                // the new member, and a server that crashed and forgot it
+                // would not wait for it (BUG-912).
                 if let Some(vv) = &remote.vv {
                     self.hub.heard(&remote.device_id, version, vv).await;
                 }
+                self.send_accounts().await?;
                 self.send_cluster().await?;
                 Some(rx)
             }
