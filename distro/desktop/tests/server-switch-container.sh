@@ -62,7 +62,7 @@ RUN chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* && chmod -R go-w /et
  && sed -i 's/^VARIANT_ID=.*/VARIANT_ID=desktop/; \$a VARIANT_ID=desktop' /usr/lib/os-release \
  && firewall-offline-cmd --set-default-zone=home >/dev/null \
  && for s in samba-client ssh; do firewall-offline-cmd --zone=home --remove-service-from-zone=\$s; done >/dev/null \
- && systemctl preset firewalld.service && cd /usr/lib/systemd/system \
+ && systemctl preset firewalld.service sshd.service && cd /usr/lib/systemd/system \
  && systemctl preset \$(ls -d \$(sed -n 's/^[a-z]*able //p' ../system-preset/41-kinolune-server.preset) 2>/dev/null | grep -v @) \
  && systemctl set-default multi-user.target
 CMD ["/usr/lib/systemd/systemd"]
@@ -193,6 +193,11 @@ echo "   memory: $(ps -eo rss=,comm= | awk '$2 ~ /^(alpha-|smbd|wsdd|smartd|kino
 EOS
 
 part <<'EOS'
+# The web control turns SSH on; with the server off there is no page to close it.
+c -c /tmp/jar -H 'Content-Type: application/json' -d '{"username":"anna","password":"Pass-of-anna-1"}' https://localhost/api/v1/session > /tmp/body
+csrf="$(python3 -Ic 'import json; print(json.load(open("/tmp/body"))["csrf_token"])')"
+c -X PUT -b /tmp/jar -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d '{"enabled":true}' https://localhost/api/v1/ssh > /tmp/body
+ports | grep -q ':22$' && firewall-cmd --list-services | grep -qw ssh || fail "SSH from the web control: $(cat /tmp/body)"
 time "$S" off || fail "did not turn off"
 nothing
 [[ -s "/var/home/anna/Видео/Stalker (1979)/Stalker.1979.mkv" ]] || fail "the film is gone"

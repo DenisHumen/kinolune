@@ -25,6 +25,9 @@ const PORTS: [u16; 4] = [80, 443, 445, 8487];
 const SERVICES: [&str; 3] = ["http", "https", "ws-discovery"];
 const OPEN_PORTS: [&str; 2] = ["445/tcp", "8487/tcp"];
 
+/// The web control can turn SSH on, and nothing else here can turn it off.
+const SSH: &str = "sshd.service";
+
 /// Services the sockets and timers of the server start: not in the target, and
 /// to be stopped with it.
 const CHILDREN: [&str; 11] = [
@@ -80,7 +83,8 @@ impl Switch<'_> {
         if people::admins(self.paths).is_empty() {
             return Err(Failure::new("no_admin", "nobody is an administrator"));
         }
-        if !self.is_on()? {
+        let was_on = self.is_on()?;
+        if !was_on {
             let taken: Vec<String> = PORTS
                 .iter()
                 .filter(|p| listens(self.paths, **p))
@@ -106,6 +110,10 @@ impl Switch<'_> {
                 Err(e) => return Err(e),
             }
         }
+        // Not after a turning on that was cut off: SSH may be of the web control by then.
+        if !was_on && !self.paths.pending.exists() {
+            s.ssh_before = self.ssh_is_enabled()?;
+        }
         s.save(self.paths)?;
         settings::write(&self.paths.pending, b"on")?;
         self.start()
@@ -123,8 +131,11 @@ impl Switch<'_> {
         match up {
             Ok(_) => self.done(),
             Err(e) => {
-                // Half a server is worse than none.
-                if let Err(also) = self.stop() {
+                // Half a server is worse than none. If this is cut off too, the
+                // next start turns it off and does not try again.
+                if let Err(also) =
+                    settings::write(&self.paths.pending, b"off").and_then(|()| self.stop())
+                {
                     eprintln!("turning it off again: {also}");
                 }
                 Err(e)
@@ -171,8 +182,11 @@ impl Switch<'_> {
 
     /// Every step is tried, whatever became of the one before it.
     fn stop(&self) -> Result<(), Failure> {
+        // Settings that cannot be read say nothing about SSH: it stays as it is.
+        let ssh = !Settings::load(self.paths).unwrap_or_default().ssh_before;
         let steps = [
             self.firewall(false),
+            if ssh { self.ssh_off() } else { Ok(()) },
             self.run.run("systemctl", &["disable", TARGET]).map(drop),
             self.stop_units(),
             self.unmount(),
@@ -181,6 +195,23 @@ impl Switch<'_> {
             s?;
         }
         self.done()
+    }
+
+    fn ssh_is_enabled(&self) -> Result<bool, Failure> {
+        let state = self.run.run(
+            "systemctl",
+            &["show", "--property=UnitFileState", "--value", SSH],
+        )?;
+        Ok(state.trim() == "enabled")
+    }
+
+    /// The server is off, and with it the only page that shows and closes SSH.
+    fn ssh_off(&self) -> Result<(), Failure> {
+        let wall = self.rules(false, &["ssh"], &[]);
+        self.run
+            .run("systemctl", &["disable", "--now", SSH])
+            .map(drop)
+            .and(wall)
     }
 
     fn stop_units(&self) -> Result<(), Failure> {
@@ -232,13 +263,19 @@ impl Switch<'_> {
     /// Opens or closes the server in the zone this computer uses, now and for
     /// later starts.
     fn firewall(&self, open: bool) -> Result<(), Failure> {
+        self.rules(open, &SERVICES, &OPEN_PORTS)
+    }
+
+    fn rules(&self, open: bool, services: &[&str], ports: &[&str]) -> Result<(), Failure> {
         let verb = if open { "add" } else { "remove" };
         // firewall-cmd takes services or ports, not both at once.
         let args = |service: &str| {
-            [
-                SERVICES.map(|s| format!("--{service}={s}")).to_vec(),
-                OPEN_PORTS.map(|p| format!("--{verb}-port={p}")).to_vec(),
-            ]
+            let of = |kind: &str, names: &[&str]| -> Vec<String> {
+                names.iter().map(|n| format!("--{kind}={n}")).collect()
+            };
+            [of(service, services), of(&format!("{verb}-port"), ports)]
+                .into_iter()
+                .filter(|a| !a.is_empty())
         };
         let call = |program, first: &[&str], rules: Vec<String>| {
             let rules = rules.iter().map(String::as_str);
@@ -444,6 +481,7 @@ mod tests {
         assert_eq!(
             did(&fake),
             [
+                &["systemctl show --property=UnitFileState --value sshd.service".to_string()][..],
                 &["systemctl start kinolune-server.target".to_string()],
                 &wall("add")[..],
                 &["systemctl enable kinolune-server.target".into()],
@@ -454,6 +492,10 @@ mod tests {
         assert_eq!(
             did(&fake),
             [&wall("remove")[..], &[
+                // It was not on before, so the web control turned it on, if anybody.
+                "firewall-cmd --remove-service=ssh".into(),
+                "firewall-cmd --permanent --remove-service=ssh".into(),
+                "systemctl disable --now sshd.service".into(),
                 "systemctl disable kinolune-server.target".into(),
                 "systemctl show --property=Wants --value kinolune-server.target".into(),
                 "systemctl stop alpha-admin-auth.socket".into(),
@@ -494,6 +536,53 @@ mod tests {
                 && asked.contains("stop kinolune-server.target")
         );
         assert!(!paths.pending.exists());
+    }
+
+    #[test]
+    fn ssh_that_was_on_before_stays_on() {
+        let (paths, _) = computer("ssh");
+        let on = Cell::new(false);
+        let fake = Fake::new(|l: &str| {
+            if l.contains("UnitFileState") {
+                return Ok("enabled\n".into());
+            }
+            answer(&on, l)
+        });
+        let s = Switch {
+            paths: &paths,
+            run: &fake,
+            answers: &|_| true,
+            patience: Duration::ZERO,
+            caller: None,
+        };
+        s.on(&[]).unwrap();
+        s.off().unwrap();
+        let asked = fake.asked.borrow().join("\n");
+        assert!(
+            !asked.contains("=ssh") && !asked.contains("disable --now"),
+            "{asked}"
+        );
+    }
+
+    #[test]
+    fn a_failed_start_is_not_tried_again_after_a_power_cut() {
+        let (paths, _) = computer("fails-twice");
+        let on = Cell::new(false);
+        let fake = Fake::new(|l: &str| {
+            if l.starts_with("systemctl stop") {
+                return Err(Failure::new("failed", "the power went out"));
+            }
+            answer(&on, l)
+        });
+        let s = Switch {
+            paths: &paths,
+            run: &fake,
+            answers: &|_| false,
+            patience: Duration::ZERO,
+            caller: None,
+        };
+        assert_eq!(s.on(&[]).unwrap_err().code, "did_not_start");
+        assert_eq!(fs::read_to_string(&paths.pending).unwrap(), "off");
     }
 
     #[test]

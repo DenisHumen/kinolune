@@ -27,6 +27,9 @@ pub struct Settings {
     pub folders: Vec<Folder>,
     /// A computer on mains power does not fall asleep while the server is on.
     pub keep_awake: bool,
+    /// Whether SSH was on before the server was. If not, the web control may have
+    /// turned it on since, and it goes off with the server.
+    pub ssh_before: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +37,7 @@ impl Default for Settings {
         Settings {
             folders: vec![],
             keep_awake: true,
+            ssh_before: true,
         }
     }
 }
