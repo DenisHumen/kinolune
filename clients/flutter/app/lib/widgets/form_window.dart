@@ -35,6 +35,7 @@ import 'k_overlays.dart';
 import 'k_switch.dart';
 import 'k_waiting.dart';
 import 'thing_row.dart';
+import 'tv_focus.dart' show TvFocus;
 import 'tv_form_focus.dart';
 import 'whole_words.dart';
 
@@ -219,12 +220,80 @@ class _FormWindowState extends State<FormWindow> {
   @override
   void didUpdateWidget(FormWindow old) {
     super.didUpdateWidget(old);
-    if (old.place != widget.place && _scroll.hasClients) _scroll.jumpTo(0);
+    if (old.place != widget.place) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      final on = FocusManager.instance.primaryFocus;
+      final row = _rows.traversalDescendants.toList().indexWhere(
+        (n) => identical(n, on),
+      );
+      if (row >= 0) _rowOf[old.place] = row;
+      _back = _rowOf.remove(widget.place);
+    }
+    if (_back != null) _toRow(3);
+  }
+
+  /// The rows of a list and the actions under it, for a remote (BUG-818).
+  final _rows = _part('form-rows'), _actions = _part('form-actions');
+  final _was = <FocusNode, FocusNode?>{};
+
+  /// The row each place was left from: «Back» out of a folder is on that
+  /// folder, not on the first of hundreds.
+  final _rowOf = <Object?, int>{};
+  int? _back;
+
+  static FocusNode _part(String name) =>
+      FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
+
+  /// After [frames], when the first row has had its focus; the rows may still
+  /// be on their way.
+  void _toRow(int frames) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final row = _back;
+        if (!mounted || row == null || !KDensity.of(context).isTv) return;
+        if (frames > 1) return _toRow(frames - 1);
+        final there = _rows.traversalDescendants.toList();
+        if (row >= there.length) return;
+        _back = null;
+        there[row].requestFocus();
+      })
+      ..scheduleFrame();
+  }
+
+  /// From a row «Right» leads to the action, whatever the length of the list;
+  /// «Left» comes back to the row.
+  KeyEventResult _onPartKey(FocusNode from, KeyEvent e) {
+    final on = FocusManager.instance.primaryFocus;
+    final toActions = identical(from, _rows);
+    if (e is KeyUpEvent ||
+        on == null ||
+        widget.padded ||
+        !KDensity.of(context).isTv ||
+        e.logicalKey !=
+            (toActions
+                ? LogicalKeyboardKey.arrowRight
+                : LogicalKeyboardKey.arrowLeft) ||
+        !TvFocus.endsHere(
+          on,
+          toActions ? TraversalDirection.right : TraversalDirection.left,
+        )) {
+      return KeyEventResult.ignored;
+    }
+    final to = toActions ? _actions : _rows;
+    final there = to.traversalDescendants;
+    final was = _was[to];
+    final next = there.contains(was) ? was : there.firstOrNull;
+    if (next == null) return KeyEventResult.ignored;
+    _was[from] = on;
+    next.requestFocus();
+    return KeyEventResult.handled;
   }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _rows.dispose();
+    _actions.dispose();
     super.dispose();
   }
 
@@ -346,7 +415,15 @@ class _FormWindowState extends State<FormWindow> {
                     ),
                   ),
                 ),
-              ...widget.children,
+              Focus(
+                focusNode: _rows,
+                onKeyEvent: _onPartKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.children,
+                ),
+              ),
             ],
           ),
         ),
@@ -414,34 +491,38 @@ class _FormWindowState extends State<FormWindow> {
                           side,
                           sheet ? 14 : (d.isTv ? 22 : 24),
                         ),
-                        child: FocusTraversalGroup(
-                          child: sheet
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    ?main,
-                                    if (other case final o?) ...[
-                                      if (main != null)
-                                        const SizedBox(height: 10),
-                                      o,
+                        child: Focus(
+                          focusNode: _actions,
+                          onKeyEvent: _onPartKey,
+                          child: FocusTraversalGroup(
+                            child: sheet
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      ?main,
+                                      if (other case final o?) ...[
+                                        if (main != null)
+                                          const SizedBox(height: 10),
+                                        o,
+                                      ],
                                     ],
-                                  ],
-                                )
-                              : OverflowBar(
-                                  alignment: MainAxisAlignment.end,
-                                  spacing: d.isTv ? 18 : 12,
-                                  overflowAlignment: OverflowBarAlignment.end,
-                                  overflowDirection: VerticalDirection.up,
-                                  overflowSpacing: 10,
-                                  children: [
-                                    ?other,
-                                    if (canCancel)
-                                      ?ranked(TvFocusRank.other, cancel),
-                                    ?main,
-                                  ],
-                                ),
+                                  )
+                                : OverflowBar(
+                                    alignment: MainAxisAlignment.end,
+                                    spacing: d.isTv ? 18 : 12,
+                                    overflowAlignment: OverflowBarAlignment.end,
+                                    overflowDirection: VerticalDirection.up,
+                                    overflowSpacing: 10,
+                                    children: [
+                                      ?other,
+                                      if (canCancel)
+                                        ?ranked(TvFocusRank.other, cancel),
+                                      ?main,
+                                    ],
+                                  ),
+                          ),
                         ),
                       ),
                     ),
