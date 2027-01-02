@@ -7,6 +7,9 @@ Goes from the first page to whatever is linked, in each language on a computer, 
 A page is bad when it does not end loading, throws, asks the server something it refuses, shows
 an error, is wider than the screen, or shows a key, "undefined" or a sentence of another language.
 It only looks: nothing is pressed but links. CHROME=path takes another browser.
+
+UI_PRESS=1, for the demo server only (ALPHA_ADMIN_DEMO): on every page it also presses each
+button and each item of each menu, and judges what opens in the same way.
 """
 
 import json
@@ -16,7 +19,7 @@ import sys
 from collections import deque
 from urllib.parse import unquote
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 URL = os.environ["UI_URL"].rstrip("/") + "/"
 OUT = os.path.join(os.environ.get("UI_OUT", "."), "walk")
@@ -73,7 +76,8 @@ class Walk:
         self.page.on("pageerror", lambda e: self.heard.append(f"throws: {e}"))
         self.page.on("console", lambda m: self.heard.append("console: " + m.text.split("\n    at ")[0]) if m.type == "error" and "Failed to load resource" not in m.text else None)
         self.page.on("response", lambda r: self.heard.append(f"{r.status} {r.request.method} {r.url.split('/', 3)[-1]}") if r.status >= 400 else None)
-        self.page.on("requestfailed", lambda r: self.heard.append(f"lost: {r.url} {r.failure}") if "ERR_ABORTED" not in str(r.failure) else None)
+        # Aborted: the page was left. Changed: a container started or stopped on the computer of the test.
+        self.page.on("requestfailed", lambda r: self.heard.append(f"lost: {r.url} {r.failure}") if not re.search("ERR_ABORTED|ERR_NETWORK_CHANGED", str(r.failure)) else None)
         self.lang, self.bad, self.seen = lang, {}, []
 
     def sign_in(self):
@@ -126,6 +130,72 @@ class Walk:
         return list(known)
 
 
+    def press(self, pages):
+        """Every button of every page, each time on a page opened anew."""
+        p = self.page
+        done = set()
+        BUTTONS = "main button:visible:not([disabled]):not([role=tab]), header button:visible"
+        LAYER = "[role=menu]:visible, [role=dialog]:visible, dialog:visible"
+
+        def fresh(href):
+            p.goto("about:blank")
+            p.goto(URL + href)
+            expect(p.locator("main .ghosts:visible")).to_have_count(0, timeout=20_000)
+            p.wait_for_timeout(200)
+            self.heard.clear()
+
+        def click(loc):
+            """Its words, or None when it is known or cannot be pressed."""
+            what = loc.get_attribute("data-testid") or loc.get_attribute("aria-label") or loc.inner_text()
+            try:
+                loc.click(timeout=3_000)
+            except Error:
+                return what, False
+            p.wait_for_timeout(500)
+            return what, True
+
+        def judge(way):
+            r = p.evaluate(READ, self.words)
+            wrong = sorted(set(self.heard)) + [f"{k}: {x[:160]}" for k in ("keys", "broken", "foreign", "alerts", "wide") for x in dict.fromkeys(r[k])]
+            if p.locator(LAYER).count():
+                name = re.sub(r"[^\w.-]+", "_", unquote(" ".join(way)))[:120]
+                p.screenshot(path=os.path.join(OUT, f"press-{self.name}-{name}.png"))
+            if wrong:
+                self.bad[" > ".join(way)] = wrong
+                print(unquote(" > ".join(way)), *wrong, sep="\n  ", flush=True)
+
+        for href in pages:
+            fresh(href)
+            names = p.locator(BUTTONS).evaluate_all("(l) => l.map((b) => b.dataset.testid || b.getAttribute('aria-label') || b.innerText)")
+            for i, name in enumerate(names):
+                sig = (href.split("/")[1], name)
+                if sig in done:
+                    continue
+                done.add(sig)
+                fresh(href)
+                if i >= p.locator(BUTTONS).count():
+                    continue
+                one = p.locator(BUTTONS).nth(i)
+                what, ok = click(one)
+                if not ok:
+                    continue
+                judge([href, what])
+                items = p.locator("[role=menuitem]:visible, [role=menuitemcheckbox]:visible")
+                for j, text in enumerate(items.all_inner_texts()):
+                    word = text.split("\n")[0]
+                    if (sig[0], "menu", word) in done:
+                        continue
+                    done.add((sig[0], "menu", word))
+                    fresh(href)
+                    click(p.locator(BUTTONS).nth(i))
+                    if j >= items.count():
+                        break
+                    what2, ok = click(items.nth(j))
+                    if ok:
+                        judge([href, what, what2])
+        return len(done)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     total = 0
@@ -135,7 +205,8 @@ def main():
             w = Walk(browser, lang, size, phone)
             w.sign_in()
             w.go(["#/home", "#/setup", "#/tasks", "#/catalog", "#/build"] + (["#/all"] if phone else []))
-            print(f"== {w.name}: {len(w.seen)} pages, {len(w.bad)} with something wrong", flush=True)
+            pressed = w.press([h for h, _ in w.seen]) if os.environ.get("UI_PRESS") else 0
+            print(f"== {w.name}: {len(w.seen)} pages{f', {pressed} buttons' if pressed else ''}, {len(w.bad)} with something wrong", flush=True)
             for href, wrong in w.bad.items():
                 print(f"{unquote(href)}\n  " + "\n  ".join(wrong), flush=True)
             total += len(w.bad)
