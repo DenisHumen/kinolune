@@ -12,14 +12,18 @@ class MediaWay {
     required this.id,
     required this.sourceName,
     required this.filePath,
+    this.sourceId = '',
     this.streamUri,
   });
 
   /// The file's id in the library; [LibraryLists.setDefaultVersion] takes it.
   final String id;
 
-  /// Name the user gave the source.
+  /// Name the user gave the source. Another one may have the same.
   final String sourceName;
+
+  /// Id of the source; empty where nobody knows it.
+  final String sourceId;
 
   /// As [LibraryItem.filePath] and [LibraryItem.streamUri].
   final String filePath;
@@ -30,11 +34,12 @@ class MediaWay {
       other is MediaWay &&
       other.id == id &&
       other.sourceName == sourceName &&
+      other.sourceId == sourceId &&
       other.filePath == filePath &&
       other.streamUri == streamUri;
 
   @override
-  int get hashCode => Object.hash(id, sourceName, filePath, streamUri);
+  int get hashCode => Object.hash(id, sourceName, sourceId, filePath, streamUri);
 }
 
 /// One version of a movie or episode: a file (a disc, a split file) that

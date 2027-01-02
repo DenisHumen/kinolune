@@ -19,6 +19,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/storage_access.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/sources_screen.dart';
+import 'package:kinolune/screens/ways_row.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -486,6 +487,74 @@ void main() {
         for (final m in s.managedSources)
           if (m.name == 'media') sourceTwinPlace(l, m, s.managedSources),
       ], containsAll(['sftp://nas.local:2222', 'ftp://box.local']));
+    });
+
+    testWidgets('a film on two servers of one name says which is which, and so '
+        'does the question before one is removed (BUG-817)', (t) async {
+      final s = await demoServices();
+      for (final port in [18487, 18488]) {
+        await s.createSource(
+          SourceDraft(
+            type: SourceType.webdav,
+            name: 'Cinema',
+            address: 'https://home.local:$port/media',
+          ),
+        );
+      }
+      final twins = [
+        for (final m in s.managedSources)
+          if (m.name == 'Cinema') m,
+      ];
+      expect(twins, hasLength(2));
+      await t.pumpWidget(testApp(s));
+      await settle(t, 4);
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      final ways = [
+        for (final m in twins)
+          MediaWay(
+            id: m.id,
+            sourceName: m.name,
+            sourceId: m.id,
+            filePath: '${m.address}/Film.mkv',
+          ),
+        const MediaWay(id: 'x', sourceName: 'NAS', filePath: '/nas/Film.mkv'),
+      ];
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              body: WaysRow(
+                item: LibraryItem(
+                  id: 'm1',
+                  kind: ItemKind.movie,
+                  title: 'Film',
+                  filePath: '/nas/Film.mkv',
+                  addedAt: DateTime(2026),
+                ),
+                version: MediaVersion(
+                  id: '1',
+                  label: '1080p',
+                  filePath: '/nas/Film.mkv',
+                  ways: ways,
+                ),
+                labelWidth: 120,
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 6);
+      expect(find.text('Cinema · home.local:18487'), findsOneWidget);
+      expect(find.text('Cinema · home.local:18488'), findsOneWidget);
+      expect(find.text('NAS'), findsOneWidget);
+      unawaited(askRemoveSource(t.element(find.byType(WaysRow)), twins.last));
+      await settle(t, 6);
+      expect(
+        find.textContaining('Cinema · https://home.local:18488'),
+        findsOneWidget,
+      );
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
     });
 
     test('BUG-615: a whole server found again is known', () {
