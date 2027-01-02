@@ -8,6 +8,7 @@
 //  - LampBackground: the background of a page.
 import CoreImage
 import ImageIO
+import os
 import SwiftUI
 import UIKit
 
@@ -30,6 +31,19 @@ struct LightArt: Hashable, Sendable {
             soft = url
             sharp = item.backdropURL
         }
+    }
+
+    /// DSN-077: what a step of the focus may show next, the likeliest first:
+    /// the two cards after `index` and the one before. Episodes of one show
+    /// have one picture.
+    static func around(_ index: Int, of arts: [LightArt?]) -> [LightArt] {
+        guard arts.indices.contains(index) else { return [] }
+        var near: [LightArt] = []
+        for place in [index + 1, index - 1, index + 2] where arts.indices.contains(place) {
+            guard let art = arts[place], art.sharp != nil, art != arts[index], !near.contains(art) else { continue }
+            near.append(art)
+        }
+        return near
     }
 }
 
@@ -56,11 +70,16 @@ final class LightStore: @unchecked Sendable {
     private let softImages = NSCache<NSURL, UIImage>()
     private let sharpImages = NSCache<NSURL, UIImage>()
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
+    /// Pictures on their way: two who want one wait for the same.
+    private let making = OSAllocatedUnfairLock(initialState: [URL: Task<UIImage?, Never>]())
+    /// Read, and too small for the screen: not worth another try.
+    private let small = OSAllocatedUnfairLock(initialState: Set<URL>())
 
     init(read: @escaping @Sendable (URL) async -> Data?) {
         self.read = read
         softImages.countLimit = 24
-        sharpImages.countLimit = 3
+        // The one on the screen, the one before, and those around the focus.
+        sharpImages.countLimit = 6
     }
 
     func readySoft(_ art: LightArt) -> UIImage? { softImages.object(forKey: art.soft as NSURL) }
@@ -77,19 +96,61 @@ final class LightStore: @unchecked Sendable {
         return image
     }
 
-    func sharp(_ art: LightArt) async -> UIImage? {
+    func sharp(_ art: LightArt, priority: TaskPriority = .userInitiated) async -> UIImage? {
         guard let url = art.sharp else { return nil }
         if let ready = readySharp(art) { return ready }
-        guard let data = await read(url), !Task.isCancelled else { return nil }
-        let image = await Task.detached(priority: .userInitiated) { self.makeSharp(data) }.value
-        if let image { sharpImages.setObject(image, forKey: url as NSURL) }
+        let task = making.withLock { making in
+            if let task = making[url] { return task }
+            let task = Task.detached(priority: priority) { [self] in
+                let image = await prepareSharp(url)
+                self.making.withLock { $0[url] = nil }
+                return image
+            }
+            making[url] = task
+            return task
+        }
+        return await task.value
+    }
+
+    private func prepareSharp(_ url: URL) async -> UIImage? {
+        guard let data = await read(url) else { return nil }
+        guard let image = makeSharp(data) else {
+            if Self.width(of: data) > 0 { small.withLock { _ = $0.insert(url) } }
+            return nil
+        }
+        sharpImages.setObject(image, forKey: url as NSURL)
         return image
+    }
+
+    /// Whether the item has no picture for the whole screen, whoever asks.
+    func hasNoSharp(_ art: LightArt) -> Bool {
+        guard let url = art.sharp else { return true }
+        return small.withLock { $0.contains(url) }
+    }
+
+    /// The picture if it is ready or will be in a moment: nobody sees that
+    /// the one before stays a little longer.
+    func sharp(_ art: LightArt, within patience: Duration) async -> UIImage? {
+        if let ready = readySharp(art) { return ready }
+        guard !hasNoSharp(art) else { return nil }
+        Task { await sharp(art) }
+        let end = ContinuousClock.now + patience
+        while ContinuousClock.now < end, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(16))
+            if let ready = readySharp(art) { return ready }
+        }
+        return nil
     }
 
     /// The light of the first cards, one after another: a step of the focus
     /// then finds it ready.
     func warm(_ arts: [LightArt]) async {
         for art in arts where !Task.isCancelled { _ = await soft(art) }
+    }
+
+    /// The pictures a step away (DSN-077), in the free time of the processor.
+    func prepare(_ arts: [LightArt]) async {
+        for art in arts where !Task.isCancelled && !hasNoSharp(art) { _ = await sharp(art, priority: .utility) }
     }
 
     /// How much black goes over a picture of this mean brightness.
@@ -269,9 +330,40 @@ private struct LampShadeView: View {
 
 // MARK: - Background
 
+/// How the picture of a page changes (DSN-077). A step goes from picture to
+/// picture; a walk along a row flows from colour to colour, and the picture
+/// comes when the focus rests.
+enum LampPace {
+    /// Two steps closer than this are a walk.
+    static let walk = 0.35
+    /// How long the picture before waits for the next one.
+    static let patience = Duration.milliseconds(140)
+    /// The focus has come to rest after a walk.
+    static let rest = Duration.milliseconds(180)
+    /// Picture over picture, and out of the colour.
+    static let picture = 0.42
+    static let colour = 0.34
+    /// The new picture comes a little large and from the side of the step,
+    /// and settles longer than it appears.
+    static let settle = 0.95
+    static let scale = 1.035
+    static let shift = 26.0
+    /// The colour moves while it waits for its picture.
+    static let drift = 2.4
+    static let driftScale = 1.2
+    static let driftShift = 120.0
+
+    static func isWalk(since last: Date, now: Date) -> Bool { now.timeIntervalSince(last) < walk }
+
+    /// 1 to the right, -1 to the left; 0 when the places are not known.
+    static func side(from old: Int?, to new: Int?) -> Double {
+        guard let old, let new, old != new else { return 0 }
+        return new > old ? 1 : -1
+    }
+}
+
 /// The background of a page about a film: the even tone of its poster, its
-/// soft light, the picture, the shade of the page. A walk along a row moves
-/// only the soft light; the picture comes when the focus has stopped.
+/// picture or its soft light, the shade of the page.
 struct LampBackground: View {
     /// The item whose poster gives the tone.
     let item: TVItem?
@@ -279,37 +371,44 @@ struct LampBackground: View {
     let page: LampShade.Page
     /// Off while the focus is below what the picture is about.
     var picture = true
+    /// The place of the item in its row, and what stands around it.
+    var place: Int?
+    var near: [LightArt] = []
 
-    private struct Soft: Identifiable {
+    private struct Layer: Identifiable {
         let id = UUID()
+        /// nil: the room.
         let image: UIImage?
+        let isPicture: Bool
         let seconds: Double
+        let side: Double
     }
 
+    /// From the bottom up; each comes up over those before, so a change that
+    /// is cut short goes on from what is on the screen.
+    @State private var layers: [Layer] = []
+    /// Nothing but the top layer is left.
+    @State private var still = false
     @State private var shownArt: LightArt?
-    @State private var back: Soft?
-    @State private var front: Soft?
-    @State private var sharp: UIImage?
-    @State private var sharpOn = false
-    /// The picture covers all: nothing is drawn under it.
-    @State private var settled = false
+    @State private var wanted: LightArt?
+    @State private var lastPlace: Int?
     @State private var lastStep = Date.distantPast
-    @State private var fadeEnds = Date.distantPast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private static let most = 5
+
+    private var showsPicture: Bool { layers.last?.isPicture == true }
 
     var body: some View {
         ZStack {
-            if !settled || !picture {
+            // A picture that covers all needs nothing under it.
+            if !(still && showsPicture) || !picture {
                 ItemAmbientBackground(item: item).transition(.identity)
             }
             if picture {
                 ZStack {
-                    if !settled, !reduceTransparency {
-                        if let back { SoftLight(image: back.image, seconds: 0).id(back.id) }
-                        if let front { SoftLight(image: front.image, seconds: front.seconds).id(front.id) }
-                    }
-                    if let sharp {
-                        Image(uiImage: sharp).resizable().opacity(sharpOn ? 1 : 0)
+                    ForEach(layers) { layer in
+                        LampLayer(image: layer.image, isPicture: layer.isPicture, seconds: layer.seconds, side: layer.side)
                     }
                     if let art {
                         LampShadeView(page: page)
@@ -328,83 +427,121 @@ struct LampBackground: View {
         .onAppear(perform: showReady)
         .onDisappear(perform: letGo)
         .task(id: art) { await change(to: art) }
+        .task(id: near) {
+            // First the picture of the page itself, then the steps from it.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            await LightStore.shared.prepare(near)
+        }
     }
 
     /// What is prepared already is there at once: no dark frame between a
     /// card and its page.
     private func showReady() {
         guard shownArt == nil, let art else { return }
-        if let soft = LightStore.shared.readySoft(art) {
-            shownArt = art
-            front = Soft(image: soft, seconds: 0)
-        }
         if let ready = LightStore.shared.readySharp(art) {
-            shownArt = art
-            sharp = ready
-            sharpOn = true
-            settled = true
+            put(ready, of: art, isPicture: true, seconds: 0)
+        } else if let soft = LightStore.shared.readySoft(art), !reduceTransparency {
+            put(soft, of: art, isPicture: false, seconds: 0)
         }
     }
 
     /// A page nobody sees keeps no full-screen picture.
     private func letGo() {
-        settled = false
-        sharpOn = false
-        sharp = nil
-        back = nil
-        front = nil
+        layers = []
+        still = false
         shownArt = nil
+        wanted = nil
     }
 
     private func change(to art: LightArt?) async {
-        if art == shownArt, art == nil || sharpOn { return }
-        let walking = Date().timeIntervalSince(lastStep) < 0.35
+        let side = LampPace.side(from: lastPlace, to: place)
+        lastPlace = place
+        let store = LightStore.shared
+        if art == shownArt, art == nil || showsPicture { return }
+        let walking = LampPace.isWalk(since: lastStep, now: Date())
         lastStep = Date()
-        if art != shownArt {
-            settled = false
-            withAnimation(.easeOut(duration: 0.14)) { sharpOn = false }
-            await fadeEnd()
+        wanted = art
+        guard let art else { return put(nil, of: nil, isPicture: false, seconds: LampPace.colour) }
+
+        if !walking, let ready = await store.sharp(art, within: LampPace.patience) {
             guard !Task.isCancelled else { return }
-            guard let art else { return show(nil, for: nil, seconds: 0.26) }
-            // Still on its way: the light of another film does not stay.
-            if LightStore.shared.readySoft(art) == nil { show(nil, for: nil, seconds: 0.26) }
-            let next = await LightStore.shared.soft(art)
-            guard !Task.isCancelled else { return }
-            await fadeEnd()
-            guard !Task.isCancelled else { return }
-            show(next, for: art, seconds: walking ? 0.5 : 0.26)
+            return put(ready, of: art, isPicture: true, seconds: LampPace.picture, side: side)
         }
-        guard let art else { return }
-        try? await Task.sleep(for: .milliseconds(350))
-        await fadeEnd()
         guard !Task.isCancelled else { return }
-        back = nil
-        guard let ready = await LightStore.shared.sharp(art), !Task.isCancelled else { return }
-        sharp = ready
-        withAnimation(.easeInOut(duration: 0.22)) { sharpOn = true }
-        try? await Task.sleep(for: .milliseconds(260))
-        if !Task.isCancelled { settled = true }
+        if art != shownArt {
+            await colour(of: art, side: side)
+            guard !Task.isCancelled else { return }
+        }
+        if walking { try? await Task.sleep(for: LampPace.rest) }
+        // The network may come back later (as for a card, BUG-807).
+        var pauses = CachedImageLoader.pauses[...]
+        while !Task.isCancelled, !store.hasNoSharp(art) {
+            if let ready = await store.sharp(art) {
+                guard !Task.isCancelled else { return }
+                return put(ready, of: art, isPicture: true, seconds: LampPace.picture)
+            }
+            guard let pause = pauses.first else { return }
+            if pauses.count > 1 { pauses.removeFirst() }
+            try? await Task.sleep(for: pause)
+        }
     }
 
-    private func show(_ image: UIImage?, for art: LightArt?, seconds: Double) {
+    /// The light of the film; while it is still on its way the one before
+    /// goes: it is about another film.
+    private func colour(of art: LightArt, side: Double) async {
+        guard !reduceTransparency else { return put(nil, of: art, isPicture: false, seconds: LampPace.colour) }
+        let late = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, wanted == art, shownArt != art else { return }
+            put(nil, of: nil, isPicture: false, seconds: LampPace.colour)
+        }
+        let soft = await LightStore.shared.soft(art)
+        late.cancel()
+        guard !Task.isCancelled else { return }
+        put(soft, of: art, isPicture: false, seconds: LampPace.colour, side: side)
+    }
+
+    private func put(_ image: UIImage?, of art: LightArt?, isPicture: Bool, seconds: Double, side: Double = 0) {
         shownArt = art
-        back = front
-        front = Soft(image: image, seconds: seconds)
-        fadeEnds = Date().addingTimeInterval(seconds)
-    }
-
-    /// A change that has begun is not cut short.
-    private func fadeEnd() async {
-        let left = fadeEnds.timeIntervalSinceNow
-        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+        // In a fast walk the lowest is covered by those above it.
+        if layers.count >= Self.most { layers.removeFirst() }
+        let layer = Layer(image: image, isPicture: isPicture, seconds: seconds, side: side)
+        layers.append(layer)
+        still = seconds == 0
+        if seconds == 0 { return layers = [layer] }
+        Task {
+            try? await Task.sleep(for: .seconds(seconds + 0.05))
+            guard let index = layers.firstIndex(where: { $0.id == layer.id }) else { return }
+            layers.removeFirst(index)
+            if layers.count == 1 { still = true }
+        }
     }
 }
 
-/// One light coming up over the one before; without a picture, the room.
-private struct SoftLight: View {
+/// One picture or light coming up over what was there; without an image, the
+/// room.
+private struct LampLayer: View {
     let image: UIImage?
+    let isPicture: Bool
     let seconds: Double
+    let side: Double
     @State private var on = false
+    @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var moves: Bool { seconds > 0 && !reduceMotion && image != nil }
+
+    private var scale: Double {
+        guard moves else { return 1 }
+        return isPicture ? (settled ? 1 : LampPace.scale) : LampPace.driftScale
+    }
+
+    private var shift: Double {
+        guard moves else { return 0 }
+        if isPicture { return settled ? 0 : side * LampPace.shift }
+        return (settled ? -0.5 : 0.5) * (side < 0 ? -1 : 1) * LampPace.driftShift
+    }
 
     var body: some View {
         Group {
@@ -414,7 +551,14 @@ private struct SoftLight: View {
                 V2.palette.bg
             }
         }
+        .scaleEffect(scale)
+        .offset(x: shift)
         .opacity(on || seconds == 0 ? 1 : 0)
-        .onAppear { withAnimation(.easeOut(duration: seconds)) { on = true } }
+        .onAppear {
+            guard seconds > 0 else { return }
+            withAnimation(.easeInOut(duration: seconds)) { on = true }
+            withAnimation(isPicture ? .timingCurve(0.16, 1, 0.3, 1, duration: LampPace.settle)
+                : .easeOut(duration: LampPace.drift)) { settled = true }
+        }
     }
 }

@@ -31,6 +31,8 @@ struct HomeView: View {
         return items.first { $0.id == leadRow.flatMap { dwell.lastInRow[$0.rawValue] } } ?? items.first
     }
 
+    private var leadPlace: Int? { lead.flatMap { film in browse.home.lead.firstIndex { $0.id == film.id } } }
+
     /// The focus is on a shelf below the first row.
     private var below: Bool { dwell.litRow != nil && dwell.litRow != leadRow?.rawValue }
 
@@ -54,7 +56,8 @@ struct HomeView: View {
             Task { resetFocus(in: page) }
         }
         .background(LampBackground(
-            item: below ? dwell.shown : lead, art: lead.flatMap(browse.light), page: .home, picture: !below
+            item: below ? dwell.shown : lead, art: lead.flatMap(browse.light), page: .home, picture: !below,
+            place: leadPlace, near: leadPlace.map { LightArt.around($0, of: browse.home.lead.map(browse.light)) } ?? []
         ))
         .task(id: browse.home.lead.map(\.id)) {
             await LightStore.shared.warm(browse.home.lead.prefix(12).compactMap(browse.light))
