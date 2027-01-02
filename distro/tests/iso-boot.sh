@@ -97,13 +97,26 @@ trap vm_stop EXIT
 rm -f "${W}/target.raw"
 truncate -s 40G "${W}/target.raw"
 # As a mini PC is sold: the partitions of Windows (ESP, MSR, the disk C, recovery).
-PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q --sector-size "${SECTOR}" "${W}/target.raw" <<'EOF'
+# QEMU keeps the boot areas of an eMMC and its RPMB at the start of the file: the disk itself is after them.
+areas=0; [[ "${DISK}" != emmc ]] || areas=$((2 * 1048576 + 131072))
+rm -f "${W}/table.raw"; truncate -s "$((40 * 1073741824 - areas))" "${W}/table.raw"
+PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q --sector-size "${SECTOR}" "${W}/table.raw" <<'EOF'
 label: gpt
 size=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE
 size=36G, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
 size=700M, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC
 EOF
+if [[ "${areas}" == 0 ]]; then
+    mv "${W}/table.raw" "${W}/target.raw"
+else # The first and the last MiB hold the table and its copy.
+    size="$(stat -c %s "${W}/table.raw")"
+    for at in 0 "$((size - 1048576))"; do
+        dd if="${W}/table.raw" of="${W}/target.raw" bs=128K count=8 conv=notrunc status=none \
+            iflag=skip_bytes oflag=seek_bytes skip="${at}" seek="$((at + areas))"
+    done
+    rm -f "${W}/table.raw"
+fi
 firmware_args=()
 if [[ "${FIRMWARE}" == uefi ]]; then
     "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"

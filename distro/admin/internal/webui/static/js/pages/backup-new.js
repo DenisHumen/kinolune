@@ -248,7 +248,7 @@ async function wizard(connect, first) {
     next: async () => filled(['name']) && create('/api/v1/backups', { enabled: true }, t('bk.task_add', { name: val('name') })),
   };
   const list = [
-    connect ? null : { title: t('bk.what_q'), about: () => t('bk.what_about'), draw: () => (all.length ? [sourceRows(all, picked, () => w.sync()), sch.el] : [h('p', t('bk.no_sources'))]), ready: () => picked.size > 0 },
+    connect ? null : { title: t('bk.what_q'), about: () => t('bk.what_about'), draw: () => (all.length ? [sourceRows(all, picked, () => w.sync()), store.data('apps')?.apps?.length ? h('p.mut', t('bk.apps_not')) : null, sch.el] : [h('p', t('bk.no_sources'))]), ready: () => picked.size > 0 },
     {
       title: connect ? t('bk.connect_where') : t('bk.where_q'), about: () => (connect ? t('bk.connect_about') : [...picked].map(sourceWord).join(', ')), draw: where, ready: () => Boolean(to),
       next: async () => {
