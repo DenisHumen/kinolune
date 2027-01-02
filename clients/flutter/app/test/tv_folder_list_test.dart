@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/form_window.dart';
-import 'package:kinolune/widgets/k_overlays.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
 
