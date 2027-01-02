@@ -16,5 +16,8 @@ pa-library = { path = "../pa-library" }
 serde_json.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+core-foundation-sys = "0.8.7"
+
 [dev-dependencies]
 tempfile.workspace = true
