@@ -2,6 +2,7 @@
 """What the app does with films on the media server of this computer (SRV-030).
 
     python3 film_api.py add | scan | films | trash
+    python3 film_api.py place      # the folder of films Kinolune OS made itself (BUG-850)
     python3 film_api.py delete <title> <true: for good>
     python3 film_api.py restore|purge <path of an entry of the trash>
     python3 film_api.py send <path in the library> <file>    # SRV-037, in two pieces
@@ -38,6 +39,13 @@ def films(): return {m["title"]: m["id"] for m in call("GET", "/api/v1/items?kin
 what, args = sys.argv[1], sys.argv[2:]
 if what == "add":
     print(call("POST", "/api/v1/libraries", {"name": "Media", "path": "/var/srv/media"}, key)[0]); idle()
+elif what == "place":
+    for _ in range(90):
+        made = call("GET", "/api/v1/libraries/status", key=key)[1]["libraries"]
+        if made: break
+        time.sleep(2)
+    else: sys.exit("the server made no library of films")
+    print(made[0]["path"])
 elif what == "scan":
     call("POST", "/api/v1/libraries/scan", key=key); time.sleep(1); idle()
 elif what == "films":

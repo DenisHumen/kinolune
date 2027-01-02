@@ -629,14 +629,18 @@ POOL
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
     # SRV-030: the owner deletes a film of the pool from the app; under SELinux here,
     # everything else about it is film-keeper.sh.
-    vm "mkdir -p '/var/srv/media/media/Solaris (1972)' && head -c 90000 /dev/urandom > '/var/srv/media/media/Solaris (1972)/Solaris.1972.mkv'"
     vm "cat > /root/film_api.py" < "${DISTRO_DIR}/tests/film_api.py"
-    vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py add" > "${W}/film.txt" || true
+    film() { vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py $*"; }
+    films="$(film place)" || die "FAILED: the system made no folder of films on the pool (BUG-850)"
+    log "the films are in ${films}"
+    check "the folder of films is on the pool" test "${films#/var/srv/media/media/}" != "${films}"
+    vm "mkdir -p '${films}/Solaris (1972)' && head -c 90000 /dev/urandom > '${films}/Solaris (1972)/Solaris.1972.mkv'"
+    film scan
     check "a film of the pool goes to the trash of the pool" \
-        vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls /var/srv/media/media/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
+        vm "FILM_NAME=admin FILM_PASSWORD=kinolune-test-pw python3 -I /root/film_api.py delete Solaris false | grep ^200 && ls '${films}'/.kinolune-trash/*/Solaris*/Solaris.1972.mkv && test ! -e /var/srv/media/.kinolune-trash"
     check "the keeper of films runs, the server cannot change them" \
         vm "systemctl is-active alpha-media-keeper && journalctl -b -u alpha-media | grep 'changes files only in its own folders'"
-    vm "rm -rf /var/srv/media/media/.kinolune-trash"
+    vm "rm -rf '${films}/.kinolune-trash'"
     # The first sync goes on over the restart: when it ends, nothing may be left to say
     # about the pool (the steps below restart the machine three more times).
     vm "mdadm --wait /dev/md/media" || true
