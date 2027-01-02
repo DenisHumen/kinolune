@@ -497,10 +497,16 @@ impl CoreLibraryBrowser {
         })
     }
 
+    /// The last run of details did not bring everything, whoever began it:
+    /// worth a [`describe_library`](Self::describe_library) (BUG-909).
+    pub fn details_owed(&self) -> bool {
+        self.arrived.owed.load(Ordering::Relaxed)
+    }
+
     /// Sources whose files were never read to the end on this device: they
     /// came from another device of the family, the app was closed during the
-    /// scan, or the server did not answer. A source without its password
-    /// waits for it.
+    /// scan, or the server did not answer; and the ones an older version of
+    /// the app recognized. A source without its password waits for it.
     pub fn sources_to_fill(&self) -> Result<Vec<i64>, LibraryBrowseError> {
         let Some(manager) = self.manager() else {
             return Ok(Vec::new());
@@ -508,10 +514,12 @@ impl CoreLibraryBrowser {
         let all = manager.list().map_err(|e| LibraryBrowseError::Failed {
             details: e.to_string(),
         })?;
+        // BUG-906: what an older version decided is reviewed by a scan.
+        let review = self.catalog.sources_to_review().unwrap_or_default();
         Ok(all
             .into_iter()
             .filter(|s| s.enabled && s.scan_into_library)
-            .filter(|s| unread(&s.status))
+            .filter(|s| unread(&s.status) || review.contains(&s.id))
             .map(|s| s.id)
             .filter(|id| !manager.password_missing(*id).unwrap_or(true))
             .collect())
@@ -602,7 +610,15 @@ impl CoreLibraryBrowser {
             .catalog
             .fetch_metadata(&providers, &options, token, on_progress)
             .map_err(|e| e.to_string())?;
-        report.error.map_or(Ok(()), Err)
+        // BUG-909: AniList did not answer about a few works: TMDB may have
+        // no poster of them, and nobody asks again for them alone.
+        let waits = !token.is_cancelled()
+            && self
+                .catalog
+                .pending_work(language, true)
+                .is_ok_and(|p| p.anime_pending > 0);
+        let missed = waits.then(|| "AniList did not answer about every title".to_owned());
+        report.error.or(missed).map_or(Ok(()), Err)
     }
 }
 

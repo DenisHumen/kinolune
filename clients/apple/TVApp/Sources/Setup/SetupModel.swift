@@ -270,6 +270,12 @@ final class SetupModel: ObservableObject {
             LivePlayback.shared.libraryReloaded()
             listenToServers()
             await fillArrived()
+            // BUG-909: the core fetched the posters of what arrived, and
+            // some did not come.
+            if !filling, await Task.detached(operation: { service.detailsOwed }).value {
+                owed = true
+                retryLater()
+            }
             guard reloadAgain else { return }
             try? await Task.sleep(for: reloadPause)
         }

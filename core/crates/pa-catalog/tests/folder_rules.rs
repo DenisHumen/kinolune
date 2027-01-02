@@ -619,3 +619,78 @@ fn a_work_that_is_no_longer_anime_loses_the_anime_type() {
     assert!(b.cat.apply_remote(&op).unwrap());
     assert_eq!(now(&b), ("show".to_owned(), None));
 }
+
+/// The TMDB id of the film that `name` is in `lib`, and who decided it.
+fn film_of(lib: &Lib, name: &str) -> (Option<String>, String) {
+    lib.db()
+        .query_row(
+            "SELECT (SELECT ext_id FROM external_ids x
+                     WHERE x.work_id = m.work_id AND x.provider = 'tmdb'), m.decided_by
+             FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE trim(f.path, '/') = ?1 AND m.state <> 'rejected'",
+            [name],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+}
+
+/// BUG-940: films that lie loose in one folder. The fix of the first one took
+/// the folder's only rule: the second never reached the other devices, and
+/// nothing else in the folder was reviewed again.
+#[test]
+fn every_loose_film_that_was_fixed_travels() {
+    let files = [
+        "Films/Ash Hollow (2004).mkv".to_owned(),
+        "Films/Cedar Ridge (2008).mkv".to_owned(),
+        "Films/Quiet Harbor (2019).mkv".to_owned(),
+    ];
+    let a = library(&files, true);
+    synced(&a, "dev-a");
+    let b = library(&files, true);
+    synced(&b, "dev-b");
+    let work = |lib: &Lib, title: &str| -> i64 {
+        lib.db()
+            .query_row("SELECT id FROM works WHERE title = ?1", [title], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    for (title, id) in [("Ash Hollow", "700101"), ("Cedar Ridge", "700102")] {
+        a.cat
+            .review_apply(work(&a, title), "tmdb", "movie", id)
+            .unwrap();
+    }
+    let ops: Vec<_> = a
+        .cat
+        .pending_ops(100)
+        .unwrap()
+        .into_iter()
+        .filter(|op| matches!(op.body, OpBody::FolderRule { .. }))
+        .collect();
+    for op in &ops {
+        b.cat.apply_remote(op).unwrap();
+    }
+    let rule = |id: &str| (Some(id.to_owned()), "rule".to_owned());
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
+    assert_eq!(film_of(&b, &files[1]), rule("700102"));
+    assert_eq!(film_of(&b, &files[2]).0, None, "nobody fixed it");
+
+    // Fixed again: the last answer is the one everywhere.
+    a.cat
+        .review_apply(work(&a, "Cedar Ridge"), "tmdb", "movie", "700103")
+        .unwrap();
+    for op in a.cat.pending_ops(100).unwrap() {
+        b.cat.apply_remote(&op).unwrap();
+    }
+    assert_eq!(film_of(&b, &files[1]), rule("700103"));
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
+
+    // The one beside them is still reviewed after an update of the app.
+    b.db()
+        .execute("UPDATE parse_results SET parser_version = '0.0.1'", [])
+        .unwrap();
+    assert_eq!(b.cat.sources_to_review().unwrap().len(), 1);
+    scan(&b.cat);
+    assert!(b.cat.sources_to_review().unwrap().is_empty());
+    assert_eq!(film_of(&b, &files[0]), rule("700101"));
+}

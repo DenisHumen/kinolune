@@ -31,6 +31,7 @@ mod secrets;
 mod streams;
 mod twitch;
 mod twitch_chat;
+pub mod twitch_family;
 mod version;
 
 pub use actions::*;

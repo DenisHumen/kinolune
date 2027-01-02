@@ -29,6 +29,9 @@ use pa_remote_config as rc;
 use pa_twitch as tw;
 use pa_twitch::public::{PublicChannel, PublicClient, PublicGql, normalize_login};
 
+use crate::CoreLibraryBrowser;
+use crate::twitch_family::{FamilyAuthError, TwitchFamily};
+
 /// The profile favourites and progress of Twitch belong to, as in `pa-frb`.
 const PROFILE: i64 = 1;
 /// File with the user id of the signed-in account (not a secret: the tokens
@@ -101,6 +104,16 @@ impl From<tw::AuthError> for TwitchError {
             tw::AuthError::AccessDenied | tw::AuthError::DeviceCodeExpired => Self::LoginEnded,
             tw::AuthError::Helix(inner) => inner.into(),
             other => Self::failed(other),
+        }
+    }
+}
+
+impl From<FamilyAuthError> for TwitchError {
+    fn from(e: FamilyAuthError) -> Self {
+        match e.code.as_str() {
+            "network" => Self::Network { details: e.message },
+            "not_configured" => Self::NotConfigured,
+            _ => Self::failed(e.message),
         }
     }
 }
@@ -204,6 +217,8 @@ pub struct TwitchService {
     transport: Arc<dyn tw::Transport>,
     /// Rebuilt when the config changes its settings.
     public: Mutex<Option<Arc<PublicClient>>>,
+    /// The sign-in of the other devices (BUG-908).
+    family: Mutex<Option<TwitchFamily>>,
 }
 
 fn now_ms() -> i64 {
@@ -655,6 +670,7 @@ impl TwitchService {
             },
             transport: Arc::new(tw::ReqwestTransport::new(TIMEOUT).map_err(TwitchError::failed)?),
             public: Mutex::new(None),
+            family: Mutex::new(None),
         }))
     }
 
@@ -732,9 +748,46 @@ impl TwitchService {
         lock(&self.pending).take();
     }
 
-    /// Revokes the sign-in and forgets the account.
+    /// Shares the sign-in with the other devices of the family, whose sync
+    /// runs over `library` (BUG-908, ADR-0205). No network; the sign-in of
+    /// the others comes with [`Self::take_shared_sign_in`].
+    pub fn share_sign_in(&self, library: Arc<CoreLibraryBrowser>) -> Result<()> {
+        let Some(Api::Signed(api)) = &self.api else {
+            return Ok(());
+        };
+        let mut family = lock(&self.family);
+        // The old one lets go of the sign-in before the new one takes it.
+        *family = None;
+        *family = Some(TwitchFamily::connect(
+            library.catalog.clone(),
+            Some(api.auth().clone()),
+            Some(self.data_dir.clone()),
+        )?);
+        Ok(())
+    }
+
+    /// Takes what the family decided: the sign-in of another device, a newer
+    /// pair, "sign out on all devices". Call after each change of the family's
+    /// sync, at start, and again after an error. Returns the login of the
+    /// account this device has then.
+    pub fn take_shared_sign_in(&self) -> Result<Option<String>> {
+        if let Some(family) = &*lock(&self.family) {
+            family.reconcile()?;
+        }
+        Ok(self.account())
+    }
+
+    /// Signs out here. The sign-in is revoked unless other devices of the
+    /// family use it; then this one does not take it again until the user
+    /// signs in here.
     pub fn sign_out(&self) -> Result<()> {
         let api = self.signed()?;
+        if let Some(family) = &*lock(&self.family)
+            && family.state().shared
+        {
+            family.sign_out_here()?;
+            return Ok(());
+        }
         let result = self.rt.block_on(api.sign_out());
         let _ = std::fs::remove_file(self.data_dir.join(ACCOUNT_FILE));
         Ok(result?)
