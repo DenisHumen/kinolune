@@ -305,7 +305,7 @@ def desktop_installed():
     shows = "plasmashell" if desk["start"] == "desktop" else "kinolune"
     send("for i in $(seq 90); do S=$(loginctl show-seat seat0 -p ActiveSession --value); "
          "[ \"$(loginctl show-session \"$S\" -p Name --value)\" = tester ] && pgrep -x -u tester " + shows + " >/dev/null && break; sleep 2; done; "
-         "echo SCR\"\"EEN=$(loginctl show-session \"$S\" -p Name --value)/$(pgrep -xc -u tester " + shows + ")\r")
+         "echo SCR\"\"EEN=$(loginctl show-session \"$S\" -p Name --value)/$(pgrep -xo -u tester " + shows + " | wc -l)\r")
     m = wait(r"SCREEN=(\S*)\r?\n", 240, "Desktop: session on the screen read")
     bad = [] if m.group(1) == "tester/1" else [f"on the screen: {m.group(1)!r}, expected {shows} of tester"]
     send("echo GR\"\"OUPS=$(id -nG); echo CHO\"\"ICES=$(cat ~/.local/state/kinolune-session/boot)"
@@ -569,6 +569,9 @@ elif mode == "web":
     if st["phase"] != "done" or moved < 3:
         sys.exit(f"FAILED: web install: {st}, progress of the copy seen {moved} times")
     print(f"==> OK web install finished in {st['elapsed']} s, {st['url']}", flush=True)
+    send("alpha-installer progress; echo PRO\"\"GRESS=$?\r")  # every task moved, the time left was close
+    if wait(r"PROGRESS=(\d+)\r?\n", 60, "progress stream checked").group(1) != "0":
+        sys.exit("FAILED: progress stream (see alpha-installer progress above)")
     key = st.get("recovery_key", "")
     if encrypt != bool(re.fullmatch(r"([cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}", key)):
         sys.exit("FAILED: web: recovery key")
