@@ -14,18 +14,24 @@ import (
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/hardware"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
 // The file for whoever helps (DIST-068). It is made of what is known to be
-// harmless: versions, states, codes, numbers. Free text is only in the
-// journal of a service that does not run, and goes through scrub.
+// harmless: versions, states, codes, numbers, models of the hardware. Free text
+// is only in the journal of a service that does not run and in the warnings of
+// the kernel, and goes through scrub.
 
 type supportFile struct {
-	Version  int              `json:"kinolune_support"`
-	Made     time.Time        `json:"made"`
-	OS       string           `json:"os_version"`
-	Kernel   string           `json:"kernel,omitempty"`
+	Version  int             `json:"kinolune_support"`
+	Made     time.Time       `json:"made"`
+	OS       string          `json:"os_version"`
+	Kernel   string          `json:"kernel,omitempty"`
+	Hardware hardware.Report `json:"hardware"`
+	// Warnings of the kernel since the start, the same ones once.
+	Warnings []supportWarning `json:"kernel_warnings,omitempty"`
 	Services []supportService `json:"services"`
 	Pools    []supportPool    `json:"pools"`
 	Apps     map[string]int   `json:"apps"` // state → how many
@@ -50,6 +56,16 @@ type supportLine struct {
 	Priority int       `json:"priority"`
 	Message  string    `json:"message"`
 }
+
+type supportWarning struct {
+	First    time.Time `json:"first"`
+	Count    int       `json:"count"`
+	Priority int       `json:"priority"`
+	Message  string    `json:"message"`
+}
+
+// maxWarnings: the first ones say why a device did not come up.
+const maxWarnings = 200
 
 type supportPool struct {
 	State string `json:"state"`
@@ -102,6 +118,39 @@ var (
 	}
 )
 
+// firmwareRE is a file of firmware: the one that is missing is the answer, and
+// scrub would take its name for an identifier.
+var firmwareRE = regexp.MustCompile(`[A-Za-z0-9._/-]+\.(?:bin|fw|ucode|pnvm|hcd|sbin|dat)\b`)
+
+func scrubKernel(line string, names []string) string {
+	files := firmwareRE.FindAllString(line, -1)
+	parts := firmwareRE.Split(line, -1)
+	var b strings.Builder
+	for i, p := range parts {
+		b.WriteString(scrub(p, names))
+		if i < len(files) {
+			b.WriteString(files[i])
+		}
+	}
+	return b.String()
+}
+
+// kernelWarnings: each one once, with how many times it came.
+func kernelWarnings(lines []system.JournalEntry, names []string) []supportWarning {
+	var out []supportWarning
+	at := map[string]int{}
+	for _, l := range lines {
+		text := scrubKernel(l.Message, names)
+		if i, seen := at[text]; seen {
+			out[i].Count++
+		} else if len(out) < maxWarnings {
+			at[text] = len(out)
+			out = append(out, supportWarning{l.Time, 1, l.Priority, text})
+		}
+	}
+	return out
+}
+
 // scrub what is somebody's out of a line of a journal. names: of people,
 // folders, pools, apps and the server.
 func scrub(line string, names []string) string {
@@ -134,7 +183,7 @@ func (s *Server) supportFile(w http.ResponseWriter, r *http.Request, sess *auth.
 }
 
 func (s *Server) support(ctx context.Context) supportFile {
-	f := supportFile{Version: 1, Made: s.now().UTC().Truncate(time.Second), OS: s.Info.OSVersion,
+	f := supportFile{Version: 1, Made: s.now().UTC().Truncate(time.Second), OS: s.Info.OSVersion, Hardware: hardware.Read(cmp.Or(s.Info.Root, "/")),
 		Services: []supportService{}, Pools: []supportPool{}, Apps: map[string]int{}, Backups: []supportBackup{}, Notices: []supportNotice{}, Tasks: []supportTask{}}
 	if b, err := os.ReadFile(filepath.Join(cmp.Or(s.Info.ProcRoot, "/proc"), "sys/kernel/osrelease")); err == nil {
 		f.Kernel = strings.TrimSpace(string(b))
@@ -202,6 +251,13 @@ func (s *Server) support(ctx context.Context) supportFile {
 	names = slices.Compact(names)
 	// Longer first: "Anna Koval" before "Anna".
 	slices.SortStableFunc(names, func(a, b string) int { return len(b) - len(a) })
+	if known {
+		lines, err := s.Services.Kernel(ctx)
+		if err != nil {
+			f.Missing = append(f.Missing, "kernel")
+		}
+		f.Warnings = kernelWarnings(lines, names)
+	}
 	units, err := s.Services.Units(ctx)
 	if err != nil {
 		f.Missing = append(f.Missing, "services")

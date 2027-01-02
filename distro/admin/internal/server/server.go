@@ -62,6 +62,7 @@ type Services interface {
 	Unit(ctx context.Context, name string) (system.UnitStatus, error)
 	Restart(ctx context.Context, name string) (string, error)
 	Journal(ctx context.Context, name string, n int) ([]system.JournalEntry, error)
+	Kernel(ctx context.Context) ([]system.JournalEntry, error)
 }
 
 // Network is the NetworkManager part (system.NetworkManager).
@@ -116,6 +117,8 @@ type Info struct {
 	InstallPath string
 	// ProcRoot is /proc (tests).
 	ProcRoot string
+	// Root is where the hardware is read from: "/", a folder in tests.
+	Root string
 	// Hostname returns the host name (Hostname if nil).
 	Hostname func() (string, error)
 }

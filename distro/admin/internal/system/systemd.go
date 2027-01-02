@@ -169,15 +169,24 @@ func (s *Systemd) Journal(ctx context.Context, name string, n int) ([]JournalEnt
 	if n <= 0 {
 		n = 100
 	}
-	n = min(n, journalLimit)
+	return s.journal(ctx, "--unit="+name, "--lines="+strconv.Itoa(min(n, journalLimit)))
+}
+
+// Kernel returns what the kernel has complained about since the start, oldest
+// first: a card without firmware, a disk that does not answer (DIST-080).
+func (s *Systemd) Kernel(ctx context.Context) ([]JournalEntry, error) {
+	return s.journal(ctx, "--dmesg", "--priority=warning", "--lines="+strconv.Itoa(journalLimit))
+}
+
+func (s *Systemd) journal(ctx context.Context, what ...string) ([]JournalEntry, error) {
 	bin := s.Journalctl
 	if bin == "" {
 		bin = "journalctl"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--unit="+name, "--lines="+strconv.Itoa(n), "--output=json",
-		"--no-pager", "--quiet", "--output-fields=MESSAGE,PRIORITY,_PID,__REALTIME_TIMESTAMP")
+	cmd := exec.CommandContext(ctx, bin, append(what, "--output=json",
+		"--no-pager", "--quiet", "--output-fields=MESSAGE,PRIORITY,_PID,__REALTIME_TIMESTAMP")...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
