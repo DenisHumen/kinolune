@@ -26,6 +26,8 @@ distro/tests/move-nightly.sh                           # CI-022: когда :nig
 distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)
 (cd distro/admin && go vet ./... && go test -race ./...) # alpha-admin: нужен dbus-daemon (иначе D-Bus-тесты пропускаются)
+cargo test -p alpha-notify                             # DIST-081: уведомления и присмотр за хранилищами, на Rust (distro/notify)
+distro/notify/tests/spare-container.sh                 # DIST-081: потеря диска зеркала и запасной диск, настоящая alpha-notify на btrfs и systemd, ~1 мин; ALPHA_NOTIFY= — готовая программа
 distro/admin/tests/pam-container.sh                    # alpha-admin с настоящим PAM в контейнере Fedora
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/folders-container.sh                # DIST-047: общие папки на хранилищах (права двух человек, корзина, версии, перенос с обрывом, удаление) на настоящих btrfs, systemd и Samba, ~4 мин
