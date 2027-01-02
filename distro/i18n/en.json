@@ -3473,7 +3473,7 @@
   "out.about.space": "Running out of space",
   "out.about.space_text": "In the storages and on the system disk",
   "out.about.power": "The power went out",
-  "out.about.power_text": "If an uninterruptible power supply is connected",
+  "out.about.power_text": "From the battery supply, and when the server went off by itself",
   "out.quiet": "Quiet hours",
   "out.night": "Do not disturb at night",
   "out.night_text": "Disks and what cannot wait are told all the same. The rest comes in the morning.",
