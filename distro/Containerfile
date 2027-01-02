@@ -307,7 +307,7 @@ RUN set -eux; \
     done; \
     # No counting for Fedora, the list of source packages (BUG-389, BUG-388).
     /usr/libexec/alpha/alpha-image-finish; \
-    rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
+    rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /run/cups /run/openvpn-* /run/lock /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
     bootc container lint
 
 LABEL org.opencontainers.image.title="Kinolune OS Desktop" \

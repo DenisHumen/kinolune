@@ -110,7 +110,11 @@ for p in firefox gwenview okular kwrite kcalc ark unar 7z skanpage partitionmana
     command -v "$p" >/dev/null || bad "no program $p"
 done
 grep -rqi 'start\.fedoraproject' /etc/firefox && bad "the start page of the browser is of Fedora"
-grep -q 'about:home' /etc/firefox/pref/kinolune.js || bad "the start page of the browser is not set"
+grep -q 'about:home' /etc/firefox/defaults/pref/kinolune.js || bad "the start page of the browser is not set"
+# A computer that gets a program with an update has no folder of it in /var yet.
+for d in /var/spool/cups /var/lib/fprint /var/lib/openvpn /var/lib/power-profiles-daemon; do
+    grep -qs "^d ${d} " /usr/lib/tmpfiles.d/*.conf || bad "${d} is missing after an update"
+done
 # Our icons, for a person with a Russian desktop: once, and a removed one stays away.
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.state"
 mkdir -p "${XDG_CONFIG_HOME}"
