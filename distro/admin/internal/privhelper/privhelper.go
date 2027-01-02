@@ -344,7 +344,10 @@ type Helper struct {
 	Run         Runner
 	Paths       Paths
 	AdminGroups []string
-	MinUID      int
+	// KeepHomes: somebody deleted leaves the home folder behind, for the
+	// administrators: on Desktop it has the documents of a person (DIST-062).
+	KeepHomes bool
+	MinUID    int
 	// RootUID owns /root/.ssh/authorized_keys (0; tests use their own).
 	RootUID int
 	Now     func() time.Time
@@ -676,8 +679,8 @@ func sessionPIDs(out, user string) []int {
 // --- accounts database -----------------------------------------------------------------
 
 type account struct {
-	name, fullName string
-	uid            int
+	name, fullName, home string
+	uid                  int
 }
 
 func readColon(path string) ([][]string, error) {
@@ -704,7 +707,7 @@ func (h *Helper) humans() ([]account, map[string][]string, error) {
 	}
 	var accts []account
 	for _, r := range pw {
-		if len(r) < 5 {
+		if len(r) < 6 {
 			continue
 		}
 		uid, err := strconv.Atoi(r[2])
@@ -712,7 +715,7 @@ func (h *Helper) humans() ([]account, map[string][]string, error) {
 			continue
 		}
 		full, _, _ := strings.Cut(r[4], ",")
-		accts = append(accts, account{name: r[0], fullName: full, uid: uid})
+		accts = append(accts, account{name: r[0], fullName: full, uid: uid, home: r[5]})
 	}
 	gr, err := readColon(h.Paths.Group)
 	if err != nil {
@@ -1100,7 +1103,7 @@ func (h *Helper) deleteUser(ctx context.Context, req Request) error {
 	if err := h.verifyAdmin(req); err != nil {
 		return err
 	}
-	_, members, accts, err := h.human(req.User)
+	gone, members, accts, err := h.human(req.User)
 	if err != nil {
 		return err
 	}
@@ -1128,8 +1131,16 @@ func (h *Helper) deleteUser(ctx context.Context, req Request) error {
 	// Files in the shares are kept, out of reach of a future user with the
 	// same UID: renamed and handed to root:wheel for the administrators.
 	stamp := h.now().UTC().Format("20060102-150405")
-	for _, dir := range []string{h.Paths.Users, h.Paths.TimeMachine} {
-		p := filepath.Join(dir, req.User)
+	kept := []string{filepath.Join(h.Paths.Users, req.User), filepath.Join(h.Paths.TimeMachine, req.User)}
+	remove := []string{"-r", "--", req.User}
+	if h.KeepHomes {
+		remove = remove[1:]
+		if filepath.Base(gone.home) == req.User {
+			kept = append(kept, filepath.Clean(gone.home))
+		}
+	}
+	for _, p := range kept {
+		dir := filepath.Dir(p)
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}
@@ -1144,7 +1155,7 @@ func (h *Helper) deleteUser(ctx context.Context, req Request) error {
 			return err
 		}
 	}
-	if _, err := h.Run.Run(ctx, "", "userdel", "-r", "--", req.User); err != nil {
+	if _, err := h.Run.Run(ctx, "", "userdel", remove...); err != nil {
 		return err
 	}
 	h.log().Info("user deleted", "user", req.User, "by", req.Actor)
