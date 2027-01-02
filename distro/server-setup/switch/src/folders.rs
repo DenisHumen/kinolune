@@ -8,11 +8,11 @@ use crate::people::Person;
 use crate::settings::{Folder, Settings};
 use crate::{Failure, Paths};
 use rustix::fs::{AtFlags, Mode, OFlags, ResolveFlags};
-use rustix::mount::{MountFlags, UnmountFlags};
+use rustix::mount::{MountFlags, MoveMountFlags, OpenTreeFlags, UnmountFlags};
 use std::fs;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 /// Checks the folder a person chose and gives it a free name in Media.
@@ -102,8 +102,7 @@ fn open(person: &Person, path: &Path) -> Result<OwnedFd, Failure> {
 
 /// Shows the folder in Media. Nothing is done when it is there already.
 pub fn mount(paths: &Paths, people: &[Person], f: &Folder) -> Result<(), Failure> {
-    let at = paths.media.join(&f.name);
-    if is_mounted(&at) {
+    if is_mounted(&paths.media.join(&f.name)) {
         return Ok(());
     }
     let person = people
@@ -117,27 +116,55 @@ pub fn mount(paths: &Paths, people: &[Person], f: &Folder) -> Result<(), Failure
     if mode & 0o005 != 0o005 {
         rustix::fs::fchmod(&fd, Mode::from_raw_mode(mode & 0o7777 | 0o005)).map_err(io)?;
     }
-    match fs::create_dir(&at) {
-        Ok(()) => fs::set_permissions(&at, fs::Permissions::from_mode(0o755))?,
-        // Left by a power cut; with anything in it, it belongs to somebody.
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-            if fs::symlink_metadata(&at)?.is_symlink() || fs::read_dir(&at)?.next().is_some() {
-                return Err(Failure::new("folder_name", at.display()));
-            }
-        }
-        Err(e) => return Err(e.into()),
-    }
-    let from = format!("/proc/self/fd/{}", fd.as_raw_fd());
-    rustix::mount::mount_bind(&from, &at).map_err(io)?;
-    rustix::mount::mount_remount(
+    let at = place(paths, &f.name)?;
+    // By descriptors to the end: people of the server may write in Media, and a
+    // link put in the place of the folder now would lead the mount anywhere.
+    let tree = rustix::mount::open_tree(
+        &fd,
+        c"",
+        OpenTreeFlags::OPEN_TREE_CLONE
+            | OpenTreeFlags::OPEN_TREE_CLOEXEC
+            | OpenTreeFlags::AT_EMPTY_PATH,
+    )
+    .map_err(io)?;
+    rustix::mount::move_mount(
+        &tree,
+        c"",
         &at,
+        c"",
+        MoveMountFlags::MOVE_MOUNT_F_EMPTY_PATH | MoveMountFlags::MOVE_MOUNT_T_EMPTY_PATH,
+    )
+    .map_err(io)?;
+    let mounted = format!("/proc/self/fd/{}", tree.as_raw_fd());
+    rustix::mount::mount_remount(
+        &mounted,
         MountFlags::BIND | MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
         c"",
     )
     .map_err(|e| {
-        let _ = rustix::mount::unmount(&at, UnmountFlags::DETACH);
+        let _ = rustix::mount::unmount(&mounted, UnmountFlags::DETACH);
         io(e)
     })
+}
+
+/// The empty folder in Media that a folder of a person is mounted on.
+fn place(paths: &Paths, name: &str) -> Result<OwnedFd, Failure> {
+    let taken = |_| Failure::new("folder_name", paths.media.join(name).display());
+    let dir = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let media = rustix::fs::open(&paths.media, dir, Mode::empty()).map_err(io)?;
+    match rustix::fs::mkdirat(&media, name, Mode::from_raw_mode(0o755)) {
+        // Left by a power cut; with anything in it, it belongs to somebody.
+        Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+        Err(e) => return Err(io(e)),
+    }
+    let fd = rustix::fs::openat(&media, name, dir, Mode::empty()).map_err(taken)?;
+    for entry in rustix::fs::Dir::read_from(&fd).map_err(io)? {
+        if !matches!(entry.map_err(io)?.file_name().to_bytes(), b"." | b"..") {
+            return Err(taken(rustix::io::Errno::NOTEMPTY));
+        }
+    }
+    rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o755)).map_err(io)?;
+    Ok(fd)
 }
 
 /// Takes the folder out of Media; the files stay where they are.
@@ -314,6 +341,22 @@ mod tests {
             "folder_missing"
         );
         assert!(open(&people[0], &home.join("old")).is_ok());
+    }
+
+    #[test]
+    fn a_link_in_media_is_no_place() {
+        let (paths, _, home) = computer("place");
+        let mode = |p: &Path| fs::metadata(p).unwrap().mode() & 0o7777;
+        let victim = home.join(".ssh");
+        fs::set_permissions(&victim, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+        symlink(&victim, paths.media.join("a")).unwrap();
+        assert_eq!(place(&paths, "a").unwrap_err().code, "folder_name");
+        assert_eq!(mode(&victim), 0o700);
+        // New, left empty by a power cut, and with something in it.
+        assert!(place(&paths, "b").is_ok() && place(&paths, "b").is_ok());
+        assert_eq!(mode(&paths.media.join("b")), 0o755);
+        fs::write(paths.media.join("b/film"), "").unwrap();
+        assert_eq!(place(&paths, "b").unwrap_err().code, "folder_name");
     }
 
     #[test]
