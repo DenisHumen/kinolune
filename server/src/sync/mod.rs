@@ -319,7 +319,13 @@ impl Hub {
             let cluster = self.cluster();
             (cluster.to_json(), cluster.members.clone())
         };
-        match journal.set_meta(cluster::META, &json) {
+        // A new member must outlive a power cut as well (BUG-912).
+        let saved = if members == *self.saved_members() {
+            journal.set_meta(cluster::META, &json)
+        } else {
+            journal.set_meta_durably(cluster::META, &json)
+        };
+        match saved {
             Ok(()) => *self.saved_members() = members,
             Err(e) => tracing::warn!(error = %e, "family: member list not saved"),
         }
