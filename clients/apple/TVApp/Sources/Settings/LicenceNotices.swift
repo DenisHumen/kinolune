@@ -87,6 +87,22 @@ struct LicenceNotices: Sendable {
                 """,
                 crateTable: file("dependency-licences", "md").first
             ),
+            LicenceNotice(
+                id: "anime-offline-database", title: "anime-offline-database", licence: "ODbL-1.0",
+                note: """
+                Contains information from anime-offline-database (cedya77, continuation of manami-project), made \
+                available under the Open Database License v1.0 (ODbL, https://opendatacommons.org/licenses/odbl/1-0/); \
+                its contents under the Database Contents License v1.0 (https://opendatacommons.org/licenses/dbcl/1-0/). \
+                Kinolune ships a derived database built from it (tools/anime-mappings/build.sh in \
+                \(KinoluneSite.repository)), which is itself under the ODbL v1.0; the app updates it from the upstream \
+                releases. Upstream: https://github.com/cedya77/anime-offline-database and \
+                https://github.com/manami-project/anime-offline-database.
+
+                Episode mappings from Anime-Lists (https://github.com/Anime-Lists/anime-lists) are downloaded by this \
+                device from upstream; they are not part of the app.
+                """,
+                files: AnimeDatabase.licence(in: bundle).map { [$0] } ?? []
+            ),
             LicenceNotice(id: "lucide", title: "Lucide", licence: "ISC, MIT", files: file("LICENSE-lucide")),
             LicenceNotice(
                 id: "sintel", title: "Sintel", licence: "CC BY 3.0",

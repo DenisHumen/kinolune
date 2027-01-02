@@ -4,9 +4,10 @@
 //! same core calls as the Flutter app's (`pa-frb` `sources.rs`,
 //! `library.rs`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
+use std::time::Duration;
 
 use pa_catalog as c;
 use pa_secrets::SecretString;
@@ -108,6 +109,76 @@ impl Arrived {
         if failed || !cancelled {
             self.owed.store(failed, Ordering::Relaxed);
         }
+    }
+}
+
+/// The run of details waits this long for the anime data that is being
+/// downloaded: with it a title is known at once, without it each anime waits
+/// for its turn at AniList.
+const ANIME_PATIENCE: Duration = Duration::from_secs(20);
+
+/// The anime database and the Anime-Lists list, as the Flutter app has them
+/// (BUG-902): an anime is asked for by its number, and the answers of the
+/// phone are of use here. Without them AniList is searched by name, thirty
+/// questions a minute.
+#[derive(Default)]
+pub(crate) struct AnimeData {
+    /// The database shipped with the app.
+    bundled: Mutex<Option<PathBuf>>,
+    /// A download goes on.
+    loading: Mutex<bool>,
+    loaded: Condvar,
+}
+
+impl AnimeData {
+    /// Runs `load` on a thread of its own, one at a time.
+    fn refresh_with(self: &Arc<Self>, load: impl FnOnce() + Send + 'static) {
+        let mut loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
+        if *loading {
+            return;
+        }
+        *loading = true;
+        drop(loading);
+        let this = Arc::clone(self);
+        std::thread::spawn(move || {
+            // Also after a panic: nobody waits for what does not come.
+            struct Done(Arc<AnimeData>);
+            impl Drop for Done {
+                fn drop(&mut self) {
+                    *self
+                        .0
+                        .loading
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = false;
+                    self.0.loaded.notify_all();
+                }
+            }
+            let _done = Done(this);
+            load();
+        });
+    }
+
+    fn wait(&self, most: Duration, cancel: &c::CancelToken) {
+        let start = std::time::Instant::now();
+        let mut loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
+        while *loading && start.elapsed() < most && !cancel.is_cancelled() {
+            loading = self
+                .loaded
+                .wait_timeout(loading, Duration::from_millis(200))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    fn db(&self, cache_dir: &Path) -> c::AnimeDb {
+        let bundled = self.bundled.lock().unwrap_or_else(PoisonError::into_inner);
+        c::AnimeDb::new(c::anime_run::updates_dir(cache_dir), bundled.clone())
+    }
+
+    /// Gives a run what the device has.
+    fn give(&self, cache_dir: &Path, to: &mut c::MetadataProviders) {
+        to.anime_mappings = c::anime_run::lists(&c::anime_run::updates_dir(cache_dir));
+        to.anime_titles = c::anime_run::titles(&self.db(cache_dir));
     }
 }
 
@@ -405,6 +476,27 @@ impl CoreLibraryBrowser {
             })
     }
 
+    /// Makes the anime data ready in the background: `bundled` is the
+    /// database shipped with the app, if any; upstream is asked at most once
+    /// a day (BUG-902). `cache_dir` as for
+    /// [`fill_library`](Self::fill_library); call it when the app opens.
+    pub fn prepare_anime_data(&self, cache_dir: String, bundled: Option<String>) {
+        *self
+            .anime
+            .bundled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = bundled.map(PathBuf::from);
+        let dir = PathBuf::from(cache_dir);
+        let db = self.anime.db(&dir);
+        self.anime.refresh_with(move || {
+            // The small one first: without it a Russian name has no number.
+            c::anime_run::refresh_lists(&c::anime_run::updates_dir(&dir));
+            c::anime_run::refresh_titles(&db);
+            // Built now, not when the first films wait for it.
+            let _ = c::anime_run::titles(&db);
+        });
+    }
+
     /// Ends [`fill_library`](Self::fill_library) soon.
     pub fn stop_filling(&self) {
         for running in [&self.filling, &self.arrived.stop] {
@@ -446,7 +538,11 @@ impl CoreLibraryBrowser {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
             .map_err(|e| e.to_string())?;
-        let providers = c::MetadataProviders::live(Arc::new(cache), None, language);
+        // SRV-032: the own server knows most of it already.
+        let cache = self.catalog.shared_answers(Arc::new(cache));
+        let mut providers = c::MetadataProviders::live(cache, None, language);
+        self.anime.wait(ANIME_PATIENCE, token);
+        self.anime.give(&dir, &mut providers);
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();
@@ -499,6 +595,37 @@ mod tests {
         assert_eq!(arrived.options().retry_failed_after_ms, -1);
         arrived.ended(false, false);
         assert_eq!(arrived.options(), c::MetadataOptions::default());
+    }
+
+    /// BUG-902: the details wait for the anime data that is on its way, not
+    /// for ever, and not at all when nothing comes.
+    #[test]
+    fn the_details_wait_for_the_anime_data_a_little() {
+        let token = c::CancelToken::new();
+        let data = Arc::new(AnimeData::default());
+        let spent = |most: Duration| {
+            let start = std::time::Instant::now();
+            data.wait(most, &token);
+            start.elapsed()
+        };
+        assert!(spent(Duration::from_secs(5)) < Duration::from_secs(1));
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        data.refresh_with(move || {
+            let _ = wait.recv();
+        });
+        // One at a time: this one is not run.
+        data.refresh_with(|| unreachable!());
+        assert!(spent(Duration::from_millis(300)) >= Duration::from_millis(300));
+        drop(done);
+        assert!(spent(Duration::from_secs(20)) < Duration::from_secs(10));
+        // A download that broke does not hold the next run.
+        data.refresh_with(|| panic!("broken"));
+        assert!(spent(Duration::from_secs(20)) < Duration::from_secs(10));
+        // Nothing was downloaded: a run goes on without it.
+        let dir = tempfile::tempdir().unwrap();
+        let mut providers = c::MetadataProviders::default();
+        data.give(dir.path(), &mut providers);
+        assert!(providers.anime_titles.is_none() && providers.anime_mappings.is_none());
     }
 
     #[test]

@@ -47,7 +47,7 @@ final class SetupModelTests: XCTestCase {
     }
 
     func testAPhoneTakesTheCodeAndItsFilesAreRead() async throws {
-        let setup = SetupModel()
+        let setup = SetupModel(detailsPause: .seconds(60))
         var reloads = 0
         setup.onLibraryChanged = { reloads += 1 }
         await setup.open(service: FixtureSetup(hasPhone: true))
@@ -383,6 +383,57 @@ final class SetupModelTests: XCTestCase {
         try await until("one more round") { reloads == 2 }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(reloads, 2)
+    }
+
+    /// BUG-902: posters known after a second were shown after the whole run.
+    func testThePostersAppearWhileTheDetailsRun() async throws {
+        let setup = SetupModel(detailsPause: .milliseconds(300))
+        var during = 0
+        setup.onLibraryChanged = { if setup.progress?.stage == .details, setup.report == nil { during += 1 } }
+        await setup.open(service: FixtureSetup(hasPhone: false))
+        setup.fill()
+        try await until("the run ends") { setup.report != nil }
+        XCTAssertGreaterThanOrEqual(during, 3)
+        XCTAssertLessThanOrEqual(during, 7)
+    }
+
+    /// A library that is read slowly is not read all the time, and never
+    /// twice at once.
+    func testASlowReloadIsRepeatedRarely() async throws {
+        let setup = SetupModel(detailsPause: .zero)
+        var reloads = 0, inside = 0, most = 0
+        setup.onLibraryChanged = {
+            guard setup.report == nil else { return }
+            reloads += 1
+            inside += 1
+            most = max(most, inside)
+            try? await Task.sleep(for: .milliseconds(300))
+            inside -= 1
+        }
+        await setup.open(service: FixtureSetup(hasPhone: false))
+        setup.fill()
+        try await until("the run ends") { setup.report != nil }
+        XCTAssertLessThanOrEqual(reloads, 3)
+        XCTAssertEqual(most, 1)
+    }
+
+    /// The posters do not wait until the files put off are read.
+    func testTheScreensReloadBeforeTheRestIsRead() async throws {
+        let setup = SetupModel(detailsPause: .seconds(60))
+        let service = FixtureSetup(hasPhone: false)
+        service.readsTheRest = true
+        var stages: [FillStage] = []
+        setup.onLibraryChanged = { if setup.report == nil, let s = setup.progress?.stage { stages.append(s) } }
+        await setup.open(service: service)
+        setup.fill()
+        try await until("the run ends") { setup.report != nil }
+        XCTAssertEqual(Array(stages.prefix(2)), [.details, .reading])
+    }
+
+    func testTheMetadataLanguageIsThatOfThePhone() {
+        for (tag, language) in [
+            ("ru-UA", "ru-RU"), ("ru", "ru-RU"), ("uk-UA", "uk-UA"), ("uk-PL", "uk-UA"), ("en-GB", "en-US"), ("de-DE", "en-US"),
+        ] { XCTAssertEqual(CoreSetup.metadataLanguage(tag), language, tag) }
     }
 
     func testTheProgressSaysWhatHappens() {
