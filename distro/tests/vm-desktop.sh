@@ -446,6 +446,23 @@ if step server; then
     log "OK a server on this computer: on, after a restart, off; SELinux denies nothing"
 fi
 
+# --- 6b. a program of Flathub (DIST-060) --------------------------------------------------------
+# Only when named in ONLY: it downloads about 1 GB from the internet.
+if [[ " ${ONLY:-} " == *" store "* ]]; then
+    office=org.libreoffice.LibreOffice
+    vm "flatpak install --system --noninteractive flathub ${office}" || die "${office} does not install from Flathub"
+    opens="$(us "xdg-mime query default application/vnd.openxmlformats-officedocument.wordprocessingml.document")"
+    [[ "${opens}" == ${office}* ]] || die "a document of Word opens with: ${opens:-nothing}"
+    [[ "$(running)" == desktop ]] || { select_session desktop && wait_for 60 "the desktop" in_desktop; }
+    wait_for 30 "a picture" lit
+    us "systemd-run --user --collect -q flatpak run ${office} --writer" || die "LibreOffice does not start"
+    sleep 40
+    shot 15-program-of-flathub
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    log "OK LibreOffice from Flathub is installed and opens documents of Word"
+fi
+
 # --- 7. update and rollback from the session ---------------------------------------------------
 api() { # api METHOD PATH [BODY]: HTTP code, then the answer
     us "curl -s -w '\\n%{http_code}' --unix-socket /run/alpha-updated/session.sock -X $1 \
