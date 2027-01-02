@@ -10,7 +10,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../features/music/playlist_actions.dart';
 import '../../features/music/smart_playlists.dart';
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
@@ -113,9 +112,6 @@ Future<void> deletePlaylist(
   final l = context.l10n;
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final ids = [
-    for (final i in await music.musicPlaylistItems(playlist.id)) i.id,
-  ];
   await music.deleteMusicPlaylist(playlist.id);
   if (close) unawaited(nav.maybePop());
   final undone = await showUndoSnack(
@@ -123,7 +119,7 @@ Future<void> deletePlaylist(
     message: l.musicPlaylistDeleted(playlist.name),
     undoLabel: l.commonUndo,
   );
-  if (undone) await createPlaylistWith(music, playlist.name, ids);
+  if (undone) await music.restoreMusicPlaylist(playlist.id);
 }
 
 /// [deletePlaylist] of a smart one: its rules come back.

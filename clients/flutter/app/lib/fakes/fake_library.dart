@@ -1167,8 +1167,19 @@ class FakeLibrary
   }
 
   @override
+  Future<void> restoreMusicPlaylist(String id) async {
+    final back = _deletedMusic.remove(id);
+    if (back != null) _musicPlaylists.value = [..._musicPlaylists.value, back];
+  }
+
+  final Map<String, (String, String, List<String>)> _deletedMusic = {};
+
+  @override
   Future<void> deleteMusicPlaylist(String id) async {
     _requireOwn(id);
+    for (final p in _musicPlaylists.value) {
+      if (p.$1 == id) _deletedMusic[id] = p;
+    }
     _musicPlaylists.value = [
       for (final p in _musicPlaylists.value)
         if (p.$1 != id) p,
@@ -1430,7 +1441,15 @@ class FakeLibrary
 
   @override
   Future<void> deletePlaylist(String id) async {
-    _playlists.remove(id);
+    if (_playlists.remove(id) case final gone?) _deletedPlaylists[id] = gone;
+    _playlistChanges.add(null);
+  }
+
+  final Map<String, (String, List<String>)> _deletedPlaylists = {};
+
+  @override
+  Future<void> restorePlaylist(String id) async {
+    if (_deletedPlaylists.remove(id) case final back?) _playlists[id] = back;
     _playlistChanges.add(null);
   }
 

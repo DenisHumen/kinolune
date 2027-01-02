@@ -705,7 +705,7 @@ class _MusicScreenState extends State<MusicScreen> {
                   key: ValueKey('music-playlist-${p.id}'),
                   music: music,
                   playlist: p,
-                  builder: (covers) => _playlistCard(
+                  builder: (covers, tracks) => _playlistCard(
                     width: w,
                     name: p.name,
                     covers: covers,
@@ -714,9 +714,9 @@ class _MusicScreenState extends State<MusicScreen> {
                     subtitle: p.fromServer
                         ? l.musicServerPlaylistSubtitle(
                             p.server!,
-                            l.musicPlaylistTrackCount(p.trackCount),
+                            l.musicPlaylistTrackCount(tracks),
                           )
-                        : l.musicPlaylistTrackCount(p.trackCount),
+                        : l.musicPlaylistTrackCount(tracks),
                     onTap: (covers) => open(
                       MusicPlaylistScreen(
                         index: index,
