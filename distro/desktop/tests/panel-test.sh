@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # The panel of Desktop (DSN-078) in a running Plasma: every applet of ours loads, the order of the
 # layout, the stock applets in place of ours, one row in the tray, the corners of the screen, the
-# keyboard, the names for a screen reader, the panel of a person who already has one, Breeze.
-# About two minutes, no VM. Needs the image of panel-shots.sh.  distro/desktop/tests/panel-test.sh
+# keyboard, the names for a screen reader, the panel of a person who already has one, Breeze, the
+# views and the change between them, and that a broken part of ours leaves a working panel (DSN-079).
+# About four minutes, no VM. Needs the image of panel-shots.sh.  distro/desktop/tests/panel-test.sh
 # Env: ENGINE, PANEL_IMAGE, OUT (a directory that keeps the pictures and logs).
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
@@ -42,6 +43,38 @@ run new --lang ru "script /out/order.js" "names" "click -1,-1" "sleep 1" "click 
 grep -qxF "applets: ${want}" <<< "${said}" || bad "the order is not '${want}': $(grep applets <<< "${said}")"
 [[ "$(cat "${OUT}/new/session-select.log" 2>/dev/null)" == tv ]] || bad "a press in the lower right corner does not open TV mode"
 grep -q 'button: Кинорежим | Закрыть рабочий стол' <<< "${said}" || bad "a screen reader has no Russian name for TV mode"
+
+log "The views"
+run views --lang ru "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/places_test.qml -- /usr/share/kinolune-os/panel-views/*/View.qml 2>&1" \
+    "script /out/order.js" "pixel 400,-36" "view islands" "sleep 2" "pixel 400,-36" "pixel 400,-90" "shot islands panel" \
+    "view panel" "sleep 0.15" "view islands" "sleep 0.1" "view panel" "sleep 2" "pixel 400,-36" \
+    "sh kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0 --notify" "sleep 1" "view islands" "sleep 1" "pixel 400,-36" \
+    "sh ! busctl --user --quiet call org.kinolune.Panel /Panel org.kinolune.Panel setView s nothing | grep true" \
+    "sh kwriteconfig6 --file kinolunedesktoprc --group Panel --key view panel --notify" "sleep 2" "pixel 400,-36"
+grep -q "views are right" <<< "${said}" || bad "the blocks do not stand where they should"
+mapfile -t seen < <(sed -n 's/^pixel [^ ]* //p' <<< "${said}")
+near() { # near "R G B" "R G B": the same colour but for a step of the wallpaper
+    local a b i
+    read -ra a <<< "$1"
+    read -ra b <<< "$2"
+    for i in 0 1 2; do ((a[i] - b[i] < 4 && b[i] - a[i] < 4)) || return 1; done
+}
+near "${seen[1]}" "${seen[2]}" || bad "the plate lies between the islands: ${seen[1]}, the wall is ${seen[2]}"
+! near "${seen[0]}" "${seen[2]}" || bad "no plate in the view of the whole panel: ${seen[0]}"
+near "${seen[0]}" "${seen[3]}" || bad "turned back half way the panel is not whole: ${seen[3]}"
+near "${seen[1]}" "${seen[4]}" || bad "with less motion the view does not change: ${seen[4]}"
+near "${seen[0]}" "${seen[5]}" || bad "the settings file does not change the view: ${seen[5]}"
+
+for part in glass module qml; do
+    log "Without our ${part}"
+    rm -rf "${OUT:?}/no-${part}"
+    said="$("${SHOTS}" --out "${OUT}/no-${part}" --lang en --without "${part}" --layout "${LAYOUT}" "pixel 400,-36" "pixel 400,-90" \
+        "click 1,-1" "sleep 1" "names" "key Escape" "shot panel panel" 2>&1)" || bad "no-${part}: the desktop did not do what was asked"
+    mapfile -t seen < <(sed -n 's/^pixel [^ ]* //p' <<< "${said}")
+    ! near "${seen[0]}" "${seen[1]}" || bad "without our ${part} there is no plate"
+    grep -qi 'text.*search\|search' <<< "${said}" || bad "without our ${part} the menu does not open"
+done
+"${DISTRO_DIR}/desktop/tests/panel-guard-test.sh" || bad "the guard of the panel"
 
 log "Without our applets"
 run stock --lang en --without org.kinolune.tvmode,org.kinolune.launcher,org.kinolune.film,org.kinolune.tasks,org.kinolune.status,org.kinolune.clock \

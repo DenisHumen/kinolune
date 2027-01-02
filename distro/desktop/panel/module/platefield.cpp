@@ -80,7 +80,7 @@ PlateField::PlateField(QQuickItem *parent)
 void PlateField::setDrops(const QList<qreal> &numbers, qreal melt)
 {
     m_field.drops.clear();
-    for (qsizetype i = 0; i + DropNumbers <= numbers.size() && m_field.drops.size() < Drops; i += DropNumbers) {
+    for (qsizetype i = 0; i + DropNumbers <= numbers.size() && m_field.drops.size() < Drops - 1; i += DropNumbers) {
         m_field.drops.append({float(numbers[i]), float(numbers[i + 1]), float(numbers[i + 2]), float(numbers[i + 3]), float(numbers[i + 4]), float(numbers[i + 5])});
     }
     m_field.melt = float(melt);
@@ -163,8 +163,10 @@ QSGNode *PlateField::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     QSGGeometry::updateRectGeometry(node->geometry(), boundingRect());
     Uniforms &uniforms = static_cast<PlateMaterial *>(node->material())->uniforms;
-    for (qsizetype i = 0; i < m_field.drops.size(); ++i) {
-        const Drop &drop = m_field.drops[i];
+    m_field.top = float(m_top);
+    m_field.bottom = float(m_bottom);
+    for (qsizetype i = 0; i <= m_field.drops.size(); ++i) {
+        const Drop drop = i < m_field.drops.size() ? m_field.drops[i] : m_field.envelope();
         const float rect[] = {drop.x, drop.y, drop.width, drop.height}, radius[] = {drop.left, drop.right, 0, 0};
         std::memcpy(uniforms.rects[i], rect, sizeof rect);
         std::memcpy(uniforms.radii[i], radius, sizeof radius);

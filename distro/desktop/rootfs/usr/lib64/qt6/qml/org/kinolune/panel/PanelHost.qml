@@ -13,7 +13,7 @@ import "words.js" as Words
 Item {
     id: host
 
-    // [{id, role, sizes, least, item}]; item has x, width, level, room and view.
+    // [{id, role, sizes, least, item}]; item has x, width, level, room, low and view.
     property var blocks: []
     // 1 floats over the edge of the screen, 0 lies on it: the motion of Plasma itself.
     property real lift: 1
@@ -87,6 +87,7 @@ Item {
             const block = blocks.find(b => b.id === spot.id), shape = shapes[i];
             known[spot.id] = true;
             block.item.view = view;
+            block.item.low = low;
             block.item.level = spot.level;
             block.item.room = spot.room;
             block.item.width = spot.width;
@@ -179,15 +180,14 @@ Item {
                 block.item.x = Springs.still(s.centre) ? Math.round(x) : x;
             }
         }
-        const numbers = [];
-        for (const id of Object.keys(springs).sort((a, b) => springs[a].left.x - springs[b].left.x)) {
-            const s = springs[id], wide = s.right.x - s.left.x;
-            if (wide >= 2) {
-                const most = Math.min(wide, height) / 2;
-                numbers.push(margin + s.left.x, margin, wide, height,
-                    Math.max(0, Math.min(most, s.radiusLeft.x)), Math.max(0, Math.min(most, s.radiusRight.x)));
-            }
-        }
+        const numbers = [], line = Object.values(springs).filter(s => s.right.x - s.left.x >= 2).sort((a, b) => a.left.x - b.left.x);
+        line.forEach((s, i) => {
+            // Where a plate has just torn the ends are round at once, as those of a drop.
+            const most = Math.min(s.right.x - s.left.x, height) / 2;
+            const before = i > 0 ? s.left.x - line[i - 1].right.x : 0, after = i < line.length - 1 ? line[i + 1].left.x - s.right.x : 0;
+            numbers.push(margin + s.left.x, margin, s.right.x - s.left.x, height,
+                Math.max(0, Math.min(most, Math.max(s.radiusLeft.x, before))), Math.max(0, Math.min(most, Math.max(s.radiusRight.x, after))));
+        });
         solidness = Math.max(0, Math.min(1, hardening.x));
         plates.setDrops(numbers, Math.max(0, melting.x));
     }

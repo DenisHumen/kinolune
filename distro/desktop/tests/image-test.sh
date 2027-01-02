@@ -213,6 +213,17 @@ for id in onyx onyxlight; do
 done
 cmp -s "${lnf}"/org.kinolune.{onyx,onyxlight}.desktop/contents/layouts/org.kde.plasma.desktop-layout.js || bad "the panels of the two themes differ"
 ldd /usr/lib64/qt6/plugins/org.kde.kdecoration3/org.kinolune.decoration.so | grep "not found" && bad "the window frame misses a library"
+# DSN-079: the C++ parts of the panel, built against the KWin and Qt of this very image.
+for so in /usr/lib64/qt6/qml/org/kinolune/glass/libkinolune_panel_module.so /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so; do
+    { [ -s "${so}" ] && ! ldd "${so}" | grep -q "not found"; } || bad "no ${so}, or it misses a library"
+done
+kwin="$(rpm -q --qf '%{VERSION}' kwin)"
+grep -qaF "org.kde.kwin.EffectPluginFactory${kwin}" /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so || bad "our glass was not built for KWin ${kwin}"
+for v in panel islands; do
+    for f in View.qml metadata.json; do [ -s "/usr/share/kinolune-os/panel-views/${v}/${f}" ] || bad "no ${f} of the view ${v}"; done
+done
+[ -x /usr/libexec/kinolune/kinolune-panel-guard ] || bad "no guard of the panel"
+[ -s /usr/share/plasma/plasmoids/org.kinolune.panel/contents/ui/main.qml ] || bad "no panel of ours"
 for id in org.kde.breeze org.kde.breezedark; do
     [ -d "${lnf}/${id}.desktop" ] || bad "no ${id}: nothing to go back to"
 done

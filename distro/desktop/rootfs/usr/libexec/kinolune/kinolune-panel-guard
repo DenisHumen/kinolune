@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# The way out if our panel (DSN-079) brings Plasma down. It owns the same applets as the panel of
+# KDE, so giving it back to KDE is one word in the settings of the person.
+#   check   before Plasma starts: our panel is no longer in the system
+#   crash   after it ended: twice badly within a minute; a third time systemd would not try again
+#   back    our panel again, by hand
+set -u
+file="${XDG_CONFIG_HOME:-${HOME}/.config}/plasma-org.kde.plasma.desktop-appletsrc"
+run="${XDG_RUNTIME_DIR:-/tmp}/kinolune-panel-crashes"
+ours="${KINOLUNE_PANEL_PACKAGE:-/usr/share/plasma/plasmoids/org.kinolune.panel/metadata.json}"
+give() { # give FROM TO REASON
+    grep -qsx "plugin=$1" "${file}" || return 0
+    sed -i "s/^plugin=$1\$/plugin=$2/" "${file}"
+    logger -t kinolune-panel-guard "$3: the panel is now $2" 2>/dev/null || true
+}
+case "${1:-}" in
+    check) [[ -s "${ours}" ]] || give org.kinolune.panel org.kde.panel "our panel is not in the system" ;;
+    crash)
+        case "${SERVICE_RESULT:-success}" in success | '') exit 0 ;; esac
+        now="$(date +%s)"
+        last="$(tail -n 1 "${run}" 2>/dev/null)"
+        echo "${now}" > "${run}"
+        if [[ "${last}" =~ ^[0-9]+$ ]] && ((now - last < 60)); then
+            give org.kinolune.panel org.kde.panel "Plasma fell twice within a minute"
+        fi
+        ;;
+    back) give org.kde.panel org.kinolune.panel "asked for" ;;
+    *) echo "kinolune-panel-guard check|crash|back" >&2; exit 2 ;;
+esac

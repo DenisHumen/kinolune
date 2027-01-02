@@ -16,6 +16,7 @@ distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # проши
 distro/desktop/tests/server-switch-container.sh          # сервер внутри Desktop: выключен, включён, выключен (DIST-062), ~2 мин, без VM
 distro/desktop/tests/panel-shots.sh --out shots          # снимки панели в настоящей Plasma без VM, ~20 с (DSN-078)
 distro/desktop/tests/panel-test.sh                       # панель: порядок, запасные части, углы, имена, Breeze, ~2–4 мин, без VM
+distro/desktop/tests/panel-guard-test.sh                 # когда панель возвращается к обычной панели KDE, секунда
 distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: всё ниже, со снимками (SHOTS=каталог)
 ```
 
@@ -29,6 +30,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 | `settings/` | пакет без файлов вместо `kde-settings-plasma` и `plasma-lookandfeel-fedora` (тема и обои Fedora) |
 | `theme/generate.py` | из токенов «Оникс»: цвета, стиль панели и окошек Plasma, значки, обои; `--check` — не устарели ли |
 | `decoration/` | рамка окна, плагин KWin на C++ (иначе его не сделать), собирается и проверяется (`decoration_test.cpp`: куда попадает указатель) в `distro/Containerfile` |
+| `panel/` | C++ часть панели: модуль QML `org.kinolune.glass` и эффект KWin «Стекло Kinolune», собирается и проверяется (`field_test.cpp`) в `distro/Containerfile` |
 | `sound/generate.py` | звук при включении; `--check` — тот ли файл в образе |
 | `tools/` | небольшие программы на Rust: «Приставка или компьютер», значки на рабочем столе |
 | `rootfs/` | сеанс, службы, настройки по умолчанию |
@@ -65,12 +67,124 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 - **Программы GTK 3** берут наши цвета, шрифт и значки сами (`kde-gtk-config` и пакет `breeze-gtk`). GTK 4 без libadwaita остаётся в цветах Breeze. Программы Flatpak узнают о тёмной теме через портал.
 - **Чужое и его лицензии:** часть знаков на значках — Lucide (ISC и MIT, текст в `/usr/share/licenses/kinolune-icons`); курсор, остальные значки и стиль кнопок в окнах — Breeze (LGPL), пакетами Fedora. Обои и рамка наши, MPL-2.0.
 
-## Панель (DSN-078)
+## Панель (DSN-078, DSN-079)
 
-Проект: [docs/design/os-v3/panel](../../docs/design/os-v3/panel/README.md). Панель собирает скрипт `look-and-feel/org.kinolune.*/contents/layouts/…layout.js`: меню, место фильма, программы посередине, состояние, часы, «Кинорежим». В обеих темах он одинаковый.
+Проект: [docs/design/os-v3/panel](../../docs/design/os-v3/panel/README.md). Панель состоит из **блоков** (меню, фильм, программы, состояние, часы, Кинорежим). Где они стоят и что под ними лежит, решает **вид**. Видов два: «Цельная панель» (`panel`) и «Капсулы» (`islands`, пока черновой).
 
-- **Свои части и запасные.** Наши части: `org.kinolune.launcher`, `.film`, `.tasks`, `.status`, `.clock`, `.tvmode`. Готовая часть названа в списке `finished` в начале скрипта. Если её там нет или её нет в образе, на её место встаёт обычная часть Plasma; на место фильма — ничего. Скрипт работает один раз, у нового пользователя: чужую панель он не трогает.
-- **Заготовки.** Пять частей, кроме «Кинорежима», пока пустые: сами себя прячут и в панель не попадают. Закончили часть — раскомментируйте её строку в обоих скриптах: `panel-test.sh` сам узнает об этом из списка. Корневой элемент части — `Cell`, и у части стоит `Plasmoid.constraintHints: Plasmoid.CanFillArea`.
+| Часть | Где | Что делает |
+|---|---|---|
+| `org.kinolune.panel` | `rootfs/usr/share/plasma/plasmoids` | сама панель для Plasma: держит блоки, меню правой кнопки. Без наших модулей расставляет их как обычная панель |
+| `PanelHost`, `places.js`, `springs.js` | модуль `org.kinolune.panel` | места блоков по виду и ширине, движение |
+| `panel/module` | модуль `org.kinolune.glass`, C++ | рисует плиты одной формой, сообщает KWin, где они, хранит выбор человека |
+| `panel/effect` | эффект KWin `kinolune_glass`, C++ | прозрачное стекло под плитами |
+| виды | `rootfs/usr/share/kinolune-os/panel-views` | папка на вид |
+| `kinolune-panel-guard` | `rootfs/usr/libexec/kinolune` | возвращает панель KDE, если наша роняет Plasma |
+
+Блоки — обычные виджеты Plasma, поэтому окошки, подсказки, меню, настройки и быстрые клавиши у них стандартные.
+
+- **Свои блоки и запасные.** Панель нового пользователя собирает скрипт `look-and-feel/org.kinolune.*/contents/layouts/…layout.js`, в обеих темах одинаковый. Наши блоки: `org.kinolune.launcher`, `.film`, `.tasks`, `.status`, `.clock`, `.tvmode`. Готовый назван в списке `finished` в начале скрипта. Если его там нет или его нет в образе, на его место встаёт обычный виджет Plasma; на место фильма — ничего. Чужую панель скрипт не трогает.
+- **Заготовки.** Пять блоков, кроме «Кинорежима», пока пустые: сами себя прячут и в панель не попадают. Закончили блок — раскомментируйте его строку в обоих скриптах: `panel-test.sh` сам узнает об этом из списка.
+
+### Договор блока
+
+Корень блока — `PlasmoidItem` (другого Plasma не разрешает), в нём `Block` и `Cell`. Самый короткий целый пример — [`tests/panel/film.qml`](tests/panel/film.qml), настоящий блок — `org.kinolune.tvmode`.
+
+```qml
+PlasmoidItem {
+    id: root
+    readonly property Block block: Block { sizes: [Math.ceil(word.implicitWidth) + 62, 48] }
+    Plasmoid.constraintHints: Plasmoid.CanFillArea
+    preferredRepresentation: compactRepresentation
+
+    compactRepresentation: Cell {
+        name: "Кинорежим"                          // это прочтёт программа экрана
+        radius: root.block.cellRadius              // форма — от вида
+        well.raised: root.block.wells              // своя плашка — только если вид просит
+        well.open: root.expanded
+        Layout.minimumWidth: root.block.sizes[root.block.level]
+        Layout.maximumWidth: Layout.minimumWidth
+        onActivated: root.expanded = !root.expanded
+    }
+    fullRepresentation: PopupFrame { heading: "…" }
+}
+```
+
+| `Block` | Кто пишет | Что значит |
+|---|---|---|
+| `sizes` | блок | ширина на каждой ступени, первая — полная. Все числа верны всегда, даже для ступени, которой сейчас нет на экране: панель сначала считает, потом выбирает |
+| `least` | блок | самая малая ширина, если блок умеет сворачиваться (программы) |
+| `level` | панель | какую ступень показать. Какая ступень что убирает — в таблице ниже |
+| `room` | панель | сколько места осталось, когда не хватило и ступеней, иначе −1: программы складывают лишнее в «+N» |
+| `low` | панель | окно развёрнуто, плиты слились в полосу у края экрана |
+| `view` | панель | вид целиком; в обычной панели KDE — `null` |
+| `cellRadius`, `pictureRadius`, `wells` | считает сам | форма от вида; без вида — как у цельной панели |
+
+- Ступени по порядку: `clock` 1 — без даты; `film` 1 — без «назад» и «вперёд», 2 — без текста; `tvmode` 1 — без слова. Число ступеней блока не меньше названного в видах; лишние номера безопасны.
+- Высота блока — вся панель, 56: её даёт `CanFillArea`, `Cell` рисует плашку 48 посередине. Ширина не меньше 48.
+- Нечего показать — `Plasmoid.status: PlasmaCore.Types.HiddenStatus`: блок уходит вместе со своей плитой, соседи съезжаются.
+- Ширина не должна дрожать: для часов и чисел оставьте место под самый длинный текст. Иначе панель будет двигаться каждую минуту.
+- О своём месте, соседях и виде по имени блок не спрашивает и `view.plates` не читает.
+- Фокус: `Cell` ловит Tab, пробел и Enter, рисует кольцо. Порядок Tab — порядок блоков. Имя и описание для программы экрана обязательны (`name`, `description`).
+- Двигать и проявлять блок при смене вида не нужно, это делает панель. Своя анимация в покое запрещена.
+
+### Как добавить третий вид
+
+1. Папка `rootfs/usr/share/kinolune-os/panel-views/<имя>/`. Попробовать без сборки образа: та же папка в `~/.local/share/kinolune-os/panel-views/`, потом `busctl --user call org.kinolune.Panel /Panel org.kinolune.Panel findViews`.
+2. `metadata.json`: `Name`, `Name[ru]`, `Name[uk]`, `Comment` на трёх языках, `Order` — место в списке.
+3. `View.qml` с корнем `PanelView`. Пишите только то, что отличается от цельной панели; все свойства с пояснениями — в `PanelView.qml`:
+
+```qml
+import org.kinolune.panel
+PanelView {
+    zones: ({ left: [], middle: ["menu", "tasks", "film"], right: ["state", "clock", "tvmode"] })
+    plates: [["menu", "tasks", "film"], ["state", "clock", "tvmode"]]
+    radius: 24
+    cellRadius: 20
+}
+```
+
+4. Каждый из шести блоков должен быть в одной из зон, иначе он встанет справа, перед состоянием. `plates: []` — одна плита от края до края.
+5. Картинка для настроек рисуется сама из `View.qml` (`ViewPicture`). Посмотреть: `panel-shots.sh "run qml-qt6 /tree/distro/desktop/tests/panel/views.qml" "sleep 3" "shot views"`.
+6. Проверка: `panel-test.sh` берёт все виды сам и ставит блоки на экраны от 760 до 3824 px: ничего не теряется, не налезает и не мигает. Допишите имя вида в `image-test.sh`. Блоки править не нужно; если пришлось — значит, договору чего-то не хватает, дополните его, а не один блок.
+
+### Выбор вида и стекла
+
+Один выбор на все панели: группа `[Panel]` в `~/.config/kinolunedesktoprc`, ключи `view` и `glass` (`auto`, `clear`, `matte`, `solid`). Меняется сразу, Plasma не перезапускается. Три пути:
+
+- правая кнопка на пустом месте панели;
+- `busctl --user call org.kinolune.Panel /Panel org.kinolune.Panel setView s islands`; там же `setGlass`, `getView`, `getGlass`, `getMatter` (2 — прозрачное, 1 — матовое, 0 — плотное на деле), `listViews`, `findViews`, сигнал `changed`;
+- `kwriteconfig6 --notify --file kinolunedesktoprc --group Panel --key view islands`. Без `--notify` Plasma не узнает до перезапуска.
+
+Страницы в «Параметрах системы» ещё нет. Для неё готовы `PanelSettings.views` и `ViewPicture`.
+
+### Стекло
+
+| | Когда | Чем рисуется |
+|---|---|---|
+| прозрачное | `auto` или `clear`, эффект `kinolune_glass` загружен | наш эффект: слабое размытие, преломление у края, спокойный контраст; наша плита добавляет свет на кромке |
+| матовое | `matte`, либо эффекта нет, а размытие есть | размытие KWin, область — точно по форме плит |
+| плотное | `solid`, либо 3D нет | плита 100 % по выбору, 94 % без 3D |
+
+- KWin включает наш эффект только при настоящей видеокарте; у Intel — начиная с Haswell. Выключить: «Параметры системы» → «Эффекты», панель тут же возьмёт матовое.
+- Форма плит идёт в KWin вместе с каждым кадром окна ([`kinolune-glass-v1.xml`](panel/kinolune-glass-v1.xml)), поэтому стекло не отстаёт от плиты. Это свой маленький протокол: стандартная область размытия состоит из целых пикселей и радиуса кромки не знает.
+- **После обновления KWin** эффект надо пересобрать: чужую версию KWin не загрузит. В образе это происходит само, версию проверяет `image-test.sh`.
+- Под плитой видны только обои: как только окно касается панели, Plasma делает её плотной.
+
+### Если что-то сломалось
+
+| Чего нет | Что видит человек |
+|---|---|
+| эффекта KWin | матовое стекло |
+| модуля C++ или OpenGL в Qt | плотные плиты без тени, вид «Цельная панель», смены вида нет |
+| модуля QML `org.kinolune.panel` | те же виджеты подряд на обычном фоне Plasma |
+| вида, который был выбран | цельная панель |
+| самой панели в образе | при следующем входе `kinolune-panel-guard` ставит панель KDE |
+| Plasma падает дважды за минуту | то же. Вернуть нашу: `kinolune-panel-guard back` и перезапуск Plasma |
+
+В панели лежат и обычные распорки Plasma. Наша их прячет, а панель KDE по ним ставит программы в середину.
+
+### Детали
+
 - **Общие детали** — модуль `org.kinolune.panel` (`rootfs/usr/lib64/qt6/qml/org/kinolune/panel`), в QML: `import org.kinolune.panel`. Он лежит там, где Qt ищет модули сам, поэтому работает и с темой Breeze.
 
 | Деталь | Что это |
@@ -84,6 +198,9 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 | `Badge` | число в серебряном кружке, «!» |
 | `PanelText` | текст: `role: "title"`, `"second"`, `"heading"`, `"clock"`, `"badge"`, `"body"` |
 | `PopupFrame` | содержимое окошка: ширина, отступ, заголовок и место справа от него |
+| `Block`, `PanelView` | договор блока и вид, см. выше |
+| `ViewPicture` | маленькая картинка вида для настроек |
+| `words.js` | тексты панели на трёх языках, которые не имя виджета |
 
 - **Открытое окошко.** Плашку 16 % за кнопкой с открытым окошком рисует сама Plasma из `widgets/tabbar.svg`, поэтому у `Well` при `open` своей нет.
 - **Частный модуль Plasma** (звук, сеть, уведомления) импортируйте только в отдельном файле `Backend*.qml` и загружайте его через `Loader`. Не загрузился — часть ставит себе `HiddenStatus`.
@@ -94,7 +211,10 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 `tests/panel-shots.sh` запускает KWin и Plasma в обычном контейнере, без прав и без видеокарты, и снимает экран. Вид, части панели и расположение берутся из дерева при каждом запуске, образ пересобирать не нужно.
 
 ```bash
-distro/desktop/tests/panel-shots.sh --image localhost/alpha-os-desktop:dev   # один раз: образ для снимков из готового Desktop
+distro/desktop/tests/panel-shots.sh --image localhost/alpha-os-desktop:dev   # один раз: образы для снимков и сборки из готового Desktop
+distro/desktop/tests/panel-shots.sh --build                                  # после правки panel/ (C++), около минуты
+distro/desktop/tests/panel-shots.sh --film "wall KinoluneCrescent" "view islands" "sleep 2" "shot islands panel"
+distro/desktop/tests/panel-shots.sh --pace 0.05 "view islands" "film go 10"   # движение в 20 раз медленнее, кадр за кадром
 distro/desktop/tests/panel-shots.sh --theme light --lang uk "window org.kde.dolphin max" "shot files"
 distro/desktop/tests/panel-shots.sh --size 3840x2160 --scale 3 "click 30,-36" "shot menu"
 ```
@@ -103,7 +223,9 @@ distro/desktop/tests/panel-shots.sh --size 3840x2160 --scale 3 "click 30,-36" "s
 - Шаги: окна, указатель, палец, колесо, клавиши, `press ИМЯ` и `names` через дерево доступности, скрипты Plasma. Список — в начале самого скрипта.
 - Звук, сеть, батарея и Bluetooth не настоящие (`--services off` их убирает): окошки открываются, но ничего не делают.
 - «Кинорежим» здесь только записывает нажатие в `session-select.log`.
-- Размытие KWin без видеокарты выключает; `--blur on` включает его для снимка, `--blur off` показывает компьютер без 3D.
+- Размытие и стекло KWin без видеокарты выключает; `--blur on` включает их для снимка, `--blur off` показывает компьютер без 3D.
+- `--without module`, `glass` или `qml` — панель без этой нашей части.
+- `"cost ИМЯ СЕКУНД"` — процессор и память KWin и Plasma в покое, с `go` — при смене вида туда и обратно. Здесь рисует процессор: сравнивать можно только строки между собой.
 - Чего снимки не заменяют: скорость, настоящая видеокарта, вход и выход, обновление. Это `vm-desktop.sh`.
 
 ## Обновления

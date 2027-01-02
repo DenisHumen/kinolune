@@ -8,7 +8,6 @@ uniform vec4 rects[16];
 uniform vec2 radii[16];
 uniform int count;
 uniform float melt;
-uniform vec2 strip;
 uniform vec2 origin;   // of the picture, logical pixels of the window
 uniform vec2 extent;   // its size in the same pixels
 uniform float pixel;   // size of a real pixel
@@ -23,7 +22,6 @@ out vec4 colour;
 #define RADIUS(i) radii[i]
 #define COUNT count
 #define MELT melt
-#define STRIP strip
 @FIELD@
 const float RIM = 20.0;
 

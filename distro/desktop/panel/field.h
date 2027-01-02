@@ -14,7 +14,7 @@
 
 namespace Kinolune
 {
-constexpr int Drops = 16;
+constexpr int Drops = 16; // places in the shaders, the last one for the envelope
 constexpr int DropNumbers = 6;
 
 struct Drop {
@@ -34,7 +34,20 @@ struct Field {
     float melt = 0;
     float top = 0, bottom = 0;
 
-    float at(float x, float y) const
+    // The plate that would hold all drops: what they may not grow out of while they melt.
+    Drop envelope() const
+    {
+        if (drops.isEmpty()) {
+            return {};
+        }
+        auto left = std::min_element(drops.begin(), drops.end(), [](const Drop &a, const Drop &b) { return a.x < b.x; });
+        auto right = std::max_element(drops.begin(), drops.end(), [](const Drop &a, const Drop &b) { return a.x + a.width < b.x + b.width; });
+        return {left->x, top, right->x + right->width - left->x, bottom - top, left->left, right->right};
+    }
+
+    float at(float x, float y) const { return at(x, y, envelope()); }
+
+    float at(float x, float y, const Drop &around) const
     {
         float d = 100000;
         for (const Drop &drop : drops) {
@@ -42,7 +55,7 @@ struct Field {
             const float h = melt > 0.01f ? std::max(melt - std::abs(d - e), 0.f) / melt : 0;
             d = std::min(d, e) - h * h * melt / 4;
         }
-        return std::max(d, std::abs(y - (top + bottom) / 2) - (bottom - top) / 2);
+        return std::max(d, dropField(x, y, around));
     }
 
     // Whole pixels of the shape. Along a row the field says how far the next edge is at least,
@@ -52,18 +65,14 @@ struct Field {
         if (drops.isEmpty()) {
             return {};
         }
-        float from = drops.first().x, to = from;
-        for (const Drop &drop : drops) {
-            from = std::min(from, drop.x);
-            to = std::max(to, drop.x + drop.width);
-        }
-        const int first = int(std::floor(from - melt)), last = int(std::ceil(to + melt));
+        const Drop around = envelope();
+        const int first = int(std::floor(around.x)), last = int(std::ceil(around.x + around.width));
         QList<QRect> rects;
         for (int y = int(std::floor(top)); y < int(std::ceil(bottom)); ++y) {
             int start = first;
             bool inside = false;
             for (int x = first; x <= last;) {
-                const float d = at(x + 0.5f, y + 0.5f) + inset;
+                const float d = at(x + 0.5f, y + 0.5f, around) + inset;
                 if ((d <= 0) != inside) {
                     if (inside) {
                         rects.append(QRect(start, y, x - start, 1));

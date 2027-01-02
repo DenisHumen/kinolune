@@ -71,7 +71,7 @@ static Glass fromArray(const wl_array *array)
     glass.contrast = std::clamp(numbers[4], 0.f, 2.f);
     glass.brightness = std::clamp(numbers[5], 0.f, 2.f);
     glass.saturation = std::clamp(numbers[6], 0.f, 3.f);
-    for (qsizetype i = head; i + DropNumbers <= size && glass.field.drops.size() < Drops; i += DropNumbers) {
+    for (qsizetype i = head; i + DropNumbers <= size && glass.field.drops.size() < Drops - 1; i += DropNumbers) {
         glass.field.drops.append({numbers[i], numbers[i + 1], std::max(numbers[i + 2], 0.f), std::max(numbers[i + 3], 0.f), std::max(numbers[i + 4], 0.f), std::max(numbers[i + 5], 0.f)});
     }
     return glass;
@@ -216,12 +216,8 @@ void GlassEffect::attach(EffectWindow *effectWindow)
         window.item = std::make_unique<BackgroundEffectItem>(effectWindow->windowItem());
         window.item->setPixelsToExpandRepaintsBelowOpaqueRegions(48);
     }
-    float left = 1e6, right = -1e6;
-    for (const Drop &drop : window.glass.field.drops) {
-        left = std::min(left, drop.x);
-        right = std::max(right, drop.x + drop.width);
-    }
-    window.item->setEffectBoundingRect(RectF(left, window.glass.field.top, right - left, window.glass.field.bottom - window.glass.field.top));
+    const Drop around = window.glass.field.envelope();
+    window.item->setEffectBoundingRect(RectF(around.x, around.y, around.width, around.height));
 }
 
 void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
@@ -252,12 +248,8 @@ void GlassEffect::draw(const RenderTarget &target, const RenderViewport &viewpor
 {
     const Glass &glass = window.glass;
     const QPointF corner = effectWindow->pos();
-    float left = 1e6, right = -1e6;
-    for (const Drop &drop : glass.field.drops) {
-        left = std::min(left, drop.x);
-        right = std::max(right, drop.x + drop.width);
-    }
-    const RectF bounds(corner.x() + left, corner.y() + glass.field.top, right - left, glass.field.bottom - glass.field.top);
+    const Drop around = glass.field.envelope();
+    const RectF bounds(corner.x() + around.x, corner.y() + around.y, around.width, around.height);
     const Rect logical = bounds.roundedOut();
     const Rect device = viewport.mapToDeviceCoordinates(RectF(logical)).rounded();
     if (logical.isEmpty() || device.isEmpty()) {
@@ -346,8 +338,8 @@ void GlassEffect::draw(const RenderTarget &target, const RenderViewport &viewpor
 
     std::array<float, Drops * 4> boxes{};
     std::array<float, Drops * 2> radii{};
-    for (qsizetype i = 0; i < glass.field.drops.size(); ++i) {
-        const Drop &drop = glass.field.drops[i];
+    for (qsizetype i = 0; i <= glass.field.drops.size(); ++i) {
+        const Drop drop = i < glass.field.drops.size() ? glass.field.drops[i] : glass.field.envelope();
         std::memcpy(&boxes[size_t(i) * 4], &drop, 4 * sizeof(float));
         std::memcpy(&radii[size_t(i) * 2], &drop.left, 2 * sizeof(float));
     }
@@ -358,7 +350,6 @@ void GlassEffect::draw(const RenderTarget &target, const RenderViewport &viewpor
     m_glass->setUniform("reach", reach(levels[1], spread));
     m_glass->setUniform("count", int(glass.field.drops.size()));
     m_glass->setUniform("melt", glass.field.melt);
-    m_glass->setUniform("strip", QVector2D(glass.field.top, glass.field.bottom));
     m_glass->setUniform("origin", QVector2D(float(logical.x() - corner.x()), float(logical.y() - corner.y())));
     m_glass->setUniform("extent", QVector2D(float(logical.width()), float(logical.height())));
     m_glass->setUniform("pixel", float(1 / viewport.scale()));

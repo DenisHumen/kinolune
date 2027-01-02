@@ -35,8 +35,8 @@ QtObject {
     // Motion to this view: seconds of a swing, damping (1 without overshoot), how strongly the
     // drops pull each other, and how much the front edge of a drop runs before the back one.
     property real response: 0.46
-    property real damping: 0.84
-    property real melt: 30
+    property real damping: 0.88
+    property real melt: 44
     property real stretch: 0.16
 
     // Drawn between the plates and the blocks, over the whole panel; usually nothing.

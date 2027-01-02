@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 layout(std140, binding = 0) uniform Buffer {
     mat4 matrix;
     vec4 rects[16];

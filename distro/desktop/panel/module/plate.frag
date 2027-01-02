@@ -10,7 +10,6 @@ layout(location = 0) out vec4 colour;
 #define RADIUS(i) ubuf.radii[i].xy
 #define COUNT int(ubuf.numbers.w)
 #define MELT ubuf.numbers.x
-#define STRIP ubuf.numbers.yz
 @FIELD@
 float part(float d)
 {

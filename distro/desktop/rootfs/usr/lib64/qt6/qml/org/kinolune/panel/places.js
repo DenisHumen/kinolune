@@ -94,8 +94,12 @@ function drops(line, view, width) {
         while (last < line.length - 1 && line[last + 1].plate === b.plate) last++;
         const whole = view.plates.length === 0;
         const from = whole ? 0 : line[first].from - view.padding, to = whole ? width : line[last].to + view.padding;
-        const left = first === i ? from : Math.max(from, (line[i - 1].to + b.from) / 2 - reach);
-        const right = last === i ? to : Math.min(to, (b.to + line[i + 1].from) / 2 + reach);
+        let left = first === i ? from : Math.max(from, (line[i - 1].to + b.from) / 2 - reach);
+        let right = last === i ? to : Math.min(to, (b.to + line[i + 1].from) / 2 + reach);
+        // Behind a short first block the next drop goes to the end as well: its square end would
+        // show in the round corner while the corners grow.
+        left = left - from < 2 * reach ? from : left;
+        right = to - right < 2 * reach ? to : right;
         return {
             id: b.id, left: left, right: right,
             radiusLeft: left === from ? view.radius : 0, radiusRight: right === to ? view.radius : 0

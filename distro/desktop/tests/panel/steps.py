@@ -172,6 +172,37 @@ def film(args: list[str]) -> None:
     print("film", name, count, f"pictures, {count / (time.time() - started):.1f} a second")
 
 
+def spent(name: str) -> tuple[float, int]:
+    """Seconds of the processor and megabytes of memory of a program so far."""
+    for folder in Path("/proc").glob("[0-9]*"):
+        try:
+            if (folder / "comm").read_text().strip() == name:
+                fields = (folder / "stat").read_text().rsplit(")", 1)[1].split()
+                memory = re.search(r"^Pss:\s+(\d+)", (folder / "smaps_rollup").read_text(), re.M)
+                return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), int(memory[1]) // 1024 if memory else 0
+        except OSError:
+            continue
+    return 0, 0
+
+
+def cost(args: list[str]) -> None:
+    """NAME SECONDS [go]: what KWin and Plasma take in that time; "go": while the view changes to and fro"""
+    log, end = Path("/tmp/work/plasma.log"), float(args[1])
+    frames = lambda: log.read_text(errors="replace").count("frame rendered")  # noqa: E731
+    before, drawn, started = [spent("kwin_wayland"), spent("plasmashell")], frames(), time.time()
+    turn = 0
+    while time.time() - started < end:
+        if len(args) > 2:
+            turn += 1
+            call("org.kinolune.Panel", "/Panel", "org.kinolune.Panel", "setView", GLib.Variant("(s)", (["panel", "islands"][turn % 2],)))
+            time.sleep(0.7)
+        else:
+            time.sleep(0.5)
+    took, after = time.time() - started, [spent("kwin_wayland"), spent("plasmashell")]
+    line = ", ".join(f"{n} {100 * (b[0] - a[0]) / took:.1f} % {b[1]} MB" for n, a, b in zip(("kwin", "plasma"), before, after))
+    print(f"cost {args[0]}: {line}, {(frames() - drawn) / took:.1f} frames a second")
+
+
 def kwin(script: str) -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as file:
         file.write(script)
@@ -255,6 +286,9 @@ def step(line: str, pointer: Input) -> None:
     args = shlex.split(rest) if what not in ("type", "run", "press", "names") else []
     if what == "shot":
         shot(args[0], args[1] if len(args) > 1 else None)
+    elif what == "pixel":
+        x, y = place(args[0])
+        print("pixel", args[0], *still().getpixel((round(x * SCALE), round(y * SCALE))))
     elif what == "window":
         window(args)
     elif what == "close":
@@ -305,6 +339,8 @@ def step(line: str, pointer: Input) -> None:
         plasma("desktops().forEach(d => { d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = ['Wallpaper', "
                f"'org.kde.image', 'General']; d.writeConfig('Image', 'file://{path}'); }})")  # fmt: skip
         time.sleep(0.8)
+    elif what == "cost":
+        cost(args)
     elif what == "film":
         film(args)
     elif what == "press":

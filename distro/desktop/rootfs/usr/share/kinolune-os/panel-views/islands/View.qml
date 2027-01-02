@@ -9,5 +9,5 @@ PanelView {
     pictureRadius: 18
     wells: false
     response: 0.5
-    damping: 0.8
+    damping: 0.86
 }

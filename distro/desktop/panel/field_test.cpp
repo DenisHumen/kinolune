@@ -44,6 +44,10 @@ int main()
     whole.melt = 28;
     check(whole.at(268, -0.5f) > 0, "the plate swells over its strip while it melts");
     same(whole, 1000, "whole plate that melts");
+    // Two drops with the same left end, as menu and film have.
+    Field twins{{{0, 0, 120, 56, 24, 0}, {0, 0, 400, 56, 24, 24}}, 44, 0, 56};
+    check(twins.at(-0.5f, 28) > 0 && twins.at(1, 1) > 0, "the end swells where two drops share it");
+    same(twins, 400, "drops with one end");
 
     Field islands{{{0, 0, 56, 56, 28, 28}, {64, 0, 300, 56, 28, 28}, {700, 0, 300, 56, 28, 28}}, 0, 0, 56};
     check(islands.at(60, 28) > 3.9f, "two islands at rest touch");

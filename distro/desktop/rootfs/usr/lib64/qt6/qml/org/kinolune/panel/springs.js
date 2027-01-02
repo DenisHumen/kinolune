@@ -17,7 +17,7 @@ function step(spring, seconds, response, damping) {
     const e = Math.exp(-z * w * seconds), c = Math.cos(wd * seconds), s = Math.sin(wd * seconds);
     spring.x = spring.to + e * (a * c + b * s);
     spring.v = e * ((b * wd - z * w * a) * c - (a * wd + z * w * b) * s);
-    if (Math.abs(spring.x - spring.to) < 0.04 && Math.abs(spring.v) < 2) {
+    if (Math.abs(spring.x - spring.to) < 0.15 && Math.abs(spring.v) < 6) {
         settle(spring);
     }
 }

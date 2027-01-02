@@ -6,6 +6,7 @@
 #include <KConfigGroup>
 #include <KJsonUtils>
 
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDir>
 #include <QFile>
@@ -24,10 +25,12 @@ PanelSettings::PanelSettings(QObject *parent)
     findViews();
     connect(m_watcher.get(), &KConfigWatcher::configChanged, this, &PanelSettings::changed);
     connect(Compositor::self(), &Compositor::changed, this, &PanelSettings::changed);
-    // The settings of the system speak to this name; a second Plasma without it still works.
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.registerObject(u"/Panel"_s, this, QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
-    bus.registerService(u"org.kinolune.Panel"_s);
+    // The name belongs to the panel; a page of settings that shows the views only reads and writes.
+    if (QCoreApplication::applicationName() == "plasmashell"_L1) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.registerObject(u"/Panel"_s, this, QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
+        bus.registerService(u"org.kinolune.Panel"_s);
+    }
 }
 
 QString PanelSettings::view() const

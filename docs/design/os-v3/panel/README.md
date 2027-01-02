@@ -214,3 +214,25 @@ Tried with `distro/desktop/tests/panel-shots.sh`: KWin and plasmashell in a cont
 | "Less transparency", "more contrast" | Not built |
 
 Not tried: a real graphics card, the mini PC, a finger on a real screen, memory and processor at rest.
+
+## 20. What came of the views (DSN-079, 2027-01-02)
+Plasma 6.8.4, KWin and plasmashell in a container without a graphics card. Pictures: `docs/screenshots/progress/dsn-078/step2-*`. How to write a block or a view: `distro/desktop/README.md`.
+
+**Which way works.** Our own containment `org.kinolune.panel` (`X-Plasma-ContainmentType: Panel`), not one applet over the whole panel: the blocks stay applets of Plasma with their popups, tooltips, menus and shortcuts, and a stock applet can stand in for a block. With `NoBackground` Plasma gives up its plate, blur and shadow, and ours take their place.
+
+| Question | Answer |
+|---|---|
+| Shape | One distance field in a shader: rounded boxes and a smooth minimum, one drop for each block. Blocks on one plate have drops that reach into each other, so any plate can divide into any other |
+| Blur under the shape | `KWindowEffects` with a region counted from the same field, 0.5 ms for a frame. Plasma takes the blur away when it places the window, ours comes back after it |
+| Refraction | An effect of our own beside blur. KWin 6.8 has no way to pass a shape with radii, so the effect has a small Wayland protocol; the shape is applied with the frame it belongs to |
+| Plate under a maximised window | The islands join into one strip and the blocks keep their places; the plate is drawn by us, so the line on top is 12 % as designed, without a shadow. The height stays 56 (part 19) |
+| Shadow | Inside the window of the panel, 8 px above the plate: the design moves it 12 down, so only the weakest part is cut, and it fades out |
+| Motion | Springs with an exact step, 0.46 to 0.5 s of a swing; the front edge of a drop runs ahead, the back one follows; a free end is round as soon as it tears. 60 frames a second in software at 1080p. Turned back half way it turns without a jump |
+| Less motion | At once |
+| Text on clear glass | Veil 50 % (light 62 %) and the picture behind it is calmed: by formula the second line keeps 4.5:1 over pure white and pure black |
+
+**Cost, drawn by the processor** (6 cores shared with others, so only to compare the rows): KWin while the view changes, per frame, 1080p: clear 15 ms of processor time, matte 15, solid 5. At 4K the processor does not keep 60: 15 to 43 frames a second. At rest every kind: 0.0 %, no frames at all. Memory of Plasma is the same for all three.
+
+Not measured: any real graphics card, the mini PC, a film under the panel, energy on a laptop.
+
+Not as in the pictures yet: the programs, state, clock and menu are stock applets; the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.

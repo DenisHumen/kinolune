@@ -143,6 +143,7 @@ ContainmentItem {
             // Written by PanelHost, handed on to a block of ours; a stock applet has none of them.
             property int level: 0
             property real room: -1
+            property bool low: false
             property var view: null
 
             readonly property bool shown: applet !== null && applet.Plasmoid.status !== PlasmaCore.Types.HiddenStatus
@@ -163,9 +164,10 @@ ContainmentItem {
             height: stage.height
 
             onLevelChanged: if (block) block.level = level
+            onLowChanged: if (block) block.low = low
             onRoomChanged: if (block) block.room = room
             onViewChanged: if (block) block.view = view
-            onBlockChanged: if (block) { block.level = level; block.room = room; block.view = view; }
+            onBlockChanged: if (block) { block.level = level; block.room = room; block.low = low; block.view = view; }
             Component.onCompleted: {
                 applet.parent = slot;
                 applet.anchors.fill = slot;

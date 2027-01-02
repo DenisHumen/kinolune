@@ -17,13 +17,15 @@ QtObject {
     property real least: 48
 
     // The panel says: which of the sizes is shown, the width to fold into or -1, and the view
-    // (PanelView), null in a stock panel.
+    // (PanelView), null in a stock panel; low: a window lies over the whole screen, and the
+    // plates under the blocks have joined into one strip at its edge.
     property int level: 0
+    property bool low: false
     property real room: -1
     property PanelView view: null
 
     // Shapes that come from the view.
     readonly property real cellRadius: view?.cellRadius ?? Look.cellRadius
     readonly property real pictureRadius: view?.pictureRadius ?? Look.pictureRadius
-    readonly property bool wells: view?.wells ?? true
+    readonly property bool wells: low || (view?.wells ?? true)
 }

@@ -21,6 +21,10 @@ if [[ "$(id -u)" == 0 ]]; then
             *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
         esac
     done
+    if [[ "${FILM}" == 1 ]]; then
+        cp "${here}/film.qml" ${share}/plasma/plasmoids/org.kinolune.film/contents/ui/main.qml
+        sed -i 's|// "org.kinolune.film"|"org.kinolune.film"|' ${share}/plasma/look-and-feel/org.kinolune.*/contents/layouts/*.js
+    fi
     if [[ -f /layout.js ]]; then
         for f in "${share}"/plasma/look-and-feel/org.kinolune.*/contents/layouts/org.kde.plasma.desktop-layout.js; do cp /layout.js "$f"; done
     fi
