@@ -15,7 +15,7 @@ export * from './chart.js';
 export * from './controls.js';
 export * from './dialog.js';
 export * from './dom.js';
-export { bytes, buildDate, currentLang, date, dateTime, duration, has, num, osFullName, osName, osVersion, percent, rate, relTime, t, time, tn, when } from './i18n.js';
+export { bytes, buildDate, currentLang, date, dateTime, duration, has, nextVersion, num, osFullName, osName, osVersion, percent, rate, relTime, t, time, tn, when } from './i18n.js';
 export { icon, mark, obj, said } from './icons.js';
 export * from './kit.js';
 export * from './menu.js';

@@ -2,13 +2,13 @@
 // The page of one storage: how full it is, what lies there, its disks, folders and earlier versions.
 
 import { levelOf } from '../objects.js';
-import { levels, store } from '../store.js';
+import { levels, store, tight } from '../store.js';
 import {
   art, blank, button, bytes, driveName, driveWord, facts, h, kv, linkButton, live, num, page, panel, poolWord, say, shareTitle, t, table, tailOf, usage, when, sourceWord, nameCell,
 } from '../ui.js';
 import { spareRow } from './disk-actions.js';
 import { createFolder } from './folders.js';
-import { changeView, memberName, needsDisk, notNow, progress, swapItem, wornMembers } from './pool-actions.js';
+import { addItem, changeView, memberName, needsDisk, notNow, progress, swapItem, wornMembers } from './pool-actions.js';
 import { contentsOf, keptContents, partsOf } from './storage-contents.js';
 import { keyWaits, renewKey } from './storage-key.js';
 import {
@@ -23,6 +23,8 @@ export function poolSay(p) {
   const own = levels.pool(p);
   if (own !== 'ok') return [own, poolWord(p)];
   const sick = wornMembers(p).map((m) => driveOf(m.device)).sort((a, b) => (levels.drive(b) === 'bad') - (levels.drive(a) === 'bad'))[0];
+  const full = tight(store.health, `pool/${p.name}`);
+  if (!sick && full) return [full, t('pools.tight')];
   return sick ? [levels.drive(sick), t(levels.drive(sick) === 'bad' ? 'trouble.disk_failing' : 'trouble.disk_wearing', { name: driveName(sick) })] : ['ok', poolWord(p)];
 }
 
@@ -37,7 +39,7 @@ function headText(p) {
   if (hl.change) return hl.change.error ? t('pools.stopped_text') : t('pools.changing_text');
   if (hl.state === 'rebuilding') return t('pools.rebuilding_text');
   if (hl.state === 'checking') return t('pool.checking_text');
-  return wayText(goalOf(p), members(p).length);
+  return tight(store.health, `pool/${p.name}`) ? t('pools.tight_text') : wayText(goalOf(p), members(p).length);
 }
 
 /** What else a person must know: each is a line with its sign. */
@@ -159,6 +161,11 @@ function mainButton(ctx, p) {
   const go = (x, label) => button({ label: label || x.label, kind: 'primary', testid: `${x.testid}-main`, held: x.why, onClick: x.run });
   if (needsDisk(p)) return p.health.change || p.health.state === 'rebuilding' ? null : go(swapItem(p));
   if (worn && !isArray(p) && !notNow(p)) return go(swapItem(p, worn.devid));
+  // A full storage needs room, not one more folder.
+  if (tight(store.health, `pool/${p.name}`) && !notNow(p)) {
+    if (free().length) return go(addItem(p));
+    return store.features.files ? linkButton({ label: t('pools.tight_files'), href: '#/files', kind: 'primary', testid: 'pool-files-main' }) : null;
+  }
   return p.mounted && !busyNow(p) && store.get('sharing').enabled ? button({ label: t('folder.create'), kind: 'primary', testid: 'pool-folder-main', onClick: () => createFolder(ctx, p.name) }) : null;
 }
 
@@ -170,7 +177,7 @@ export async function pool(main, ctx) {
   const tab = ['members', sharing ? 'folders' : '', ctx.features.backups ? 'versions' : '', 'details'].filter(Boolean).includes(ctx.params.tab) ? ctx.params.tab : 'summary';
   const p0 = find();
   const body = page(main, {
-    ctx, ref: `pool/${name}`, keys: ['storage', 'disks'], active: tab, testid: 'pool-page', wide: members(p0).length > 3,
+    ctx, ref: `pool/${name}`, keys: ['storage', 'disks', 'notices'], active: tab, testid: 'pool-page', wide: members(p0).length > 3,
     tabs: [{ id: 'summary', label: t('tab.summary') }, { id: 'members', label: t('pool.disks'), count: members(p0).length || null },
       sharing ? { id: 'folders', label: t('pools.folders'), count: foldersOf(p0).length || null } : null, ctx.features.backups ? { id: 'versions', label: t('pools.versions') } : null, { id: 'details', label: t('pools.details') }],
     head: () => {

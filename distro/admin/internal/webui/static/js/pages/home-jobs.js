@@ -5,7 +5,8 @@
 import { createItems, register } from '../actions.js';
 import { get } from '../api.js';
 import { hostname, refs } from '../objects.js';
-import { art, copyButton, dialog, draw, h, t } from '../ui.js';
+import { isPhone } from '../dom.js';
+import { art, copyButton, dialog, draw, fold, h, linkButton, t } from '../ui.js';
 import { store } from '../store.js';
 import { filmPlace } from './film-place.js';
 
@@ -18,6 +19,17 @@ export function qrOf(code) {
   return el;
 }
 const line = (name, text) => { const code = h('code', text); return h('div.place', h('span', name), h('div.addr', code, copyButton(text, name))); };
+
+/**
+ * The code for the camera of a phone. Who reads this on a phone cannot point its camera at its own
+ * screen: there a button opens the same page, and the code waits below for another phone.
+ */
+export function codeOf(net) {
+  const how = (...list) => h('ol.how', list.map((x) => h('li', h('span', x))));
+  const code = h('div.qrs', qrOf(net.qr), how(t('connect.step_camera'), t('connect.step_page'), t('connect.step_sign')));
+  if (!isPhone() || !net.app_page) return code;
+  return h('div.stack', linkButton({ label: t('connect.here'), href: net.app_page, kind: 'primary', external: true, testid: 'connect-here' }), how(t('connect.step_page'), t('connect.step_sign')), fold(t('connect.other'), code));
+}
 
 /** What the media server says about its address and its code; null when it does not. */
 export const serverAddress = () => get('/api/v1/media/system/network').catch(() => null);
@@ -32,7 +44,7 @@ export async function connectDialog() {
     title: t('act.device'), testid: 'connect', buttons: [{ label: t('common.done'), kind: 'primary' }],
     body: h('div.stack',
       closed ? h('p', t('connect.closed')) : null,
-      net?.qr && !closed ? h('div.qrs', qrOf(net.qr), h('ol.how', h('li', h('span', t('connect.step_camera'))), h('li', h('span', t('connect.step_page'))), h('li', h('span', t('connect.step_sign'))))) : null,
+      net?.qr && !closed ? codeOf(net) : null,
       closed ? null : addressOf(net)),
   });
 }

@@ -7,9 +7,9 @@
 // What is wrong is worked out in health.js, in one place.
 
 import { ApiError, get } from './api.js';
-import { examine, levels, worst } from './health.js';
+import { examine, levels, tight, worst } from './health.js';
 
-export { levels, worst };
+export { levels, tight, worst };
 
 const ADDED = '/api/v1/media/items?sort=added&desc=true&limit=7';
 /** The media server lists films or shows, not both: the newest seven of the two lists. */

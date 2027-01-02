@@ -69,6 +69,10 @@ function aboutNotice(n, { disk, pool }) {
   return ['system/all', family];
 }
 
+const FULL = ['space_low', 'space_full', 'pool_full_of_files', 'snapshots_floor'];
+/** How bad it is that a storage is nearly full: 'warn', 'bad' or ''. */
+export const tight = (health, ref) => health.troubles.find((x) => x.ref === ref && x.family === 'space' && x.notices.some((n) => FULL.includes(n.code)))?.level || '';
+
 export function examine(slots) {
   const data = (k) => slots[k]?.data;
   const troubles = [];
