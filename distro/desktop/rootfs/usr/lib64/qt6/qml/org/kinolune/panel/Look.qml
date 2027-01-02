@@ -26,6 +26,10 @@ QtObject {
     readonly property real otherMarks: 0.64
     readonly property real track: 0.26
 
+    // A part of the module that only some applets load, by a Loader.
+    function file(name: string): url {
+        return Qt.resolvedUrl(name);
+    }
     function dark(text: color): bool {
         return text.hslLightness > 0.5;
     }

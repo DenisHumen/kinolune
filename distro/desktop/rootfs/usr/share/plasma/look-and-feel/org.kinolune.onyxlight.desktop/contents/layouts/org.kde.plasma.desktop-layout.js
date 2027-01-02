@@ -11,8 +11,8 @@ var finished = [
     // "org.kinolune.launcher",
     // "org.kinolune.film",
     // "org.kinolune.tasks",
-    // "org.kinolune.status",
-    // "org.kinolune.clock",
+    "org.kinolune.status",
+    "org.kinolune.clock",
     "org.kinolune.tvmode"
 ];
 function ours(id) {
@@ -65,13 +65,14 @@ panel.addWidget("org.kde.plasma.panelspacer");
 
 if (ours("org.kinolune.status")) {
     panel.addWidget("org.kinolune.status");
-} else {
-    // One row of 22, as long as the cell is lower than 52: the panel is 56, 4 above and below.
-    var tray = panel.addWidget("org.kde.plasma.systemtray");
-    tray.currentConfigGroup = ["General"];
-    tray.writeConfig("scaleIconsToFit", false);
-    tray.writeConfig("iconSpacing", 3); // a step of 34, as between the signs of the design
 }
+// Ours needs the tray of Plasma behind it (programs of other people, notices, the clipboard): our
+// panel keeps it out of sight, and shows it when our block does not load. One row of 22, as long
+// as the cell is lower than 52: the panel is 56, 4 above and below.
+var tray = panel.addWidget("org.kde.plasma.systemtray");
+tray.currentConfigGroup = ["General"];
+tray.writeConfig("scaleIconsToFit", false);
+tray.writeConfig("iconSpacing", 3); // a step of 34, as between the signs of the design
 
 if (ours("org.kinolune.clock")) {
     panel.addWidget("org.kinolune.clock");

@@ -30,6 +30,11 @@ if [[ "$(id -u)" == 0 ]]; then
     fi
     # TV mode would close this desktop: here it only writes down that it was asked.
     printf '#!/bin/sh\necho "$@" >> /out/session-select.log\n' > /usr/bin/kinolune-session-select
+    # No systemd here. The server of home.py counts as the one of this computer.
+    if [[ "${SERVICES}" == home ]]; then
+        printf '#!/bin/sh\ncase "$*" in *kinolune-server.target*) exit 0 ;; esac\nexec /usr/bin/systemctl "$@"\n' > /usr/local/bin/systemctl
+        chmod +x /usr/local/bin/systemctl
+    fi
     install -d -o viewer -m 0700 /run/user/1000
     install -d -m 1777 /tmp/.X11-unix /tmp/.ICE-unix
     chown viewer /home/viewer
@@ -70,9 +75,9 @@ kwriteconfig6 --file kwalletrc --group Wallet --key Enabled false
 kwriteconfig6 --file kwinrc --group Xwayland --key Scale 1
 
 # What a container has not: sound without a card, and a network, a battery and Bluetooth of python-dbusmock.
-if [[ "${SERVICES}" == on ]]; then
+if [[ "${SERVICES}" != off ]]; then
     python3 "${here}/services.py" > ${log}/services.log 2>&1 &
-    for _ in $(seq 50); do [[ -S /tmp/work/system-bus ]] && break; sleep 0.1; done
+    for _ in $(seq 150); do [[ -e /tmp/work/services ]] && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/work/system-bus
     (
         pipewire & sleep 0.5
@@ -86,15 +91,22 @@ if [[ "${SERVICES}" == on ]]; then
     ) > ${log}/sound.log 2>&1 &
 fi
 
+if [[ "${SERVICES}" == home ]]; then
+    kwriteconfig6 --file kxkbrc --group Layout --key Use true
+    kwriteconfig6 --file kxkbrc --group Layout --key LayoutList "$([[ ${LANGUAGE_OF} == uk ]] && echo ua,us || { [[ ${LANGUAGE_OF} == ru ]] && echo ru,us || echo us,ua; })"
+    python3 "${here}/home.py" > ${log}/home.log 2>&1 &
+fi
+
 dbus-update-activation-environment --all >/dev/null 2>&1
 kwin_wayland --virtual --width "${SIZE%x*}" --height "${SIZE#*x}" --no-lockscreen \
     --socket wayland-9 > ${log}/kwin.log 2>&1 &
 for _ in $(seq 100); do [[ -S "${XDG_RUNTIME_DIR}/wayland-9" ]] && break; sleep 0.1; done
 [[ -S "${XDG_RUNTIME_DIR}/wayland-9" ]] || { cat ${log}/kwin.log; echo "KWin does not start"; exit 1; } >&3
+[[ "${SERVICES}" != home ]] || /usr/libexec/org_kde_powerdevil > ${log}/power.log 2>&1 &
 # KWin chooses the scale of a new screen itself; the option --scale does not reach it.
 [[ "${SCALE}" == 1 ]] || kscreen-doctor "output.1.scale.${SCALE}" > ${log}/screen.log 2>&1
 /usr/libexec/at-spi-bus-launcher --launch-immediately > /dev/null 2>&1 &
-[[ "${SERVICES}" != on ]] || for _ in $(seq 50); do [[ "$(pactl get-default-sink 2>/dev/null)" == tv ]] && break; sleep 0.1; done
+[[ "${SERVICES}" == off ]] || for _ in $(seq 50); do [[ "$(pactl get-default-sink 2>/dev/null)" == tv ]] && break; sleep 0.1; done
 kbuildsycoca6 > ${log}/sycoca.log 2>&1
 # As at a login: the theme puts its colours, icons, style and frame.
 plasma-apply-lookandfeel -a "${id}" > ${log}/look.log 2>&1

@@ -12,7 +12,9 @@
 #   --size 1920x1080   real pixels of the screen      --scale 1       100 %, 1.5, 3 ...
 #   --theme dark       dark, light, breeze            --lang ru       ru, uk, en
 #   --blur on          on, off (off is a computer without 3D)
-#   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them
+#   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them;
+#                      home: a computer at home, with a server two people watch from, brightness,
+#                      programs in the tray, two keyboard layouts and no battery
 #   --without ID,...   without these applets of ours, to see what the layout puts there; also
 #                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module)
 #   --glass auto       auto, clear, matte, solid      --view panel    the view to begin with
