@@ -201,10 +201,12 @@ def film(args: list[str]) -> None:
     at, size = (args[2] if len(args) > 2 else f"0,-88,{WIDTH}x88").rsplit(",", 1)
     (x, y), (w, h) = place(at), (float(v) for v in size.split("x"))
     box = tuple(round(v * SCALE) for v in (x, y, x + w, y + h))
-    started, count = time.time(), 0
+    started, count, times = time.time(), 0, []
     while time.time() < end:
+        times.append(round(time.time() - started, 4))
         grab().crop(box).save(OUT / f"{name}-{count:03}.png", compress_level=1)
         count += 1
+    (OUT / f"{name}.times").write_text("\n".join(map(str, times)))  # to make a video of them
     print("film", name, count, f"pictures, {count / (time.time() - started):.1f} a second")
 
 

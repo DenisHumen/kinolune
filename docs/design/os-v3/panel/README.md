@@ -236,7 +236,7 @@ Plasma 6.8.4, KWin and plasmashell in a container without a graphics card. Pictu
 
 Not measured: any real graphics card, the mini PC, a film under the panel, energy on a laptop.
 
-Not as in the pictures yet: the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.
+The islands were a rough view then; what became of them: part 25.
 
 
 ## 21. What came of the film slot and the programs (2027-01-02)
@@ -333,3 +333,31 @@ So the new panel takes no more memory than the old one; 0.1 % is about one frame
 In a virtual machine (`vm-desktop.sh`, steps tv, switch and login, 2 cores, no graphics card): the panel of a new person is there, the way to TV mode through its last block works by keys with the question in between, 0.08 s of the processor in 30 s at rest, 541 MB. The old panel was not measured there.
 
 Not tried: the same as in parts 19 to 23, above all a real graphics card, the mini PC, a finger and a screen reader that speaks.
+
+## 25. What came of the islands, the page and the motion (DSN-079, 2027-01-02)
+The same container, Plasma 6.8.4. Pictures: `docs/screenshots/progress/dsn-079/`.
+
+**Weak points of concept B**
+
+| Concept | Built |
+|---|---|
+| Dark islands are lost on a dark wallpaper | 7 % of the colour of the text in the veil, the edge 1.5 times stronger: 1.2:1 to the wallpaper instead of 1.1, and a light rim all round. The second line still has 4.7:1 over pure white, by formula |
+| Clock 20 | 26, the clock of the whole panel |
+| Marks touch the lower edge | 7 above it: they stand in the cell, not under it |
+| Programs crowded at the round ends | Cell 52 instead of 48, so 13 from the end to the first icon |
+| One popup for state and clock | Two, as in the whole panel: a block does not know its neighbour. They share one island |
+| Amber for "needs you" | No: no colour anywhere, as in section 3 |
+| Shelf under a maximised window | The islands join into one strip, blocks keep their places; film and TV mode get their plates back |
+
+**What the contract of the blocks lacked.** The view was meant to be a folder only. Three things could not be said, so the contract was mended and not one block:
+- `grain`: by how much a block folds. Without it the island of programs was longer than its programs.
+- `cellWidth`: a round cell wants more room.
+- `shape`: radii, plates and cells used to jump to the new view at once while the glass was still flowing. Now the panel leads them on the same springs.
+
+**Motion.** Swing 0.52 s to the panel, 0.56 to the islands with an overshoot of 1 %; at rest again after about 0.8 s. Drops pull at each other from 64, so a neck is seen where a plate tears and where it joins. Veil and edge go over on springs too. Looked at frame by frame, 15 to 20 times slower: there and back, turned back twice half way, with the popup of the state open (it stays open and in its place), under a maximised window (the strip stays, only the blocks move), when that window is closed, dark and light.
+
+**The page "Kinolune Look"** is a module of System Settings: search finds it, and nobody has to learn a second window of settings. View, glass, dark or light or by the time of the day, wallpaper. Everything counts at once, without "Apply"; the real panel below the window moves. The small pictures are the panel itself in small: the same places and springs, the wallpaper and the colours of this moment, and under the pointer they play the change. The page says honestly what the computer draws: "Glass needs a graphics card with 3D; here it is solid".
+
+Widths looked at: 1024, 1280 (4K at 300 %), 1366, 1920, and 4K at 200 %, in ru, uk and en; Breeze; without 3D.
+
+Not tried: a real graphics card, the mini PC, several screens, a finger, a screen reader that speaks, the live wallpaper with a real film on the page.

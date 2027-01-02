@@ -98,6 +98,24 @@ near "${seen[0]}" "${seen[3]}" || bad "turned back half way the panel is not who
 near "${seen[1]}" "${seen[4]}" || bad "with less motion the view does not change: ${seen[4]}"
 near "${seen[0]}" "${seen[5]}" || bad "the settings file does not change the view: ${seen[5]}"
 
+log "The page of System Settings"
+ask="sh busctl --user call org.kinolune.Panel /Panel org.kinolune.Panel"
+run page --lang ru "run systemsettings kcm_kinolune_look" "sleep 8" "place systemsettings 460,0,1000x1008" "sleep 1" "press @systemsettings Капсулы" "sleep 1" "${ask} getView" \
+    "press @systemsettings Плотное" "sleep 1" "${ask} getMatter" "press @systemsettings Серп" "sleep 1" \
+    "sh grep -o 'KinoluneCrescent' ~/.config/plasma-org.kde.plasma.desktop-appletsrc | head -1" \
+    "press @systemsettings По времени" "sleep 2" "sh echo auto \$(kreadconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel)" \
+    "press @systemsettings Светлое" "sleep 6" "sh echo auto \$(kreadconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel)" \
+    "sh kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage | cut -d. -f3" "script ${ORDER}" "shot page" \
+    "close systemsettings" \
+    "view panel" "sleep 1" "click right 400,-36" "sleep 1" "shot menu" "key Down Down Down Return" "sleep 1" "sh echo by the menu" "${ask} getView" \
+    "click right 400,-36" "sleep 1" "key Down Down Down Down Return" "sleep 6" "press @systemsettings Цельная" "sleep 1" "sh echo by its page" "${ask} getView"
+! grep -q 'qrc:/kcm/kcm_kinolune_look' <<< "${said}" || bad "the page complains: $(grep 'qrc:/kcm' <<< "${said}" | head -3)"
+for line in 's "islands"' 'i 0' KinoluneCrescent 'auto true' 'auto false' onyxlight "applets: ${want}"; do
+    grep -qxF "${line}" <<< "${said}" || bad "the page of the settings: no '${line}'"
+done
+grep -A1 '^by the menu$' <<< "${said}" | grep -q islands || bad "the right button does not change the view"
+grep -A1 '^by its page$' <<< "${said}" | grep -q '"panel"' || bad "the right button does not open the page"
+
 log "The menu"
 films="sh bash /tree/distro/desktop/tests/panel/films.sh ru"
 run menu --lang ru --env OPENED=1 "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/search_test.qml 2>&1" \

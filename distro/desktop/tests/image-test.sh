@@ -236,6 +236,7 @@ done
 # The list of programs, made in TV mode and used on the desktop, has to be the one of Plasma.
 grep -qx 'XDG_MENU_PREFIX=plasma-' /usr/lib/environment.d/50-kinolune-menu.conf || bad "TV mode makes the menu of another desktop"
 XDG_MENU_PREFIX=plasma- HOME=/tmp kbuildsycoca6 --menutest 2>/dev/null > /tmp/menutest
+[ -s /usr/lib64/qt6/plugins/plasma/kcms/systemsettings/kcm_kinolune_look.so ] || bad "no page Kinolune Look in System Settings"
 for a in systemsettings org.kinolune.server-setup; do grep -q "${a}.desktop" /tmp/menutest || bad "${a} is not in the menu of programs"; done
 # DSN-078: how many people watch; no server runs here, so it has nothing to say.
 [ -x /usr/libexec/kinolune/kinolune-server-watching ] && command -v curl > /dev/null || bad "the panel cannot ask the server of this computer"
