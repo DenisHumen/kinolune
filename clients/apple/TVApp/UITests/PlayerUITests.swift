@@ -83,6 +83,18 @@ final class PlayerUITests: XCTestCase {
         remote.press(.select)
         XCTAssertNotEqual(app.staticTexts["player-elapsed"].label, elapsed)
 
+        // DSN-082: up walks to the buttons, down comes back to the line.
+        remote.press(.up)
+        let subtitles = app.buttons["player-bar-subtitles"]
+        XCTAssertTrue(subtitles.waitForExistence(timeout: 5))
+        shot("bar-play")
+        remote.press(.right)
+        remote.press(.right)
+        for _ in 0 ..< 2 where !subtitles.isSelected { remote.press(.right) }
+        XCTAssertTrue(subtitles.isSelected)
+        shot("bar-subtitles")
+        remote.press(.down)
+
         // Down opens the panel on Info; right moves to Subtitles.
         remote.press(.down)
         XCTAssertTrue(app.descendants(matching: .any)["player-panel"].waitForExistence(timeout: 5))

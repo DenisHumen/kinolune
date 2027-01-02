@@ -85,8 +85,8 @@ struct PlayerView: View {
         ZStack {
             // Darkening under the controls; deeper while paused (01 §2.2).
             LinearGradient(
-                colors: [.clear, .black.opacity(model.playing ? 0.55 : 0.7)],
-                startPoint: UnitPoint(x: 0.5, y: 0.6), endPoint: .bottom
+                colors: [.clear, .black.opacity(model.playing ? 0.72 : 0.8)],
+                startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom
             )
             .ignoresSafeArea()
             .opacity(model.osdVisible || !model.playing ? 1 : 0)
@@ -176,7 +176,7 @@ struct PlayerView: View {
             if panel == nil { catcherFocused = true }
         }
         .accessibilityIdentifier("player-surface")
-        .accessibilityLabel(Text(verbatim: model.heading))
+        .accessibilityLabel(model.bar.map { Text($0.title(playing: model.playing)) } ?? Text(verbatim: model.heading))
         .accessibilityValue(model.playing ? "playing" : "paused")
     }
 }
@@ -195,79 +195,195 @@ private struct VideoSurface: UIViewRepresentable {
 
 // MARK: - Bottom bar
 
-/// The panel of the player. The remote plays, pauses and seeks by itself, so
-/// there are no buttons to aim at: the ring says what the film does now and
-/// how much of it is behind.
-private struct BottomBar: View {
-    static let size = CGSize(width: 1600, height: 208)
+extension PlayerModel.BarItem {
+    func title(playing: Bool) -> LocalizedStringKey {
+        switch self {
+        case .start: "From the beginning"
+        case .back: "10 seconds back"
+        case .play: playing ? "Pause" : "Play"
+        case .forward: "10 seconds forward"
+        case .next: "Next episode"
+        case .subtitles: "Subtitles"
+        case .audio: "Audio"
+        case .info: "Info"
+        case .video: "Video"
+        }
+    }
 
+    var symbol: String {
+        switch self {
+        case .start: "backward.end.fill"
+        case .back: "gobackward.10"
+        case .play: "play.fill"
+        case .forward: "goforward.10"
+        case .next: "forward.end.fill"
+        case .subtitles: "captions.bubble"
+        case .audio: "waveform"
+        case .info: "info.circle"
+        case .video: "gearshape.fill"
+        }
+    }
+}
+
+/// The controls of the computer's player on a TV (DSN-082): drops of glass
+/// over the picture, the line of time under them. Left and right seek until
+/// up goes to the buttons, so nobody has to aim to rewind.
+private struct BottomBar: View {
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
-    private var share: Double {
-        model.durationMs > 0 ? Double(model.positionMs) / Double(model.durationMs) : 0
-    }
-
     var body: some View {
         let at = model.scrubMs ?? model.positionMs
-        HStack(spacing: 40) {
-            LightRing(size: 120, progress: max(share, 0.001), icon: model.playing ? .play : .pause, glyph: 44)
-                .overlay {
-                    Color.clear
-                        .accessibilityElement()
-                        .accessibilityLabel(model.playing ? Text("Playing") : Text("Paused"))
-                        .accessibilityIdentifier(model.playing ? "player-playing" : "player-paused")
-                }
-            VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.heading)
-                            .font(.system(size: 38, weight: .semibold))
-                            .foregroundStyle(palette.text)
-                            .lineLimit(1)
-                            .accessibilityIdentifier("player-title")
-                        if let sub = model.subheading {
-                            Text(sub)
-                                .font(.system(size: 25))
-                                .foregroundStyle(palette.accent2)
-                                .lineLimit(1)
-                                .accessibilityIdentifier("player-subheading")
+        VStack(spacing: 26) {
+            VStack(spacing: 30) {
+                heading
+                ZStack {
+                    drop(height: 104) {
+                        ForEach(model.transport, id: \.self) { item in
+                            if item == .play { play } else { button(item, size: 80, glyph: 38) }
                         }
                     }
-                    Spacer()
-                    if let ends = model.endsAt {
-                        Text("Ends at \(ends.formatted(date: .omitted, time: .shortened))")
-                            .font(.system(size: 25).monospacedDigit())
-                            .foregroundStyle(palette.accent2)
-                            .fixedSize()
-                            .accessibilityIdentifier("player-ends-at")
+                    HStack {
+                        // The own sound of the film, when a phone has turned
+                        // it down: the remote of the TV sets the TV's.
+                        if model.volume < 100 { volume }
+                        Spacer()
+                        drop(height: 88) {
+                            ForEach(PlayerModel.BarItem.side, id: \.self) { button($0, size: 72, glyph: 32) }
+                        }
                     }
                 }
-                .padding(.bottom, 14)
-                .frame(height: 116, alignment: .bottom)
-                Scrubber(model: model, palette: palette)
-                HStack {
-                    TimeLabel(text: TimeText.clock(at), widest: model.durationMs, alignment: .leading)
-                        .accessibilityIdentifier("player-elapsed")
-                    Spacer()
-                    TimeLabel(
-                        text: "−" + TimeText.clock(model.durationMs > at ? model.durationMs - at : 0),
-                        widest: model.durationMs,
-                        alignment: .trailing
-                    )
-                    .accessibilityIdentifier("player-remaining")
-                }
-                .foregroundStyle(palette.text)
-                .padding(.top, 2)
             }
+            // The picture under the head takes their place.
+            .opacity(model.scrubMs == nil ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: model.scrubMs == nil)
+            HStack(spacing: 28) {
+                TimeLabel(text: TimeText.clock(at), widest: model.durationMs, alignment: .leading)
+                    .accessibilityIdentifier("player-elapsed")
+                Scrubber(model: model, palette: palette)
+                TimeLabel(
+                    text: "−" + TimeText.clock(model.durationMs > at ? model.durationMs - at : 0),
+                    widest: model.durationMs,
+                    alignment: .trailing
+                )
+                .accessibilityIdentifier("player-remaining")
+            }
+            .foregroundStyle(palette.text)
         }
-        .padding(.leading, 36)
-        .padding(.trailing, 40)
-        .padding(.top, 22)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-        .glass(cornerRadius: Look.panelRadius)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-osd")
+    }
+
+    private var heading: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.heading)
+                    .font(.system(size: 44, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("player-title")
+                if let sub = model.subheading {
+                    Text(sub)
+                        .font(.system(size: 27))
+                        .foregroundStyle(palette.accent2)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("player-subheading")
+                }
+            }
+            Spacer()
+            if let ends = model.endsAt {
+                Text("Ends at \(ends.formatted(date: .omitted, time: .shortened))")
+                    .font(.system(size: 27).monospacedDigit())
+                    .foregroundStyle(palette.accent2)
+                    .fixedSize()
+                    .accessibilityIdentifier("player-ends-at")
+            }
+        }
+        .shadow(color: .black.opacity(0.5), radius: 8)
+    }
+
+    private func drop(height: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 14, content: content)
+            .padding(.horizontal, 12)
+            .frame(height: height)
+            .glass(cornerRadius: height / 2)
+    }
+
+    private var play: some View {
+        let on = model.bar == .play
+        let share = model.durationMs > 0 ? Double(model.positionMs) / Double(model.durationMs) : 0
+        // The ring says what OK does now and how much of the film is behind.
+        return LightRing(size: 84, progress: max(share, 0.001), icon: model.playing ? .pause : .play, glyph: 36)
+            .overlay {
+                if on {
+                    Circle().fill(palette.focusFill)
+                    Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 36))
+                        .foregroundStyle(palette.focusLabel)
+                }
+            }
+            .modifier(Focused(on: on))
+            .overlay {
+                Color.clear
+                    .accessibilityElement()
+                    .accessibilityLabel(model.playing ? Text("Playing") : Text("Paused"))
+                    .accessibilityIdentifier(model.playing ? "player-playing" : "player-paused")
+            }
+    }
+
+    private func button(_ item: PlayerModel.BarItem, size: CGFloat, glyph: CGFloat) -> some View {
+        let on = model.bar == item
+        return Image(systemName: item.symbol)
+            .font(.system(size: glyph, weight: .medium))
+            .foregroundStyle(on ? palette.focusLabel : palette.text)
+            .frame(width: size, height: size)
+            .background { if on { Circle().fill(palette.focusFill) } }
+            .modifier(Focused(on: on))
+            // The signs alone are not for everybody: the one in focus is
+            // named.
+            .overlay(alignment: .top) {
+                if on, PlayerModel.BarItem.side.contains(item) {
+                    Text(item.title(playing: model.playing))
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(palette.text)
+                        .fixedSize()
+                        .shadow(color: .black.opacity(0.7), radius: 6)
+                        .offset(y: -50)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(item.title(playing: model.playing)))
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("player-bar-\(item.rawValue)")
+    }
+
+    private var volume: some View {
+        drop(height: 88) {
+            Image(systemName: model.volume < 1 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(palette.text)
+                .frame(width: 64)
+            ZStack(alignment: .leading) {
+                Capsule().fill(palette.text.opacity(0.22)).frame(width: 190, height: 8)
+                Capsule().fill(palette.text).frame(width: 190 * model.volume / 100, height: 8)
+            }
+            .padding(.trailing, 22)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int(model.volume)) %")
+        .accessibilityIdentifier("player-volume")
+    }
+}
+
+private struct Focused: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(on && !reduceMotion ? 1.12 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: on)
     }
 }
 
@@ -282,7 +398,7 @@ private struct TimeLabel: View {
         Text("−" + TimeText.clock(widest))
             .hidden()
             .overlay(alignment: alignment) { Text(text).fixedSize() }
-            .font(.system(size: 23, weight: .medium).monospacedDigit())
+            .font(.system(size: 29, weight: .medium).monospacedDigit())
             .accessibilityElement()
             .accessibilityLabel(Text(text))
             .accessibilityAddTraits(.isStaticText)
@@ -294,10 +410,10 @@ private struct Scrubber: View {
     let palette: RedesignPalette
 
     static let height: CGFloat = 28
-    private static let head: CGFloat = 24
-    /// From the top of the line's frame to the lower edge of the preview,
-    /// clear of the panel.
-    private static let previewGap: CGFloat = 162
+    private static let head = CGSize(width: 34, height: 22)
+    /// From the line to the lower edge of the preview, which has the time on
+    /// it.
+    private static let previewGap: CGFloat = 44
 
     var body: some View {
         GeometryReader { geo in
@@ -318,11 +434,13 @@ private struct Scrubber: View {
                         .frame(width: max(4, at(s.endMs) - at(s.startMs)), height: thickness)
                         .offset(x: at(s.startMs))
                 }
-                Circle()
+                Capsule()
                     .fill(palette.text)
-                    .frame(width: Self.head, height: Self.head)
+                    .frame(width: Self.head.width, height: Self.head.height)
                     .shadow(color: .black.opacity(0.4), radius: 6)
-                    .offset(x: min(max(head - Self.head / 2, 0), max(0, width - Self.head)))
+                    // Away on the buttons: left and right do not seek there.
+                    .opacity(model.bar == nil ? 1 : 0)
+                    .offset(x: min(max(head - Self.head.width / 2, 0), max(0, width - Self.head.width)))
                 if let scrub {
                     // Kept on the panel at both ends of the timeline.
                     let half = ScrubHead.picture.width / 2
