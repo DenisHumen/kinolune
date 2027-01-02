@@ -30,6 +30,13 @@ done
 for p in aplay amixer flock kdialog notify-send cec-ctl cage kwin_wayland startplasma-wayland; do
     command -v "$p" >/dev/null || bad "no program $p"
 done
+# BUG-932: without it the computer has no swap at all.
+grep -qs '^\[zram0\]' /usr/lib/systemd/zram-generator.conf && [ -x /usr/lib/systemd/system-generators/zram-generator ] \
+    || bad "no compressed memory for when memory runs out"
+# BUG-935: without it the window for printing is in English.
+for lang in ru uk; do
+    [ -s "/usr/share/qt6/translations/qtbase_${lang}.qm" ] || bad "no texts of Qt in ${lang}"
+done
 # DIST-061: the welcome program starts, is in the menu and comes at the first login.
 [ -n "$(kinolune-welcome --version)" ] || bad "the welcome program does not start"
 ldd /usr/bin/kinolune-welcome | grep -q 'not found' && bad "the welcome program misses a library"

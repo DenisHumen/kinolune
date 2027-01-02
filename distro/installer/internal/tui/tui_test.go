@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -262,6 +263,26 @@ func TestGoldenDiskWithData(t *testing.T) {
 	h := newHarness(t, "02-mdadm-reinstall", Options{Lang: "en"})
 	h.keys("enter")
 	h.golden("en-02-disk-with-data")
+}
+
+// BUG-933: the last screen before the erasing has room for two lines about the disk. Windows
+// was behind "and 1 more": the partition table and the EFI partition stood before it.
+func TestSummaryNamesWindows(t *testing.T) {
+	h := newHarness(t, "05-windows-desktop", Options{Lang: "en"})
+	h.keys("enter")
+	h.want(scrDisk)
+	for i, d := range h.m.cands {
+		if slices.ContainsFunc(d.Findings, func(f disks.Finding) bool { return f.Kind == disks.FindingWindows }) {
+			h.keys(slices.Repeat([]string{"down"}, i)...)
+		}
+	}
+	h.keys("enter")
+	h.pastLayout()
+	h.keys("enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
+	h.want(scrSummary)
+	if v := h.m.View(); !strings.Contains(v, "Windows") {
+		t.Errorf("the summary does not say that Windows will be erased:\n%s", v)
+	}
 }
 
 func TestTypedConfirmation(t *testing.T) {

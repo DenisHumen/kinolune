@@ -63,6 +63,10 @@ func TestDesktopInstall(t *testing.T) {
 	if got := read(filepath.Join(dep, "etc", "hostname")); got != "kinolune-tv\n" {
 		t.Errorf("hostname %q", got)
 	}
+	// BUG-934: without it the file manager shows a full device with no name.
+	if got := read(filepath.Join(dep, "etc", "fstab")); !strings.Contains(got, "\ncomposefs / overlay ro,x-gvfs-hide 0 0\n") {
+		t.Errorf("/ is not hidden from the file manager:\n%s", got)
+	}
 	varSub := filepath.Join(s.fake.root, VarSubvolume)
 	home := filepath.Join(varSub, "home", "olena")
 	if got := read(filepath.Join(home, startFile)); got != "desktop\n" {

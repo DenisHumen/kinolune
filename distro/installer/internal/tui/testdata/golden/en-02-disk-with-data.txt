@@ -9,9 +9,9 @@ Choose a disk. Everything on it will be erased. Other disks are not touched.
   ▲ Toshiba MG08ACA16TE          16 TB  SATA HDD  /dev/sdc      S/N ...FVGG
 
 ▲ Will be erased: /dev/nvme0n1
-  GPT partition table, 3 partition(s)
-  boot partition of another OS (/dev/nvme0n1p1)
   ext4 "boot" on /dev/nvme0n1p2
+  btrfs "root" on /dev/nvme0n1p3
+  GPT partition table, 3 partition(s)
   and 1 more
 
 Not offered:
