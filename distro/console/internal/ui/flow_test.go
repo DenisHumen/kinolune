@@ -745,6 +745,20 @@ func TestNoticeOfDiskAndPool(t *testing.T) {
 	a.sent(`POST /notices/id-disk_smart/read null`, `POST /notices/id-raid/read null`)
 }
 
+// Files of a storage make no room in the part of the disk for the system.
+func TestNoticeOfSystemSpace(t *testing.T) {
+	m := New(Options{Client: fake.New(t).Client(), Lang: "en"})
+	n := client.Notice{Code: "space_full", Params: map[string]string{"path": "/var", "percent": "96", "free_bytes": "2000000000"}}
+	title, text := m.noticeWords(n)
+	if strings.Contains(title, "/var") || !strings.Contains(text, "containers") || strings.Contains(text, "watched") {
+		t.Errorf("%q %q", title, text)
+	}
+	n.Params["path"] = "/var/srv/pools/media"
+	if title, text = m.noticeWords(n); !strings.Contains(title, "media") || !strings.Contains(text, "watched") {
+		t.Errorf("%q %q", title, text)
+	}
+}
+
 // A disk with files on it is not called free, whatever its state is.
 func TestDiskWithData(t *testing.T) {
 	api := fake.New(t).Home()

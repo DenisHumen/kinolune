@@ -122,3 +122,15 @@ test('a storage that is nearly full says so, not "all right"', () => {
   assert.equal(tight(full('no_reserve', { pool: 'media' }), 'pool/media'), '');
   assert.equal(tight(examine(server()), 'pool/media'), '');
 });
+
+test('a message put away does not make room in a storage', () => {
+  const x = examine(server({ notices: ok({ notices: [{ id: 1, read: true, code: 'space_full', level: 'critical', params: { path: '/var/srv/pools/media' } }] }) }));
+  assert.equal(x.troubles.length, 0);
+  assert.equal(tight(x, 'pool/media'), 'bad');
+});
+
+test('the full part of the system is not a full storage', () => {
+  const x = examine(server({ notices: ok({ notices: [{ id: 1, code: 'space_full', level: 'critical', params: { path: '/var' } }] }) }));
+  assert.deepEqual(x.troubles.map((y) => y.ref), ['system/all']);
+  assert.equal(tight(x, 'pool/media'), '');
+});

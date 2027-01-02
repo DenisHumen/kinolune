@@ -163,7 +163,8 @@ function mainButton(ctx, p) {
   if (worn && !isArray(p) && !notNow(p)) return go(swapItem(p, worn.devid));
   // A full storage needs room, not one more folder.
   if (tight(store.health, `pool/${p.name}`) && !notNow(p)) {
-    if (free().length) return go(addItem(p));
+    const add = addItem(p);
+    if (free().length && !add.why) return go(add);
     return store.features.files ? linkButton({ label: t('pools.tight_files'), href: '#/files', kind: 'primary', testid: 'pool-files-main' }) : null;
   }
   return p.mounted && !busyNow(p) && store.get('sharing').enabled ? button({ label: t('folder.create'), kind: 'primary', testid: 'pool-folder-main', onClick: () => createFolder(ctx, p.name) }) : null;
