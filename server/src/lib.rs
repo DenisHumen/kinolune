@@ -68,6 +68,7 @@ pub mod tls;
 pub mod transcode;
 pub mod trickplay;
 pub mod twitch;
+mod upload;
 pub mod web;
 
 use std::future::{Future, IntoFuture as _};

@@ -1971,10 +1971,10 @@ $extra"
 
     # The container: no root, no capabilities, nothing writable but its data,
     # a read-only view of the media.
-    # The three rights are for the first moment (the program becomes the server's
-    # own user) and for its keeper, which deletes films for you and nothing
-    # else; the server itself has none (SRV-030).
-    set -- --restart unless-stopped --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+    # The four rights are for the first moment (the program becomes the server's
+    # own user) and for its keeper, which deletes and adds films for you, yours
+    # and not root's (CHOWN), and nothing else; the server itself has none (SRV-030).
+    set -- --restart unless-stopped --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE --cap-add CHOWN \
         --security-opt no-new-privileges \
         --read-only --tmpfs /tmp \
         --log-opt max-size=10m --log-opt max-file=3 \

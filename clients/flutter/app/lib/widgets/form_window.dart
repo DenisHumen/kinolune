@@ -1340,6 +1340,8 @@ class WaitingCode extends StatelessWidget {
               radius: d.controlRadius,
               light: false,
               focusScale: 1,
+              // Else a screen reader reads it as the end of the line above.
+              ownNode: true,
               semanticLabel: letters.join(' '),
               builder: (context, _) => ExcludeSemantics(
                 child: FittedBox(

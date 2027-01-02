@@ -133,6 +133,12 @@ pub trait Vfs: Send + Sync + fmt::Debug {
         None
     }
 
+    /// A source that is read-only for us and takes new media when its owner
+    /// sends them (SRV-037): the user's own server.
+    fn as_media_receiver(&self) -> Option<&dyn MediaReceiver> {
+        None
+    }
+
     /// Folders of this source that are other disks (mounts), without those
     /// in hidden folders: nothing can be moved between them and the rest by
     /// a rename. Empty when there are none or it is not known.
@@ -202,6 +208,30 @@ pub trait MediaDeleter: Send + Sync {
     fn delete(&self, files: &[VfsPath], permanent: bool) -> Result<()>;
 }
 
+/// Takes media sent to the source (SRV-037, [`Vfs::as_media_receiver`]).
+pub trait MediaReceiver: Send + Sync {
+    /// Whether it would take a film from us now: the person signed in may,
+    /// and the source can write.
+    fn receives(&self) -> Result<bool>;
+
+    /// Sends `data` as `name` into `dir`, whose folders need not be there.
+    /// Goes on from what an earlier attempt left; a file of that name that
+    /// is another one stays, and the new one gets a free name. Returns where
+    /// it is.
+    ///
+    /// Errors: [`PermissionDenied`](crate::ErrorKind::PermissionDenied),
+    /// [`StorageFull`](crate::ErrorKind::StorageFull),
+    /// [`Cancelled`](crate::ErrorKind::Cancelled) when `on_progress` says so
+    /// (what was sent is then deleted).
+    fn receive(
+        &self,
+        dir: &VfsPath,
+        name: &str,
+        data: &mut dyn crate::files::UploadData,
+        on_progress: crate::files::OnProgress<'_>,
+    ) -> Result<VfsPath>;
+}
+
 impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
         (**self).list(dir)
@@ -217,6 +247,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     }
     fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
         (**self).as_media_deleter()
+    }
+    fn as_media_receiver(&self) -> Option<&dyn MediaReceiver> {
+        (**self).as_media_receiver()
     }
     fn mounts(&self) -> Vec<VfsPath> {
         (**self).mounts()
@@ -253,6 +286,9 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
         (**self).as_media_deleter()
+    }
+    fn as_media_receiver(&self) -> Option<&dyn MediaReceiver> {
+        (**self).as_media_receiver()
     }
     fn mounts(&self) -> Vec<VfsPath> {
         (**self).mounts()

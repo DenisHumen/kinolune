@@ -408,6 +408,21 @@ impl ServerFs {
         VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))).map(Some)
     }
 
+    /// The library whose folder at the root is `folder`.
+    pub(crate) fn library_at(&self, folder: &str) -> pa_vfs::Result<Option<i64>> {
+        let tree = self.tree()?;
+        Ok(tree
+            .roots
+            .iter()
+            .find(|(_, name)| *name == folder)
+            .map(|(id, _)| *id))
+    }
+
+    /// Some library of the server, if it has any.
+    pub(crate) fn any_library(&self) -> pa_vfs::Result<Option<i64>> {
+        Ok(self.tree()?.roots.keys().min().copied())
+    }
+
     /// Id at the server of the media file at `path`.
     pub(crate) fn media_id(&self, path: &VfsPath) -> pa_vfs::Result<Option<i64>> {
         Ok(match self.node(path)?.1 {
@@ -607,6 +622,10 @@ impl Vfs for ServerFs {
     }
 
     fn as_media_deleter(&self) -> Option<&dyn pa_vfs::MediaDeleter> {
+        Some(self)
+    }
+
+    fn as_media_receiver(&self) -> Option<&dyn pa_vfs::MediaReceiver> {
         Some(self)
     }
 

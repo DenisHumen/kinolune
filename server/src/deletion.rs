@@ -277,6 +277,9 @@ pub(crate) fn schedule_purge(libraries: Libraries) -> Option<tokio::task::JoinHa
             let l = libraries.clone();
             let done = blocking(move || {
                 for (id, fs) in open_libraries(l.catalog(), l.keeps_files())? {
+                    if let Err(e) = crate::upload::purge(fs.as_ref(), files::now_ms()) {
+                        tracing::warn!(library = id, "unfinished uploads not looked at: {e}");
+                    }
                     match files::purge_trash(fs.as_ref(), files::now_ms(), TRASH_KEEP) {
                         Ok(0) => {}
                         Ok(n) => tracing::info!(library = id, items = n, "trash emptied"),

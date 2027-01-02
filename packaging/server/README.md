@@ -87,7 +87,7 @@ docker run -d --name kinolune-server --restart unless-stopped \
   -v kinolune-data:/var/lib/kinolune-server \
   -v /etc/kinolune-server/secrets.key:/run/secrets/kinolune-secrets-key:ro \
   -e ALPHA_MEDIA_SECRETS_KEY_FILE=/run/secrets/kinolune-secrets-key \
-  --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+  --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE --cap-add CHOWN \
   --security-opt no-new-privileges -e ALPHA_MEDIA_READ_ONLY=on \
   -v /srv/films:/srv/films \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \

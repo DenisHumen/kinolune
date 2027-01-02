@@ -46,6 +46,9 @@ use crate::write::VfsWrite;
 
 /// The trash folder: at the source root and on every disk mounted in it.
 pub const TRASH_DIR: &str = ".kinolune-trash";
+/// Folder at the root of a library of the own server where films sent from
+/// the app grow until they are whole (SRV-037).
+pub const UPLOADS_DIR: &str = ".kinolune-uploads";
 /// The file in a trash item that holds the original path.
 pub const TRASH_ORIGIN: &str = ".kinolune-origin";
 /// How long trashed entries are kept by [`purge_trash`].
