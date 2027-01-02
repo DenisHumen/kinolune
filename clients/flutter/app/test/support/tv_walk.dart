@@ -99,6 +99,18 @@ Future<void> expectNoTraps(
   final top = routeOfNode(start!);
   expect(top?.isCurrent, isTrue, reason: '$screen: focus not on the screen');
   final seen = <FocusNode>{start};
+  // A row that is built as it scrolls has new nodes each time it comes back:
+  // the same card under the same key was reached already.
+  String card(FocusNode n) {
+    final keys = <String>[];
+    n.context?.visitAncestorElements((e) {
+      if (e.widget.key case final ValueKey<Object?> k) keys.add('${k.value}');
+      return keys.length < 3;
+    });
+    return '${_name(n).split(' [').first} $keys';
+  }
+
+  final cards = <String>{card(start)};
   final all = <FocusNode>{..._controls(top!)};
   final queue = [start];
   // How each was come to: a card of a row that is built as it scrolls goes
@@ -185,6 +197,7 @@ Future<void> expectNoTraps(
         }
       }
       all.addAll(_controls(top));
+      cards.add(card(to));
       if (seen.add(to)) {
         queue.add(to);
         way[to] = (from, key);
@@ -193,7 +206,12 @@ Future<void> expectNoTraps(
   }
   final missed = most != null && queue.isNotEmpty
       ? const <FocusNode>[]
-      : all.where((n) => !seen.contains(n) && (n.context?.mounted ?? false));
+      : all.where(
+          (n) =>
+              !seen.contains(n) &&
+              (n.context?.mounted ?? false) &&
+              !cards.contains(card(n)),
+        );
   for (final n in missed) {
     problems.add('never reached: ${_name(n)}');
   }

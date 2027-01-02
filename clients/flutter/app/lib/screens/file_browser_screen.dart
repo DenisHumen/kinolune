@@ -51,6 +51,7 @@ import 'routes.dart';
 import 'search_start.dart' show searchCardMenu;
 import '../widgets/thing_row.dart';
 import '../widgets/long_press_menu.dart';
+import '../widgets/tv_focus.dart' show TvFocus;
 import '../widgets/work_page.dart';
 
 /// View key of the sort and "folders first" of [sourceId] (LIB-009).
@@ -110,6 +111,43 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
 
   final _focus = FocusNode(debugLabel: 'file-browser');
 
+  /// The folder «Back» came out of: a remote is on it, not on the first row of
+  /// hundreds (BUG-831).
+  String? _cameFrom;
+  final _cameRow = FocusNode(debugLabel: 'file-browser-back');
+  bool _toCame = false;
+
+  /// The row may lie below what is built: the rows are of one height, so the
+  /// page goes to where it must be, and looks again.
+  void _toCameRow(int index, [int looks = 4]) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_cameRow.context != null) return _cameRow.requestFocus();
+        final rows = [
+          for (final n in _focus.traversalDescendants)
+            if (n.context?.findAncestorWidgetOfExactType<_EntryRow>() != null)
+              n,
+        ];
+        final page = rows.isEmpty
+            ? null
+            : Scrollable.maybeOf(rows.first.context!, axis: Axis.vertical);
+        // Gone meanwhile, or out of reach of a few looks: the first row.
+        if (page == null || index < 0 || looks == 0) {
+          TvFocus.firstIn(_focus)?.requestFocus();
+          return;
+        }
+        rows.sort((a, b) => a.rect.top.compareTo(b.rect.top));
+        final step = rows.length < 2
+            ? rows.first.rect.height
+            : (rows.last.rect.top - rows.first.rect.top) / (rows.length - 1);
+        final at = page.position;
+        at.jumpTo((step * index).clamp(at.minScrollExtent, at.maxScrollExtent));
+        _toCameRow(index, looks - 1);
+      })
+      ..scheduleFrame();
+  }
+
   /// LIB-025: what the subfolders of [_dir] hold, by path.
   Map<String, FolderContent> _kinds = const {};
 
@@ -147,6 +185,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   void dispose() {
     _personalSub?.cancel();
     _focus.dispose();
+    _cameRow.dispose();
     super.dispose();
   }
 
@@ -234,8 +273,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
         });
         // The row that had focus may be gone with the old folder: keep keys
         // (Backspace) working. On TV the new first row autofocuses.
-        if (!_focus.hasFocus && !KDensity.of(context).isTv) {
-          _focus.requestFocus();
+        if (!KDensity.of(context).isTv) {
+          if (!_focus.hasFocus) _focus.requestFocus();
+        } else if (_toCame) {
+          _toCame = false;
+          _toCameRow(_shownEntries().indexWhere((e) => e.relPath == _cameFrom));
         }
       }
     } catch (e) {
@@ -327,6 +369,8 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
 
   void _go(String dir) {
     if (dir == _dir) return;
+    _cameFrom = null;
+    _toCame = false;
     setState(() => _dir = dir);
     unawaited(_load());
   }
@@ -335,7 +379,10 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   bool _up() {
     if (_dir.isEmpty) return false;
     final i = _dir.lastIndexOf('/');
+    final from = _dir;
     _go(i < 0 ? '' : _dir.substring(0, i));
+    _cameFrom = from;
+    _toCame = true;
     return true;
   }
 
@@ -586,20 +633,24 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     _ => l.browserSortName,
   };
 
+  /// The rows as they stand on the page.
+  List<BrowseEntry> _shownEntries() => switch (_listing) {
+    null => const [],
+    final listing => sortBrowseEntries(
+      listing.entries,
+      sort: _sort,
+      foldersFirst: _foldersFirst,
+      labelOf: (e) => _label(context.l10n, e),
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final compact = d.isCompact(context);
     final listing = _listing;
-    final entries = listing == null
-        ? const <BrowseEntry>[]
-        : sortBrowseEntries(
-            listing.entries,
-            sort: _sort,
-            foldersFirst: _foldersFirst,
-            labelOf: (e) => _label(l, e),
-          );
+    final entries = _shownEntries();
     final liveError = listing?.liveError;
     final error = _error;
     // Stills where the folder has any: the names stand under each other.
@@ -665,7 +716,8 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
             wide: wide,
             lengths: lengths,
             sizes: sizes,
-            autofocus: i == 0 && d.isTv,
+            autofocus: i == 0 && d.isTv && _cameFrom == null,
+            focusNode: e.relPath == _cameFrom ? _cameRow : null,
             onTap: () => _open(e),
             personal: personal,
             onMenu: notThis || place
@@ -692,6 +744,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
         focusNode: _focus,
         // TV: the first row takes focus instead (it autofocuses).
         autofocus: !d.isTv,
+        // A remote has nothing to do on the page as a whole.
+        canRequestFocus: !d.isTv,
+        skipTraversal: d.isTv,
         onKeyEvent: _onKey,
         child: WorkPage(
           scrollKey: const ValueKey('browser-scroll'),
@@ -812,6 +867,7 @@ class _EntryRow extends StatelessWidget {
     required this.lengths,
     required this.sizes,
     this.autofocus = false,
+    this.focusNode,
     this.personal = false,
     this.kind,
     this.onMenu,
@@ -827,6 +883,7 @@ class _EntryRow extends StatelessWidget {
   final bool fileNames;
   final VoidCallback onTap;
   final bool autofocus;
+  final FocusNode? focusNode;
 
   /// The columns something stands in.
   final bool lengths, sizes;
@@ -893,6 +950,7 @@ class _EntryRow extends StatelessWidget {
     final menu = onMenu;
     return ThingRow(
       autofocus: autofocus,
+      focusNode: focusNode,
       picture: EntryPicture(
         icon: _icon,
         url: _FileBrowserScreenState._pictureOf(context, i),

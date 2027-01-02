@@ -14,6 +14,8 @@ import 'package:kinolune/screens/file_browser_screen.dart';
 import 'package:kinolune/screens/search_start.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_browser.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -91,4 +93,87 @@ void main() {
       await done(t, s);
     });
   }
+
+  // From their sections, as a person comes to them.
+  for (final (name, section, card) in [
+    ('a book', Section.audiobooks, 'audiobook-card-0'),
+  ]) {
+    testWidgets('the page: $name', (t) async {
+      final s = await open(t, section);
+      await t.ensureVisible(find.byKey(ValueKey(card)).first);
+      await settle(t, 4);
+      await t.tap(find.byKey(ValueKey(card)).first);
+      await settle(t, 14);
+      await expectNoTraps(t, name, menu: 'menu-${section.name}', most: 70);
+      await done(t, s);
+    });
+  }
+
+  testWidgets('«Back» out of a folder is on that folder, however far', (
+    t,
+  ) async {
+    final s = await open(t, Section.movies);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    shell
+        .navigatorOf(shell.section)!
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => FileBrowserScreen(
+              source: s.managedSources.first,
+              browser: _ManyFolders(),
+            ),
+          ),
+        )
+        .ignore();
+    await settle(t, 14);
+    String? row() {
+      String? key;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        if (e.widget.key case final ValueKey<String> k
+            when k.value.startsWith('browser-entry-')) {
+          key = k.value;
+        }
+        return key == null;
+      });
+      return key;
+    }
+
+    expect(row(), 'browser-entry-f000');
+    for (var i = 0; i < 120; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await settle(t, 4);
+    expect(row(), 'browser-entry-f120');
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 10);
+    expect(row(), 'browser-entry-f120/g0');
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 14);
+    expect(row(), 'browser-entry-f120');
+    final rect = FocusManager.instance.primaryFocus!.rect;
+    expect((Offset.zero & tvWalkSize).contains(rect.center), isTrue);
+    await done(t, s);
+  });
+}
+
+class _ManyFolders implements SourceBrowser {
+  @override
+  Future<BrowseListing> list(ManagedSource source, String dir) async =>
+      BrowseListing([
+        for (var i = 0; i < (dir.isEmpty ? 300 : 2); i++)
+          if (dir.isEmpty ? 'f${'$i'.padLeft(3, '0')}' : 'g$i' case final name)
+            BrowseEntry(
+              name: name,
+              relPath: dir.isEmpty ? name : '$dir/$name',
+              isFolder: true,
+            ),
+      ]);
+
+  @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async =>
+      null;
+
+  @override
+  String? fileUri(ManagedSource source, String relPath) => null;
 }
