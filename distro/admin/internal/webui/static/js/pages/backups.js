@@ -108,6 +108,18 @@ function elsewhere(ctx) {
   ]), { title: t('bk.load_failed'), text: t('files.safe') }));
 }
 
+/** The line under the title. "A copy" is one that was made, not one that is only set up (BUG-971). */
+function leadOf(list, bare) {
+  if (!list.length) return t('bk.lead_none');
+  const names = (x) => ({ names: x.filter((s) => !s.endsWith('/media')).map(sourceWord).join(', ') });
+  if (names(bare).names) return t('bk.lead_bare', names(bare));
+  if (list.some((b) => levels.backup(b) === 'bad')) return t('bk.lead_bad');
+  const made = new Set(list.filter((b) => b.status.success).flatMap((b) => b.sources));
+  const waits = names([...new Set(list.flatMap((b) => b.sources))].filter((s) => !made.has(s)));
+  if (waits.names) return t('bk.lead_waits', waits);
+  return apps().length ? t('bk.lead_apps') : t('bk.lead_ok');
+}
+
 export function group(main, ctx, tab = '') {
   const add = button({ label: t('bk.create'), icon: 'add', kind: tab ? '' : 'primary', testid: 'backup-add', onClick: () => addBackup(ctx) });
   const body = listPage(main, { ctx, title: t('bk.title'), testid: 'backups-page', action: add });
@@ -115,10 +127,9 @@ export function group(main, ctx, tab = '') {
   if (tab) ctx.setTitle(t('bk.get_back'));
   ctx.watch(['backups', 'apps'], () => {
     if (!store.data('backups')) return;
-    const bare = uncovered().filter((s) => !s.endsWith('/media'));
     const none = !targets().length && !store.data('backups').sources?.length;
     add.hidden = none;
-    body.setLead(none ? '' : !targets().length ? t('bk.lead_none') : bare.length ? t('bk.lead_bare', { names: bare.map(sourceWord).join(', ') }) : targets().some((b) => levels.backup(b) === 'bad') ? t('bk.lead_bad') : apps().length ? t('bk.lead_apps') : t('bk.lead_ok'));
+    body.setLead(none ? '' : leadOf(targets(), uncovered()));
   });
   if (tab === 'restore') { restoreTab(body, ctx); body.append(elsewhere(ctx)); } else copiesTab(body, ctx);
 }
@@ -133,7 +144,7 @@ function causes(b) {
   const card = (title, text, more, id) => h('section.cause', { 'data-testid': id }, h('h2', title), text ? h('p', text) : null, more ? h('p.mono', more) : null);
   return [
     st.check_error ? card(t('bk.damaged'), t('bk.damaged_text'), st.check_error, 'backup-damaged') : null,
-    st.error && !st.check_error && !st.running ? card(st.error === 'canceled' ? t('bk.canceled') : t('bk.why_failed'), reasonWord(st.error), st.details, 'backup-error') : null,
+    st.error && !st.check_error && !st.running ? card(st.error === 'canceled' ? t('bk.canceled') : t('bk.why_failed'), [reasonWord(st.error), st.error === 'full' && st.success ? t('notice.backup_failed.text') : ''].filter(Boolean).join(' '), st.details, 'backup-error') : null,
     !b.confirmed ? card(t('bk.unconfirmed'), t('bk.unconfirmed_text'), '', 'backup-key') : b.pending_key ? card(t('bk.new_key_waits'), t('bk.renew_waits'), '', 'backup-key') : null,
     b.confirmed && !b.pending_key && b.retired_keys?.length ? card(t('bk.old_key'), t('bk.old_key_works'), '', 'backup-old-key') : null,
     b.warnings?.length ? card(t('bk.care'), '', '', 'backup-warnings') : null,

@@ -84,3 +84,10 @@ export function appWord(a) {
   if (a.phase) return { installing: t('app.phase.installing'), updating: t('app.phase.updating'), undoing: t('app.phase.undoing'), moving: t('app.phase.moving'), removing: t('app.phase.removing') }[a.phase] || t('mark.busy');
   return { running: t('app.state.running'), starting: t('app.state.starting'), restarting: t('app.state.restarting'), stopped: t('app.state.stopped'), away: t('app.state.away') }[a.status?.state] || t('level.unknown');
 }
+
+/** Why a copy failed, by the code of the server. */
+export const reasonWord = (code) => ({
+  full: t('bk.err_full'), auth: t('bk.err_auth'), network: t('bk.err_network'), disk: t('bk.err_disk'), key: t('bk.err_key'), missing: t('bk.err_missing'),
+  host_key: t('bk.err_host_key'), no_shell: t('bk.err_no_shell'),
+  partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), canceled: t('bk.err_canceled'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
+}[code] || t('bk.err_other'));

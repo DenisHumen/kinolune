@@ -56,3 +56,38 @@ test('a full storage of the system names itself, and a disk it cannot take is no
   assert.deepEqual(say('/var/srv/pools/tank').title, ['node.n_pool_space_title T tank']);
   assert.match(read('js/pages/storage-pool.js'), /free\(\)\.length && !add\.why/);
 });
+
+/** A function of a page alone, with what it asks for given by the test. */
+const alone = (page, name, given) => {
+  const code = `function ${name}(${read(page).split(`function ${name}(`)[1].split('\n}\n')[0]}\n}`;
+  return new Function(...Object.keys(given), `${code}\nreturn ${name};`)(...Object.values(given));
+};
+const said = (k, v) => [k, ...Object.values(v || {})].join(' ');
+
+test('a folder has a copy only when one was made', () => {
+  const lead = alone('js/pages/backups.js', 'leadOf', { t: said, sourceWord: (s) => s, levels: { backup: (b) => (b.status.error ? 'bad' : 'ok') }, apps: () => [] });
+  const made = { sources: ['media/photos'], status: { success: '2027-01-02T10:00:00Z' } };
+  assert.equal(lead([], ['media/photos']), 'bk.lead_none');
+  assert.equal(lead([{ sources: ['media/photos'], status: {} }], []), 'bk.lead_waits media/photos');
+  assert.equal(lead([made, { sources: ['media/shares', 'media/media'], status: {} }], []), 'bk.lead_waits media/shares');
+  assert.equal(lead([made], ['media/shares']), 'bk.lead_bare media/shares');
+  assert.equal(lead([made, { sources: ['media/photos'], status: { error: 'network' } }], []), 'bk.lead_bad');
+  assert.equal(lead([made, { sources: ['media/photos'], status: {} }], ['media/media']), 'bk.lead_ok');
+});
+
+test('a restart says who is watching, in words', () => {
+  const line = alone('js/pages/server-power.js', 'workLine', { t: said, h: (_, ...x) => x.flat().filter(Boolean).join(''), who: String });
+  assert.equal(line({ who: 'alpha-media', why: 'playback' }), 'power.inhibit_watching');
+  assert.equal(line({ who: 'alpha-media', why: 'recording' }), 'power.inhibit_recording');
+  assert.equal(line({ who: 'kinolune-storage', why: 'Films: checking' }), 'power.inhibit_checking Films');
+  assert.equal(line({ who: 'firmware', why: 'Writing firmware' }), 'firmware Writing firmware');
+});
+
+test('a failed copy says why in words, and the programs speak only in the details', () => {
+  const code = read('js/notices.js');
+  for (const c of ['backup_failed', 'backup_check_failed', 'restore_failed']) assert.ok(code.includes(`body: withReason(t('notice.${c}.text'), p), details: p.error`), c);
+  for (const lang of ['ru', 'en', 'uk']) {
+    const words = JSON.parse(readFileSync(new URL(`../../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    for (const [k, v] of Object.entries(words)) if (k.startsWith('notice.')) assert.ok(!v.includes('{error}'), `${lang} ${k}`);
+  }
+});

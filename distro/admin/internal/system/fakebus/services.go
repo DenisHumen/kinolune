@@ -105,7 +105,7 @@ func (f *Fake) systemd() error {
 	}, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager")
 }
 
-// Inhibitor of the fake logind: the media server says a film is playing.
+// Inhibitor of the fake logind: what a real server holds, and Blocks.
 type inhibitor struct {
 	What, Who, Why, Mode string
 	UID, PID             uint32
@@ -114,7 +114,14 @@ type inhibitor struct {
 func (f *Fake) logind() error {
 	return f.conn.ExportMethodTable(map[string]any{
 		"ListInhibitors": func() ([]inhibitor, *dbus.Error) {
-			return []inhibitor{{"shutdown:sleep", "alpha-media", "Playing: Film on TV", "delay", 990, 4321}}, nil
+			list := []inhibitor{
+				{"sleep", "NetworkManager", "NetworkManager needs to turn off networks", "delay", 0, 936},
+				{"shutdown:sleep", "rsyslog", "Writing logs", "delay", 0, 937},
+			}
+			if f.Blocks != "" {
+				list = append(list, inhibitor{"idle:shutdown", f.Blocks, "Writing firmware", "block", 0, 4321})
+			}
+			return list, nil
 		},
 		"Reboot": func(interactive bool) *dbus.Error {
 			return f.record("Reboot", interactive)

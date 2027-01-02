@@ -145,6 +145,36 @@ func TestSpace(t *testing.T) {
 	}
 }
 
+// A phone, a letter and a messenger say why in the person's language, without
+// the English of the programs (BUG-970).
+func TestReasonsInWords(t *testing.T) {
+	raw := "restic: subprocess ssh: Connection to host closed by remote host"
+	for _, code := range []string{CodeBackupFailed, CodeBackupCheckFailed, CodeRestoreFailed, CodeArchiveFailed, CodeSnapshotFailed, CodeSMART} {
+		for lang := range texts {
+			for reason := range whys["en"] {
+				_, body := Text(Notice{Code: code, Params: map[string]string{"name": "x", "pool": "x", "reason": reason, "error": raw, "message": raw}}, lang)
+				if strings.Contains(body, "restic") || strings.Contains(body, "{") || code != CodeSMART && !strings.HasSuffix(body, whys[lang][reason]+".") {
+					t.Errorf("%s %s %s: %q", code, lang, reason, body)
+				}
+			}
+		}
+	}
+	for said, want := range map[string]string{
+		"btrfs: exit status 1: ERROR: cannot snapshot: No space left on device": "закончилось место",
+		"snapraid sync: signal: terminated":                                     "работа прервалась",
+		"exit status 1":                                                         "неизвестна, подробности в веб-управлении",
+	} {
+		if _, body := Text(Notice{Code: CodeSnapshotFailed, Params: map[string]string{"pool": "media", "error": said}}, "ru"); !strings.Contains(body, want) || strings.Contains(body, "exit status") {
+			t.Errorf("%s: %q", said, body)
+		}
+	}
+	for lang, list := range whys {
+		if len(list) != len(whys["en"]) {
+			t.Errorf("%s: %d reasons", lang, len(list))
+		}
+	}
+}
+
 func TestTextAndNtfy(t *testing.T) {
 	n := Notice{Code: CodeRAIDFailed, Level: Critical, Params: map[string]string{"array": "media", "disk": "/dev/sdb"}}
 	title, body := Text(n, "ru")

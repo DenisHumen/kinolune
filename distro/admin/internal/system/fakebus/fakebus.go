@@ -35,6 +35,9 @@ type Fake struct {
 	// exported paths with the Properties interface.
 	exported map[dbus.ObjectPath]bool
 
+	// Blocks is the name of a program that does not let the server shut down.
+	Blocks string
+
 	fw fwState
 	nm nmState
 }

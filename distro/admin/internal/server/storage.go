@@ -202,6 +202,41 @@ func (s *Server) poolsAndKeys(ctx context.Context, wait time.Duration) (_ []Pool
 	return out, canEncrypt
 }
 
+// MediaWork is the owner ("who") of the inhibitor that mediaWork adds.
+const MediaWork = "alpha-media"
+
+// ownWork is what of ours a restart would cut off.
+func (s *Server) ownWork(ctx context.Context, user string) []system.Inhibitor {
+	return append(s.mediaWork(ctx, user), s.poolWork(ctx)...)
+}
+
+// mediaWork: somebody is watching, or a stream is being recorded; "why" is the
+// word of the media server for it. It takes no lock of logind, so it is asked
+// (BUG-969). A scan and a copy for a phone begin again by themselves. Without
+// an answer the question is asked anyway.
+func (s *Server) mediaWork(ctx context.Context, user string) []system.Inhibitor {
+	if s.Media == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var now struct {
+		Sessions int    `json:"sessions"`
+		Reason   string `json:"reason"`
+	}
+	if err := s.askMedia(ctx, user, "system/activity", &now); err != nil {
+		s.log().Warn("activity of the media server", "err", err)
+		return nil
+	}
+	if now.Sessions > 0 {
+		now.Reason = "playback"
+	}
+	if now.Reason != "playback" && now.Reason != "recording" {
+		return nil
+	}
+	return []system.Inhibitor{{What: "shutdown", Who: MediaWork, Why: now.Reason, Mode: "delay"}}
+}
+
 // PoolWork is the owner ("who") of the inhibitors that poolWork adds.
 const PoolWork = "kinolune-storage"
 

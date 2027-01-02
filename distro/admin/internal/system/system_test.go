@@ -343,9 +343,11 @@ func TestDisks(t *testing.T) {
 
 func TestPower(t *testing.T) {
 	f, bus := newBus(t)
+	f.Blocks = "firmware"
 	l := &Logind{Bus: bus}
 	inh, err := l.Inhibitors(ctx)
-	if err != nil || len(inh) != 1 || inh[0].Who != "alpha-media" || inh[0].Mode != "delay" {
+	// Only what really stops a shutdown (BUG-969).
+	if err != nil || len(inh) != 1 || inh[0].Who != "firmware" || inh[0].Mode != "block" {
 		t.Fatalf("%+v %v", inh, err)
 	}
 	if err := l.Reboot(ctx); err != nil {

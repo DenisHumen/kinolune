@@ -18,7 +18,7 @@ const who = (x) => { const w = String(x || ''); return has(`svc.name.${w}.servic
 function workLine(i) {
   const pool = i.who === 'kinolune-storage' && /^(.+): (rebuilding|checking|changing)$/.exec(String(i.why || ''));
   if (pool) return h('li', t(`power.inhibit_${pool[2]}`, { pool: pool[1] }));
-  if (/alpha-media|kinolune/i.test(String(i.who || ''))) return h('li', `${who(i.who)}: ${t('power.inhibit_playback')}`);
+  if (i.who === 'alpha-media') return h('li', t(i.why === 'recording' ? 'power.inhibit_recording' : 'power.inhibit_watching'));
   return h('li', who(i.who), i.why ? [' ', h('span.mono', i.why)] : null);
 }
 const workList = (list) => (list.length ? h('div.s-work', h('b', t('power.inhibitors')), h('ul', list.map(workLine))) : null);
