@@ -87,6 +87,28 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: layout.imagesDirectory.path))
     }
 
+    // TV-023: the playlists made on the phone are shelves of Home.
+    func testThePlaylistsOfThePersonAreOnHome() throws {
+        let library = try startedLibrary()
+        try CoreLibrarySeed.execute("""
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 1, id, 'Evening', 'video', 1, 2 FROM profiles LIMIT 1;
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 2, id, 'Nothing here', 'video', 1, 3 FROM profiles LIMIT 1;
+        INSERT INTO playlists (id, profile_id, name, kind, created_at_ms, updated_at_ms)
+          SELECT 3, id, 'Songs', 'audio', 1, 4 FROM profiles LIMIT 1;
+        INSERT INTO playlist_items (playlist_id, position, media_key, added_at_ms) VALUES
+          (1, 0, 'tmdb:movie:102', 1), (1, 1, 'tmdb:episode:9000:1:1', 1), (1, 2, 'tmdb:movie:101', 1),
+          (2, 0, 'tmdb:movie:777', 1);
+        """, at: layout.databaseURL)
+        let lists = try library.home(rowLimit: 2).playlists
+        XCTAssertEqual(lists.map(\.name), ["Evening"])
+        XCTAssertEqual(lists.first?.items.map(\.cardTitle), ["Sample Movie 2", "Sample Show"])
+        XCTAssertEqual(lists.first?.items.first?.progress ?? 0, 0.2, accuracy: 0.001)
+        XCTAssertEqual(lists.first?.items.last?.posterURL?.absoluteString, CoreLibrarySeed.poster("s900"))
+        XCTAssertEqual(try library.home(rowLimit: 20).playlists.first?.items.count, 3)
+    }
+
     // MARK: done when (BUG-090)
 
     func testContinueWatchingArtOfTheCoreLibraryComesBackAfterAPurge() async throws {

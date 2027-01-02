@@ -740,7 +740,7 @@ where
         for msg in hub.catch_up(vv, &mut remote.base_sent) {
             send(&mut ws, &msg).await?;
         }
-        hub.heard(&remote.id, remote.version, vv);
+        hub.heard(&remote.id, remote.version, vv).await;
     }
     send_accounts(&mut ws, member).await?;
     send_cluster(&mut ws, hub).await?;
@@ -863,7 +863,7 @@ where
             for msg in hub.catch_up(&v.vv, &mut remote.base_sent) {
                 send(ws, &msg).await?;
             }
-            hub.heard(&remote.id, remote.version, &v.vv);
+            hub.heard(&remote.id, remote.version, &v.vv).await;
         }
         Message::Base(b) => {
             if remote.adoption.frame(&b) {
@@ -880,7 +880,7 @@ where
         }
         Message::Unknown => {
             if let Some(frame) = ClusterFrame::parse(text) {
-                hub.take_cluster(&frame);
+                hub.take_cluster(&frame).await;
             } else if let Some(frame) = AccountsFrame::parse(text) {
                 let auth = member.auth.clone();
                 tokio::task::spawn_blocking(move || {

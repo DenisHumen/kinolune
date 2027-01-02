@@ -213,7 +213,8 @@ final class BrowseModel: ObservableObject {
 
     /// The item as the lists have it, without asking the library.
     func known(_ id: String) -> TVItem? {
-        for list in [home.continueWatching, home.recentMovies, home.recentShows, movies, shows] {
+        let lists = [home.continueWatching, home.recentMovies, home.recentShows, movies, shows]
+        for list in lists + home.playlists.map(\.items) {
             if let item = list.first(where: { $0.id == id }) { return item }
         }
         return nil
