@@ -199,6 +199,7 @@ section { min-width: 0; }
 .btn.main:hover { background: var(--white-hi); }
 .btn.small { height: 32px; padding: 0 14px; font-size: 13px; }
 .btn.danger { color: var(--bad); box-shadow: inset 0 0 0 1px var(--line-2); }
+.btn.danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 [aria-disabled="true"] { cursor: default; }
 .btn[aria-disabled="true"] { color: var(--ink-2); background: var(--hover); box-shadow: none; transform: none; }
 .ico {
