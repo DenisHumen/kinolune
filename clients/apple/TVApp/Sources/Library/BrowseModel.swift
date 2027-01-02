@@ -83,8 +83,18 @@ final class BrowseModel: ObservableObject {
         return try CoreLibrary(path: path)
     }
 
-    /// Opens the library (once) and loads every list.
-    func load() async {
+    /// `items` in the order of `shown`; new ones after them.
+    nonisolated static func inPlace(_ items: [TVItem], as shown: [TVItem]) -> [TVItem] {
+        guard !shown.isEmpty else { return items }
+        let place = Dictionary(shown.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.enumerated().sorted {
+            (place[$0.element.id] ?? shown.count + $0.offset) < (place[$1.element.id] ?? shown.count + $1.offset)
+        }.map(\.element)
+    }
+
+    /// Opens the library (once) and loads every list. With `keepOrder` the
+    /// walls do not move under the remote while titles are still found.
+    func load(keepOrder: Bool = false) async {
         let open = self.open
         let existing = library
         let rows = Self.rowLimit
@@ -136,8 +146,8 @@ final class BrowseModel: ObservableObject {
             guard watchedLast == settings.watchedLast else { return }
             if !isDemo, self.demo != nil { self.demo = nil }
             self.home = home
-            self.movies = movies
-            self.shows = shows
+            self.movies = keepOrder ? Self.inPlace(movies, as: self.movies) : movies
+            self.shows = keepOrder ? Self.inPlace(shows, as: self.shows) : shows
             phase = .ready
         case let .failure(error):
             guard clears == self.clears else { return }

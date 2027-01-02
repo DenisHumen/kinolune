@@ -52,7 +52,8 @@ final class SetupModel: ObservableObject {
     private let reloadPause: Duration
     /// BUG-902: between two looks at the titles and posters that come.
     private let detailsPause: Duration
-    private var looking = false
+    /// The screens are read while titles come: nothing moves in them.
+    private(set) var looking = false
     private var lookAgain = false
     private var nextLook = ContinuousClock.now
     /// The app is in front.

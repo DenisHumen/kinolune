@@ -60,10 +60,10 @@ struct RootView: View {
         // TV-008: the family's sync and scans on this TV.
         .task(id: browse.phase) {
             guard browse.phase == .ready else { return }
-            setup.onLibraryChanged = { [browse, music, profiles, away = plus.away] in
+            setup.onLibraryChanged = { [weak setup, browse, music, profiles, away = plus.away] in
                 // SUB-053: an own server may have come with it.
                 Task { await away.sourcesChanged() }
-                await browse.load()
+                await browse.load(keepOrder: setup?.looking == true)
                 await music.reload()
                 await profiles.refresh()
             }
