@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-024: the menu of a title with the remote: a long press on a card, «…» on
+// the title's page. Over the made-up library (`-fixture-library`).
+import XCTest
+
+final class MediaMenuUITests: XCTestCase {
+    private let remote = XCUIRemote.shared
+
+    override func setUp() { continueAfterFailure = false }
+
+    func testALongPressMarksAFavoriteAndPlays() {
+        let app = openMovies()
+        let card = focusedCard(app)
+        let id = card.identifier
+        openMenu(app)
+        attach("menu-card")
+        choose("Add to Favorites", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["notice"].waitForExistence(timeout: 5))
+        attach("notice-favorite")
+        waitForFocus(app.buttons[id])
+        openMenu(app)
+        XCTAssertTrue(app.buttons["Remove from Favorites"].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        waitForFocus(app.buttons[id])
+
+        openMenu(app)
+        choose("Play", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["player-surface"].waitForExistence(timeout: 15))
+        attach("menu-player")
+    }
+
+    func testDeletingAsksAndTheCardGoes() {
+        let app = openMovies()
+        let id = focusedCard(app).identifier
+        openMenu(app)
+        choose("Delete", in: app)
+        let trash = app.buttons["Move to Trash"]
+        XCTAssertTrue(trash.waitForExistence(timeout: 10))
+        attach("delete-question")
+        choose("Cancel", in: app)
+        XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5))
+        waitForFocus(app.buttons[id])
+
+        openMenu(app)
+        choose("Delete", in: app)
+        XCTAssertTrue(trash.waitForExistence(timeout: 10))
+        choose("Move to Trash", in: app)
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons[id])
+        waitForExpectations(timeout: 10)
+        attach("deleted")
+    }
+
+    func testThePageHasTheSameMenuAndClosesAfterDeleting() {
+        let app = openMovies()
+        let id = focusedCard(app).identifier
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+        waitForFocus(app.buttons["detail-play"])
+        let more = app.buttons["detail-more-actions"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        for _ in 0 ..< 6 where !more.hasFocus {
+            remote.press(.right)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        waitForFocus(more)
+        remote.press(.select)
+        attach("menu-page")
+        choose("Delete", in: app)
+        XCTAssertTrue(app.buttons["Move to Trash"].waitForExistence(timeout: 10))
+        choose("Move to Trash", in: app)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons[id].exists)
+    }
+
+    func testAServerOfSomebodyElseAsksForItsOwner() {
+        let app = openMovies(["-fixture-owner-only"])
+        openMenu(app)
+        choose("Delete", in: app)
+        XCTAssertTrue(app.staticTexts["owner-title"].waitForExistence(timeout: 10))
+        attach("owner")
+        remote.press(.menu)
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["owner-title"])
+        waitForExpectations(timeout: 10)
+    }
+
+    // MARK: Helpers
+
+    private func openMovies(_ arguments: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-fixture-library"] + arguments
+        app.launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 30))
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        return app
+    }
+
+    private func focusedCard(_ app: XCUIApplication) -> XCUIElement {
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'card-' AND hasFocus == true")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        return card
+    }
+
+    private func openMenu(_ app: XCUIApplication) {
+        remote.press(.select, forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5), "the menu is open")
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
+    /// Down to the entry, then back up: a menu opens on its first entry, a
+    /// question on any.
+    private func choose(_ title: String, in app: XCUIApplication) {
+        let entry = app.buttons[title].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), title)
+        for direction in [XCUIRemote.Button.down, .up, .right, .left] {
+            for _ in 0 ..< 9 where !entry.hasFocus {
+                remote.press(direction)
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+        }
+        XCTAssertTrue(entry.hasFocus, "\(title) is reached")
+        remote.press(.select)
+    }
+
+    private func waitForFocus(_ element: XCUIElement) {
+        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
+        waitForExpectations(timeout: 10)
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

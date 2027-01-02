@@ -82,6 +82,14 @@ final class SetupModelTests: XCTestCase {
 
         setup.background()
         try await until("nobody listens in the background") { !service.listens }
+        // Away and back at once: still listening in the end.
+        for _ in 0 ..< 20 {
+            await setup.foreground()
+            setup.background()
+        }
+        await setup.foreground()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(service.listens)
     }
 
     func testAPhoneTakesTheCodeAndItsFilesAreRead() async throws {

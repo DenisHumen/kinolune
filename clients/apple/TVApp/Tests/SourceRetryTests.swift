@@ -105,6 +105,9 @@ final class DirectedSetup: LibrarySetup, @unchecked Sendable {
     }
 
     func stopFilling() { lock.withLock { stopped = true } }
+    func listenToServers(_: ServerNewsListener) {}
+    func leaveServers() {}
+    func refresh(source _: Int64) throws -> SourceChange { SourceChange(found: false, gone: false) }
     func sourcesToFill() -> [Int64] { unread }
 
     var isPaired: Bool { base.isPaired }

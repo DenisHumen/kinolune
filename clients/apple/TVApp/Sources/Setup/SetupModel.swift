@@ -83,6 +83,7 @@ final class SetupModel: ObservableObject {
     /// BUG-905: sources whose server has something new.
     private var news: Set<Int64> = []
     private var lookingAtNews = false
+    private var lining: Task<Void, Never>?
     private var undescribed: Set<Int64> = []
     private let newsPause: Duration
     /// A video or another page is over the tabs: nothing is read by itself.
@@ -228,8 +229,8 @@ final class SetupModel: ObservableObject {
         stopChecking()
         news = []
         guard let service else { return }
+        line { service.leaveServers() }
         Task.detached {
-            service.leaveServers()
             service.setForeground(false)
             service.stop()
         }
@@ -377,7 +378,17 @@ final class SetupModel: ObservableObject {
         let listener = News { [weak self] source, opened in
             Task { @MainActor in self?.heard(source: source, opened: opened) }
         }
-        Task.detached { service.listenToServers(listener) }
+        line { service.listenToServers(listener) }
+    }
+
+    /// One after another: leaving and coming back at once must end in
+    /// listening.
+    private func line(_ work: @escaping @Sendable () -> Void) {
+        let before = lining
+        lining = Task.detached {
+            await before?.value
+            work()
+        }
     }
 
     /// A film deleted or added on another device. `opened`: nothing was said,
