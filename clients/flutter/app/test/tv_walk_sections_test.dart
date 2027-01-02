@@ -12,7 +12,6 @@ import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/features/music/music_queue_store.dart'
     show musicRequest;
 import 'package:kinolune/integration/library.dart';
-import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/audiobooks/book_player_screen.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
