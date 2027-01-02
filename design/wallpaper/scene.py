@@ -122,6 +122,9 @@ def build(args):
     bpy.context.collection.objects.link(pivot)
     pivot.rotation_mode = "YXZ"
     mat, glass = material("glass", "glass")
+    horn = mat.node_tree.nodes.new("ShaderNodeAttribute")  # asked from the shader itself it is 0 on the card
+    horn.attribute_name = "horn"
+    mat.node_tree.links.new(horn.outputs["Fac"], glass.inputs["Horn"])
     for name, data in shape.build(args.step).items():
         solid(name, data, mat, pivot)
     nodes = {"glass": glass}

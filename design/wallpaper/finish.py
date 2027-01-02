@@ -89,9 +89,10 @@ def picture(px, thrown, look, t):
     return np.where(out <= 0.0031308, 12.92 * out, 1.055 * np.maximum(out, 1e-9) ** (1 / 2.4) - 0.055)
 
 
-def dither(img, levels, seed):
-    """Triangular noise of one step: no bands in the dark slopes."""
-    rng = np.random.default_rng(seed)
+def dither(img, levels):
+    """Triangular noise of one step: no bands in the dark slopes. The same in every frame:
+    it does not boil, and the film spends nothing on it."""
+    rng = np.random.default_rng(59)
     n = rng.random(img.shape[:2] + (1,), np.float32) - rng.random(img.shape[:2] + (1,), np.float32)
     return np.clip(np.rint(img * levels + n), 0, levels)
 
@@ -103,6 +104,7 @@ def main():
     ap.add_argument("--still", type=int)
     ap.add_argument("--png")
     ap.add_argument("--frames")
+    ap.add_argument("--bits", type=int, default=10, help="depth of the film the noise is made for")
     ap.add_argument("--rays", help="directory of the pass of the rays")
     ap.add_argument("--rays-step", type=int, default=1)
     a = ap.parse_args()
@@ -118,15 +120,16 @@ def main():
         return out
 
     if a.still is not None:
-        out = dither(frame(a.still), 255, a.still).astype(np.uint8)
+        out = dither(frame(a.still), 255).astype(np.uint8)
         f = oiio.ImageOutput.create(a.png)
         f.open(a.png, oiio.ImageSpec(out.shape[1], out.shape[0], 3, "uint8"))
         f.write_image(out)
         f.close()
         return
     for f in range(*map(int, a.frames.split(":"))):
-        # The video has 10 bits: the noise is one step of 10 bits, carried in 16.
-        out = dither(frame(f), 1023, f) * (65535 / 1023)
+        # Limited range: 219 steps in 8 bits, 876 in 10; carried in 16.
+        levels = 219 * 2 ** (a.bits - 8)
+        out = dither(frame(f), levels) * (65535 / levels)
         sys.stdout.buffer.write(np.rint(out).astype("<u2").tobytes())
 
 

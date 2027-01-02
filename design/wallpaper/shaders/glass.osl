@@ -2,16 +2,15 @@
 // Clear glass whose refraction index depends on the wavelength, darker where it is thick.
 #include "stdosl.h"
 
-shader glass(float Ior = 1.47, float Spread = 0.15, color Smoke = color(0.3), float Horns = 80, output closure color BSDF = 0)
+shader glass(float Ior = 1.47, float Spread = 0.15, color Smoke = color(0.3), float Horns = 14, float Horn = 0, output closure color BSDF = 0)
 {
   float n = Ior + Spread * (time - 0.5);
   color left = 1.0;
   if (backfacing()) {
-    float len = 0.0, horn = 0.0;
+    float len = 0.0;
     getattribute("path:ray_length", len);
     // In the thin horns a tiny picture of everything would glitter: they are darker.
-    getattribute("horn", horn);
-    left = exp(-Smoke * len * (1.0 + Horns * horn));
+    left = exp(-Smoke * len * (1.0 + Horns * Horn));
   }
   float eta = backfacing() ? 1.0 / n : n;
   BSDF = left * dielectric_bsdf(N, vector(0), color(1), color(1), 0.0, 0.0, eta, "ggx");

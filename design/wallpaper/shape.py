@@ -62,7 +62,7 @@ def horns(x, y):
     along = (1.0 - HOLE[2] ** 2 + d * d) / (2.0 * d)
     u, v = x * ax + y * ay, np.abs(y * ax - x * ay)
     away = np.hypot(u - along, v - np.sqrt(1.0 - along * along))
-    t = np.clip((0.60 - away) / 0.50, 0.0, 1.0)
+    t = np.clip((0.75 - away) / 0.72, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
 
