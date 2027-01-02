@@ -337,6 +337,17 @@ class ProfileController extends ChangeNotifier {
     return !(_appLock && _canLock) && !(active != null && asksOwnPin(active));
   }
 
+  /// Titles of the active profile may stand on a computer's desktop outside
+  /// the window: the panel of Kinolune OS and MPRIS (DSN-078). Stricter than
+  /// [mayLeaveApp]: nothing of a children's, limited or "just watch" profile
+  /// either, and nothing before somebody is chosen. True without profiles.
+  bool get mayShowOnDesktop =>
+      !available ||
+      _active != null &&
+          !_locked &&
+          mayLeaveApp &&
+          !_supervised;
+
   Future<void> init() async {
     if (store == null) return;
     _pickerOnStart =

@@ -22,7 +22,9 @@ void main() {
   const channel = MethodChannel('test/session-cover');
 
   /// The titles the system was told, in order.
-  Future<(SystemMediaSession, ProfileController, List<Object?>)> start() async {
+  Future<(SystemMediaSession, ProfileController, List<Object?>)> start([
+    FakeProfiles? store,
+  ]) async {
     final titles = <Object?>[];
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -32,7 +34,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final profiles = ProfileController(
-      store: FakeProfiles(),
+      store: store ?? FakeProfiles(),
       preferences: MemoryPreferences(),
     );
     await profiles.init();
@@ -48,7 +50,12 @@ void main() {
     return (session, profiles, titles);
   }
 
-  for (final phone in [TargetPlatform.iOS, TargetPlatform.android]) {
+  for (final phone in [
+    TargetPlatform.iOS,
+    TargetPlatform.android,
+    // DSN-078: MPRIS, on the panel all the time.
+    TargetPlatform.linux,
+  ]) {
     test('a PIN covers the film that plays, on ${phone.name}', () async {
       debugDefaultTargetPlatformOverride = phone;
       final (session, profiles, titles) = await start();
@@ -67,6 +74,16 @@ void main() {
       expect(session.coverVideo, isNull);
     });
   }
+
+  test('Linux covers a children\'s profile too, without a PIN', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final (session, profiles, titles) = await start(
+      FakeProfiles.demo(kidActive: true),
+    );
+    SessionCover(profiles, session: session).start();
+    expect(profiles.mayLeaveApp, isTrue);
+    expect(titles.last, kAppName);
+  });
 
   test('a computer keeps the title', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

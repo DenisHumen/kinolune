@@ -20,6 +20,10 @@ abstract class Preferences {
   static const remoteAllowed = 'remote_allowed';
   static const remotePanel = 'remote_panel';
 
+  /// DSN-078: 'false' keeps unfinished films off the panel of Kinolune OS
+  /// Desktop; absent = shown.
+  static const desktopPanel = 'desktop_panel';
+
   /// EXT-005: id of the device the watch started a title on last.
   static const watchLastDevice = 'watch_last_device';
 

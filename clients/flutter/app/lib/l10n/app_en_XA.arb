@@ -2465,6 +2465,8 @@
   "settingsAutoCheckNotYet": "[Åúţóɱáţíç çĥéçķ: áţ šţáŕţ, ŵĥéñ ýóú çóɱé ƀáçķ ţó ţĥé áþþ áñð éṽéŕý 15 ɱíñúţéš·······························]",
   "settingsContinuousPlayback": "[Çóñţíñúóúš þļáýƀáçķ········]",
   "settingsContinuousPlaybackSubtitle": "[Ţĥé ñéẋţ éþíšóðé šţáŕţš ƀý íţšéļƒ··············]",
+  "settingsDesktopPanel": "[Ûñƒíñíšĥéð ƒíļɱš óñ ţĥé ðéšķţóþ þáñéļ···············]",
+  "settingsDesktopPanelSubtitle": "[Åţ ţĥé ƀóţţóɱ óƒ ţĥé ðéšķţóþ, áļšó ŵĥíļé Ķíñóļúñé íš çļóšéð························]",
   "settingsDevicesCount": "{count, plural, =0{Ñó þáíŕéð ðéṽíçéš·······} =1{1 þáíŕéð ðéṽíçé······} other{{count} þáíŕéð ðéṽíçéš······}}",
   "settingsDevicesSubtitle": "[Çóñţíñúé ŵáţçĥíñĝ óñ áñý šçŕééñ·············]",
   "settingsDevicesTitle": "[Ðéṽíçéš···]",
