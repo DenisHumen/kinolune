@@ -6622,6 +6622,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Signed in already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "security": [
