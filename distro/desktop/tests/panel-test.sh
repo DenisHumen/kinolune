@@ -44,6 +44,28 @@ grep -qxF "applets: ${want}" <<< "${said}" || bad "the order is not '${want}': $
 [[ "$(cat "${OUT}/new/session-select.log" 2>/dev/null)" == tv ]] || bad "a press in the lower right corner does not open TV mode"
 grep -q 'button: Кинорежим | Закрыть рабочий стол' <<< "${said}" || bad "a screen reader has no Russian name for TV mode"
 
+log "Programs and the film"
+has() { grep -qF "$1" <<< "${said}" || bad "blocks: $2"; }
+run blocks --lang ru "names" "state title=Sintel part=0.4 minutes=8" "names Sintel" \
+    "window org.mozilla.firefox 200,100,600x400 title=One" "window org.mozilla.firefox 240,140,600x400 title=Two" "window org.kde.dolphin 300,160,600x400 title=Files" \
+    "badge org.mozilla.firefox count=3" "badge org.kde.dolphin progress=0.5" "names окна" "names готово" \
+    "key Meta+2" "sleep 0.5" "names One" "key Down Delete" "sleep 1" "key Escape" "names Firefox" \
+    "click right 960,-36" "sleep 0.6" "shot menu" "key Escape" \
+    "player film length=888 at=400 title=Spring" "names Пауза" "press Пауза" "sleep 0.5" "names Играть" "click 130,-36" "sleep 1" "names Место" "key Escape" \
+    "player film stop" "state child" "sleep 1" "shot child panel" "names Sintel"
+has "Добавить фильмы | С диска или из сети" "a new computer is not offered to add films"
+has "Sintel | осталось 8 мин" "the unfinished film of the app is not there"
+has "Firefox, 2 окна, 3 уведомления" "windows and messages of a program"
+has "Dolphin, готово 50 %" "progress of copying"
+has "list item: One" "Meta+2 does not open the list of windows"
+grep -q 'button: Firefox, 3 уведомления' <<< "${said}" || bad "blocks: Delete does not close a window of the list"
+has "Пауза, Spring, осталось 8 мин" "what plays"
+has "Играть, Spring" "the ring does not pause"
+has "slider: Место" "the popup of the player"
+[[ "$(cat "${OUT}/blocks/player.log" 2>/dev/null)" == "film pause" ]] || bad "blocks: the player was not told to pause"
+# The last question about Sintel came after the children's profile: the name stands there once.
+[[ "$(grep -c 'button: Sintel |' <<< "${said}")" == 2 ]] || bad "blocks: a children's profile still shows a film"
+
 log "The views"
 run views --lang ru "sh QT_QPA_PLATFORM=offscreen qml-qt6 /tree/distro/desktop/tests/panel/places_test.qml -- /usr/share/kinolune-os/panel-views/*/View.qml 2>&1" \
     "script /out/order.js" "pixel 400,-36" "view islands" "sleep 2" "pixel 400,-36" "pixel 400,-90" "shot islands panel" \
