@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "display_wake.cpp"
   "displays.cpp"
   "flutter_window.cpp"
+  "graphics_threads.cpp"
   "graphics_watch.cpp"
   "main.cpp"
   "mini_window.cpp"
