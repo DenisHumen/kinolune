@@ -6410,7 +6410,7 @@
           "system"
         ],
         "summary": "Reports whether the server is busy (for OS updates).",
-        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. Allowed from the server\nmachine itself only (loopback, not through a proxy); needs no token.",
+        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. The server machine itself\n(loopback, not through a proxy) needs no token; anybody else has to be\nan administrator.",
         "operationId": "systemActivity",
         "responses": {
           "200": {
@@ -6424,7 +6424,7 @@
             }
           },
           "403": {
-            "description": "Not from the server machine itself",
+            "description": "Neither the server machine itself nor an administrator",
             "content": {
               "application/json": {
                 "schema": {

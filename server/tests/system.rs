@@ -200,6 +200,13 @@ async fn one_account_for_the_computer_and_the_films() {
     let me = server.door("anna", "GET", "/api/v1/auth/me", None).await;
     assert_eq!(me.body["user"]["name"], "anna");
     assert_eq!(me.body["user"]["role"], "admin");
+    // It may ask whether somebody is watching (BUG-779).
+    let busy = "/api/v1/system/activity";
+    let activity = server.door("anna", "GET", busy, None).await;
+    assert_eq!(
+        (activity.status, &activity.body["busy"]),
+        (200, &json!(false))
+    );
 
     // The same name and password in the app is the same person, also with
     // the capital letter a phone puts in front.
@@ -215,6 +222,12 @@ async fn one_account_for_the_computer_and_the_films() {
         (boris.status, &boris.body["scope"]),
         (200, &json!("member"))
     );
+    // Whether somebody is watching is the business of an administrator.
+    for (tokens, status) in [(&signed.body, 200), (&boris.body, 403)] {
+        let token = tokens["access_token"].as_str().unwrap();
+        let headers = format!("Authorization: Bearer {token}\r\nX-Forwarded-For: 192.168.1.10\r\n");
+        assert_eq!(server.net(&headers, "GET", busy, None).await.status, status);
+    }
     assert_eq!(server.login("guest", "a third one").await.status, 401);
     assert_eq!(server.login("anna", "wrong").await.status, 401);
     server.stop().await;
