@@ -332,7 +332,8 @@ fn show(libraries: &Libraries, library: i64, path: &str) {
         tracing::warn!(library, "uploaded, not listed yet: {e}");
         libraries.request_scan(Some(library));
     }
-    libraries.tell(LibraryEvent::LibrariesChanged);
+    // The title and the poster too: the watcher finds nothing new after this.
+    libraries.recognition_changed();
 }
 
 /// Deletes unfinished files nobody went on with for [`KEEP_UNFINISHED`].
