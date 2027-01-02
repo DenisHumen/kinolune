@@ -202,6 +202,7 @@ def files(dark: dict[str, str], light: dict[str, str]) -> dict[str, str]:
     # In the base theme of all themes: the panel keeps them after a change to Breeze.
     out["icons/hicolor/scalable/apps/kinolune-launcher.svg"] = small_icon("grid", dark["text-primary"], 12.5, 0.95)
     out["icons/hicolor/scalable/apps/kinolune-tv-mode.svg"] = small_icon("television", dark["text-primary"], 22)
+    out["icons/hicolor/scalable/apps/org.kinolune.server-setup.svg"] = app_icon("server")
     for ident, title, parent, t in (
         ("kinolune", "Kinolune", "breeze-dark", dark),
         ("kinolune-light", "Kinolune Light", "breeze", light),
