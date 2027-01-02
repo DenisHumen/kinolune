@@ -77,7 +77,7 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-fn item_ref(id: &str) -> Result<c::ItemRef, LibraryBrowseError> {
+pub(crate) fn item_ref(id: &str) -> Result<c::ItemRef, LibraryBrowseError> {
     id.parse().map_err(|_| LibraryBrowseError::Invalid {
         details: format!("item id {id:?}"),
     })
@@ -91,7 +91,7 @@ fn to_delete(id: &str) -> Result<c::ItemRef, MediaDeleteError> {
 
 impl CoreLibraryBrowser {
     /// The other devices hear of a change at once, not with the next round.
-    fn tell_family(&self) {
+    pub(crate) fn tell_family(&self) {
         let family: Weak<SyncService> = self
             .family
             .lock()

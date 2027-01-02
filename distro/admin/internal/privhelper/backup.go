@@ -207,6 +207,11 @@ func (h *Helper) freeDisks(ctx context.Context, req Request) ([]storage.Disk, er
 			taken[t.Disk] = fmt.Sprintf("holds the copies of backup %q: remove the backup from the list first", t.Name)
 		}
 	}
+	if req.Op == OpDiskErase && len(req.Disks) == 1 {
+		if err := storage.LetGo(ctx, h.Run, h.Storage, req.Disks[0], taken); err != nil {
+			return nil, fail(CodeConflict, "%v", err)
+		}
+	}
 	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, taken)
 	if err != nil {
 		return nil, fail(CodeConflict, "%v", err)

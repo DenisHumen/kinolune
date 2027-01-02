@@ -2,11 +2,11 @@
   "inhibitors": [
     {
       "mode": "delay",
-      "pid": 4321,
-      "uid": 990,
-      "what": "shutdown:sleep",
+      "pid": 0,
+      "uid": 0,
+      "what": "shutdown",
       "who": "alpha-media",
-      "why": "Playing: Film on TV"
+      "why": "playback"
     }
   ]
 }

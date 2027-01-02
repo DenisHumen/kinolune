@@ -24,6 +24,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
@@ -525,6 +526,7 @@ func TestNetworkFirewallDisksAPI(t *testing.T) {
 
 func TestPowerConfirmation(t *testing.T) {
 	e := newEnv(t)
+	e.bus.Block("firmware")
 	c := e.admin()
 	r := c.do("POST", "/api/v1/power/reboot", nil)
 	want(t, r, 409, "confirmation_required")
@@ -558,15 +560,69 @@ func TestPowerConfirmation(t *testing.T) {
 	want(t, c.do("POST", "/api/v1/power/suspend", nil), 404, "not_found")
 }
 
+// mediaSays is a media server that only says what it is doing, to anna.
+func mediaSays(t *testing.T, now func() string) *mediaproxy.Client {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "door")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	ln, err := net.Listen("unix", dir+"/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/system/activity" || r.Header.Get(mediaproxy.UserHeader) != "anna" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(now()))
+	})}
+	go func() { _ = m.Serve(ln) }()
+	t.Cleanup(func() { m.Close() })
+	return mediaproxy.New(dir + "/s")
+}
+
+// Who is watching is told before a restart; the media server knows it, and not
+// logind (BUG-969).
+func TestWatchingBeforeRestart(t *testing.T) {
+	e := newEnv(t)
+	c := e.admin()
+	var now atomic.Value
+	e.srv.Media = mediaSays(t, func() string { return now.Load().(string) })
+	for answer, why := range map[string]string{
+		`{"busy":true,"sessions":1,"reason":"playback"}`:  "playback",
+		`{"busy":true,"sessions":0,"reason":"recording"}`: "recording",
+		`{"busy":true,"sessions":0,"reason":"scan"}`:      "",
+		`{"busy":false,"sessions":0,"reason":""}`:         "",
+		`no answer`: "",
+	} {
+		now.Store(answer)
+		for _, r := range []resp{c.do("POST", "/api/v1/power/reboot", nil), c.do("POST", "/api/v1/power/poweroff", nil), c.do("GET", "/api/v1/power", nil)} {
+			got := ""
+			for _, x := range r.body["inhibitors"].([]any) {
+				if i := x.(map[string]any); i["who"] == MediaWork {
+					got = i["why"].(string)
+				}
+			}
+			if got != why || strings.Contains(r.raw, "NetworkManager") {
+				t.Errorf("%s: %s", answer, r.raw)
+			}
+		}
+	}
+}
+
 // A disk that is being filled is named before a restart; the rest is not (BUG-397).
 func TestPoolWorkBeforeRestart(t *testing.T) {
 	e := newEnv(t)
 	demoPool(t, e)
+	e.bus.Block("firmware")
 	c := e.admin()
 	for state, told := range map[string]bool{storage.HealthRebuilding: true, storage.HealthChecking: true, storage.HealthOK: false, storage.HealthDegraded: false} {
 		e.srv.Storage = poolState(state)
 		for _, r := range []resp{c.do("POST", "/api/v1/power/reboot", nil), c.do("POST", "/api/v1/system/update/apply", map[string]string{"when": "now"}), c.do("GET", "/api/v1/power", nil)} {
-			if got := strings.Contains(r.raw, `"why":"media: `+state+`"`); got != told || !strings.Contains(r.raw, "alpha-media") {
+			if got := strings.Contains(r.raw, `"why":"media: `+state+`"`); got != told || !strings.Contains(r.raw, "firmware") {
 				t.Errorf("%s: %s", state, r.raw)
 			}
 		}

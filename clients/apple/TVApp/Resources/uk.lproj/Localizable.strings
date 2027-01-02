@@ -432,3 +432,10 @@
 "Could not delete. Check that the source is on." = "Не вдалося видалити. Перевірте, чи ввімкнено джерело.";
 "Username" = "Ім’я користувача";
 "Continue" = "Продовжити";
+"Fix Match" = "Виправити розпізнавання";
+"What is it really?" = "Що це насправді?";
+"Title, year or link" = "Назва, рік або посилання";
+"Match fixed" = "Розпізнавання виправлено";
+"Could not search" = "Не вдалося знайти";
+"Check the connection and try again." = "Перевірте зв'язок і спробуйте ще раз.";
+"Try another title, or add the year." = "Спробуйте іншу назву або додайте рік.";

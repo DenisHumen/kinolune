@@ -71,6 +71,26 @@ final class MediaMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons[id].exists)
     }
 
+    func testAWrongMatchIsFixedWithTheRemote() {
+        let app = openMovies()
+        let id = focusedCard(app).identifier
+        openMenu(app)
+        choose("Fix Match", in: app)
+        XCTAssertTrue(app.staticTexts["fix-title"].waitForExistence(timeout: 10))
+        waitForFocus(app.buttons["fix-tmdb:movie:1"])
+        attach("fix-options")
+        remote.press(.right)
+        waitForFocus(app.buttons["fix-tmdb:tv:2"])
+        remote.press(.select)
+        waitForFocus(app.buttons[id])
+        attach("fix-done")
+        openMenu(app)
+        choose("Fix Match", in: app)
+        waitForFocus(app.buttons["fix-tmdb:movie:1"])
+        remote.press(.menu)
+        waitForFocus(app.buttons[id])
+    }
+
     func testAServerOfSomebodyElseAsksForItsOwner() {
         let app = openMovies(["-fixture-owner-only"])
         openMenu(app)

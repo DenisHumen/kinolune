@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 )
 
 func usb() Spec {
@@ -152,6 +155,19 @@ func TestErrorCode(t *testing.T) {
 	} {
 		if got := ErrorCode(err); got != want {
 			t.Errorf("%v: %s, want %s", err, got, want)
+		}
+	}
+}
+
+// Both notices of a failed job carry the code of the reason: the words for a
+// person come from it (BUG-970).
+func TestNoticeKnowsWhy(t *testing.T) {
+	for code, want := range map[string]string{FailNetwork: notify.CodeBackupFailed, FailDamaged: notify.CodeBackupCheckFailed, FailMismatch: notify.CodeBackupCheckFailed} {
+		var got notify.Notice
+		m := &Manager{Notices: snapshots.Notices{Raise: func(n notify.Notice) { got = n }}}
+		m.finish(Target{}, &Status{}, failed(code, "raw words"))
+		if got.Code != want || got.Params["reason"] != code {
+			t.Errorf("%s: %+v", code, got)
 		}
 	}
 }

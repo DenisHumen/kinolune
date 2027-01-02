@@ -10343,6 +10343,13 @@
             "type": "boolean",
             "description": "The server sees only folders named when it was installed (`--media`,\n`[folders] roots`); `false`: the whole computer (SRV-028)."
           },
+          "not_there": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders named in the settings (`ALPHA_MEDIA_ROOTS`, `[folders] roots`)\nthat are not there (SRV-033); absent when all are."
+          },
           "roots": {
             "type": "array",
             "items": {

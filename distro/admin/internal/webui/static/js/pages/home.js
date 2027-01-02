@@ -7,7 +7,7 @@ import { troubleButtons, troubleWords, unreadWords, unreadWhy } from '../notices
 import { find, hostname, hrefOf, levelOf, nameOf, parse, refs, signOf } from '../objects.js';
 import { levels, store, tight } from '../store.js';
 import {
-  appWord, archiveWord, button, bytes, caseOf, driveWord, h, icon, keepFocus, linkButton, membersOf, nameCell, num, obj, osFullName, osVersion, percent, poolWord, say, t, table, tailOf, tn, when,
+  appWord, archiveWord, button, bytes, caseOf, driveWord, h, icon, keepFocus, linkButton, looseWord, membersOf, nameCell, num, obj, osFullName, osVersion, percent, poolWord, say, t, table, tailOf, tn, when,
 } from '../ui.js';
 import { connectDialog, filmsDialog, jobs, noFilms } from './home-jobs.js';
 import { firstDay, firstLine } from './setup.js';
@@ -83,7 +83,7 @@ function noteOf(ref, homes) {
   const disks = () => { const n = membersOf(ref).length; return n ? tn('case.disks', n) : ''; };
   return {
     pool: disks, archive: disks, person: () => (x.full_name && x.full_name !== x.name ? x.name : ''),
-    disk: () => [tailOf(x) ? t('home.disk_no', { n: tailOf(x) }) : '', x.system ? t('case.system_short') : homes.get(ref) || (x.spare ? t('disk.is_spare') : t('case.free_short'))].filter(Boolean).join(', '),
+    disk: () => [tailOf(x) ? t('home.disk_no', { n: tailOf(x) }) : '', x.system ? t('case.system_short') : homes.get(ref) || (x.spare ? t('disk.is_spare') : looseWord(x, true))].filter(Boolean).join(', '),
     share: () => (x.folder ? nameOf(`pool/${x.folder.pool}`) : ''),
   }[kindOf(ref)]?.() || '';
 }

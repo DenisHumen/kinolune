@@ -3340,8 +3340,10 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-36 | (BUG-907) «Удалить» на Apple TV, вошедшей без пароля → верные имя и пароль владельца приняты, фильм удалён; неверный пароль — «Сервер не принял имя пользователя или пароль» | — | — | — | — | ⬜ | — | — | — |
 | TVOS-37 | (BUG-908) Вход в Twitch на телефоне → на Apple TV вкладка Twitch открывается с тем же аккаунтом без кода; «Выйти» на Apple TV оставляет вход на телефоне | — | — | — | — | ⬜ | — | — | — |
 | TVOS-38 | (BUG-909) Аниме без постера в TMDB → на карточке кадр, затем постер AniList приходит сам | — | — | — | — | ⬜ | — | — | — |
+| TVOS-39 | (TV-026) Долгое нажатие → «Исправить распознавание»: варианты с постерами, выбранный сейчас отмечен; выбор меняет карточку сразу, постер приходит следом; на телефоне то же самое через несколько секунд | — | — | — | — | ⬜ | — | — | — |
+| TVOS-40 | (TV-026) В поиск вписать название, год или ссылку: находятся и фильмы, и сериалы; без сети «Не удалось найти»; «Назад» ничего не меняет; в детском профиле пункта нет | — | — | — | — | ⬜ | — | — | — |
 
-Автотесты: TVOS-22 — clients/apple/TVApp/UITests/TVAppUITests.swift, clients/apple/TVApp/Tests/DemoLibraryTests.swift; TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-21 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-20, TVOS-21 — clients/apple/TVApp/Tests/ViewSettingsTests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
+Автотесты: TVOS-22 — clients/apple/TVApp/UITests/TVAppUITests.swift, clients/apple/TVApp/Tests/DemoLibraryTests.swift; TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-21 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-20, TVOS-21 — clients/apple/TVApp/Tests/ViewSettingsTests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift. TVOS-39, TVOS-40 — clients/apple/TVApp/Tests/MediaActionsTests.swift, clients/apple/TVApp/UITests/MediaMenuUITests.swift;
 
 ## 24. Kinolune OS: установщик (DIST-006)
 
