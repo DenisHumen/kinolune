@@ -37,7 +37,7 @@ cleanup() {
     pid="$("${QEMU_EXEC_ARR[@]}" cat "${WORK_DIR}/qemu.pid" 2>/dev/null || true)"
     [[ -n "${pid}" ]] && "${QEMU_EXEC_ARR[@]}" kill "${pid}" 2>/dev/null || true
     "${QEMU_EXEC_ARR[@]}" rm -f "${WORK_DIR}/qemu.pid" 2>/dev/null || true
-    "${ENGINE}" rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+    "${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -73,7 +73,7 @@ push() { # push LOCAL_TAG: the tag the VM follows moves to it
 
 # --- images ---------------------------------------------------------------------------------
 log "Starting local registry on 127.0.0.1:${REGISTRY_PORT}"
-"${ENGINE}" rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+"${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
 "${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" \
     docker.io/library/registry:2 >/dev/null
 export ALPHA_SIGNATURE_POLICY=off
