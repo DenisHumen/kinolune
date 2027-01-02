@@ -268,12 +268,12 @@ if firmware == "bios":
     wait(r"Leave the installer\?", 30, "Enter offers to power off, not the disks")
     send(DOWN); send(DOWN); send(ENTER)
     wait(r"started in the old BIOS mode", 60, "text menu says it too")
-    wait(r"Choose an action \[1-9\]", 30, "text menu")
+    wait(r"Choose an action \[0-9\]", 30, "text menu")
     send("5\r")
     wait(r"started in the old BIOS mode", 30, "«Install» of the text menu refuses")
     wait(r"Press Enter to go back to the menu", 30, "back to the menu")
     send("\r")
-    wait(r"Choose an action \[1-9\]", 30, "text menu again")
+    wait(r"Choose an action \[0-9\]", 30, "text menu again")
     send("6\r")
     time.sleep(2)
     send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\"},\"user\":{\"name\":\"admin\",\"password\":\"smoke-test-pw\"}}' > /root/answers.json; "
@@ -322,11 +322,15 @@ send(CTRL_C)
 wait(r"Leave the installer\?", 30, "TUI exit dialog")
 send(DOWN); send(DOWN); send(DOWN)
 send(ENTER)
-wait(r"Choose an action \[1-9\]", 60, "text menu (English, language taken from the TUI)")
+wait(r"Choose an action \[0-9\]", 60, "text menu (English, language taken from the TUI)")
+send("0\r")
+wait(r"No installed Kinolune OS was found", 60, "a new password needs an installed system")  # BUG-868
+send("\r")
+wait(r"Choose an action \[0-9\]", 60, "back in the menu after it")
 send("1\r")
 m = wait(r"Press Enter to go back to the menu", 120, "disk list printed")
 send("\r")
-wait(r"Choose an action \[1-9\]", 60, "back in the menu")
+wait(r"Choose an action \[0-9\]", 60, "back in the menu")
 send("6\r")
 time.sleep(2)
 # Markers are typed as O""SR= etc.: the echoed command line never matches the pattern.
@@ -520,7 +524,7 @@ elif install:
     send("\x04")
 else:
     send("exit\r")
-    wait(r"Choose an action \[1-9\]", 60, "back in the menu after the shell")
+    wait(r"Choose an action \[0-9\]", 60, "back in the menu after the shell")
 EOF
 
 if [[ "${FIRMWARE}" == bios ]]; then

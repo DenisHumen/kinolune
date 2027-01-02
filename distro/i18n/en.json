@@ -15,7 +15,7 @@
   "login.forgot": "Forgot the password?",
   "login.forgot_text": "Only you know the password: the server does not show or send it. This is how to set a new one.",
   "login.forgot_ask": "Ask another administrator: People, your name, Change password.",
-  "login.forgot_console": "With no other administrator, the password has to be set from the installer stick: the menu on the screen of the server asks for it too.",
+  "login.forgot_console": "With no other administrator, start the computer from the installer stick: Ctrl+C, “Text menu”, item 0. The menu on the screen of the server itself asks for the password too.",
   "login.need_name": "Enter your name.",
   "login.need_password": "Enter the password.",
   "login.locked": "Too many attempts. Wait, then sign in again.",
