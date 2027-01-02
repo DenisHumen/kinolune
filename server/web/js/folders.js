@@ -85,7 +85,8 @@ export function picker({ taken, add }) {
         el('p', { class: 'small muted' }, answer.limited ? t('folders.missing.limited') : t('folders.missing')),
         el('code', { class: 'mono', 'data-test': 'install-command' }, `${answer.install_command} --whole-computer${answer.limited ? '' : ` --media ${t('folders.example')}`}`),
       ] : []));
-      if (!shortcuts.length && answer.container) { list.replaceChildren(...noFolders()); return; }
+      // A name with a mistake is the reason then, not a container without folders.
+      if (!shortcuts.length && answer.container && !lost.length) { list.replaceChildren(...noFolders()); return; }
       fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
