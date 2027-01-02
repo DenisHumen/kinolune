@@ -21,6 +21,7 @@ import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/test_app.dart';
 
@@ -186,7 +187,7 @@ void main() {
     expect(find.byKey(const ValueKey('diagnostics-saved')), findsOneWidget);
     expect(
       backend.exportedPath,
-      startsWith('~/Downloads/kinolune-diagnostics-'),
+      startsWith(p.join('~/Downloads', 'kinolune-diagnostics-')),
     );
     expect(backend.exportedPath, endsWith('.zip'));
     // BUG-024: every setting goes in (unchanged ones as "(default)"),

@@ -6,6 +6,9 @@
 // network, "Forget", auto-connect, Wi-Fi off, the cable, the address, the
 // internet check and a captive portal; nothing without NetworkManager or
 // without a Wi-Fi adapter. Passwords reach NetworkManager only.
+// Talks to a bus of Linux over a Unix socket.
+@TestOn('!windows')
+library;
 
 import 'dart:io';
 
