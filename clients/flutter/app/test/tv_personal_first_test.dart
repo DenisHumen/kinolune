@@ -175,7 +175,11 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.select);
     await settle(t, 6);
     for (var i = 0; i < 2; i++) {
-      expect(find.byKey(const ValueKey('pin-dialog')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('pin-dots')),
+        findsOneWidget,
+        reason: 'question $i',
+      );
       for (final key in [
         LogicalKeyboardKey.select,
         LogicalKeyboardKey.select,
