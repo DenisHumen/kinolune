@@ -27,9 +27,12 @@
 //   to you" for the user's own lines; a tap, Enter or OK on it opens the
 //   thread (chat_thread.dart), which is this view over the thread's lines.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
@@ -171,7 +174,12 @@ class TwitchChatView extends StatefulWidget {
     this.mentionsOnly = false,
     this.thread,
     this.scrollController,
+    this.remote = false,
   });
+
+  /// The list is a stop of the remote, and its arrows read it: a page with
+  /// nothing but a chat (BUG-823). Beside a video the arrows are the video's.
+  final bool remote;
 
   final ChatController controller;
 
@@ -270,6 +278,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   void dispose() {
     _c.removeListener(_changed);
     if (widget.scrollController == null) _scroll.dispose();
+    if (widget.remote) _read.dispose();
     super.dispose();
   }
 
@@ -387,7 +396,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       ChatConnection.stopped when count > 0 => l.twitchChatDisconnected,
       _ => null,
     };
-    return ColoredBox(
+    final view = ColoredBox(
       color: style.fill,
       child: TickerMode(
         enabled: !widget.pauseAnimations,
@@ -413,14 +422,18 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 left: 0,
                 right: 0,
                 child: Center(
-                  child: _NewMessages(
-                    key: const ValueKey('twitch-chat-new-messages'),
-                    text: _c.unseen > 0
-                        ? l.twitchChatNewMessages(_c.unseen)
-                        : l.twitchChatUxPaused,
-                    style: style,
-                    paused: _c.unseen == 0,
-                    onPressed: _toNewest,
+                  // OK on the list does the same.
+                  child: ExcludeFocus(
+                    excluding: widget.remote,
+                    child: _NewMessages(
+                      key: const ValueKey('twitch-chat-new-messages'),
+                      text: _c.unseen > 0
+                          ? l.twitchChatNewMessages(_c.unseen)
+                          : l.twitchChatUxPaused,
+                      style: style,
+                      paused: _c.unseen == 0,
+                      onPressed: _toNewest,
+                    ),
                   ),
                 ),
               ),
@@ -428,6 +441,97 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         ),
       ),
     );
+    if (!widget.remote) return view;
+    return KFocusable(
+      key: const ValueKey('twitch-chat-read'),
+      focusNode: _read,
+      autofocus: true,
+      light: false,
+      focusScale: 1,
+      builder: (_, _) => view,
+    );
+  }
+
+  /// Where the list is on its way to.
+  double? _to;
+
+  /// Hears the keys before the element turns OK into a press.
+  late final _read = FocusNode(
+    debugLabel: 'twitch-chat-read',
+    onKeyEvent: _onRemote,
+  );
+
+  /// Up to the older lines, Down to the newer ones; OK and Back to the newest.
+  /// At the oldest line Up goes on to the buttons over the list, Left and
+  /// Right go there from anywhere.
+  KeyEventResult _onRemote(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final on = FocusManager.instance.primaryFocus;
+    if (k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) {
+      return on?.focusInDirection(TraversalDirection.up) ?? false
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    if (_count == 0 || !_scroll.hasClients) return KeyEventResult.ignored;
+    final at = _scroll.position;
+    final away = at.pixels > 1;
+    final ok =
+        k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA;
+    final back =
+        k == LogicalKeyboardKey.goBack ||
+        k == LogicalKeyboardKey.escape ||
+        k == LogicalKeyboardKey.browserBack ||
+        k == LogicalKeyboardKey.gameButtonB;
+    if (ok || back) {
+      if (!away) return KeyEventResult.ignored;
+      _to = null;
+      _toNewest();
+      return KeyEventResult.handled;
+    }
+    final older = k == LogicalKeyboardKey.arrowUp;
+    if (!older && k != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    if (older && at.pixels >= at.maxScrollExtent - 1) {
+      // A held arrow stops at the oldest line; the next press goes on.
+      return e is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    if (e is KeyRepeatEvent) {
+      // Held: an even run. A move begun anew at every repeat stood still.
+      _to = null;
+      final run = at.viewportDimension * .06;
+      _scroll.jumpTo(
+        (at.pixels + (older ? run : -run)).clamp(0.0, at.maxScrollExtent),
+      );
+      return KeyEventResult.handled;
+    }
+    final step = at.viewportDimension * .4;
+    final to = ((_to ?? at.pixels) + (older ? step : -step)).clamp(
+      0.0,
+      at.maxScrollExtent,
+    );
+    if (_to == to) return KeyEventResult.handled;
+    _to = to;
+    if (PaMotion.of(context).reduceMotion) {
+      _scroll.jumpTo(to);
+      _to = null;
+    } else {
+      unawaited(
+        _scroll
+            .animateTo(to, duration: KMotion.focus, curve: Curves.easeOut)
+            .whenComplete(() {
+              if (_to == to) _to = null;
+            }),
+      );
+    }
+    return KeyEventResult.handled;
   }
 
   int _index(int i, int count) => widget.thread == null ? count - 1 - i : i;

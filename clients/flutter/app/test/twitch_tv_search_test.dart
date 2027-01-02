@@ -87,5 +87,16 @@ void main() {
     await settle(t, 4);
     expect(button, findsNothing);
     expect(on('twitch-search-field'), isTrue);
+
+    // BUG-823: under the field the first button is first.
+    await t.enterText(
+      find.byKey(const ValueKey('twitch-search-field')),
+      'somebody_new',
+    );
+    await settle(t, 6);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(on('twitch-add-by-name'), isTrue);
+    await press(t, LogicalKeyboardKey.arrowUp);
+    expect(on('twitch-search-field'), isTrue);
   });
 }
