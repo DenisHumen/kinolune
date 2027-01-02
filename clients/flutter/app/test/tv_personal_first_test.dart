@@ -6,6 +6,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -13,6 +14,22 @@ import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
+
+/// The core makes the key of a PIN for a second, and tells of the library
+/// before it is given back.
+class _SlowKey extends FakePersonalMedia {
+  @override
+  Future<PersonalLibrary> createLibrary(
+    String name, {
+    PersonalLock lock = PersonalLock.none,
+    String? secret,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final made = await super.createLibrary(name, lock: lock, secret: secret);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return made;
+  }
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -151,7 +168,7 @@ void main() {
 
   testWidgets('a library with a PIN made with a remote', (t) async {
     setSurface(t, const Size(960, 540), dpr: 2);
-    final personal = FakePersonalMedia();
+    final personal = _SlowKey();
     final s = await demoServices(personal: personal);
     await t.pumpWidget(
       testApp(s, formFactor: FormFactor.tv, section: Section.personal),
@@ -197,7 +214,7 @@ void main() {
       }
       await settle(t, 6);
     }
-    await settle(t, 10);
+    await settle(t, 40);
     expect(page, findsOneWidget);
     final now = FocusManager.instance.primaryFocus;
     debugPrint('NOW $now ${now?.ancestors.take(6).toList()}');
