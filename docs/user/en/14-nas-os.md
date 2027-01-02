@@ -121,7 +121,7 @@ The Kinolune server is already running on this system and has no sign-in of its 
 |---|---|---|
 | `Media` | films, shows and music for the Kinolune server | every user of the system |
 | `Users/<name>` | a personal folder | only that user |
-| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone |
+| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone; one person gets at most a third of the disk, or as much as the copies already take |
 
 Connecting:
 

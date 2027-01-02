@@ -315,7 +315,10 @@ func (f *FS) private(dir string) error {
 }
 
 // touch: the month in the trash counts from the time of access, as Samba's
-// recycle sets it. The time of the change stays.
+// recycle sets it, or from the last rename. The time of the change stays.
+// Only the owner may set times (BUG-867): a file of somebody else in a deleted
+// folder is renamed and back, which says the same to emptyTrash. What lies in
+// a folder where the person may not write keeps its old times.
 func (f *FS) touch(p string) {
 	fi, err := f.root.Lstat(p)
 	if err != nil {
@@ -326,8 +329,11 @@ func (f *FS) touch(p string) {
 			f.touch(path.Join(p, e.Name()))
 		}
 	}
-	if fi.Mode()&fs.ModeSymlink == 0 {
-		_ = f.root.Chtimes(p, time.Now(), fi.ModTime())
+	if fi.Mode()&fs.ModeSymlink == 0 && f.root.Chtimes(p, time.Now(), fi.ModTime()) == nil || fi.IsDir() {
+		return
+	}
+	if other := f.free(p); rename(f, p, f, other) == nil {
+		_ = rename(f, other, f, p)
 	}
 }
 
