@@ -30,9 +30,9 @@ iso:
 iso-boot iso:
     tests/iso-boot.sh {{iso}}
 
-# Update agent (alpha-updated) Go checks: gofmt, vet, tests on a fake bootc
+# Update agent (alpha-updated) Rust checks: fmt, clippy, tests on a fake bootc
 updated-test:
-    cd updated && test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+    cd updated && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 
 # Admin backend (alpha-admin) Go checks: gofmt, vet, tests on fake D-Bus services
 admin-test:

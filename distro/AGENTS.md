@@ -50,7 +50,7 @@ distro/tests/wifi-hwsim-vm.sh FEDORA_CLOUD.qcow2 nm_probe  # ~10 мин: Wi-Fi �
 shellcheck distro/scripts/*.sh distro/tests/*.sh       # если установлен
 just distro::installer-test                            # Go: установщик и TUI (DIST-004…006; эталоны экранов: go test ./internal/tui -update)
 just distro::installer-tui-demo                        # TUI на снимке дисков, пробный запуск (без root)
-just distro::updated-test                              # Go: агент обновлений alpha-updated на fake bootc (DIST-009)
+just distro::updated-test                              # Rust: агент обновлений alpha-updated на fake bootc (DIST-009, DIST-081)
 ```
 
 Локальные артефакты (диски, ключи SSH, логи) — в `distro/.work/`, он в `.gitignore`.

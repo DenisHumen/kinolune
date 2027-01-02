@@ -33,7 +33,9 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /distro/updated
     schedule:
       interval: weekly
       day: monday

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-# Go checks for the NAS OS Go modules: the installer (DIST-004+, unit tests on
-# recorded lsblk/udev fixtures), the update agent alpha-updated (DIST-009,
-# tests on a fake bootc) and the admin backend alpha-admin (DIST-013, tests on
+# Checks for the programs of the NAS OS: the installer (DIST-004+, unit tests on
+# recorded lsblk/udev fixtures), the update agent alpha-updated (DIST-009, in
+# Rust since DIST-081, tests on a fake bootc) and the admin backend alpha-admin (DIST-013, tests on
 # fake D-Bus services on a private bus) and the terminal interface
 # kinolune-console (DIST-039, screens against a fake alpha-admin). Nothing here touches real disks,
 # bootc or the system bus.
@@ -53,14 +53,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          go-version-file: distro/updated/go.mod
-          cache-dependency-path: distro/updated/go.mod
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - run: go vet ./...
-      - run: go test -race ./...
+          workspaces: distro/updated
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-deny@0.20.2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      # Its own Cargo.lock: deps.yml looks at the root workspace only.
+      - run: cargo deny --locked --config ../../.cargo/deny.toml check
 
   admin:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}

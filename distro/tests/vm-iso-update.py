@@ -306,10 +306,10 @@ def overlay():
     d = f"{OUT}/overlay"
     sh(f"mkdir -p {d}")
     distro = os.path.join(os.path.abspath(A.overlay), "distro")
-    sh(f"cd {distro}/updated && CGO_ENABLED=0 GOOS=linux go build -trimpath -o {d}/alpha-updated ./cmd/alpha-updated")
+    sh(["docker", "build", "-q", "-t", "kl-iso-update-agent", "--target", "updated-build", "-f", f"{distro}/Containerfile", distro], timeout=3600)
     sh(f"cp -r {distro}/rootfs {d}/")
     with open(f"{d}/Containerfile", "w") as f:
-        f.write(f"FROM {A.image}\nCOPY rootfs/ /\nCOPY alpha-updated /usr/libexec/alpha/alpha-updated\n"
+        f.write(f"FROM {A.image}\nCOPY rootfs/ /\nCOPY --from=kl-iso-update-agent /out/alpha-updated /usr/libexec/alpha/alpha-updated\n"
                 "RUN chmod 0755 /usr/libexec/alpha/* && systemctl mask boot.automount && "
                 "{ ! [ -e /usr/share/alpha/selinux/kinolune-passwd.cil ] || semodule -n -i /usr/share/alpha/selinux/*.cil; }\n")
     sh(["docker", "build", "-q", "-t", "kl-iso-update-overlay", "-f", f"{d}/Containerfile", d])

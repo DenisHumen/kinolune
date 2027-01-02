@@ -13,19 +13,29 @@
 # Bump it deliberately (one PR per bump) and re-run the VM checks in distro/README.md.
 ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3dd81009bb150704183aacd8fb37eba15a1f847c16
 
-# Our Go daemons are built with the Go toolchain of the same pinned Fedora base
-# (no second base image to pin); only the static binaries reach the OS image.
-# alpha-updated has no third-party modules, so the build needs no module proxy.
-FROM ${BASE_IMAGE} AS go-build
+# The update agent (DIST-009, DIST-081) is built with the Rust toolchain of the
+# same pinned Fedora base (no second base image to pin); only the binary and the
+# licences of the crates in it reach the OS image. It has its own Cargo.lock, so
+# this stage needs nothing outside distro/. In bootc images /root is a symlink
+# into /var (empty at build time), so Cargo keeps its files in /tmp.
+FROM ${BASE_IMAGE} AS updated-build
 # hadolint ignore=DL3041
-RUN dnf -y install --setopt=install_weak_deps=False golang && dnf clean all
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
 COPY updated/ /src/updated/
-# In bootc images /root is a symlink into /var (empty at build time), so the
-# default ~/.cache/go-build cannot be created: keep Go's cache and GOPATH in /tmp.
-ENV GOCACHE=/tmp/go-cache GOPATH=/tmp/go
+ENV CARGO_HOME=/tmp/cargo CARGO_TARGET_DIR=/tmp/target CARGO_TERM_COLOR=never
 RUN cd /src/updated && \
-    CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath \
-    go build -ldflags=-s -o /out/alpha-updated ./cmd/alpha-updated
+    cargo build --locked --release -j 4 && \
+    install -D -m 0755 /tmp/target/release/alpha-updated /out/alpha-updated && \
+    cargo tree --locked -e normal --prefix none | awk '/^[^ ]+ v/ { print $1 "-" substr($2, 2) }' | sort -u | \
+    while read -r crate; do \
+        for f in "${CARGO_HOME}"/registry/src/*/"${crate}"/LICEN[CS]E* \
+                 "${CARGO_HOME}"/registry/src/*/"${crate}"/COPYING* \
+                 "${CARGO_HOME}"/registry/src/*/"${crate}"/NOTICE*; do \
+            [ ! -f "${f}" ] || install -D -m 0644 "${f}" "/out/licenses/${crate}/$(basename "${f}")"; \
+        done; \
+    done; \
+    rm -rf /tmp/target "${CARGO_HOME}" && \
+    ls /out/licenses/tokio-*/LICENSE
 
 # Admin backend (DIST-013), built with the Go toolchain of the same pinned
 # Fedora base; only the binaries reach the OS image. alpha-admin is static;
@@ -219,7 +229,8 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
 
 COPY --from=desktop-shared /out/ /
 COPY desktop/rootfs/ /
-COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY --from=updated-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY --from=updated-build /out/licenses/ /usr/share/licenses/alpha-updated/
 COPY keys/ /usr/share/alpha/keys/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev
@@ -339,7 +350,8 @@ RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/lo
 
 COPY rootfs/ /
 # Update agent (DIST-009), see distro/updated/README.md.
-COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY --from=updated-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY --from=updated-build /out/licenses/ /usr/share/licenses/alpha-updated/
 # Admin backend (DIST-013), see distro/admin/README.md.
 COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-files /out/alpha-admin-priv /out/alpha-notify /usr/libexec/alpha/
 # Terminal interface (DIST-039), see distro/console/README.md.

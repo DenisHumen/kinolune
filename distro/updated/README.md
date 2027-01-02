@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# distro/updated — `alpha-updated`, агент обновлений NAS-ОС (Go)
+# distro/updated — `alpha-updated`, агент обновлений NAS-ОС (Rust)
 
 Демон проверяет, скачивает и ставит новые образы ОС через штатный `bootc`, умеет откатываться и перезагружает машину только в окне обслуживания, когда никто ничего не смотрит. Архитектура — [исследование 05 §4.1–4.2](../../docs/research/05-nas-linux-distro.md), решения — [ADR-0164](../../docs/adr/0164-alpha-updated-agent.md), фаза 0 — [ADR-0010](../../docs/adr/0010-nas-os-phase0.md).
 
@@ -101,7 +101,7 @@ bootc пишет найденное при проверке к тому обра
 - Последнее решение видно в `GET /v1/status` → `update.rollout` (`allowed`, `reason`: `cohort`, `not-released`, `halted`, `no-manifest`; когорта, процент, заметка).
 - Окно обслуживания и вето медиасервера (ниже) действуют как раньше.
 
-Подпись: minisign, ключи в `/usr/share/alpha/keys/channels.pub` (флаг `-channels-key`; несколько ключей — по строке). Проверка — свой код на стандартной библиотеке Go (`internal/rollout`: Ed25519 и BLAKE2b-512 по RFC 7693), подписи и «ED», и «Ed». **Без файла ключа раскатка выключена** и агент ставит всё, что найдёт, как до DIST-012. Ключ кладётся в `distro/keys/channels.pub`, и образ берёт его оттуда.
+Подпись: minisign, ключи в `/usr/share/alpha/keys/channels.pub` (флаг `-channels-key`; несколько ключей — по строке). Проверка — крейт `minisign-verify` (`src/rollout.rs`), подписи и «ED», и «Ed». **Без файла ключа раскатка выключена** и агент ставит всё, что найдёт, как до DIST-012. Ключ кладётся в `distro/keys/channels.pub`, и образ берёт его оттуда.
 
 Выпуск: `distro/scripts/channel-manifest.sh <канал> <digest> <версия> <процент> [заметка]` или `<канал> --halt [заметка]` пишет и подписывает `config/os-channels/<канал>.json`. После коммита `tools/release/pages_manifests.sh` проверяет подпись и кладёт пару на Pages.
 
@@ -206,13 +206,13 @@ journalctl -b -u alpha-var-restore
 
 ## Журнал
 
-Структурированный JSON (`log/slog`) в stderr → journald: `journalctl -u alpha-updated -o cat | jq`. Поля: `msg`, `op`, `auto`, `duration`, `digest`, `version`, `err`, для API — `method`, `path`, `uid`, `gid`, `pid`. Уровень — `-log-level`.
+Структурированный JSON в stderr, вид строк — как у `log/slog` из Go → journald: `journalctl -u alpha-updated -o cat | jq`. Поля: `msg`, `op`, `auto`, `duration`, `digest`, `version`, `err`, для API — `method`, `path`, `uid`, `gid`, `pid`. Уровень — `-log-level`.
 
 ## Файлы и юниты
 
 | Путь | Что |
 |---|---|
-| `/usr/libexec/alpha/alpha-updated` | статический бинарник (собирается в стадии `go-build` образа из этой папки) |
+| `/usr/libexec/alpha/alpha-updated` | бинарник (собирается в стадии `updated-build` образа из этой папки) |
 | `/usr/lib/systemd/system/alpha-updated.{service,socket}` | демон и его сокет; оба включены preset-ом |
 | `/usr/lib/sysusers.d/alpha.conf` | группа `alpha-admin` |
 | `/var/lib/alpha/updated/` | `settings.json`, `state.json` (`StateDirectory=`, 0700) |
@@ -225,17 +225,24 @@ journalctl -b -u alpha-var-restore
 
 ```bash
 cd distro/updated
-gofmt -l . ; go vet ./... && go test -race ./...     # или: just distro::updated-test
+cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked     # или: just distro::updated-test
+cargo deny --config ../../.cargo/deny.toml check     # лицензии и уязвимости
 ```
 
-Только стандартная библиотека Go, внешних модулей нет. Тесты не трогают настоящий bootc:
+До DIST-081 агент был написан на Go. Сокет, JSON, файлы, коды ошибок и строки журнала остались прежними: старая и новая версия читают файлы друг друга, поэтому откат ОС на образ с агентом на Go безопасен.
 
-- `internal/fakebootc` — bootc в памяти: реестр, booted/staged/rollback, `--download-only` с блокировкой, перезагрузка, откат greenboot, ошибки по команде; `bootc status` отдаётся в настоящем JSON-формате;
-- `internal/bootc` — разбор `bootc status --format=json` (пример в `testdata/`), аргументы команд, запуск настоящего процесса на shell-скрипте вместо bootc;
-- `internal/agent` — проверка, загрузка, применение, откат, более новая версия при уже скачанной (`newer_test.go`), ошибки, «одна операция», смена канала, сохранение настроек и состояния, окно обслуживания, вето во время просмотра;
-- `internal/api` — все маршруты через настоящий unix-сокет, коды ошибок, журнал с uid клиента;
-- `internal/varsnap` — снапшот, маркер, откат при загрузке, хранение трёх, отказы (btrfs эмулируется каталогами), разбор fstab, mountinfo и `ostree=`;
-- `internal/settings` — окна (в том числе через полночь), проверка значений, атомарная запись.
+Это отдельный Cargo-workspace со своим `Cargo.lock`, а не часть корневого. Так образ собирается из одной папки `distro/`, и правка ядра или медиасервера не пересобирает агента. Версии крейтов держим как в корневом `Cargo.lock`.
+
+Время — крейт `jiff`. Окно обслуживания считается в часовом поясе устройства. Тесты не трогают настоящий bootc:
+
+- `src/testing/fakebootc.rs` — bootc в памяти: реестр, booted/staged/rollback, `--download-only` с блокировкой, перезагрузка, откат greenboot, обрыв питания, ошибки по команде; `bootc status` отдаётся в настоящем JSON-формате;
+- `src/bootc.rs` — разбор `bootc status --format=json` (пример в `testdata/`), аргументы команд, запуск настоящего процесса на shell-скрипте вместо bootc;
+- `src/agent/tests/` — проверка, загрузка, установка, откат (`operations.rs`), окно обслуживания и вето (`scheduler.rs`), более новая версия при уже скачанной (`newer.rs`), более старая сборка и неудачная версия (`older.rs`), раскатка (`rollout.rs`), снапшоты `/var` (`var.rs`);
+- `src/api/tests.rs` — все маршруты через настоящий unix-сокет, коды ошибок, журнал с uid клиента, сокет сессии;
+- `src/varsnap/tests.rs` — снапшот, маркер, откат при загрузке, хранение трёх, отказы (btrfs эмулируется каталогами), разбор fstab, mountinfo и `ostree=`;
+- `src/veto/tests.rs` — медиасервер с закреплённым сертификатом, хранилища, звук и рабочий стол;
+- `src/rollout/tests.rs` — подписи настоящего minisign, когорты, кэш, чужой канал;
+- `src/settings.rs` — окна (в том числе через полночь), проверка значений, атомарная запись.
 
 ## Обновления из приложения (DIST-035)
 

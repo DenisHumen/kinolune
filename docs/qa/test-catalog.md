@@ -3410,7 +3410,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 | VARSNAP-04 | Снапшот не удался (нет места на корне) → перезагрузки нет, обновление остаётся staged, ошибка в update.last_error | — | — | — | — | — | — | — | 🤖 |
 | VARSNAP-05 | Настоящий откат greenboot (обновление с проваленной проверкой required.d) на реальном NAS → ОС и база вернулись, данные пула не тронуты | — | — | — | — | — | — | — | ⬜ |
 
-Автотесты: VARSNAP-01…04 — `distro/updated/internal/varsnap/varsnap_test.go`, `distro/updated/internal/agent/agent_test.go` (`TestApplySnapshotsVarThenConfirms`, `TestSnapshotFailureBlocksReboot` и др.); VARSNAP-01, VARSNAP-03 — QEMU, шаг 7 `distro/tests/vm-install.sh` (установка с `@var`, применение через агент, откат `bootc rollback` вместо greenboot).
+Автотесты: VARSNAP-01…04 — `distro/updated/src/varsnap/tests.rs`, `distro/updated/src/agent/tests/var.rs` (`a_snapshot_before_the_restart_and_the_marker_after_it`, `no_restart_without_the_snapshot` и др.); VARSNAP-01, VARSNAP-03 — QEMU, шаг 7 `distro/tests/vm-install.sh` (установка с `@var`, применение через агент, откат `bootc rollback` вместо greenboot).
 ## 26. Сайт (SITE-001)
 
 Сайт проекта на GitHub Pages (denishumen.github.io/kinolune/, ADR-0181). Колонки — браузер на этой платформе (на ТВ-платформах сайта нет: «—»).
