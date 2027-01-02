@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -218,5 +219,45 @@ func TestTrackerUnknownAmount(t *testing.T) {
 	// Past its expected time a task still claims at least a second.
 	if r := tr.Remaining(60000); r < time.Second {
 		t.Errorf("remaining %v", r)
+	}
+}
+
+// A copy that starts slow and ends fast: what is promised halfway is too long. Nobody minds that
+// in an installation of a minute; in one of ten minutes it is a wrong clock.
+func TestCheckRecordingSlackOfShortInstallations(t *testing.T) {
+	recording := func(seconds int64) []Event {
+		var evs []Event
+		const total = 1000
+		add := func(at int64, kind string, step StepID, done int64) {
+			evs = append(evs, Event{At: at, Kind: kind, Step: step, Done: done, Total: total, Bytes: step == StepCopy})
+		}
+		end := seconds * 1000
+		for _, s := range Steps {
+			if s == StepCopy {
+				add(0, EventStart, s, 0)
+				for i := int64(1); i <= 100; i++ {
+					done := i * 7 // 350 of 1000 halfway: as much again is promised almost twice
+					if i > 50 {
+						done = 350 + (i-50)*13
+					}
+					add(end*i/100, EventProgress, s, done)
+				}
+				add(end, EventDone, s, total)
+				continue
+			}
+			at := int64(0)
+			if len(evs) > 0 {
+				at = evs[len(evs)-1].At
+			}
+			add(at, EventStart, s, 0)
+			add(at, EventDone, s, total)
+		}
+		return evs
+	}
+	if err := CheckRecording(recording(30), io.Discard); err != nil {
+		t.Errorf("a short installation: %v", err)
+	}
+	if err := CheckRecording(recording(600), io.Discard); err == nil || !strings.Contains(err.Error(), "halfway") {
+		t.Errorf("a long installation with a wrong clock passes: %v", err)
 	}
 }
