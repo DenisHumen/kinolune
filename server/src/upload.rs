@@ -29,7 +29,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
 use crate::http::PeerAddr;
-use crate::libraries::{Libraries, LibraryEvent};
+use crate::libraries::Libraries;
 use crate::media::catalog_error;
 
 /// The longest piece in one request.
