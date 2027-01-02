@@ -269,6 +269,10 @@ impl SharedCache {
 }
 
 impl ProviderCache for SharedCache {
+    fn asks_further(&self) -> bool {
+        !self.sources.is_empty()
+    }
+
     fn get(&self, key: &str) -> Result<Option<CacheEntry>, CacheError> {
         let own = self.own.get(key)?;
         if self.sources.is_empty()
