@@ -140,7 +140,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -727356431;
+  int get rustContentHash => 1572375829;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -4112,6 +4112,13 @@ abstract class RustLibApi extends BaseApi {
     required String path,
     required bool series,
     PlatformInt64? tmdbId,
+  });
+
+  Future<CoreServerAdmin> crateApiServerFamilyServerOwnerSignIn({
+    required CoreSources sources,
+    required PlatformInt64 sourceId,
+    required String name,
+    required String password,
   });
 
   Future<CoreServerProbe> crateApiServerAdminServerProbe({
@@ -34189,6 +34196,49 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<CoreServerAdmin> crateApiServerFamilyServerOwnerSignIn({
+    required CoreSources sources,
+    required PlatformInt64 sourceId,
+    required String name,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSources(
+            sources,
+            serializer,
+          );
+          sse_encode_i_64(sourceId, serializer);
+          sse_encode_String(name, serializer);
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 789,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin,
+          decodeErrorData: sse_decode_core_server_admin_error,
+        ),
+        constMeta: kCrateApiServerFamilyServerOwnerSignInConstMeta,
+        argValues: [sources, sourceId, name, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiServerFamilyServerOwnerSignInConstMeta =>
+      const TaskConstMeta(
+        debugName: "server_owner_sign_in",
+        argNames: ["sources", "sourceId", "name", "password"],
+      );
+
+  @override
   Future<CoreServerProbe> crateApiServerAdminServerProbe({
     required String address,
     String? expectedFingerprint,
@@ -34202,7 +34252,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 789,
+            funcId: 790,
             port: port_,
           );
         },
@@ -34233,7 +34283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 790,
+            funcId: 791,
           )!;
         },
         codec: SseCodec(
@@ -34262,7 +34312,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 791,
+            funcId: 792,
           )!;
         },
         codec: SseCodec(
@@ -34292,7 +34342,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 792,
+              funcId: 793,
               port: port_,
             );
           },
@@ -34331,7 +34381,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 793,
+            funcId: 794,
             port: port_,
           );
         },
@@ -34365,7 +34415,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 794,
+            funcId: 795,
           )!;
         },
         codec: SseCodec(
@@ -34401,7 +34451,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 795,
+            funcId: 796,
             port: port_,
           );
         },
@@ -34442,7 +34492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 796,
+            funcId: 797,
             port: port_,
           );
         },
@@ -69410,7 +69460,9 @@ class CoreLibraryImpl extends RustOpaque implements CoreLibrary {
   /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
   /// shows: to the trash of each source (30 days), or for good with
   /// `permanent`; the library forgets the items. Fails with `read_only`
-  /// before anything goes when a source cannot be written, and with
+  /// before anything goes when a source cannot be written, with
+  /// `delete_off` when its owner switched deleting off, with `signed_out`
+  /// when the session of the source ended, and with
   /// `file_in_use` when a file stays open on the server: the app closes
   /// its own first (BUG-204).
   Future<CoreDeleteReport> libraryDelete({
@@ -71397,7 +71449,8 @@ class CoreServerAdminImpl extends RustOpaque implements CoreServerAdmin {
     contentKind: contentKind,
   );
 
-  /// `https://host:port`.
+  /// `https://host:port` of the server at home, whatever way the session
+  /// goes.
   String address() => RustLib.instance.api
       .crateApiServerAdminCoreServerAdminAddress(that: this);
 

@@ -526,6 +526,8 @@ final class PlayerModel: ObservableObject {
             fail(String(localized: "«\(target.sourceName)» does not answer. Check that it is on."), why: why, details: details)
             waitForSource(wasAway: true)
         case let .notFound(details):
+            // BUG-905: the library still shows what is gone there.
+            NotificationCenter.default.post(name: .mediaFileGone, object: target.sourceId)
             fail(String(localized: "The file is no longer on «\(target.sourceName)»."), why: why, details: details)
         case let .failed(details):
             fail(Self.notOpened, why: why, details: details)

@@ -336,7 +336,7 @@ Future<void> _ownServer(
       ..kinolune = own
       ..remoteAccess = CoreRemoteAccessLink(own.core)
       // SRV-021: setting the own server up from the app.
-      ..serverSetup = const CoreServerSetupLink()
+      ..serverSetup = CoreServerSetupLink(own.core)
       // SRV-023: «Найден новый сервер» with the app closed (desktop agent on
       // Linux, LAN check on Android).
       ..serverNotices = ServerNotices(

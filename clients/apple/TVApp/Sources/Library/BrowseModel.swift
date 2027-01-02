@@ -32,6 +32,10 @@ final class BrowseModel: ObservableObject {
     var onOpened: ((ProfileService?) async -> Void)?
     /// Grows with every ``clear()``: what was read before it is dropped.
     private var clears = 0
+    /// Loads that began, and the last of them that is on the screen: one that
+    /// was overtaken does not put the old lists back.
+    private var loads = 0
+    private var shownLoad = 0
 
     /// PKG-013: the demo of this build, nil without clips in it.
     private let bundledDemo: DemoLibrary?
@@ -83,12 +87,24 @@ final class BrowseModel: ObservableObject {
         return try CoreLibrary(path: path)
     }
 
-    /// Opens the library (once) and loads every list.
-    func load() async {
+    /// `items` in the order of `shown`; new ones after them.
+    nonisolated static func inPlace(_ items: [TVItem], as shown: [TVItem]) -> [TVItem] {
+        guard !shown.isEmpty else { return items }
+        let place = Dictionary(shown.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.enumerated().sorted {
+            (place[$0.element.id] ?? shown.count + $0.offset) < (place[$1.element.id] ?? shown.count + $1.offset)
+        }.map(\.element)
+    }
+
+    /// Opens the library (once) and loads every list. With `keepOrder` the
+    /// walls do not move under the remote while titles are still found.
+    func load(keepOrder: Bool = false) async {
         let open = self.open
         let existing = library
         let rows = Self.rowLimit
         let clears = self.clears
+        loads += 1
+        let mine = loads
         // The settings of the profile first: one of them is the order.
         let tried: Result<(LibraryBrowsing, [String: String?]), Error> =
             await Task.detached(priority: .userInitiated) {
@@ -127,17 +143,18 @@ final class BrowseModel: ObservableObject {
                 }
             }.value
         // The demo was opened or left meanwhile: its own load follows.
-        guard demo === self.demo else { return }
+        guard demo === self.demo, mine > shownLoad else { return }
         switch result {
         case let .success((lib, home, movies, shows, isDemo)):
             library = lib
             guard clears == self.clears else { return }
             // The setting changed meanwhile: its own load brings the order.
             guard watchedLast == settings.watchedLast else { return }
+            shownLoad = mine
             if !isDemo, self.demo != nil { self.demo = nil }
             self.home = home
-            self.movies = movies
-            self.shows = shows
+            self.movies = keepOrder ? Self.inPlace(movies, as: self.movies) : movies
+            self.shows = keepOrder ? Self.inPlace(shows, as: self.shows) : shows
             phase = .ready
         case let .failure(error):
             guard clears == self.clears else { return }
@@ -213,7 +230,7 @@ final class BrowseModel: ObservableObject {
 
     /// The item as the lists have it, without asking the library.
     func known(_ id: String) -> TVItem? {
-        let lists = [home.continueWatching, home.recentMovies, home.recentShows, movies, shows]
+        let lists = [home.continueWatching, home.recentMovies, home.recentShows, home.favorites, movies, shows]
         for list in lists + home.playlists.map(\.items) {
             if let item = list.first(where: { $0.id == id }) { return item }
         }

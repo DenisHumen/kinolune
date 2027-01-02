@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use pa_anime_mappings::MappingIndex;
 use pa_metadata::http::UreqTransport;
 
-use crate::{AnimeDb, AnimeDbOrigin, AnimeLists, AnimeTitles};
+use crate::{AnimeDb, AnimeLists, AnimeTitles};
 
 /// The folder of the updates next to the provider cache.
 #[must_use]
@@ -52,30 +52,70 @@ pub fn refresh_lists(dir: &Path) {
     let _ = exclusive(|| lists.refresh(&transport(60), now(), false));
 }
 
+/// What was built last and what it was built from: reading and building take
+/// a moment, and a run follows every scan.
+type Cached<T> = Mutex<Option<(String, Arc<T>)>>;
+static LISTS: Cached<MappingIndex> = Mutex::new(None);
+static TITLES: Cached<AnimeTitles> = Mutex::new(None);
+
+fn cached<T>(
+    cache: &Cached<T>,
+    key: Option<String>,
+    build: impl FnOnce() -> Option<T>,
+) -> Option<Arc<T>> {
+    let key = key?;
+    let mut last = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((k, built)) = last.as_ref()
+        && *k == key
+    {
+        return Some(Arc::clone(built));
+    }
+    let built = Arc::new(build()?);
+    *last = Some((key, Arc::clone(&built)));
+    Some(built)
+}
+
+/// Whether the device has an Anime-Lists list.
+#[must_use]
+pub fn has_lists(dir: &Path) -> bool {
+    AnimeLists::new(dir).key().is_some()
+}
+
 /// The last downloaded Anime-Lists list; `None` before the first download.
 #[must_use]
 pub fn lists(dir: &Path) -> Option<Arc<MappingIndex>> {
-    AnimeLists::new(dir).load().ok().flatten().map(Arc::new)
+    let lists = AnimeLists::new(dir);
+    cached(&LISTS, lists.key(), || lists.load().ok().flatten())
 }
-
-/// The title index of the last database loaded: building it takes a moment,
-/// a run follows every scan.
-type Cached = ((AnimeDbOrigin, String), Arc<AnimeTitles>);
-static TITLES: Mutex<Option<Cached>> = Mutex::new(None);
 
 /// The title index of `db`; `None` when the device has no database.
 #[must_use]
 pub fn titles(db: &AnimeDb) -> Option<Arc<AnimeTitles>> {
-    let info = db.info()?;
-    let key = (info.origin, info.tag);
-    let mut cached = TITLES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((k, titles)) = cached.as_ref()
-        && *k == key
-    {
-        return Some(Arc::clone(titles));
+    cached(&TITLES, db.key(), || {
+        Some(AnimeTitles::new(db.load().ok().flatten()?.entries))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_did_not_change_is_built_once() {
+        let cache: Cached<u32> = Mutex::new(None);
+        let mut built = 0;
+        let mut get = |key: Option<&str>, made: Option<u32>| {
+            cached(&cache, key.map(str::to_owned), || {
+                built += 1;
+                made
+            })
+            .map(|v| *v)
+        };
+        assert_eq!(get(None, Some(1)), None);
+        assert_eq!(get(Some("a"), Some(1)), Some(1));
+        assert_eq!(get(Some("a"), Some(2)), Some(1));
+        assert_eq!(get(Some("b"), None), None);
+        assert_eq!(get(Some("b"), Some(3)), Some(3));
+        assert_eq!(built, 3);
     }
-    let loaded = db.load().ok().flatten()?;
-    let titles = Arc::new(AnimeTitles::new(loaded.entries));
-    *cached = Some(((loaded.info.origin, loaded.info.tag), Arc::clone(&titles)));
-    Some(titles)
 }

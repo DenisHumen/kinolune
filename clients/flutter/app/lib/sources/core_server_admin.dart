@@ -20,7 +20,9 @@ Future<T> _guard<T>(Future<T> Function() call) async {
 }
 
 class CoreServerSetupLink implements ServerSetupLink {
-  const CoreServerSetupLink();
+  const CoreServerSetupLink(this._sources);
+
+  final CoreSources _sources;
 
   @override
   Future<ServerCompat> compat(String address, {String? fingerprint}) =>
@@ -89,6 +91,22 @@ class CoreServerSetupLink implements ServerSetupLink {
       await CoreServerAdmin.signIn(
         address: address,
         fingerprint: fingerprint,
+        name: name,
+        password: password,
+      ),
+    ),
+  );
+
+  @override
+  Future<ServerSession> signInToSource({
+    required String sourceId,
+    required String name,
+    required String password,
+  }) => _guard(
+    () async => _CoreSession(
+      await serverOwnerSignIn(
+        sources: _sources,
+        sourceId: int.parse(sourceId),
         name: name,
         password: password,
       ),

@@ -25,10 +25,18 @@ pub enum Error {
     /// The active profile may not do this (a wrong PIN, LIB-012).
     #[error("denied: {0}")]
     Denied(String),
-    /// The source keeps its files: it is read-only, or its owner switched
-    /// deleting off (SRV-030).
-    #[error("{0}")]
-    ReadOnly(String),
+    /// The source keeps its files: it has no right to write there (SRV-030).
+    #[error("the source is read-only")]
+    ReadOnly {
+        /// The folder on the source, when it named one (BUG-904).
+        folder: Option<String>,
+    },
+    /// The owner of the source switched deleting off (BUG-904).
+    #[error("deleting is switched off at the source")]
+    DeleteOff,
+    /// The session of the source ended: sign in to it again (BUG-904).
+    #[error("signed out: {0}")]
+    SignedOut(String),
     /// The source is too old for this; it has to be updated (SRV-030).
     #[error("{0}")]
     Outdated(String),
@@ -77,7 +85,9 @@ impl Error {
             Self::NotFound(_) => "not_found",
             Self::Invalid(_) => "invalid",
             Self::Denied(_) => "denied",
-            Self::ReadOnly(_) => "read_only",
+            Self::ReadOnly { .. } => "read_only",
+            Self::DeleteOff => "delete_off",
+            Self::SignedOut(_) => "signed_out",
             Self::Outdated(_) => "outdated",
             Self::FileInUse(_) => "file_in_use",
             Self::Sync(_) => "sync",
@@ -195,7 +205,9 @@ mod tests {
             Error::NotFound("x".into()),
             Error::Invalid("x".into()),
             Error::Denied("x".into()),
-            Error::ReadOnly("x".into()),
+            Error::ReadOnly { folder: None },
+            Error::DeleteOff,
+            Error::SignedOut("x".into()),
             Error::Outdated("x".into()),
             Error::FileInUse("x".into()),
             Error::Sync("x".into()),

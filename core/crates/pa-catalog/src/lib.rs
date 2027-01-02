@@ -230,7 +230,7 @@ pub use connect::{
 };
 pub use content_kind::{FolderKind, OwnVideo};
 pub use db_settings::DbSettings;
-pub use delete::{DeleteReport, DeleteTargets, SourceDeletion};
+pub use delete::{DeleteReport, DeleteTargets, MediaSource, SourceDeletion};
 pub use details::{Credit, ExternalId, Extra, FieldSource, FileRef, ItemDetails, Rating, TechInfo};
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,
@@ -261,7 +261,7 @@ pub use music::MusicTrack;
 pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
-pub use news::{Heard, News};
+pub use news::{Heard, News, follow_source};
 pub use pa_ai;
 pub use pa_anime_mappings;
 pub use pa_disc_drive;
