@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-060: Flatpak connects the sources of remotes.d only when root opens its storage.
+# Without files there (see "Программы" in distro/desktop/README.md) nothing runs. Flatpak remembers what it connected: a source a person removed stays removed.
+[Unit]
+Description=Kinolune OS: source of programs for Discover
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+RequiresMountsFor=/var/lib/flatpak
+ConditionDirectoryNotEmpty=|/usr/share/flatpak/remotes.d
+ConditionDirectoryNotEmpty=|/etc/flatpak/remotes.d
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak remotes --system
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+# The program leaves at once when the person has pressed "Finish" or "Not now".
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Name[ru]=Приветствие
+Name[uk]=Вітання
+Exec=/usr/bin/kinolune-welcome --autostart
+Icon=app.kinolune
+OnlyShowIn=KDE;

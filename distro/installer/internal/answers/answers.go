@@ -42,7 +42,9 @@ const (
 
 // Answers is the whole answer file. Field names are the JSON contract.
 type Answers struct {
-	Version  int     `json:"version"`
+	Version int `json:"version"`
+	// Edition is server or desktop; empty: the one of the medium.
+	Edition  string  `json:"edition,omitempty"`
 	Disk     Disk    `json:"disk"`
 	Hostname string  `json:"hostname,omitempty"`
 	User     User    `json:"user"`
@@ -54,6 +56,11 @@ type Answers struct {
 	// (`--root-ssh-authorized-keys`). Meant for CI and power users.
 	RootSSHAuthorizedKeys []string `json:"root_ssh_authorized_keys,omitempty"`
 	Language              string   `json:"language,omitempty"`
+	// Only for Desktop: what opens at the start (tv, desktop), the keyboard
+	// layouts ("us,ua", the first one is active) and the time zone.
+	Start    string `json:"start,omitempty"`
+	Keyboard string `json:"keyboard,omitempty"`
+	Timezone string `json:"timezone,omitempty"`
 }
 
 // Disk selects the system disk and its layout.
@@ -73,7 +80,8 @@ type Disk struct {
 	Encrypt bool `json:"encrypt,omitempty"`
 }
 
-// User is the first (admin) account. It joins the wheel group.
+// User is the first (admin) account. It joins the wheel group, on Desktop the
+// group kinolune as well: that is who the computer signs in.
 type User struct {
 	Name     string `json:"name"`
 	FullName string `json:"full_name,omitempty"`
@@ -102,7 +110,7 @@ type Image struct {
 	// "containers-storage:<ref>". Default: containers-storage:<Target>.
 	Source string `json:"source,omitempty"`
 	// Target is the registry reference `bootc upgrade` follows. It must be a
-	// registry, never a local path (05 §2.4). Default: DefaultImageRepo:<channel>.
+	// registry, never a local path (05 §2.4). Default: ImageRepo:<channel>.
 	Target string `json:"target,omitempty"`
 	// Channel is stable (default) or beta; used to build the default Target.
 	Channel string `json:"channel,omitempty"`
@@ -130,9 +138,13 @@ func (i Image) SignaturePolicyAuto() bool { return i.EnforceSignaturePolicy == n
 // SourceRef is Source without the containers-storage: transport.
 func (i Image) SourceRef() string { return strings.TrimPrefix(i.Source, transportContainer) }
 
-// Load parses an answer file, applies defaults and validates it. Unknown
-// fields are an error: a typo must not silently fall back to a default.
-func Load(r io.Reader) (*Answers, error) {
+// Load is LoadFor a medium with Server.
+func Load(r io.Reader) (*Answers, error) { return LoadFor(r, EditionServer) }
+
+// LoadFor parses an answer file for a medium with this edition, applies
+// defaults and validates it. Unknown fields are an error: a typo must not
+// silently fall back to a default.
+func LoadFor(r io.Reader, edition string) (*Answers, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -146,6 +158,9 @@ func Load(r io.Reader) (*Answers, error) {
 	if dec.More() {
 		return nil, errors.New("answer file: trailing data after the JSON object")
 	}
+	if err := a.SetEdition(edition); err != nil {
+		return nil, fmt.Errorf("answer file: %w", err)
+	}
 	a.ApplyDefaults()
 	if err := a.Validate(); err != nil {
 		return nil, err
@@ -156,11 +171,12 @@ func Load(r io.Reader) (*Answers, error) {
 // ApplyDefaults fills every optional field.
 func (a *Answers) ApplyDefaults() {
 	if a.Hostname == "" {
-		a.Hostname = DefaultHostname
+		a.Hostname = HostnameOf(a.Edition)
 	}
 	if a.Language == "" {
 		a.Language = DefaultLanguage
 	}
+	a.editionDefaults()
 	if a.Disk.DataPartition {
 		if a.Disk.RootSizeGiB == 0 {
 			a.Disk.RootSizeGiB = DefaultRootSizeGiB
@@ -176,7 +192,7 @@ func (a *Answers) ApplyDefaults() {
 		a.Image.Channel = DefaultChannel
 	}
 	if a.Image.Target == "" {
-		a.Image.Target = DefaultImageRepo + ":" + a.Image.Channel
+		a.Image.Target = ImageRepo(a.Edition) + ":" + a.Image.Channel
 	}
 	if a.Image.Source == "" {
 		a.Image.Source = transportContainer + a.Image.Target
@@ -217,6 +233,8 @@ func (a *Answers) Validate() error {
 	if a.Version != SchemaVersion {
 		bad("version: must be %d, got %d", SchemaVersion, a.Version)
 	}
+
+	a.checkEdition(bad)
 
 	// Disk.
 	switch {

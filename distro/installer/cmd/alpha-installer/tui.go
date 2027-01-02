@@ -194,6 +194,7 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 	lockPath := fs.String("lock", "/run/alpha-live/install.lock", "lock shared with the other consoles")
 	livePath := fs.String("save-local", "/root/"+tui.AnswerFileName, "answer file offered in the live system")
 	webState := fs.String("web-state", webStateFile, "show the address and the PIN of the web page from FILE")
+	editionArg := editionFlag(fs)
 	noSmart := fs.Bool("no-smart", false, "do not query SMART health")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -218,8 +219,12 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 		t.logPath = filepath.Join(os.TempDir(), "alpha-installer-install.log")
 	}
 
+	edition, err := chooseEdition(*editionArg, e.edition, t.dryRun)
+	if err != nil {
+		return err
+	}
 	release, _, _ := strings.Cut(version, "+") // the build is in the log and in "alpha-installer version"
-	opt := tui.Options{Version: release, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
+	opt := tui.Options{Version: release, Edition: edition, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
 		BIOS:    !t.dryRun && !e.uefi(),
 		Console: os.Getenv("TERM") == "linux",
 		Web:     func() *tui.WebState { return readWebState(*webState) }, WebPoll: 3 * time.Second,
@@ -231,7 +236,7 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 		}
 	}
 	if *answersPath != "" {
-		base, err := loadBase(*answersPath)
+		base, err := loadBase(*answersPath, edition)
 		if err != nil {
 			return err
 		}
@@ -257,7 +262,7 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 
 // loadBase reads an answer file for pre-filling: unknown fields are an
 // error, missing ones are fine (the screens ask for them).
-func loadBase(path string) (*answers.Answers, error) {
+func loadBase(path, edition string) (*answers.Answers, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -266,6 +271,9 @@ func loadBase(path string) (*answers.Answers, error) {
 	dec.DisallowUnknownFields()
 	var a answers.Answers
 	if err := dec.Decode(&a); err != nil {
+		return nil, fmt.Errorf("answer file %s: %w", path, err)
+	}
+	if err := a.SetEdition(edition); err != nil {
 		return nil, fmt.Errorf("answer file %s: %w", path, err)
 	}
 	return &a, nil

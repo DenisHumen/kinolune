@@ -64,6 +64,19 @@ class FakeRemoteAccess extends RemoteAccessLink {
     return own;
   }
 
+  /// What the system of the server tells, and the languages it was asked in.
+  List<ServerSystemNotice> system = [];
+  final languages = <String>[];
+
+  @override
+  Future<List<ServerSystemNotice>> systemNotices(
+    String sourceId, {
+    required String language,
+  }) async {
+    languages.add(language);
+    return system;
+  }
+
   /// Whether the other devices are let in; null: no family there.
   FamilyAccess? others;
 

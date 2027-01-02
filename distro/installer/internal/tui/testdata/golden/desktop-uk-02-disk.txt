@@ -1,0 +1,24 @@
+Kinolune OS Desktop 0.1.0  Встановлення                               Крок 2 з 8
+
+Диск для системи
+Виберіть диск. Усе, що на ньому є, буде стерто. Інші диски не змінюються.
+
+>   QEMU NVMe Ctrl  21 ГБ  NVMe          /dev/nvme0n1  S/N ...-sys
+    QEMU HARDDISK   34 ГБ  virtual SATA  /dev/sda      S/N ...0001
+    QEMU HARDDISK   34 ГБ  virtual SATA  /dev/sdb      S/N ...0002
+    QEMU HARDDISK   34 ГБ  virtual SATA  /dev/sdc      S/N ...0003
+
+● Диск порожній: /dev/nvme0n1
+
+Не пропонуються:
+  QEMU DVD-ROM 2,1 ГБ /dev/sr0: оптичний привід
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+↑↓ диск · Enter вибрати · R оновити · Esc назад · Ctrl+C вихід

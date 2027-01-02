@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# DSN-023: our own drawing of the parts that the login, lock and leave screens
+# of Plasma are made of. The names and properties are those of Plasma, the code
+# is ours. Found before the stock module through QML_IMPORT_PATH
+# (/etc/xdg/plasma-workspace/env/kinolune-look.sh, plasma-login.service.d).
+module org.kde.breeze.components
+ActionButton 254.0 ActionButton.qml
+Battery 254.0 Battery.qml
+Clock 254.0 Clock.qml
+RejectPasswordAnimation 254.0 RejectPasswordAnimation.qml
+RejectPasswordPathAnimation 254.0 RejectPasswordPathAnimation.qml
+SessionManagementScreen 254.0 SessionManagementScreen.qml
+UserDelegate 254.0 UserDelegate.qml
+UserList 254.0 UserList.qml
+WallpaperFader 254.0 WallpaperFader.qml
+singleton Look 254.0 Look.qml

@@ -150,6 +150,7 @@ function where(d) {
       button({ label: on ? t('act.change') : t('out.set_up'), small: true, testid: `out-${by}`, ariaLabel: `${on ? t('act.change') : t('out.set_up')}: ${title}`, onClick: () => form(s) })) : null);
   return panel({ title: t('out.where'), testid: 'notify-where' }, h('div.s-rows',
     row('globe', t('out.here'), t('out.here_text')),
+    row('play', t('out.app'), t('out.app_text')),
     row('doc', t('out.mail'), wayText(s.mail?.to, d.ways?.mail), 'mail', mailForm, Boolean(s.mail)),
     row('smartphone', t('out.phone'), wayText(s.ntfy_url && hostOf(s.ntfy_url), d.ways?.ntfy), 'ntfy', phoneForm, Boolean(s.ntfy_url))));
 }

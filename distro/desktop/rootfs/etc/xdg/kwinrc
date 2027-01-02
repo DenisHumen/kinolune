@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# Windows of the desktop for a new user (DSN-023, docs/design/os-v3, WP-3).
+# "blurEnabled" is not here on purpose: KWin itself keeps blur off where there is
+# no 3D, and a value here would force it on.
+[Effect-blur]
+BlurStrength=10
+NoiseStrength=0
+
+[Effect-overview]
+BorderActivate=9
+
+[Plugins]
+fadedesktopEnabled=true
+fallapartEnabled=false
+magiclampEnabled=false
+slideEnabled=false
+wobblywindowsEnabled=false
+
+[Tiling]
+padding=8
+
+[org.kde.kdecoration2]
+BorderSize=None
+BorderSizeAuto=false
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+library=org.kinolune.decoration
+theme=Kinolune

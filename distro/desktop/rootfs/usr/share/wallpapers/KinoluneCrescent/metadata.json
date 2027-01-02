@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
+        "Id": "KinoluneCrescent",
+        "License": "MPL-2.0",
+        "Name": "Crescent",
+        "Name[ru]": "Серп",
+        "Name[uk]": "Серп"
+    }
+}

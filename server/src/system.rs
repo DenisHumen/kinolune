@@ -174,13 +174,18 @@ impl axum::serve::Listener for Door {
 }
 
 /// What the door leads to: the whole API (`full`) as the person named in
-/// [`USER_HEADER`], and news about the people themselves.
-pub(crate) fn router(full: Router, auth: &Auth) -> Router {
+/// [`USER_HEADER`], news about the people themselves, and what the system
+/// wants its owner to know.
+pub(crate) fn router(full: Router, auth: &Auth, board: &crate::system_notices::Board) -> Router {
     let api = full.layer(middleware::from_fn_with_state(auth.clone(), vouch));
+    let notices = Router::new()
+        .route("/system/notices", put(crate::system_notices::bring))
+        .with_state(board.clone());
     Router::new()
         .route("/system/users", put(users))
         .route("/system/users/{name}/password-changed", post(password))
         .with_state(auth.clone())
+        .merge(notices)
         .fallback_service(api)
 }
 

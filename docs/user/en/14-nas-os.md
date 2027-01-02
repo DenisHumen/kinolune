@@ -27,7 +27,7 @@ If you already have a NAS or a Linux computer, you don't need this system: [your
 
 You can leave Secure Boot on: the system boots with it.
 
-The server converts 4K video with Intel graphics (built into the processor). AMD and NVIDIA graphics are not used for converting yet: the processor does it.
+The server converts 4K video with Intel graphics (built into the processor). With AMD or NVIDIA graphics the server does not convert video, and the processor does not do it either: a film is sent as it is, and no smaller copies are made. A device that cannot play such a film will not play it. If you need converting, choose a computer with Intel graphics.
 
 ## Download the ISO
 
@@ -193,7 +193,7 @@ Good for films and music when the disks were bought over the years. The admin pa
 
 The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).
 
-To get notices on your phone, install the [ntfy](https://ntfy.sh) app, subscribe to a topic of your own and put it in `/etc/alpha/notify.json` on the server: `{"ntfy_url": "https://ntfy.sh/<topic>"}`.
+The Kinolune app shows these notices at home by itself to those who manage the server: there is nothing to set up. To hear of them away from home, open “System → Notices” and connect your mail or a phone with the [ntfy](https://ntfy.sh) app. There you also choose what to be told about, and quiet hours.
 
 ## Updates and going back
 

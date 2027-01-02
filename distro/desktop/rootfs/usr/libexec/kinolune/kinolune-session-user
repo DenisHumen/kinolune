@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # Kinolune OS Desktop (DIST-042): who the machine logs in. The first person in
 # the group "kinolune"; without one a local user "viewer" joins it, created with
-# a locked password and no administrator rights. The installer does not know the
-# group yet: it has to put its user there (step 9 of the ADR), or "viewer" is
-# logged in instead.
+# a locked password and no administrator rights. The installer of the Desktop
+# edition puts its user there, so "viewer" is only for an image without one.
 # KINOLUNE_AUTOLOGIN=no in /etc/kinolune/session.conf shows the login screen. It
 # is ignored while nobody has a password: the screen could not be passed.
 # KL_ETC and KL_RUNDIR: other folders for the test.

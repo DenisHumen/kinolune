@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-062: what the server inside Desktop needs beside packages.txt, one per
+# line; the same programs as in ../packages.txt of Server. Nothing of it runs
+# until the server is turned on. Not here: apps in containers, UPS, Cockpit.
+
+# Shared folders and being seen by Windows
+samba
+samba-common-tools
+wsdd
+
+# Disks: health, software RAID, media archives, copies
+smartmontools
+mdadm
+snapraid
+restic
+
+# Libraries of our FFmpeg, hardware video of newer Intel graphics
+libdav1d
+zimg
+libva
+libvpl
+intel-vpl-gpu-rt
+
+# The window "Server setup" draws with these (it loads them itself, so nothing else asks for them)
+libwayland-client
+libwayland-egl
+libxkbcommon
+mesa-libEGL
+mesa-libGL
+fontconfig

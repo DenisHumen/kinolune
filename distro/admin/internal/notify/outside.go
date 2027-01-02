@@ -180,6 +180,45 @@ func (s Settings) wants(n Notice, at time.Time) (wants, now bool) {
 	return about == AboutDisks || !slices.Contains(s.Off, about), grave || !s.Quiet.At(at)
 }
 
+// ForApp is a notice as the media server gives it to the app at home.
+type ForApp struct {
+	ID    string           `json:"id"`
+	Level string           `json:"level"`
+	At    int64            `json:"at_ms"`
+	Texts map[string]Words `json:"texts"`
+}
+
+// Words of a notice in one language.
+type Words struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// mostForApp at once: the list is not the journal.
+const mostForApp = 20
+
+// App picks from list, the newest first, what the app at home tells now: not
+// read yet, of a wanted topic, and not waiting for the morning.
+func (s Settings) App(list []Notice, at time.Time) []ForApp {
+	out := []ForApp{}
+	for _, n := range list {
+		if wants, now := s.wants(n, at); n.Read || !wants || !now || len(out) == mostForApp {
+			continue
+		}
+		alarm := n.Alarm
+		if alarm.IsZero() {
+			alarm = n.First
+		}
+		a := ForApp{ID: n.ID, Level: n.Level, At: alarm.UnixMilli(), Texts: map[string]Words{}}
+		for lang := range texts {
+			title, body := Text(n, lang)
+			a.Texts[lang] = Words{title, body}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // Delivery is how one way out is doing.
 type Delivery struct {
 	// Sent: the alarm of a notice that has gone out, by its id.
