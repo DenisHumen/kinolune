@@ -30,8 +30,10 @@ type system struct {
 	offline bool
 	room    uint64
 	enabled map[string]bool
-	nested  bool // the app has made a subvolume
-	full    bool // no snapshot can be written back
+	nested  bool   // the app has made a subvolume
+	full    bool   // no snapshot can be written back
+	failed  string // a unit
+	pullErr error
 }
 
 var errPower = errors.New("the power is gone")
@@ -118,6 +120,11 @@ func (s *system) Run(ctx context.Context, _ string, name string, args ...string)
 		s.enabled[last] = true
 	case "systemctl disable":
 		delete(s.enabled, last)
+	case "systemctl is-enabled":
+		if !s.enabled[last] {
+			return "disabled\n", errors.New("exit status 1")
+		}
+		return "enabled\n", nil
 	case "systemctl start":
 		for _, a := range s.m.All() {
 			if a.Target() == last {
@@ -148,6 +155,8 @@ func (s *system) Run(ctx context.Context, _ string, name string, args ...string)
 			state, falls := "inactive", 0
 			if up, there := s.units[u]; up {
 				state = "active"
+			} else if u == s.failed {
+				state = "failed"
 			} else if there {
 				state, falls = "activating", 9
 			}
@@ -158,6 +167,8 @@ func (s *system) Run(ctx context.Context, _ string, name string, args ...string)
 			fmt.Fprintf(&b, "Id=%s\nLoadState=%s\nActiveState=%s\nNRestarts=%d\nMemoryCurrent=5\nCPUUsageNSec=[not set]\n\n", u, load, state, falls)
 		}
 		return b.String(), nil
+	case "podman pull":
+		return "", s.pullErr
 	case "podman image":
 		switch args[1] {
 		case "exists":
@@ -314,10 +325,10 @@ func TestInstall(t *testing.T) {
 func TestInstallTellsWhy(t *testing.T) {
 	s := newSystem(t)
 	for want, prepare := range map[string]func(a *App){
-		ErrImage:    func(a *App) { a.Services[0].Image = "nothing" },
-		ErrStart:    func(*App) { s.bad[digest("a")] = true },
-		ErrPoolAway: func(*App) {},
-		ErrNoRoom:   func(*App) { s.room = 1 << 30 },
+		ErrImage:      func(a *App) { a.Services[0].Image = "nothing" },
+		ErrStart:      func(*App) { s.bad[digest("a")] = true },
+		ErrPoolAway:   func(*App) {},
+		ErrSystemFull: func(*App) { s.room = 1 << 30 },
 	} {
 		a := good()
 		a.Title = want

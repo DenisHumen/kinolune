@@ -5,8 +5,9 @@
 
 import { registerCreate } from '../actions.js';
 import { post } from '../api.js';
-import { store } from '../store.js';
-import { appGlyph, appLevel, art, blank, button, bytes, dialog, field, fold, h, icon, kv, linkButton, listPage, live, obj, panel, points, seek, select, t, tally, toast, withMark } from '../ui.js';
+import { leftOf } from '../left.js';
+import { poolTitle, store } from '../store.js';
+import { appGlyph, appLevel, art, blank, button, bytes, date, dialog, field, fold, h, icon, kv, linkButton, listPage, live, obj, panel, points, seek, select, t, tally, toast, withMark } from '../ui.js';
 import { apps, ask, doorOf, enc, entries, entry, folderWords, freePort, limitWord, memorySteps, pickFolder, picks, poolOptions, pools, portError, shut, sizeOf, words } from './apps-parts.js';
 
 /** The app made from this line of the catalogue, if there is one. */
@@ -45,13 +46,47 @@ function folderRow(key, f, chosen, name) {
   return box;
 }
 
+/** Installs an app on the data it left here before. Resolves the app, 'empty' or null. */
+function again(name, list) {
+  const note = (l) => [t('app.left_on', { pool: poolTitle(l.pool) }), l.here ? t('app.left_from', { date: date(l.created) }) : t('app.left_other')].join(' ');
+  const which = list.length > 1 ? picks(list.map((l) => ({ value: `${l.pool}/${l.id}`, sign: 'container', label: l.title || l.id, note: note(l) })), `${list[0].pool}/${list[0].id}`, t('app.left_title')) : null;
+  const err = h('div.alert.bad', { hidden: true, role: 'alert' });
+  return dialog({
+    title: t('cat.left_q', { name }), testid: 'app-left-dialog',
+    body: h('div.stack', h('p', t('cat.left_text')), which || h('p.mut', note(list[0])), err),
+    buttons: [{ label: t('common.cancel') }, { label: t('cat.left_empty'), testid: 'left-empty', value: 'empty' }, {
+      label: t('cat.left_use'), kind: 'primary', testid: 'left-use',
+      onClick: async () => {
+        err.hidden = true;
+        const l = list.find((x) => `${x.pool}/${x.id}` === which?.value()) || list[0];
+        try { return await ask(() => post('/api/v1/apps', { pool: l.pool, left: l.id }, { label: t('app.task_install', { name: l.title || name }) })); } catch (x) {
+          if (x.status === 401) return false;
+          err.textContent = x.message || t('cat.failed');
+          err.hidden = false;
+          return false;
+        }
+      },
+    }],
+  });
+}
+
 export async function install(e) {
-  await store.refresh(['storage', 'apps'].filter((k) => !store.data(k)));
+  await store.refresh(['apps', ...(store.data('storage') ? [] : ['storage'])]);
   const name = e.title;
   const list = pools();
   if (!list.length) {
     await dialog({ title: t('app.no_pools'), body: h('p.mut', t('app.no_pools_text')), buttons: [{ label: t('common.close') }, { label: t('tree.pools'), kind: 'primary', onClick: () => { location.hash = '#/storage'; return true; } }] });
     return;
+  }
+  const left = leftOf(e.id, store.data('apps'));
+  if (left.length) {
+    const a = await again(name, left);
+    if (!a) return;
+    if (a !== 'empty') {
+      toast(t('cat.going', { name }), 'ok');
+      if (a.id) location.hash = `#/apps/${enc(a.id)}`;
+      return;
+    }
   }
   const usual = e.web.port;
   const free = freePort(usual);

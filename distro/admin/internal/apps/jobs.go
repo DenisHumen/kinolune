@@ -32,10 +32,24 @@ func why(code string, err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, syscall.ENOSPC) || strings.Contains(err.Error(), "no space left on device") {
+	if f := new(failure); errors.As(err, &f) && f.why == ErrSystemFull {
+		code = ErrSystemFull
+	} else if full(err) && code != ErrSystemFull {
 		code = ErrNoRoom
 	}
 	return &failure{code, err}
+}
+
+func full(err error) bool {
+	return errors.Is(err, syscall.ENOSPC) || err != nil && strings.Contains(err.Error(), "no space left on device")
+}
+
+// onSystem is why for work that writes only to the system disk.
+func onSystem(code string, err error) error {
+	if full(err) {
+		code = ErrSystemFull
+	}
+	return why(code, err)
 }
 
 // errTaken: a person has stopped the job, or begun another.
@@ -232,13 +246,13 @@ func (m *Manager) fetch(ctx context.Context, a *App, services []Service, fresh b
 		}
 		if _, err := m.Run.Run(ctx, "", "podman", "image", "exists", at); err != nil {
 			if free := m.imageRoom(); free < imageSpare {
-				return false, why(ErrNoRoom, fmt.Errorf("%d bytes free on the system disk", free))
+				return false, why(ErrSystemFull, fmt.Errorf("%d bytes free on the system disk", free))
 			}
 			pull, done := context.WithTimeout(ctx, pullFor)
 			_, err := m.Run.Run(pull, "", "podman", "pull", "--quiet", "--retry=5", "--signature-policy="+m.Policy, at)
 			done()
 			if err != nil {
-				return false, why(ErrImage, err)
+				return false, onSystem(ErrImage, err)
 			}
 		}
 		if digest != s.Digest {
@@ -399,7 +413,7 @@ func (m *Manager) install(ctx context.Context, a *App) error {
 // and has to keep running.
 func (m *Manager) startAgain(ctx context.Context, a App) error {
 	if err := m.write(ctx, a); err != nil {
-		return err
+		return onSystem(ErrStart, err)
 	}
 	if a.Stopped {
 		return m.enable(ctx, a)

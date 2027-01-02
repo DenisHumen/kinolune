@@ -50,9 +50,13 @@ x-kinolune:
     en: Photos and videos from your phones, with search by people and places.
     ru: Фото и видео с телефонов, поиск по людям и местам.
     uk: Фото та відео з телефонів, пошук за людьми та місцями.
+  first:
+    en: "The first person to register is the administrator. To see the photos of your folder: Administration, External Libraries, Create Library, folder /mnt/photos, then Scan."
+    ru: "Кто зарегистрируется первым, тот администратор. Чтобы увидеть фото из своей папки: «Управление сервером», «Внешние библиотеки», «Создать библиотеку», папка /mnt/photos, затем «Сканировать»."
+    uk: "Хто зареєструється першим, той адміністратор. Щоб побачити фото зі своєї папки: «Адміністрування», «Зовнішні бібліотеки», «Створити бібліотеку», папка /mnt/photos, потім «Сканувати»."
   folders:
     photos:
       optional: true
-      en: Photos you already have. Immich shows them and changes nothing.
-      ru: Фотографии, которые у вас уже есть. Immich их показывает и ничего не меняет.
-      uk: Фотографії, які у вас уже є. Immich їх показує й нічого не змінює.
+      en: Photos you already have. Add the folder /mnt/photos in Immich as an external library. It changes nothing there.
+      ru: Фотографии, которые у вас уже есть. Добавьте в Immich внешнюю библиотеку с папкой /mnt/photos. Он ничего в ней не меняет.
+      uk: Фотографії, які у вас уже є. Додайте в Immich зовнішню бібліотеку з папкою /mnt/photos. Він нічого в ній не змінює.

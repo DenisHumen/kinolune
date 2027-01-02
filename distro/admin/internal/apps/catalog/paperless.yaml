@@ -4,17 +4,37 @@ services:
   web:
     image: ghcr.io/paperless-ngx/paperless-ngx:latest
     ports: ["8010:8000"]
+    # The image has neither Russian nor Ukrainian, and its own way to add them
+    # (PAPERLESS_OCR_LANGUAGES) installs packages at every start and does not
+    # start without the internet. Here two files are fetched once and kept;
+    # until they have come, Paperless reads English.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        get() { f=/languages/$$1.traineddata;
+        if ! [ -s $$f ]; then
+        curl -fsSL --connect-timeout 10 --max-time 300 -o $$f.part https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/$$1.traineddata;
+        if echo "$$2  $$f.part" | sha256sum -c; then mv $$f.part $$f; fi;
+        fi;
+        if ! cp $$f /usr/share/tesseract-ocr/*/tessdata/; then
+        case +$$PAPERLESS_OCR_LANGUAGE+ in *+$$1+*) export PAPERLESS_OCR_LANGUAGE=eng;; esac;
+        fi; };
+        get rus e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225;
+        get ukr d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b;
+        exec /init
     environment:
       PAPERLESS_REDIS: redis://cache:6379
       PAPERLESS_DBENGINE: sqlite
       PAPERLESS_SECRET_KEY: ${password:key}
-      PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_OCR_LANGUAGE: rus+ukr+eng
       # At every start it gives the inbox to its own group.
       USERMAP_GID: ${people}
     volumes:
       - data:/usr/src/paperless/data
       - media:/usr/src/paperless/media
       - export:/usr/src/paperless/export
+      - languages:/languages
       - ${folder:inbox}:/usr/src/paperless/consume
     depends_on: [cache]
   cache:
