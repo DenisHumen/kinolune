@@ -132,9 +132,6 @@ func (f *FS) RestoreVersion(ctx context.Context, p, id string, tell func(Progres
 	}
 	defer r.Close()
 	dir := path.Dir(p)
-	if err := f.room(dir, fi.Size()); err != nil {
-		return err
-	}
 	if err := f.mkdirs(dir); err != nil {
 		return err
 	}
@@ -144,7 +141,7 @@ func (f *FS) RestoreVersion(ctx context.Context, p, id string, tell func(Progres
 	}
 	tmp := path.Join(work, copyPrefix+token())
 	at := Progress{Name: path.Base(p), Total: fi.Size()}
-	if err := f.copyOpen(ctx, r, fi, f, tmp, func(n int64) { at.Done += n; tell(at) }); err != nil {
+	if err := f.copyOpen(ctx, r, fi, f, tmp, fi.Size(), func(n int64) { at.Done += n; tell(at) }); err != nil {
 		_ = f.root.Remove(tmp)
 		return err
 	}

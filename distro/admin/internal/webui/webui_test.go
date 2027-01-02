@@ -214,7 +214,7 @@ func TestI18nComplete(t *testing.T) {
 		"upd.state.":   {"up-to-date", "available", "downloaded", "staged", "rollback-queued", "unknown"},
 		"upd.op.":      {"check", "download", "apply", "switch", "rollback"},
 		"upd.err.":     {"version-replaced", "version-withdrawn", "version-older", "channel-empty"},
-		"upd.result.":  {"pending", "booted", "not-booted"},
+		"upd.result.":  {"pending", "booted", "not-booted", "rolled-back"},
 		"upd.channel.": {"stable", "beta"},
 		"upd.auto.":    {"off", "download", "install"},
 		"net.conn.":    {"none", "portal", "limited", "full", "unknown"},

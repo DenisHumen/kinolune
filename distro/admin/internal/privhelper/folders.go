@@ -859,6 +859,32 @@ func (h *Helper) TidyFolders(ctx context.Context) {
 	}
 }
 
+// keepTrash puts away what user threw into the trash of the shared places.
+// Somebody added later with the same name has another number and could neither
+// open that folder nor make their own (BUG-895). The month goes on counting.
+func (h *Helper) keepTrash(user, as string) {
+	places := []string{h.Paths.Media}
+	for _, p := range storage.List(h.Storage) {
+		places = append(places, filepath.Join(h.Paths.Media, p.Name))
+	}
+	if s, err := samba.LoadSettings(h.Paths.Settings); err == nil {
+		for _, f := range s.Folders {
+			places = append(places, filepath.Join(h.sharesDir(f.Pool), f.Dir))
+		}
+	}
+	for _, dir := range places {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			continue
+		}
+		err = root.Rename(path.Join(samba.Trash, user), path.Join(samba.Trash, as))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			h.log().Error("the trash of a deleted user", "in", dir, "err", err)
+		}
+		root.Close()
+	}
+}
+
 // tidyTrash of one place. It is opened by itself: whoever may write there
 // could make the trash a link, and nothing outside may be erased by that.
 func (h *Helper) tidyTrash(ctx context.Context, dir string) {

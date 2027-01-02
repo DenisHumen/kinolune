@@ -381,6 +381,29 @@ func TestTrashIsEmptied(t *testing.T) {
 	}
 }
 
+// boris is deleted and added again: he gets another number, so what is called
+// by his name in the trash must be free for him.
+func TestTheTrashOfADeletedPersonIsPutAway(t *testing.T) {
+	h, _, _ := folderHelper(t)
+	h.Paths.Media = t.TempDir()
+	makeFolder(t, h, samba.Folder{Name: "Docs", Pool: "tank", Everyone: samba.Write, Trash: true})
+	var trash []string
+	for _, dir := range []string{h.Paths.Media, filepath.Join(h.Paths.Media, "tank"), filepath.Join(h.sharesDir("tank"), "Docs")} {
+		at := filepath.Join(dir, samba.Trash)
+		must(t, os.MkdirAll(filepath.Join(at, "boris"), 0o700))
+		must(t, os.MkdirAll(filepath.Join(at, "anna"), 0o700))
+		trash = append(trash, at)
+	}
+	_, err := h.Handle(ctx, Request{Op: OpUserDelete, Actor: "anna", ActorPassword: goodPW, User: "boris"})
+	must(t, err)
+	for _, at := range trash {
+		left, _ := os.ReadDir(at)
+		if len(left) != 2 || left[0].Name() != "anna" || !strings.HasPrefix(left[1].Name(), "deleted-boris-") {
+			t.Errorf("%s: %v", at, left)
+		}
+	}
+}
+
 // Of films and of people's own folders too, and never through a link that
 // somebody put in place of the trash.
 func TestTrashOfFilmsAndPeople(t *testing.T) {

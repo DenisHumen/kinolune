@@ -599,9 +599,6 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 	}); err != nil {
 		return err
 	}
-	if err := to.room(path.Dir(tmp), all.Total); err != nil {
-		return err
-	}
 	tell(all)
 	type made struct {
 		p string
@@ -618,7 +615,9 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 			return nil // links and devices stay behind
 		}
 		all.Name = path.Base(at)
-		return f.copyFile(ctx, at, to, dst, func(n int64) { all.Done += n; tell(all) })
+		// What is left, because up to here it may have cost no space: see copyOpen.
+		left := all.Total - all.Done
+		return f.copyFile(ctx, at, to, dst, left, func(n int64) { all.Done += n; tell(all) })
 	})
 	for _, d := range slices.Backward(dirs) {
 		_ = to.root.Chtimes(d.p, time.Time{}, d.t)
@@ -629,24 +628,33 @@ func (f *FS) copyAll(ctx context.Context, p string, to *FS, tmp string, tell fun
 // step of a copy between two looks at the clock.
 const step = 64 << 20
 
-func (f *FS) copyFile(ctx context.Context, p string, to *FS, dst string, tell func(int64)) error {
+func (f *FS) copyFile(ctx context.Context, p string, to *FS, dst string, need int64, tell func(int64)) error {
 	r, fi, err := f.file(p)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	return f.copyOpen(ctx, r, fi, to, dst, tell)
+	return f.copyOpen(ctx, r, fi, to, dst, need, tell)
 }
 
-func (f *FS) copyOpen(ctx context.Context, r *os.File, fi fs.FileInfo, to *FS, dst string, tell func(int64)) error {
+// clone shares the blocks of r with w, on btrfs.
+var clone = func(w, r *os.File) error { return unix.IoctlFileClone(int(w.Fd()), int(r.Fd())) }
+
+// copyOpen copies one file. Within one btrfs the blocks are shared and nothing
+// is asked about space: a move of 500 GB between two folders of one disk needs
+// none (BUG-894). Otherwise need bytes have to fit, this file and those after it.
+func (f *FS) copyOpen(ctx context.Context, r *os.File, fi fs.FileInfo, to *FS, dst string, need int64, tell func(int64)) error {
 	w, err := to.root.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	defer w.Close()
-	if unix.IoctlFileClone(int(w.Fd()), int(r.Fd())) == nil {
+	if clone(w, r) == nil {
 		tell(fi.Size()) // the same blocks, on btrfs
 	} else {
+		if err := to.room(path.Dir(dst), need); err != nil {
+			return err
+		}
 		for {
 			if err := ctx.Err(); err != nil {
 				return err

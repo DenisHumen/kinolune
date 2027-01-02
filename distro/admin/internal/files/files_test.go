@@ -460,6 +460,26 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+// Blocks shared on btrfs take no room: moving more than is free has to work.
+// A real copy of the same file is refused before the first byte.
+func TestCopyAsksForRoomOnlyWhenItNeedsIt(t *testing.T) {
+	from, to := place(t, KindHome), place(t, KindFolder)
+	put(t, from, "films/big", "")
+	if err := os.Truncate(filepath.Join(from.path, "films/big"), 1<<43); err != nil {
+		t.Skip(err)
+	}
+	old := clone
+	t.Cleanup(func() { clone = old })
+	clone = func(w, r *os.File) error { return syscall.EXDEV }
+	if err := from.copyAll(t.Context(), "films", to, "a", func(Progress) {}); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("a real copy: %v", err)
+	}
+	clone = func(w, r *os.File) error { return nil }
+	if err := from.copyAll(t.Context(), "films", to, "b", func(Progress) {}); err != nil {
+		t.Errorf("shared blocks: %v", err)
+	}
+}
+
 func TestPrepare(t *testing.T) {
 	f := place(t, KindFolder)
 	put(t, f, "a", "a")
