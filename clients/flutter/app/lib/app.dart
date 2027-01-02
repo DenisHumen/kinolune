@@ -50,11 +50,13 @@ import 'platform/app_links.dart'
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
+import 'platform/desktop_panel.dart';
 import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
 import 'platform/graphics_lost.dart';
 import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
+import 'platform/session_art.dart';
 import 'platform/session_cover.dart';
 import 'platform/system_bars.dart';
 import 'platform/system_index.dart';
@@ -178,6 +180,10 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
   /// UI-078: on the desktop of a Mac and in the menu of the app's icon.
   late ContinueWidget _continueWidget = _newContinueWidget(_services);
+
+  /// DSN-078: what is not finished yet, on the panel of Kinolune OS Desktop.
+  late DesktopPanel _desktopPanel = DesktopPanel(_services);
+  final _sessionArt = SessionArt();
   late final _graphicsLost = GraphicsLost(() => _services);
 
   static ContinueWidget _newContinueWidget(AppServices services) {
@@ -288,10 +294,12 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     _lifecycle;
     _noticeFeeds.start();
     _sessionCover.start();
+    _sessionArt.start();
     _continueWidget.start().ignore();
     _graphicsLost.start();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
+      _desktopPanel.start();
       _appleLanguage.start();
       _titleHandoff.start();
     }
@@ -479,6 +487,8 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
     _sessionCover.dispose();
+    _sessionArt.dispose();
+    _desktopPanel.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
     _appleLanguage.dispose();
@@ -552,6 +562,9 @@ class _KinoluneAppState extends State<KinoluneApp> with WidgetsBindingObserver {
     // The home screen shows the user's library, never the demo: a card would
     // stay there after the app is closed and lead nowhere.
     if (identical(services, widget.services)) _continueWidget.start().ignore();
+    _desktopPanel.dispose();
+    _desktopPanel = DesktopPanel(services);
+    if (identical(services, widget.services)) _desktopPanel.start();
     CarPlay.current?.use(services);
     setState(() => _services = services);
   }
