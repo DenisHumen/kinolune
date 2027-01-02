@@ -54,7 +54,7 @@ PlasmaExtras.Menu {
         }
         if (windows.length) {
             line();
-            add(windows.length > 1 ? root.say("closeAll", windows.length) : root.say("close"), "window-close",
+            add(root.say(windows.length > 1 ? "closeAll" : "close"), "window-close",
                 () => tasks.requestClose(tasks.makeModelIndex(row)));
         }
         const settings = Plasmoid.internalAction("configure");

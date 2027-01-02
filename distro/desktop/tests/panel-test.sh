@@ -53,6 +53,14 @@ run blocks --lang ru "names" "state title=Sintel part=0.4 minutes=8" "names Sint
     "click right 960,-36" "sleep 0.6" "shot menu" "key Escape" \
     "player film length=888 at=400 title=Spring" "names Пауза" "press Пауза" "sleep 0.5" "names Играть" "click 130,-36" "sleep 1" "names Место" "key Escape" \
     "player film stop" "state child" "sleep 1" "shot child panel" "names Sintel"
+log "Files over the programs"
+films="${said}"
+run drag --lang ru "sh echo text > /tmp/work/note.txt" "window org.kde.dolphin 300,160,600x400 file:///tmp/work/note.txt" \
+    "window org.kde.kwrite 1000,160,600x400 title=Text" "drag 500,400 1090,-36" "sleep 5" "names KWrite" "close org.kde.kwrite" "sleep 1" \
+    "window org.kde.konsole 300,160,600x400 file:///usr/share/applications/org.kde.kcalc.desktop" "drag 500,400 980,-36" "sleep 1" "names KCalc"
+has "button: KWrite, 2 окна" "a file dropped on a program does not open in it"
+has "button: KCalc" "a program dropped on the list is not pinned"
+said="${films}"
 has "Добавить фильмы | С диска или из сети" "a new computer is not offered to add films"
 has "Sintel | осталось 8 мин" "the unfinished film of the app is not there"
 has "Firefox, 2 окна, 3 уведомления" "windows and messages of a program"

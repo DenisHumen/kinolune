@@ -32,8 +32,7 @@ var words = {
     hide: { en: "Hide", ru: "Свернуть", uk: "Згорнути" },
     show: { en: "Show", ru: "Показать", uk: "Показати" },
     close: { en: "Close", ru: "Закрыть", uk: "Закрити" },
-    closeAll: { en: ["Close the window", "Close all %1 windows"], ru: ["Закрыть окно", "Закрыть все %1 окна", "Закрыть все %1 окон"],
-                uk: ["Закрити вікно", "Закрити всі %1 вікна", "Закрити всі %1 вікон"] },
+    closeAll: { en: "Close all windows", ru: "Закрыть все окна", uk: "Закрити всі вікна" },
     closeWindow: { en: "Close “%1”", ru: "Закрыть «%1»", uk: "Закрити «%1»" },
     configure: { en: "Settings of the list…", ru: "Настроить список…", uk: "Налаштувати список…" }
 };
