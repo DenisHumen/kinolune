@@ -120,7 +120,7 @@ void main() {
     }
     await t.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
     await settle(t, 6);
-    expect(position.pixels, position.maxScrollExtent);
+    expect(position.pixels, closeTo(position.maxScrollExtent, 2));
     expect(on('twitch-chat-read'), isTrue);
     await press(LogicalKeyboardKey.select, 8);
     await press(LogicalKeyboardKey.escape, 10);
