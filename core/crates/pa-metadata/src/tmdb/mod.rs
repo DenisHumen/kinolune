@@ -689,6 +689,14 @@ impl TmdbClient {
                 .push(("api_key".into(), secret.expose().to_owned()));
         }
 
+        self.limiter.acquire(self.clock.as_ref());
+        // BUG-902: another device may have brought the answer while this one
+        // stood in the queue.
+        if let Some(entry) = self.cache.get(&cache_key).ok().flatten()
+            && entry.is_fresh(self.clock.unix_secs())
+        {
+            return Ok(entry.body);
+        }
         match self.send_with_retries(&request) {
             Ok(response) => Ok(self.keep(&cache_key, class, MAX_CACHE_AGE, response)),
             Err(e @ (TmdbError::Transport(_) | TmdbError::RateLimited { .. })) => {
@@ -721,11 +729,14 @@ impl TmdbClient {
         entry.body
     }
 
+    /// The caller has the token of the first attempt.
     fn send_with_retries(&self, request: &HttpRequest) -> Result<HttpResponse, TmdbError> {
         let policy = self.config.retry;
         let mut retry = 0;
         loop {
-            self.limiter.acquire(self.clock.as_ref());
+            if retry > 0 {
+                self.limiter.acquire(self.clock.as_ref());
+            }
             let response = self
                 .transport
                 .get(request)

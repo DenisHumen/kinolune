@@ -9,7 +9,7 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{ClockedTransport, GetOnly, max_in_window, ok};
+use common::{ClockedTransport, GetOnly, LateCache, max_in_window, ok};
 use pa_metadata::anilist::{AniListClient, AniListConfig};
 use pa_metadata::cache::{MemoryCache, ProviderCache};
 use pa_metadata::clock::{Clock, ManualClock};
@@ -52,6 +52,24 @@ impl Fixture {
     fn requests(&self) -> usize {
         self.transport.requests().len()
     }
+}
+
+/// BUG-902: the answer another device brought while the question waited for
+/// its turn is taken, and nobody is asked.
+#[test]
+fn an_answer_that_comes_while_waiting_is_taken() {
+    let f = fixture();
+    let known = f.client.search("Kitsune Relay").unwrap();
+    assert_eq!(f.requests(), 1);
+    let client = AniListClient::new(
+        AniListConfig::default(),
+        f.transport.clone(),
+        Arc::new(LateCache::new(f.cache.clone())),
+        f.clock.clone(),
+    );
+    let found = client.search("Kitsune Relay").unwrap();
+    assert_eq!(found.len(), known.len());
+    assert_eq!(f.requests(), 1, "asked although the answer was there");
 }
 
 fn req(endpoint: &str, params: &[(&str, &str)]) -> ProviderRequest {

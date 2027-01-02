@@ -115,6 +115,7 @@ pub mod airing;
 pub mod anidb;
 pub mod anime_db;
 pub mod anime_order;
+pub mod anime_run;
 pub mod anime_signals;
 mod any_way;
 mod audiobooks;

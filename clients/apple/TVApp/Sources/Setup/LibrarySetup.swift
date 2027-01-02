@@ -83,6 +83,9 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         do { try library.browser.shareReady(cacheDir: cache.path) } catch {
             print("Ready library not shared: \(error)")
         }
+        // BUG-902: with the anime database of the phone the same questions
+        // are asked here, and its answers fit.
+        library.browser.prepareAnimeData(cacheDir: cache.path, bundled: AnimeDatabase.bundled?.path)
         let data = layout.dataDirectory.appendingPathComponent("family", isDirectory: true)
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         family = try FamilySync.open(
@@ -180,12 +183,30 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func stopFilling() { browser.stopFilling() }
     func sourcesToFill() -> [Int64] { (try? browser.sourcesToFill()) ?? [] }
 
-    /// `ru-RU`, as the providers of posters and descriptions take it.
-    static var language: String {
-        let locale = Locale(identifier: Locale.preferredLanguages.first ?? "en-US")
-        let code = locale.language.languageCode?.identifier ?? "en"
-        let region = locale.region?.identifier ?? ["uk": "UA", "en": "US"][code] ?? code.uppercased()
-        return code + "-" + region
+    static var language: String { metadataLanguage(Locale.preferredLanguages.first ?? "en-US") }
+
+    /// `ru-RU`, as the providers of posters and descriptions take it. The
+    /// same as on the phone, whatever the region (`metadataLanguageFor` in
+    /// l10n.dart): the answers it has are in these languages (BUG-902).
+    static func metadataLanguage(_ preferred: String) -> String {
+        switch Locale(identifier: preferred).language.languageCode?.identifier {
+        case "ru": "ru-RU"
+        case "uk": "uk-UA"
+        default: "en-US"
+        }
+    }
+}
+
+/// META-030: the anime database put into the app by the release build; a
+/// build without it downloads it.
+enum AnimeDatabase {
+    static let folder = "anime-db"
+    static var bundled: URL? {
+        Bundle.main.url(forResource: "anime-offline-ids.jsonl", withExtension: "zst", subdirectory: folder)
+    }
+
+    static func licence(in bundle: Bundle) -> URL? {
+        bundle.url(forResource: "LICENSE", withExtension: "anime-offline-database", subdirectory: folder)
     }
 }
 
@@ -346,9 +367,14 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         return AddedSource(sourceId: 7, check: .ready)
     }
 
+    /// Files put off are read after the details, as by the core (tests).
+    var readsTheRest = false
+
     func fill(source _: Int64?, listener: FillListener) throws -> FillReport {
         lock.withLock { stopped = false }
-        for (stage, total) in [(FillStage.listing, UInt64(0)), (.reading, 40), (.details, 20)] {
+        var stages = [(FillStage.listing, UInt64(0)), (.reading, 40), (.details, 20)]
+        if readsTheRest { stages.append((.reading, 40)) }
+        for (stage, total) in stages {
             for step in 1 ... 12 {
                 if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], detailsFailed: false, cancelled: true) }
                 Thread.sleep(forTimeInterval: 0.15)
