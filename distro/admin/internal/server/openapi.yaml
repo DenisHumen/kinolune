@@ -2217,6 +2217,7 @@ paths:
   /api/v1/support-file:
     get:
       summary: A file for whoever helps, without names, addresses and passwords
+      description: States, versions, the hardware with its drivers and the warnings of the kernel (DIST-080).
       responses:
         "200":
           description: The file

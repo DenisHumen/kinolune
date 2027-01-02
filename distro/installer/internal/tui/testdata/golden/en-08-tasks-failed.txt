@@ -3,11 +3,11 @@ Kinolune OS 0.1.0  Installer
 Installing Kinolune OS
 
   Total                        ████████████████████░░░░  83 %
-  Elapsed 20s
+  Elapsed 0:20
 
-● Partitioning the disk        ████████████████████████ 100 %     0s
-● Creating file systems        ████████████████████████ 100 %     0s
-■ Copying the system image     ███████████████░░░░░░░░░  60 %    19s
+● Partitioning the disk        ████████████████████████ 100 %   0:00
+● Creating file systems        ████████████████████████ 100 %   0:00
+■ Copying the system image     ███████████████░░░░░░░░░  60 %   0:19
   bootc install: podman: exit status 1: error: writing objects: No space left on
 ○ Installing the bootloader
 ○ User and network

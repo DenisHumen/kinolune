@@ -1,4 +1,4 @@
-Kinolune OS 0.1.0  Встановлення
+Kinolune OS 0.1.0  Установка
 
 Мова / Language / Язык
 

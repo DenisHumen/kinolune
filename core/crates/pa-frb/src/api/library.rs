@@ -2448,6 +2448,19 @@ impl CoreLibrary {
             .add_to_music_playlist(id, item_ref(&item_id)?)?)
     }
 
+    /// Adds many tracks at once, in order; returns how many went in.
+    pub fn add_all_to_music_playlist(&self, id: i64, item_ids: Vec<String>) -> Result<u32> {
+        let refs: Vec<c::ItemRef> = item_ids.iter().filter_map(|i| i.parse().ok()).collect();
+        let added = self.catalog.add_all_to_music_playlist(id, &refs)?;
+        Ok(u32::try_from(added).unwrap_or(u32::MAX))
+    }
+
+    /// Orders the playlist as `item_ids`; others follow.
+    pub fn reorder_music_playlist(&self, id: i64, item_ids: Vec<String>) -> Result<()> {
+        let refs: Vec<c::ItemRef> = item_ids.iter().filter_map(|i| i.parse().ok()).collect();
+        Ok(self.catalog.reorder_music_playlist(id, &refs)?)
+    }
+
     pub fn remove_from_music_playlist(&self, id: i64, item_id: String) -> Result<bool> {
         Ok(self
             .catalog

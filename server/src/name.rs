@@ -42,12 +42,19 @@ pub struct ServerName {
 }
 
 struct Inner {
+    file: PathBuf,
+    /// The configuration gives no name: it is that of the computer.
+    of_host: bool,
+    /// One change at a time: the file and the value agree.
+    given: Mutex<Given>,
+    now: watch::Sender<String>,
+}
+
+struct Given {
     /// From the configuration or the host.
     installed: String,
-    file: PathBuf,
-    /// One change at a time: the file and the value agree.
-    writing: Mutex<()>,
-    now: watch::Sender<String>,
+    /// Somebody gave another one in an app.
+    chosen: bool,
 }
 
 /// `name` as it is shown: trimmed, one line, not too long.
@@ -77,16 +84,16 @@ impl ServerName {
                 }),
             Err(_) => String::new(),
         };
-        let now = if chosen.is_empty() {
-            installed.clone()
-        } else {
-            chosen
+        let given = Given {
+            installed: installed.clone(),
+            chosen: !chosen.is_empty(),
         };
+        let now = if given.chosen { chosen } else { installed };
         Self {
             inner: Arc::new(Inner {
-                installed,
                 file,
-                writing: Mutex::new(()),
+                of_host: configured.is_none_or(|n| n.trim().is_empty()),
+                given: Mutex::new(given),
                 now: watch::channel(now).0,
             }),
         }
@@ -106,27 +113,47 @@ impl ServerName {
 
     /// Keeps `name`, on disk first (blocking). Expects a tidy one.
     fn set(&self, name: &str) -> std::io::Result<()> {
-        let _one = self
-            .inner
-            .writing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut given = self.lock();
         let body = ServerNameBody {
             name: name.to_owned(),
         };
         let json = serde_json::to_vec(&body).map_err(std::io::Error::other)?;
         crate::tls::write_atomic(&self.inner.file, &json, true)?;
-        let next = if name.is_empty() {
-            &self.inner.installed
-        } else {
-            name
-        };
+        given.chosen = !name.is_empty();
+        self.show(if given.chosen { name } else { &given.installed });
+        Ok(())
+    }
+
+    /// The computer may get another name while the server works (BUG-788):
+    /// reads it again (blocking). A name from an app or the configuration
+    /// stays.
+    pub fn follow_host(&self) {
+        if self.inner.of_host {
+            self.host_is(crate::announce::display_name(None));
+        }
+    }
+
+    fn host_is(&self, name: String) {
+        let mut given = self.lock();
+        given.installed = name;
+        if !given.chosen {
+            self.show(&given.installed);
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Given> {
+        self.inner
+            .given
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn show(&self, next: &str) {
         self.inner.now.send_if_modified(|now| {
             let changed = now != next;
             next.clone_into(now);
             changed
         });
-        Ok(())
     }
 }
 
@@ -213,6 +240,23 @@ mod tests {
         again.set("").unwrap();
         assert_eq!(again.get(), "Den");
         assert_eq!(ServerName::open(Some("Den"), dir.path()).get(), "Den");
+    }
+
+    #[test]
+    fn the_name_of_the_computer_is_followed_until_one_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = ServerName::open(None, dir.path());
+        name.host_is("attic".into());
+        assert_eq!(name.get(), "attic");
+        name.set("Living room").unwrap();
+        name.host_is("cellar".into());
+        assert_eq!(name.get(), "Living room");
+        name.set("").unwrap();
+        assert_eq!(name.get(), "cellar");
+        // One from the configuration is not that of the computer.
+        let given = ServerName::open(Some("Den"), dir.path());
+        given.follow_host();
+        assert_eq!(given.get(), "Den");
     }
 
     #[test]

@@ -186,7 +186,7 @@ func newEnv(t *testing.T) *env {
 		Power:       &system.Logind{Bus: bus},
 		Updates:     updproxy.New(sock),
 		Info: Info{
-			OSVersion: "0.1.0", TLSFingerprint: "ab:cd", ProcRoot: proc,
+			OSVersion: "0.1.0", TLSFingerprint: "ab:cd", ProcRoot: proc, Root: t.TempDir(),
 			Hostname: func() (string, error) { return "kinolune", nil },
 			Install:  &InstallInfo{Language: "uk", UpdateChannel: "stable", InstalledAt: "2026-11-20T10:00:00Z"},
 		},

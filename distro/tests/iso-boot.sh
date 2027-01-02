@@ -286,7 +286,7 @@ wait(r"/dev/sr0: (optical drive|the installer boots from it)", 30, "TUI explains
 # Leave the TUI for the text menu (its fallback), as a user would with Ctrl+C.
 send(CTRL_C)
 wait(r"Leave the installer\?", 30, "TUI exit dialog")
-send(DOWN)
+send(DOWN); send(DOWN); send(DOWN)
 send(ENTER)
 wait(r"Choose an action \[1-9\]", 60, "text menu (English, language taken from the TUI)")
 send("1\r")
@@ -358,7 +358,7 @@ send("sda" + ENTER)
 wait(r"The name does not match", 30, "TUI: a wrong disk name is refused")
 send("\x15nvme0n1" + ENTER)
 wait(r"Dry run finished", 120, "TUI: dry run through the installer finished")
-send(DOWN); send(ENTER)
+send(DOWN); send(DOWN); send(DOWN); send(ENTER)
 m = wait(r"TUIEXIT=(\d+):(\w*)\r?\n", 60, "TUI exited")
 if m.group(1) != "0" or m.group(2) != "menu":
     errors.append(f"TUI dry run: exit {m.group(1)}, action {m.group(2)!r}")

@@ -3,7 +3,7 @@
 
 The film of ui_first_film.py is on the wall, opens, goes to the trash and comes back; the
 language of descriptions is that of the person, and can be changed (BUG-771). With UI_POSTERS=1 (an image with a TMDB key) it has a poster (BUG-775).
-Environment: as ui_first_film.py.
+Environment: as ui_first_film.py; UI_FILM_LANG when the system was not installed in Ukrainian.
 """
 
 import os
@@ -15,6 +15,8 @@ from playwright.sync_api import expect, sync_playwright
 
 URL = os.environ["UI_URL"]
 OUT = os.environ.get("UI_OUT", ".")
+# The language the system was installed in (tests/vm-install.sh: Ukrainian).
+LANGUAGE = os.environ.get("UI_FILM_LANG") or "uk-UA"
 
 
 def log(msg):
@@ -60,7 +62,8 @@ def run(page):
     expect(t("library-wall").locator("ul.wall a").first).to_be_visible(timeout=180_000)
     log("deleted and brought back")
 
-    for now, to in (("uk-UA", "en-US"), ("en-US", "en-US")):
+    other = "uk-UA" if LANGUAGE == "en-US" else "en-US"
+    for now, to in ((LANGUAGE, other), (other, other)):
         t("library-language-open").click()
         choice = t("library-language").locator("select")
         expect(choice).to_have_value(now)

@@ -3,15 +3,15 @@ Kinolune OS 0.1.0  Встановлення                                     
 Диск для системи
 Виберіть диск. Усе, що на ньому є, буде стерто. Інші диски не змінюються.
 
->   Samsung 990 PRO 1TB  1.0 TB  NVMe      /dev/nvme0n1  S/N ...456X
-    Samsung 870 EVO 1TB  1.0 TB  SATA SSD  /dev/sda      S/N ...321A
-    WD WD40EFRX-68N32N0  4.0 TB  SATA HDD  /dev/sdb      S/N ...CDEF
-    WD WD40EFRX-68N32N0  4.0 TB  SATA HDD  /dev/sdc      S/N ...DCBA
+>   Samsung 990 PRO 1TB  1,0 ТБ  NVMe      /dev/nvme0n1  S/N ...456X
+    Samsung 870 EVO 1TB  1,0 ТБ  SATA SSD  /dev/sda      S/N ...321A
+    WD WD40EFRX-68N32N0  4,0 ТБ  SATA HDD  /dev/sdb      S/N ...CDEF
+    WD WD40EFRX-68N32N0  4,0 ТБ  SATA HDD  /dev/sdc      S/N ...DCBA
 
 ● Диск порожній: /dev/nvme0n1
 
 Не пропонуються:
-  SanDisk Ultra 31 GB /dev/sdd: з нього завантажено інсталятор
+  SanDisk Ultra 31 ГБ /dev/sdd: з нього завантажено інсталятор
   віртуальні пристрої (loop, zram): 4
 
 

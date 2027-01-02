@@ -90,10 +90,6 @@ func driveModel(d client.Drive) string {
 // a RAID one about a listed pool, is not a second problem.
 func (m *Model) problems() []problem {
 	var out []problem
-	if m.addressChange().Pending() {
-		// First: it does not wait longer than a minute.
-		out = append(out, problem{bad, m.t("net.addr.waiting"), func() tea.Cmd { return m.goTo(secNetwork, m.changePage()) }, secNetwork})
-	}
 	pools, drives := map[string]bool{}, map[string]bool{}
 	if st := data[client.Storage](m, "storage"); st != nil {
 		for _, p := range st.Pools {
@@ -158,6 +154,10 @@ func (m *Model) problems() []problem {
 			func() tea.Cmd { return m.goTo(secUpdates, nil) }, secUpdates})
 	}
 	slices.SortStableFunc(out, func(a, b problem) int { return int(b.level) - int(a.level) })
+	if m.addressChange().Pending() {
+		// First, though nothing is broken: it does not wait longer than a minute.
+		out = slices.Insert(out, 0, problem{warn, m.t("net.addr.waiting"), func() tea.Cmd { return m.goTo(secNetwork, m.changePage()) }, secNetwork})
+	}
 	return out
 }
 

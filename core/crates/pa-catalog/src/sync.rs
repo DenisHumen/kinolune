@@ -158,8 +158,16 @@ impl Catalog {
         };
         let tx = conn.transaction()?;
         let now = now_ms();
-        let n = crate::label_sync::reconcile(&tx, &mut |c, body, aliases| {
-            Ok(replica.record_aliased(c, body, aliases, now)?)
+        let n = crate::label_sync::reconcile(&tx, &mut |c, body, aliases, since| {
+            let Some(since) = since.and_then(|ms| u64::try_from(ms).ok()) else {
+                return Ok(replica.record_aliased(c, body, aliases, now)?);
+            };
+            let changed = pa_sync::Hlc {
+                wall_ms: since,
+                counter: 0,
+                device: replica.device_id().to_owned(),
+            };
+            Ok(replica.record_after(c, body, &changed, now)?)
         })?;
         tx.commit()?;
         Ok(n)

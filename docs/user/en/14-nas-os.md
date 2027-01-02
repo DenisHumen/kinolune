@@ -103,7 +103,7 @@ After it starts, the computer's screen shows a sign-in prompt. You don't need th
 2. The browser warns about the certificate once: the system made it itself, not a certificate authority. Continue.
 3. Sign in with the administrator's name and password.
 
-If `.local` does not open (this happens on some networks with Windows), use the IP address: your router lists it with its devices.
+If `.local` does not open (this happens on some networks with Windows), use the IP address: it is in the top line of the server's screen, and your router lists it with its devices.
 
 The admin page opens only from your home network.
 

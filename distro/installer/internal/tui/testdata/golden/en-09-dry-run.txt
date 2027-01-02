@@ -9,9 +9,9 @@ Disk:     QEMU NVMe Ctrl, 21 GB
 Dry run: nothing was written.
 
 > Save an answer file for repeat installs
-  Text menu and command line
   Reboot
   Power off
+  Text menu and command line
 
 
 

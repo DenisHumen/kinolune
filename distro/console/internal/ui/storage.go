@@ -53,14 +53,37 @@ func lostMembers(p client.Pool) []client.Member {
 	return out
 }
 
-func (m *Model) memberName(x client.Member) string {
+// memberName is the disk a member is on, called as everywhere else: sdb, not
+// its partition sdb1. Two members of one disk keep the names of the partitions.
+func (m *Model) memberName(p client.Pool, x client.Member) string {
 	switch {
 	case x.Device != "":
-		return shortDev(x.Device)
+		d := m.driveOf(x.Device)
+		if d == nil || p.Health != nil && slices.ContainsFunc(p.Health.Members, func(y client.Member) bool {
+			return y.Device != "" && y.Device != x.Device && m.driveOf(y.Device) == d
+		}) {
+			return shortDev(x.Device)
+		}
+		return driveDev(*d)
 	case x.Devid != 0:
 		return m.t("tui.member", "n", x.Devid)
 	}
 	return m.t("pool.unknown_disk")
+}
+
+// driveOf is the drive a device (a disk or its partition) is on, nil when it is
+// not known.
+func (m *Model) driveOf(dev string) *client.Drive {
+	ds := data[client.Disks](m, "disks")
+	if ds == nil {
+		return nil
+	}
+	for i, d := range ds.Drives {
+		if slices.Contains(d.Devices, dev) || slices.ContainsFunc(d.Blocks, func(b client.Block) bool { return b.Device == dev }) {
+			return &ds.Drives[i]
+		}
+	}
+	return nil
 }
 
 // inPool is the pool a drive belongs to, "" for none.
@@ -184,6 +207,8 @@ func (m *Model) driveRow(st *client.Storage, d client.Drive) []row {
 	use := m.inPool(d)
 	i := slices.IndexFunc(st.Disks, func(c client.Candidate) bool { return c.ID == d.ID })
 	switch {
+	case d.System && use != "": // one disk for everything (DIST-077)
+		use = m.t("node.used_system") + ", " + use
 	case d.System:
 		use = m.t("node.used_system")
 	case use != "" || i < 0:
@@ -326,7 +351,7 @@ func (m *Model) poolPage(name string) *page {
 		if x.Health != nil && len(x.Health.Members) > 0 {
 			rows = append(rows, row{}, row{text: m.t("tui.pool_disks"), bold: true})
 			for _, d := range x.Health.Members {
-				rows = append(rows, m.memberRow(d))
+				rows = append(rows, m.memberRow(x, d))
 			}
 		}
 		switch {
@@ -346,7 +371,7 @@ func (m *Model) poolPage(name string) *page {
 	return p
 }
 
-func (m *Model) memberRow(d client.Member) row {
+func (m *Model) memberRow(p client.Pool, d client.Member) row {
 	lv := map[string]level{"ok": ok, "failed": bad, "missing": bad, "rebuilding": warn, "spare": off}[d.State]
 	word := d.State
 	switch d.State {
@@ -359,7 +384,7 @@ func (m *Model) memberRow(d client.Member) row {
 	if d.State != "missing" {
 		errs = m.t("tui.errors", "n", m.num(float64(d.Errors), 0))
 	}
-	return row{text: "  " + m.cols(13, lv.sign()+" "+m.memberName(d), 18, word, errs)}
+	return row{text: "  " + m.cols(13, lv.sign()+" "+m.memberName(p, d), 18, word, errs)}
 }
 
 // problemText is a SMART problem in words.

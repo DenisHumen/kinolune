@@ -7,9 +7,9 @@ Kinolune OS 0.1.0-alpha.1  kinolune · 192.168.1.20                          ann
   Network               │ Address  192.168.1.20
   Updates         ▲     │ Port     enp1s0
   Users                 │
-  Log                   │
-  Power                 │
-  Command line          │
+  Log                   │ The new address was not confirmed, so the server opens
+  Power                 │ at the previous one again. To try once more: Network,
+  Command line          │ the network, “Change address”.
                         │
                         │
                         │

@@ -100,7 +100,7 @@ Choose "Reboot" and take the stick out when the screen goes dark.
 
 ![The last page of the installer](../../screenshots/steps/en/os-done.svg)
 
-**What appears:** a sign-in prompt on the screen. You don't need the monitor any more.
+**What appears:** “Server management” on the server's screen. You don't need the monitor any more.
 
 **If it didn't work.** The installer again? The stick is still in. Take it out and switch the computer off and on.
 
@@ -112,7 +112,7 @@ On your usual computer in the same network open `https://kinolune.local` in the 
 
 **What appears:** the page of your server with the button "Start setup". The storage for your files is ready: the installer has made it.
 
-**If it didn't work.** Doesn't open? Check the cable, or find the computer in the list of devices of your router and type its numbers instead of `kinolune.local`.
+**If it didn't work.** Doesn't open? Check the cable, or type the numbers from the top line of the server's screen instead of `kinolune.local`.
 
 ## 12. Add the films
 

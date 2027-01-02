@@ -1,0 +1,24 @@
+Kinolune OS 0.1.0-alpha.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Storage
+  Storage               │
+  Shared folders        │ > ● media     OK                4.0 TB, 70 % used
+  Services        ■     │
+  Network               │ Drives
+  Updates         ▲     │   ● nvme0n1   500 GB   38 °C  OK, system, media
+  Users                 │
+  Log                   │   Connect a new disk to create a pool.
+  Power                 │
+  Command line          │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

@@ -2,13 +2,13 @@ Kinolune OS 0.1.0  Installer                                         Step 7 of 7
 
 Check and confirm
 
-Disk      Samsung 990 PRO 1TB, 1.0 TB, /dev/nvme0n1, S/N ...456X
-Layout    System: 64 GiB, for files: 928 GB, storage “media”
-Name      kinolune
-Admin     admin
-Network   Automatic (DHCP); any wired
-Updates   channel stable, from ghcr.io/denishumen/alpha-os:stable
-Language  English
+Disk           Samsung 990 PRO 1TB, 1.0 TB, /dev/nvme0n1, S/N ...456X
+Layout         System: 64 GiB, for files: 928 GB, pool “media”
+Name           kinolune
+Administrator  admin
+Network        Automatic (DHCP), any wired port
+Updates        stable channel
+Language       English
 
 ▲ All data on /dev/nvme0n1 will be destroyed and cannot be recovered.
 

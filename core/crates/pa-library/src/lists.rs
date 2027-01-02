@@ -473,6 +473,9 @@ pub struct PlaylistItem {
     /// `playlist_items.id`.
     pub id: i64,
     pub media_key: String,
+    /// Another key of the same item, known once the list was sent or came
+    /// from another device (SYNC-029).
+    pub also: Option<String>,
     pub added_at_ms: i64,
 }
 
@@ -555,14 +558,15 @@ pub fn delete_playlist(conn: &Connection, id: i64) -> Result<bool, Error> {
 /// Items of a playlist in order.
 pub fn playlist_items(conn: &Connection, id: i64) -> Result<Vec<PlaylistItem>, Error> {
     let mut stmt = conn.prepare_cached(
-        "SELECT id, media_key, added_at_ms FROM playlist_items WHERE playlist_id = ?1
+        "SELECT id, media_key, also, added_at_ms FROM playlist_items WHERE playlist_id = ?1
          ORDER BY position, id",
     )?;
     let rows = stmt.query_map([id], |r| {
         Ok(PlaylistItem {
             id: r.get(0)?,
             media_key: r.get(1)?,
-            added_at_ms: r.get(2)?,
+            also: r.get(2)?,
+            added_at_ms: r.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -642,6 +646,129 @@ pub fn reorder_playlist(
     touch_playlist(&tx, id, now_ms)?;
     tx.commit()?;
     Ok(())
+}
+
+/// Sets the items of a playlist to `items` in order, each once, a key with
+/// the other key of the item ([`PlaylistItem::also`]); the time an item was
+/// added is kept. `false` if they were so already.
+pub fn set_playlist_items(
+    conn: &Connection,
+    id: i64,
+    items: &[(String, Option<String>)],
+    now_ms: i64,
+) -> Result<bool, Error> {
+    let old = playlist_items(conn, id)?;
+    let mut seen = std::collections::HashSet::new();
+    let items: Vec<(&str, Option<&str>)> = items
+        .iter()
+        .map(|(k, a)| (k.as_str(), a.as_deref()))
+        .filter(|(k, _)| seen.insert(*k))
+        .collect();
+    let before = old
+        .iter()
+        .map(|i| (i.media_key.as_str(), i.also.as_deref()));
+    if before.eq(items.iter().copied()) {
+        return Ok(false);
+    }
+    for (key, _) in &items {
+        check_key(key)?;
+    }
+    // All or nothing, within the caller's transaction or without one.
+    conn.execute_batch("SAVEPOINT playlist_items_set")?;
+    let written = write_playlist_items(conn, id, &items, &old, now_ms);
+    if written.is_err() {
+        conn.execute_batch("ROLLBACK TO playlist_items_set")?;
+    }
+    conn.execute_batch("RELEASE playlist_items_set")?;
+    written.map(|()| true)
+}
+
+fn write_playlist_items(
+    conn: &Connection,
+    id: i64,
+    items: &[(&str, Option<&str>)],
+    old: &[PlaylistItem],
+    now_ms: i64,
+) -> Result<(), Error> {
+    let added: std::collections::HashMap<&str, i64> = old
+        .iter()
+        .map(|i| (i.media_key.as_str(), i.added_at_ms))
+        .collect();
+    conn.prepare_cached("DELETE FROM playlist_items WHERE playlist_id = ?1")?
+        .execute([id])?;
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO playlist_items (playlist_id, position, media_key, also, added_at_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (pos, (key, also)) in items.iter().enumerate() {
+        insert.execute(params![
+            id,
+            i64::try_from(pos).unwrap_or(i64::MAX),
+            key,
+            also,
+            added.get(key).copied().unwrap_or(now_ms)
+        ])?;
+    }
+    touch_playlist(conn, id, now_ms)
+}
+
+/// Notes the other key of a playlist's item ([`PlaylistItem::also`]).
+pub fn set_playlist_item_also(conn: &Connection, item: i64, also: &str) -> Result<(), Error> {
+    conn.prepare_cached("UPDATE playlist_items SET also = ?2 WHERE id = ?1")?
+        .execute(params![item, also])?;
+    Ok(())
+}
+
+/// SYNC-029: gives every playlist the person made an id all devices know it
+/// by, and returns them with it. The ones mirrored from a media server have
+/// none.
+pub fn synced_playlists(
+    conn: &Connection,
+    profile_id: i64,
+) -> Result<Vec<(String, Playlist)>, Error> {
+    conn.prepare_cached(
+        "UPDATE playlists SET sync_id = lower(hex(randomblob(16)))
+         WHERE sync_id IS NULL AND profile_id = ?1
+           AND NOT EXISTS (SELECT 1 FROM server_playlists s WHERE s.playlist_id = playlists.id)",
+    )?
+    .execute([profile_id])?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT sync_id, id FROM playlists
+         WHERE profile_id = ?1 AND sync_id IS NOT NULL ORDER BY id",
+    )?;
+    let ids: Vec<(String, i64)> = stmt
+        .query_map([profile_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut out = Vec::with_capacity(ids.len());
+    for (sync_id, id) in ids {
+        if let Some(p) = playlist(conn, id)? {
+            out.push((sync_id, p));
+        }
+    }
+    Ok(out)
+}
+
+/// The playlist all devices know by `sync_id` (SYNC-029).
+pub fn playlist_by_sync_id(conn: &Connection, sync_id: &str) -> Result<Option<Playlist>, Error> {
+    Ok(conn
+        .prepare_cached(&format!("{PLAYLIST_SQL} WHERE p.sync_id = ?1"))?
+        .query_row([sync_id], playlist_row)
+        .optional()?)
+}
+
+/// Creates the playlist another device made (SYNC-029).
+pub fn create_playlist_with_sync_id(
+    conn: &Connection,
+    profile_id: i64,
+    sync_id: &str,
+    name: &str,
+    kind: PlaylistKind,
+    now_ms: i64,
+) -> Result<Playlist, Error> {
+    let made = create_playlist(conn, profile_id, name, kind, now_ms)?;
+    conn.prepare_cached("UPDATE playlists SET sync_id = ?2 WHERE id = ?1")?
+        .execute(params![made.id, sync_id])?;
+    Ok(made)
 }
 
 fn touch_playlist(conn: &Connection, id: i64, now_ms: i64) -> Result<(), Error> {
