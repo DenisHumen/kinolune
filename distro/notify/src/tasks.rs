@@ -281,12 +281,17 @@ mod tests {
             assert_eq!((l[0].state.as_str(), l[0].end.is_none()), (RUNNING, true));
             // Who looks at the history sees that the program is alive.
             let live = File::open(s.live(&l[0].id)).unwrap();
-            assert!(matches!(live.try_lock_shared(), Err(TryLockError::WouldBlock)));
+            assert!(matches!(
+                live.try_lock_shared(),
+                Err(TryLockError::WouldBlock)
+            ));
             assert_eq!(live.metadata().unwrap().permissions().mode() & 0o777, 0o640);
             Ok(())
         })
         .unwrap();
-        let err = s.run(task("scrub"), |_| Err(Error::new("a\n  b"))).unwrap_err();
+        let err = s
+            .run(task("scrub"), |_| Err(Error::new("a\n  b")))
+            .unwrap_err();
         assert_eq!(err.to_string(), "a\n  b");
         let l = s.read().unwrap();
         assert_eq!((l[0].state.as_str(), l[0].end.is_some()), (OK, true));
@@ -323,7 +328,11 @@ mod tests {
         let all: Vec<_> = (0..MAX_COUNT + 5)
             .map(|i| Task {
                 id: i.to_string(),
-                start: if i == 7 { now - MAX_AGE - Duration::from_secs(1) } else { now },
+                start: if i == 7 {
+                    now - MAX_AGE - Duration::from_secs(1)
+                } else {
+                    now
+                },
                 state: if i < 2 { RUNNING } else { OK }.into(),
                 ..Task::default()
             })

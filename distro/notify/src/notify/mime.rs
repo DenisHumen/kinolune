@@ -32,7 +32,10 @@ fn words(s: &str) -> String {
 
 /// `name <address>`.
 pub fn mailbox(name: &str, address: &str) -> String {
-    if name.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b)) {
+    if name
+        .bytes()
+        .all(|b| b == b'\t' || (b' '..=b'~').contains(&b))
+    {
         let name = name.replace('\\', "\\\\").replace('"', "\\\"");
         return format!("\"{name}\" <{address}>");
     }
@@ -49,7 +52,8 @@ pub fn is_address(s: &str) -> bool {
                 })
         })
     };
-    s.split_once('@').is_some_and(|(user, domain)| atoms(user) && atoms(domain))
+    s.split_once('@')
+        .is_some_and(|(user, domain)| atoms(user) && atoms(domain))
 }
 
 #[cfg(test)]
@@ -63,7 +67,11 @@ pub mod tests {
         }
         s.split(' ')
             .map(|w| {
-                let b = w.strip_prefix("=?utf-8?b?").unwrap().strip_suffix("?=").unwrap();
+                let b = w
+                    .strip_prefix("=?utf-8?b?")
+                    .unwrap()
+                    .strip_suffix("?=")
+                    .unwrap();
                 String::from_utf8(BASE64_STANDARD.decode(b).unwrap()).unwrap()
             })
             .collect()
@@ -80,7 +88,10 @@ pub mod tests {
             "=?utf-8?b?0J7RgtC60LDQt9Cw0Lsg0LTQuNGB0Log0L/Rg9C70LAgbWVkaWEsINC30LA=?= =?utf-8?b?0LzQtdC90LjRgtC1INC10LPQviDQv9C+0YHQutC+0YDQtdC1?="
         );
         assert_eq!(decode(&header(long)), long);
-        assert_eq!(mailbox("Kinolune OS nas", "a@b.c"), "\"Kinolune OS nas\" <a@b.c>");
+        assert_eq!(
+            mailbox("Kinolune OS nas", "a@b.c"),
+            "\"Kinolune OS nas\" <a@b.c>"
+        );
     }
 
     #[test]
@@ -88,7 +99,17 @@ pub mod tests {
         for ok in ["a@b.c", "first.last+x@mail.example.com", "box@localhost"] {
             assert!(is_address(ok), "{ok}");
         }
-        for bad in ["", "box", "Anna <a@b.c>", "a@b.c\r\nBcc: x@y.z", "a..b@c", "a@b@c", "\"a b\"@c", "@b", "a@"] {
+        for bad in [
+            "",
+            "box",
+            "Anna <a@b.c>",
+            "a@b.c\r\nBcc: x@y.z",
+            "a..b@c",
+            "a@b@c",
+            "\"a b\"@c",
+            "@b",
+            "a@",
+        ] {
             assert!(!is_address(bad), "{bad}");
         }
     }

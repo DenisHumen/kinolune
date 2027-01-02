@@ -13,7 +13,9 @@ use crate::{
     files, log,
     notify::{CRITICAL, Notice, Store, WARNING, from_space},
     spare::Repair,
-    storage::{Ctx, Health, MemberState, Pool, State, mirror, reserve, resume_change, status},
+    storage::{
+        Ctx, Health, Member, MemberState, Pool, State, mirror, reserve, resume_change, status,
+    },
     sys, tasks,
 };
 
@@ -41,7 +43,11 @@ impl<'a> Checks<'a> {
         let pools = pools.map(|p| self.ctx.paths.pool(&p.name));
         let archives = self.archives.list();
         let archives = archives.iter().map(|a| self.archives.mount(a));
-        for path in ["/var".to_string()].into_iter().chain(pools).chain(archives) {
+        for path in ["/var".to_string()]
+            .into_iter()
+            .chain(pools)
+            .chain(archives)
+        {
             let Some(room) = sys::room(path.as_ref()).ok().filter(|r| r.total > 0) else {
                 continue;
             };
@@ -115,8 +121,8 @@ impl<'a> Checks<'a> {
         if h.state == State::Rebuilding {
             return Ok(()); // replacing: the notice stays until it is whole
         }
-        let broken = h.members.iter().filter(|m| m.state != MemberState::Ok);
-        let named = broken.filter(|m| !m.device.is_empty()).next_back();
+        let broken = |m: &&Member| m.state != MemberState::Ok && !m.device.is_empty();
+        let named = h.members.iter().rfind(broken);
         let disk = named.map_or("", |m| &m.device);
         let params = [("array", pool.label()), ("disk", disk)];
         self.store
@@ -215,9 +221,24 @@ impl<'a> Checks<'a> {
             let failed = s.state == archive::State::Failed && !last.error.is_empty();
             for (code, level, on, param) in [
                 ("archive_degraded", CRITICAL, s.is_broken(), None),
-                ("archive_held", WARNING, last.held > 0, Some(("files", last.held.to_string()))),
-                ("archive_failed", WARNING, failed, Some(("error", last.error.clone()))),
-                ("archive_lost", WARNING, last.lost > 0, Some(("files", last.lost.to_string()))),
+                (
+                    "archive_held",
+                    WARNING,
+                    last.held > 0,
+                    Some(("files", last.held.to_string())),
+                ),
+                (
+                    "archive_failed",
+                    WARNING,
+                    failed,
+                    Some(("error", last.error.clone())),
+                ),
+                (
+                    "archive_lost",
+                    WARNING,
+                    last.lost > 0,
+                    Some(("files", last.lost.to_string())),
+                ),
             ] {
                 let key = format!("{code}:{}", a.name);
                 if !on {

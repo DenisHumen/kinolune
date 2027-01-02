@@ -37,25 +37,37 @@ pub fn post(
         ("Priority", priority.into()),
         ("Tags", format!("kinolune,{}", n.level)),
     ];
-    let roots: Vec<_> = roots.iter().map(|c| Certificate::from_der(c).to_owned()).collect();
-    let tls = TlsConfig::builder().root_certs(RootCerts::from(roots)).build();
+    let roots: Vec<_> = roots
+        .iter()
+        .map(|c| Certificate::from_der(c).to_owned())
+        .collect();
+    let tls = TlsConfig::builder()
+        .root_certs(RootCerts::from(roots))
+        .build();
     let config = Agent::config_builder()
         .timeout_global(Some(LIMIT))
         .http_status_as_error(false)
         // Here, because ureq does not send a body a second time.
         .max_redirects(0)
-        .tls_config(tls);
+        .tls_config(tls)
+        .build();
+    let agent = Agent::new_with_config(config);
     let (mut url, mut body) = (url.to_string(), Some(body));
     for _ in 0..REDIRECTS {
-        let agent: Agent = config.clone().proxy(proxy(&url)).build().into();
         let answer = match &body {
             Some(text) => headers
                 .iter()
-                .fold(agent.post(&url), |r, (k, v)| r.header(*k, v))
+                .fold(
+                    agent.post(&url).config().proxy(proxy(&url)).build(),
+                    |r, (k, v)| r.header(*k, v),
+                )
                 .send(text.as_str()),
             None => headers
                 .iter()
-                .fold(agent.get(&url), |r, (k, v)| r.header(*k, v))
+                .fold(
+                    agent.get(&url).config().proxy(proxy(&url)).build(),
+                    |r, (k, v)| r.header(*k, v),
+                )
                 .call(),
         };
         let answer = answer.map_err(|e| trouble(&url, e))?;
@@ -63,7 +75,7 @@ pub fn post(
         match (status.as_u16(), location(&url, &answer)) {
             (307 | 308, Some(to)) => url = to,
             (301..=303, Some(to)) => (url, body) = (to, None),
-            (..300, _) => return Ok(()),
+            (..=299, _) => return Ok(()),
             _ => return Err(Trouble::Other(format!("ntfy: {status}"))),
         }
     }
@@ -121,9 +133,16 @@ fn trouble(url: &str, err: HttpError) -> Trouble {
             if let Some(e) = e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
                 return tls(&text(format!("tls: {e}")), e);
             }
-            let ended = matches!(e.kind(), io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData);
+            let ended = matches!(
+                e.kind(),
+                io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData
+            );
             let what = text(said(&e));
-            if ended { Trouble::Other(what) } else { Trouble::Connect(what) }
+            if ended {
+                Trouble::Other(what)
+            } else {
+                Trouble::Connect(what)
+            }
         }
         HttpError::Rustls(e) => tls(&text(format!("tls: {e}")), &e),
         e @ (HttpError::Timeout(_) | HttpError::HostNotFound | HttpError::ConnectionFailed) => {
@@ -175,14 +194,28 @@ pub mod tests {
                 }
                 let long = lines
                     .iter()
-                    .find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok())
+                    .find_map(|l| {
+                        l.to_lowercase()
+                            .strip_prefix("content-length: ")?
+                            .parse()
+                            .ok()
+                    })
                     .unwrap_or(0);
                 let mut body = vec![0; long];
                 r.read_exact(&mut body).unwrap();
                 let first = lines.remove(0);
-                let say = if first.contains(" /t ") && !answer.is_empty() { answer } else { "200 OK" };
-                p.lock().unwrap().push((first, lines.join("\n"), String::from_utf8(body).unwrap()));
-                let _ = write!(r.get_mut(), "HTTP/1.1 {say}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let say = if first.contains(" /t ") && !answer.is_empty() {
+                    answer
+                } else {
+                    "200 OK"
+                };
+                p.lock()
+                    .unwrap()
+                    .push((first, lines.join("\n"), String::from_utf8(body).unwrap()));
+                let _ = write!(
+                    r.get_mut(),
+                    "HTTP/1.1 {say}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
             }
         });
         (url, posts)
@@ -196,7 +229,12 @@ pub mod tests {
     }
 
     fn notice() -> Notice {
-        Notice::new("raid:media", "raid_disk_failed", CRITICAL, &[("array", "media"), ("disk", "/dev/sdb")])
+        Notice::new(
+            "raid:media",
+            "raid_disk_failed",
+            CRITICAL,
+            &[("array", "media"), ("disk", "/dev/sdb")],
+        )
     }
 
     #[test]
@@ -216,7 +254,10 @@ pub mod tests {
     fn answers() {
         let (url, _) = web("503 Service Unavailable");
         let e = post(&[], &(url + "/t"), &notice(), "en").unwrap_err();
-        assert_eq!((e.to_string().as_str(), e.reason()), ("ntfy: 503 Service Unavailable", "failed"));
+        assert_eq!(
+            (e.to_string().as_str(), e.reason()),
+            ("ntfy: 503 Service Unavailable", "failed")
+        );
         let e = post(&[], "http://127.0.0.1:1/t", &notice(), "en").unwrap_err();
         assert_eq!(e.reason(), "connect");
 

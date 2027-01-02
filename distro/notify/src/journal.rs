@@ -55,7 +55,13 @@ pub fn collect(store: &Store) -> Result<()> {
         _ => "-b".into(),
     };
     let mut journal = Command::new("journalctl")
-        .args(["-f", "-o", "json", &format!("SYSLOG_IDENTIFIER={TAG}"), &from])
+        .args([
+            "-f",
+            "-o",
+            "json",
+            &format!("SYSLOG_IDENTIFIER={TAG}"),
+            &from,
+        ])
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| Error::io("exec", "journalctl", &e))?;
@@ -120,10 +126,16 @@ mod tests {
             all.into_iter().map(|n| n.code).collect::<Vec<_>>()
         };
         let said = |event: &str| json::compact(&from_mdadm(event, "/dev/md/tank", "")).unwrap();
-        assert_eq!(entry(&said("DegradedArray").into(), "s=1").as_deref(), Some("s=1"));
+        assert_eq!(
+            entry(&said("DegradedArray").into(), "s=1").as_deref(),
+            Some("s=1")
+        );
         assert_eq!(codes(), ["raid_degraded"]);
         // Nothing of ours: the place is remembered all the same.
-        assert_eq!(entry(&serde_json::json!([1, 2]), "s=2").as_deref(), Some("s=2"));
+        assert_eq!(
+            entry(&serde_json::json!([1, 2]), "s=2").as_deref(),
+            Some("s=2")
+        );
         assert_eq!(entry(&"hello".into(), "").as_deref(), None);
         assert_eq!(record(&store, b"{torn"), None);
         entry(&said("SpareActive").into(), "s=3");

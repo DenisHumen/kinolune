@@ -37,7 +37,12 @@ pub fn resume_change(ctx: Ctx, pool: &Pool) -> Result<()> {
         return Ok(());
     }
     let (name, unit) = (&pool.name, unit(&pool.name));
-    if ctx.run.run("systemctl", &["is-active", "--quiet", &unit]).err.is_none() {
+    if ctx
+        .run
+        .run("systemctl", &["is-active", "--quiet", &unit])
+        .err
+        .is_none()
+    {
         return Ok(());
     }
     ctx.run.run("systemctl", &["reset-failed", &unit]);
@@ -72,7 +77,10 @@ mod tests {
         p.add_pool("media", "1111-2222", "btrfs raid1/raid1", "");
         let pool = p.info("media");
         let run = Fake::default();
-        let ctx = Ctx { run: &run, paths: &p };
+        let ctx = Ctx {
+            run: &run,
+            paths: &p,
+        };
         run.fail("systemctl is-active");
         assert!(Change::load(&p, &pool).is_none() && Change::load(&p, &Pool::default()).is_none());
         resume_change(ctx, &pool).unwrap();
@@ -83,7 +91,10 @@ mod tests {
         fs::write(&note, go).unwrap();
         assert_eq!(Change::load(&p, &pool), Some(Change::default()));
         resume_change(ctx, &pool).unwrap();
-        assert_eq!(run.count("systemd-run --unit=kinolune-change-media.service"), 1);
+        assert_eq!(
+            run.count("systemd-run --unit=kinolune-change-media.service"),
+            1
+        );
         assert_eq!(run.count("alpha-admin-priv change-pool media"), 1);
 
         // It waits for a person.

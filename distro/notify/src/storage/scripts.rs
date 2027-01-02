@@ -146,7 +146,10 @@ mod tests {
             (health, POOL.strip_prefix(guard!()).unwrap()),
             (mounts, LOCK),
         ] {
-            assert!(go.contains(&format!("`{script}`")), "changed in Go:\n{script}");
+            assert!(
+                go.contains(&format!("`{script}`")),
+                "changed in Go:\n{script}"
+            );
         }
     }
 }

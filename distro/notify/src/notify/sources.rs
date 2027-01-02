@@ -159,8 +159,14 @@ mod tests {
     fn mdadm_events() {
         let e = from_mdadm("Fail", "/dev/md/media", "/dev/sdb");
         assert!(e.add && e.resolve.is_empty());
-        assert_eq!((e.notice.code.as_str(), e.notice.level.as_str()), ("raid_disk_failed", CRITICAL));
-        assert_eq!((e.notice.params["disk"].as_str(), e.notice.key.as_str()), ("/dev/sdb", "raid:media"));
+        assert_eq!(
+            (e.notice.code.as_str(), e.notice.level.as_str()),
+            ("raid_disk_failed", CRITICAL)
+        );
+        assert_eq!(
+            (e.notice.params["disk"].as_str(), e.notice.key.as_str()),
+            ("/dev/sdb", "raid:media")
+        );
         let e = from_mdadm("RebuildFinished", "/dev/md/media", "");
         assert!(e.add && e.notice.code == "raid_rebuilt" && e.resolve == "raid:media");
         for quiet in ["NewArray", "SparesMissing"] {
@@ -176,24 +182,32 @@ mod tests {
         let e = from_mdadm("SpareActive", "/dev/md/media", "");
         assert_eq!(json::compact(&e).unwrap(), go);
         let back: Event = json::parse(go.as_bytes()).unwrap();
-        assert_eq!((back.notice, back.resolve, back.add), (e.notice, e.resolve, e.add));
+        assert_eq!(
+            (back.notice, back.resolve, back.add),
+            (e.notice, e.resolve, e.add)
+        );
     }
 
     #[test]
     fn smartd() {
         let env = |kind: &'static str| {
-            move |k: &str| match k {
-                "SMARTD_DEVICE" => "/dev/sdc",
-                "SMARTD_FAILTYPE" => kind,
-                "SMARTD_MESSAGE" => "FAILURE PREDICTION",
-                _ => "",
+            move |k: &str| {
+                match k {
+                    "SMARTD_DEVICE" => "/dev/sdc",
+                    "SMARTD_FAILTYPE" => kind,
+                    "SMARTD_MESSAGE" => "FAILURE PREDICTION",
+                    _ => "",
+                }
+                .to_string()
             }
-            .to_string()
         };
         let e = from_smartd(env("Health"));
         assert!(e.add && e.notice.level == CRITICAL && e.notice.key == "smart:/dev/sdc:Health");
         assert_eq!(e.notice.params["message"], "FAILURE PREDICTION");
-        assert_eq!(from_smartd(env("CurrentPendingSector")).notice.level, WARNING);
+        assert_eq!(
+            from_smartd(env("CurrentPendingSector")).notice.level,
+            WARNING
+        );
         assert!(!from_smartd(env("EmailTest")).add);
         assert!(!from_smartd(|_| String::new()).add);
     }
@@ -204,18 +218,31 @@ mod tests {
         let n = from_space(pool, 0.9, 500_000_000_000).notice;
         assert_eq!(n.code, "space_low");
         assert_eq!(
-            (n.params["percent"].as_str(), n.params["free"].as_str(), n.params["free_bytes"].as_str()),
+            (
+                n.params["percent"].as_str(),
+                n.params["free"].as_str(),
+                n.params["free_bytes"].as_str()
+            ),
             ("90", "500.0 GB", "500000000000")
         );
         assert!(text(&n, "ru").1.contains("свободно 500 ГБ."));
         let n = from_space(pool, 0.9, 1_500_000_000_000).notice;
-        for (lang, want) in [("ru", "свободно 1,5 ТБ."), ("uk", "вільно 1,5 ТБ."), ("en", "1.5 TB free.")] {
+        for (lang, want) in [
+            ("ru", "свободно 1,5 ТБ."),
+            ("uk", "вільно 1,5 ТБ."),
+            ("en", "1.5 TB free."),
+        ] {
             assert!(text(&n, lang).1.contains(want), "{lang}");
         }
         assert_eq!(from_space("/", 0.97, 1_000_000_000).notice.level, CRITICAL);
         let e = from_space("/", 0.5, 1_000_000_000_000);
         assert!(!e.add && e.resolve == "space:/");
-        for (n, want) in [(999, "999 B"), (1000, "1.0 kB"), (999_999, "1000.0 kB"), (u64::MAX, "18.4 EB")] {
+        for (n, want) in [
+            (999, "999 B"),
+            (1000, "1.0 kB"),
+            (999_999, "1000.0 kB"),
+            (u64::MAX, "18.4 EB"),
+        ] {
             assert_eq!(human_bytes(n), want);
         }
     }
@@ -227,6 +254,9 @@ mod tests {
         assert_eq!(title, "Отказал диск пула media");
         assert!(body.contains("/dev/sdb"));
         assert_eq!(text(&n, "de").0, "A disk of pool media failed");
-        assert_eq!(text(&Notice::new("k", "what", INFO, &[]), "en"), ("what".into(), String::new()));
+        assert_eq!(
+            text(&Notice::new("k", "what", INFO, &[]), "en"),
+            ("what".into(), String::new())
+        );
     }
 }

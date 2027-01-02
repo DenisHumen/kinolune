@@ -144,7 +144,10 @@ mod tests {
             }
         }
         // Every pair of the Go tables is here.
-        let pairs = go.lines().filter(|l| l.starts_with("\t\tCode") && l.contains(": ")).count();
+        let pairs = go
+            .lines()
+            .filter(|l| l.starts_with("\t\tCode") && l.contains(": "))
+            .count();
         assert_eq!(pairs, 3 * EN.len());
     }
 }

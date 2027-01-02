@@ -64,10 +64,6 @@ impl Time {
         *self == Self::ZERO
     }
 
-    pub fn secs(&self) -> i64 {
-        self.secs
-    }
-
     /// In UTC, to a whole second.
     pub fn utc_seconds(self) -> Self {
         Self {
@@ -164,7 +160,10 @@ impl Time {
         let mut at = 19;
         let mut nanos = 0;
         if is(at, b'.').is_some() {
-            let digits = b[at + 1..].iter().take_while(|c| c.is_ascii_digit()).count();
+            let digits = b[at + 1..]
+                .iter()
+                .take_while(|c| c.is_ascii_digit())
+                .count();
             if digits == 0 {
                 return None;
             }
@@ -326,7 +325,15 @@ mod tests {
             assert_eq!(Time::parse(s).unwrap().to_string(), s);
         }
         assert!(Time::parse("0001-01-01T00:00:00Z").unwrap().is_zero());
-        for s in ["", "2027-02-29T00:00:00Z", "2027-01-02 10:20:30Z", "2027-01-02T10:20:30", "2027-01-02T10:20:30.Z", "2027-01-02T10:20:30Zx", "2027-1-02T10:20:30Z"] {
+        for s in [
+            "",
+            "2027-02-29T00:00:00Z",
+            "2027-01-02 10:20:30Z",
+            "2027-01-02T10:20:30",
+            "2027-01-02T10:20:30.Z",
+            "2027-01-02T10:20:30Zx",
+            "2027-1-02T10:20:30Z",
+        ] {
             assert!(Time::parse(s).is_none(), "{s}");
         }
         let t = Time::parse("2027-01-01T21:05:06+02:00").unwrap();

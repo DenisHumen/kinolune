@@ -39,3 +39,23 @@ stage_media_src() {
         | (cd "${repo}" && tar --null -T - -cf -) | tar -xf - -C "${MEDIA_SRC}"
     [[ -f "${MEDIA_SRC}/server/Cargo.toml" ]] || die "media server sources were not staged"
 }
+
+# notify_binary FILE: alpha-notify (distro/notify) for the tests in containers: ALPHA_NOTIFY when it
+# is built already, otherwise built here or, without cargo, in the base image.
+notify_binary() {
+    local repo
+    repo="$(cd "${DISTRO_DIR}/.." && pwd)"
+    if [[ -z "${ALPHA_NOTIFY:-}" ]] && command -v cargo >/dev/null; then
+        (cd "${repo}" && cargo build --locked --release -p alpha-notify >&2)
+        ALPHA_NOTIFY="${CARGO_TARGET_DIR:-${repo}/target}/release/alpha-notify"
+    fi
+    if [[ -n "${ALPHA_NOTIFY:-}" ]]; then
+        install -D -m 0755 "${ALPHA_NOTIFY}" "$1"
+        return
+    fi
+    stage_media_src
+    mkdir -p "$(dirname "$1")"
+    "${ENGINE}" run --rm -v "${MEDIA_SRC}:/src:ro" -w /src -e CARGO_TARGET_DIR=/tmp/target "${BASE_IMAGE}" bash -c \
+        'dnf -y -q install --setopt=install_weak_deps=False rust cargo gcc >/dev/null && cargo build --locked --release -p alpha-notify >&2 && cat /tmp/target/release/alpha-notify' > "$1"
+    chmod 0755 "$1"
+}

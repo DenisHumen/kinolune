@@ -277,7 +277,10 @@ pub mod tests {
         clock.set(clock.get() + Duration::from_secs(60));
         let b = add("raid_disk_failed", CRITICAL);
         assert_eq!((&b.id, b.count, b.read), (&a.id, 2, false));
-        assert_eq!((b.level.as_str(), b.code.as_str()), (CRITICAL, "raid_disk_failed"));
+        assert_eq!(
+            (b.level.as_str(), b.code.as_str()),
+            (CRITICAL, "raid_disk_failed")
+        );
         assert_eq!((b.alarm, b.first), (clock.get(), a.first));
         // The same again: counted, not sent out again.
         clock.set(clock.get() + Duration::from_secs(60));
@@ -311,7 +314,10 @@ pub mod tests {
         s.resolve("x").unwrap();
         assert_eq!(files::text(&s.path()).unwrap(), "[]\n");
         for f in ["notices.json", "notices.lock"] {
-            let mode = fs::metadata(dir.path().join(f)).unwrap().permissions().mode();
+            let mode = fs::metadata(dir.path().join(f))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o660, "{f}");
         }
         fs::write(s.path(), "{broken").unwrap();

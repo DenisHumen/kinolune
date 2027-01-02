@@ -14,6 +14,7 @@ use std::{
 use base64::{Engine, prelude::BASE64_STANDARD};
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
+    crypto::CryptoProvider,
     pki_types::{CertificateDer, ServerName},
 };
 
@@ -61,7 +62,10 @@ impl fmt::Display for Trouble {
 impl From<io::Error> for Trouble {
     fn from(err: io::Error) -> Self {
         // rustls hides its errors in those of the stream.
-        if let Some(e) = err.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
+        if let Some(e) = err
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<rustls::Error>())
+        {
             return e.clone().into();
         }
         match err.kind() {
@@ -86,6 +90,13 @@ impl From<rustls::Error> for Trouble {
 
 type Result<T> = std::result::Result<T, Trouble>;
 
+/// BUG-116: rustls deprecated its ring provider; the whole workspace keeps it
+/// until aws-lc-rs builds on every platform.
+#[allow(deprecated)]
+fn ring() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// The certificates the system trusts.
 pub fn system_roots() -> Vec<CertificateDer<'static>> {
     rustls_native_certs::load_native_certs().certs
@@ -94,7 +105,7 @@ pub fn system_roots() -> Vec<CertificateDer<'static>> {
 fn tls_config(roots: Vec<CertificateDer<'static>>) -> Result<Arc<ClientConfig>> {
     let mut store = RootCertStore::empty();
     store.add_parsable_certificates(roots);
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring());
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         .with_root_certificates(store)
@@ -174,7 +185,9 @@ impl<S: Read + Write> Talk<S> {
         let mut text = Vec::new();
         loop {
             let mut line = Vec::new();
-            let n = (&mut self.stream).take(8 << 10).read_until(b'\n', &mut line)?;
+            let n = (&mut self.stream)
+                .take(8 << 10)
+                .read_until(b'\n', &mut line)?;
             if n == 0 {
                 return Err(Trouble::Other("EOF".into()));
             }
@@ -182,7 +195,9 @@ impl<S: Read + Write> Talk<S> {
             let line = line.trim_end_matches(['\r', '\n']);
             let code = line.get(..3).and_then(|c| c.parse().ok());
             let (Some(code), Some(more)) = (code, line.get(3..4).or(Some(""))) else {
-                return Err(Trouble::Other(format!("no answer of a mail server: {line:?}")));
+                return Err(Trouble::Other(format!(
+                    "no answer of a mail server: {line:?}"
+                )));
             };
             text.push(line.get(4..).unwrap_or_default().to_string());
             if more != "-" {
@@ -273,15 +288,25 @@ impl<S: Read + Write> Talk<S> {
     fn letter(mut self, m: &Mail, subject: &str, text: &str, host: &str) -> Result<()> {
         self.sign_in(m)?;
         // Services send only from the box that signed in.
-        let from = if mime::is_address(&m.user) { &m.user } else { &m.to };
+        let from = if mime::is_address(&m.user) {
+            &m.user
+        } else {
+            &m.to
+        };
         let mut line = format!("MAIL FROM:<{from}>");
         for skill in ["8BITMIME", "SMTPUTF8"] {
             if self.can(skill).is_some() {
-                line += if skill == "8BITMIME" { " BODY=8BITMIME" } else { " SMTPUTF8" };
+                line += if skill == "8BITMIME" {
+                    " BODY=8BITMIME"
+                } else {
+                    " SMTPUTF8"
+                };
             }
         }
         if [from, &m.to].iter().any(|a| a.contains(['\r', '\n'])) {
-            return Err(Trouble::Other("an address must not contain CR or LF".into()));
+            return Err(Trouble::Other(
+                "an address must not contain CR or LF".into(),
+            ));
         }
         self.say(&line, "250")?;
         self.say(&format!("RCPT TO:<{}>", m.to), "25")?;
@@ -339,7 +364,14 @@ pub fn deliver(
 }
 
 /// The letter with its headers, ready to be sent after `DATA`.
-fn letter(from: &str, to: &str, subject: &str, text: &str, host: &str, now: &Time) -> Result<String> {
+fn letter(
+    from: &str,
+    to: &str,
+    subject: &str,
+    text: &str,
+    host: &str,
+    now: &Time,
+) -> Result<String> {
     let id = files::hex(12).map_err(|e| Trouble::Other(e.to_string()))?;
     let domain = from.rfind('@').map_or("", |at| &from[at..]);
     let mut out = String::new();
@@ -411,7 +443,7 @@ pub mod tests {
             let cert = rcgen::generate_simple_self_signed(["127.0.0.1".to_string()]).unwrap();
             let der = cert.cert.der().clone();
             let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let provider = Arc::new(ring());
             let config = ServerConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .unwrap()
@@ -474,7 +506,9 @@ pub mod tests {
             };
             let say = |r: &mut BufReader<Box<dyn Stream>>, s: &str| {
                 let w = r.get_mut();
-                w.write_all(format!("{s}\r\n").as_bytes()).and_then(|()| w.flush()).ok()
+                w.write_all(format!("{s}\r\n").as_bytes())
+                    .and_then(|()| w.flush())
+                    .ok()
             };
             let line = |r: &mut BufReader<Box<dyn Stream>>| {
                 let mut s = String::new();
@@ -488,7 +522,11 @@ pub mod tests {
                 let mut s = self.state();
                 s.tries += 1;
                 s.open |= !safe;
-                if (user, pass) == ("box@example.com", "app-pass") { "235 ok" } else { "535 5.7.8 no" }
+                if (user, pass) == ("box@example.com", "app-pass") {
+                    "235 ok"
+                } else {
+                    "535 5.7.8 no"
+                }
             };
             say(&mut r, "220 hello")?;
             loop {
@@ -508,9 +546,15 @@ pub mod tests {
                         safe = true;
                     }
                     "AUTH" if words[1] == "LOGIN" => {
-                        say(&mut r, &format!("334 {}", BASE64_STANDARD.encode("Username:")))?;
+                        say(
+                            &mut r,
+                            &format!("334 {}", BASE64_STANDARD.encode("Username:")),
+                        )?;
                         let user = un(&line(&mut r)?);
-                        say(&mut r, &format!("334 {}", BASE64_STANDARD.encode("Password:")))?;
+                        say(
+                            &mut r,
+                            &format!("334 {}", BASE64_STANDARD.encode("Password:")),
+                        )?;
                         let pass = un(&line(&mut r)?);
                         say(&mut r, signed(&user, &pass, safe))?;
                     }
@@ -543,9 +587,15 @@ pub mod tests {
     /// The subject and the text of a letter.
     pub fn read(letter: &str) -> (String, String) {
         let (head, body) = letter.split_once("\r\n\r\n").unwrap();
-        let subject = head.lines().find_map(|l| l.strip_prefix("Subject: ")).unwrap();
+        let subject = head
+            .lines()
+            .find_map(|l| l.strip_prefix("Subject: "))
+            .unwrap();
         let body = BASE64_STANDARD.decode(body.replace("\r\n", "")).unwrap();
-        (mime::tests::decode(subject), String::from_utf8(body).unwrap())
+        (
+            mime::tests::decode(subject),
+            String::from_utf8(body).unwrap(),
+        )
     }
 
     fn reason(r: Result<()>) -> &'static str {
@@ -553,7 +603,14 @@ pub mod tests {
     }
 
     fn send(p: &Post, m: &Mail, at_once: bool) -> &'static str {
-        reason(deliver(p.roots.clone(), m, at_once, "Проверочное уведомление", "y\nСервер nas", "nas"))
+        reason(deliver(
+            p.roots.clone(),
+            m,
+            at_once,
+            "Проверочное уведомление",
+            "y\nСервер nas",
+            "nas",
+        ))
     }
 
     #[test]
@@ -565,7 +622,10 @@ pub mod tests {
             {
                 let s = p.state();
                 let (subject, body) = read(&s.letters[0]);
-                assert_eq!((subject.as_str(), body.as_str()), ("Проверочное уведомление", "y\r\nСервер nas"));
+                assert_eq!(
+                    (subject.as_str(), body.as_str()),
+                    ("Проверочное уведомление", "y\r\nСервер nas")
+                );
                 assert!(!s.open);
             }
             let mut m = p.mail();
@@ -603,14 +663,29 @@ pub mod tests {
 
     #[test]
     fn letter_as_go_writes() {
-        let l = letter("box@example.com", "a@b.c", "x\ny", &"z".repeat(60), "nas", &Time::ZERO).unwrap();
-        let id = l.find("<").map(|_| l.split("Message-ID: <").nth(1).unwrap()[..24].to_string()).unwrap();
+        let l = letter(
+            "box@example.com",
+            "a@b.c",
+            "x\ny",
+            &"z".repeat(60),
+            "nas",
+            &Time::ZERO,
+        )
+        .unwrap();
+        let id = l
+            .find("<")
+            .map(|_| l.split("Message-ID: <").nth(1).unwrap()[..24].to_string())
+            .unwrap();
         let body = BASE64_STANDARD.encode("z".repeat(60));
         let want = format!(
             "From: \"Kinolune OS nas\" <box@example.com>\r\nTo: <a@b.c>\r\nSubject: x\ny\r\nDate: Mon, 01 Jan 0001 00:00:00 +0000\r\nMessage-ID: <{id}@example.com>\r\nAuto-Submitted: auto-generated\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n{}\r\n",
-            &body[..76], &body[76..]
+            &body[..76],
+            &body[76..]
         );
         // A line end in a subject cannot begin a header of its own.
-        assert_eq!(l, want.replace("x\ny", mime::header("x\ny").replace('\n', " ").as_str()));
+        assert_eq!(
+            l,
+            want.replace("x\ny", mime::header("x\ny").replace('\n', " ").as_str())
+        );
     }
 }

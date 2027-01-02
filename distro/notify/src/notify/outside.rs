@@ -59,8 +59,8 @@ struct Quiet {
 fn minutes(s: &str) -> Option<u32> {
     let (h, m) = s.split_once(':')?;
     let num = |s: &str, max| {
-        let n = (s.len() == 2).then(|| s.parse().ok())??;
-        (n < max).then_some(n)
+        let n: u32 = s.parse().ok()?;
+        (s.len() == 2 && n < max).then_some(n)
     };
     Some(num(h, 24)? * 60 + num(m, 60)?)
 }
@@ -221,7 +221,11 @@ impl<'a> Sender<'a> {
         };
         log::warn(
             "notices",
-            &[("by", by.into()), ("reason", e.reason().into()), log::err(&e)],
+            &[
+                ("by", by.into()),
+                ("reason", e.reason().into()),
+                log::err(&e),
+            ],
         );
         d.error = e.reason().into();
         d.fails = d.fails.saturating_add(1);
@@ -281,7 +285,8 @@ mod tests {
     use crate::notify::{
         WARNING,
         mail::tests::{Post, read},
-        ntfy::tests::web, tests::store,
+        ntfy::tests::web,
+        tests::store,
     };
 
     #[test]
@@ -299,14 +304,29 @@ mod tests {
 
     #[test]
     fn quiet_hours() {
-        assert_eq!((minutes("23:05"), minutes("24:00"), minutes("9:00")), (Some(23 * 60 + 5), None, None));
-        let s = json::parse::<Settings>(br#"{"quiet":{"from":"23:00","to":"08:00"},"off":["power"]}"#).unwrap();
-        let at = |t: &str| json::parse::<Time>(format!("\"2027-01-01T{t}:00+02:00\"").as_bytes()).unwrap();
+        assert_eq!(
+            (minutes("23:05"), minutes("24:00"), minutes("9:00")),
+            (Some(23 * 60 + 5), None, None)
+        );
+        let s =
+            json::parse::<Settings>(br#"{"quiet":{"from":"23:00","to":"08:00"},"off":["power"]}"#)
+                .unwrap();
+        let at = |t: &str| {
+            json::parse::<Time>(format!("\"2027-01-01T{t}:00+02:00\"").as_bytes()).unwrap()
+        };
         let wants = |code, level, t| s.wants(&Notice::new("k", code, level, &[]), &at(t));
-        assert!(wants("backup_stale", WARNING, "22:59") && !wants("backup_stale", WARNING, "23:00"));
-        assert!(wants("backup_stale", WARNING, "08:00") && !wants("backup_stale", WARNING, "07:59"));
-        assert!(wants("backup_failed", CRITICAL, "03:00") && wants("raid_degraded", WARNING, "03:00"));
-        assert!(!wants("raid_rebuilt", INFO, "03:00") && !wants("ups_on_battery", CRITICAL, "12:00"));
+        assert!(
+            wants("backup_stale", WARNING, "22:59") && !wants("backup_stale", WARNING, "23:00")
+        );
+        assert!(
+            wants("backup_stale", WARNING, "08:00") && !wants("backup_stale", WARNING, "07:59")
+        );
+        assert!(
+            wants("backup_failed", CRITICAL, "03:00") && wants("raid_degraded", WARNING, "03:00")
+        );
+        assert!(
+            !wants("raid_rebuilt", INFO, "03:00") && !wants("ups_on_battery", CRITICAL, "12:00")
+        );
         assert!(json::parse::<Settings>(b"{").is_err());
     }
 
@@ -337,7 +357,9 @@ mod tests {
         };
         // 21:00 by the clock of the server, wherever it stands.
         let day = Time::unix(1_798_761_600);
-        clock.set(day + Duration::from_secs(u64::from(21 * 60 + 24 * 60 - day.minute_of_day()) * 60));
+        clock.set(
+            day + Duration::from_secs(u64::from(21 * 60 + 24 * 60 - day.minute_of_day()) * 60),
+        );
         let later = |d: Duration| clock.set(clock.get() + d);
         let set = |password: &str, more: &str| {
             let m = post.mail();
@@ -348,7 +370,14 @@ mod tests {
             fs::write(&s.settings, text).unwrap();
         };
         let add = |key: &str, code, level| {
-            store.add(Notice::new(key, code, level, &[("array", key), ("name", key), ("path", key)])).unwrap();
+            store
+                .add(Notice::new(
+                    key,
+                    code,
+                    level,
+                    &[("array", key), ("name", key), ("path", key)],
+                ))
+                .unwrap();
         };
         // Sends, and tells how many letters and posts came.
         let step = || {
@@ -376,14 +405,18 @@ mod tests {
         add("c", "space_low", WARNING);
         assert_eq!(step(), (1, 2));
         let (subject, body) = read(&post.state().letters[1]);
-        assert!(subject.ends_with(" (+1)") && body.matches("\r\n\r\n").count() == 2, "{subject} {body}");
+        assert!(
+            subject.ends_with(" (+1)") && body.matches("\r\n\r\n").count() == 2,
+            "{subject} {body}"
+        );
         assert!(body.ends_with("— Kinolune OS, nas\r\n"));
         later(MINUTE);
         add("c", "space_low", CRITICAL);
         assert_eq!(step(), (1, 1), "worse");
 
         // At night only what is wrong with the files; the rest in the morning.
-        set("app-pass", r#","quiet":{"from":"23:00","to":"08:00"},"off":["power"]"#);
+        let night = r#","quiet":{"from":"23:00","to":"08:00"},"off":["power"]"#;
+        set("app-pass", night);
         later(2 * HOUR);
         add("d", "backup_stale", WARNING);
         add("e", "ups_on_battery", WARNING);
@@ -394,7 +427,7 @@ mod tests {
         assert_eq!(step(), (1, 1));
 
         // A wrong password is not tried every five minutes.
-        set("wrong", "");
+        set("wrong", night);
         post.state().tries = 0;
         add("g", "raid_disk_failed", CRITICAL);
         assert_eq!(step(), (0, 1));
@@ -404,9 +437,12 @@ mod tests {
         }
         let tries = post.state().tries;
         assert!((3..=8).contains(&tries), "{tries} tries");
-        assert_eq!((state()[BY_MAIL].error.as_str(), state()[BY_MAIL].fails), ("auth", tries));
+        assert_eq!(
+            (state()[BY_MAIL].error.as_str(), state()[BY_MAIL].fails),
+            ("auth", tries)
+        );
         // The page forgets the trouble when a person changes the settings.
-        set("app-pass", "");
+        set("app-pass", night);
         let mut all = state();
         let d = all.get_mut(BY_MAIL).unwrap();
         (d.error, d.fails, d.next) = (String::new(), 0, Time::ZERO);
@@ -414,11 +450,18 @@ mod tests {
         assert_eq!(step(), (1, 0));
         let d = &state()[BY_MAIL];
         assert!(d.error.is_empty() && d.last == clock.get());
-        assert_eq!(fs::metadata(&s.sent).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&s.sent).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
 
         // A notice that is gone is forgotten.
         store.resolve("g").unwrap();
         s.send(clock.get()).unwrap();
-        assert_eq!(state()[BY_MAIL].sent.len(), store.list().unwrap().len() - 1, "all but «power»");
+        assert_eq!(
+            state()[BY_MAIL].sent.len(),
+            store.list().unwrap().len() - 1,
+            "all but «power»"
+        );
     }
 }

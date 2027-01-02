@@ -79,9 +79,10 @@ impl Stops {
         // running system: that one was shut down in order.
         let cut = !was.boot.is_empty() && !files::exists(self.at("run/kinolune-var-restored"));
         let found = self.crashes();
-        let new = found.iter().filter(|(dir, _)| !was.crashes.contains(dir));
-        let crashed = |reason: &str| Notice::new("stop:crash", "crashed", WARNING, &[("reason", reason)]);
-        let notice = match new.last() {
+        let mut new = found.iter().filter(|(dir, _)| !was.crashes.contains(dir));
+        let crashed =
+            |reason: &str| Notice::new("stop:crash", "crashed", WARNING, &[("reason", reason)]);
+        let notice = match new.next_back() {
             Some((_, reason)) => Some(crashed(reason)),
             None if cut && self.watchdog() => Some(crashed(HUNG)),
             None if cut => Some(Notice::new("stop:cut", "stopped_hard", INFO, &[])),
@@ -116,7 +117,11 @@ impl Stops {
                     continue;
                 };
                 if meta.is_dir() {
-                    folders.push(if dir.is_empty() { name } else { format!("{dir}/{name}") });
+                    folders.push(if dir.is_empty() {
+                        name
+                    } else {
+                        format!("{dir}/{name}")
+                    });
                 } else if meta.is_file()
                     && let Some(text) = files::text(&path)
                     && let Some(reason) = reason(&text)
@@ -241,7 +246,10 @@ mod tests {
         s.stopped().unwrap();
 
         // The kernel goes on after an oops.
-        put("var/lib/systemd/pstore/100/dmesg.txt", &LOG.replace(PANIC, ""));
+        put(
+            "var/lib/systemd/pstore/100/dmesg.txt",
+            &LOG.replace(PANIC, ""),
+        );
         start("after an oops", "");
 
         put("var/lib/systemd/pstore/200/001/dmesg.txt", LOG);
@@ -249,14 +257,20 @@ mod tests {
             start("after a panic", "crashed"),
             "BUG: kernel NULL pointer dereference, address: 0000000000000000; RIP: 0010:sysrq_handle_crash+0x16/0x20; Fatal exception"
         );
-        assert_eq!(files::text(&s.file()).unwrap(), r#"{"boot":"after a panic","crashes":["200/001"]}"#);
+        assert_eq!(
+            files::text(&s.file()).unwrap(),
+            r#"{"boot":"after a panic","crashes":["200/001"]}"#
+        );
         s.stopped().unwrap();
         start("told once", "");
 
         // A new version that panics early never comes this far: the last run of
         // the old one had ended in order.
         s.stopped().unwrap();
-        put("var/lib/systemd/pstore/300/dmesg.txt", "<0>[    1.2] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)\n");
+        put(
+            "var/lib/systemd/pstore/300/dmesg.txt",
+            "<0>[    1.2] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)\n",
+        );
         assert!(start("the old version again", "crashed").starts_with("VFS: "));
 
         put("sys/class/watchdog/watchdog0/bootstatus", "32\n");

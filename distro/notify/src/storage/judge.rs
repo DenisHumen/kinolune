@@ -165,9 +165,14 @@ fn parse_history(out: &str) -> History {
         let after = |n: usize| lines.get(i + n).copied().unwrap_or_default();
         if let Some(id) = numbers_after(l, "key (DEV_STATS PERSISTENT_ITEM ").next() {
             let stats = after(3);
-            let bad = ["write_errs ", "read_errs ", "flush_errs ", "corruption_errs "]
-                .iter()
-                .any(|k| numbers_after(stats, k).any(|n| n != 0));
+            let bad = [
+                "write_errs ",
+                "read_errs ",
+                "flush_errs ",
+                "corruption_errs ",
+            ]
+            .iter()
+            .any(|k| numbers_after(stats, k).any(|n| n != 0));
             if bad && id != 0 {
                 h.errors.insert(id);
             }
@@ -223,10 +228,7 @@ mod tests {
         },
         *,
     };
-    use crate::{
-        files,
-        run::tests::Fake,
-    };
+    use crate::{files, run::tests::Fake};
 
     const FSID: &str = "883e6f37-21af-4df5-bb95-a2816216a869";
 
@@ -281,13 +283,19 @@ dev_item.generation	0
 
     #[test]
     fn disks_speak_for_themselves() {
-        assert_eq!(parse_super("/dev/sdc", FSID, SUPER), Some(disk("sdc", 1, 2775, 2)));
+        assert_eq!(
+            parse_super("/dev/sdc", FSID, SUPER),
+            Some(disk("sdc", 1, 2775, 2))
+        );
         assert_eq!(parse_super("/dev/sdc", "another", SUPER), None);
         let no = "ERROR: bad magic on superblock on /dev/sda at 65536";
         assert_eq!(parse_super("/dev/sda", FSID, no), None);
         let h = parse_history(TREE);
         assert_eq!((h.replace_from, h.errors), (2, BTreeSet::from([2])));
-        assert_eq!(parse_history(&TREE.replace("STARTED", "FINISHED")).replace_from, 0);
+        assert_eq!(
+            parse_history(&TREE.replace("STARTED", "FINISHED")).replace_from,
+            0
+        );
     }
 
     #[test]
@@ -299,7 +307,10 @@ dev_item.generation	0
             generation: 100,
             ..Verdict::default()
         };
-        let checked = |dev| Verdict { check: true, ..mount(dev) };
+        let checked = |dev| Verdict {
+            check: true,
+            ..mount(dev)
+        };
         let one = |dev| Verdict {
             problem: Some(Problem::Missing),
             one: true,
@@ -307,26 +318,118 @@ dev_item.generation	0
         };
         let none = History::default;
         let alone = |alone| History { alone, ..none() };
-        let cut_off = || History { replace_from: 2, ..none() };
+        let cut_off = || History {
+            replace_from: 2,
+            ..none()
+        };
         for (name, disks, h, want) in [
             ("whole", vec![a(), b()], none(), mount("/dev/sda")),
-            ("the replaced disk is still in the machine", vec![older("sdc", 1, 60), a(), b()], none(), mount("/dev/sda")),
-            ("whatever the order", vec![b(), a(), older("sdc", 1, 60)], none(), mount("/dev/sdb")),
+            (
+                "the replaced disk is still in the machine",
+                vec![older("sdc", 1, 60), a(), b()],
+                none(),
+                mount("/dev/sda"),
+            ),
+            (
+                "whatever the order",
+                vec![b(), a(), older("sdc", 1, 60)],
+                none(),
+                mount("/dev/sdb"),
+            ),
             ("a disk is missing", vec![b()], none(), one("/dev/sdb")),
-            ("a disk is missing after a power cut", vec![logged(b())], none(), Verdict { write: true, ..one("/dev/sdb") }),
-            ("two disks are missing", vec![disk("sdb", 2, 100, 3)], none(), Problem::Missing.into()),
-            ("one is missing, another is older", vec![disk("sda", 1, 100, 3), disk("sdb", 2, 99, 3)], none(), Problem::Missing.into()),
-            ("came back, the pool had written without it", vec![a(), older("sdb", 2, 90)], alone(91), checked("/dev/sda")),
-            ("came back older than it was when it went", vec![a(), older("sdb", 2, 90)], alone(92), Problem::Age.into()),
-            ("a disk is missing, its predecessor is there", vec![older("sdc", 1, 60), b()], none(), Problem::Age.into()),
-            ("two claim to be the same", vec![a(), older("sdc", 1, 100), b()], none(), Problem::TwoSame.into()),
-            ("a power cut", vec![a(), older("sdb", 2, 99)], none(), checked("/dev/sda")),
-            ("older without a reason", vec![a(), older("sdb", 2, 90)], none(), Problem::Age.into()),
-            ("dropped out, came back", vec![a(), older("sdb", 2, 90)], History { errors: BTreeSet::from([2]), ..none() }, checked("/dev/sda")),
-            ("cut off, the new disk is not usable", vec![a(), older("sdb", 2, 97)], cut_off(), Verdict { cancel: true, ..checked("/dev/sda") }),
-            ("cut off, btrfs can go on", vec![a(), older("sdb", 2, 97), disk("sdc", 0, 100, 2)], cut_off(), checked("/dev/sda")),
-            ("cut off, the disk to replace is gone", vec![a(), disk("sdc", 0, 100, 2)], cut_off(), Problem::Missing.into()),
-            ("just taken out when the power went", vec![a(), b(), older("sdc", 3, 99)], none(), mount("/dev/sda")),
+            (
+                "a disk is missing after a power cut",
+                vec![logged(b())],
+                none(),
+                Verdict {
+                    write: true,
+                    ..one("/dev/sdb")
+                },
+            ),
+            (
+                "two disks are missing",
+                vec![disk("sdb", 2, 100, 3)],
+                none(),
+                Problem::Missing.into(),
+            ),
+            (
+                "one is missing, another is older",
+                vec![disk("sda", 1, 100, 3), disk("sdb", 2, 99, 3)],
+                none(),
+                Problem::Missing.into(),
+            ),
+            (
+                "came back, the pool had written without it",
+                vec![a(), older("sdb", 2, 90)],
+                alone(91),
+                checked("/dev/sda"),
+            ),
+            (
+                "came back older than it was when it went",
+                vec![a(), older("sdb", 2, 90)],
+                alone(92),
+                Problem::Age.into(),
+            ),
+            (
+                "a disk is missing, its predecessor is there",
+                vec![older("sdc", 1, 60), b()],
+                none(),
+                Problem::Age.into(),
+            ),
+            (
+                "two claim to be the same",
+                vec![a(), older("sdc", 1, 100), b()],
+                none(),
+                Problem::TwoSame.into(),
+            ),
+            (
+                "a power cut",
+                vec![a(), older("sdb", 2, 99)],
+                none(),
+                checked("/dev/sda"),
+            ),
+            (
+                "older without a reason",
+                vec![a(), older("sdb", 2, 90)],
+                none(),
+                Problem::Age.into(),
+            ),
+            (
+                "dropped out, came back",
+                vec![a(), older("sdb", 2, 90)],
+                History {
+                    errors: BTreeSet::from([2]),
+                    ..none()
+                },
+                checked("/dev/sda"),
+            ),
+            (
+                "cut off, the new disk is not usable",
+                vec![a(), older("sdb", 2, 97)],
+                cut_off(),
+                Verdict {
+                    cancel: true,
+                    ..checked("/dev/sda")
+                },
+            ),
+            (
+                "cut off, btrfs can go on",
+                vec![a(), older("sdb", 2, 97), disk("sdc", 0, 100, 2)],
+                cut_off(),
+                checked("/dev/sda"),
+            ),
+            (
+                "cut off, the disk to replace is gone",
+                vec![a(), disk("sdc", 0, 100, 2)],
+                cut_off(),
+                Problem::Missing.into(),
+            ),
+            (
+                "just taken out when the power went",
+                vec![a(), b(), older("sdc", 3, 99)],
+                none(),
+                mount("/dev/sda"),
+            ),
             ("nothing to read", vec![], none(), Problem::Refused.into()),
         ] {
             assert_eq!(judge(&disks, &h), want, "{name}");
@@ -339,7 +442,10 @@ dev_item.generation	0
         let run = Fake::new(&[
             ("blkid", &all.join("\n")),
             ("btrfs inspect-internal dump-tree", tree),
-            ("btrfs filesystem show", super::super::health::tests::SHOW_TWO),
+            (
+                "btrfs filesystem show",
+                super::super::health::tests::SHOW_TWO,
+            ),
         ]);
         for d in disks {
             run.say(
@@ -363,18 +469,70 @@ dev_item.generation	0
         let a = || disk("sde", 1, 100, 2);
         let b = || disk("sdf", 2, 100, 2);
         for (name, disks, tree, problem, mounts, check) in [
-            ("systemd took the name of a replaced disk", vec![disk("sdg", 1, 50, 2), a(), b()], "", None, "/dev/sde", false),
-            ("cut off by a restart", vec![disk("sdf", 2, 97, 2), a()], TREE, None, "/dev/sde", true),
-            ("two claim to be the same", vec![a(), disk("sdg", 1, 100, 2), b()], "", Some(Problem::TwoSame), "", false),
-            ("older, no reason known", vec![a(), disk("sdf", 2, 50, 2)], "", Some(Problem::Age), "", false),
-            ("a disk is not there", vec![a()], "", Some(Problem::Missing), "degraded,ro,", false),
-            ("not there after a power cut", vec![logged(a())], "", Some(Problem::Missing), "degraded,ro,", true),
-            ("two are not there", vec![disk("sde", 1, 100, 3)], "", Some(Problem::Missing), "", false),
+            (
+                "systemd took the name of a replaced disk",
+                vec![disk("sdg", 1, 50, 2), a(), b()],
+                "",
+                None,
+                "/dev/sde",
+                false,
+            ),
+            (
+                "cut off by a restart",
+                vec![disk("sdf", 2, 97, 2), a()],
+                TREE,
+                None,
+                "/dev/sde",
+                true,
+            ),
+            (
+                "two claim to be the same",
+                vec![a(), disk("sdg", 1, 100, 2), b()],
+                "",
+                Some(Problem::TwoSame),
+                "",
+                false,
+            ),
+            (
+                "older, no reason known",
+                vec![a(), disk("sdf", 2, 50, 2)],
+                "",
+                Some(Problem::Age),
+                "",
+                false,
+            ),
+            (
+                "a disk is not there",
+                vec![a()],
+                "",
+                Some(Problem::Missing),
+                "degraded,ro,",
+                false,
+            ),
+            (
+                "not there after a power cut",
+                vec![logged(a())],
+                "",
+                Some(Problem::Missing),
+                "degraded,ro,",
+                true,
+            ),
+            (
+                "two are not there",
+                vec![disk("sde", 1, 100, 3)],
+                "",
+                Some(Problem::Missing),
+                "",
+                false,
+            ),
         ] {
             let run = machine(&disks, tree);
             let (_dir, p) = paths();
             p.add_pool("mirror", "1a2b", "btrfs raid1/raid1", "");
-            let ctx = Ctx { run: &run, paths: &p };
+            let ctx = Ctx {
+                run: &run,
+                paths: &p,
+            };
             let pool = p.info("mirror");
             assert_eq!(status(ctx, &pool).state, State::Down, "{name}");
             assert_eq!(look(ctx, "1a2b").problem, problem, "{name}");
@@ -382,8 +540,21 @@ dev_item.generation	0
             if mounts.is_empty() {
                 assert_eq!(run.count("mount "), 0, "{name}");
             } else {
-                assert_eq!(run.count(&format!(" {mounts}")).min(1), 1, "{name}: {:?}", run.ran);
-                assert_eq!(run.ran.borrow().iter().filter(|l| l.starts_with("mount -o ")).count(), 1, "{name}");
+                assert_eq!(
+                    run.count(&format!(" {mounts}")).min(1),
+                    1,
+                    "{name}: {:?}",
+                    run.ran
+                );
+                assert_eq!(
+                    run.ran
+                        .borrow()
+                        .iter()
+                        .filter(|l| l.starts_with("mount -o "))
+                        .count(),
+                    1,
+                    "{name}"
+                );
             }
             assert_eq!(files::exists(p.check_mark("1a2b")), check, "{name}");
             for bad in ["wipefs", "device scan --forget", "device remove", "mkfs"] {

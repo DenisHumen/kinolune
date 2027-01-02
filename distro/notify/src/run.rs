@@ -73,7 +73,11 @@ pub fn look_path(name: &str) -> Result<String> {
         .filter(|dir| dir.starts_with('/'))
         .map(|dir| format!("{dir}/{name}"))
         .find(|p| is_program(p))
-        .ok_or_else(|| Error::new(format!("exec: {name:?}: executable file not found in $PATH")))
+        .ok_or_else(|| {
+            Error::new(format!(
+                "exec: {name:?}: executable file not found in $PATH"
+            ))
+        })
 }
 
 fn is_program(path: &str) -> bool {
@@ -198,7 +202,11 @@ pub mod tests {
 
         /// How many commands contain `part`.
         pub fn count(&self, part: &str) -> usize {
-            self.ran.borrow().iter().filter(|l| l.contains(part)).count()
+            self.ran
+                .borrow()
+                .iter()
+                .filter(|l| l.contains(part))
+                .count()
         }
     }
 
@@ -240,6 +248,9 @@ pub mod tests {
         let r = System.run("sh", &["-c", "echo $PATH$LANG$HOME"]);
         assert_eq!(r.out, "/usr/sbin:/usr/binC.UTF-8\n");
         let err = System.run("no-such-program", &["x"]).ok().unwrap_err();
-        assert_eq!(err.to_string(), "no-such-program x: exec: \"no-such-program\": executable file not found in $PATH");
+        assert_eq!(
+            err.to_string(),
+            "no-such-program x: exec: \"no-such-program\": executable file not found in $PATH"
+        );
     }
 }

@@ -105,7 +105,9 @@ impl Repair<'_> {
     fn use_spare(&self, pool: &Pool, h: &Health) -> Result<bool, (bool, Error)> {
         // As big as the smallest that is left: those were enough for the pool.
         let left = h.members.iter().filter(|m| m.state != MemberState::Missing);
-        let sizes = left.filter(|m| !m.device.is_empty()).map(|m| self.size(&m.device));
+        let sizes = left
+            .filter(|m| !m.device.is_empty())
+            .map(|m| self.size(&m.device));
         let need = sizes.filter(|n| *n > 0).min();
         let waiting = load(&self.settings).map_err(|e| (false, e))?.spares;
         let Some(need) = need else {
@@ -134,7 +136,10 @@ impl Repair<'_> {
         let title = self.title(&disk.path);
         log::info(
             "a spare disk takes the place of a broken one",
-            &[("pool", pool.name.as_str().into()), ("disk", name.as_str().into())],
+            &[
+                ("pool", pool.name.as_str().into()),
+                ("disk", name.as_str().into()),
+            ],
         );
         let task = Task {
             kind: "pool_replace".into(),
@@ -177,7 +182,9 @@ impl Repair<'_> {
     fn device(&self, name: &str) -> Result<String> {
         let dev = name.strip_prefix("/dev/").unwrap_or_default();
         if (1..=32).contains(&dev.len())
-            && dev.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && dev
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         {
             return Ok(name.into());
         }
@@ -226,7 +233,10 @@ impl Repair<'_> {
                 continue;
             };
             let path = format!("{}/{file}", self.backups);
-            let word = id.len() == 10 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+            let word = id.len() == 10
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
             let target = match fs::read(&path) {
                 _ if !word => Err(Error::new("invalid request: bad id")),
                 Ok(data) => json::parse::<Target>(&data),
@@ -236,7 +246,10 @@ impl Repair<'_> {
                 Err(e) => log::error("target unreadable", &[("file", path.into()), log::err(&e)]),
                 Ok(t) if t.disk.is_empty() => {}
                 Ok(t) => {
-                    let why = format!("holds the copies of backup {:?}: remove the backup from the list first", t.name);
+                    let why = format!(
+                        "holds the copies of backup {:?}: remove the backup from the list first",
+                        t.name
+                    );
                     out.insert(t.disk, why);
                 }
             }
@@ -251,7 +264,10 @@ impl Repair<'_> {
         }
         let out = self.ctx.run.run("lsblk", args).ok().ok()?;
         let mut answer: Answer<T> = json::parse(out.as_bytes()).ok()?;
-        answer.blockdevices.pop().filter(|_| answer.blockdevices.is_empty())
+        answer
+            .blockdevices
+            .pop()
+            .filter(|_| answer.blockdevices.is_empty())
     }
 
     /// 0: not known.
@@ -280,7 +296,11 @@ impl Repair<'_> {
             let end = serial.ceil_char_boundary(serial.len().saturating_sub(4));
             name += &format!(" …{}", &serial[end..]);
         }
-        if name.is_empty() { files::base(dev).into() } else { name }
+        if name.is_empty() {
+            files::base(dev).into()
+        } else {
+            name
+        }
     }
 }
 
@@ -312,13 +332,21 @@ mod tests {
         fs::write(at("disks.json"), r#"{"bays":{"by-path/pci-2":1,"by-path/pci-1":2},"spares":["by-id/wwn-gone","by-id/wwn-a"]}"#).unwrap();
         let (big, small) = ("4000000000000", "3000000000000");
         let disk = |size: &str, uuid: &str| {
-            format!(r#"{{"blockdevices":[{{"name":"null","path":"/dev/null","type":"disk","size":{size},"uuid":{uuid}}}]}}"#)
+            format!(
+                r#"{{"blockdevices":[{{"name":"null","path":"/dev/null","type":"disk","size":{size},"uuid":{uuid}}}]}}"#
+            )
         };
         let run = Fake::new(&[
             ("btrfs filesystem show", LOST),
-            ("lsblk -J -b -d -o SIZE /dev/full", r#"{"blockdevices":[{"size":4000000000000}]}"#),
+            (
+                "lsblk -J -b -d -o SIZE /dev/full",
+                r#"{"blockdevices":[{"size":4000000000000}]}"#,
+            ),
             ("lsblk -J -b -o", &disk(big, "null")),
-            ("lsblk -J -d -o", r#"{"blockdevices":[{"model":"WD Red ","serial":"WX123456","type":"disk"}]}"#),
+            (
+                "lsblk -J -d -o",
+                r#"{"blockdevices":[{"model":"WD Red ","serial":"WX123456","type":"disk"}]}"#,
+            ),
             ("lsblk -n -l -o", "disk\n"),
         ]);
         run.fail("systemd-run");
@@ -328,7 +356,10 @@ mod tests {
             live: at("live"),
         };
         let repair = Repair {
-            ctx: Ctx { run: &run, paths: &p },
+            ctx: Ctx {
+                run: &run,
+                paths: &p,
+            },
             archives: &archives,
             notices: &notices,
             tasks: &tasks,
@@ -340,7 +371,8 @@ mod tests {
         let mark = at("work/broken-mirror");
         let passed = |minutes: u64| {
             let f = fs::File::options().write(true).open(&mark).unwrap();
-            f.set_modified(SystemTime::now() - Duration::from_secs(60 * minutes)).unwrap();
+            f.set_modified(SystemTime::now() - Duration::from_secs(60 * minutes))
+                .unwrap();
             repair.run()
         };
         let tried = || !notices.list().unwrap().is_empty();
@@ -355,17 +387,33 @@ mod tests {
             (big, r#""aaaa""#, "disk\n"),
             (big, r#""cafe""#, "disk\n"),
         ] {
-            fs::write(at("backups/abcdefghij.json"), r#"{"name":"USB","disk":"cafe"}"#).unwrap();
+            fs::write(
+                at("backups/abcdefghij.json"),
+                r#"{"name":"USB","disk":"cafe"}"#,
+            )
+            .unwrap();
             run.say("lsblk -J -b -o", &disk(size, uuid));
             run.say("lsblk -n -l -o", content);
             passed(11).unwrap();
-            assert!(!tried(), "a disk that does not fit was taken: {size} {uuid} {content}");
+            assert!(
+                !tried(),
+                "a disk that does not fit was taken: {size} {uuid} {content}"
+            );
         }
         run.say("lsblk -J -b -o", &disk(big, "null"));
         assert!(passed(11).is_err());
         let all = notices.list().unwrap();
-        assert_eq!((all[0].code.as_str(), all[0].level.as_str()), ("spare_failed", CRITICAL));
-        assert_eq!((all[0].params["pool"].as_str(), all[0].params["disk"].as_str()), ("mirror", "WD Red …3456"));
+        assert_eq!(
+            (all[0].code.as_str(), all[0].level.as_str()),
+            ("spare_failed", CRITICAL)
+        );
+        assert_eq!(
+            (
+                all[0].params["pool"].as_str(),
+                all[0].params["disk"].as_str()
+            ),
+            ("mirror", "WD Red …3456")
+        );
         // It is not tried for ever, and the rest of the settings is as it was.
         let left = r#"{"bays":{"by-path/pci-1":2,"by-path/pci-2":1},"spares":["by-id/wwn-gone"]}"#;
         assert_eq!(files::text(&repair.settings).unwrap(), left);
@@ -373,7 +421,10 @@ mod tests {
         assert_eq!(mode & 0o777, 0o644);
         assert!(!files::exists(&mark));
         let history = files::text(&at("tasks/tasks.json")).unwrap();
-        assert!(history.contains(r#""kind":"pool_replace","object":"mirror""#) && history.contains(r#""state":"failed""#));
+        assert!(
+            history.contains(r#""kind":"pool_replace","object":"mirror""#)
+                && history.contains(r#""state":"failed""#)
+        );
     }
 
     #[test]
@@ -384,7 +435,10 @@ mod tests {
         let notices = notify::Store::new("/nonexistent");
         let tasks = tasks::Store::default();
         let r = Repair {
-            ctx: Ctx { run: &run, paths: &p },
+            ctx: Ctx {
+                run: &run,
+                paths: &p,
+            },
             archives: &archives,
             notices: &notices,
             tasks: &tasks,
@@ -394,7 +448,15 @@ mod tests {
             backups: String::new(),
         };
         assert_eq!(r.device("/dev/sda").unwrap(), "/dev/sda");
-        for bad in ["/dev/../etc", "/dev/", "by-id/../x", "by-id/..", "by-uuid/x", "sda", "by-id/gone"] {
+        for bad in [
+            "/dev/../etc",
+            "/dev/",
+            "by-id/../x",
+            "by-id/..",
+            "by-uuid/x",
+            "sda",
+            "by-id/gone",
+        ] {
             assert!(r.device(bad).is_err(), "{bad}");
         }
         assert_eq!(r.title("/dev/sdq"), "sdq");

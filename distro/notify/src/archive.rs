@@ -4,11 +4,7 @@
 //! going on with bringing files back. `alpha-admin` makes and changes them
 //! (Go, `distro/admin/internal/archive`).
 
-use std::{
-    fmt,
-    fs::File,
-    io::Read,
-};
+use std::{fmt, fs::File, io::Read};
 
 use serde::Deserialize;
 
@@ -69,7 +65,11 @@ pub struct Archive {
 impl Archive {
     /// What people call it.
     pub fn label(&self) -> &str {
-        if self.title.is_empty() { &self.name } else { &self.title }
+        if self.title.is_empty() {
+            &self.name
+        } else {
+            &self.title
+        }
     }
 }
 
@@ -162,7 +162,9 @@ impl Paths {
     /// Looks at the disks and at the job.
     pub fn status(&self, run: &dyn Runner, a: &Archive) -> Status {
         let last = files::text(&format!("{}/{}.json", self.state, a.name));
-        let last: Last = last.and_then(|t| json::parse(t.as_bytes()).ok()).unwrap_or_default();
+        let last: Last = last
+            .and_then(|t| json::parse(t.as_bytes()).ok())
+            .unwrap_or_default();
         let show = ["show", "-P", "ActiveState,Environment", &job_unit(&a.name)];
         let unit = run.run("systemctl", &show).out;
         let job = unit.contains("activ") && !unit.contains("inactive");
@@ -173,7 +175,11 @@ impl Paths {
         } else if !last.restore.is_empty() {
             if job { State::Restoring } else { State::Failed }
         } else if job {
-            if self.is_checking(a) { State::Checking } else { State::Protecting }
+            if self.is_checking(a) {
+                State::Checking
+            } else {
+                State::Protecting
+            }
         } else if last.held > 0 {
             State::Held
         } else if !last.error.is_empty() || last.broken > 0 {
@@ -239,7 +245,7 @@ pub mod tests {
             state: at("state"),
             work: at("work"),
             by_uuid: at("by-uuid"),
-            is_mount: files::exists,
+            is_mount: |dir| files::exists(dir),
         };
         at("disks/films/d1");
         at("disks/films/parity");
@@ -280,7 +286,10 @@ pub mod tests {
         assert_eq!(state(), State::Checking);
 
         fs::remove_file(format!("{}/aaaa", p.by_uuid)).unwrap();
-        assert_eq!((state(), p.status(&run, a).is_broken()), (State::Degraded, true));
+        assert_eq!(
+            (state(), p.status(&run, a).is_broken()),
+            (State::Degraded, true)
+        );
         fs::remove_dir(format!("{}/films", p.media)).unwrap();
         assert_eq!(state(), State::Down);
     }

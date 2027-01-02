@@ -136,7 +136,10 @@ fn md_health(sys_block: &str, md: &str) -> Health {
         })
         .collect();
     let degraded: usize = read("degraded").parse().unwrap_or(0);
-    let failed = members.iter().filter(|m| m.state == MemberState::Failed).count();
+    let failed = members
+        .iter()
+        .filter(|m| m.state == MemberState::Failed)
+        .count();
     members.extend((failed..degraded).map(|_| Member::missing()));
     let action = read("sync_action");
     let state = if action == "recover" || degraded > 0 && matches!(&*action, "resync" | "reshape") {
@@ -148,7 +151,11 @@ fn md_health(sys_block: &str, md: &str) -> Health {
                 m.state = MemberState::Spare;
             }
         }
-        if degraded > 0 { State::Degraded } else { State::Ok }
+        if degraded > 0 {
+            State::Degraded
+        } else {
+            State::Ok
+        }
     };
     Health::new(state, members)
 }
@@ -156,9 +163,9 @@ fn md_health(sys_block: &str, md: &str) -> Health {
 /// `btrfs replace status` tells of a running replacement. It also prints how
 /// far a canceled or suspended one came, in other words.
 pub fn is_replacing(status: &str) -> bool {
-    status.match_indices("% done").any(|(at, _)| {
-        status[..at].ends_with(|c: char| c.is_ascii_digit() || c == '.')
-    })
+    status
+        .match_indices("% done")
+        .any(|(at, _)| status[..at].ends_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
 /// Reads `btrfs filesystem show`, `btrfs device stats` and `btrfs replace
@@ -214,7 +221,11 @@ fn btrfs_health(show: &str, stats: &str, replace: &str, exists: &dyn Fn(&str) ->
 /// `devid    1 size 8.00GiB used 1.53GiB path /dev/sdd`: the number, and
 /// everything after "path".
 fn device_line(l: &str) -> Option<(u64, &str)> {
-    let (id, rest) = l.trim().strip_prefix("devid")?.trim_start().split_once(' ')?;
+    let (id, rest) = l
+        .trim()
+        .strip_prefix("devid")?
+        .trim_start()
+        .split_once(' ')?;
     let (_, path) = rest.split_once("path ")?;
     Some((id.parse().ok()?, path.trim()))
 }
@@ -283,7 +294,11 @@ pub fn of_disks(ctx: Ctx, pool: &Pool) -> Health {
     let mounted = sys::is_mount(mnt.as_ref());
     // By UUID: a pool that lost a disk at boot is not mounted, and its mount
     // point would show the filesystem under it.
-    let target = if pool.uuid.is_empty() { &mnt } else { &pool.uuid };
+    let target = if pool.uuid.is_empty() {
+        &mnt
+    } else {
+        &pool.uuid
+    };
     let btrfs = |args: &[&str]| ctx.run.run("btrfs", args);
     let replacement = || match mounted {
         true => btrfs(&["replace", "status", "-1", &mnt]).out,
@@ -340,7 +355,11 @@ pub mod tests {
             let dir = tempfile::tempdir().unwrap();
             let md = dir.path().join("md127/md");
             fs::create_dir_all(&md).unwrap();
-            for (name, text) in [("array_state", "clean"), ("degraded", degraded), ("sync_action", action)] {
+            for (name, text) in [
+                ("array_state", "clean"),
+                ("degraded", degraded),
+                ("sync_action", action),
+            ] {
                 fs::write(md.join(name), format!("{text}\n")).unwrap();
             }
             for (name, state) in disks {
@@ -353,11 +372,23 @@ pub mod tests {
         let (a, b, c) = (("sda", "in_sync"), ("sdb", "in_sync"), ("sdc", "in_sync"));
         assert_eq!(look("0", "idle", &[a, b, c]), (State::Ok, vec![OK; 3]));
         // A disk pulled out: the kernel drops it, one slot is missing.
-        assert_eq!(look("1", "idle", &[a, c]), (State::Degraded, vec![OK, OK, Missing]));
-        assert_eq!(look("1", "idle", &[a, ("sdb", "faulty"), c]), (State::Degraded, vec![OK, Failed, OK]));
-        assert_eq!(look("1", "recover", &[a, c, ("sdd", "spare")]), (State::Rebuilding, vec![OK, OK, Rebuilding, Missing]));
+        assert_eq!(
+            look("1", "idle", &[a, c]),
+            (State::Degraded, vec![OK, OK, Missing])
+        );
+        assert_eq!(
+            look("1", "idle", &[a, ("sdb", "faulty"), c]),
+            (State::Degraded, vec![OK, Failed, OK])
+        );
+        assert_eq!(
+            look("1", "recover", &[a, c, ("sdd", "spare")]),
+            (State::Rebuilding, vec![OK, OK, Rebuilding, Missing])
+        );
         // The new disk is in, but nothing fills it: no word about a rebuild.
-        assert_eq!(look("1", "idle", &[a, c, ("sdd", "spare")]), (State::Degraded, vec![OK, OK, Spare, Missing]));
+        assert_eq!(
+            look("1", "idle", &[a, c, ("sdd", "spare")]),
+            (State::Degraded, vec![OK, OK, Spare, Missing])
+        );
         // The first sync of a new array, and a check of a whole one.
         assert_eq!(look("0", "resync", &[a, b]).0, State::Ok);
         assert_eq!(look("1", "resync", &[a]).0, State::Rebuilding);
@@ -386,14 +417,26 @@ pub mod tests {
         assert_eq!(look(SHOW_TWO, none, "Never started"), whole);
         // The disk is gone from /dev while mounted.
         let h = btrfs_health(SHOW_TWO, "", "Never started", &|dev| dev != "/dev/sde");
-        assert_eq!((h.state, h.members[1].state, h.members[1].devid), (State::Degraded, Missing, 2));
-        assert_eq!((h.members[0].device.as_str(), h.members[1].device.as_str()), ("/dev/sdd", ""));
+        assert_eq!(
+            (h.state, h.members[1].state, h.members[1].devid),
+            (State::Degraded, Missing, 2)
+        );
+        assert_eq!(
+            (h.members[0].device.as_str(), h.members[1].device.as_str()),
+            ("/dev/sdd", "")
+        );
         // Mounted degraded at boot: btrfs lists one, says some are missing.
         let short = "Label: 'kinolune-mirror'\n\tTotal devices 2 FS bytes used 1.00MiB\n\tdevid    1 size 8.00GiB used 1.53GiB path /dev/sdd\n\t*** Some devices missing\n";
         assert_eq!(look(short, "", ""), (State::Degraded, vec![OK, Missing]));
-        assert_eq!(look(&lost_disk(), "", ""), (State::Degraded, vec![OK, Missing]));
+        assert_eq!(
+            look(&lost_disk(), "", ""),
+            (State::Degraded, vec![OK, Missing])
+        );
         let errors = "[/dev/sde].write_io_errs    12\n[/dev/sde].generation_errs 3\n";
-        assert_eq!(look(SHOW_TWO, errors, ""), (State::Degraded, vec![OK, Failed]));
+        assert_eq!(
+            look(SHOW_TWO, errors, ""),
+            (State::Degraded, vec![OK, Failed])
+        );
         let old = "[/dev/sde].generation_errs 3\n";
         assert_eq!(look(SHOW_TWO, old, ""), whole);
         let replace = "Started on 18.Dec 20:00:00, 37.5% done, 0 write errs, 0 uncorr. read errs";
@@ -418,8 +461,19 @@ pub mod tests {
         // While it runs the new disk is devid 0, twice.
         let running = lost_disk().replace("Total devices 2", "Total devices 4")
             + "\tdevid    0 size 8.00GiB used 1.29GiB path /dev/sdg\n\tdevid    0 size 0 used 0 path  MISSING\n";
-        let h = btrfs_health(&running, "", "12.5% done, 0 write errs, 0 uncorr. read errs", &|_| true);
-        assert_eq!((h.state, states(&h)), (State::Rebuilding, vec![MemberState::Ok, Missing, Rebuilding]));
+        let h = btrfs_health(
+            &running,
+            "",
+            "12.5% done, 0 write errs, 0 uncorr. read errs",
+            &|_| true,
+        );
+        assert_eq!(
+            (h.state, states(&h)),
+            (
+                State::Rebuilding,
+                vec![MemberState::Ok, Missing, Rebuilding]
+            )
+        );
     }
 
     // As btrfs-progs 7.1 prints it for a mirror whose disk was replaced after
@@ -445,19 +499,46 @@ GlobalReserve, single: total=5.75MiB, used=0.00B
             (MIRROR, "raid1", "raid1", true),
             (ONE_COPY, "raid1", "raid1", false),
             // Enough to lose the pool.
-            ("System, single: total=32.00MiB, used=16.00KiB\n", "raid1", "raid1", false),
-            ("Data, RAID1: total=1.00GiB, used=1.00MiB\n", "raid1c3", "raid1c3", false),
-            ("Data, single: total=8.00MiB, used=0.00B\nMetadata, RAID1: total=1.00GiB, used=1.00MiB\n", "single", "raid1", true),
-            (&("Data, single: total=0.00B, used=0.00B\n".to_string() + MIRROR), "raid1", "raid1", true),
+            (
+                "System, single: total=32.00MiB, used=16.00KiB\n",
+                "raid1",
+                "raid1",
+                false,
+            ),
+            (
+                "Data, RAID1: total=1.00GiB, used=1.00MiB\n",
+                "raid1c3",
+                "raid1c3",
+                false,
+            ),
+            (
+                "Data, single: total=8.00MiB, used=0.00B\nMetadata, RAID1: total=1.00GiB, used=1.00MiB\n",
+                "single",
+                "raid1",
+                true,
+            ),
+            (
+                &("Data, single: total=0.00B, used=0.00B\n".to_string() + MIRROR),
+                "raid1",
+                "raid1",
+                true,
+            ),
         ] {
-            assert_eq!(in_layout(df, Profiles { data, meta }), want, "{data}/{meta}\n{df}");
+            assert_eq!(
+                in_layout(df, Profiles { data, meta }),
+                want,
+                "{data}/{meta}\n{df}"
+            );
         }
         let look = |state, balance| {
             let mut h = Health::new(state, Vec::new());
             h.set_one_copy(balance);
             (h.state, h.one_copy)
         };
-        assert_eq!(look(State::Ok, "No balance found on '/var/srv/pools/mirror'"), (State::Degraded, true));
+        assert_eq!(
+            look(State::Ok, "No balance found on '/var/srv/pools/mirror'"),
+            (State::Degraded, true)
+        );
         let running = "Balance on '/var/srv/pools/mirror' is running\n3 out of about 11 chunks balanced (4 considered),  75% left\n";
         assert_eq!(look(State::Ok, running), (State::Rebuilding, true));
         // A missing disk comes first.

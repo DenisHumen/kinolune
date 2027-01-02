@@ -122,7 +122,9 @@ fn one(dir: &str, go_on: &dyn Fn() -> Result<()>) -> Result<(String, Option<Stri
             stopped = go_on();
             if stopped.is_err() {
                 // Killing it would leave the kernel at work.
-                let _ = Command::new("btrfs").args(["scrub", "cancel", dir]).status();
+                let _ = Command::new("btrfs")
+                    .args(["scrub", "cancel", dir])
+                    .status();
             }
         }
     };

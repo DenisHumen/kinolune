@@ -13,10 +13,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use super::{
-    Change, Ctx, Health, Paths, Pool, State,
-    health::of_disks,
-};
+use super::{Change, Ctx, Health, Paths, Pool, State, health::of_disks};
 use crate::{
     error::{Error, Result},
     files, sys,
@@ -71,7 +68,11 @@ impl Paths {
         let text: String = old
             .lines()
             .filter(|l| !l.is_empty())
-            .filter(|l| !l.split_whitespace().next().is_some_and(|w| out.contains(&w)))
+            .filter(|l| {
+                !l.split_whitespace()
+                    .next()
+                    .is_some_and(|w| out.contains(&w))
+            })
             .chain(add)
             .map(|l| format!("{l}\n"))
             .collect();
@@ -123,7 +124,17 @@ fn open_volume(ctx: Ctx, id: &str, dev: &str) -> Result<String> {
     let name = format!("kpool_{id}_{}", &uuid[..8]);
     let key = ctx.paths.key_file(id);
     // An SSD must learn which blocks are free, or it gets slow.
-    let open = ["open", "--type", "luks2", "--allow-discards", "--persistent", "--key-file", &key, dev, &name];
+    let open = [
+        "open",
+        "--type",
+        "luks2",
+        "--allow-discards",
+        "--persistent",
+        "--key-file",
+        &key,
+        dev,
+        &name,
+    ];
     cryptsetup(ctx, &open)?;
     let line = format!("{name} UUID={uuid} {key} luks,nofail,discard");
     if let Err(e) = ctx.paths.edit_crypttab(&[&name], Some(&line)) {
@@ -135,7 +146,9 @@ fn open_volume(ctx: Ctx, id: &str, dev: &str) -> Result<String> {
 
 fn is_uuid(s: &str) -> bool {
     let parts: Vec<_> = s.split('-').map(str::len).collect();
-    parts == [8, 4, 4, 4, 12] && s.bytes().all(|b| matches!(b, b'-' | b'0'..=b'9' | b'a'..=b'f'))
+    parts == [8, 4, 4, 4, 12]
+        && s.bytes()
+            .all(|b| matches!(b, b'-' | b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Makes a volume of a disk for the pool and opens it. Its path stands in for
@@ -148,7 +161,14 @@ fn encrypt(ctx: Ctx, pool: &Pool, dev: &str) -> Result<String> {
     let label = format!("kinolune:{}:{id}", pool.name);
     // The key is random, a slow hash would protect nothing.
     let hash = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"];
-    let format = ["luksFormat", "--batch-mode", "--type", "luks2", "--label", &label];
+    let format = [
+        "luksFormat",
+        "--batch-mode",
+        "--type",
+        "luks2",
+        "--label",
+        &label,
+    ];
     let key = ["--key-file", &ctx.paths.key_file(id), dev];
     cryptsetup(ctx, &[&format[..], &hash, &key].concat())?;
     let name = open_volume(ctx, id, dev)?;
@@ -186,7 +206,12 @@ pub fn new_disk(ctx: Ctx, pool: &Pool, dev: &str) -> Result<String> {
 
 /// The volumes that are not among the `used` devices of their pool. While a
 /// disk may be joining, only the ones with something on them (`full`) count.
-fn strangers(p: &Paths, all: &[Volume], used: &[String], full: Option<&HashSet<String>>) -> Vec<Stranger> {
+fn strangers(
+    p: &Paths,
+    all: &[Volume],
+    used: &[String],
+    full: Option<&HashSet<String>>,
+) -> Vec<Stranger> {
     all.iter()
         .filter_map(|v| {
             let real = files::real(&p.volume(&v.name)).ok();
@@ -280,7 +305,10 @@ mod tests {
     #[test]
     fn disk_under_a_volume() {
         let (_dir, p) = paths();
-        let (slaves, disk) = (format!("{}/dm-3/slaves", p.sys_block), format!("{}/sdb", p.sys_block));
+        let (slaves, disk) = (
+            format!("{}/dm-3/slaves", p.sys_block),
+            format!("{}/sdb", p.sys_block),
+        );
         fs::create_dir_all(&slaves).unwrap();
         fs::create_dir(&disk).unwrap();
         symlink(&disk, format!("{slaves}/sdb")).unwrap();
@@ -307,27 +335,56 @@ mod tests {
                     used.push(files::real(at.to_str().unwrap()).unwrap());
                 }
             }
-            all.push(Volume { name, uuid: String::new() });
+            all.push(Volume {
+                name,
+                uuid: String::new(),
+            });
         }
         let names = |full: Option<&HashSet<String>>| {
             let found = strangers(&p, &all, &used, full);
-            let all: Vec<_> = found.iter().map(|s| (s.name.replace("kpool_a_", ""), s.open)).collect();
+            let all: Vec<_> = found
+                .iter()
+                .map(|s| (s.name.replace("kpool_a_", ""), s.open))
+                .collect();
             all
         };
         let s = |name: &str, open| (name.to_string(), open);
         let full = ["1", "2", "old"].map(|n| format!("kpool_a_{n}")).into();
-        assert_eq!(names(Some(&full)), [s("old", true)], "while a disk may be joining");
-        assert_eq!(names(None), [s("old", true), s("new", true), s("lost", false)], "later");
+        assert_eq!(
+            names(Some(&full)),
+            [s("old", true)],
+            "while a disk may be joining"
+        );
+        assert_eq!(
+            names(None),
+            [s("old", true), s("new", true), s("lost", false)],
+            "later"
+        );
     }
 
     #[test]
     fn a_disk_joins_an_encrypted_pool() {
         let (_dir, p) = paths();
-        fs::write(&p.crypttab, "# ours\n\nluks-root UUID=1 none\nkpool_0123456789ab_11111111 UUID=x key luks\n").unwrap();
-        p.add_pool("media", "1a2b", "btrfs raid1/raid1", "X-KinoluneCrypt=0123456789ab\n");
+        fs::write(
+            &p.crypttab,
+            "# ours\n\nluks-root UUID=1 none\nkpool_0123456789ab_11111111 UUID=x key luks\n",
+        )
+        .unwrap();
+        p.add_pool(
+            "media",
+            "1a2b",
+            "btrfs raid1/raid1",
+            "X-KinoluneCrypt=0123456789ab\n",
+        );
         let pool = p.info("media");
-        let run = Fake::new(&[("cryptsetup luksUUID", "883e6f37-21af-4df5-bb95-a2816216a869\n")]);
-        let ctx = Ctx { run: &run, paths: &p };
+        let run = Fake::new(&[(
+            "cryptsetup luksUUID",
+            "883e6f37-21af-4df5-bb95-a2816216a869\n",
+        )]);
+        let ctx = Ctx {
+            run: &run,
+            paths: &p,
+        };
         let at = new_disk(ctx, &pool, "/dev/sdx").unwrap();
         assert_eq!(at, p.volume("kpool_0123456789ab_883e6f37"));
         let key = p.key_file("0123456789ab");
@@ -335,16 +392,25 @@ mod tests {
             *run.ran.borrow(),
             [
                 "wipefs -a /dev/sdx".to_string(),
-                format!("cryptsetup luksFormat --batch-mode --type luks2 --label kinolune:media:0123456789ab --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file {key} /dev/sdx"),
+                format!(
+                    "cryptsetup luksFormat --batch-mode --type luks2 --label kinolune:media:0123456789ab --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file {key} /dev/sdx"
+                ),
                 "cryptsetup luksUUID /dev/sdx".into(),
-                format!("cryptsetup open --type luks2 --allow-discards --persistent --key-file {key} /dev/sdx kpool_0123456789ab_883e6f37"),
+                format!(
+                    "cryptsetup open --type luks2 --allow-discards --persistent --key-file {key} /dev/sdx kpool_0123456789ab_883e6f37"
+                ),
                 "systemctl daemon-reload".into(),
             ]
         );
         let rest = "# ours\nluks-root UUID=1 none\nkpool_0123456789ab_11111111 UUID=x key luks\n";
-        let line = format!("kpool_0123456789ab_883e6f37 UUID=883e6f37-21af-4df5-bb95-a2816216a869 {key} luks,nofail,discard\n");
+        let line = format!(
+            "kpool_0123456789ab_883e6f37 UUID=883e6f37-21af-4df5-bb95-a2816216a869 {key} luks,nofail,discard\n"
+        );
         assert_eq!(files::text(&p.crypttab).unwrap(), format!("{rest}{line}"));
-        assert_eq!(fs::metadata(&p.crypttab).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&p.crypttab).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         assert_eq!(p.volumes("0123456789ab").len(), 2);
         // It did not join after all.
         forget_volumes(ctx, &[files::base(&at)]);
@@ -354,6 +420,11 @@ mod tests {
         assert!(new_disk(ctx, &pool, "/dev/sdx").is_err());
         assert_eq!(files::text(&p.crypttab).unwrap(), rest);
         run.say("cryptsetup luksUUID", "no\n");
-        assert!(new_disk(ctx, &pool, "/dev/sdx").unwrap_err().to_string().contains("no LUKS UUID"));
+        assert!(
+            new_disk(ctx, &pool, "/dev/sdx")
+                .unwrap_err()
+                .to_string()
+                .contains("no LUKS UUID")
+        );
     }
 }

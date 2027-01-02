@@ -59,7 +59,15 @@ pub fn keep_mounted(ctx: Ctx, up: bool) -> Result<()> {
         }
         errs.add(reopen(ctx, &pool));
         for dir in [p.pool(&pool.name), p.media_of(&pool.name)] {
-            let lock = ["--mount", "sh", "-c", scripts::LOCK, "kinolune-mounts", files::dir(&dir), files::base(&dir)];
+            let lock = [
+                "--mount",
+                "sh",
+                "-c",
+                scripts::LOCK,
+                "kinolune-mounts",
+                files::dir(&dir),
+                files::base(&dir),
+            ];
             let locked = ctx.run.run("unshare", &lock);
             errs.add(locked.or_said(format!("the folder under {dir} stays writable")));
             targets.push(dir);
@@ -95,8 +103,8 @@ fn mount_as(run: &dyn Runner, p: &Paths, dir: &str, src: &str, more: &str) -> Re
     let path = p.unit_path(dir);
     let unit = fs::read_to_string(&path).map_err(|e| Error::io("open", &path, &e))?;
     let value = |key: &str| {
-        let all = unit.lines().filter_map(|l| l.split_once('='));
-        all.filter(|(k, _)| *k == key).last().map_or("", |(_, v)| v)
+        let mut all = unit.lines().rev().filter_map(|l| l.split_once('='));
+        all.find(|(k, _)| *k == key).map_or("", |(_, v)| v)
     };
     let what = match value("What") {
         disk if disk.starts_with("/dev/disk/by-uuid/") => src,
@@ -135,7 +143,12 @@ pub fn bring_up(ctx: Ctx, pool: &Pool) -> (bool, Result<()>) {
         return (false, Ok(()));
     }
     let noted = |r: Result<()>| {
-        r.map_err(|e| e.after(format!("pool {} is not mounted, its check cannot be noted", pool.name)))
+        r.map_err(|e| {
+            e.after(format!(
+                "pool {} is not mounted, its check cannot be noted",
+                pool.name
+            ))
+        })
     };
     let v = look(ctx, uuid);
     let before = match v.problem {
@@ -276,13 +289,23 @@ fn start_check(ctx: Ctx, pool: &Pool) -> Result<()> {
         return Ok(()); // still without the disk: nothing to compare with
     }
     let unit = format!("kinolune-check-{name}.service");
-    if ctx.run.run("systemctl", &["is-active", "--quiet", &unit]).err.is_none() {
+    if ctx
+        .run
+        .run("systemctl", &["is-active", "--quiet", &unit])
+        .err
+        .is_none()
+    {
         return Ok(());
     }
     ctx.run.run("systemctl", &["reset-failed", &unit]);
     let unit = format!("--unit={unit}");
     let about = format!("--description=Kinolune OS: both copies of the pool {name} are compared");
-    let mut args = vec![&*unit, "--service-type=exec", "--expand-environment=no", &about];
+    let mut args = vec![
+        &*unit,
+        "--service-type=exec",
+        "--expand-environment=no",
+        &about,
+    ];
     args.extend(pool_command(&pool.uuid, None, &mnt, &["", "", &mark]));
     ctx.run
         .run("systemd-run", &args)
@@ -350,7 +373,10 @@ fn keep_option(p: &Paths, targets: &[String]) -> Result<bool> {
     let old = String::from_utf8_lossy(&old);
     let mut new = String::new();
     for l in old.lines() {
-        let target = l.split_whitespace().filter_map(|w| w.strip_prefix("TARGET=")).last();
+        let target = l
+            .split_whitespace()
+            .rev()
+            .find_map(|w| w.strip_prefix("TARGET="));
         let words: Vec<_> = match target.and_then(|t| mounted.remove(t)) {
             Some(m) => option_line(l, &m),
             None => l.split_whitespace().map(String::from).collect(),
@@ -359,7 +385,10 @@ fn keep_option(p: &Paths, targets: &[String]) -> Result<bool> {
     }
     for t in targets {
         if let Some(m) = mounted.get(t.as_str()) {
-            new += &format!("SRC={} TARGET={t} ROOT={} OPTS={NOT_BOUND}\n", m.src, m.root);
+            new += &format!(
+                "SRC={} TARGET={t} ROOT={} OPTS={NOT_BOUND}\n",
+                m.src, m.root
+            );
         }
     }
     if new == old {
@@ -412,7 +441,14 @@ torn
 ",
         );
         assert_eq!(all.len(), 2);
-        assert_eq!((all["/p/a"].src.as_str(), all["/p/a"].ro, all["/p/a"].degraded), ("/dev/sdc", true, false));
+        assert_eq!(
+            (
+                all["/p/a"].src.as_str(),
+                all["/p/a"].ro,
+                all["/p/a"].degraded
+            ),
+            ("/dev/sdc", true, false)
+        );
         assert!(all["/p/b"].ro && all["/p/b"].degraded);
     }
 
@@ -423,9 +459,16 @@ torn
         p.mark_alone("1a2b", 90).unwrap();
         p.mark_alone("1a2b", 95).unwrap();
         assert_eq!(files::text(&p.check_mark("1a2b")).unwrap(), "alone 90\n");
-        let pool = Pool { uuid: "1a2b".into(), ..Pool::default() };
+        let pool = Pool {
+            uuid: "1a2b".into(),
+            ..Pool::default()
+        };
         checked(&p, &pool);
-        assert_eq!(p.alone("1a2b"), 90, "a scrub cannot look at a disk that is not there");
+        assert_eq!(
+            p.alone("1a2b"),
+            90,
+            "a scrub cannot look at a disk that is not there"
+        );
         p.mark("1a2b", "wanted\n").unwrap();
         checked(&p, &pool);
         assert!(!files::exists(p.check_mark("1a2b")));
@@ -461,7 +504,10 @@ SRC=/dev/sdg TARGET={media}/.snapshots ROOT=/snapshots/media OPTS={NOT_BOUND}
 "
         );
         let run = Fake::default();
-        let ctx = Ctx { run: &run, paths: &p };
+        let ctx = Ctx {
+            run: &run,
+            paths: &p,
+        };
         for _ in 0..2 {
             // The second time there is nothing to do.
             keep_mounted(ctx, true).unwrap();
@@ -469,10 +515,17 @@ SRC=/dev/sdg TARGET={media}/.snapshots ROOT=/snapshots/media OPTS={NOT_BOUND}
         }
         assert!(files::exists(format!("{}.event", p.utab)));
         for dir in [&p.pools, &p.media] {
-            assert!(run.count(&format!("kinolune-mounts {dir} mirror")) > 0, "{dir} stays writable");
+            assert!(
+                run.count(&format!("kinolune-mounts {dir} mirror")) > 0,
+                "{dir} stays writable"
+            );
         }
         // Not mounted: nothing to say about it, and no file is made.
-        fs::write(&p.mountinfo, "33 1 0:50 / /mnt/usb rw - btrfs /dev/sdz rw\n").unwrap();
+        fs::write(
+            &p.mountinfo,
+            "33 1 0:50 / /mnt/usb rw - btrfs /dev/sdz rw\n",
+        )
+        .unwrap();
         fs::remove_file(&p.utab).unwrap();
         keep_mounted(ctx, true).unwrap();
         assert!(!files::exists(&p.utab));
@@ -484,8 +537,19 @@ SRC=/dev/sdg TARGET={media}/.snapshots ROOT=/snapshots/media OPTS={NOT_BOUND}
                 fs::write(&p.mountinfo, line).unwrap();
             });
             let run = Fake::default();
-            keep_mounted(Ctx { run: &run, paths: &p }, true).unwrap();
+            keep_mounted(
+                Ctx {
+                    run: &run,
+                    paths: &p,
+                },
+                true,
+            )
+            .unwrap();
         });
-        assert!(files::text(&p.utab).unwrap().contains(&format!("TARGET={pool} ")));
+        assert!(
+            files::text(&p.utab)
+                .unwrap()
+                .contains(&format!("TARGET={pool} "))
+        );
     }
 }

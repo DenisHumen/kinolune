@@ -53,7 +53,16 @@ mod tests {
     fn as_slog_writes() {
         let t = Time::ZERO;
         assert_eq!(
-            line(&t, "INFO", "scrub", &[("pool", "a<b".into()), ("errors", 0.into()), ("err", Value::Null)]),
+            line(
+                &t,
+                "INFO",
+                "scrub",
+                &[
+                    ("pool", "a<b".into()),
+                    ("errors", 0.into()),
+                    ("err", Value::Null)
+                ]
+            ),
             "{\"time\":\"0001-01-01T00:00:00Z\",\"level\":\"INFO\",\"msg\":\"scrub\",\"pool\":\"a<b\",\"errors\":0,\"err\":null}\n"
         );
     }

@@ -15,7 +15,7 @@ use super::{
 use crate::{
     error::{Error, Kind, Result},
     files,
-    run::{Outside, Runner, kernel_name},
+    run::{Outside, kernel_name},
     sys,
 };
 
@@ -100,7 +100,10 @@ fn replace_in_btrfs(ctx: Ctx, pool: &Pool, dev: &str) -> Result<()> {
         h = status(ctx, pool);
     }
     let outside = Outside(ctx.run);
-    let outside = Ctx { run: &outside, ..ctx };
+    let outside = Ctx {
+        run: &outside,
+        ..ctx
+    };
     if h.state == State::Rebuilding {
         if was_mounted {
             // Also one that btrfs took up again when the pool was mounted.
@@ -110,9 +113,14 @@ fn replace_in_btrfs(ctx: Ctx, pool: &Pool, dev: &str) -> Result<()> {
         mount_folders(outside, pool);
         return Ok(());
     }
-    let broken = h.members.iter().find(|m| m.state != MemberState::Ok && m.devid > 0);
+    let broken = h
+        .members
+        .iter()
+        .find(|m| m.state != MemberState::Ok && m.devid > 0);
     let Some(devid) = broken.map(|m| m.devid) else {
-        return Err(Error::new("no failed or missing disk to replace in this pool"));
+        return Err(Error::new(
+            "no failed or missing disk to replace in this pool",
+        ));
     };
     if h.read_only {
         make_writable(ctx, pool)?;
@@ -120,13 +128,18 @@ fn replace_in_btrfs(ctx: Ctx, pool: &Pool, dev: &str) -> Result<()> {
     let done = joining(ctx, pool, dev, |disk| {
         // A check of both copies stands in the way; its mark stays, it begins
         // again.
-        ctx.run.run("systemctl", &["stop", &format!("kinolune-check-{name}.service")]);
+        ctx.run.run(
+            "systemctl",
+            &["stop", &format!("kinolune-check-{name}.service")],
+        );
         // The folders of the pool, if they went down with it. When one does
         // not come back the replacement goes on, and the pages say so.
         mount_folders(outside, pool);
         // They may have come under the name of another disk than the pool has
         // (BUG-398).
-        outside.run.run("/usr/libexec/alpha/alpha-notify", &["mounts"]);
+        outside
+            .run
+            .run("/usr/libexec/alpha/alpha-notify", &["mounts"]);
         start_replace(ctx, pool, devid, disk, &mnt)
     });
     if done.is_err() && h.read_only {
@@ -141,7 +154,8 @@ fn replace_in_btrfs(ctx: Ctx, pool: &Pool, dev: &str) -> Result<()> {
 fn stop_change(ctx: Ctx, pool: &Pool) {
     let (mnt, unit) = (ctx.paths.pool(&pool.name), change::unit(&pool.name));
     // The kernel ends its work at the next step and only then does the job end.
-    ctx.run.run("systemctl", &["kill", "--kill-whom=main", &unit]);
+    ctx.run
+        .run("systemctl", &["kill", "--kill-whom=main", &unit]);
     ctx.run.run("btrfs", &["balance", "cancel", &mnt]);
     ctx.run.run("btrfs", &["device", "remove", "cancel", &mnt]);
     ctx.run.run("systemctl", &["stop", &unit]);
@@ -161,9 +175,17 @@ fn start_replace(ctx: Ctx, pool: &Pool, devid: u64, disk: &str, mnt: &str) -> Re
     // Left over from a replacement that failed; systemd-run refuses its name.
     ctx.run.run("systemctl", &["reset-failed", &unit]);
     let (unit_arg, devid) = (format!("--unit={unit}"), devid.to_string());
-    let about = format!("--description=Kinolune OS: a new disk for the pool {}", pool.name);
+    let about = format!(
+        "--description=Kinolune OS: a new disk for the pool {}",
+        pool.name
+    );
     let note = ctx.paths.check_mark(&pool.uuid);
-    let mut args = vec![&*unit_arg, "--service-type=exec", "--expand-environment=no", &about];
+    let mut args = vec![
+        &*unit_arg,
+        "--service-type=exec",
+        "--expand-environment=no",
+        &about,
+    ];
     let more = [&*devid, disk, "", &note];
     args.extend(pool_command(&pool.uuid, pool.profiles(), mnt, &more));
     ctx.run
@@ -206,7 +228,14 @@ pub fn reserve(ctx: Ctx, pool: &Pool) -> Result<()> {
         return Ok(());
     };
     let mnt = ctx.paths.pool(&pool.name);
-    let args = ["-c", scripts::RESERVE, "kinolune-pool", &mnt, &pool.uuid, layout.data];
+    let args = [
+        "-c",
+        scripts::RESERVE,
+        "kinolune-pool",
+        &mnt,
+        &pool.uuid,
+        layout.data,
+    ];
     let ran = ctx.run.run("sh", &args);
     if ran.err.is_some() && ran.out.trim().ends_with("no room") {
         let text = "the pool is too full to keep room for replacing a disk";
@@ -228,7 +257,12 @@ pub fn mirror(ctx: Ctx, pool: &Pool) -> Result<()> {
     ctx.run.run("systemctl", &["reset-failed", &unit]);
     let unit = format!("--unit={unit}");
     let about = format!("--description=Kinolune OS: a second copy in the pool {name}");
-    let mut args = vec![&*unit, "--service-type=exec", "--expand-environment=no", &about];
+    let mut args = vec![
+        &*unit,
+        "--service-type=exec",
+        "--expand-environment=no",
+        &about,
+    ];
     args.extend(pool_command(&pool.uuid, Some(layout), &mnt, &[]));
     ctx.run
         .run("systemd-run", &args)
@@ -248,7 +282,7 @@ mod tests {
         },
         *,
     };
-    use crate::run::{Ran, tests::Fake};
+    use crate::run::{Ran, Runner, tests::Fake};
 
     const GOES_ON: &str = "0.1% done, 0 write errs, 0 uncorr. read errs";
 
@@ -259,17 +293,34 @@ mod tests {
 
     /// Fails at once where the real one would wait for what never comes.
     fn answer(out: impl Into<String>) -> Ran {
-        Ran { out: out.into(), err: None }
+        Ran {
+            out: out.into(),
+            err: None,
+        }
     }
 
     #[test]
     fn second_copy_in_its_own_unit() {
         let (_dir, p) = paths();
         let (pool, run) = (mirror_pool(&p), Fake::default());
-        mirror(Ctx { run: &run, paths: &p }, &pool).unwrap();
-        let end = format!("{} kinolune-pool {} 1a2b raid1 raid1", scripts::POOL, p.pool("mirror"));
+        mirror(
+            Ctx {
+                run: &run,
+                paths: &p,
+            },
+            &pool,
+        )
+        .unwrap();
+        let end = format!(
+            "{} kinolune-pool {} 1a2b raid1 raid1",
+            scripts::POOL,
+            p.pool("mirror")
+        );
         assert!(run.ran.borrow().last().unwrap().ends_with(&end));
-        assert_eq!(run.count("systemd-run --unit=kinolune-mirror-mirror.service"), 1);
+        assert_eq!(
+            run.count("systemd-run --unit=kinolune-mirror-mirror.service"),
+            1
+        );
         assert_eq!(run.count("--expand-environment=no"), 1);
     }
 
@@ -290,7 +341,10 @@ mod tests {
     fn room_for_a_replacement() {
         let (_dir, p) = paths();
         let (pool, run) = (mirror_pool(&p), Full(RefCell::default()));
-        let ctx = Ctx { run: &run, paths: &p };
+        let ctx = Ctx {
+            run: &run,
+            paths: &p,
+        };
         assert_eq!(reserve(ctx, &pool).unwrap_err().kind, Kind::NoReserve);
         let ran = run.0.take();
         assert!(ran.len() == 1 && ran[0].ends_with(&format!(" {} 1a2b raid1", p.pool("mirror"))));
@@ -318,10 +372,14 @@ mod tests {
                     answer(if all.len() > 1 { all.remove(0) } else { all[0] })
                 }
                 ("systemctl", ["show", ..]) => answer(self.unit),
-                ("systemd-run", [unit, ..]) if self.no_unit && unit.contains("kinolune-replace-") => Ran {
-                    err: Some(Error::new("exit status 1")),
-                    ..ran
-                },
+                ("systemd-run", [unit, ..])
+                    if self.no_unit && unit.contains("kinolune-replace-") =>
+                {
+                    Ran {
+                        err: Some(Error::new("exit status 1")),
+                        ..ran
+                    }
+                }
                 _ => ran,
             }
         }
@@ -340,15 +398,45 @@ mod tests {
         for (name, status, unit, want) in [
             ("runs", vec![NEVER, NEVER, NEVER, GOES_ON], ACTIVE, ""),
             ("done before we looked", vec![OLD, NEW], INACTIVE, ""),
-            ("cut off at once", vec![NEVER, NEVER, CANCELED], FAILED, "did not start"),
-            ("cut off", vec![NEVER, CANCELED], FAILED, "was cut off: Started on 25.Dec"),
-            ("refused, asked again", vec![NEVER, NEVER, CANCELED, CANCELED, GOES_ON], ACTIVE, ""),
-            ("too full", vec![NEVER, CANCELED], FULL, "too little free space"),
-            ("again after a cut-off", vec![CANCELED, CANCELED, CANCELED, GOES_ON], ACTIVE, ""),
+            (
+                "cut off at once",
+                vec![NEVER, NEVER, CANCELED],
+                FAILED,
+                "did not start",
+            ),
+            (
+                "cut off",
+                vec![NEVER, CANCELED],
+                FAILED,
+                "was cut off: Started on 25.Dec",
+            ),
+            (
+                "refused, asked again",
+                vec![NEVER, NEVER, CANCELED, CANCELED, GOES_ON],
+                ACTIVE,
+                "",
+            ),
+            (
+                "too full",
+                vec![NEVER, CANCELED],
+                FULL,
+                "too little free space",
+            ),
+            (
+                "again after a cut-off",
+                vec![CANCELED, CANCELED, CANCELED, GOES_ON],
+                ACTIVE,
+                "",
+            ),
             ("btrfs refuses", vec![NEVER], FAILED, "did not start"),
             ("systemd refuses", vec![NEVER], "", "was not started"),
             ("nothing ever begins", vec![NEVER], ACTIVE, "does not say"),
-            ("an old one, nothing more", vec![OLD], INACTIVE, "does not say"),
+            (
+                "an old one, nothing more",
+                vec![OLD],
+                INACTIVE,
+                "does not say",
+            ),
         ] {
             let (_dir, p) = paths();
             let pool = mirror_pool(&p);
@@ -358,16 +446,30 @@ mod tests {
                 unit,
                 no_unit: unit.is_empty(),
             };
-            let done = replace(Ctx { run: &run, paths: &p }, &pool, "/dev/sdg");
+            let done = replace(
+                Ctx {
+                    run: &run,
+                    paths: &p,
+                },
+                &pool,
+                "/dev/sdg",
+            );
             match (done, want) {
                 (Ok(()), "") => {}
-                (Err(e), want) if !want.is_empty() => assert!(e.to_string().contains(want), "{name}: {e}"),
+                (Err(e), want) if !want.is_empty() => {
+                    assert!(e.to_string().contains(want), "{name}: {e}")
+                }
                 (done, _) => panic!("{name}: {done:?}"),
             }
             // In a unit of its own, in the foreground there: not a child of ours.
             let started = "systemd-run --unit=kinolune-replace-mirror.service --service-type=exec --expand-environment=no";
             assert_eq!(run.fake.count(started), 1, "{name}");
-            let direct = run.fake.ran.borrow().iter().any(|l| l.starts_with("btrfs replace start"));
+            let direct = run
+                .fake
+                .ran
+                .borrow()
+                .iter()
+                .any(|l| l.starts_with("btrfs replace start"));
             assert!(!direct, "{name}");
         }
     }
@@ -376,14 +478,40 @@ mod tests {
     fn replaces_the_missing_devid() {
         let (_dir, p) = paths();
         let pool = mirror_pool(&p);
-        let run = Fake::new(&[("btrfs filesystem show", &lost_disk()), ("btrfs replace status", GOES_ON)]);
-        replace(Ctx { run: &run, paths: &p }, &pool, "/dev/sdf").unwrap();
+        let run = Fake::new(&[
+            ("btrfs filesystem show", &lost_disk()),
+            ("btrfs replace status", GOES_ON),
+        ]);
+        replace(
+            Ctx {
+                run: &run,
+                paths: &p,
+            },
+            &pool,
+            "/dev/sdf",
+        )
+        .unwrap();
         assert_eq!(run.count("wipefs -a /dev/sdf"), 1);
         let (mnt, mark) = (p.pool("mirror"), p.check_mark("1a2b"));
-        assert_eq!(run.count(&format!(" kinolune-pool {mnt} 1a2b raid1 raid1 2 /dev/sdf  {mark}")), 1);
+        assert_eq!(
+            run.count(&format!(
+                " kinolune-pool {mnt} 1a2b raid1 raid1 2 /dev/sdf  {mark}"
+            )),
+            1
+        );
 
         let whole = Fake::new(&[("btrfs filesystem show", SHOW_TWO)]);
-        assert!(replace(Ctx { run: &whole, paths: &p }, &pool, "/dev/sdf").is_err());
+        assert!(
+            replace(
+                Ctx {
+                    run: &whole,
+                    paths: &p
+                },
+                &pool,
+                "/dev/sdf"
+            )
+            .is_err()
+        );
         assert_eq!(whole.count("wipefs"), 0);
     }
 
@@ -418,21 +546,44 @@ mod tests {
         let (mnt, media) = (p.pool("mirror"), p.media_of("mirror"));
         let versions = format!("{media}/.snapshots");
         for (dir, unit) in [
-            (&media, format!("[Mount]\nWhat=/dev/disk/by-uuid/1a2b\nWhere={media}\nType=btrfs\nOptions=subvol=media,noatime\n")),
-            (&versions, format!("[Mount]\nWhat={mnt}/snapshots/media\nWhere={versions}\nType=none\nOptions=bind,ro\n")),
+            (
+                &media,
+                format!(
+                    "[Mount]\nWhat=/dev/disk/by-uuid/1a2b\nWhere={media}\nType=btrfs\nOptions=subvol=media,noatime\n"
+                ),
+            ),
+            (
+                &versions,
+                format!(
+                    "[Mount]\nWhat={mnt}/snapshots/media\nWhere={versions}\nType=none\nOptions=bind,ro\n"
+                ),
+            ),
         ] {
             fs::write(p.unit_path(dir), unit).unwrap();
         }
         let run = Lost(Fake::new(&[("btrfs replace status", GOES_ON)]));
-        replace(Ctx { run: &run, paths: &p }, &pool, "/dev/sdg").unwrap();
+        replace(
+            Ctx {
+                run: &run,
+                paths: &p,
+            },
+            &pool,
+            "/dev/sdg",
+        )
+        .unwrap();
         let all = run.0.ran.borrow().join("\n");
         let steps = [
-            format!("mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no /dev/sdf {mnt}\n"),
+            format!(
+                "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no /dev/sdf {mnt}\n"
+            ),
             format!(" mount -o subvol=media,noatime UUID=1a2b {media}\n"),
             format!(" mount -o bind,ro {mnt}/snapshots/media {versions}\n"),
             format!(" kinolune-pool {mnt} 1a2b raid1 raid1 1 /dev/sdg"),
         ];
-        let at: Vec<_> = steps.iter().map(|s| all.find(s).unwrap_or_else(|| panic!("{s} in {all}"))).collect();
+        let at: Vec<_> = steps
+            .iter()
+            .map(|s| all.find(s).unwrap_or_else(|| panic!("{s} in {all}")))
+            .collect();
         assert!(at.is_sorted(), "{all}");
         assert!(!all.contains("systemctl start"));
     }

@@ -80,7 +80,13 @@ pub fn check_disk(ctx: Ctx, path: &str, taken: &HashMap<String, String>) -> Resu
         .run
         .run(
             "lsblk",
-            &["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,LABEL,MOUNTPOINTS", &real],
+            &[
+                "-J",
+                "-b",
+                "-o",
+                "NAME,PATH,TYPE,SIZE,RO,UUID,LABEL,MOUNTPOINTS",
+                &real,
+            ],
         )
         .ok()
         .map_err(|e| e.after(format!("lsblk {real}")))?;
@@ -119,16 +125,38 @@ mod tests {
         let taken = HashMap::from([("1a2b".to_string(), "belongs to a pool".to_string())]);
         let look = |dev: &str| {
             let run = Fake::new(&[("lsblk", &format!("{{\"blockdevices\":[{dev}]}}"))]);
-            check_disk(Ctx { run: &run, paths: &p }, "/dev/null", &taken)
+            check_disk(
+                Ctx {
+                    run: &run,
+                    paths: &p,
+                },
+                "/dev/null",
+                &taken,
+            )
         };
         let d = look(r#"{"name":"null","type":"disk","size":4000000000000,"ro":false,"uuid":null,"mountpoints":[null],"children":[{"type":"part","label":"kinolune-backup"}]}"#).unwrap();
         assert!(d.path == "/dev/null" && d.size == 4_000_000_000_000 && d.copies);
         for (dev, why) in [
-            (r#"{"type":"part","size":4000000000000}"#, "/dev/null is a part, not a whole disk"),
-            (r#"{"type":"disk","size":4000000000000,"ro":true}"#, "read-only"),
-            (r#"{"type":"disk","size":4000000000000,"mountpoints":["/var"]}"#, "in use"),
-            (r#"{"type":"disk","size":4000000000000,"children":[{"type":"part","children":[{"type":"crypt"}]}]}"#, "in use"),
-            (r#"{"type":"disk","size":4000000000000,"children":[{"type":"part","uuid":"1a2b"}]}"#, "belongs to a pool"),
+            (
+                r#"{"type":"part","size":4000000000000}"#,
+                "/dev/null is a part, not a whole disk",
+            ),
+            (
+                r#"{"type":"disk","size":4000000000000,"ro":true}"#,
+                "read-only",
+            ),
+            (
+                r#"{"type":"disk","size":4000000000000,"mountpoints":["/var"]}"#,
+                "in use",
+            ),
+            (
+                r#"{"type":"disk","size":4000000000000,"children":[{"type":"part","children":[{"type":"crypt"}]}]}"#,
+                "in use",
+            ),
+            (
+                r#"{"type":"disk","size":4000000000000,"children":[{"type":"part","uuid":"1a2b"}]}"#,
+                "belongs to a pool",
+            ),
             (r#"{"type":"disk","size":400}"#, "too small"),
             ("", "unexpected answer"),
         ] {
@@ -137,7 +165,17 @@ mod tests {
         }
         let run = Fake::default();
         for path in ["null", "/dev/../etc/passwd"] {
-            assert!(check_disk(Ctx { run: &run, paths: &p }, path, &taken).is_err());
+            assert!(
+                check_disk(
+                    Ctx {
+                        run: &run,
+                        paths: &p
+                    },
+                    path,
+                    &taken
+                )
+                .is_err()
+            );
         }
         assert!(run.ran.borrow().is_empty());
     }

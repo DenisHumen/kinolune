@@ -102,7 +102,9 @@ impl Ctx<'_> {
 pub fn valid_name(name: &str) -> bool {
     name.len() <= 16
         && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
 /// How the files of a pool are protected, from the description of its mount.
@@ -130,13 +132,18 @@ pub struct Pool {
 impl Pool {
     /// What people call it.
     pub fn label(&self) -> &str {
-        if self.title.is_empty() { &self.name } else { &self.title }
+        if self.title.is_empty() {
+            &self.name
+        } else {
+            &self.title
+        }
     }
 
     /// `btrfs raid1/raid1c3`; `None` for a pool on an array of mdadm.
     fn profiles(&self) -> Option<Profiles<'_>> {
         let (data, meta) = self.layout.strip_prefix("btrfs ")?.split_once('/')?;
-        let word = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        let word =
+            |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
         (word(data) && word(meta)).then_some(Profiles { data, meta })
     }
 }
@@ -184,12 +191,14 @@ impl Paths {
 
 fn pool_of(unit: &str) -> Pool {
     let value = |key: &str| {
-        let found = unit.split('\n').filter_map(|l| l.strip_prefix(key)).next_back();
+        let found = unit
+            .split('\n')
+            .filter_map(|l| l.strip_prefix(key))
+            .next_back();
         found.unwrap_or_default().to_string()
     };
-    let id = |s: &String| {
-        s.len() == 12 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    };
+    let id =
+        |s: &String| s.len() == 12 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let place = value("Where=");
     let description = value("Description=");
     let layout = description.split_once('(').map_or("", |(_, l)| l);
@@ -198,7 +207,9 @@ fn pool_of(unit: &str) -> Pool {
         title: value("X-KinoluneTitle="),
         layout: layout.strip_suffix(')').unwrap_or(layout).into(),
         uuid: value("What=/dev/disk/by-uuid/"),
-        crypt: Some(value("X-KinoluneCrypt=")).filter(id).unwrap_or_default(),
+        crypt: Some(value("X-KinoluneCrypt="))
+            .filter(id)
+            .unwrap_or_default(),
         system_encrypted: value("X-KinoluneSystem=") == "encrypted",
         mounted: sys::is_mount(place.as_ref()),
     }
@@ -207,7 +218,9 @@ fn pool_of(unit: &str) -> Pool {
 /// The numbers that stand right after some words in a text.
 fn numbers_after<'a>(text: &'a str, words: &'a str) -> impl Iterator<Item = u64> + 'a {
     text.split(words).skip(1).filter_map(|rest| {
-        let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
         rest[..end].parse().ok()
     })
 }
@@ -268,15 +281,37 @@ pub mod tests {
     #[test]
     fn pools_from_units() {
         let (_dir, p) = paths();
-        p.add_pool("media", "1111-2222", "btrfs raid1/raid1c3", "X-KinoluneTitle=Фильмы\nX-KinoluneCrypt=0123456789ab\n");
-        p.add_pool("tank", "3333", "mdadm raid5, btrfs single/dup", "X-KinoluneSystem=encrypted\nX-KinoluneCrypt=../x\n");
+        p.add_pool(
+            "media",
+            "1111-2222",
+            "btrfs raid1/raid1c3",
+            "X-KinoluneTitle=Фильмы\nX-KinoluneCrypt=0123456789ab\n",
+        );
+        p.add_pool(
+            "tank",
+            "3333",
+            "mdadm raid5, btrfs single/dup",
+            "X-KinoluneSystem=encrypted\nX-KinoluneCrypt=../x\n",
+        );
         fs::write(format!("{}/other.mount", p.units), "Where=/x\n").unwrap();
         let l = p.list();
         assert_eq!(l.len(), 2);
-        assert_eq!((l[0].name.as_str(), l[0].label(), l[0].uuid.as_str()), ("media", "Фильмы", "1111-2222"));
-        assert_eq!(l[0].profiles(), Some(Profiles { data: "raid1", meta: "raid1c3" }));
+        assert_eq!(
+            (l[0].name.as_str(), l[0].label(), l[0].uuid.as_str()),
+            ("media", "Фильмы", "1111-2222")
+        );
+        assert_eq!(
+            l[0].profiles(),
+            Some(Profiles {
+                data: "raid1",
+                meta: "raid1c3"
+            })
+        );
         assert_eq!((l[0].crypt.as_str(), l[0].mounted), ("0123456789ab", false));
-        assert_eq!((l[1].label(), l[1].layout.as_str()), ("tank", "mdadm raid5, btrfs single/dup"));
+        assert_eq!(
+            (l[1].label(), l[1].layout.as_str()),
+            ("tank", "mdadm raid5, btrfs single/dup")
+        );
         assert!(l[1].profiles().is_none() && l[1].crypt.is_empty() && l[1].system_encrypted);
         assert!(valid_name("a1") && !valid_name("1a") && !valid_name("") && !valid_name("a-b"));
     }
