@@ -22,6 +22,19 @@ async fn downloads_then_installs_in_the_window() {
     assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));
 }
 
+/// The clock ran ahead and was set back: the last check lies in the future,
+/// and waiting for it would leave the machine without updates.
+#[tokio::test]
+async fn checks_after_the_clock_was_set_back() {
+    let e = Env::new().await;
+    e.tick_at(next_day(14, 0)).await;
+    assert_eq!(e.fb.count(CHECK), 1);
+    e.tick_at(day(14, 0)).await;
+    assert_eq!(e.fb.count(CHECK), 2);
+    e.tick_at(day(14, 1)).await; // and then as usual
+    assert_eq!(e.fb.count(CHECK), 2);
+}
+
 #[tokio::test]
 async fn never_restarts_while_someone_watches() {
     let e = Env::new().await;
