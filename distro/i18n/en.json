@@ -408,7 +408,7 @@
   "disk.temp_c": "{n} °C",
   "disk.smart_on": "On",
   "disk.smart_disabled": "Off",
-  "disk.no_data_text": "This drive does not report its health (no SMART data). USB flash drives and many USB adapters never do.",
+  "disk.no_data_text": "This drive does not report its health (no SMART data). Built-in eMMC storage, USB flash drives and many USB adapters never do.",
   "disk.replace_advice": "Copy the files you need off this drive and replace it.",
   "disk.problem.smart_failing": "The drive reports that it is about to fail (SMART)",
   "disk.problem.attributes_failing": "Some SMART readings are past their limits",
