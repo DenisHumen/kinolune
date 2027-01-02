@@ -121,7 +121,9 @@ class ServerSystemNotices {
         body: n.body.isEmpty ? null : (_) => n.body,
         actionLabel: (l) => l.noticeOpen,
         onAction: (context) => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => ServerManageScreen(source: m)),
+          MaterialPageRoute<void>(
+            builder: (_) => ServerManageScreen(source: m),
+          ),
         ),
         duration: Duration(seconds: n.grave ? 60 : 20),
       );
@@ -145,8 +147,8 @@ class ServerSystemNotices {
   /// One after another: two cards may follow each other at once.
   Future<void> _keeping = Future.value();
 
-  Future<void> _keep(String source, ServerSystemNotice n) =>
-      _keeping = _keeping.then((_) async {
+  Future<void> _keep(String source, ServerSystemNotice n) => _keeping = _keeping
+      .then((_) async {
         final told = await _told(source);
         told
           ..remove(n.id)
@@ -158,5 +160,6 @@ class ServerSystemNotices {
           systemNoticesToldKey(source),
           jsonEncode(told),
         );
-      }).catchError((Object e) => debugPrint('Not kept as told: $e'));
+      })
+      .catchError((Object e) => debugPrint('Not kept as told: $e'));
 }

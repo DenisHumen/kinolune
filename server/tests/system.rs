@@ -372,7 +372,9 @@ async fn the_owner_hears_what_the_system_noticed() {
     // For who looks after the server; nobody else, and nobody else brings.
     assert_eq!(server.net(&boris, "GET", path, None).await.status, 403);
     assert_eq!(server.net("", "GET", path, None).await.status, 401);
-    let outside = server.net(&anna, "PUT", "/system/notices", Some(list)).await;
+    let outside = server
+        .net(&anna, "PUT", "/system/notices", Some(list))
+        .await;
     assert_eq!(outside.status, 404);
 
     let wordless = json!({ "notices": [{ "id": "b", "level": "info", "at_ms": 1, "texts": {} }] });

@@ -104,10 +104,7 @@ void main() {
     await settle(t, 2);
     expect(find.text('Home: Two disks fail'), findsOneWidget);
     final source = s.managedSources.single.id;
-    expect(
-      await prefs.read(systemNoticesToldKey(source)),
-      '{"b":10,"a":6}',
-    );
+    expect(await prefs.read(systemNoticesToldKey(source)), '{"b":10,"a":6}');
     await t.pump(const Duration(minutes: 2));
   });
 

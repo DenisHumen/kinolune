@@ -3424,6 +3424,8 @@
   "out.where": "Where to tell",
   "out.here": "On this page",
   "out.here_text": "Always, the bell at the top",
+  "out.app": "Kinolune app",
+  "out.app_text": "At home by itself, to those who manage the server",
   "out.only_here": "Only on these pages",
   "out.mail": "Mail",
   "out.phone": "Phone",
