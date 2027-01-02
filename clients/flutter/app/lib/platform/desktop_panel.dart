@@ -20,7 +20,8 @@
 //                             for a film
 //     "part": 0.42,           the watched share, 0.01…1; null when the
 //                             length is not known
-//     "minutes": 9,           minutes left, at least 1; null like `part`
+//     "minutes": 9,           minutes left, rounded as in the app, at least 1;
+//                             null like `part`
 //     "picture": "/…/x.png",  16:9, 720x405; null until there is one
 //     "link": "kinolune://play/…"   goes on with it; `kinolune://item/<id>`
 //                             is its page
@@ -324,7 +325,7 @@ class DesktopPanel {
       'part': length <= 0
           ? null
           : (e.progress.positionMs * 100 ~/ length).clamp(1, 100) / 100,
-      'minutes': length <= 0 ? null : math.max(1, (left / 60000).ceil()),
+      'minutes': length <= 0 ? null : math.max(1, (left / 60000).round()),
       'picture': picture,
       'link': AppLink.play(e.item!.id),
     };

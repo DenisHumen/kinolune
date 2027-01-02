@@ -342,11 +342,7 @@ class ProfileController extends ChangeNotifier {
   /// [mayLeaveApp]: nothing of a children's, limited or "just watch" profile
   /// either, and nothing before somebody is chosen. True without profiles.
   bool get mayShowOnDesktop =>
-      !available ||
-      _active != null &&
-          !_locked &&
-          mayLeaveApp &&
-          !_supervised;
+      !available || _active != null && !_locked && mayLeaveApp && !_supervised;
 
   Future<void> init() async {
     if (store == null) return;
