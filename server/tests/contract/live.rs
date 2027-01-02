@@ -251,6 +251,37 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("DELETE", "/api/v1/libraries/999", 404)],
         ),
         (
+            "GET /api/v1/libraries/{id}/uploads/{key}",
+            vec![
+                call(
+                    "GET",
+                    "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4",
+                    404,
+                ),
+                call(
+                    "GET",
+                    "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=run.sh&size=4",
+                    400,
+                ),
+            ],
+        ),
+        (
+            "PUT /api/v1/libraries/{id}/uploads/{key}",
+            vec![call(
+                "PUT",
+                "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4&offset=0",
+                404,
+            )],
+        ),
+        (
+            "DELETE /api/v1/libraries/{id}/uploads/{key}",
+            vec![call(
+                "DELETE",
+                "/api/v1/libraries/999/uploads/0123456789abcdef0123456789abcdef?path=Dune.mkv&size=4",
+                404,
+            )],
+        ),
+        (
             "GET /api/v1/deletions",
             vec![call("GET", "/api/v1/deletions", 200)],
         ),

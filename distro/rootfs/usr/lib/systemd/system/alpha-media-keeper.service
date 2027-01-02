@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
-# Deletes films for the owner of the media server (SRV-030). The server asks
+# Deletes films for the owner of the media server (SRV-030) and writes those
+# sent from the app (SRV-037). The server asks
 # over a socket that only its own account may use; the keeper touches media
 # files and what goes with them, nothing else (server/src/keeper.rs). Started
 # by alpha-media.service, there is nothing to set up.
 [Unit]
-Description=Kinolune media server: deletes films for the owner
+Description=Kinolune media server: deletes and adds films for the owner
 PartOf=alpha-media.service
 
 [Service]

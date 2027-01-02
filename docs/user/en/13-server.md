@@ -74,6 +74,15 @@ A new server shows you the folders of its computer, up to the root of the disk. 
 
 The rest of this page is for those who want the details.
 
+## How to put a film on the server
+
+Sign in to the app as the owner of the server.
+
+- **On a phone:** in an empty library press “Add movies” on Home. If there are films already, open “Downloads → Add to library”. Or pick a video in another app and press “Share → Kinolune”.
+- **On a computer:** drop the file or folder onto the Kinolune window.
+
+Lost the connection? The upload goes on from the same place. A file of the same name is not lost: the new one gets “(2)”. Only the owner can delete and add films.
+
 ## When you are away from home
 
 - **At home** the app talks to the server directly. Our servers take no part in it.

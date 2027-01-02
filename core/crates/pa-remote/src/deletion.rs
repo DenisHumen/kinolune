@@ -32,6 +32,15 @@ pub fn keep_owner(owner: &Arc<Client>) {
     all.push(Arc::downgrade(owner));
 }
 
+/// The sessions owners opened at the server of `client`, the latest first.
+pub(crate) fn owners_of(client: &Client) -> Vec<Arc<Client>> {
+    let all = OWNERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all: Vec<Arc<Client>> = all.iter().filter_map(Weak::upgrade).collect();
+    all.retain(|o| o.same_server(client));
+    all.reverse();
+    all
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct PlanEntry {
     library_id: i64,
@@ -67,19 +76,11 @@ impl Client {
             }
             r => return r,
         };
-        let owners: Vec<Arc<Client>> = OWNERS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for owner in owners.iter().rev() {
-            if owner.same_server(self) {
-                match owner.post_json(path, body) {
-                    // Signed out or not the owner after all: the next one.
-                    Err(Error::Forbidden(_) | Error::Unauthorized(_)) => {}
-                    r => return r,
-                }
+        for owner in owners_of(self) {
+            match owner.post_json(path, body) {
+                // Signed out or not the owner after all: the next one.
+                Err(Error::Forbidden(_) | Error::Unauthorized(_)) => {}
+                r => return r,
             }
         }
         Err(refused)

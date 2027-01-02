@@ -148,6 +148,9 @@ pub enum AuthError {
     /// Too many failed attempts: try again after this (429).
     #[error("too many attempts, try again later")]
     Locked(Duration),
+    /// The disk has no room for it (507).
+    #[error("not enough room on the disk of the library")]
+    Full,
     /// Storage failed (500).
     #[error("internal error")]
     Internal(String),

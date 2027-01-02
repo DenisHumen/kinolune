@@ -289,6 +289,17 @@ impl CoreLibrary {
             .map_err(catalog_error)
     }
 
+    /// Whether source `source_id` is the user's own server and takes films
+    /// from this app now (SRV-037): [`files_upload`](Self::files_upload)
+    /// sends them there. Fails only when it cannot be reached.
+    pub fn files_receives(&self, source_id: i64) -> Result<bool> {
+        let vfs = self.files_vfs(source_id)?;
+        match vfs.as_media_receiver() {
+            Some(r) => r.receives().map_err(|e| vfs_error(&e)),
+            None => Ok(false),
+        }
+    }
+
     /// The entries of folder `dir`, live, without hidden files, the trash
     /// and uploads in progress; in no particular order.
     pub fn files_list(&self, source_id: i64, dir: String) -> Result<Vec<CoreFileEntry>> {
@@ -341,6 +352,10 @@ impl CoreLibrary {
     pub fn files_ensure_folder(&self, source_id: i64, rel_path: String) -> Result<bool> {
         let vfs = self.files_vfs(source_id)?;
         let target = path(&rel_path)?;
+        // The server makes the folders of what it takes.
+        if vfs.as_write().is_none() && vfs.as_media_receiver().is_some() {
+            return Ok(false);
+        }
         let mut at = VfsPath::root();
         let mut created = false;
         for name in target.components() {
@@ -511,6 +526,21 @@ impl CoreLibrary {
         let vfs = self.files_vfs(source_id)?;
         let mut file = std::fs::File::open(local_path)
             .map_err(|e| error("not_found", format!("{local_path}: {e}")))?;
+        if vfs.as_write().is_none()
+            && let Some(server) = vfs.as_media_receiver()
+        {
+            let path = server
+                .receive(&path(dir)?, name, &mut file, on)
+                .map_err(|e| vfs_error(&e))?;
+            // The server tells when the film is in its library.
+            return Ok((&Outcome {
+                path,
+                skipped: false,
+                touched: Vec::new(),
+                touched_origin: Vec::new(),
+            })
+                .into());
+        }
         let o = f::upload(
             vfs.as_ref(),
             &path(dir)?,

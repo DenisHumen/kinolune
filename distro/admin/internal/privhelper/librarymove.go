@@ -462,7 +462,9 @@ func changedSince(fi fs.FileInfo, t time.Time) bool {
 
 // notFilms: belongs to the disk, not to the library: the trash of SRV-030 and
 // the previous versions, which are mounted in the media folder of a pool.
-func notFilms(name string) bool { return name == ".kinolune-trash" || name == ".snapshots" }
+func notFilms(name string) bool {
+	return name == ".kinolune-trash" || name == ".kinolune-uploads" || name == ".snapshots"
+}
 
 func sameFile(from, to *os.Root, src, dst string, a fs.FileInfo) (bool, error) {
 	b, err := to.Lstat(dst)

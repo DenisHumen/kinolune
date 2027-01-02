@@ -7,6 +7,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_source_files.dart';
+import 'package:kinolune/files/files_controller.dart';
+import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/account/account_backend.dart' show AccountException;
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -47,6 +50,7 @@ Future<(AppServices, _Folder)> _open(
   List<String> names = const ['NAS'],
   Section section = Section.home,
   DeviceSync? sync,
+  FakeSourceFiles? files,
 }) async {
   final library = _Folder();
   final s = AppServices(
@@ -55,7 +59,8 @@ Future<(AppServices, _Folder)> _open(
     preferences: MemoryPreferences()
       ..values[Preferences.onboardingDone] = 'true',
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
-    sourceManager: FakeSourceManager(library),
+    sourceManager: FakeSourceManager(library, numericIds: files != null),
+    files: files,
     discovery: const StaticSourceDiscovery([]),
     sync: sync ?? FakeDeviceSync.demo(),
     clock: () => demoNow,
@@ -163,6 +168,55 @@ void main() {
     expect(find.text(_en.homeEmptyNothingHint), findsOneWidget);
     expect(find.byKey(const ValueKey('home-open-sources')), findsNothing);
     await capture(t, 'home-empty-nothing');
+  });
+
+  // SRV-037: «Put movies into it» has a button that does it.
+  for (final (ff, size) in [
+    (FormFactor.phone, const Size(390, 844)),
+    (FormFactor.desktop, const Size(1280, 800)),
+  ]) {
+    testWidgets('$ff: films go into the empty folder right from Home', (
+      t,
+    ) async {
+      final files = FakeSourceFiles();
+      final (s, library) = await _open(t, ff: ff, size: size, files: files);
+      await _scan(t, s, library, const ScanProgress(phase: ScanPhase.done));
+      expect(find.text(_en.homeAddSource), findsOneWidget);
+      expect(find.text(_en.homeAddOther), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-find-sources')), findsNothing);
+      await capture(t, 'home-empty-send-${ff.name}');
+      addTearDown(() => pickLibrary = systemPickLibrary);
+      var asked = 0;
+      pickLibrary = ({required folder, title}) async {
+        asked++;
+        return const [UploadRequest('/phone/Dune.2021.mkv')];
+      };
+      final hold = files.holdUploads = Completer<void>();
+      await t.tap(find.byKey(const ValueKey('home-send-films')));
+      await settle(t);
+      await t.tap(find.byKey(const ValueKey('library-upload-files')));
+      await settle(t);
+      expect(asked, 1);
+      // And the page says so until the film is in.
+      expect(find.text(_en.homeEmptySending), findsOneWidget);
+      expect(find.textContaining('Dune.2021.mkv'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-send-films')), findsNothing);
+      await settle(t, 40);
+      await capture(t, 'home-empty-sent-${ff.name}');
+      hold.complete();
+      await settle(t);
+      expect(find.text(_en.homeEmptySending), findsNothing);
+    });
+  }
+
+  testWidgets('a folder that cannot be written is only shown another', (
+    t,
+  ) async {
+    final files = FakeSourceFiles(readOnly: {for (var i = 0; i < 300; i++) i});
+    final (s, library) = await _open(t, files: files);
+    await _scan(t, s, library, const ScanProgress(phase: ScanPhase.done));
+    expect(find.byKey(const ValueKey('home-send-films')), findsNothing);
+    expect(find.text(_en.homeAddSource), findsOneWidget);
   });
 
   testWidgets('the library says that the films are on their way (BUG-719)', (

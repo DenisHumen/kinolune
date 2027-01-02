@@ -93,6 +93,7 @@ pub const IGNORED_FOLDERS: &[&str] = &[
     ".trashes",
     // the source trash of file management (NET-023)
     ".kinolune-trash",
+    ".kinolune-uploads",
     // journals of sync through a shared folder (SYNC-007)
     ".kinolune",
 ];
@@ -187,6 +188,17 @@ pub fn media_kind(name: &str) -> Option<MediaKind> {
     } else {
         None
     }
+}
+
+/// A file a Blu-ray or DVD folder needs besides its video: lists of titles
+/// and chapters, menus (`index.bdmv`, `00000.mpls`, `VIDEO_TS.IFO`, …).
+#[must_use]
+pub fn is_disc_file(name: &str) -> bool {
+    const EXT: [&str; 9] = [
+        "bdmv", "mpls", "clpi", "bdjo", "jar", "crt", "ifo", "bup", "bdm",
+    ];
+    let (_, ext) = split_ext(name);
+    ext.is_some_and(|e| EXT.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// True for folder names in [`IGNORED_FOLDERS`] (case-insensitive).

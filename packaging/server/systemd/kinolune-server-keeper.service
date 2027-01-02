@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
-# Deletes films for the owner of the Kinolune server (SRV-030). The server asks
+# Deletes films for the owner of the Kinolune server (SRV-030) and writes those
+# sent from the app (SRV-037). The server asks
 # over a socket that only its own account may use; the keeper touches media
 # files and what goes with them, nothing else (server/src/keeper.rs). Started
 # by kinolune-server.service, there is nothing to set up.
 
 [Unit]
-Description=Kinolune server: deletes films for the owner
+Description=Kinolune server: deletes and adds films for the owner
 PartOf=kinolune-server.service
 
 [Service]
@@ -16,8 +17,9 @@ Environment=NO_COLOR=1
 Restart=on-failure
 RestartSec=5
 
-# The films belong to people: the one right it has is to pass permissions.
-CapabilityBoundingSet=CAP_DAC_OVERRIDE
+# The films belong to people: it may pass permissions, and give a film sent
+# from the app to whoever has the folder.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN
 NoNewPrivileges=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX

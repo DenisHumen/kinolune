@@ -26,6 +26,9 @@
 //! - [`ServerFs`] also deletes media at the server for its owner
 //!   (SRV-030, [`pa_vfs::MediaDeleter`], [`keep_owner`]).
 //!
+//! - [`ServerFs`] also takes films from the app (SRV-037,
+//!   [`pa_vfs::MediaReceiver`]).
+//!
 //! - [`admin`] — setting the server up from the app (SRV-021): the owner
 //!   ([`Client::setup`]), folders inside the server's roots, libraries and
 //!   rescans.
@@ -55,6 +58,7 @@ pub mod live;
 pub mod model;
 mod pages;
 pub mod union;
+mod upload;
 
 pub use access::{Access, AccessError, RemoteAccess, Route, Target, Transport};
 pub use client::{
@@ -123,6 +127,7 @@ pub fn vfs_error(e: &Error) -> VfsError {
         Error::Incompatible(_) => ErrorKind::Unsupported,
         Error::Unauthorized(_) => ErrorKind::AuthenticationFailed,
         Error::NotFound(_) => ErrorKind::NotFound,
+        Error::Status(507, _) => ErrorKind::StorageFull,
         Error::Status(..) | Error::Decode(_) => ErrorKind::Other,
     };
     VfsError::new(kind, e.to_string())
