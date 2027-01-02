@@ -137,6 +137,49 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('TV: from the songs of an album back to its buttons, and to the '
+      'same song again (BUG-815)', (t) async {
+    // As wide as a TV, and as a screen that stands upright.
+    for (final size in const [Size(960, 540), Size(540, 960)]) {
+      setSurface(t, size, dpr: 2);
+      final services = await demoServices();
+      await t.pumpWidget(
+        testApp(services, formFactor: FormFactor.tv, section: Section.music),
+      );
+      await settle(t);
+      await _tap(t, find.text('Nocturne Avenue'));
+      await settle(t, 10);
+      FocusNode on() => FocusManager.instance.primaryFocus!;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await t.sendKeyEvent(key);
+        await settle(t, 3);
+      }
+
+      bool inSongs() =>
+          on().context!.findAncestorWidgetOfExactType<TrackTile>() != null;
+      final play = on();
+      expect(inSongs(), isFalse, reason: '$size');
+      for (var i = 0; i < 6 && !inSongs(); i++) {
+        await press(LogicalKeyboardKey.arrowRight);
+      }
+      expect(inSongs(), isTrue, reason: '$size: into the songs');
+      await press(LogicalKeyboardKey.arrowDown);
+      await press(LogicalKeyboardKey.arrowDown);
+      final song = on();
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(inSongs(), isFalse, reason: '$size: back to the buttons');
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(on(), same(song), reason: '$size: the same song');
+      await press(LogicalKeyboardKey.arrowLeft);
+      for (var i = 0; i < 6 && on() != play; i++) {
+        await press(LogicalKeyboardKey.arrowLeft);
+      }
+      expect(on(), same(play), reason: '$size: along the buttons');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    }
+  });
+
   testWidgets('album page: format badge, discs; playing counts', (t) async {
     setSurface(t, const Size(1280, 800));
     final services = await demoServices();
