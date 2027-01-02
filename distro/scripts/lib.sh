@@ -55,7 +55,7 @@ notify_binary() {
     fi
     stage_media_src
     mkdir -p "$(dirname "$1")"
-    "${ENGINE}" run --rm -v "${MEDIA_SRC}:/src:ro" -w /src -e CARGO_TARGET_DIR=/tmp/target "${BASE_IMAGE}" bash -c \
+    "${ENGINE}" run --rm --name "${NAME:-kinolune-notify}-build" -v "${MEDIA_SRC}:/src:ro" -w /src -e CARGO_TARGET_DIR=/tmp/target -e CARGO_HOME=/tmp/cargo "${BASE_IMAGE}" bash -c \
         'dnf -y -q install --setopt=install_weak_deps=False rust cargo gcc >/dev/null && cargo build --locked --release -p alpha-notify >&2 && cat /tmp/target/release/alpha-notify' > "$1"
     chmod 0755 "$1"
 }

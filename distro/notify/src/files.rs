@@ -16,9 +16,16 @@ pub fn exists(path: impl AsRef<Path>) -> bool {
     path.as_ref().metadata().is_ok()
 }
 
-/// The name of a file without its folder.
+/// The name of a file without its folder; "." for no path at all, as the
+/// other programs of the system call it.
 pub fn base(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+    if path.is_empty() {
+        return ".";
+    }
+    match path.trim_end_matches('/') {
+        "" => "/",
+        path => path.rsplit('/').next().unwrap_or(path),
+    }
 }
 
 /// The folder of a file.
@@ -188,4 +195,22 @@ pub fn hex(bytes: usize) -> Result<String> {
     let mut b = vec![0; bytes];
     getrandom::fill(&mut b).map_err(|e| Error::new(format!("no random numbers: {e}")))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base;
+
+    #[test]
+    fn names_of_paths() {
+        for (path, want) in [
+            ("/dev/md/tank", "tank"),
+            ("tank", "tank"),
+            ("/dev/md/", "md"),
+            ("", "."),
+            ("//", "/"),
+        ] {
+            assert_eq!(base(path), want, "{path:?}");
+        }
+    }
 }
