@@ -472,6 +472,7 @@ func (x *stepper) restore(f SettingsFile) {
 	}
 	// Last: a new name moves the address of this page.
 	if m := f.Server; m != nil {
+		m.Clock = nil // a file is never the right time
 		_, err := x.ask(s.Accounts, privhelper.Request{Op: privhelper.OpMachineSet, Machine: m})
 		x.result("server", m.Hostname, err)
 	}

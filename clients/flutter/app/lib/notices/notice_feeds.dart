@@ -45,6 +45,7 @@ import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
 import 'notifier.dart';
 import 'remote_default_notice.dart';
+import 'server_system_notices.dart';
 import 'title_notices.dart';
 
 /// How often the Twitch download and recording queues are read.
@@ -103,6 +104,7 @@ class NoticeFeeds {
   int? _profileId;
   AvailabilityNotices? _availability;
   RemoteDefaults? _remote;
+  ServerSystemNotices? _system;
   DriveDiscNotices? _discs;
 
   /// Follows the events once [services] has all of its services (UI-076):
@@ -132,6 +134,8 @@ class NoticeFeeds {
     )..start();
     // SRV-029: access away from home follows the default, and is said once.
     _remote = RemoteDefaults(services, post: _post)..start();
+    // DIST-073: a disk of Kinolune OS fails, a copy was not made.
+    _system = ServerSystemNotices(services, post: _post)..start();
     _discs = DriveDiscNotices(services, post: _post)..start();
     if (services.twitchDownloads != null || services.twitchArchive != null) {
       unawaited(_pollTwitch());
@@ -176,6 +180,7 @@ class NoticeFeeds {
     _poll?.cancel();
     _availability?.dispose();
     _remote?.dispose();
+    _system?.dispose();
     _discs?.dispose();
     _lifecycle?.dispose();
     for (final s in _subs) {

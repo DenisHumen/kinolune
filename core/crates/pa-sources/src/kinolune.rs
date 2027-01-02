@@ -19,13 +19,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_remote::{Client, Config, Fingerprint, Probe, ServerFs, Trust};
 use pa_secrets::{SecretKey, SecretString};
 use pa_vfs::{ErrorKind, VfsError, VfsPath};
 
 use crate::manager::Stored;
+use crate::relocate;
 use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
 
 /// The signed-in tree of one source.
@@ -168,6 +169,15 @@ pub fn kinolune_sign_in(
         user: user.trim().to_owned(),
         refresh_token: SecretString::new(refresh),
     })
+}
+
+/// Saves the new address of the server of `s`, unless the source was changed
+/// meanwhile.
+fn move_to(conn: &pa_library::rusqlite::Connection, s: &Source, address: &str) {
+    let _ = conn.execute(
+        "UPDATE sources SET uri = ?2 WHERE id = ?1 AND uri = ?3",
+        pa_library::rusqlite::params![s.id, address, s.uri],
+    );
 }
 
 impl SourceManager {
@@ -446,6 +456,73 @@ impl SourceManager {
             fs: Arc::clone(&fs),
         });
         Ok(fs)
+    }
+
+    /// The files of a Kinolune source. A server that does not answer at its
+    /// saved home address any more (the router gave it another one) is looked
+    /// for on the LAN by its pinned certificate first (BUG-887).
+    pub(crate) fn kinolune_backend(
+        &self,
+        stored: &Stored,
+        secret: Option<SecretString>,
+    ) -> pa_vfs::Result<Arc<ServerFs>> {
+        let s = &stored.source;
+        let tree = self.kinolune_tree(stored, secret.clone());
+        let Some(pin) = relocate::home_pin(s) else {
+            return tree;
+        };
+        if !lock(&self.asked).still_there(s.id) {
+            return tree;
+        }
+        // Not a file: that would list the whole library.
+        let answer = match &tree {
+            Ok(fs) => fs
+                .client()
+                .health()
+                .map(drop)
+                .map_err(|e| pa_remote::vfs_error(&e)),
+            Err(e) => Err(VfsError::new(e.kind(), e.message())),
+        };
+        match answer {
+            Ok(()) => {
+                self.look_at_home(s, pin);
+                tree
+            }
+            // Nobody there, or somebody else with another certificate.
+            Err(e) if relocate::is_unreachable(&e) || e.kind() == ErrorKind::PermissionDenied => {
+                let resolver = self.lan_resolver();
+                let Some(found) = relocate::find_kinolune(&*resolver, s, pin) else {
+                    return tree;
+                };
+                move_to(&lock(&self.shared_conn()), s, &found);
+                let moved = self
+                    .stored(s.id)
+                    .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?;
+                self.kinolune_tree(&moved, secret)
+            }
+            Err(_) => tree,
+        }
+    }
+
+    /// A server reached by a way from outside may still be in this very
+    /// network, at another address: looked for now and then, in the
+    /// background, so that a film outside the home does not wait for it.
+    fn look_at_home(&self, s: &Source, pin: Fingerprint) {
+        let remote = s.options.remote.clone().unwrap_or_default();
+        let outside = remote.effective().enabled
+            && crate::remote::current_route(s.id)
+                .is_some_and(|r| r.transport != pa_remote::Transport::Lan);
+        if !outside || !lock(&self.asked).at_home(s.id, crate::remote::epoch(), Instant::now()) {
+            return;
+        }
+        let (resolver, conn, s) = (self.lan_resolver(), self.shared_conn(), s.clone());
+        let _ = std::thread::Builder::new()
+            .name("pa-sources-home".into())
+            .spawn(move || {
+                if let Some(found) = relocate::find_kinolune(&*resolver, &s, pin) {
+                    move_to(&lock(&conn), &s, &found);
+                }
+            });
     }
 
     /// The server tree of Kinolune source `id`.

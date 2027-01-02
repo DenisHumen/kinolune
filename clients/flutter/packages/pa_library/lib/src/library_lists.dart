@@ -39,7 +39,8 @@ class MediaWay {
       other.streamUri == streamUri;
 
   @override
-  int get hashCode => Object.hash(id, sourceName, sourceId, filePath, streamUri);
+  int get hashCode =>
+      Object.hash(id, sourceName, sourceId, filePath, streamUri);
 }
 
 /// One version of a movie or episode: a file (a disc, a split file) that

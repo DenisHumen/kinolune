@@ -122,6 +122,19 @@ pub struct CoreKinoluneRemoteSettings {
     pub direct: Option<String>,
 }
 
+/// Something the system of a server wants its owner to know (DIST-073).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSystemNotice {
+    /// The same problem keeps its id.
+    pub id: String,
+    /// `info`, `warning` or `critical`.
+    pub level: String,
+    /// When it happened or got worse.
+    pub at_ms: i64,
+    pub title: String,
+    pub body: String,
+}
+
 impl CoreSources {
     /// Remote access of Kinolune source `id` now. No network.
     pub fn kinolune_remote(&self, id: i64) -> SourcesResult<CoreKinoluneRemote> {
@@ -168,6 +181,32 @@ impl CoreSources {
             .kinolune_server_remote(id)
             .map(|s| s.map(Into::into))
             .map_err(server_answer)
+    }
+
+    /// What the system of server `id` wants its owner to know, in `language`,
+    /// the newest first; `forbidden` for anybody but an administrator.
+    pub fn kinolune_system_notices(
+        &self,
+        id: i64,
+        language: String,
+    ) -> SourcesResult<Vec<CoreSystemNotice>> {
+        let list = self
+            .inner
+            .kinolune_system_notices(id)
+            .map_err(server_answer)?;
+        Ok(list
+            .into_iter()
+            .map(|n| {
+                let (title, body) = n.words(&language);
+                CoreSystemNotice {
+                    title: title.into(),
+                    body: body.into(),
+                    id: n.id,
+                    level: n.level,
+                    at_ms: n.at_ms,
+                }
+            })
+            .collect())
     }
 
     /// Switches it on the server, without a restart; null stays as it is.

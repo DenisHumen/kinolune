@@ -273,6 +273,7 @@ flowchart LR
   pa_skip --> pa_probe
   pa_skip --> pa_vfs
   pa_sources --> pa_cloud
+  pa_sources --> pa_discovery
   pa_sources --> pa_dlna
   pa_sources --> pa_jellyfin
   pa_sources --> pa_lan_probe
