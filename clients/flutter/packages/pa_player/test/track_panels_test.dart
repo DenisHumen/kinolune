@@ -289,9 +289,9 @@ void main() {
           .first,
     );
     // The film is named on the panel below (DSN-068).
-    final panel = t.getRect(find.byKey(const ValueKey('osd-bar')));
+    final panel = t.getRect(find.byKey(const ValueKey('tv-panel')));
     expect(stats.bottom, lessThanOrEqualTo(panel.top));
-    expect(t.getRect(find.text('E1')).top, greaterThan(panel.top));
+    expect(t.getRect(find.text('E1')).top, greaterThanOrEqualTo(panel.top));
     expect(stats.top, greaterThanOrEqualTo(0));
     await t.pumpWidget(const SizedBox());
   });
@@ -564,9 +564,9 @@ void main() {
     await _open(t, _Harness());
     expect(PaTokens.theme.colorScheme.primary, PaTokens.accent);
     expect(
-      Theme.of(
-        t.element(find.byKey(const ValueKey('osd'))),
-      ).colorScheme.primary,
+      Theme.of(t.element(find.byKey(const ValueKey('osd'))))
+          .colorScheme
+          .primary,
       PaTokens.accent,
     );
     await t.pumpWidget(const SizedBox());

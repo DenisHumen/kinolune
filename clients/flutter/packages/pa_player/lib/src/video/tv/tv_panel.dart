@@ -55,26 +55,24 @@ class _TvPanelActionState extends State<TvPanelAction> {
         Positioned(
           top: -_px(18),
           // «Следующая серия» whole, in large letters too (BUG-813).
+          left: -_px(400),
+          right: -_px(400),
           child: FractionalTranslation(
             translation: const Offset(0, -1),
-            child: SizedBox(
-              width: 1,
-              child: OverflowBox(
-                fit: OverflowBoxFit.deferToChild,
-                maxWidth: double.infinity,
-                // The button says it to a screen reader.
-                child: ExcludeSemantics(
-                  child: Text(
-                    widget.word,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: _px(25),
-                      height: 1.2,
-                      fontWeight: FontWeight.w500,
-                      color: PaTokens.text,
-                      shadows: _overPicture,
-                    ),
+            // The button says it to a screen reader.
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Text(
+                  widget.word,
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: _px(25),
+                    height: 1.2,
+                    fontWeight: FontWeight.w500,
+                    color: PaTokens.text,
+                    shadows: _overPicture,
                   ),
                 ),
               ),

@@ -495,9 +495,11 @@ void main() {
       engine.advance(const Duration(milliseconds: 100));
       await _wait(t, 3);
       expect(_lit(), 'up-next-play');
-      // On the panel, first after the ring.
+      // First after the transport: forward, next, then it.
       await _press(t, LogicalKeyboardKey.arrowUp);
-      await _press(t, LogicalKeyboardKey.arrowRight);
+      for (var i = 0; i < 3; i++) {
+        await _press(t, LogicalKeyboardKey.arrowRight);
+      }
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'osd-tv-skip');
       await _press(t, LogicalKeyboardKey.select);
       expect(state.upNext.visible, isFalse);

@@ -155,11 +155,13 @@ void main() {
       await t.pump(const Duration(milliseconds: 600));
       expect(h.engine.calls, contains('pause'));
       expect(h.seeks, isNot(contains('seek:151000')));
-      // Right of the ring: «Skip» first.
+      // Right of the transport: «Skip» first.
       await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await t.pump();
-      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await t.pump();
+      for (var i = 0; i < 2; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await t.pump();
+      }
       await t.sendKeyEvent(LogicalKeyboardKey.select);
       await t.pump();
       expect(h.seeks.last, 'seek:151000');
