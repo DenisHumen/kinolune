@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # linux
 
-Пульс: 2027-01-02 02:52 UTC
+Пульс: 2027-01-02 03:26 UTC
 
 
 | Ветка | Что | Состояние |
 |---|---|---|
-| `fix/DIST-077-iso` | DIST-077: установка со свежего ISO на один диск, хвосты Kinolune OS | в работе |
+| ISO №160 | DIST-077: установка со свежего ISO, путь с телефона Android на Kinolune OS | в работе |
+| `fix/BUG-789-cluster-divergence` | BUG-789: серверы семьи разошлись навсегда (ночной хаос-тест, 1 случай из 250) | в работе |
 | `fix/BUG-664-held-download-resumes` | BUG-664 | черновик, после отправки в App Store |
 | `feat/SUB-044-server-answers-account` (#1619) | SUB-044: сервер отзывается на аккаунт | код и тесты готовы, черновик; в main после отправки в App Store |
 
