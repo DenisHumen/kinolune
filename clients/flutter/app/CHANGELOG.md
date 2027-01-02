@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.35](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.34...app-v0.1.0-alpha.35) (2027-01-02)
+
+
+### Исправления · Bug Fixes
+
+* **core:** numbered episodes stay a show on a second device, the owner's password is taken, a correction of a second film from one folder travels [BUG-906] [BUG-907] [BUG-940] ([#1839](https://github.com/DenisHumen/kinolune/issues/1839))
+
+
 ## [0.1.0-alpha.34](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.33...app-v0.1.0-alpha.34) (2027-01-02)
 
 
