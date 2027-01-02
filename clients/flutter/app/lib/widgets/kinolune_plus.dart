@@ -143,7 +143,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([plusAvailability, plusEntitlements]),
+    listenable: Listenable.merge([
+      plusAvailability,
+      plusEntitlements,
+      _accountOf(context),
+    ]),
     builder: (context, _) => _build(context),
   );
 
@@ -156,8 +160,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     final billing = plusStoreBillingForPaywall();
-    final store = selling && billing != null;
-    final site = selling && plusWebCheckoutAllowed && issuer != null;
+    // BUG-498: a blocked account cannot use what it would pay for; its row
+    // says that it is blocked.
+    final buys = selling && _accountOf(context)?.account?.ban == null;
+    final store = buys && billing != null;
+    final site = buys && plusWebCheckoutAllowed && issuer != null;
     final restore = !selling && kinolunePlusPayments && billing != null;
     final l = context.l10n;
     final found = SettingsFound.shows(context, [
@@ -232,6 +239,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
   }
 }
 
+AccountController? _accountOf(BuildContext context) {
+  final store = Services.maybeOf(context)?.secureStore;
+  return store == null ? null : sharedAccountController(store);
+}
+
 /// The subscription in the card of the account (DSN-076): what it gives, or
 /// until when it works.
 class _PlusRow extends StatelessWidget {
@@ -248,8 +260,7 @@ class _PlusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = Services.maybeOf(context)?.secureStore;
-    final account = store == null ? null : sharedAccountController(store);
+    final account = _accountOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([account, plusEntitlements]),
       builder: (context, _) {
@@ -391,6 +402,8 @@ class _GetPlusButtonState extends State<_GetPlusButton> {
   bool _busy = false;
 
   Future<void> _open() async {
+    // BUG-498: like the store's paywall, its page says why.
+    if (_accountOf(context)?.account?.ban != null) return openAccount(context);
     final languageCode = Localizations.localeOf(context).languageCode;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final failed = context.l10n.plusCheckoutFailed;
