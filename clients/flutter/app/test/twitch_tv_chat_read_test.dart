@@ -112,6 +112,16 @@ void main() {
     expect(on('twitch-chat-pause'), isTrue);
 
     await press(LogicalKeyboardKey.arrowDown);
+    // Held, Up stops at the oldest line.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+    for (var i = 0; i < 20; i++) {
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 6);
+    expect(position.pixels, position.maxScrollExtent);
+    expect(on('twitch-chat-read'), isTrue);
     await press(LogicalKeyboardKey.select, 8);
     await press(LogicalKeyboardKey.escape, 10);
     expect(find.byType(TwitchChatPanel), findsNothing);

@@ -498,7 +498,10 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       return KeyEventResult.ignored;
     }
     if (older && at.pixels >= at.maxScrollExtent - 1) {
-      return KeyEventResult.ignored;
+      // A held arrow stops at the oldest line; the next press goes on.
+      return e is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
     }
     final step = at.viewportDimension * .4;
     final to = ((_to ?? at.pixels) + (older ? step : -step)).clamp(
