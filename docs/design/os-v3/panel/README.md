@@ -330,4 +330,6 @@ Differences from the concept that stay:
 
 So the new panel takes no more memory than the old one; 0.1 % is about one frame in ten seconds.
 
+In a virtual machine (`vm-desktop.sh`, steps tv, switch and login, 2 cores, no graphics card): the panel of a new person is there, the way to TV mode through its last block works by keys with the question in between, 0.08 s of the processor in 30 s at rest, 541 MB. The old panel was not measured there.
+
 Not tried: the same as in parts 19 to 23, above all a real graphics card, the mini PC, a finger and a screen reader that speaks.
