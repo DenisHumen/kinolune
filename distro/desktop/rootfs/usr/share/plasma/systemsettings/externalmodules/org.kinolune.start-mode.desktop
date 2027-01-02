@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-060: an entry of System Settings, in "Session" next to the login screen.
+[Desktop Entry]
+Type=Application
+Name=Console or Computer
+Name[ru]=Приставка или компьютер
+Name[uk]=Приставка чи комп’ютер
+Comment=What opens when the computer starts: TV mode or the desktop
+Comment[ru]=Что открывается при включении: Кинорежим или рабочий стол
+Comment[uk]=Що відкривається під час увімкнення: Кінорежим чи робочий стіл
+Exec=/usr/bin/kinolune-start-mode
+Icon=video-television
+X-KDE-System-Settings-Parent-Category=session
+X-KDE-Weight=5
