@@ -148,11 +148,11 @@ push() { # push LOCAL_TAG: the tag the VM follows moves to it
 }
 
 # --- images ---------------------------------------------------------------------------------
+log "Starting local registry on 127.0.0.1:${REGISTRY_PORT}"
+"${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+"${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" \
+    docker.io/library/registry:2 >/dev/null
 if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
-    log "Starting local registry on 127.0.0.1:${REGISTRY_PORT}"
-    "${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
-    "${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" \
-        docker.io/library/registry:2 >/dev/null
     export ALPHA_SIGNATURE_POLICY=off
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v1" "${V1}"
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v2" "${V2}"
