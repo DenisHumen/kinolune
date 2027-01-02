@@ -212,7 +212,7 @@ flowchart LR
   pa_offline --> pa_library
   pa_offline -. dev .-> pa_proxy
   pa_offline -. dev .-> pa_secrets
-  pa_offline -. dev .-> pa_sources
+  pa_offline --> pa_sources
   pa_offline --> pa_storage
   pa_offline --> pa_vfs
   pa_pairing --> pa_secrets
@@ -256,6 +256,7 @@ flowchart LR
   pa_server --> pa_secrets
   pa_server --> pa_server_notice
   pa_server -. dev .-> pa_sources
+  pa_server --> pa_sources
   pa_server --> pa_storage
   pa_server -. dev .-> pa_sync
   pa_server --> pa_sync
@@ -361,7 +362,7 @@ flowchart LR
 | Крейт | Каталог | Внешних зависимостей | Описание |
 |---|---|---|---|
 | `pa-achievements` | `core/crates/pa-achievements` | 3 | Achievements computed on the device: definitions (signed document, built-in sets), conditions over what was watched, progress and unlocking (SUB-020) |
-| `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 В§2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
+| `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |
 | `pa-away` | `core/crates/pa-away` | 1 | The ways of an app to the person's own server away from home (SUB-053): the tunnel, our relay and its grant, shared by pa-frb and pa-ffi |
