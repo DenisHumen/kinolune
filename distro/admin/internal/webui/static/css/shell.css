@@ -260,7 +260,7 @@ main {
 .menu .pad { padding: 8px 12px; }
 .menu .tog > span:first-child { flex: 1; }
 .tree .vh, .job .vh { position: absolute; }
-.noscript { padding: 32px; }
+.noscript { display: grid; gap: 12px; justify-items: start; padding: 32px; }
 
 /* ---- the sign-in ---- */
 .app.bare { display: block; }

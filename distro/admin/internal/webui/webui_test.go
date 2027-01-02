@@ -201,7 +201,7 @@ func TestI18nComplete(t *testing.T) {
 	dyn := map[string][]string{
 		"upd.state.":   {"up-to-date", "available", "downloaded", "staged", "rollback-queued", "unknown"},
 		"upd.op.":      {"check", "download", "apply", "switch", "rollback"},
-		"upd.err.":     {"version-replaced", "version-withdrawn", "version-older"},
+		"upd.err.":     {"version-replaced", "version-withdrawn", "version-older", "channel-empty"},
 		"upd.result.":  {"pending", "booted", "not-booted"},
 		"upd.channel.": {"stable", "beta"},
 		"upd.auto.":    {"off", "download", "install"},
@@ -253,6 +253,42 @@ func TestServe(t *testing.T) {
 		Static(rec, httptest.NewRequest("GET", p, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, rec.Code)
+		}
+	}
+}
+
+// A name that another module exports and this one uses without an import is an
+// error only when the line runs: the page of a storage was empty for it (BUG-778).
+func TestNamesAreImported(t *testing.T) {
+	export := regexp.MustCompile(`(?m)^export (?:async )?(?:const|let|function\*?|class) ([A-Za-z_$][\w$]*)`)
+	call := regexp.MustCompile(`(^|[^.\w$#])([A-Za-z_$][\w$]*)\(`)
+	// Comments of whole lines and plain strings have words that look like calls.
+	noise := regexp.MustCompile(`(?m)/\*(?s:.*?)\*/|^\s*//.*$|\s//\s.*$|'(?:[^'\\\n]|\\.)*'`)
+	src, exported := map[string]string{}, map[string]string{}
+	for _, n := range Names() {
+		if !strings.HasSuffix(n, ".js") {
+			continue
+		}
+		b, _ := File(n)
+		src[n] = string(b)
+		for _, m := range export.FindAllStringSubmatch(src[n], -1) {
+			exported[m[1]] = n
+		}
+	}
+	for n, s := range src {
+		s = noise.ReplaceAllString(s, "''")
+		told := map[string]bool{}
+		for _, m := range call.FindAllStringSubmatch(s, -1) {
+			name := m[2]
+			if exported[name] == "" || told[name] {
+				continue
+			}
+			told[name] = true
+			q := regexp.QuoteMeta(name)
+			// Imported, declared, a parameter or a method: the name is there without a call too.
+			if !regexp.MustCompile(`(^|[^.\w$])` + q + `([^\w$(]|$)|function\*? ` + q + `\(|(?m)^\s*(?:async )?` + q + `\([^)\n]*\) \{`).MatchString(s) {
+				t.Errorf("%s calls %s of %s and does not import it", n, name, exported[name])
+			}
 		}
 	}
 }

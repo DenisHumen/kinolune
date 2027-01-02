@@ -8,15 +8,15 @@
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
-use axum::response::Json;
-use pa_catalog::pa_metadata::shared::MAX_KEYS;
+use axum::response::{Json, Response};
+use pa_catalog::pa_metadata::shared::{MAX_KEYS, is_shared_picture};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::api::ApiError;
 use crate::auth::{AuthError, Principal};
 use crate::libraries::Libraries;
-use crate::media::user;
+use crate::media::{Media, user};
 
 /// Which answers.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -94,4 +94,44 @@ pub(crate) async fn answers(
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
     Ok(Json(Answers { answers }))
+}
+
+/// Which picture.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PictureQuery {
+    /// Its address at the provider, as it stands in the library.
+    url: String,
+}
+
+/// A poster or another picture of a provider, from this server.
+///
+/// For the apps of the household, so that not every device fetches it
+/// (SRV-036). Kept by the server once anybody asked. Only pictures of the
+/// providers whose answers are told on.
+#[utoipa::path(
+    get,
+    path = "/api/v1/metadata/picture",
+    tag = "media",
+    operation_id = "metadataPicture",
+    params(PictureQuery),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The image (JPEG, PNG, WebP, GIF or AVIF)", content_type = "image/*"),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "A device session without a profile", body = ApiError),
+        (status = 404, description = "No such picture, or not one of these providers", body = ApiError),
+        (status = 502, description = "The provider could not be reached and nothing is kept", body = ApiError),
+    )
+)]
+pub(crate) async fn picture(
+    State(media): State<Media>,
+    who: Option<Extension<Principal>>,
+    Query(query): Query<PictureQuery>,
+) -> Result<Response, AuthError> {
+    user(who)?;
+    if !is_shared_picture(&query.url) {
+        return Err(AuthError::NotFound("no such picture"));
+    }
+    crate::media::provider_image(&media, query.url, None).await
 }

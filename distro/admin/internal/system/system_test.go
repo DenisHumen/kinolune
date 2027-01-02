@@ -121,7 +121,7 @@ func TestNetworkStatus(t *testing.T) {
 		t.Errorf("%+v", st)
 	}
 	if len(st.Devices) != 2 {
-		t.Fatalf("loopback must be hidden: %+v", st.Devices)
+		t.Fatalf("loopback and the networks of apps must be hidden: %+v", st.Devices)
 	}
 	eth := st.Devices[0]
 	if eth.Interface != "enp1s0" || eth.Type != "ethernet" || eth.State != "activated" ||

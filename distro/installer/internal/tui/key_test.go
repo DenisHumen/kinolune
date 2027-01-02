@@ -23,7 +23,7 @@ func TestEncryptedDisk(t *testing.T) {
 	}
 	h.keys("enter", "enter")
 	h.want(scrLayout)
-	h.keys("down", "space")
+	h.keys("down", "down", "down", "space")
 	h.golden("uk-03-layout-encrypted")
 	h.keys("enter", "enter", "down", "down", "=password1", "down", "=password1", "enter", "enter", "enter")
 	h.want(scrSummary)

@@ -3,7 +3,7 @@ Kinolune OS 0.1.0  Installer                                         Step 7 of 7
 Check and confirm
 
 Disk      Samsung 990 PRO 1TB, 1.0 TB, /dev/nvme0n1, S/N ...456X
-Layout    System: the whole disk (1.0 TB)
+Layout    System: 64 GiB, for files: 928 GB, storage “media”
 Name      kinolune
 Admin     admin
 Network   Automatic (DHCP); any wired

@@ -21,6 +21,10 @@ const (
 	connWire = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/1")
 	connWifi = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/2")
 	connLo   = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/3")
+	// The network of an app: a bridge and the cable of its container.
+	devApp   = dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/8")
+	devCable = dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/9")
+	connApp  = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/19")
 
 	// WiredUUID and WifiUUID are the fixture connection UUIDs.
 	WiredUUID = "5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e"
@@ -38,6 +42,7 @@ var nmConns = []nmConn{
 	{connWire, WiredUUID, "Проводное подключение 1", "802-3-ethernet", devEth},
 	{connWifi, WifiUUID, "HomeWiFi", "802-11-wireless", devWifi},
 	{connLo, "4c0b0b5e-1d0c-4c3a-9a53-6f1f0a7f5b10", "lo", "loopback", devLo},
+	{connApp, "4c0b0b5e-1d0c-4c3a-9a53-6f1f0a7f5b19", "kapp30dee108", "bridge", devApp},
 }
 
 // maxActive bounds activations per test (their objects are exported up front).
@@ -56,12 +61,20 @@ func (f *Fake) networkManager() error {
 		{nmPath, nmIface, map[string]any{
 			"Version": "1.54.0", "State": uint32(70), "Connectivity": uint32(4),
 			"NetworkingEnabled": true, "WirelessEnabled": true, "WirelessHardwareEnabled": true,
-			"Devices":           []dbus.ObjectPath{devLo, devEth, devWifi},
+			"Devices":           []dbus.ObjectPath{devLo, devEth, devWifi, devApp, devCable},
 			"ActiveConnections": []dbus.ObjectPath{activePath(1)},
 			"Checkpoints":       []dbus.ObjectPath{},
 		}},
 		{devLo, nmIface + ".Device", map[string]any{
 			"Interface": "lo", "DeviceType": uint32(32), "State": uint32(100), "HwAddress": "00:00:00:00:00:00",
+			"ActiveConnection": dbus.ObjectPath("/"), "Ip4Config": dbus.ObjectPath("/"), "Ip6Config": dbus.ObjectPath("/"),
+		}},
+		{devApp, nmIface + ".Device", map[string]any{
+			"Interface": "kapp30dee108", "DeviceType": uint32(13), "State": uint32(100), "HwAddress": "7e:64:b7:1e:dc:7b",
+			"ActiveConnection": dbus.ObjectPath("/"), "Ip4Config": dbus.ObjectPath("/"), "Ip6Config": dbus.ObjectPath("/"),
+		}},
+		{devCable, nmIface + ".Device", map[string]any{
+			"Interface": "veth0", "DeviceType": uint32(20), "State": uint32(10), "HwAddress": "a6:51:ea:25:f4:f9",
 			"ActiveConnection": dbus.ObjectPath("/"), "Ip4Config": dbus.ObjectPath("/"), "Ip6Config": dbus.ObjectPath("/"),
 		}},
 		{devEth, nmIface + ".Device", map[string]any{
@@ -119,7 +132,7 @@ func (f *Fake) networkManager() error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			list := []dbus.ObjectPath{}
-			for _, c := range []dbus.ObjectPath{connWire, connWifi, connLo, connNew} {
+			for _, c := range []dbus.ObjectPath{connWire, connWifi, connLo, connApp, connNew} {
 				if f.nm.mem[c] != nil {
 					list = append(list, c)
 				}

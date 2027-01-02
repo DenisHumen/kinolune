@@ -354,6 +354,18 @@ void main() {
     await settle(t, 20);
     expect(find.byType(NowPlayingQueue), findsNothing);
     expect(heard(), contains('Show queue'));
+    Color? opener() => t
+        .widget<Icon>(
+          find.descendant(
+            of: find.byKey(const ValueKey('np-show-queue')),
+            matching: find.byType(Icon),
+          ),
+        )
+        .color;
+    final lit = opener();
+    await pressKey(t, LogicalKeyboardKey.arrowLeft);
+    expect(heard(), isNot(contains('Show queue')));
+    expect(opener(), isNot(lit), reason: 'one light on the page');
     semantics.dispose();
     await _done(t, s);
   });

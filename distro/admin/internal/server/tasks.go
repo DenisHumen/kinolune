@@ -187,9 +187,10 @@ func (s *Server) runTask(w http.ResponseWriter, t tasks.Task, job string, h func
 		if !timer.Stop() {
 			a = <-begun
 		}
-		state, why := tasks.OK, ""
+		state, code, why := tasks.OK, "", ""
 		if rec.status >= 400 {
-			state, why = tasks.Failed, rec.why()
+			state = tasks.Failed
+			code, why = rec.why()
 		}
 		if job != "" {
 			if state == tasks.OK { // the job itself is the task
@@ -210,7 +211,11 @@ func (s *Server) runTask(w http.ResponseWriter, t tasks.Task, job string, h func
 				return
 			}
 		}
-		if err := a.End(state, why); err != nil {
+		end := func() error { return a.End(state, "") }
+		if state == tasks.Failed {
+			end = func() error { return a.Fail(code, why) }
+		}
+		if err := end(); err != nil {
 			s.log().Warn("task history", "err", err)
 		}
 	}()
@@ -332,14 +337,13 @@ func (r *recorder) Write(b []byte) (int, error) {
 // Unwrap is for http.ResponseController.
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-func (r *recorder) why() string {
-	var e struct {
-		Message string `json:"message"`
-	}
+// why it failed: the code of the API and the words of the program.
+func (r *recorder) why() (code, text string) {
+	var e apiError
 	if json.Unmarshal(r.body, &e) == nil && e.Message != "" {
-		return e.Message
+		return e.Error, e.Message
 	}
-	return http.StatusText(r.status)
+	return e.Error, http.StatusText(r.status)
 }
 
 // --- updates: the agent does them, the history follows -----------------------------------
@@ -353,6 +357,7 @@ type updateState struct {
 			Kind string `json:"kind"`
 		} `json:"operation"`
 		LastError *struct {
+			Code    string    `json:"code"`
 			Message string    `json:"message"`
 			At      time.Time `json:"at"`
 		} `json:"last_error"`
@@ -420,7 +425,7 @@ func (s *Server) awaitUpdate(a *tasks.Active, since time.Time) {
 			continue
 		}
 		if e := st.Update.LastError; e != nil && !e.At.Before(since.Truncate(time.Second)) {
-			_ = a.End(tasks.Failed, e.Message)
+			_ = a.Fail(e.Code, e.Message)
 			return
 		}
 		_ = a.End(tasks.OK, "")

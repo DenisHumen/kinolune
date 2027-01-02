@@ -4,6 +4,8 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
@@ -134,5 +136,18 @@ func TestTaskOfAnUpdate(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("it runs for ever")
 		}
+	}
+}
+
+// Why a task failed is kept by the code too: the pages say it in the language
+// of the person.
+func TestTaskKeepsTheCode(t *testing.T) {
+	s := &Server{Tasks: &tasks.Store{Dir: t.TempDir(), Live: t.TempDir()}}
+	s.runTask(httptest.NewRecorder(), tasks.Task{Kind: "ssh"}, "", func(w http.ResponseWriter) {
+		writeError(w, http.StatusBadGateway, "pool_full", "no space left")
+	})
+	l, err := s.Tasks.List()
+	if err != nil || len(l) != 1 || l[0].State != tasks.Failed || l[0].Code != "pool_full" || l[0].Error != "no space left" {
+		t.Fatalf("%+v %v", l, err)
 	}
 }

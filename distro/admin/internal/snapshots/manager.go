@@ -68,9 +68,12 @@ type Manager struct {
 	// System: where the part of the system disk with the personal folders is
 	// mounted, Users: where people see them ("": there are none).
 	System, Users string
-	Notices       Notices
-	Log           *slog.Logger
-	Now           func() time.Time
+	// Disk: the filesystem beside the system that the installer made for
+	// files (DIST-077); the personal folders go there. "": the system's own.
+	Disk    string
+	Notices Notices
+	Log     *slog.Logger
+	Now     func() time.Time
 	// Usage of the filesystem at dir (nil: storage.Usage).
 	Usage func(dir string) (size, free uint64, mounted bool)
 	// Synced: the clock is set from the network (nil: ask timedated).

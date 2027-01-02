@@ -64,7 +64,8 @@ type Disk struct {
 	// partition ("остаток под данные"); the root partition is then RootSizeGiB.
 	DataPartition bool `json:"data_partition,omitempty"`
 	RootSizeGiB   int  `json:"root_size_gib,omitempty"`
-	// DataPool names the data partition; it is mounted at /var/srv/data/<pool>.
+	// DataPool names the data partition; it becomes the storage
+	// /var/srv/pools/<pool>.
 	DataPool string `json:"data_pool,omitempty"`
 	// Encrypt puts the root and the data partition on LUKS2 (DIST-022). The
 	// TPM 2.0 of the computer opens them at the start; without one the
@@ -188,7 +189,7 @@ func (a *Answers) ApplyDefaults() {
 var (
 	userRe     = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 	labelRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	poolRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	poolRe     = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 	ifaceRe    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,15}$`)
 	imageRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9._-]{1,128}|@sha256:[a-f0-9]{64})$`)
 	langRe     = regexp.MustCompile(`^[a-z]{2,3}(_[A-Z]{2})?$`)
@@ -226,7 +227,7 @@ func (a *Answers) Validate() error {
 			bad("disk.root_size_gib: at least %d GiB, got %d", MinRootSizeGiB, a.Disk.RootSizeGiB)
 		}
 		if !poolRe.MatchString(a.Disk.DataPool) {
-			bad("disk.data_pool: lower-case letters, digits, '-' and '_', got %q", a.Disk.DataPool)
+			bad("disk.data_pool: lower-case letters and digits, up to 16, a letter first, got %q", a.Disk.DataPool)
 		}
 	} else if a.Disk.RootSizeGiB != 0 || a.Disk.DataPool != "" {
 		bad("disk.root_size_gib and disk.data_pool need disk.data_partition: true")

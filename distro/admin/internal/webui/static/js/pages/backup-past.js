@@ -148,7 +148,7 @@ export function past({ ctx, source, id = '', tools = false }) {
     const step = (label, to, last) => h('li', last ? h('span', { 'aria-current': 'true', tabIndex: -1 }, label) : h('button', { type: 'button', onclick: () => go(to) }, label), last ? null : icon('chevron-right'));
     const back = async (e) => { if (await bringBack(v, x, join(path, e.name), e)) await files(true); };
     const list = table({
-      testid: 'files', label: t('files.title'), rows: r.entries, key: (e) => e.name, empty: t('files.nothing'), sort: { key: 'name', dir: 'asc' },
+      testid: 'files', label: t('files.title'), rows: r.entries.filter((e) => !e.name.startsWith('.')), key: (e) => e.name, empty: t('files.nothing'), sort: { key: 'name', dir: 'asc' },
       filters: [{ id: 'all', label: t('folder.all_files') }, { id: 'other', label: t('folder.only_changed'), test: (e) => e.now !== 'same' }],
       columns: [
         { key: 'name', label: t('files.name'), sortable: true, value: (e) => `${e.dir ? 0 : 1}${e.name}`, render: (e) => h(e.dir ? 'button.nm' : 'span.nm', e.dir ? { type: 'button', 'data-testid': `open-${e.name}`, onclick: () => go(join(path, e.name)) } : {}, icon(e.dir ? 'folder' : glyphOf(e), 'o'), h('span', h('b', e.name))) },

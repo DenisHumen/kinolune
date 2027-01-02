@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.33"
+    "version": "1.34"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4334,6 +4334,80 @@
         ]
       }
     },
+    "/api/v1/metadata/picture": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "A poster or another picture of a provider, from this server.",
+        "description": "For the apps of the household, so that not every device fetches it\n(SRV-036). Kept by the server once anybody asked. Only pictures of the\nproviders whose answers are told on.",
+        "operationId": "metadataPicture",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Its address at the provider, as it stands in the library.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (JPEG, PNG, WebP, GIF or AVIF)",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture, or not one of these providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached and nothing is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/pair": {
       "get": {
         "tags": [
@@ -6336,7 +6410,7 @@
           "system"
         ],
         "summary": "Reports whether the server is busy (for OS updates).",
-        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. Allowed from the server\nmachine itself only (loopback, not through a proxy); needs no token.",
+        "description": "Playback (devices playing through the sync hub, streams served by the\nserver), recordings and scans make the server busy; the OS update agent\npostpones updates and reboots until it is not. The server machine itself\n(loopback, not through a proxy) needs no token; anybody else has to be\nan administrator.",
         "operationId": "systemActivity",
         "responses": {
           "200": {
@@ -6350,7 +6424,7 @@
             }
           },
           "403": {
-            "description": "Not from the server machine itself",
+            "description": "Neither the server machine itself nor an administrator",
             "content": {
               "application/json": {
                 "schema": {

@@ -41,7 +41,7 @@ register('disk', (ctx, d) => {
     const why = notNow(p);
     const guarded = (fn) => () => exclusive(`act:${p.name}`, fn);
     return [
-      [!isArray(p) || needsDisk(p) ? { ...swapItem(p, m?.devid), testid: 'disk-act-replace' } : null],
+      [!d.system && (!isArray(p) || needsDisk(p)) ? { ...swapItem(p, m?.devid), testid: 'disk-act-replace' } : null],
       lookActions(d),
       [m?.devid ? act('out', t('pools.take_out'), 'eject', guarded(() => takeDisk(p, m.devid)), { hint: t('pools.hint_take'), why: why || (isArray(p) ? t('poolact.no_parity_remove') : p.health.members.length < 2 ? t('pools.only_disk') : undefined) }) : null, eraseAction(d)],
     ];
@@ -87,7 +87,7 @@ function state(d) {
   const at = homeOf(d);
   if (at?.m && ['failed', 'missing', 'rebuilding'].includes(at.m.state)) return [at.m.state === 'rebuilding' ? 'busy' : 'bad', at.m.state === 'rebuilding' ? t('pool.member_state_rebuilding') : t('pool.member_state_failed')];
   if (checking(d)) return ['busy', t('disk.checking')];
-  return [lv === 'unknown' ? 'ok' : lv, d.spare ? t('disk.spare') : d.system ? t('case.system') : isFree(d) ? t('case.free') : driveWord(d)];
+  return [lv === 'unknown' ? 'ok' : lv, d.spare ? t('disk.spare') : d.system ? (at ? t('pools.disk_both') : t('case.system')) : isFree(d) ? t('case.free') : driveWord(d)];
 }
 function text(d) {
   if (erasing(d)) return t('disk.erasing_text');
@@ -98,7 +98,7 @@ function text(d) {
     const why = (d.health.problems || []).map((c) => problemText(c, d)).join('. ');
     return [why && `${why}.`, at?.p ? (safe ? t('pools.disk_safe') : t('pools.disk_unsafe')) : t('pools.disk_copy')].filter(Boolean).join(' ');
   }
-  if (d.system) return t('pools.disk_system');
+  if (d.system) return at?.p ? t('pools.disk_system_files') : t('pools.disk_system');
   if (at?.a) return at.m.slot === PARITY ? t('pools.disk_guard') : t('pools.disk_archive');
   if (at?.p) return safe ? t('pools.disk_ok_safe') : t('pools.disk_ok_alone');
   if (d.spare) return t('disk.spare_text');

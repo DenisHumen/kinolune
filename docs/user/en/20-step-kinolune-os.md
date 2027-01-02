@@ -8,7 +8,7 @@ Kinolune OS makes a home server of a spare computer: an old laptop, a mini PC. I
 
 ## 1. Take a computer you can erase
 
-Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 20 GB or more.
+Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 40 GB or more.
 
 **What appears:** nothing yet. Copy what you need from that computer now.
 
@@ -66,7 +66,7 @@ The arrows move, Enter goes on, Esc goes back. It is so on every page of the ins
 
 ## 7. Choose the disk
 
-The size helps to recognise it. Remember its name, such as `sda`: you will type it later. On the next page, "Disk layout", just press Enter.
+The size helps to recognise it. Remember its name, such as `sda`: you will type it later. The next page, "Disk layout", is filled in already: press Enter until it changes.
 
 ![The list of disks in the installer](../../screenshots/steps/en/os-disk.svg)
 
@@ -104,45 +104,39 @@ Choose "Reboot" and take the stick out when the screen goes dark.
 
 **If it didn't work.** The installer again? The stick is still in. Take it out and switch the computer off and on.
 
-## 11. Put the films into the folder Media
+## 11. Open the page of the server
 
-From your usual computer, with the name and the password from the installer. On Windows type `\\kinolune.local` into the address line of Explorer. On a Mac: Finder → "Go" → "Connect to Server" → `smb://kinolune.local`. On Linux type `smb://kinolune.local` into the address line of the file manager.
+On your usual computer in the same network open `https://kinolune.local` in the browser. The browser warns once: the certificate is your server's own, so go on. Type the name and the password from the installer and press "Sign in".
 
-![The address for Windows, and the one for a Mac and Linux](../../screenshots/steps/en/media-address.svg)
+![The sign-in page of Kinolune OS](../../screenshots/steps/en/os-login.webp)
 
-**What appears:** the folder `Media`. Copy the films into it. If you have made a storage already, open its folder inside `Media`, and “Films” in that.
+**What appears:** the page of your server with the button "Start setup". The storage for your files is ready: the installer has made it.
 
 **If it didn't work.** Doesn't open? Check the cable, or find the computer in the list of devices of your router and type its numbers instead of `kinolune.local`.
 
-## 12. Make up a name and a password
+## 12. Add the films
 
-On a phone or a computer in the same network open `https://kinolune.local:8487`. The browser warns once: the certificate is your server's own, so go on. This name and password are for the films and may differ from those of the installer.
+Press "Start setup", then "Choose files" on the page "Where are your films?".
 
-![The page "Create your account"](../../screenshots/steps/en/web-account.webp)
+![The page "Where are your films?"](../../screenshots/steps/en/os-films.webp)
 
-**What appears:** "Where are your films?" and a list of folders.
+**What appears:** "The films are here". The server finds the titles, covers and descriptions by itself.
 
-**If it didn't work.** The page asks for a setup code? On the spare computer itself sign in with the name and the password from the installer and run this command, it shows the code:
+**If it didn't work.** A lot of films? Open the folder at the address from the same page on your computer and copy them there, with the same name and password. Films outside this folder do not get into the library.
 
-```bash
-sudo cat /var/lib/alpha-media/setup-code.txt
-```
+## 13. Make a folder for your files
 
-## 13. Choose the folder with the films
+It is for photos, documents and everything you share at home. Press "Create a shared folder" and give it a name. Not needed? Press "Skip".
 
-The server of Kinolune OS shows the folder `media`, the same one where you put the films. Open it and press "Add …".
+**What appears:** "There is a shared folder". A computer opens it at the same address as the films.
 
-![The folder "Films" and the button to add it](../../screenshots/steps/en/web-folder.webp)
-
-**What appears:** "Added" on the button, and the folder below it. Then press "Find films".
-
-**If it didn't work.** A lock on the folder means that the server is not allowed to read it. Press the folder and run the command it shows in the terminal.
+**If it didn't work.** You can make a folder later too: "Create" at the top of the page.
 
 ## 14. Open Kinolune on the TV or the phone
 
-It finds the server by itself. Sign in with the same name and password. On a phone you can point the camera at the QR code from the page.
+It finds the server by itself. Sign in with the same name and password. On a phone you can point the camera at the QR code from the page "Watch on a phone and a TV".
 
-![The page "Connect your devices" with the QR code](../../screenshots/steps/en/web-devices.webp)
+![The page with the QR code for the phone](../../screenshots/steps/en/os-phone.webp)
 
 **What appears:** your films on Home.
 
@@ -151,5 +145,5 @@ It finds the server by itself. Sign in with the same name and password. On a pho
 ## Later
 
 - **Updates** come by themselves at night, never while somebody is watching. You can look at them at `https://kinolune.local` → "Updates", with the name and the password from the installer.
-- **New films:** put them into `Media`, they show up by themselves.
+- **New films:** put them into the same folder, they show up by themselves.
 - **More disks, people, backups:** [the chapter on Kinolune OS](14-nas-os.md).
