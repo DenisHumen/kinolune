@@ -36,6 +36,22 @@ for f in /usr/share/applications /etc/xdg/autostart; do
     [ -s "$f/org.kinolune.welcome.desktop" ] || bad "no welcome program in $f"
 done
 [ -s /usr/share/plymouth/themes/kinolune/2x/moon-30.png ] || bad "no moon for the welcome program"
+
+# DIST-062: the server is in the image, off and closed.
+for p in /usr/bin/kinolune-server-setup /usr/libexec/kinolune/kinolune-server-switch /usr/libexec/alpha/alpha-media /usr/libexec/alpha/alpha-admin; do
+    { [ -x "$p" ] && ! ldd "$p" | grep -q 'not found'; } || bad "no $p, or it misses a library"
+done
+for u in kinolune-server.target alpha-media.service alpha-admin.service alpha-admin-auth.socket smb.service nmb.service wsdd.service alpha-notify.service; do
+    [ "$(systemctl is-enabled "$u" 2>/dev/null)" != enabled ] || bad "$u starts although the server is off"
+done
+for s in http https samba ws-discovery; do
+    firewall-offline-cmd --query-service="$s" >/dev/null 2>&1 && bad "the firewall is open for $s"
+done
+# What the files shared with Server call is here too (shared-files.txt).
+for p in $(cat /etc/samba/smb.conf.d/*.conf /usr/lib/systemd/system/*.service | grep -v '^ *#' | grep -oE '/usr/libexec/(alpha|kinolune)/[A-Za-z0-9._-]+' | sort -u); do
+    [ -x "$p" ] || bad "$p is named by a file of the image and is not in it"
+done
+[ -n "$(find /usr/share/licenses/kinolune-server-setup -type f ! -name SPDX 2>/dev/null)" ] || bad "no licences of the server setup"
 [ "$(systemctl is-enabled kinolune-start-sound.service)" = enabled ] || bad "the start sound is not enabled"
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"
 # --- everyday programs (DIST-060) -----------------------------------------------
@@ -202,7 +218,8 @@ for f in /etc/xdg/kscreenlockerrc /usr/lib/plasmalogin/plasmalogin.conf.d/20-kin
     [ -s "${p}" ] || bad "${f}: no picture ${p}"
 done
 
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look"
+
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look, the server is off"
 exit "${fail}"
 CHECK
 log "Desktop image OK"

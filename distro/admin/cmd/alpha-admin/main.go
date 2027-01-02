@@ -25,6 +25,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/desktop"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/files"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
@@ -58,6 +59,7 @@ type options struct {
 	logLevel      string
 	filesSocket   string
 	appsSocket    string
+	desktop       bool
 }
 
 func main() {
@@ -81,6 +83,7 @@ func main() {
 	flag.StringVar(&o.allowNet, "allow-net", "", "extra client networks on top of the LAN, comma-separated CIDR (e.g. 100.64.0.0/10 for Tailscale; CGNAT is not LAN)")
 	flag.StringVar(&o.journalctl, "journalctl", "journalctl", "journalctl binary")
 	flag.StringVar(&o.logLevel, "log-level", "info", "debug, info, warn, error")
+	flag.BoolVar(&o.desktop, "desktop", desktop.Here(), "the server inside Kinolune OS Desktop (DIST-062): http://localhost without a certificate, libraries of people's folders")
 	flag.Parse()
 
 	var level slog.Level
@@ -157,6 +160,9 @@ func run(o options, log *slog.Logger) error {
 		},
 		Log: log,
 	}
+	if o.desktop {
+		srv.Info.Edition = desktop.Edition
+	}
 
 	rejected := func(a net.Addr) { log.Warn("refused non-LAN client", "addr", a.String()) }
 	policy := func(l net.Listener) *netpolicy.Listener {
@@ -222,6 +228,12 @@ func run(o options, log *slog.Logger) error {
 			MaxHeaderBytes:    16 << 10,
 			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
 		}
+		if o.desktop {
+			// The same pages as over HTTPS, for the browser of this computer.
+			httpSrv.Handler = srv.Local(httpSrv.Handler)
+			httpSrv.ReadTimeout, httpSrv.WriteTimeout = httpsSrv.ReadTimeout, httpsSrv.WriteTimeout
+			httpSrv.MaxHeaderBytes = httpsSrv.MaxHeaderBytes
+		}
 		go func() {
 			errs <- httpSrv.Serve(policy(hl))
 		}()
@@ -233,6 +245,9 @@ func run(o options, log *slog.Logger) error {
 	go srv.KeepMedia(ctx)
 	go srv.FirstFilms(ctx, notify.Language())
 	go srv.KeepLibraryMove(ctx)
+	if o.desktop {
+		go srv.KeepHomeFolders(ctx, desktop.SettingsPath, filepath.Join(o.stateDir, "home-folders.json"))
+	}
 	defer stop()
 	select {
 	case err := <-errs:

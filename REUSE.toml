@@ -54,6 +54,7 @@ path = [
   "tools/qa/media/hdrmeta/Cargo.lock",
   "core/fuzz/Cargo.lock",
   "distro/desktop/tools/Cargo.lock",
+  "distro/server-setup/Cargo.lock",
   # Crash inputs found by fuzzing (QA-005), raw bytes.
   "core/fuzz/regressions/**",
   "**/pubspec.lock",

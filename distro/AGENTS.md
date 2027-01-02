@@ -18,6 +18,8 @@ distro/desktop/tests/session-test.sh                   # правила сеан
 distro/desktop/tests/start-sound-test.sh               # звук при включении Desktop (DIST-045), секунды, ничего не слышно
 (cd distro/welcome && cargo test -p kinolune-welcome)     # приветствие Desktop (DIST-061): шаги, тексты, окно через дерево доступности
 distro/welcome/tests/flatpak-test.sh                   # приветствие ставит настоящую программу через libflatpak из своего репозитория, без root
+(cd distro/server-setup && cargo test --workspace)     # «Настройка сервера» Desktop (DIST-062), см. distro/server-setup/README.md
+distro/desktop/tests/server-switch-container.sh        # DIST-062: сервер внутри Desktop выключен, включён, выключен, обрывы питания; настоящий systemd в контейнере, ~2 мин
 distro/tests/vm-start-sound.sh desktop                 # ~40 мин: звук при включении в QEMU, запись в файл и сдвиг относительно картинки (DIST-045)
 distro/tests/vm-desktop.sh                             # ~90 мин: Desktop с экраном: режим ТВ, переключение, падения, вход, обновление, три сломанных обновления
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин

@@ -189,6 +189,19 @@ RUN --mount=type=cache,id=kinolune-welcome-cargo,target=/tmp/cargo \
     install -D -m 0644 -t /out/etc/xdg/autostart desktop/autostart/org.kinolune.welcome.desktop && \
     ./licenses.sh /out/usr/share/licenses/kinolune-welcome
 
+# The switch and the window of the server inside Desktop (DIST-062), with the licences of the
+# crates in them.
+FROM ${BASE_IMAGE} AS server-setup-build
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
+COPY server-setup/ /src/
+RUN --mount=type=cache,id=kinolune-server-setup-cargo,target=/tmp/cargo \
+    set -eu; cd /src; export CARGO_HOME=/tmp/cargo CARGO_TARGET_DIR=/tmp/target CARGO_TERM_COLOR=never; \
+    cargo build --locked --release -j 4; \
+    install -D -m 0755 -t /out/usr/libexec/kinolune /tmp/target/release/kinolune-server-switch; \
+    install -D -m 0755 -t /out/usr/bin /tmp/target/release/kinolune-server-setup; \
+    ./licenses.sh /out/usr/share/licenses/kinolune-server-setup
+
 FROM ${BASE_IMAGE} AS desktop
 
 COPY desktop/packages.txt /usr/share/alpha/packages.txt
@@ -222,6 +235,18 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     # As on Server: keep the path substitutions of the bootc base (DIST-008).
     if ! cmp -s /tmp/subs_dist.base "${subs}"; then cp -a /tmp/subs_dist.base "${subs}"; fi; \
     rm -f /tmp/subs_dist.base; \
+    dnf clean all; \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
+
+# What the server inside Desktop needs (DIST-062).
+COPY desktop/server-packages.txt /usr/share/alpha/server-packages.txt
+# hadolint ignore=DL3041
+RUN set -eux; \
+    subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist; \
+    cp -a "${subs}" /tmp/subs_dist.base; \
+    dnf -y install --setopt=install_weak_deps=False --exclude=openh264 \
+        $(grep -Ev '^\s*(#|$)' /usr/share/alpha/server-packages.txt); \
+    if ! cmp -s /tmp/subs_dist.base "${subs}"; then cp -a /tmp/subs_dist.base "${subs}"; fi; \
     dnf clean all; \
     rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
 
@@ -261,6 +286,24 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
 COPY --from=desktop-shared /out/ /
 COPY desktop/rootfs/ /
 COPY --from=desktop-decoration /out/ /
+
+# The server inside Desktop (DIST-062): the programs of the Server stage below, and ours to
+# turn it on. Off until somebody does: every unit of it is disabled by name in
+# 41-kinolune-server.preset, and no port is opened here.
+COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-files /out/alpha-admin-priv /out/alpha-notify /usr/libexec/alpha/
+COPY --from=media-build /out/alpha-media /usr/libexec/alpha/alpha-media
+COPY --from=media-ffmpeg /out/alpha-media /usr/lib/alpha-media
+COPY --from=mergerfs-build /out/ /
+COPY --from=server-setup-build /out/ /
+RUN set -eux; \
+    chmod -R go-w /etc/samba /etc/selinux/targeted/contexts/files/file_contexts.local; \
+    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; \
+    # Samba shares a folder of a home (bind mount) and of a media archive (mergerfs).
+    setsebool -P -N samba_share_fusefs=on samba_enable_home_dirs=on; \
+    # The patterns of the preset file, as far as there are such units.
+    cd /usr/lib/systemd/system; \
+    systemctl preset $(ls -d $(sed -n 's/^[a-z]*able //p' ../system-preset/41-kinolune-server.preset) 2>/dev/null | grep -v @); \
+    rm -rf /var/log/* /var/cache/* /tmp/*
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 COPY --from=desktop-tools /out/kinolune-start-mode /usr/bin/kinolune-start-mode
 COPY --from=desktop-tools /out/kinolune-desktop-icons /usr/libexec/kinolune/kinolune-desktop-icons

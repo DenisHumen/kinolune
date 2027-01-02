@@ -109,6 +109,8 @@ type Power interface {
 
 // Info is static information about this machine.
 type Info struct {
+	// Edition is desktop.Edition, or empty on Server (DIST-062).
+	Edition        string
 	OSVersion      string
 	TLSFingerprint string
 	// Install is /var/lib/alpha/install.json (nil if absent).
@@ -497,7 +499,11 @@ func sameOrigin(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	return u.Scheme == "https" && strings.EqualFold(u.Host, r.Host)
+	scheme := "https"
+	if r.Context().Value(plainKey{}) != nil {
+		scheme = "http" // Of this computer itself (Local).
+	}
+	return u.Scheme == scheme && strings.EqualFold(u.Host, r.Host)
 }
 
 type peerKey struct{}

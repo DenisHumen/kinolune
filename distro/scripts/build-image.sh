@@ -37,15 +37,17 @@ if [[ "${EDITION}" == desktop ]]; then
         --build-arg "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB:-no}")
 else
     TAG="${1:-localhost/alpha-os:dev}"
-    stage_media_src
-    args=(--build-context "media-src=${MEDIA_SRC}"
-        --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}"
-        --build-arg "KINOLUNE_ACCOUNT_URL=${KINOLUNE_ACCOUNT_URL:-}")
-    if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
-        args+=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
-    else
-        log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
-    fi
+    args=()
+fi
+# The media server is in both editions; on Desktop it is off until turned on (DIST-062).
+stage_media_src
+args+=(--build-context "media-src=${MEDIA_SRC}"
+    --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}"
+    --build-arg "KINOLUNE_ACCOUNT_URL=${KINOLUNE_ACCOUNT_URL:-}")
+if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
+    args+=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
+else
+    log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
 fi
 
 log "Building ${TAG} (${EDITION}, version ${VERSION}) with ${ENGINE}"
