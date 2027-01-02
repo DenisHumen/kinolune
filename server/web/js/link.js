@@ -106,7 +106,9 @@ export function scanPanel(onchange, help = true) {
     const failed = s.libraries.find((l) => l.last_error);
     detail.textContent = running ? tn('scan.files', Math.max(files, s.scan?.files_found ?? 0))
       : closed ? t('library.closed.text', { path: closed.closed_folder })
-      : failed ? t('scan.failed', { name: failed.name, message: failed.last_error })
+      : failed ? (/^not found|os error 2\b/i.test(failed.last_error)
+        ? t('scan.gone', { name: failed.name, path: failed.real_path ?? failed.path })
+        : t('scan.failed', { name: failed.name, message: failed.last_error }))
         : s.metadata ? t('scan.metadata') : files ? t('scan.ready') : t('scan.empty.text');
     const command = (!running && closed && closed.open_command) || '';
     const disk = !running && !!closed && closed.closed_disk;
