@@ -110,6 +110,65 @@ fn a_new_file_appears_in_the_library_in_under_5_seconds() {
     watcher.stop();
 }
 
+/// Writes into `file` for `time`, a piece every 100 ms, as a copy over the
+/// network does.
+#[cfg(target_os = "linux")]
+fn write_for(file: &mut std::fs::File, time: Duration) {
+    use std::io::Write as _;
+    let t = Instant::now();
+    while t.elapsed() < time {
+        file.write_all(&[7; 20_000]).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// BUG-873: a film copied for minutes was scanned and looked up again every
+/// three seconds.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_being_written_is_not_rescanned_all_the_time() {
+    let (_dir, root, cat) = setup();
+    let (watcher, rx) = start(&cat, WatchOptions::default());
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
+
+    let mut file = std::fs::File::create(root.join("Movies/Heat.1995.mkv")).unwrap();
+    write_for(&mut file, Duration::from_secs(12));
+    let during: Vec<WatchEvent> = rx.try_iter().collect();
+    assert_eq!(during.len(), 1, "once, when it appeared: {during:?}");
+    assert_eq!(during[0].report.added, 1, "{during:?}");
+    assert!(movie_titles(&cat).iter().any(|t| t == "Heat"));
+
+    // The end of the copy is seen at once.
+    drop(file);
+    let end = rx.recv_timeout(LIMIT).unwrap();
+    assert_eq!((end.report.changed, end.full), (1, false), "{end:?}");
+    assert!(rx.recv_timeout(Duration::from_secs(2)).is_err());
+    watcher.stop();
+}
+
+/// A program may keep the file open for days (a torrent client): it is read
+/// after [`WatchOptions::writing_delay`] all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_that_stays_open_is_rescanned_now_and_then() {
+    let (_dir, root, cat) = setup();
+    let options = WatchOptions {
+        writing_delay: Duration::from_secs(4),
+        ..WatchOptions::default()
+    };
+    let (watcher, rx) = start(&cat, options);
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
+
+    let path = root.join("Movies/Heat.1995.mkv");
+    let mut file = std::fs::File::create(&path).unwrap();
+    write_for(&mut file, Duration::from_secs(5));
+    assert_eq!(rx.recv_timeout(LIMIT).unwrap().report.added, 1);
+    let later = rx.recv_timeout(Duration::from_secs(8)).unwrap();
+    assert_eq!(later.report.changed, 1, "{later:?}");
+    drop(file);
+    watcher.stop();
+}
+
 #[test]
 fn a_new_episode_joins_its_show() {
     let (_dir, root, cat) = setup();

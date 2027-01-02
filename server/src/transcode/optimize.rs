@@ -21,7 +21,8 @@
 //!   `.json` next to it (the source's size and mtime: a changed source
 //!   makes the copy stale; the `.json`'s mtime is "last used"). Before a
 //!   job runs, copies unused for `optimized_keep_days` go, then the least
-//!   recently used ones until the new copy fits `optimized_quota_gb`.
+//!   recently used ones until the new copy fits `optimized_quota_gb` and
+//!   leaves room on the volume (`crate::room`, BUG-872).
 //! - **API** (any signed-in user): `POST /api/v1/files/{id}/optimize`
 //!   asks for a copy (the same request again returns the same job or the
 //!   ready copy), `GET /api/v1/files/{id}/optimized` tells the state of
@@ -39,6 +40,7 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Json, Response};
 use pa_jobs::{JobContext, JobState, NewJob, RunOutcome, kinds, priority};
+use pa_storage::{FsStats, SystemFs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
@@ -432,10 +434,17 @@ impl Optimizer {
                 need >> 20
             ));
         }
-        {
+        let room = {
             let this = self.clone();
             let keep = output.clone();
-            let _ = tokio::task::spawn_blocking(move || this.cleanup(need, Some(&keep))).await;
+            tokio::task::spawn_blocking(move || {
+                let inner = &this.inner;
+                make_room(&SystemFs, &inner.dir, inner.quota, inner.keep, need, &keep)
+            })
+            .await
+        };
+        if let Ok(Err(e)) = room {
+            return RunOutcome::Fatal(e);
         }
         let part = output.with_extension("mp4.part");
         let command = args::optimize(&Optimize {
@@ -612,6 +621,31 @@ fn sweep(dir: &Path, quota: u64, max_age: Duration, need: u64, keep: Option<&Pat
         remove(&c, "space");
     }
     total
+}
+
+/// Makes room for a copy of `need` bytes in `dir`: inside the quota, and
+/// what the volume must keep free stays free. Nothing is removed for a copy
+/// that would not fit anyway, but what is unused.
+fn make_room(
+    fs: &dyn FsStats,
+    dir: &Path,
+    quota: u64,
+    max_age: Duration,
+    need: u64,
+    keep: &Path,
+) -> Result<(), String> {
+    let used = sweep(dir, quota, max_age, 0, Some(keep));
+    let quota = crate::room::limit(fs, dir, quota, used);
+    // A film of unknown length has no estimate: it still needs some room, and
+    // with none all the other copies would go for nothing.
+    if need.max(1) > quota {
+        return Err(format!(
+            "not enough free space on the server: the copy takes about {} MiB",
+            need >> 20
+        ));
+    }
+    sweep(dir, quota, max_age, need, Some(keep));
+    Ok(())
 }
 
 // --- REST ---------------------------------------------------------------------
@@ -902,5 +936,44 @@ mod tests {
         // but not the copy being made.
         assert_eq!(sweep(dir.path(), 400, month, 150, Some(&making)), 200);
         assert!(making.exists() && !old.exists() && newer.exists());
+    }
+
+    /// BUG-872: the quota alone let the copies fill a small system disk.
+    #[test]
+    fn copies_leave_room_on_the_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, age_s: u64| {
+            let file = dir.path().join(format!("{name}.mp4"));
+            std::fs::write(&file, vec![0u8; 100_000]).unwrap();
+            let meta = dir.path().join(format!("{name}.json"));
+            std::fs::write(&meta, b"{}").unwrap();
+            let f = std::fs::File::options().append(true).open(&meta).unwrap();
+            f.set_modified(SystemTime::now() - Duration::from_secs(age_s))
+                .unwrap();
+            file
+        };
+        let old = put("1-4000", 3_600);
+        let newer = put("2-4000", 60);
+        let making = dir.path().join("3-4000.mp4");
+        let month = Duration::from_secs(30 * 86_400);
+        let fs = pa_storage::FakeFs::new();
+        let room = |need| make_room(&fs, dir.path(), 50 * GIB, month, need, &making);
+        // 1 MB, 150 kB of it kept free, 600 kB of films: 50 kB are left.
+        fs.add_volume(dir.path(), 1_000_000);
+        fs.set_external(dir.path(), 600_000);
+        assert_eq!(room(40_000), Ok(()));
+        assert!(old.exists() && newer.exists());
+        // More does not fit even without the others: they stay.
+        let e = room(300_000).unwrap_err();
+        assert!(e.contains("not enough free space"), "{e}");
+        assert!(old.exists() && newer.exists());
+        // The least recently used makes room.
+        assert_eq!(room(120_000), Ok(()));
+        assert!(!old.exists() && newer.exists());
+        // The volume is full of films, and the length of this one is not
+        // known: no room, and the other copy stays.
+        fs.set_external(dir.path(), 900_000);
+        assert!(room(0).is_err());
+        assert!(newer.exists());
     }
 }

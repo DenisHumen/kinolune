@@ -11,7 +11,10 @@
 //!   rescanned once its events have been quiet for
 //!   [`WatchOptions::debounce`], and at the latest
 //!   [`WatchOptions::max_delay`] after the first one, so a long copy still
-//!   shows up while it runs. Only the folders that changed are rescanned
+//!   shows up while it runs. Where the OS says that a file was closed after
+//!   writing (Linux, Android), a file that only grows waits for that, at
+//!   most [`WatchOptions::writing_delay`] (BUG-873). Only the
+//!   folders that changed are rescanned
 //!   ([`Catalog::rescan_folders`]); a burst touching more than
 //!   [`WatchOptions::max_folders`] folders, an event queue overflow or a
 //!   change at the source root rescans the whole source.
@@ -37,7 +40,7 @@
 //! watcher (or [`LibraryWatcher::stop`]) cancels a running rescan and
 //! stops the thread.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +64,10 @@ pub struct WatchOptions {
     pub debounce: Duration,
     /// Longest wait after the first event of a burst.
     pub max_delay: Duration,
+    /// Longest wait for a file that is still being written, where the OS
+    /// tells when it is closed: a film copied for twenty minutes is not read
+    /// again every [`max_delay`](Self::max_delay).
+    pub writing_delay: Duration,
     /// Rescan interval of network sources and of folders that cannot be
     /// watched. `None`: no timer, only [`scan_on_start`](Self::scan_on_start).
     pub network_interval: Option<Duration>,
@@ -76,6 +83,7 @@ impl Default for WatchOptions {
         Self {
             debounce: Duration::from_millis(1000),
             max_delay: Duration::from_secs(3),
+            writing_delay: Duration::from_secs(60),
             network_interval: Some(Duration::from_secs(15 * 60)),
             scan_on_start: true,
             max_folders: 32,
@@ -386,6 +394,8 @@ struct Followed {
     /// The root as the OS reports it (FSEvents gives resolved paths).
     canonical: Option<PathBuf>,
     pending: Pending,
+    /// Folders with a file being written, and since when they wait.
+    writing: BTreeMap<VfsPath, Instant>,
     next_timer: Option<Instant>,
     /// When the last rescan of this source ended.
     last_scan: Option<Instant>,
@@ -409,6 +419,7 @@ impl Followed {
                 .and_then(|r| std::fs::canonicalize(r).ok()),
             source,
             pending,
+            writing: BTreeMap::new(),
             next_timer,
             last_scan: None,
         }
@@ -432,11 +443,39 @@ impl Followed {
             }
             _ => None,
         };
-        let at = match (pending, self.next_timer) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        };
-        at.map(|t| t.max(now))
+        let writing = self.writing.values().min();
+        let writing = writing.map(|since| *since + options.writing_delay);
+        let at = [pending, writing, self.next_timer].into_iter().flatten();
+        at.min().map(|t| t.max(now))
+    }
+
+    /// A file of `folder` grew.
+    fn grew(&mut self, folder: VfsPath, now: Instant) {
+        if self.pending.folders.contains(&folder) {
+            // Waits for its rescan already: a short copy is read once.
+            self.pending.last = Some(now);
+        }
+        self.writing.entry(folder).or_insert(now);
+    }
+
+    /// Files written for long enough: their folders are due now.
+    fn take_written(&mut self, now: Instant, options: &WatchOptions) {
+        if !self
+            .writing
+            .values()
+            .any(|since| now >= *since + options.writing_delay)
+        {
+            return;
+        }
+        let folders = std::mem::take(&mut self.writing);
+        if folders.len() > options.max_folders {
+            mark(&mut self.pending, None, now, WatchReason::Changes);
+        } else {
+            for folder in folders.into_keys() {
+                mark(&mut self.pending, Some(folder), now, WatchReason::Changes);
+            }
+        }
+        self.pending.first = Some(now.checked_sub(options.max_delay).unwrap_or(now));
     }
 }
 
@@ -566,6 +605,10 @@ impl Run {
                     if hidden(rel) {
                         continue;
                     }
+                    if growing(&event.kind) {
+                        s.grew(folder, now);
+                        continue;
+                    }
                     if s.pending.folders.len() >= self.options.max_folders {
                         mark(&mut s.pending, None, now, WatchReason::Changes);
                     } else {
@@ -585,6 +628,7 @@ impl Run {
                 return;
             }
             let s = &mut self.sources[i];
+            s.take_written(now, &self.options);
             let p = &s.pending;
             let pending_due = match (p.first, p.last) {
                 (Some(first), Some(last)) if p.full || !p.folders.is_empty() => {
@@ -597,6 +641,14 @@ impl Run {
                 continue;
             }
             let pending = std::mem::take(&mut s.pending);
+            // What this rescan reads anyway; a file still being written
+            // starts to wait anew with its next write.
+            if pending.full || timer_due {
+                s.writing.clear();
+            } else {
+                s.writing
+                    .retain(|f, _| !pending.folders.iter().any(|d| within(f, d)));
+            }
             if let Some(interval) = self.options.network_interval
                 && s.source.mode == WatchMode::Timer
             {
@@ -706,6 +758,13 @@ fn relevant(kind: &EventKind) -> bool {
         EventKind::Modify(ModifyKind::Metadata(m)) => !matches!(m, MetadataKind::AccessTime),
         _ => true,
     }
+}
+
+/// A write into an open file. Only where the OS tells of the end too
+/// (`Close(Write)` of inotify): elsewhere every write counts as a change.
+fn growing(kind: &EventKind) -> bool {
+    cfg!(any(target_os = "linux", target_os = "android"))
+        && matches!(kind, EventKind::Modify(ModifyKind::Data(_)))
 }
 
 /// Windows reports a change in a folder twice: the entry itself and "the
