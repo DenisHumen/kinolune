@@ -64,6 +64,9 @@ services:
       - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
+      # Fedora and its kin: SELinux would hide your folders from the server, and
+      # relabelling them is not ours to do. Means nothing elsewhere.
+      - label:disable
     logging:
       driver: json-file
       options:
