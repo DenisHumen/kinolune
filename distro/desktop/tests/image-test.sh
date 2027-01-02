@@ -218,8 +218,25 @@ for f in /etc/xdg/kscreenlockerrc /usr/lib/plasmalogin/plasmalogin.conf.d/20-kin
     [ -s "${p}" ] || bad "${f}: no picture ${p}"
 done
 
+# The live wallpaper (DIST-059): whole, in three languages, every film with all its files; the
+# login and lock screens keep their still picture.
+w=/usr/share/plasma/wallpapers/org.kinolune.livewallpaper
+grep -q '"Id": "org.kinolune.livewallpaper"' "$w/metadata.json" || bad "no live wallpaper"
+sed -n 's/^singleton .* \([A-Za-z]*\.qml\)$/\1/p' "$w/contents/ui/qmldir" | while read -r f; do [ -s "$w/contents/ui/$f" ] || echo "$f"; done | grep . && bad "the live wallpaper misses files"
+for k in Film Moving Speed; do grep -q "name=\"$k\"" "$w/contents/config/main.xml" || bad "the live wallpaper has no setting $k: README names it"; done
+[ "$(grep -c '^ *en: ' "$w/contents/ui/Texts.qml")" = "$(grep -c '^ *ru: ' "$w/contents/ui/Texts.qml")" ] && \
+    [ "$(grep -c '^ *en: ' "$w/contents/ui/Texts.qml")" = "$(grep -c '^ *uk: ' "$w/contents/ui/Texts.qml")" ] || bad "the settings of the live wallpaper are not in three languages"
+m=/usr/lib64/qt6/qml/org/kinolune/livewallpaper
+{ [ -s "$m/qmldir" ] && ! ldd "$m/liblivewallpaper.so" | grep "not found"; } || bad "the live wallpaper has no C++ part, or it misses a library"
+[ -s /usr/lib64/qt6/plugins/multimedia/libffmpegmediaplugin.so ] && ldd "$(find /usr/lib64 -maxdepth 1 -name 'libavcodec.so.*' -print -quit)" | grep -q libdav1d || bad "nothing plays the film of the live wallpaper (AV1)"
+for d in /usr/share/kinolune-os/live-wallpaper/*/; do
+    [ -d "$d" ] || continue # no film yet: the wallpaper shows the still picture of the system
+    for f in still.webp 1080.mp4 2160.mp4; do [ -s "$d$f" ] || bad "the live wallpaper misses $d$f"; done
+done
+grep -q livewallpaper /etc/xdg/kscreenlockerrc /usr/lib/plasmalogin/plasmalogin.conf.d/20-kinolune.conf && bad "a film behind the login or the lock screen"
 
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look, the server is off"
+
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look, the live wallpaper, the server is off"
 exit "${fail}"
 CHECK
 log "Desktop image OK"

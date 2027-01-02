@@ -38,7 +38,7 @@ QtObject {
     }
 
     function film(name: string, file: string): url {
-        return name ? `${folder}/${name}/${file}.webm` : "";
+        return name ? `${folder}/${name}/${file}.mp4` : "";
     }
 
     function title(name: string): string {

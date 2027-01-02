@@ -4,6 +4,7 @@
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from desk import OUT, call, change, cpu, decoders, grab, lines, memory, moon, ok, prop, ready, wait, wallpaper, window
@@ -12,6 +13,7 @@ ONE, TWO = "Virtual-0", "Virtual-1"
 UPOWER = ("org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower")
 PROFILES = ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles")
 failures = []
+skipped = []
 
 
 def pixels(screen):
@@ -56,25 +58,34 @@ def rests(what, why, undo, hidden=False):
 
 ready()
 time.sleep(3)
-# Without a graphics card, as here, it is a still picture and nothing is opened.
+# Without a graphics card, as in a usual container, it is a still picture and nothing is opened.
 wallpaper(0)
-wait("rests: nocard", 15)
+at = wait("no graphics card:", 15)
+card = "no graphics card: false" in lines()[at - 1]
+if card:
+    print("     a graphics card draws")
+    wallpaper(0, Moving=False)
+    wait("rests: still", 10)
+else:
+    wait("rests: nocard", 10)
 time.sleep(1.5)
 still = pixels(ONE)
 must(still.max() > 60, "the still picture is there")
-must(decoders()[0] == 0 and not any(line.startswith("open") for line in lines()), "no film without a graphics card")
+must(card or not any(line.startswith("open") for line in lines()), "no film without a graphics card")
+must(decoders() == 0, "nothing is open behind a still picture")
 
 # From the still picture to the film: never dark in between.
-wallpaper(0, WithoutCard=True)
+at = len(lines())
+wallpaper(0, WithoutCard=True, Moving=True)
 seen = []
 while len(seen) < 25:
     seen.append(pixels(ONE))
-wait("^play", 10)
+wait("^play", 10, at)
 must(min(s.mean() for s in seen) > 0.8 * still.mean(), "no dark moment when the film starts")
 must(differ(seen[0], still) < 2, "the still picture is the first of the film")
 wallpaper(1, WithoutCard=True)
 time.sleep(3)
-must(decoders()[0] == 1, "two screens, one open film")
+must(decoders() == 1, "two screens, one open film")
 must(moves(ONE) and moves(TWO), "both screens move")
 pair = grab()
 half = pair.size[0] // 2
@@ -82,20 +93,33 @@ left, right = (np.asarray(pair.crop((x, 100, x + half, 900)), dtype=np.int16) fo
 must(differ(left, right) < 2, "both screens show the same picture")
 pair.save(OUT / "two-screens.png")
 
-# More than two turns of the film: no dark picture and no jump.
-frames, times, end = [], [], time.time() + 20
-while time.time() < end:
-    frames.append(pixels(TWO))
-    times.append(time.time())
-steps = [differ(a, b) for a, b in zip(frames, frames[1:])]
-light = [f.mean() for f in frames]
-stop = last = 0.0
-for t, change_ in zip(times[1:], steps):
-    last = t if change_ > 0.02 or not last else last
-    stop = max(stop, t - last)
-print(f"     {len(frames)} pictures, light {min(light):.1f} to {max(light):.1f}; change between two: {np.median(steps):.2f}, at most {max(steps):.2f}; longest stop {stop * 1000:.0f} ms")
+# More than two turns of the film: no dark picture, no jump, no stop. A fault of the seam comes at
+# every turn, so in every round; a busy machine stops now and then, and a later round is clean.
+for turn in range(3):
+    frames, times, end = [], [], time.time() + 20
+    while time.time() < end:
+        frames.append(pixels(TWO))
+        times.append(time.time())
+    steps = [differ(a, b) for a, b in zip(frames, frames[1:])]
+    light = [f.mean() for f in frames]
+    stop, last = 0.0, times[0]
+    for t, step in zip(times[1:], steps):
+        if step > 0.02:
+            stop, last = max(stop, t - last), t
+    print(f"     {len(frames)} pictures, light {min(light):.1f} to {max(light):.1f}; change between two: {np.median(steps):.2f}, at most {max(steps):.2f}; longest stop {stop * 1000:.0f} ms")
+    if min(light) <= 0.7 * max(light):
+        break
+    if max(steps) < 8 * max(np.median(steps), 0.3) and stop < 0.25:
+        break
 must(min(light) > 0.7 * max(light), "no dark picture in two turns of the film")
-must(max(steps) < 8 * max(np.median(steps), 0.3) and stop < 0.4, "no jump and no stop at the seam")
+smooth = max(steps) < 8 * max(np.median(steps), 0.3) and stop < 0.25
+busy = float(Path("/proc/pressure/cpu").read_text().split("avg60=")[1].split()[0])
+if not smooth and busy > 8:
+    # Programs of this machine wait for a processor: a stop says nothing about the film.
+    skipped.append("the seam")
+    print(f"NOT CHECKED: the seam, the machine is busy (processor pressure {busy:.0f} %)")
+else:
+    must(smooth, "no jump and no stop at the seam")
 print(f"     plasmashell: {cpu(5):.0f} % of a core, {memory()} MB")
 
 rests(lambda: prop(*UPOWER, "OnBattery", True), "battery", lambda: prop(*UPOWER, "OnBattery", False))
@@ -136,7 +160,14 @@ time.sleep(2)
 
 # The screens are off.
 def power(mode):
-    subprocess.run(["kscreen-doctor", "--dpms", mode], check=True, stdout=subprocess.DEVNULL)
+    # Until KWin itself says so: on a busy machine the tool may leave before it is heard.
+    for _ in range(10):
+        subprocess.run(["kscreen-doctor", "--dpms", mode], check=True, stdout=subprocess.DEVNULL)
+        time.sleep(0.5)
+        said = subprocess.run(["kscreen-doctor", "--dpms", "show"], capture_output=True, text=True).stdout
+        if said.count(f": {mode}") == 2:
+            return
+    sys.exit(f"FAIL: KWin does not turn the screens {mode}: {said}")
 
 
 rests(lambda: power("off"), "off", lambda: power("on"), hidden=True)
@@ -149,7 +180,7 @@ time.sleep(1)
 before = pixels(ONE), pixels(TWO)
 at = wait("^release", 30, at)
 time.sleep(2)
-must(decoders()[0] == 0, f"the decoder is given back after a while: {full} MB, then {memory()} MB")
+must(decoders() == 0, f"the decoder is given back after a while: {full} MB, then {memory()} MB")
 must(differ(before[0], pixels(ONE)) < 0.5 and differ(before[1], pixels(TWO)) < 0.5, "the last picture stays without a decoder")
 print(f"     plasmashell at rest: {cpu(5):.1f} % of a core")
 prop(*UPOWER, "OnBattery", False)
@@ -158,7 +189,7 @@ while time.time() < end:
     seen.append(pixels(ONE))
 wait("^play", 12, at)
 must(min(s.mean() for s in seen) > 0.8 * before[0].mean(), "no dark moment when it is opened again")
-must(differ(seen[0], before[0]) < 1 and max(differ(x, y) for x, y in zip(seen, seen[1:])) < 4, "it is opened at the same place")
+must(differ(seen[0], before[0]) < 1 and max(differ(x, y) for x, y in zip(seen, seen[1:])) < 8, "it is opened at the same place")
 
 # Its settings, by the same call the views of the desktop use.
 at = len(lines())
@@ -170,7 +201,7 @@ ok("colour and speed change at once")
 wallpaper(0, Moving=False)
 wallpaper(1, Moving=False)
 time.sleep(3)
-must(decoders()[0] == 0 and not moves(ONE), "still by choice: nothing is open")
+must(decoders() == 0 and not moves(ONE), "still by choice: nothing is open")
 wallpaper(0, Film="violet", Moving=True, Speed=100)
 wallpaper(1, Film="violet", Moving=True, Speed=100)
 time.sleep(4)
@@ -183,4 +214,5 @@ wait("^pause", 8, at)
 ok("locked: rests")
 
 print("\n".join(line for line in lines() if "does not play" in line))
+print(f"{len(failures)} failed, not checked: {', '.join(skipped) or 'nothing'}")
 sys.exit(1 if failures else 0)

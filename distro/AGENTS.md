@@ -16,6 +16,7 @@ distro/tests/rescue-login.sh                           # BUG-381: вход в р
 distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
 distro/desktop/tests/start-sound-test.sh               # звук при включении Desktop (DIST-045), секунды, ничего не слышно
+distro/desktop/tests/live-wallpaper-test.sh FILMS OUT  # DIST-059: живые обои в настоящей Plasma в контейнере: стык, остановки, один декодер, ~3 мин; образ — один раз --image
 (cd distro/welcome && cargo test -p kinolune-welcome)     # приветствие Desktop (DIST-061): шаги, тексты, окно через дерево доступности
 distro/welcome/tests/flatpak-test.sh                   # приветствие ставит настоящую программу через libflatpak из своего репозитория, без root
 (cd distro/server-setup && cargo test --workspace)     # «Настройка сервера» Desktop (DIST-062), см. distro/server-setup/README.md

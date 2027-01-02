@@ -133,6 +133,13 @@ mesa-vulkan-drivers
 mesa-va-drivers
 libva-intel-media-driver
 
+# The live wallpaper (DIST-059) plays its film with these. All of them are here through other
+# packages already, 0 MB more; named, because the wallpaper would go with them. LGPL-3.0, MIT, and
+# libkscreen as a package GPL-2.0-or-later (its library for screens that are off is LGPL-2.1).
+qt6-qtmultimedia
+libva
+libkscreen
+
 # Sound, with the firmware of laptop sound cards
 pipewire
 pipewire-pulseaudio

@@ -6,7 +6,7 @@
 #
 #   live-wallpaper-test.sh --image [DESKTOP_IMAGE]   once: the image of this test from a built Desktop
 #   live-wallpaper-test.sh FILMS [OUT]               FILMS: a folder like /usr/share/kinolune-os/live-wallpaper
-#                                                    (ID/2160.webm, 1080.webm, still.webp); pictures go to OUT
+#                                                    (ID/2160.mp4, 1080.mp4, still.webp); pictures go to OUT
 #
 # A test film: tests/wallpaper/clip.py. KWin draws without a graphics card through /dev/udmabuf.
 # Env: ENGINE, WALLPAPER_IMAGE (pa-test-wallpaper:base), NAME, RUN_ARGS (more for docker run).

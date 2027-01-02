@@ -122,18 +122,17 @@ def prop(service, path, iface, name, value):
 
 
 def decoders():
-    """Open films and the threads that decode them, of plasmashell."""
-    films = {os.readlink(f) for f in Path(f"/proc/{PLASMA}/fd").iterdir() if f.is_symlink() and os.path.exists(f) and "live-wallpaper" in os.readlink(f)}
-    opened = sum("live-wallpaper" in os.readlink(f) and os.readlink(f).endswith("webm") for f in Path(f"/proc/{PLASMA}/fd").iterdir() if f.is_symlink())
-    return opened, films
+    """How many films plasmashell has open; each has a decoder."""
+    links = (os.readlink(f) for f in Path(f"/proc/{PLASMA}/fd").iterdir() if f.is_symlink())
+    return sum("live-wallpaper" in link and link.endswith(".mp4") for link in links)
 
 
-def cpu(seconds):
-    """Per cent of one core plasmashell takes."""
+def cpu(seconds, pid=PLASMA):
+    """Per cent of one core that plasmashell, or another program, takes."""
     tick = os.sysconf("SC_CLK_TCK")
 
     def used():
-        fields = Path(f"/proc/{PLASMA}/stat").read_text().rsplit(")", 1)[1].split()
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / tick
 
     a, at = used(), time.time()

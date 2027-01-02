@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.FormLayout {
     id: root
-    twinFormLayouts: parentLayout
+    twinFormLayouts: parentLayout ? [parentLayout] : []
 
     property var parentLayout
     property alias formLayout: root

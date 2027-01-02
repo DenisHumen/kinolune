@@ -16,7 +16,7 @@ if [[ "$(id -u)" == 0 ]]; then
     install -d -o viewer -m 0700 /run/user/1000
     install -d -m 1777 /tmp/.X11-unix /tmp/.ICE-unix
     install -d -o viewer "${log}"
-    chmod 0666 /dev/udmabuf # the node of this container
+    chmod 0666 /dev/udmabuf /dev/dri/renderD* 2> /dev/null # the nodes of this container
     dbus-uuidgen --ensure
     setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/viewer USER=viewer LOGNAME=viewer \
         XDG_RUNTIME_DIR=/run/user/1000 bash "$0"
@@ -39,7 +39,7 @@ python3 "${here}/services.py" > ${log}/services.log 2>&1 &
 for _ in $(seq 50); do [[ -S ${log}/system-bus ]] && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=${log}/system-bus
 dbus-update-activation-environment --all > /dev/null 2>&1
-kwin_wayland --virtual --width 1920 --height 1080 --output-count "${SCREENS:-2}" --socket wayland-9 > ${log}/kwin.log 2>&1 &
+kwin_wayland --virtual --width "${WIDTH:-1920}" --height "${HEIGHT:-1080}" --output-count "${SCREENS:-2}" --socket wayland-9 > ${log}/kwin.log 2>&1 &
 for _ in $(seq 100); do [[ -S "${XDG_RUNTIME_DIR}/wayland-9" ]] && break; sleep 0.1; done
 kbuildsycoca6 > /dev/null 2>&1
 plasma-apply-lookandfeel -a org.kinolune.onyx.desktop > ${log}/look.log 2>&1
