@@ -257,8 +257,8 @@ impl Repair<'_> {
         out
     }
 
-    fn lsblk<T: for<'d> Deserialize<'d>>(&self, args: &[&str]) -> Option<T> {
-        #[derive(Deserialize)]
+    fn lsblk<T: Default + for<'d> Deserialize<'d>>(&self, args: &[&str]) -> Option<T> {
+        #[derive(Default, Deserialize)]
         struct Answer<T> {
             blockdevices: Vec<T>,
         }
@@ -272,7 +272,7 @@ impl Repair<'_> {
 
     /// 0: not known.
     fn size(&self, dev: &str) -> u64 {
-        #[derive(Deserialize)]
+        #[derive(Default, Deserialize)]
         struct Size {
             size: u64,
         }

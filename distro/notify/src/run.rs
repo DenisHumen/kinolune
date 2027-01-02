@@ -137,11 +137,42 @@ fn copy(mut from: impl Read, all: &Mutex<Vec<u8>>) -> Vec<u8> {
     out
 }
 
+/// The signals by number. People read these words in the history of the tasks.
+const SIGNALS: [&str; 16] = [
+    "signal 0",
+    "hangup",
+    "interrupt",
+    "quit",
+    "illegal instruction",
+    "trace/breakpoint trap",
+    "aborted",
+    "bus error",
+    "floating point exception",
+    "killed",
+    "user defined signal 1",
+    "segmentation fault",
+    "user defined signal 2",
+    "broken pipe",
+    "alarm clock",
+    "terminated",
+];
+
 /// How a command ended, in the words of the log.
 pub fn ended(status: ExitStatus) -> String {
     match (status.code(), status.signal()) {
         (Some(code), _) => format!("exit status {code}"),
-        (_, Some(signal)) => format!("signal: {signal}"),
+        (_, Some(signal)) => {
+            let name = usize::try_from(signal).ok().and_then(|n| SIGNALS.get(n));
+            let core = if status.core_dumped() {
+                " (core dumped)"
+            } else {
+                ""
+            };
+            match name {
+                Some(name) => format!("signal: {name}{core}"),
+                None => format!("signal: signal {signal}{core}"),
+            }
+        }
         _ => "ended in an unknown way".into(),
     }
 }
@@ -245,6 +276,8 @@ pub mod tests {
         assert_eq!(r.out, "one\ntwo\n");
         let err = r.err.unwrap().to_string();
         assert!(err.ends_with("exit 3: exit status 3: one\ntwo"), "{err}");
+        let err = System.run("sh", &["-c", "kill -9 $$"]).ok().unwrap_err();
+        assert!(err.to_string().ends_with(": signal: killed: "), "{err}");
         let r = System.run("sh", &["-c", "echo $PATH$LANG$HOME"]);
         assert_eq!(r.out, "/usr/sbin:/usr/binC.UTF-8\n");
         let err = System.run("no-such-program", &["x"]).ok().unwrap_err();

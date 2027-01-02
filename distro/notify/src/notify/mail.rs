@@ -11,7 +11,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use base64::{Engine, prelude::BASE64_STANDARD};
+use base64::{
+    Engine, alphabet,
+    engine::{GeneralPurpose, GeneralPurposeConfig},
+    prelude::BASE64_STANDARD,
+};
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
     crypto::CryptoProvider,
@@ -23,6 +27,12 @@ use crate::{error::said, files, time::Time};
 
 /// The whole letter, from the first connection on.
 const LIMIT: Duration = Duration::from_secs(40);
+
+/// Reads what services ask; some leave bits at the end that mean nothing.
+const ASKED: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
+);
 
 /// Why nothing went out.
 #[derive(Debug)]
@@ -147,7 +157,9 @@ impl Write for Timed {
     }
 }
 
-fn connect(host: &str, port: u16) -> Result<Timed> {
+fn connect(host: &str, port: i64) -> Result<Timed> {
+    let port = u16::try_from(port)
+        .map_err(|_| Trouble::Connect(format!("dial {host}: {port}: invalid port")))?;
     let end = Instant::now() + LIMIT;
     let trouble = |e: io::Error| Trouble::Connect(format!("dial {host}:{port}: {}", said(&e)));
     let all: Vec<_> = (host, port).to_socket_addrs().map_err(trouble)?.collect();
@@ -248,7 +260,8 @@ impl<S: Read + Write> Talk<S> {
     }
 
     fn can(&self, word: &str) -> Option<&str> {
-        let found = self.skills.iter().find(|(w, _)| w == word);
+        // Of a skill named twice the last line counts.
+        let found = self.skills.iter().rfind(|(w, _)| w == word);
         found.map(|(_, rest)| rest.as_str())
     }
 
@@ -264,7 +277,9 @@ impl<S: Read + Write> Talk<S> {
         if has("LOGIN") && !has("PLAIN") {
             (code, text) = self.say("AUTH LOGIN", "")?;
             while code == 334 {
-                let ask = BASE64_STANDARD.decode(text.trim()).unwrap_or_default();
+                let Ok(ask) = ASKED.decode(text.trim()) else {
+                    break; // nobody knows what it asks: it gets no password
+                };
                 let user = ask.to_ascii_lowercase().starts_with(b"user");
                 let what = if user { &m.user } else { &m.password };
                 (code, text) = self.say(&b64(what), "")?;
@@ -329,10 +344,10 @@ pub fn deliver(
     host: &str,
 ) -> Result<()> {
     let config = tls_config(roots)?;
-    let name = ServerName::try_from(m.host.clone())
-        .map_err(|e| Trouble::Other(format!("{}: {e}", m.host)))?;
     let mut tcp = connect(&m.host, m.port)?;
     let secure = |mut tcp: Timed| -> Result<_> {
+        let name = ServerName::try_from(m.host.clone())
+            .map_err(|e| Trouble::Other(format!("{}: {e}", m.host)))?;
         let mut tls = ClientConnection::new(config, name)?;
         while tls.is_handshaking() {
             tls.complete_io(&mut tcp)?;
@@ -347,8 +362,8 @@ pub fn deliver(
     } else {
         let mut open = Talk::new(tcp);
         open.expect("220")?;
-        open.hello_or_helo()?;
-        if open.can("STARTTLS").is_none() {
+        // One that does not even greet back does not encrypt either.
+        if open.hello_or_helo().is_err() || open.can("STARTTLS").is_none() {
             return Err(Trouble::Tls(
                 "the mail server does not encrypt the connection".into(),
             ));
@@ -420,6 +435,10 @@ pub mod tests {
         at_once: bool,
         /// Ways to sign in.
         auth: &'static str,
+        /// What it asks for after AUTH LOGIN, when not for the name.
+        ask: Option<&'static str>,
+        /// It answers this to every greeting.
+        hello: Option<&'static str>,
         refuses: bool,
         pub letters: Vec<String>,
         /// A password came without TLS.
@@ -482,7 +501,7 @@ pub mod tests {
             Mail {
                 to: "anna@example.com".into(),
                 host: "127.0.0.1".into(),
-                port: self.port,
+                port: self.port.into(),
                 user: "box@example.com".into(),
                 password: "app-pass".into(),
                 since: Time::ZERO,
@@ -494,9 +513,9 @@ pub mod tests {
                 let tls = ServerConnection::new(Arc::clone(&config)).unwrap();
                 BufReader::new(Box::new(StreamOwned::new(tls, c)))
             };
-            let (plain, mut safe, auth, refuses) = {
+            let (plain, mut safe, auth, refuses, hello) = {
                 let s = self.state();
-                (s.plain, s.at_once, s.auth, s.refuses)
+                (s.plain, s.at_once, s.auth, s.refuses, s.hello)
             };
             let raw = c.try_clone().unwrap();
             let mut r = if safe {
@@ -533,12 +552,13 @@ pub mod tests {
                 let cmd = line(&mut r)?;
                 let words: Vec<_> = cmd.split(' ').collect();
                 match words[0] {
+                    "EHLO" | "HELO" if hello.is_some() => say(&mut r, hello?)?,
                     "EHLO" => {
                         say(&mut r, "250-hi")?;
                         if !plain && !safe {
                             say(&mut r, "250-STARTTLS")?;
                         }
-                        say(&mut r, &format!("250 AUTH {auth}"))?;
+                        say(&mut r, &format!("250-AUTH {auth}\r\n250 HELP"))?;
                     }
                     "STARTTLS" => {
                         say(&mut r, "220 go")?;
@@ -546,11 +566,15 @@ pub mod tests {
                         safe = true;
                     }
                     "AUTH" if words[1] == "LOGIN" => {
-                        say(
-                            &mut r,
-                            &format!("334 {}", BASE64_STANDARD.encode("Username:")),
-                        )?;
-                        let user = un(&line(&mut r)?);
+                        let ask = self.state().ask.map(String::from);
+                        let ask = ask.unwrap_or_else(|| BASE64_STANDARD.encode("Username:"));
+                        say(&mut r, &format!("334 {ask}"))?;
+                        let user = line(&mut r)?;
+                        if user == "*" {
+                            say(&mut r, "501 as you like")?;
+                            continue;
+                        }
+                        let user = un(&user);
                         say(
                             &mut r,
                             &format!("334 {}", BASE64_STANDARD.encode("Password:")),
@@ -659,6 +683,36 @@ pub mod tests {
         let mut m = p.mail();
         m.port = 1;
         assert_eq!(send(&p, &m, false), "connect");
+    }
+
+    /// What services do that do not keep to the rules.
+    #[test]
+    fn odd_services() {
+        let p = Post::new();
+        // The last line about a skill counts.
+        p.state().auth = "PLAIN\r\n250-AUTH LOGIN";
+        assert_eq!(send(&p, &p.mail(), false), "");
+        // A question nobody can read gets no password for an answer.
+        p.state().ask = Some("***");
+        assert_eq!(send(&p, &p.mail(), false), "failed");
+        assert_eq!(p.state().tries, 1);
+        p.state().hello = Some("421 busy");
+        assert_eq!(send(&p, &p.mail(), false), "tls");
+        p.state().at_once = true;
+        assert_eq!(send(&p, &p.mail(), true), "failed");
+    }
+
+    #[test]
+    fn nobody_there() {
+        let p = Post::new();
+        for (host, port) in [("mail..test", 25), ("127.0.0.1", 70000), ("127.0.0.1", -1)] {
+            let m = Mail {
+                host: host.into(),
+                port,
+                ..p.mail()
+            };
+            assert_eq!(send(&p, &m, false), "connect", "{host}:{port}");
+        }
     }
 
     #[test]

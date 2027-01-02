@@ -2,7 +2,11 @@
 
 //! A notice to an ntfy topic: <https://ntfy.sh>/topic or one's own server.
 
-use std::{env, io, net::IpAddr, time::Duration};
+use std::{
+    env, io,
+    net::IpAddr,
+    time::{Duration, Instant},
+};
 
 use rustls::pki_types::CertificateDer;
 use ureq::{
@@ -10,10 +14,12 @@ use ureq::{
     http::{Response, Uri},
     tls::{Certificate, RootCerts, TlsConfig},
 };
+use url::{ParseError, Url};
 
 use super::{CRITICAL, INFO, Notice, WARNING, mail::Trouble, mime, text};
 use crate::error::said;
 
+/// All of it, with every redirect.
 const LIMIT: Duration = Duration::from_secs(15);
 
 /// As many as Go's client and a browser follow, more is a circle.
@@ -45,32 +51,57 @@ pub fn post(
         .root_certs(RootCerts::from(roots))
         .build();
     let config = Agent::config_builder()
-        .timeout_global(Some(LIMIT))
         .http_status_as_error(false)
         // Here, because ureq does not send a body a second time.
         .max_redirects(0)
         .tls_config(tls)
         .build();
     let agent = Agent::new_with_config(config);
-    let (mut url, mut body) = (url.to_string(), Some(body));
+    // A topic may have spaces or Cyrillic letters in it: they go encoded.
+    let parsed = Url::parse(url).map_err(|e| {
+        let text = format!("Post {url:?}: {e}");
+        match e {
+            ParseError::InvalidPort => Trouble::Connect(text),
+            _ => Trouble::Other(text),
+        }
+    })?;
+    let (mut url, mut body) = (parsed, Some(body));
+    let end = Instant::now() + LIMIT;
     for _ in 0..REDIRECTS {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Trouble::Connect(format!(
+                "Post {:?}: the time is over",
+                url.as_str()
+            )));
+        }
         let answer = match &body {
             Some(text) => headers
                 .iter()
                 .fold(
-                    agent.post(&url).config().proxy(proxy(&url)).build(),
+                    agent
+                        .post(url.as_str())
+                        .config()
+                        .timeout_global(Some(left))
+                        .proxy(proxy(url.as_str()))
+                        .build(),
                     |r, (k, v)| r.header(*k, v),
                 )
                 .send(text.as_str()),
             None => headers
                 .iter()
                 .fold(
-                    agent.get(&url).config().proxy(proxy(&url)).build(),
+                    agent
+                        .get(url.as_str())
+                        .config()
+                        .timeout_global(Some(left))
+                        .proxy(proxy(url.as_str()))
+                        .build(),
                     |r, (k, v)| r.header(*k, v),
                 )
                 .call(),
         };
-        let answer = answer.map_err(|e| trouble(&url, e))?;
+        let answer = answer.map_err(|e| trouble(url.as_str(), e))?;
         let status = answer.status();
         match (status.as_u16(), location(&url, &answer)) {
             (307 | 308, Some(to)) => url = to,
@@ -83,21 +114,12 @@ pub fn post(
 }
 
 /// Where a redirect leads.
-fn location<B>(from: &str, answer: &Response<B>) -> Option<String> {
-    let to = answer.headers().get("location")?.to_str().ok()?;
-    if to.starts_with("http://") || to.starts_with("https://") {
-        return Some(to.into());
+fn location<B>(from: &Url, answer: &Response<B>) -> Option<Url> {
+    let to = answer.headers().get("location")?;
+    if to.is_empty() {
+        return None;
     }
-    let from: Uri = from.parse().ok()?;
-    let (scheme, host) = (from.scheme_str()?, from.authority()?);
-    if to.starts_with("//") {
-        return Some(format!("{scheme}:{to}"));
-    }
-    let folder = from.path().rsplit_once('/').map_or("", |(dir, _)| dir);
-    Some(match to.strip_prefix('/') {
-        Some(path) => format!("{scheme}://{host}/{path}"),
-        None => format!("{scheme}://{host}{folder}/{to}"),
-    })
+    from.join(&String::from_utf8_lossy(to.as_bytes())).ok()
 }
 
 /// The proxy of the environment for `url`; never for this computer itself.
@@ -269,6 +291,22 @@ pub mod tests {
         let (url, posts) = web("302 Found\r\nLocation: new");
         post(&[], &(url + "/t"), &notice(), "en").unwrap();
         assert_eq!(posts.lock().unwrap()[1].0, "GET /new HTTP/1.1");
+    }
+
+    /// `alpha-admin` takes such topics, so they have to work.
+    #[test]
+    fn topics_in_every_language() {
+        let (url, posts) = web("307 X\r\nLocation: ../нов а");
+        post(&[], &(url.clone() + "/t"), &notice(), "en").unwrap();
+        post(&[], &(url + "/мій дім"), &notice(), "en").unwrap();
+        let p = posts.lock().unwrap();
+        assert_eq!(p[1].0, "POST /%D0%BD%D0%BE%D0%B2%20%D0%B0 HTTP/1.1");
+        assert_eq!(
+            p[2].0,
+            "POST /%D0%BC%D1%96%D0%B9%20%D0%B4%D1%96%D0%BC HTTP/1.1"
+        );
+        let e = post(&[], "http://приклад.invalid/t", &notice(), "en").unwrap_err();
+        assert_eq!(e.reason(), "connect", "{e}");
     }
 
     #[test]

@@ -62,7 +62,10 @@ pub fn collect(store: &Store) -> Result<()> {
             &format!("SYSLOG_IDENTIFIER={TAG}"),
             &from,
         ])
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
+        // Its "-- No entries --" and the like are nothing for the log.
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::io("exec", "journalctl", &e))?;
     if let Some(out) = journal.stdout.take() {

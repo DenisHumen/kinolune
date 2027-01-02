@@ -35,10 +35,13 @@ pub fn escape(s: &str, html: bool) -> String {
     out
 }
 
-/// Like `json.Unmarshal`: a `null` field is a missing one, and bytes that are
-/// no text do not make the rest unreadable.
-pub fn parse<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+/// Like `json.Unmarshal`: a `null` field is a missing one, `null` alone is an
+/// empty file, and bytes that are no text do not make the rest unreadable.
+pub fn parse<T: DeserializeOwned + Default>(data: &[u8]) -> Result<T> {
     let mut v: Value = serde_json::from_str(&String::from_utf8_lossy(data))?;
+    if v.is_null() {
+        return Ok(T::default());
+    }
     drop_nulls(&mut v);
     Ok(serde_json::from_value(v)?)
 }
@@ -75,5 +78,7 @@ mod tests {
         assert_eq!(pretty(&Vec::<u8>::new()).unwrap(), "[]");
         let back: BTreeMap<String, String> = parse(b"{\"a\":null,\"b\":\"x\xff\"}").unwrap();
         assert_eq!(back, BTreeMap::from([("b".into(), "x\u{fffd}".into())]));
+        assert_eq!(parse::<Vec<String>>(b" null\n").unwrap(), [""; 0]);
+        assert!(parse::<Vec<String>>(b"").is_err());
     }
 }

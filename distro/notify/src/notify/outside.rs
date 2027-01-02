@@ -40,7 +40,8 @@ struct Settings {
 pub struct Mail {
     pub to: String,
     pub host: String,
-    pub port: u16,
+    /// Wider than a port is: a wrong one stops the letters, not the topic too.
+    pub port: i64,
     pub user: String,
     pub password: String,
     pub since: Time,
@@ -60,7 +61,8 @@ fn minutes(s: &str) -> Option<u32> {
     let (h, m) = s.split_once(':')?;
     let num = |s: &str, max| {
         let n: u32 = s.parse().ok()?;
-        (s.len() == 2 && n < max).then_some(n)
+        // `parse` takes "+1" too.
+        (s.len() == 2 && !s.starts_with('+') && n < max).then_some(n)
     };
     Some(num(h, 24)? * 60 + num(m, 60)?)
 }
@@ -308,6 +310,7 @@ mod tests {
             (minutes("23:05"), minutes("24:00"), minutes("9:00")),
             (Some(23 * 60 + 5), None, None)
         );
+        assert_eq!(minutes("+1:00"), None);
         let s =
             json::parse::<Settings>(br#"{"quiet":{"from":"23:00","to":"08:00"},"off":["power"]}"#)
                 .unwrap();

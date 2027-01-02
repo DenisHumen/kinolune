@@ -21,6 +21,7 @@ rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 rcgen = { workspace = true, features = ["crypto", "ring"] }
