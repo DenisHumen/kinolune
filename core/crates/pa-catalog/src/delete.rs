@@ -502,7 +502,7 @@ impl Catalog {
                 return Ok(0);
             }
             let mut stmt = conn.prepare_cached(
-                "SELECT id, rel_path FROM files
+                "SELECT id, path FROM files
                  WHERE source_id = ?1 AND missing_since_ms IS NULL",
             )?;
             stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?
