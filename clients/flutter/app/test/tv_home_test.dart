@@ -65,6 +65,13 @@ void main() {
     await settle(t);
     s.tvMode.set(true);
     await settle(t, 20);
+    // BUG-816: whoever clicked «TV mode» finds the first card lit.
+    final first = t.widgetList<TvFirstRow>(_key('tv-home-first')).firstOrNull;
+    if (first != null) expect(_card(), 'tv-first-${first.cards.first.id}');
+    // The walks below begin in the menu.
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    shell.menuFocus[Section.home]!.requestFocus();
+    await settle(t, 2);
     return s;
   }
 

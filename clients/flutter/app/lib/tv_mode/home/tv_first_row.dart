@@ -149,6 +149,9 @@ class TvFirstPlan {
 }
 
 class TvFirstRow extends StatefulWidget {
+  /// Lights the card the row stands on, while there is a row (BUG-816).
+  static VoidCallback? get light => _TvFirstRowState._shown?._giveFocus;
+
   const TvFirstRow({
     super.key,
     required this.cards,
@@ -178,6 +181,8 @@ class _TvFirstRowState extends State<TvFirstRow>
   /// Far down the page the list would forget which card it was.
   @override
   bool get wantKeepAlive => true;
+
+  static _TvFirstRowState? _shown;
 
   final _scroll = ScrollController();
 
@@ -268,11 +273,13 @@ class _TvFirstRowState extends State<TvFirstRow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _shown = this;
     _return.watch(context);
   }
 
   @override
   void dispose() {
+    if (identical(_shown, this)) _shown = null;
     _return.dispose();
     _scroll.dispose();
     for (final n in [..._nodes.values, ..._words.values]) {
@@ -801,10 +808,20 @@ class _Bar extends StatelessWidget {
     width: double.infinity,
     child: ColoredBox(
       color: TvColours.room.withValues(alpha: .55),
-      child: FractionallySizedBox(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: share.clamp(0.0, 1.0),
-        child: ColoredBox(color: TvColours.text),
+      // A minute of a film is shorter than the round corner of the card and
+      // was a white splinter under it (BUG-816).
+      child: LayoutBuilder(
+        builder: (context, box) => Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SizedBox(
+            key: const ValueKey('tv-first-watched'),
+            width: share <= 0
+                ? 0
+                : math.max(tvPx(40), box.maxWidth * math.min(share, 1)),
+            height: double.infinity,
+            child: ColoredBox(color: TvColours.text),
+          ),
+        ),
       ),
     ),
   );
