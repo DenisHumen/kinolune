@@ -193,8 +193,8 @@ export function buildShell({ app, session, onLang, onLogout }) {
     if (off) lost.replaceChildren(icon('offline'), h('span', store.lastSeen ? t('shell.offline', { when: when(store.lastSeen) }) : t('shell.offline_new')));
   }
   const redraw = () => { if (only) drawMine(); else tree.draw(); drawWhere(); drawBell(); drawLost(); };
-  cleanups.push(store.subscribe(['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'backups', 'snapshots', 'apps', 'libraryStatus', 'users', 'places', 'update'], redraw));
-  cleanups.push(store.subscribe(['update', 'storage'], syncServerWork));
+  cleanups.push(store.subscribe(['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'backups', 'snapshots', 'apps', 'libraryStatus', 'users', 'places', 'update'], redraw, { frame: true }));
+  cleanups.push(store.subscribe(['update', 'storage'], syncServerWork, { frame: true }));
 
   return {
     main, tree: tree.el,

@@ -52,6 +52,7 @@ pub mod libraries;
 pub mod logging;
 mod machine;
 pub mod media;
+mod memory;
 mod name;
 pub mod net;
 mod night_update;
@@ -61,10 +62,12 @@ pub mod pairing;
 pub mod places;
 mod remote;
 mod review;
+mod room;
 pub mod storage;
 pub mod stream;
 pub mod sync;
 mod system;
+mod system_notices;
 pub mod tls;
 pub mod transcode;
 pub mod trickplay;
@@ -367,6 +370,8 @@ pub struct Server {
     name: name::ServerName,
     night: night_update::NightUpdater,
     os_updater: os_update::OsUpdater,
+    /// What Kinolune OS tells its owner (DIST-073).
+    board: system_notices::Board,
     /// Where the administration of Kinolune OS comes in (DIST-048).
     door: Option<system::Door>,
     /// Access from outside the home over iroh (SRV-013), switched from the
@@ -619,6 +624,7 @@ impl Server {
             account,
             install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
+            board: system_notices::Board::default(),
             door,
             anidb,
             previews,
@@ -758,6 +764,11 @@ impl Server {
     /// New devices that ask to join the family (SUB-044).
     pub fn joins(&self) -> &join::JoinDesk {
         &self.joins
+    }
+
+    /// What Kinolune OS tells its owner (DIST-073).
+    pub(crate) fn board(&self) -> &system_notices::Board {
+        &self.board
     }
 
     /// Compatibility with the current apps (PKG-001): the last check.
@@ -1114,7 +1125,7 @@ impl Server {
         // DIST-048: the administration of Kinolune OS has an entrance of its
         // own. Ends with the server: it serves requests, not streams.
         let door = self.door.map(|door| {
-            let app = system::router(app.clone(), &self.auth);
+            let app = system::router(app.clone(), &self.auth, &self.board);
             tokio::spawn(axum::serve(door, app.into_make_service()).into_future())
         });
         let served = match &self.tls {

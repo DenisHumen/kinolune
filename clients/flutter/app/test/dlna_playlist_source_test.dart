@@ -164,6 +164,7 @@ void main() {
       CoreDiscoveredService(
         kind: CoreServiceKind.smb,
         instance: 'Share',
+        name: 'Share',
         host: 'nas.local',
         port: 445,
         addresses: const ['192.168.1.20'],

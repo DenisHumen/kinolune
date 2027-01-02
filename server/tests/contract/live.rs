@@ -375,6 +375,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             ],
         ),
         (
+            "GET /api/v1/system/notices",
+            vec![call("GET", "/api/v1/system/notices", 200)],
+        ),
+        (
             "GET /api/v1/system/machine",
             vec![call("GET", "/api/v1/system/machine", 200)],
         ),

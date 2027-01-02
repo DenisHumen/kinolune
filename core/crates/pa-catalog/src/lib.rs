@@ -115,6 +115,7 @@ pub mod airing;
 pub mod anidb;
 pub mod anime_db;
 pub mod anime_order;
+pub mod anime_run;
 pub mod anime_signals;
 mod any_way;
 mod audiobooks;
@@ -207,6 +208,7 @@ mod ui_settings;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;
+mod watch_tree;
 mod ways;
 
 use std::path::{Path, PathBuf};

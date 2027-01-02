@@ -88,6 +88,11 @@ targets:
       - path: ../../flutter/app/assets/demo-films/sintel-backdrop.jpg
         group: Demo
         buildPhase: resources
+      # BUG-902: the anime database, when `tools/anime-mappings/build.sh` put
+      # it there before the build (META-030); without it the app downloads it.
+      - path: ../../flutter/app/assets/anime-db
+        type: folder
+        buildPhase: resources
       # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
       # by RedesignPalette: changing the palette is changing this one file.
       # DSN-036: «Оникс» is the default (owner 2026-12-18).

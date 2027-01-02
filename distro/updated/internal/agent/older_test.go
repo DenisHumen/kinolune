@@ -293,6 +293,9 @@ func TestARollbackByHandHolds(t *testing.T) {
 	}
 	e.a.Wait()
 	e.restart()
+	if r := e.status().LastApply.Result; r != "rolled-back" {
+		t.Fatalf("result %q: it did start", r)
+	}
 	e.nights(2)
 	if e.fb.Booted() != v1.Digest {
 		t.Fatalf("booted %s", e.fb.Booted())

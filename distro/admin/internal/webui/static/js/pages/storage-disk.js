@@ -58,7 +58,14 @@ register('disk', (ctx, d) => {
 
 // --- words -----------------------------------------------------------------------------------
 
-const busLabel = (bus) => { const b = String(bus || '').toLowerCase(); return ({ usb: 'USB', nvme: 'NVMe', sata: 'SATA', ata: 'SATA', '': 'SATA', sdio: 'SD', scsi: 'SCSI', sas: 'SAS' })[b] ?? b.toUpperCase(); };
+/** UDisks names no bus for SATA and NVMe; eMMC is soldered in and has parts of its own for a boot loader, a memory card does not. */
+export const busLabel = (d) => {
+  const has = (re) => (d.devices || []).some((x) => re.test(x));
+  if (has(/\/nvme\d/)) return 'NVMe';
+  if (has(/\/mmcblk\d+boot/)) return 'eMMC';
+  const b = String(d.bus || '').toLowerCase();
+  return { usb: 'USB', sata: 'SATA', ata: 'SATA', '': 'SATA', sdio: 'SD', scsi: 'SCSI', sas: 'SAS' }[b] ?? b.toUpperCase();
+};
 export function kindWord(d) {
   const rpm = Number(d.rotation_rpm);
   const bus = String(d.bus || '').toLowerCase();
@@ -187,7 +194,7 @@ async function unmount(dev) {
 
 const details = (d) => kv([
   [t('disk.vendor'), d.vendor || '—'], [t('disk.model'), d.model || '—'], [t('disk.serial'), d.serial || '—', { mono: Boolean(d.serial) }], [t('disk.size'), bytes(d.size)],
-  [t('disk.kind'), kindWord(d)], d.rotation_rpm > 0 ? [t('disk.speed'), t('disk.rpm', { n: num(d.rotation_rpm) })] : null, [t('disk.bus'), busLabel(d.bus)],
+  [t('disk.kind'), kindWord(d)], d.rotation_rpm > 0 ? [t('disk.speed'), t('disk.rpm', { n: num(d.rotation_rpm) })] : null, [t('disk.bus'), busLabel(d)],
   d.bay ? [t('disk.bay'), String(d.bay)] : null, [t('disk.device'), (d.devices || [])[0] ? shortDev(d.devices[0]) : '—', { mono: true }], d.removable ? [t('disk.removable'), t('common.yes')] : null,
 ], { testid: 'drive-kv', two: true });
 

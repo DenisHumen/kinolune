@@ -173,6 +173,7 @@ components:
         network_time: {type: boolean, description: the clock is set from the network}
         synced: {type: boolean, readOnly: true}
         now: {type: string, format: date-time, readOnly: true, description: what the clock of the server shows}
+        clock: {type: string, format: date-time, writeOnly: true, description: "the right time, where the clock has not been set from the network; 409 where it has"}
     Step:
       type: object
       required: [kind, state]
@@ -2114,7 +2115,7 @@ paths:
     parameters: [{$ref: "#/components/parameters/device"}]
     post:
       security: [{session: [], csrf: []}]
-      summary: Unmount a data file system mounted under /var/srv, /srv, /run/media or /media
+      summary: Unmount a data file system mounted under /srv, /run/media or /media; a storage is detached by its own path
       responses:
         "200": {description: Unmounted}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -2159,7 +2160,7 @@ paths:
       summary: Change them; what is missing stays
       description: >-
         A new name is a new address (<hostname>.local) and restarts the shares
-        for a moment. 400 has one of the words name, timezone, language as its
+        for a moment. 400 has one of the words name, timezone, language, clock as its
         message.
       requestBody:
         required: true

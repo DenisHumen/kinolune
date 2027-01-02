@@ -74,7 +74,7 @@ function actionsOf(ctx, s) {
       const to = fullName(s.rollback);
       if (!(await confirmed(ctx, '/api/v1/system/update/rollback', { reboot: true }, t('node.task_rollback', { v: to }), () => ({
         title: t('node.rollback_q', { v: to }), ok: t('upd.rollback_ok'), danger: true, testid: 'confirm-rollback',
-        points: [['clock', t('upd.point_time')], ['television', t('power.stops_films')], ['check', t('upd.point_files')]],
+        points: [['clock', t('upd.point_time')], ['television', t('power.stops_films')], ['check', t('upd.point_files_stay')], ['history', t('upd.point_settings_back')]],
       })))) return false;
       return wait(ctx, { title: t('upd.going_back', { v: osVersion(s.rollback?.version).release || to }), what: 'update' });
     },
@@ -218,7 +218,7 @@ function settings() {
   };
 }
 
-const resultWord = (r) => ({ pending: t('upd.result.pending'), booted: t('upd.result.booted'), 'not-booted': t('upd.result.not-booted') }[r] || r || '');
+const resultWord = (r) => ({ pending: t('upd.result.pending'), booted: t('upd.result.booted'), 'not-booted': t('upd.result.not-booted'), 'rolled-back': t('upd.result.rolled-back') }[r] || r || '');
 
 /** The tab: updates(body, ctx). */
 export function updates(body, ctx) {
@@ -239,6 +239,6 @@ export function updates(body, ctx) {
     keepFocus(top, () => top.replaceChildren(...view(ctx, s, st.error, g).filter(Boolean)));
     form.sync(s.settings || {});
     const la = s.last_apply;
-    more.replaceChildren(...(la ? [panel({ title: t('upd.last_apply') }, facts([[la.result === 'not-booted' ? 'history' : 'check', fullName(la), `${dateTime(la.at)}, ${resultWord(la.result)}`]]))] : []));
+    more.replaceChildren(...(la ? [panel({ title: t('upd.last_apply') }, facts([[['not-booted', 'rolled-back'].includes(la.result) ? 'history' : 'check', fullName(la), `${dateTime(la.at)}, ${resultWord(la.result)}`]]))] : []));
   });
 }

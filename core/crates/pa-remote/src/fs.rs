@@ -408,6 +408,27 @@ impl ServerFs {
         VfsPath::parse(&format!("/{root}/{}", path.trim_matches('/'))).map(Some)
     }
 
+    /// The folder at the root of library `library_id`, from the last listing
+    /// whatever its age; without one the server is asked for its libraries
+    /// only, not for every file.
+    ///
+    /// # Errors
+    ///
+    /// The server did not answer.
+    pub fn root_of(&self, library_id: i64) -> pa_vfs::Result<Option<String>> {
+        if let Some((_, tree)) = self.kept()
+            && let Some(root) = tree.roots.get(&library_id)
+        {
+            return Ok(Some(root.clone()));
+        }
+        let libraries = self.client.libraries().map_err(|e| vfs_error(&e))?;
+        let listed: Vec<(i64, &str)> = libraries.iter().map(|l| (l.id, l.name.as_str())).collect();
+        Ok(pa_vfs::shown::library_folders(&listed)
+            .into_iter()
+            .find(|(id, _)| *id == library_id)
+            .map(|(_, name)| name))
+    }
+
     /// The library whose folder at the root is `folder`.
     pub(crate) fn library_at(&self, folder: &str) -> pa_vfs::Result<Option<i64>> {
         let tree = self.tree()?;

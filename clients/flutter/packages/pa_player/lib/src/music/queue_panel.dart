@@ -17,10 +17,8 @@ import 'playing_stage.dart';
 
 /// Saves the tracks of the queue as a playlist (the app knows the
 /// library; MUS-003 "Save as playlist").
-typedef SaveQueueCallback = Future<void> Function(
-  BuildContext context,
-  List<PlayRequest> tracks,
-);
+typedef SaveQueueCallback =
+    Future<void> Function(BuildContext context, List<PlayRequest> tracks);
 
 /// The queue panel of Now Playing (01 §4.11): "Playing next" (Play Next /
 /// Add to Queue), "Up next from: <source>", drag to reorder, swipe or ✕ to

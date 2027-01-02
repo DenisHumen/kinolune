@@ -2167,6 +2167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSyncInvite dco_decode_core_sync_invite(dynamic raw);
 
   @protected
+  CoreSystemNotice dco_decode_core_system_notice(dynamic raw);
+
+  @protected
   CoreTag dco_decode_core_tag(dynamic raw);
 
   @protected
@@ -2801,6 +2804,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSyncDevice> dco_decode_list_core_sync_device(dynamic raw);
+
+  @protected
+  List<CoreSystemNotice> dco_decode_list_core_system_notice(dynamic raw);
 
   @protected
   List<CoreTag> dco_decode_list_core_tag(dynamic raw);
@@ -5659,6 +5665,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSyncInvite sse_decode_core_sync_invite(SseDeserializer deserializer);
 
   @protected
+  CoreSystemNotice sse_decode_core_system_notice(SseDeserializer deserializer);
+
+  @protected
   CoreTag sse_decode_core_tag(SseDeserializer deserializer);
 
   @protected
@@ -6581,6 +6590,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSyncDevice> sse_decode_list_core_sync_device(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSystemNotice> sse_decode_list_core_system_notice(
     SseDeserializer deserializer,
   );
 
@@ -10346,6 +10360,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_system_notice(
+    CoreSystemNotice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_tag(CoreTag self, SseSerializer serializer);
 
   @protected
@@ -11512,6 +11532,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_sync_device(
     List<CoreSyncDevice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_system_notice(
+    List<CoreSystemNotice> self,
     SseSerializer serializer,
   );
 

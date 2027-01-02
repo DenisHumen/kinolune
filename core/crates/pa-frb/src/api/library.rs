@@ -801,20 +801,10 @@ pub(crate) fn anime_lists(
     dir: &Path,
     update: bool,
 ) -> Option<Arc<c::pa_anime_mappings::MappingIndex>> {
-    use c::pa_metadata::http::UreqTransport;
-    let lists = c::AnimeLists::new(dir);
     if update {
-        let transport = UreqTransport::with_timeout(
-            c::pa_metadata::USER_AGENT,
-            std::time::Duration::from_secs(60),
-        );
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        // A failed refresh keeps the last list.
-        let _ = crate::api::anime_db::exclusive(|| lists.refresh(&transport, now, false));
+        c::anime_run::refresh_lists(dir);
     }
-    lists.load().ok().flatten().map(Arc::new)
+    c::anime_run::lists(dir)
 }
 
 /// Stage of a metadata run (LIB-023).

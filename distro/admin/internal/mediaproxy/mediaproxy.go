@@ -217,6 +217,12 @@ func (c *Client) SetUsers(ctx context.Context, users []User) error {
 	return c.tell(ctx, http.MethodPut, "/system/users", map[string]any{"users": users})
 }
 
+// SetNotices brings what the owner should know; the app at home asks the
+// media server for it (DIST-073).
+func (c *Client) SetNotices(ctx context.Context, notices any) error {
+	return c.tell(ctx, http.MethodPut, "/system/notices", map[string]any{"notices": notices})
+}
+
 // PasswordChanged signs the devices of user out.
 func (c *Client) PasswordChanged(ctx context.Context, user string) error {
 	return c.tell(ctx, http.MethodPost, "/system/users/"+url.PathEscape(user)+"/password-changed", nil)

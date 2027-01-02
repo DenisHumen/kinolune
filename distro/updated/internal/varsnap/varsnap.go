@@ -258,15 +258,58 @@ func (m *Manager) Prepare(ctx context.Context, p Pending) (Pending, error) {
 	return p, err
 }
 
-// Confirm drops the marker: the update is healthy, /var stays as it is.
+// Confirm drops the marker: the update is healthy, /var stays as it is. Older
+// snapshots go: each holds the space of everything removed from /var since,
+// images of programs too (BUG-870). Without a marker nothing changes.
 func (m *Manager) Confirm(ctx context.Context) error {
 	return m.withTop(ctx, func(_, snapDir string) error {
-		err := os.Remove(filepath.Join(snapDir, pendingFile))
-		if errors.Is(err, fs.ErrNotExist) {
+		var p Pending
+		readErr := readJSON(filepath.Join(snapDir, pendingFile), &p)
+		if errors.Is(readErr, fs.ErrNotExist) {
 			return nil
 		}
-		return err
+		if err := os.Remove(filepath.Join(snapDir, pendingFile)); err != nil {
+			return err
+		}
+		if readErr == nil && p.Snapshot != "" {
+			m.dropOld(ctx, snapDir, p.Snapshot)
+		}
+		return nil
 	})
+}
+
+// replacedStays: /var as a failed update left it is the only copy of what was
+// written then; the person has this long to take something out of it.
+const replacedStays = 30 * 24 * time.Hour
+
+// dropOld deletes all snapshots but keep and the recent replaced ones.
+func (m *Manager) dropOld(ctx context.Context, snapDir, keep string) {
+	snaps, err := listSnapshots(snapDir)
+	if err != nil {
+		m.Log.Warn("cannot list /var snapshots", "err", err)
+		return
+	}
+	for _, s := range snaps {
+		// By its name as well: the metadata may not have been written.
+		replaced := s.Kind == KindReplaced || strings.Contains(s.Name, "-"+KindReplaced)
+		// Without a date its age is not known: prune counts it.
+		recent := s.Created.IsZero() || m.Now().Sub(s.Created) < replacedStays
+		if s.Name == keep || replaced && recent {
+			continue
+		}
+		m.drop(ctx, snapDir, s.Name)
+	}
+}
+
+// drop deletes one snapshot with its metadata.
+func (m *Manager) drop(ctx context.Context, snapDir, name string) bool {
+	if err := m.FS.Delete(ctx, filepath.Join(snapDir, name)); err != nil {
+		m.Log.Warn("cannot delete old /var snapshot", "snapshot", name, "err", err)
+		return false
+	}
+	_ = os.Remove(filepath.Join(snapDir, name+".json"))
+	m.Log.Info("old /var snapshot deleted", "snapshot", name)
+	return true
 }
 
 // State lists snapshots and markers.
@@ -382,16 +425,9 @@ func (m *Manager) prune(ctx context.Context, snapDir, keep string) {
 		if left <= m.Keep {
 			break
 		}
-		if s.Name == keep {
-			continue
+		if s.Name != keep && m.drop(ctx, snapDir, s.Name) {
+			left--
 		}
-		if err := m.FS.Delete(ctx, filepath.Join(snapDir, s.Name)); err != nil {
-			m.Log.Warn("cannot delete old /var snapshot", "snapshot", s.Name, "err", err)
-			continue
-		}
-		_ = os.Remove(filepath.Join(snapDir, s.Name+".json"))
-		left--
-		m.Log.Info("old /var snapshot deleted", "snapshot", s.Name)
 	}
 }
 

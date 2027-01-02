@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.38"
+    "version": "1.39"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -7854,6 +7854,54 @@
         ]
       }
     },
+    "/api/v1/system/notices": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "What Kinolune OS wants its owner to know.",
+        "description": "For administrators. Empty where the server runs on another system.",
+        "operationId": "systemNotices",
+        "responses": {
+          "200": {
+            "description": "The newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemNotices"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/update": {
       "get": {
         "tags": [
@@ -12434,6 +12482,23 @@
           }
         }
       },
+      "NoticeText": {
+        "type": "object",
+        "description": "One notice in one language.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "What it means and what to do."
+          },
+          "title": {
+            "type": "string",
+            "description": "What happened, in a line."
+          }
+        }
+      },
       "NowPlaying": {
         "type": "object",
         "description": "`playback.now`: a device reported what it plays (sync hub `pb.update`).",
@@ -14457,6 +14522,56 @@
           "url": {
             "type": "string",
             "description": "Path of the link on this server\n(`/api/v1/stream/<token>/<file name>`): open it with `GET` (and\n`Range`) without other credentials."
+          }
+        }
+      },
+      "SystemNotice": {
+        "type": "object",
+        "description": "One thing the owner should know.",
+        "required": [
+          "id",
+          "level",
+          "at_ms",
+          "texts"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it happened or got worse, Unix milliseconds: tell it again when\nthis is later than what was told."
+          },
+          "id": {
+            "type": "string",
+            "description": "The same problem keeps its id."
+          },
+          "level": {
+            "type": "string",
+            "description": "`info`, `warning` or `critical`; clients treat others as `warning`."
+          },
+          "texts": {
+            "type": "object",
+            "description": "The words by language (`en` is always there).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NoticeText"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SystemNotices": {
+        "type": "object",
+        "description": "What the system wants to tell now, the newest first.",
+        "required": [
+          "notices"
+        ],
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemNotice"
+            }
           }
         }
       },

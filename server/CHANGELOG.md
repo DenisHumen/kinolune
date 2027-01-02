@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.1.0-alpha.6](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.5...server-v0.1.0-alpha.6) (2027-01-02)
+
+
+### Новое · Features
+
+* **app:** series next to a long film, discs with names and files, and a live pass on Windows [BUG-755] [BUG-754] [PLAY-020] [DOC-010] [BUG-756] [BUG-757] [BUG-707] [BUG-704] [BUG-706] [BUG-410] ([#1713](https://github.com/DenisHumen/kinolune/issues/1713)) ([494a38a](https://github.com/DenisHumen/kinolune/commit/494a38af00b3874b778acebf8ea0643dcc1f63c7))
+* **app:** thirteen finished pieces in one tree [BUG-750] [BUG-751] [SRV-035] [BUG-752] [UI-087] [DSN-074] [DSN-070] [DSN-073] [DSN-062] [UI-058] [SITE-011] [PKG-007] [PKG-006] [DSN-021] [DSN-010] [PLAY-020] [UI-048] [MUS-010] ([#1701](https://github.com/DenisHumen/kinolune/issues/1701)) ([48598a6](https://github.com/DenisHumen/kinolune/commit/48598a657359e8a6715daee99650686153150d66))
+* **dist:** one sign-in for the system and the media server [DIST-048] ([#1683](https://github.com/DenisHumen/kinolune/issues/1683)) ([a7a5eac](https://github.com/DenisHumen/kinolune/commit/a7a5eacd1ef05f477946f959e8ad4e86f5b4f9ef))
+* **dist:** Pools can be grown, shrunk, renamed, detached, attached and deleted [DIST-046] [DIST-047] [BUG-420] [BUG-421] ([#1532](https://github.com/DenisHumen/kinolune/issues/1532)) ([8f1ebc5](https://github.com/DenisHumen/kinolune/commit/8f1ebc5d12d9ab09c4ade8026e92e7618f882604))
+* **dist:** the server signs in with Google or Apple [SUB-044] [BUG-782] [DIST-077] ([#1755](https://github.com/DenisHumen/kinolune/issues/1755)) ([9d0579e](https://github.com/DenisHumen/kinolune/commit/9d0579eed9842ef5d6fbb60764e732b067612d8b))
+* **dsn:** the glass moon is the logo everywhere [DSN-058] ([#1201](https://github.com/DenisHumen/kinolune/issues/1201)) ([ee8722c](https://github.com/DenisHumen/kinolune/commit/ee8722c39d6a5c500e13992f01d4b5aca1192c9b))
+* **lib:** one file found two ways is one version, the own server first [LIB-034] ([#1428](https://github.com/DenisHumen/kinolune/issues/1428)) ([e5da9c4](https://github.com/DenisHumen/kinolune/commit/e5da9c4e1cc18e30bf91aace0077bbc1cd20da0c))
+* **mus:** the cover of an album is shown wherever it lies [BUG-766] ([#1736](https://github.com/DenisHumen/kinolune/issues/1736)) ([3a756cc](https://github.com/DenisHumen/kinolune/commit/3a756cc70b20f5e19ad2ed61176028dabdc58966))
+* **mus:** the words of a song on the own server, and the remote back on its button [BUG-811] [BUG-810] ([#1742](https://github.com/DenisHumen/kinolune/issues/1742)) ([ba3301c](https://github.com/DenisHumen/kinolune/commit/ba3301c8bda6e1ef725f4fee06e9d6e6ac1b8572))
+* **play-apl:** HDR in MKV from the own server plays in the Apple TV system player [PLAY-APL-002] ([#1539](https://github.com/DenisHumen/kinolune/issues/1539)) ([b348aa1](https://github.com/DenisHumen/kinolune/commit/b348aa17a96aff7b83beb59166449a9c1b606ff2))
+* **play:** away from home the quality follows the connection by itself [SRV-031] ([#1463](https://github.com/DenisHumen/kinolune/issues/1463)) ([111dfee](https://github.com/DenisHumen/kinolune/commit/111dfee70aa62059e059361083fa7e3ca2f81564))
+* **play:** the lower quality keeps subtitles that are pictures [SRV-031] ([#1504](https://github.com/DenisHumen/kinolune/issues/1504)) ([dc7188a](https://github.com/DenisHumen/kinolune/commit/dc7188a7c98d7e6796691d2a3317e3c07ee6b1b8))
+* **srv:** a new device gets the ready library from the server and asks the providers nothing [SRV-032] ([#1464](https://github.com/DenisHumen/kinolune/issues/1464)) ([674fac7](https://github.com/DenisHumen/kinolune/commit/674fac7158e8127518adfad974c1bc6057f42d78))
+* **srv:** a server is called the same on every device [BUG-761] [LIB-034] [BUG-415] ([#1723](https://github.com/DenisHumen/kinolune/issues/1723)) ([9eba99c](https://github.com/DenisHumen/kinolune/commit/9eba99c451750eba169bcf1a257c5ce8071d8525))
+* **srv:** everything about a film comes from the server in one answer [SRV-032] ([#1515](https://github.com/DenisHumen/kinolune/issues/1515)) ([954dfb9](https://github.com/DenisHumen/kinolune/commit/954dfb9737c7572f9012cca9a842edab0880d8b1))
+* **srv:** films are deleted from the app, the server has a card, the library travels in changes [SRV-030] [SRV-031] [SRV-032] [UI-085] [UI-086] ([#1474](https://github.com/DenisHumen/kinolune/issues/1474)) ([1ca3bc0](https://github.com/DenisHumen/kinolune/commit/1ca3bc017733a9673c2f4c6c8ff0be6daa5f1a22))
+* **srv:** films can be deleted from the app on Kinolune OS too [SRV-030] ([#1522](https://github.com/DenisHumen/kinolune/issues/1522)) ([c19bd08](https://github.com/DenisHumen/kinolune/commit/c19bd08041dda62a45d493427305de8efd5ad1aa))
+* **srv:** posters come from the own server, and the words of a song too [SRV-036] [BUG-811] ([#1744](https://github.com/DenisHumen/kinolune/issues/1744)) ([3c006a1](https://github.com/DenisHumen/kinolune/commit/3c006a13cceccffec5aa7d0e28218f6c5d8ef030))
+* **srv:** the own server on one page, on every device, away from home by default [SRV-029] ([#1439](https://github.com/DenisHumen/kinolune/issues/1439)) ([7d20ca8](https://github.com/DenisHumen/kinolune/commit/7d20ca84836898721e1e7e22bde68aee481929f0))
+* **srv:** the server gives its log and what it did not recognize to its web page [SRV-034] ([#1502](https://github.com/DenisHumen/kinolune/issues/1502)) ([108267f](https://github.com/DenisHumen/kinolune/commit/108267f7affd00dae927c29b37cb70f2b7e6cb1e))
+* **srv:** the server sees the folders of the computer by their real names [SRV-028] [SRV-033] ([#1443](https://github.com/DenisHumen/kinolune/issues/1443)) ([b731491](https://github.com/DenisHumen/kinolune/commit/b731491207bcc260094cc7b187b8953c3f2daa64))
+* **srv:** what is new on the own server is seen on every device at once [SRV-028] ([#1497](https://github.com/DenisHumen/kinolune/issues/1497)) ([bdfdcc7](https://github.com/DenisHumen/kinolune/commit/bdfdcc795334b8d54e4268cee3cb05cbe803ca06))
+* **srv:** Загрузка с продолжением после обрыва, сразу видна всем; кнопка на пустой главной [SRV-037] ([#1777](https://github.com/DenisHumen/kinolune/issues/1777)) ([fde2d9a](https://github.com/DenisHumen/kinolune/commit/fde2d9a19f1f87750dfc907d5787cd5920abcb51))
+* **sync:** devices sync with the own server away from home [SYNC-023] ([#1499](https://github.com/DenisHumen/kinolune/issues/1499)) ([fbd03a9](https://github.com/DenisHumen/kinolune/commit/fbd03a917b6a8f8a949e0547e246eb237d626c53))
+* **sync:** the devices of one person find each other after signing in [SUB-043] ([#1445](https://github.com/DenisHumen/kinolune/issues/1445)) ([c8e2686](https://github.com/DenisHumen/kinolune/commit/c8e268620d948b6f9906309102d800f6fd136ba9))
+* **sync:** your own server takes part in live sync, progress moves while another device plays [SYNC-023] ([#1179](https://github.com/DenisHumen/kinolune/issues/1179)) ([152382f](https://github.com/DenisHumen/kinolune/commit/152382fb0ed8792071d2a89e590b9b8562915b41))
+* **twi:** Twitch chat history is kept, searchable, and encrypted in the cloud [TWI-053] ([#1171](https://github.com/DenisHumen/kinolune/issues/1171)) ([1f0b998](https://github.com/DenisHumen/kinolune/commit/1f0b99877cb65e58ef0e465775cb9998e7cad5ad))
+
+
+### Исправления · Bug Fixes
+
+* **app:** the home server away from home and the first setup on a phone [BUG-716] [BUG-717] [BUG-718] [BUG-719] [BUG-720] ([#1657](https://github.com/DenisHumen/kinolune/issues/1657)) ([f5868ed](https://github.com/DenisHumen/kinolune/commit/f5868ed7930abc45a3adcc6e21b98a91c60dc13d))
+* **app:** the phone app walked through for Google Play, and its bundle [PKG-027] [BUG-641] [BUG-642] [BUG-643] ([#1551](https://github.com/DenisHumen/kinolune/issues/1551)) ([86c858d](https://github.com/DenisHumen/kinolune/commit/86c858ddaacb45984b6f454e22c911e92e24bcdc))
+* **ci:** the nightly checks of main are green again [BUG-432] ([#1495](https://github.com/DenisHumen/kinolune/issues/1495)) ([3c046f2](https://github.com/DenisHumen/kinolune/commit/3c046f2b117c61a92ac55649b1c8d681ae9d54db))
+* **dist:** people see one version of Kinolune OS, the build is a detail [BUG-428] ([#1518](https://github.com/DenisHumen/kinolune/issues/1518)) ([fe8e40f](https://github.com/DenisHumen/kinolune/commit/fe8e40f1b6a1043da2e67adf70563f5cd746492e))
+* **dist:** the first film goes to the new storage and is seen [DIST-052] [DIST-048] [DIST-049] [DIST-050] [DIST-054] [DIST-067] [DIST-070] [DIST-072] [BUG-771] [BUG-772] ([#1735](https://github.com/DenisHumen/kinolune/issues/1735)) ([ee19c71](https://github.com/DenisHumen/kinolune/commit/ee19c711f4560aaa96f2d0918435a40962ae86ba))
+* **dist:** the UPS is seen and gives power back; the account lets in only whom it should [BUG-783] [SUB-044] [DIST-076] ([#1758](https://github.com/DenisHumen/kinolune/issues/1758)) ([8779022](https://github.com/DenisHumen/kinolune/commit/8779022e347b3cc4c857c730a21e86f356973f8e))
+* **dist:** who is watching, and no networks of apps among those of the home [BUG-779] [BUG-780] [DIST-040] ([#1751](https://github.com/DenisHumen/kinolune/issues/1751)) ([3101090](https://github.com/DenisHumen/kinolune/commit/3101090f020b2224d3f053aaaf5bb49dc7bd7ff6))
+* **lib,srv:** a disk that is not connected does not empty the library, the server says how many watch [BUG-431] [UI-086] ([#1485](https://github.com/DenisHumen/kinolune/issues/1485)) ([d8cdd41](https://github.com/DenisHumen/kinolune/commit/d8cdd41fd6a324060e96c5a83f1515823c5e221d))
+* **lib:** a short film beside a long one is a film of its own [BUG-857] [SRV-037] ([#1795](https://github.com/DenisHumen/kinolune/issues/1795)) ([a1a9271](https://github.com/DenisHumen/kinolune/commit/a1a92712b1adef6e5811ea1fdcf59d5e9eda653d))
+* **lib:** a write waits for its turn instead of failing at once [BUG-412] ([#1418](https://github.com/DenisHumen/kinolune/issues/1418)) ([cb3a984](https://github.com/DenisHumen/kinolune/commit/cb3a9845eb5b5b3dc189510f6f2058c7d11077b7))
+* **net:** say when our relay is used up and until when [BUG-349] ([#1355](https://github.com/DenisHumen/kinolune/issues/1355)) ([9350de2](https://github.com/DenisHumen/kinolune/commit/9350de2fee1f87a365f2e5bb586cb9c050dfe70e))
+* **srv:** a power cut no longer signs people out of their server [BUG-425] ([#1444](https://github.com/DenisHumen/kinolune/issues/1444)) ([703438b](https://github.com/DenisHumen/kinolune/commit/703438b6d50eaed96381ed2a53fd2ed3fb5955a3))
+* **srv:** series come from the own server without a TMDB key too [BUG-784] [SRV-036] ([#1760](https://github.com/DenisHumen/kinolune/issues/1760)) ([c0c5684](https://github.com/DenisHumen/kinolune/commit/c0c5684ca30fbd4e2721b35120e548435241ae68))
+* **srv:** the server follows the name of its computer [BUG-788] ([#1770](https://github.com/DenisHumen/kinolune/issues/1770)) ([b8cc74e](https://github.com/DenisHumen/kinolune/commit/b8cc74ebf2d41bcea39f1ed06f1c67491004d571))
+* **srv:** the server is built with the TMDB key and finds posters [BUG-413] ([#1416](https://github.com/DenisHumen/kinolune/issues/1416)) ([fd85326](https://github.com/DenisHumen/kinolune/commit/fd85326aea411b6f7f94a3f63b3012da8101910e))
+* **srv:** the source secret test waits for the op, not for the first frame ([#1700](https://github.com/DenisHumen/kinolune/issues/1700)) ([978d128](https://github.com/DenisHumen/kinolune/commit/978d1289c83502e4705dcfea35f762ec09946880))
+* **sync:** a failed journal write and a corrected source leave no old state [BUG-419] [BUG-422] ([#1468](https://github.com/DenisHumen/kinolune/issues/1468)) ([59f3a77](https://github.com/DenisHumen/kinolune/commit/59f3a773b97f2441bec96e665da3bc1c6896fc1d))
+* **sync:** a killed server remembers the members it met [BUG-789] ([#1774](https://github.com/DenisHumen/kinolune/issues/1774)) ([847da55](https://github.com/DenisHumen/kinolune/commit/847da55361fb8f982360d1488db7cf198430b28e))
+
 ## [0.1.0-alpha.5](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.4...server-v0.1.0-alpha.5) (2026-12-29)
 
 

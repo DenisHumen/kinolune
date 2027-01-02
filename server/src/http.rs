@@ -104,6 +104,7 @@ pub(crate) struct AppState {
     name: crate::name::ServerName,
     night: crate::night_update::NightUpdater,
     os_updater: crate::os_update::OsUpdater,
+    board: crate::system_notices::Board,
     remote: crate::remote::RemoteControl,
     web: crate::web::Web,
     discs: std::sync::Arc<pa_catalog::drive::DiscShelf>,
@@ -161,6 +162,12 @@ impl FromRef<AppState> for crate::account::Account {
 impl FromRef<AppState> for crate::install_count::InstallCount {
     fn from_ref(state: &AppState) -> Self {
         state.install_count.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::system_notices::Board {
+    fn from_ref(state: &AppState) -> Self {
+        state.board.clone()
     }
 }
 
@@ -282,6 +289,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(crate::machine::machine))
+        .routes(routes!(crate::system_notices::notices))
         .routes(routes!(crate::logging::log))
         .routes(routes!(crate::name::get, crate::name::set))
         .routes(routes!(crate::language::get, crate::language::set))
@@ -452,6 +460,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             name: server.name().clone(),
             night: server.night().clone(),
             os_updater: server.os_updater().clone(),
+            board: server.board().clone(),
             remote: server.remote_control().clone(),
             web: web.clone(),
             discs: std::sync::Arc::clone(server.discs()),

@@ -18,14 +18,13 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
-import 'package:kinolune/personal/personal_screen.dart'
-    show PersonalFolderPicker;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/add_source_dialog.dart'
     show showEditSourceDialog;
 import 'package:kinolune/screens/file_browser_screen.dart' show openFileBrowser;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/folder_picker.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -485,7 +484,15 @@ void main() {
         .push(
           MaterialPageRoute<void>(
             builder: (_) => Material(
-              child: PersonalFolderPicker(
+              child: FolderPicker(
+                title: 'Folder',
+                keys: (
+                  window: const ValueKey('personal-folder-picker'),
+                  ok: const ValueKey('personal-folder-ok'),
+                  error: const ValueKey('personal-folder-error'),
+                  source: (id) => ValueKey('personal-folder-source-$id'),
+                  entry: (path) => ValueKey('personal-folder-entry-$path'),
+                ),
                 sources: [
                   source(1, SourceType.smb, 'media', 'smb://nas/media'),
                   source(2, SourceType.local, 'On this device', '/data'),

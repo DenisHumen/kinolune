@@ -31,7 +31,7 @@ command -v curl >/dev/null || die "curl not found"
 mkdir -p "${WORK_DIR}"
 TMP="$(mktemp -d "${WORK_DIR}/sigtest.XXXXXX")"
 cleanup() {
-    "${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true
+    "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
     rm -rf "${TMP}"
 }
 trap cleanup EXIT
@@ -40,7 +40,7 @@ push_flags=()
 [[ "$(basename "${ENGINE}")" == podman ]] && push_flags=(--tls-verify=false)
 
 log "Starting test registry on ${REG}"
-"${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true
+"${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
 "${ENGINE}" run -d --name "${NAME}" -p "127.0.0.1:${PORT}:5000" docker.io/library/registry:2 >/dev/null
 for _ in $(seq 30); do curl -fs "http://${REG}/v2/" >/dev/null && break; sleep 1; done
 

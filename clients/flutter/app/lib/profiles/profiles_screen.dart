@@ -10,16 +10,17 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../sources/source_browser.dart';
-import '../sources/source_manager.dart';
-import '../sources/source_text.dart' show SourceTypeIcon, sourceTwinPlace;
+import '../sources/folder_picker.dart';
+import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
+import '../widgets/comes_to_chosen.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart' show showKForm;
 import '../widgets/glass_pill.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/long_press_menu.dart' show confirmDestructive;
@@ -31,8 +32,6 @@ import 'pin_pad.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
 import 'profile_flows.dart';
-import '../widgets/k_overlays.dart';
-import '../widgets/k_window.dart';
 
 /// Rating limits offered, as minimum viewer ages; null = no limit.
 const kProfileAgeLimits = <int?>[null, 0, 6, 12, 16, 18];
@@ -360,11 +359,23 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   }
 
   Future<void> _addFolder() async {
-    final f = await showKDialog<ProfileFolder>(
+    final chosen = await showKForm<FolderOfSource>(
       context: context,
-      builder: (_) => const _FolderPickerDialog(),
+      maxWidth: 520,
+      builder: (c) => FolderPicker(
+        title: c.l10n.profilesFolderAdd,
+        keys: (
+          window: const ValueKey('profile-folder-picker'),
+          ok: const ValueKey('profile-folder-choose'),
+          error: const ValueKey('profile-folder-error'),
+          source: (id) => ValueKey('profile-folder-source-$id'),
+          entry: (path) => ValueKey('profile-folder-entry-$path'),
+        ),
+      ),
     );
-    if (f == null || !mounted || _folders.contains(f)) return;
+    if (chosen == null) return;
+    final f = ProfileFolder(sourceId: chosen.sourceId, relPath: chosen.dir);
+    if (!mounted || _folders.contains(f)) return;
     setState(() => _folders = [..._folders, f]);
   }
 
@@ -920,26 +931,30 @@ class _AgeLevels extends StatelessWidget {
         children: [
           Text(l.profilesRatingLimit, style: theme.textTheme.titleMedium),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, a) in kProfileAgeLimits.indexed)
-                // The places to press of two lines overlap: without a key they
-                // are read across the lines.
-                Semantics(
-                  sortKey: OrdinalSortKey(i.toDouble()),
-                  child: FilterPill(
-                    key: ValueKey('profile-max-age-$i'),
-                    label: a == null
-                        ? l.profilesRatingNone
-                        : '$a+', // l10n-ignore
-                    semanticLabel: _ageLabel(l, a),
-                    selected: a == value,
-                    onTap: () => onChanged(a),
+          ComesToChosen(
+            chosen: kProfileAgeLimits.indexOf(value),
+            count: kProfileAgeLimits.length,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, a) in kProfileAgeLimits.indexed)
+                  // The places to press of two lines overlap: without a key they
+                  // are read across the lines.
+                  Semantics(
+                    sortKey: OrdinalSortKey(i.toDouble()),
+                    child: FilterPill(
+                      key: ValueKey('profile-max-age-$i'),
+                      label: a == null
+                          ? l.profilesRatingNone
+                          : '$a+', // l10n-ignore
+                      semanticLabel: _ageLabel(l, a),
+                      selected: a == value,
+                      onTap: () => onChanged(a),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           // Without a limit nothing is hidden.
           if (value != null) ...[
@@ -952,203 +967,6 @@ class _AgeLevels extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// Picks a source or a folder in it for the white list.
-class _FolderPickerDialog extends StatefulWidget {
-  const _FolderPickerDialog();
-
-  @override
-  State<_FolderPickerDialog> createState() => _FolderPickerDialogState();
-}
-
-class _FolderPickerDialogState extends State<_FolderPickerDialog> {
-  ManagedSource? _source;
-  String _dir = '';
-  List<BrowseEntry>? _entries;
-  Object? _error;
-  late final SourceBrowser _browser;
-  bool _init = false;
-
-  /// The first row of every level: there the remote starts.
-  FocusNode _first = FocusNode(debugLabel: 'profile-folder-first');
-
-  void _startAtFirst() {
-    if (!KDensity.of(context).isTv) return;
-    // A node of its own for every level: the old one goes with its row.
-    final old = _first;
-    setState(() => _first = FocusNode(debugLabel: 'profile-folder-first'));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      old.dispose();
-      if (mounted && _first.context != null) _first.requestFocus();
-    });
-  }
-
-  @override
-  void dispose() {
-    _first.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_init) return;
-    _init = true;
-    final s = Services.read(context);
-    _browser = SourceBrowser.of(s.library, s.sourceManager);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _startAtFirst();
-    });
-  }
-
-  Future<void> _open(ManagedSource source, String dir) async {
-    setState(() {
-      _source = source;
-      _dir = dir;
-      _entries = null;
-      _error = null;
-    });
-    try {
-      await for (final listing in _browser.listings(source, dir)) {
-        if (!mounted || _source != source || _dir != dir) return;
-        final folders = [
-          for (final e in listing.entries)
-            if (e.isFolder && !isHiddenName(e.name)) e,
-        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-        final first = _entries == null;
-        setState(() {
-          _entries = folders;
-          // Out of reach is not «no folders inside».
-          _error = folders.isEmpty ? listing.liveError : null;
-        });
-        // A fresher listing of the same folder leaves the remote alone.
-        if (first) _startAtFirst();
-      }
-    } catch (e) {
-      if (mounted && _source == source && _dir == dir) {
-        setState(() => _error = e);
-      }
-    }
-  }
-
-  void _up() {
-    final source = _source;
-    if (source == null) return;
-    if (_dir.isEmpty) {
-      setState(() => _source = null);
-      _startAtFirst();
-      return;
-    }
-    final i = _dir.lastIndexOf('/');
-    unawaited(_open(source, i < 0 ? '' : _dir.substring(0, i)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final d = KDensity.of(context);
-    final services = Services.of(context);
-    final source = _source;
-    final entries = _entries;
-    Widget say(String text) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodyLarge
-            ?.copyWith(color: KColors.textSecondary),
-      ),
-    );
-    final List<Widget> rows;
-    if (source == null) {
-      rows = [
-        // UI-076: on the first screen they may not be read yet.
-        if (services.managedSources.isEmpty && !services.managedSourcesKnown)
-          const SettingsWaiting(rows: 3)
-        else if (services.managedSources.isEmpty)
-          say(l.settingsNoSources),
-        for (final (i, s) in services.managedSources.indexed)
-          SettingsTile(
-            key: ValueKey('profile-folder-source-${s.id}'),
-            focusNode: i == 0 ? _first : null,
-            icon: Icons.storage_outlined,
-            leading: SourceTypeIcon(
-              s.type,
-              size: 24,
-              color: KColors.textSecondary,
-            ),
-            title: l.placeName(s.name),
-            subtitle: sourceTwinPlace(l, s, services.managedSources),
-            onTap: () => _open(s, ''),
-          ),
-      ];
-    } else {
-      rows = [
-        SettingsTile(
-          key: const ValueKey('profile-folder-up'),
-          focusNode: entries?.isEmpty ?? true ? _first : null,
-          icon: Icons.arrow_upward_rounded,
-          title: l.profilesFolderUp,
-          onTap: _up,
-          trailing: const SizedBox.shrink(),
-        ),
-        if (_error != null)
-          say(l.profilesFolderListFailed)
-        else if (entries == null)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(
-              child: SizedBox.square(
-                dimension: 36,
-                child: PaMoonRing(busy: true),
-              ),
-            ),
-          )
-        else
-          for (final (i, e) in entries.indexed)
-            SettingsTile(
-              key: ValueKey('profile-folder-entry-${e.relPath}'),
-              focusNode: i == 0 ? _first : null,
-              icon: Icons.folder_outlined,
-              title: e.name,
-              onTap: () => _open(source, e.relPath),
-            ),
-      ];
-    }
-    return KWindow(
-      key: const ValueKey('profile-folder-picker'),
-      maxWidth: 520,
-      title: source == null
-          ? l.profilesFolderAdd
-          : (_dir.isEmpty ? l.placeName(source.name) : _dir.split('/').last),
-      // Where this folder lies.
-      message: source == null || _dir.isEmpty
-          ? null
-          : '${l.placeName(source.name)} / $_dir',
-      actions: [
-        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
-        if (source != null)
-          KButton(
-            key: const ValueKey('profile-folder-choose'),
-            primary: !d.isTv,
-            label: l.profilesFolderChoose,
-            onPressed: () => Navigator.pop(
-              context,
-              ProfileFolder(sourceId: source.id, relPath: _dir),
-            ),
-          ),
-      ],
-      child: SizedBox(
-        height: (MediaQuery.sizeOf(context).height * .42).clamp(180.0, 360.0),
-        // Every level is read from its top.
-        child: ListView(
-          key: ValueKey((source?.id, _dir)),
-          padding: EdgeInsets.zero,
-          children: rows,
-        ),
       ),
     );
   }

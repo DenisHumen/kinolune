@@ -51,9 +51,8 @@ import '../shell/section_active.dart';
 import '../screens/add_source_dialog.dart' show showAddSourceDialog;
 import '../screens/outside_library.dart';
 import '../services/app_services.dart';
-import '../sources/source_browser.dart';
+import '../sources/folder_picker.dart';
 import '../sources/source_manager.dart' show ManagedSource;
-import '../sources/source_text.dart' show sourceTwinPlace;
 import '../theme/kinolune_theme.dart';
 import '../widgets/back_icon.dart';
 import '../widgets/focusable.dart';
@@ -2133,183 +2132,29 @@ Future<void> showAddPersonalFolderDialog(
   }
   try {
     if (!context.mounted || sources().isEmpty) return;
-    final result = await showKForm<(int, String)>(
+    final result = await showKForm<FolderOfSource>(
       context: context,
       maxWidth: 520,
-      builder: (_) => PersonalFolderPicker(sources: sources()),
+      builder: (c) => FolderPicker(
+        title: c.l10n.personalAddFolder,
+        keys: (
+          window: const ValueKey('personal-folder-picker'),
+          ok: const ValueKey('personal-folder-ok'),
+          error: const ValueKey('personal-folder-error'),
+          source: (id) => ValueKey('personal-folder-source-$id'),
+          entry: (path) => ValueKey('personal-folder-entry-$path'),
+        ),
+        sources: sources(),
+      ),
     );
     if (result == null) return;
-    await personal.addFolder(library.id, result.$1, result.$2);
+    await personal.addFolder(
+      library.id,
+      int.parse(result.sourceId),
+      result.dir,
+    );
   } finally {
     if (added != null) unawaited(services.scan(sourceId: added.id));
-  }
-}
-
-/// Picks a source, then a folder in it, by browsing (UI-034): the source's
-/// folders as the file browser reads them (live, else what the library
-/// knows). Pops `(source id, folder)`; `''` is the whole source.
-class PersonalFolderPicker extends StatefulWidget {
-  const PersonalFolderPicker({super.key, required this.sources});
-
-  final List<ManagedSource> sources;
-
-  @override
-  State<PersonalFolderPicker> createState() => _PersonalFolderPickerState();
-}
-
-class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
-  ManagedSource? _source;
-  String _dir = '';
-  List<BrowseEntry>? _entries;
-  Object? _error;
-  SourceBrowser? _browser;
-
-  @override
-  void initState() {
-    super.initState();
-    // One source: straight into it.
-    if (widget.sources.length == 1) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _open(widget.sources.single, ''),
-      );
-    }
-  }
-
-  Future<void> _open(ManagedSource source, String dir) async {
-    if (!mounted) return;
-    final services = Services.read(context);
-    final browser = _browser ??= SourceBrowser.of(
-      services.library,
-      services.sourceManager,
-    );
-    setState(() {
-      _source = source;
-      _dir = dir;
-      _entries = null;
-      _error = null;
-    });
-    try {
-      await for (final listing in browser.listings(source, dir)) {
-        if (!mounted || _source != source || _dir != dir) return;
-        final folders = [
-          for (final e in listing.entries)
-            if (e.isFolder && !isHiddenName(e.name)) e,
-        ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
-        setState(() {
-          _entries = folders;
-          // Out of reach is not «no folders inside».
-          _error = folders.isEmpty ? listing.liveError : null;
-        });
-      }
-    } catch (e) {
-      if (mounted && _source == source && _dir == dir) {
-        setState(() => _error = e);
-      }
-    }
-  }
-
-  void _up() {
-    final source = _source;
-    if (source == null) return;
-    if (_dir.isEmpty) {
-      if (widget.sources.length > 1) setState(() => _source = null);
-      return;
-    }
-    final i = _dir.lastIndexOf('/');
-    unawaited(_open(source, i < 0 ? '' : _dir.substring(0, i)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final source = _source;
-    final entries = _entries;
-    Widget row(
-      Key key,
-      IconData icon,
-      String title,
-      VoidCallback onTap, {
-      String? detail,
-    }) => ThingRow(
-      key: key,
-      picture: ThingPicture(icon: icon, size: 40),
-      title: title,
-      detail: detail,
-      trailing: const RowChevron(),
-      onTap: onTap,
-    );
-    final List<Widget> rows;
-    if (source == null) {
-      rows = [
-        for (final s in widget.sources)
-          row(
-            ValueKey('personal-folder-source-${s.id}'),
-            Icons.storage_rounded,
-            l.placeName(s.name),
-            () => _open(s, ''),
-            detail: sourceTwinPlace(l, s, widget.sources),
-          ),
-      ];
-    } else if (_error != null) {
-      rows = [
-        WorkNotice(
-          icon: Icons.cloud_off_outlined,
-          text: l.personalFolderListFailed,
-          textKey: const ValueKey('personal-folder-error'),
-        ),
-      ];
-    } else if (entries == null) {
-      rows = const [WorkWaiting(rows: 4)];
-    } else if (entries.isEmpty) {
-      rows = [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            l.personalFolderNoSubfolders,
-            style: rowDetailStyle(context),
-          ),
-        ),
-      ];
-    } else {
-      rows = [
-        for (final e in entries)
-          row(
-            ValueKey('personal-folder-entry-${e.relPath}'),
-            Icons.folder_outlined,
-            e.name,
-            () => _open(source, e.relPath),
-          ),
-      ];
-    }
-    final canGoUp =
-        source != null && (_dir.isNotEmpty || widget.sources.length > 1);
-    return FormWindow(
-      key: const ValueKey('personal-folder-picker'),
-      place: (source?.id, _dir),
-      padded: false,
-      title: source == null
-          ? l.personalAddFolder
-          : (_dir.isEmpty
-                ? l.placeName(source.name)
-                : '${l.placeName(source.name)} / $_dir'),
-      lead: source == null
-          ? l.personalFolderPickSource
-          : (_dir.isEmpty
-                ? l.personalFolderWholeSource
-                : l.personalFolderPickHint),
-      onUp: canGoUp ? _up : null,
-      onBack: canGoUp ? _up : null,
-      main: source == null
-          ? null
-          : FormAction(
-              key: const ValueKey('personal-folder-ok'),
-              icon: Icons.check_rounded,
-              label: l.personalFolderChoose,
-              onPressed: () =>
-                  Navigator.pop(context, (int.parse(source.id), _dir)),
-            ),
-      children: rows,
-    );
   }
 }
 

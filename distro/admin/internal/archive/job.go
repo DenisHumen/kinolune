@@ -225,6 +225,11 @@ func (m *Manager) do(ctx context.Context, a Archive, job string, st *State) erro
 			return refuse(RefuseMissing)
 		}
 	}
+	// A disk that went away and came back is written again. An archive that is
+	// not mounted is protected all the same.
+	for _, d := range a.data() {
+		_ = showDisk(m.Paths.mount(a), m.Paths.files(a, d.Slot))
+	}
 	// A restore that was cut off comes first, whatever was asked: a sync over
 	// a disk that is half full would forget the rest.
 	if st.Restore != "" {
@@ -346,7 +351,7 @@ func (m *Manager) own(ctx context.Context, dir string) error {
 		}
 		mode := fs.FileMode(0o664)
 		if d.IsDir() {
-			mode = media.Mode().Perm() | fs.ModeSetgid
+			mode = 0o775 | fs.ModeSetgid
 		}
 		if m.Chown != nil {
 			if err := root.Lchown(at, uid, gid); err != nil {

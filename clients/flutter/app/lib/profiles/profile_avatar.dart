@@ -24,6 +24,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
 import '../widgets/round_photo.dart';
+import '../widgets/comes_to_chosen.dart';
 
 /// Pictures for avatars, by index.
 const kProfileAvatarIcons = <IconData>[
@@ -348,37 +349,45 @@ class AvatarPicker extends StatelessWidget {
   /// The room between the chosen disc and its ring.
   static const _ringed = 5.0;
 
-  Widget _row(BuildContext context, String title, List<Widget> children) =>
-      Column(
-        children: [
-          // Read on its own, not glued to the next title (BUG-504).
-          Semantics(
-            container: true,
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: KColors.textSecondary),
-            ),
-          ),
-          const SizedBox(height: 10),
-          // On a TV the line of the focus stands clear of the neighbours.
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: KDensity.of(context).isTv ? 8 : 0,
-            runSpacing: KDensity.of(context).isTv ? 8 : 0,
-            children: [
-              // Every one has the place of the chosen one with its ring: the
-              // chosen one neither drops out of the row nor moves it.
-              for (final child in children)
-                SizedBox.square(
-                  dimension: _side + 2 * _ringed,
-                  child: Center(child: child),
-                ),
-            ],
-          ),
-        ],
-      );
+  Widget _row(
+    BuildContext context,
+    String title,
+    int chosen,
+    List<Widget> children,
+  ) => Column(
+    children: [
+      // Read on its own, not glued to the next title (BUG-504).
+      Semantics(
+        container: true,
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: KColors.textSecondary),
+        ),
+      ),
+      const SizedBox(height: 10),
+      // On a TV the line of the focus stands clear of the neighbours.
+      ComesToChosen(
+        chosen: chosen,
+        count: children.length,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: KDensity.of(context).isTv ? 8 : 0,
+          runSpacing: KDensity.of(context).isTv ? 8 : 0,
+          children: [
+            // Every one has the place of the chosen one with its ring: the
+            // chosen one neither drops out of the row nor moves it.
+            for (final child in children)
+              SizedBox.square(
+                dimension: _side + 2 * _ringed,
+                child: Center(child: child),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -406,7 +415,7 @@ class AvatarPicker extends StatelessWidget {
     );
     return Column(
       children: [
-        _row(context, l.profilesAvatarColor, [
+        _row(context, l.profilesAvatarColor, value.color, [
           for (var i = 0; i < kProfileAvatarColors.length; i++)
             _choice(
               key: ValueKey('profile-avatar-color-$i'),
@@ -419,7 +428,7 @@ class AvatarPicker extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 20),
-        _row(context, l.profilesAvatarPicture, [
+        _row(context, l.profilesAvatarPicture, (value.icon ?? -1) + 1, [
           _choice(
             key: const ValueKey('profile-avatar-icon-none'),
             selected: value.icon == null,

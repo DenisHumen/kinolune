@@ -5,9 +5,12 @@ package samba
 import (
 	"flag"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -82,6 +85,16 @@ func TestGuestReadOnlyMedia(t *testing.T) {
 	gl := lines(strings.SplitN(conf, "[Media]", 2)[0])
 	if !gl["map to guest = Bad User"] || !gl["restrict anonymous = 0"] {
 		t.Errorf("global guest policy:\n%s", conf)
+	}
+}
+
+func TestTimeMachineLimit(t *testing.T) {
+	const line = "fruit:time machine max size = 300G"
+	if l := section(Render(Settings{MacsLimit: 300}), "TimeMachine"); !l[line] {
+		t.Errorf("no %q in %v", line, l)
+	}
+	if strings.Contains(Render(Settings{}), "max size") {
+		t.Error("a limit of nothing")
 	}
 }
 
@@ -187,6 +200,54 @@ func TestFolderNames(t *testing.T) {
 		"Media", "GLOBAL", "homes", "TimeMachine", strings.Repeat("я", 41), "a\"b", "a\\b", "\xff"} {
 		if ValidFolderName(bad) == nil {
 			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// The top of Media answers with the storage that has the most room, the rest
+// for itself (BUG-879). A link to another file system stands for a storage.
+func TestFreeSpaceOfMedia(t *testing.T) {
+	script, err := filepath.Abs("../../../rootfs" + FreeCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := func(p string) uint64 {
+		var st syscall.Statfs_t
+		if err := syscall.Statfs(p, &st); err != nil {
+			t.Skip(err)
+		}
+		return st.Blocks * uint64(st.Bsize) / 1024 //nolint:unconvert,gosec // differs between systems
+	}
+	free := func(p string) uint64 {
+		var st syscall.Statfs_t
+		_ = syscall.Statfs(p, &st)
+		return st.Bavail * uint64(st.Bsize) / 1024 //nolint:unconvert,gosec // differs between systems
+	}
+	top, other := t.TempDir(), "/dev/shm"
+	if total(top) == total(other) {
+		t.Skip("one file system")
+	}
+	if free(top) > free(other) {
+		// The storage has to be the larger one.
+		var err error
+		if top, err = os.MkdirTemp(other, "media"); err != nil {
+			t.Skip(err)
+		}
+		defer os.RemoveAll(top)
+		other = t.TempDir()
+	}
+	if err := os.Mkdir(filepath.Join(top, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(top, "tank")); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[string]uint64{".": total(other), "tank": total(other), "empty": total(top)} {
+		cmd := exec.Command(script, at)
+		cmd.Dir, cmd.Env = top, append(os.Environ(), "MEDIA_TOP="+top)
+		out, err := cmd.Output()
+		if got, _, _ := strings.Cut(string(out), " "); err != nil || got != strconv.FormatUint(want, 10) {
+			t.Errorf("%s: %q, want the size %d (%v)", at, out, want, err)
 		}
 	}
 }

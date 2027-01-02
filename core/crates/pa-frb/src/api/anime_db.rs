@@ -9,7 +9,7 @@
 //! ([`anime_db_refresh`]: the core asks GitHub at most once a day).
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use pa_catalog as c;
 
@@ -64,11 +64,7 @@ impl From<c::AnimeDbInfo> for CoreAnimeDbInfo {
     }
 }
 
-/// The cache directory of the updates: `anime-mappings` next to the
-/// provider cache, shared with the Anime-Lists list.
-pub(crate) fn updates_dir(metadata_cache_dir: &Path) -> PathBuf {
-    metadata_cache_dir.join("anime-mappings")
-}
+pub(crate) use c::anime_run::updates_dir;
 
 fn db(metadata_cache_dir: &str, bundled: Option<String>) -> c::AnimeDb {
     c::AnimeDb::new(
@@ -81,17 +77,6 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-}
-
-/// One update of the anime data at a time: the start-up check, a manual
-/// check and a metadata run share `manifest.json` (read, change, rename).
-static UPDATES: Mutex<()> = Mutex::new(());
-
-/// Holds [`UPDATES`] while `f` refreshes something in the updates
-/// directory.
-pub(crate) fn exclusive<T>(f: impl FnOnce() -> T) -> T {
-    let _guard = UPDATES.lock().unwrap_or_else(|e| e.into_inner());
-    f()
 }
 
 /// What the device uses: the newest valid of the bundled file
@@ -120,18 +105,14 @@ pub fn anime_db_refresh(
         std::time::Duration::from_secs(120),
     );
     let db = db(&metadata_cache_dir, bundled);
-    let outcome = exclusive(|| db.refresh(&transport, now(), force)).map_err(LibraryError::from)?;
+    let outcome = c::anime_run::exclusive(|| db.refresh(&transport, now(), force))
+        .map_err(LibraryError::from)?;
     Ok(match outcome {
         Outcome::Skipped => CoreAnimeDbRefresh::Skipped,
         Outcome::NotModified => CoreAnimeDbRefresh::UpToDate,
         Outcome::Updated { .. } => CoreAnimeDbRefresh::Updated,
     })
 }
-
-/// The title index of the last database loaded, by (origin, tag): building
-/// it takes a moment, a metadata run follows every scan.
-type CachedTitles = ((c::AnimeDbOrigin, String), Arc<c::AnimeTitles>);
-static TITLES: Mutex<Option<CachedTitles>> = Mutex::new(None);
 
 /// The anime database for a metadata run, refreshed first when `update`
 /// is on (at most once a day; a failure keeps what the device has).
@@ -145,23 +126,7 @@ pub(crate) fn titles_for_run(
         bundled.filter(|p| !p.is_empty()).map(PathBuf::from),
     );
     if update {
-        use c::pa_metadata::http::UreqTransport;
-        let transport = UreqTransport::with_timeout(
-            c::pa_metadata::USER_AGENT,
-            std::time::Duration::from_secs(120),
-        );
-        let _ = exclusive(|| db.refresh(&transport, now(), false));
+        c::anime_run::refresh_titles(&db);
     }
-    let info = db.info()?;
-    let key = (info.origin, info.tag);
-    let mut cached = TITLES.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((k, titles)) = cached.as_ref()
-        && *k == key
-    {
-        return Some(titles.clone());
-    }
-    let loaded = db.load().ok().flatten()?;
-    let titles = Arc::new(c::AnimeTitles::new(loaded.entries));
-    *cached = Some(((loaded.info.origin, loaded.info.tag), titles.clone()));
-    Some(titles)
+    c::anime_run::titles(&db)
 }
