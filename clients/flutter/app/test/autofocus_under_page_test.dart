@@ -13,6 +13,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/k_overlays.dart';
+import 'package:kinolune/widgets/liquid_tabs.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -220,5 +221,76 @@ void main() {
     // The name of the row is not read as a part of what is over it.
     expect(find.bySemanticsLabel('above'), findsOneWidget);
     expect(find.bySemanticsLabel('Which'), findsOneWidget);
+  });
+
+  testWidgets('BUG-825: up from the far end of a grid comes to the tabs', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t);
+    final nodes = [
+      for (final n in ['over', 'near', 'chosen', 'far'])
+        FocusNode(debugLabel: n),
+    ];
+    addTearDown(() {
+      for (final n in nodes) {
+        n.dispose();
+      }
+    });
+    final [over, near, chosen, far] = nodes;
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    Widget right(FocusNode n, String label) => Align(
+      alignment: Alignment.centerRight,
+      child: KButton(focusNode: n, label: label, onPressed: () {}),
+    );
+    unawaited(
+      shell
+          .navigatorOf(shell.section)!
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.fromLTRB(40, 90, 40, 40),
+                  children: [
+                    right(over, 'over'),
+                    const SizedBox(height: 20),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: LiquidTabs(
+                        children: [
+                          LiquidTab(
+                            label: 'One',
+                            selected: true,
+                            focusNode: chosen,
+                            onTap: () {},
+                          ),
+                          LiquidTab(
+                            label: 'Two',
+                            selected: false,
+                            focusNode: near,
+                            onTap: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    right(far, 'far'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+    );
+    await settle(t, 8);
+    far.requestFocus();
+    await settle(t, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(chosen.hasPrimaryFocus, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(over.hasPrimaryFocus, isTrue);
   });
 }

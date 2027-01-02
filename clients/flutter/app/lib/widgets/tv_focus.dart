@@ -756,7 +756,7 @@ abstract final class TvFocus {
     ];
     final rows = <ScrollableState>{for (final n in line) ?rowOf(n.context!)};
     if (rowOf(fromCtx) == null && rows.isEmpty && !_intoList(fromCtx, near)) {
-      return null;
+      return _pastChoices(from, near, line) ? near : null;
     }
     for (final row in rows) {
       final last = _lastInRow[row];
@@ -776,6 +776,26 @@ abstract final class TvFocus {
       );
     });
     return line.first;
+  }
+
+  /// Rows of choices (`ComesToChosen`): tabs over a list, answers of a form.
+  static final choices = <FocusNode>{};
+
+  /// Whether Flutter's move would pass [line], a row of choices on the page of
+  /// [from] with none of them right over or under it: from the far end of a
+  /// grid Up went over the tabs to what is above them (BUG-825).
+  static bool _pastChoices(
+    FocusNode from,
+    FocusNode near,
+    List<FocusNode> line,
+  ) {
+    final r = from.rect;
+    return near.ancestors.any(choices.contains) &&
+        !line.any((n) => n.rect.left < r.right && n.rect.right > r.left) &&
+        identical(
+          Scrollable.maybeOf(from.context!, axis: Axis.vertical),
+          Scrollable.maybeOf(near.context!, axis: Axis.vertical),
+        );
   }
 
   /// The element a row beside [near] remembers, one of [nodes].

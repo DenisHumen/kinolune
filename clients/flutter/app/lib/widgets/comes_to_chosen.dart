@@ -32,6 +32,12 @@ class _ComesToChosenState extends State<ComesToChosen> {
     skipTraversal: true,
   );
 
+  @override
+  void initState() {
+    super.initState();
+    TvFocus.choices.add(_row);
+  }
+
   void _entered(bool inside) {
     if (!inside || !TvFocus.byRow || widget.chosen < 0) return;
     final choices = _row.traversalDescendants.toList();
@@ -42,6 +48,7 @@ class _ComesToChosenState extends State<ComesToChosen> {
 
   @override
   void dispose() {
+    TvFocus.choices.remove(_row);
     _row.dispose();
     super.dispose();
   }
