@@ -31,6 +31,8 @@ type fakeRunner struct {
 	missing map[string]bool
 	failOn  string // command name that fails ("probe": the payload probe)
 	binds   map[string]string
+	onBootc func() // what bootc finds when it starts
+	layers  string // podman history of the payload
 	// payload is /usr/share/alpha/version of the payload image; "" means
 	// an image built with the project key (ALPHA_SIGNATURE_POLICY=enforce).
 	payload string
@@ -50,6 +52,12 @@ func (f *fakeRunner) Run(_ context.Context, c Cmd) ([]byte, error) {
 			return []byte("ALPHA_OS_VERSION=45.1\nALPHA_IMAGE_REPO=ghcr.io/denishumen/alpha-os\nALPHA_SIGNATURE_POLICY=enforce\n"), nil
 		}
 		return []byte(f.payload), nil
+	}
+	if c.Name == "podman" && c.Args[0] == "history" {
+		return []byte(f.layers), nil
+	}
+	if (c.Name == "podman" || c.Name == "bootc") && f.onBootc != nil {
+		f.onBootc()
 	}
 	if c.Name == f.failOn {
 		return nil, errors.New("boom")
@@ -74,6 +82,9 @@ func (f *fakeRunner) Run(_ context.Context, c Cmd) ([]byte, error) {
 		if c.Args[0] == "--bind" {
 			// Emulate the bind mount with a symlink.
 			src, dst := c.Args[1], c.Args[2]
+			if src == dst {
+				return nil, nil
+			}
 			if err := os.Remove(dst); err != nil {
 				return nil, err
 			}
@@ -200,7 +211,7 @@ func newSetup(t *testing.T, fixture, js string) setup {
 	}
 	tmp := t.TempDir()
 	root := filepath.Join(tmp, "target")
-	fake := &fakeRunner{t: t, root: root, missing: map[string]bool{}, binds: map[string]string{}}
+	fake := &fakeRunner{t: t, root: root, missing: map[string]bool{}, binds: map[string]string{}, layers: `[{"size":1000000},{"size":300}]`}
 	log := &bytes.Buffer{}
 	in, err := New(a, d, fake, log)
 	if err != nil {
@@ -209,6 +220,8 @@ func newSetup(t *testing.T, fixture, js string) setup {
 	s := setup{in: in, fake: fake, log: log, own: map[string]int{}}
 	in.Root = root
 	in.WorkDir = tmp
+	in.TmpDir = t.TempDir()
+	in.TmpFree = func(string) int64 { return 2000000 }
 	in.Version = "test"
 	in.Now = func() time.Time { return time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC) }
 	n := 0
@@ -375,7 +388,7 @@ func TestRunFullInstall(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	got := strings.Join(names, " ")
-	want := "podman lsblk wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs udevadm mount mount mount podman " +
+	want := "podman lsblk wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs udevadm mount mount mount podman podman " +
 		"blkid blkid blkid btrfs cp mount chpasswd setfiles umount umount umount umount sync"
 	if got != want {
 		t.Errorf("command order:\n got %s\nwant %s", got, want)
@@ -385,7 +398,7 @@ func TestRunFullInstall(t *testing.T) {
 	if probe != "podman run --rm --pull=never --entrypoint cat ghcr.io/denishumen/alpha-os:stable /usr/share/alpha/version" {
 		t.Errorf("payload probe: %s", probe)
 	}
-	bootc := s.fake.cmds[15]
+	bootc := s.fake.cmds[16]
 	line := bootc.String()
 	for _, w := range []string{"--pull=never", "--target-imgref ghcr.io/denishumen/alpha-os:stable",
 		"--enforce-container-sigpolicy", "--skip-finalize", "--karg console=ttyS0,115200", "--root-ssh-authorized-keys"} {
@@ -492,7 +505,7 @@ func TestRunFullInstall(t *testing.T) {
 	}
 
 	// SELinux relabel covers what we wrote.
-	sf := s.fake.cmds[23]
+	sf := s.fake.cmds[24]
 	if sf.Name != "setfiles" || sf.Args[2] != dep || !strings.Contains(strings.Join(sf.Args, " "), "etc/shadow") ||
 		sf.Args[len(sf.Args)-1] != filepath.Join(dep, "var") {
 		t.Errorf("setfiles: %s", sf)
@@ -617,6 +630,44 @@ func TestRunBootcFailureUnmounts(t *testing.T) {
 	last := s.fake.cmds[len(s.fake.cmds)-1]
 	if last.Name != "sync" {
 		t.Errorf("target not unmounted after a failure, last command %s", last)
+	}
+}
+
+// BUG-931: the live system has a fifth of the memory for /var/tmp, and bootc unpacks layers of
+// gigabytes there. Those go to the disk, and nothing of them stays on it.
+func TestBigTemporaryFilesAreOnTheTarget(t *testing.T) {
+	for _, c := range []struct {
+		name, layers, fail string
+		onDisk             bool
+	}{
+		{"fits", `[{"size":1000000},{"size":300}]`, "", false},
+		{"too big", `[{"size":300},{"size":1900000}]`, "", true},
+		{"unknown", `no such image`, "", true},
+		{"bootc fails", `[{"size":1900000}]`, "podman", true},
+	} {
+		s := newSetup(t, "04-qemu-ci", qemuAnswers)
+		s.fake.failOn, s.fake.layers = c.fail, c.layers
+		want, seen := s.in.TmpDir, ""
+		dir := filepath.Join(s.in.Root, ".install-tmp")
+		if c.onDisk {
+			want = dir
+		}
+		s.fake.onBootc = func() {
+			seen, _ = filepath.EvalSymlinks(s.in.TmpDir)
+			_ = os.WriteFile(filepath.Join(s.in.TmpDir, "container_images_1"), []byte("layer"), 0o600)
+		}
+		if err := s.in.Run(context.Background()); (err == nil) != (c.fail == "") {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if seen != want {
+			t.Errorf("%s: /var/tmp of bootc is %q, want %s", c.name, seen, want)
+		}
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Errorf("%s: %s stays on the installed system", c.name, dir)
+		}
+		if len(s.fake.binds) != 0 {
+			t.Errorf("%s: still mounted: %v", c.name, s.fake.binds)
+		}
 	}
 }
 

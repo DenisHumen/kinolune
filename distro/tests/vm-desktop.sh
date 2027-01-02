@@ -26,6 +26,9 @@
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
 #      only these steps: tv switch crash secret cec boot login server update night noscreen rescue
 #      rollback;
+#      INSTALLED=disk.raw takes the system that iso-boot.sh installed from the ISO with START=tv and
+#      SSH_KEY (UEFI, a person with a password) instead of an image written to a disk; nothing is
+#      built, the updates are the images of the last run, and its version has to be that of v1;
 #      BROKEN="session login app" are the broken updates of the last step.
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
@@ -40,9 +43,16 @@ VM_REPO="10.0.2.2:${REGISTRY_PORT}/alpha-os-desktop"
 V1="0.0.4-test.1"
 V2="0.0.4-test.2"
 V3="0.0.4-test.3-broken"
+INSTALLED="${INSTALLED:-}"
 read -r -a BROKEN <<< "${BROKEN:-session login app}"
 PASSWORD=kinotest
 TV_USER=viewer
+NAME=kinolune-tv
+DISK="${WORK_DIR}/disk.raw"
+if [[ -n "${INSTALLED}" ]]; then # the person and the password of iso-boot.sh
+    PASSWORD=smoke-test-pw TV_USER=tester NAME=kinolune-iso DISK="$(realpath "${INSTALLED}")" SKIP_BUILD=1
+    export VM_UEFI=1
+fi
 SWITCH_LIMIT="${SWITCH_LIMIT:-10}"
 SHOTS="${SHOTS:-}"
 export VM_SCREEN="${VM_SCREEN:-1920x1080}"
@@ -68,6 +78,7 @@ absent() {
 us() { vm "systemd-run --quiet --user --machine=${TV_USER}@.host --pipe --wait --collect $*"; }
 scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
 shot() { [[ -z "${SHOTS}" ]] || { mkdir -p "${SHOTS}" && scr shot "$(cd "${SHOTS}" && pwd)/$1.png"; }; }
+typed() { sed 's/./& /g; s/- /minus /g' <<< "${PASSWORD}"; } # one key per letter
 step() { [[ -z "${ONLY:-}" || " ${ONLY} " == *" $1 "* ]]; }
 
 cleanup() {
@@ -177,16 +188,27 @@ if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     ENGINE="${ENGINE}" "${DISTRO_DIR}/desktop/tests/image-test.sh" "${LOCAL_REPO}:v1"
     push v1
     "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:e2e" "${VM_REPO}:e2e" \
-        "${WORK_DIR}/disk.raw" "${KEY}.pub"
+        "${DISK}" "${KEY}.pub"
 fi
 if ! vm true 2>/dev/null; then
-    "${DISTRO_DIR}/scripts/run-vm.sh" "${WORK_DIR}/disk.raw"
+    "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
 fi
 wait_for 420 "SSH (see ${WORK_DIR}/serial.log)" vm true
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
 # HEALTH_WAIT: alpha-health-lib.sh reads the file after it has used ALPHA_HEALTH_WAIT.
 vm "mkdir -p /etc/alpha && echo HEALTH_WAIT=90 > /etc/alpha/health.conf"
+if [[ -n "${INSTALLED}" ]] && ! grep -qF "${VM_REPO}:e2e" <<< "$(vm "bootc status --format json")"; then
+    # It follows the public channel and wants a signature; the registry of the test has none.
+    push v1
+    vm "python3 -c 'import json
+p = \"/etc/containers/policy.json\"
+j = json.load(open(p))
+j[\"transports\"].setdefault(\"docker\", {})[\"10.0.2.2:${REGISTRY_PORT}\"] = [{\"type\": \"insecureAcceptAnything\"}]
+json.dump(j, open(p, \"w\"), indent=1)'"
+    vm "bootc switch --quiet ${VM_REPO}:e2e" >/dev/null
+    reboot_vm
+fi
 
 # --- 1. power on -> TV mode ------------------------------------------------------------------
 if step tv; then
@@ -196,7 +218,7 @@ if step tv; then
         || die "the session on the screen is not ${TV_USER}'s"
     [[ "$(vm "systemctl is-enabled plasma-setup.service" || true)" == masked ]] || die "plasma-setup is not masked"
     absent "the login screen is running" "pgrep -f plasma-login-greete[r]"
-    [[ "$(vm hostname)" == kinolune-tv ]] || die "the machine is called $(vm hostname)"
+    [[ "$(vm hostname)" == "${NAME}" ]] || die "the machine is called $(vm hostname)"
     remotes="$(vm "flatpak remotes --system --columns=name,url")"
     [[ "${remotes}" == flathub*https://dl.flathub.org/repo/ && "$(wc -l <<< "${remotes}")" == 1 ]] \
         || die "the sources of programs are not Flathub alone: ${remotes}"
@@ -224,7 +246,7 @@ if step switch; then
     sleep 4
     shot 03-desktop-menu
     scr key esc
-    [[ "$(lock)" == "b false" ]] || die "a user without a password can lock the screen"
+    [[ -n "${INSTALLED}" || "$(lock)" == "b false" ]] || die "a user without a password can lock the screen"
     select_session tv
     wait_for 60 "TV mode" in_tv
     sleep 10
@@ -368,12 +390,13 @@ fi
 # --- login screen instead of automatic login -----------------------------------------------------
 if step login; then
     vm "mkdir -p /etc/kinolune && echo KINOLUNE_AUTOLOGIN=no > /etc/kinolune/session.conf"
-    reboot_vm
-    wait_for 180 "TV mode: nobody has a password for the login screen" in_tv
-    journal_has "-u kinolune-session-user" "is ignored: no user has a password" || die "no word about the ignored setting"
-    log "OK automatic login stays while nobody has a password"
-
-    vm "echo ${TV_USER}:${PASSWORD} | chpasswd"
+    if [[ -z "${INSTALLED}" ]]; then
+        reboot_vm
+        wait_for 180 "TV mode: nobody has a password for the login screen" in_tv
+        journal_has "-u kinolune-session-user" "is ignored: no user has a password" || die "no word about the ignored setting"
+        log "OK automatic login stays while nobody has a password"
+        vm "echo ${TV_USER}:${PASSWORD} | chpasswd"
+    fi
     reboot_vm
     wait_for 120 "the login screen" vm "pgrep -f plasma-login-greete[r]"
     wait_for 60 "a picture" lit
@@ -384,7 +407,7 @@ if step login; then
     sleep 3
     shot 11-login-screen
     # shellcheck disable=SC2046 # one key per letter
-    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    scr key $(typed) ret
     wait_for 60 "TV mode after the password" in_tv
     # Switching does not ask for the password again.
     select_session desktop
@@ -402,11 +425,12 @@ if step login; then
     scr key shift
     sleep 3
     # shellcheck disable=SC2046
-    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    scr key $(typed) ret
     sleep 5
     [[ "$(us "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive")" == "b false" ]] \
         || die "the password does not unlock the screen"
-    vm "passwd -l ${TV_USER} >/dev/null; rm /etc/kinolune/session.conf"
+    [[ -n "${INSTALLED}" ]] || vm "passwd -l ${TV_USER} >/dev/null"
+    vm "rm /etc/kinolune/session.conf"
     reboot_vm
     wait_for 180 "TV mode" in_tv
     log "OK automatic login off -> the login screen lets in with the password once, locking works, health checks pass"
@@ -576,7 +600,7 @@ if step rescue; then
     scr key a n n a ret
     sleep 2
     # shellcheck disable=SC2046 # one key per letter
-    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    scr key $(typed) ret
     sleep 5
     scr key ret # «Press Enter for maintenance»
     sleep 2

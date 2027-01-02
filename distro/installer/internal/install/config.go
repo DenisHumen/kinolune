@@ -138,6 +138,9 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 
 	fstab := fmt.Sprintf("# Kinolune OS installer: /var is the btrfs subvolume %s (snapshots before updates)\n"+
 		"UUID=%s /var btrfs subvol=/%s,compress=zstd:1 0 0\n", VarSubvolume, uuids[LabelRoot], VarSubvolume)
+	if a.Desktop() {
+		fstab += fstabRoot
+	}
 	var pool *InstallInfoPool
 	if data, ok := in.Layout.Part(LabelData); ok {
 		pool = &InstallInfoPool{Name: a.Disk.DataPool, Mountpoint: data.Mountpoint, UUID: uuids[LabelData]}
