@@ -84,9 +84,7 @@ void main() {
           expect(screen.contains(r.bottomRight), isTrue, reason: '$k $r');
         }
         expect(find.byKey(ValueKey('tv-found-$lines')), findsNothing);
-        // One «Down» from the bar is the first of them.
-        await pressKey(t, LogicalKeyboardKey.arrowDown);
-        await settle(t, 4);
+        // BUG-816: the first of them is lit by itself.
         final at = FocusManager.instance.primaryFocus!.context!;
         expect(
           find.descendant(
@@ -126,8 +124,6 @@ void main() {
 
   testWidgets('«OK» on a found one connects it', (t) async {
     final s = await open(t, 'ru', 1, Section.home, discovery: _found);
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
-    await settle(t, 4);
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 14);
     // A media server of the network asks nothing.
