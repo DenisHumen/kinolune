@@ -3,9 +3,9 @@
 // BUG-819: the page of a personal library always shows a remote where it is:
 // «Add a folder» while it is empty, its first video once it has some.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
-import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -57,6 +57,10 @@ void main() {
     await settle(t, 8);
   }
 
+  final page = find.byWidgetPredicate((w) {
+    final k = w.key;
+    return k is ValueKey<String> && k.value.startsWith('personal-library-page');
+  });
   final add = find.widgetWithText(KButton, l.personalAddFolder);
   final tiles = find.byWidgetPredicate((w) {
     final k = w.key;
@@ -68,6 +72,15 @@ void main() {
   testWidgets('the first video, when the videos have come', (t) async {
     final personal = await open(t);
     expect(on(add), isTrue, reason: 'an empty library');
+    // Somebody looked at the button in the corner first: the focus went back
+    // there.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(on(add), isFalse);
+    expect(on(page), isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(t, 2);
+    expect(on(add), isTrue);
     await fill(t, personal);
     expect(add, findsNothing);
     expect(on(tiles.first), isTrue);
@@ -85,13 +98,35 @@ void main() {
 
   testWidgets('somebody at the menu of the app stays there', (t) async {
     final personal = await open(t);
-    final menu = find.byKey(const ValueKey('nav-settings'));
-    Focus.of(
-      t.element(find.descendant(of: menu, matching: find.byType(Icon)).first),
-    ).requestFocus();
-    await settle(t, 2);
-    expect(on(menu), isTrue);
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle(t, 2);
+    }
+    final menu = FocusManager.instance.primaryFocus;
+    expect(on(page), isFalse);
     await fill(t, personal);
-    expect(on(menu), isTrue);
+    expect(FocusManager.instance.primaryFocus, same(menu));
+  });
+
+  testWidgets('a library made with a remote, pressed fast', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final personal = FakePersonalMedia();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.personal),
+    );
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('personal-create')).first);
+    await settle(t, 6);
+    await t.enterText(find.byType(EditableText).last, 'Beach');
+    await settle(t, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump(const Duration(milliseconds: 30));
+    await t.tap(find.byKey(const ValueKey('personal-lock-none')));
+    await t.pump(const Duration(milliseconds: 30));
+    await t.tap(find.byKey(const ValueKey('personal-lock-ok')));
+    await settle(t, 10);
+    expect(page, findsOneWidget);
+    expect(on(add), isTrue);
   });
 }
