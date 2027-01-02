@@ -16,6 +16,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/mediaproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
 type filmsHelper struct{ asked []privhelper.Request }
@@ -101,9 +102,10 @@ func TestFilmsPlace(t *testing.T) {
 	withAccounts(e)
 	media := e.srv.Media
 	e.srv.FirstSteps = t.TempDir() + "/steps.json"
+	patient := true
 	first := func(settled bool, libraries int, why string) {
 		t.Helper()
-		if got, err := e.srv.firstFilms(t.Context(), "uk"); got != settled || len(list) != libraries {
+		if got, err := e.srv.firstFilms(t.Context(), "uk", patient); got != settled || len(list) != libraries {
 			t.Errorf("%s: %v %v %v", why, got, err, list)
 		}
 	}
@@ -122,4 +124,44 @@ func TestFilmsPlace(t *testing.T) {
 	e.srv.FirstSteps = t.TempDir() + "/steps.json"
 	list = []map[string]any{{"path": "/var/srv/media/tank/Music", "content": "music"}}
 	first(true, 1, "set up already")
+
+	// Empty disks beside the system disk: their storage comes first (BUG-856).
+	empty := system.Drive{ID: "big", Size: 4e12, Devices: []string{"/dev/sda"}, Blocks: []system.Block{{Device: "/dev/sda"}}}
+	full := system.Drive{ID: "old", Size: 4e12, Devices: []string{"/dev/sdb"}, Blocks: []system.Block{{Device: "/dev/sdb", FSType: "ntfs"}}}
+	stick := system.Drive{ID: "stick", Size: 64e9, Removable: true, Devices: []string{"/dev/sdc"}, Blocks: []system.Block{{Device: "/dev/sdc"}}}
+	fresh := func(drives ...system.Drive) {
+		e.srv.FirstSteps, list = t.TempDir()+"/steps.json", nil
+		e.srv.Disks = &filmDisks{Disks: e.srv.Disks, drives: drives}
+	}
+	home, big := storage.Pool{Name: "home", System: true}, storage.Pool{Name: "media"}
+	path := func(want string) {
+		t.Helper()
+		if len(list) != 1 || list[0]["path"] != want {
+			t.Errorf("%v, not %s", list, want)
+		}
+	}
+	pools = []storage.Pool{home}
+	fresh(full, stick)
+	first(true, 1, "nothing to wait for")
+	path("/var/srv/media/home/Фільми")
+	fresh(empty)
+	first(false, 0, "an empty disk waits")
+	pools = []storage.Pool{home, big}
+	first(true, 1, "it is a storage now")
+	path("/var/srv/media/media/Фільми")
+	pools = []storage.Pool{home}
+	fresh(empty)
+	patient = false
+	first(true, 1, "nobody made one")
+	path("/var/srv/media/home/Фільми")
+}
+
+// filmDisks has the drives it is told.
+type filmDisks struct {
+	Disks
+	drives []system.Drive
+}
+
+func (d *filmDisks) List(context.Context) (system.DiskReport, error) {
+	return system.DiskReport{Drives: d.drives}, nil
 }
