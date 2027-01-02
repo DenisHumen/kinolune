@@ -64,7 +64,11 @@ class TwitchAppChatPanel extends StatefulWidget {
     this.onAddressed,
     this.links,
     this.linkCount = 0,
+    this.remote = false,
   });
+
+  /// [TwitchChatPanel.remote].
+  final bool remote;
 
   final ChatFeed feed;
   final VoidCallback? onReopen;
@@ -236,6 +240,7 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
         onAddressed: widget.onAddressed,
         links: widget.links,
         linkCount: widget.linkCount,
+        remote: widget.remote,
         notice: noted ? const HistoryNote() : null,
         accountLogin: account?.login,
         hasHistory: history ? (who) => _hasTalk(services, who) : null,
