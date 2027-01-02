@@ -7,7 +7,7 @@
 
 - Мини-ПК: процессор Intel или AMD, от 4 ГБ памяти (в покое занято 0,6 ГБ, с Immich до 2,6), диск от 40 ГБ. **Диск будет стёрт.**
 - Кабель к роутеру, флешка от 4 ГБ, на время установки монитор и клавиатуру. Без них тоже можно: на экране есть адрес и PIN для телефона.
-- Образ `.iso`: последний зелёный запуск [distro-iso](https://github.com/DenisHumen/kinolune/actions/workflows/distro-iso.yml) на `main`, внизу страницы файл `kinolune-os-iso-…`. Скачивается архивом `.zip`, хранится 7 дней. Образ на kinolune.com старее: в нём ещё нет хранилища на диске системы.
+- Образ `.iso`: [№163](https://github.com/DenisHumen/kinolune/actions/runs/53260286660), проверен целиком на одном диске, можно скачать до 9 января. Позже — последний зелёный запуск [distro-iso](https://github.com/DenisHumen/kinolune/actions/workflows/distro-iso.yml) на `main`, внизу страницы файл `kinolune-os-iso-…`. Скачивается архивом `.zip`, хранится 7 дней. Образ на kinolune.com старее: в нём ещё нет хранилища на диске системы.
 
 Драйверы проверены по составу образа (2027-01-02): сеть Intel до 2,5 Гбит (igc, e1000e), Realtek (r8169, r8152), Wi-Fi Intel, MediaTek, Realtek и Qualcomm, NVMe, SATA, eMMC, видео Intel и AMD, микрокод процессоров. Перекодирование на видеочипе есть для Intel; на AMD кодирует процессор (DIST-038).
 
