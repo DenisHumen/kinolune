@@ -9,6 +9,7 @@ import { store } from '../store.js';
 import { art, blank, button, confirmDialog, copyButton, dialog, h, icon, live, panel, t, toast } from '../ui.js';
 import { day } from './files-api.js';
 import { addressOf, qrOf, serverAddress } from './home-jobs.js';
+import { accountPanel } from './library-account.js';
 import { ask, MEDIA } from './library-ask.js';
 import { mediaError } from './library-parts.js';
 
@@ -98,5 +99,5 @@ export function devices(body, ctx) {
     const list = connected();
     if (!list.length) return blank({ art: art.router(), title: t('library.dev_none'), text: t('library.dev_none_text'), action: more('primary') });
     return panel({ title: t('library.dev_title'), tools: more(), testid: 'library-devices' }, h('ul.facts', list.map((d) => row(d, ctx))), h('p.mut', t('library.dev_private')));
-  }, { title: t('library.dev_failed'), text: mediaError })));
+  }, { title: t('library.dev_failed'), text: mediaError })), accountPanel(ctx));
 }

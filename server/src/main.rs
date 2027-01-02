@@ -285,8 +285,10 @@ fn run(config: &Config) -> Result<(), pa_server::Error> {
         let compat = server.compat().start();
         // SUB-030: one anonymous mark a day, once the administrator was told.
         let count = server.install_count().start();
+        // SUB-044: the family of the account the server is signed in to.
+        let account = server.account().start();
         let result = server.run(shutdown_signal()).await;
-        for task in [compat, count].into_iter().flatten() {
+        for task in [compat, count, account].into_iter().flatten() {
             task.abort();
         }
         result

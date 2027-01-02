@@ -68,6 +68,8 @@ var allowed = []struct{ methods, path string }{
 	{"GET", "system/network"},
 	{"PUT", "system/name"},
 	{"GET PUT", "system/language"},
+	{"GET PUT DELETE", "system/account"},
+	{"POST DELETE", "system/account/sign-in"},
 	{"GET", "transcode/hwaccel"},
 	{"POST", "transcode/hwaccel/test"},
 	// People and their devices: a code to sign a phone in.

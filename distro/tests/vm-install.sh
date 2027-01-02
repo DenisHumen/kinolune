@@ -68,6 +68,10 @@ NVME_SERIAL="alphatarget"
 VM_ENCRYPT="${VM_ENCRYPT:-0}"
 [[ "${VM_ENCRYPT}" == 0 || "${VM_TPM:-0}" == 1 ]] || die "VM_ENCRYPT=1 needs VM_TPM=1"
 TARGET_SIZE="${TARGET_SIZE:-40G}"
+# The storage beside the system. With more disks step 5b builds "media" from them, so this one has
+# another name; alone it is called as the installer calls it.
+SYSTEM_POOL=home
+[[ "${ONLY_ONE_DISK:-0}" != 1 ]] || SYSTEM_POOL=media
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 
 # Fedora's 2 MB firmware has no TPM drivers and measures nothing: with a TPM take the 4 MB one,
@@ -263,12 +267,12 @@ vm chmod 0755 /root/alpha-installer
 TARGET_BY_ID="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_${NVME_SERIAL}"
 vm test -e "${TARGET_BY_ID}" || die "${TARGET_BY_ID} not found in the installer VM"
 PUB="$(cat "${KEY}.pub")"
-python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" "${VM_ENCRYPT}" <<'EOF'
+python3 - "${W}/answers.json" "${TARGET_BY_ID}" "${VM_REPO}:dev" "${PUB}" "${VM_ENCRYPT}" "${SYSTEM_POOL}" <<'EOF'
 import json, sys
-path, disk, ref, pub, encrypt = sys.argv[1:]
+path, disk, ref, pub, encrypt, pool = sys.argv[1:]
 a = {
     "version": 1,
-    "disk": {"path": disk, "data_partition": True, "root_size_gib": 20, "data_pool": "media"},
+    "disk": {"path": disk, "data_partition": True, "root_size_gib": 20, "data_pool": pool},
     "hostname": "kinolune-test",
     "user": {"name": "admin", "full_name": "Test admin", "password": "kinolune-test-pw",
              "ssh_authorized_keys": [pub]},
@@ -339,10 +343,10 @@ check "hostname" test "$(vm hostname)" = kinolune-test
 check "/ is btrfs" test "$(vm findmnt -no FSTYPE /sysroot)" = btrfs
 check "/var is the @var subvolume" grep -q "subvol=/@var" <<< "$(vm findmnt -no OPTIONS /var)"
 source_of() { vm "findmnt -no SOURCE $1" | sed 's/\[.*//'; }
-check "the rest of the disk is a storage" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
-check "its media folder is in Media" test "$(source_of /var/srv/media/media)" = "$(source_of /var/srv/pools/media)"
-check "the personal folders are on it" test "$(source_of /var/srv/users)" = "$(source_of /var/srv/pools/media)"
-check "the copies of Macs are on it" test "$(source_of /var/srv/timemachine)" = "$(source_of /var/srv/pools/media)"
+check "the rest of the disk is a storage" test "$(vm findmnt -no FSTYPE /var/srv/pools/${SYSTEM_POOL})" = btrfs
+check "its media folder is in Media" test "$(source_of "/var/srv/media/${SYSTEM_POOL}")" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
+check "the personal folders are on it" test "$(source_of /var/srv/users)" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
+check "the copies of Macs are on it" test "$(source_of /var/srv/timemachine)" = "$(source_of /var/srv/pools/${SYSTEM_POOL})"
 check "/boot is ext4" test "$(vm findmnt -no FSTYPE /boot)" = ext4
 # BUG-310: with an automount over it, /boot can go away before the update is written.
 check "no automount over /boot" test "$(vm 'systemctl is-enabled boot.automount; systemctl is-active boot.automount' | tr '\n' ' ')" = "masked inactive "
@@ -355,7 +359,7 @@ check "admin's ~/.ssh labeled ssh_home_t" grep -q ssh_home_t <<< "$(vm ls -dZ /v
 check "admin logs in with the SSH key" test "$(vm_as admin whoami)" = admin
 check "admin home is owned by admin" test "$(vm stat -c %U /var/home/admin)" = admin
 check "NetworkManager connection active" grep -q '^kinolune-lan:' <<< "$(vm nmcli -t -f NAME,DEVICE connection show --active)"
-check "install.json" python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hostname"]=="kinolune-test" and d["data_pool"]["name"]=="media" and d["first_boot"], d' \
+check "install.json" python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hostname"]=="kinolune-test" and d["data_pool"]["name"]==sys.argv[1] and d["first_boot"], d' "${SYSTEM_POOL}" \
     <<< "$(vm cat /var/lib/alpha/install.json)"
 check "SELinux enforcing" test "$(vm getenforce)" = Enforcing
 check "/etc/hostname labeled" grep -q hostname_etc_t <<< "$(vm ls -Z /etc/hostname)"
@@ -396,7 +400,7 @@ fi
 if [[ "${VM_ENCRYPT}" == 1 ]]; then
     # It came up over SSH without anybody at the console: the TPM opened the disk.
     check "the system is on the encrypted volume" test "$(source_of /sysroot) $(source_of /var)" = "/dev/mapper/kinolune-root /dev/mapper/kinolune-root"
-    check "the data partition is encrypted too" test "$(source_of /var/srv/pools/media)" = /dev/mapper/kinolune-data
+    check "the data partition is encrypted too" test "$(source_of /var/srv/pools/${SYSTEM_POOL})" = /dev/mapper/kinolune-data
     check "both partitions are LUKS" test "$(vm "blkid -s TYPE -o value /dev/nvme0n1p3 /dev/nvme0n1p4" | tr '\n' ' ')" = "crypto_LUKS crypto_LUKS "
     check "TRIM goes through to the disk" vm "dmsetup table kinolune-root | grep -q allow_discards"
     check "the key files are for root alone" test "$(vm "stat -c '%a %U' /etc/cryptsetup-keys.d /etc/cryptsetup-keys.d/*" | tr '\n' ' ')" = "700 root 600 root 600 root "
@@ -427,7 +431,7 @@ if [[ "${VM_ENCRYPT}" == 1 ]]; then
     }
     after_key() {
         check "$1: started with the recovery key" test "$(source_of /sysroot)" = /dev/mapper/kinolune-root
-        check "$1: the data partition is there too" test "$(source_of /var/srv/pools/media)" = /dev/mapper/kinolune-data
+        check "$1: the data partition is there too" test "$(source_of /var/srv/pools/${SYSTEM_POOL})" = /dev/mapper/kinolune-data
         check "$1: the TPM has got its key again" grep -q "opens it at the start" <<< "$(vm /usr/libexec/alpha/kinolune-disk-key status)"
         vm systemctl reboot || true
         sleep 20

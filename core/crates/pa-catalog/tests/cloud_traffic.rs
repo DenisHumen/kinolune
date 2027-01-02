@@ -7,6 +7,8 @@
 
 #[path = "support/family.rs"]
 mod family;
+// Shared with the tests of the account.
+#[allow(dead_code)]
 #[path = "support/sync_api.rs"]
 mod sync_api;
 

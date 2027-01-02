@@ -5,7 +5,7 @@
 import { ApiError, del, post, put } from '../api.js';
 import { store } from '../store.js';
 import {
-  bar, buildDate, button, bytes, confirmDialog, currentLang, date, dateTime, errText, facts, failed, field, ghosts, h, icon, keepFocus, osFullName, osVersion, panel,
+  bar, buildDate, button, bytes, confirmDialog, currentLang, date, dateTime, errText, facts, failed, field, fold, ghosts, h, has, icon, keepFocus, osFullName, osVersion, panel,
   percent, say, select, settingRow, spinner, t, toast, updErrText, when,
 } from '../ui.js';
 import { confirmed, shareOf, wait } from './server-power.js';
@@ -110,12 +110,15 @@ function line(s, u, btn) {
 
 /** What went wrong last time, above everything: what failed, that files are safe, what to do. */
 function troubles(s, u) {
-  const card = (title, text, testid) => h('section.cause', { 'data-testid': testid }, h('h2', title), text ? h('p', text) : null);
+  // The system's own words are English and long: they are for whoever helps.
+  const card = (title, text, testid, raw) => h('section.cause', { 'data-testid': testid }, h('h2', title), text ? h('p', text) : null, raw ? fold(t('upd.raw'), h('pre.code', raw)) : null);
+  const e = u.last_error;
+  const said = e && e.code && has(`upd.err.${e.code}`);
   const la = s.last_apply;
   return [
-    u.last_error ? card(failWord(u.last_error.op), `${updErrText(u.last_error)} ${t('upd.fail.safe')}`, 'upd-error') : null,
+    e ? card(failWord(e.op), `${said ? updErrText(e) : t('upd.fail.later')} ${t('upd.fail.safe')}`, 'upd-error', said ? '' : e.message) : null,
     la?.result === 'not-booted' ? card(t('upd.not_booted', { v: fullName(la) }), t('upd.not_booted_text')) : u.failed && u.available ? card(t('upd.failed_title', { v: fullName(u.available) }), t('upd.failed_text')) : null,
-    s.bootc_error ? card(t('upd.bootc'), s.bootc_error) : null,
+    s.bootc_error ? card(t('upd.bootc'), t('upd.fail.later'), 'upd-bootc', s.bootc_error) : null,
     u.state === 'rollback-queued' ? card(t('upd.state.rollback-queued'), t('upd.rollback_queued')) : null,
   ];
 }

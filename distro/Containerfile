@@ -82,11 +82,14 @@ ARG MEDIA_JOBS=4
 # is in no layer and no history. Engines do not look at secrets when they reuse a layer:
 # MEDIA_KEY says whether there is one.
 ARG MEDIA_KEY=none
+# SUB-044: where the server signs in to the owner's account; empty: it has no sign-in.
+ARG KINOLUNE_ACCOUNT_URL=
 RUN --mount=type=secret,id=tmdb \
     --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
     --mount=type=cache,id=alpha-media-target,target=/src/target \
     cd /src && echo "TMDB key: ${MEDIA_KEY}" && \
     CARGO_PA_TMDB_API_KEY="$(cat /run/secrets/tmdb 2>/dev/null || true)" \
+    KINOLUNE_ACCOUNT_URL="${KINOLUNE_ACCOUNT_URL}" \
     CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
     cargo build --locked --release -j "${MEDIA_JOBS}" -p pa-server --features twitch --bin alpha-media && \
     install -D -m 0755 target/release/alpha-media /out/alpha-media

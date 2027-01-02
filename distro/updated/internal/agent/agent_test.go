@@ -399,8 +399,8 @@ func TestChannelThatCannotBeReachedIsTakenBack(t *testing.T) {
 	e.fb.SetFail("switch ghcr.io/denishumen/alpha-os:beta", "connection refused")
 	e.settings(settings.Patch{Channel: ptr("beta")})
 	e.a.Wait()
-	if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Code != "" {
-		t.Fatalf("a failed network has the code of an empty channel: %+v", le)
+	if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Code != CodeOffline {
+		t.Fatalf("a failed network has its own code: %+v", le)
 	}
 	e.restart()
 	if got := e.a.Settings().Channel; got != "stable" {

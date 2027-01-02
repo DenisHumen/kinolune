@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +72,11 @@ const (
 	// CodeEmpty: nothing was published on the channel (OpError.Version is
 	// its name) yet; the system stays on the one it was on (BUG-776).
 	CodeEmpty = "channel-empty"
+	// CodeOffline: the registry cannot be reached. CodeNoSpace: the system
+	// disk is full. CodeSignature: the image does not carry our signature.
+	CodeOffline   = "offline"
+	CodeNoSpace   = "no-space"
+	CodeSignature = "signature"
 )
 
 // versionError: the version the person agreed to is not the one that could
@@ -165,8 +171,29 @@ func (a *Agent) opError(op string, err error) *OpError {
 	var v versionError
 	if errors.As(err, &v) {
 		e.Code, e.Version = v.code, v.version
+		return e
 	}
+	e.Code = knownCause(e.Message)
 	return e
+}
+
+// knownCause names the causes a person can do something about; bootc and the
+// registry client tell them only in English words. Empty: the words are shown.
+func knownCause(message string) string {
+	m := strings.ToLower(message)
+	for _, c := range []struct {
+		code  string
+		words []string
+	}{
+		{CodeNoSpace, []string{"no space left on device", "disk quota exceeded"}},
+		{CodeSignature, []string{"signature was required", "no signature exists", "invalid signature", "source image rejected"}},
+		{CodeOffline, []string{"no such host", "dial tcp", "network is unreachable", "no route to host", "connection refused", "connection reset", "i/o timeout", "tls handshake timeout", "temporary failure in name resolution"}},
+	} {
+		if slices.ContainsFunc(c.words, func(w string) bool { return strings.Contains(m, w) }) {
+			return c.code
+		}
+	}
+	return ""
 }
 
 // ApplyRecord remembers the last applied update across the reboot.

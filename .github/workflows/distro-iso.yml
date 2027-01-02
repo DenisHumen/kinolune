@@ -60,6 +60,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           # The project's TMDB key (DEC-008, BUG-775); a pull request from a fork has none.
           PA_TMDB_API_KEY: ${{ secrets.PA_TMDB_API_KEY }}
+          # SUB-044: the same address as in packaging/server.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             [ -n "$PA_TMDB_API_KEY" ] || { echo "::error::The secret PA_TMDB_API_KEY is missing: the server would find no posters"; exit 1; }

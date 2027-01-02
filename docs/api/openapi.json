@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.34"
+    "version": "1.35"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -6404,6 +6404,290 @@
         }
       }
     },
+    "/api/v1/system/account": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The server in the Kinolune account of its owner.",
+        "description": "For administrators.",
+        "operationId": "account",
+        "responses": {
+          "200": {
+            "description": "How the server and the account stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Answers what joining the family of the account waits for.",
+        "description": "For administrators.",
+        "operationId": "accountAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How they stand now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Signs the server out of the account.",
+        "description": "The devices it knows stay. For administrators.",
+        "operationId": "accountSignOut",
+        "responses": {
+          "200": {
+            "description": "Signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/account/sign-in": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Starts a sign-in to the account.",
+        "description": "The answer has the page to open and the code it asks for; a sign-in that\nwaited is over. For administrators.",
+        "operationId": "accountSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page to open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider, or no account service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Signed in already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Cancels the sign-in that waits.",
+        "description": "For administrators.",
+        "operationId": "accountSignInCancel",
+        "responses": {
+          "200": {
+            "description": "No sign-in waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/activity": {
       "get": {
         "tags": [
@@ -8127,6 +8411,112 @@
   },
   "components": {
     "schemas": {
+      "AccountPage": {
+        "type": "object",
+        "description": "The sign-in page that waits for the person.",
+        "required": [
+          "url",
+          "user_code",
+          "expires_in_secs"
+        ],
+        "properties": {
+          "expires_in_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds the page can still be used.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Open it on any device."
+          },
+          "user_code": {
+            "type": "string",
+            "description": "The code the page asks for."
+          }
+        }
+      },
+      "AccountSignIn": {
+        "type": "object",
+        "description": "`POST /api/v1/system/account/sign-in`.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "`apple` or `google`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountState": {
+        "type": "string",
+        "description": "How the server and the account stand.",
+        "enum": [
+          "signed_out",
+          "signing_in",
+          "joining",
+          "ready",
+          "plus_required",
+          "separate",
+          "ask",
+          "waiting_for_device",
+          "off",
+          "removed",
+          "unreachable",
+          "unsupported"
+        ]
+      },
+      "AccountStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/system/account`.",
+        "required": [
+          "available",
+          "state",
+          "providers"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this build knows the account service at all."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last sign-in failed: `denied`, `expired`, `unreachable`,\n`busy` or `failed`."
+          },
+          "page": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountPage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it is signed in."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ways to sign in: `apple`, `google`. Empty: none, or the service\ncannot be reached."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState"
+          }
+        }
+      },
       "ActivityReport": {
         "type": "object",
         "description": "What the server is doing that a reboot must not interrupt (SRV-019).\n\nThe OS update agent postpones an update and a reboot while `busy` is\ntrue or `sessions` is above zero.",

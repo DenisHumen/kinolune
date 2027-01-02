@@ -12,7 +12,7 @@
 tools/qa/cloud/e2e.py --stand <путь к stand.sh>            # всё, ~5 минут после сборки
 tools/qa/cloud/e2e.py --stand … --only accounts,family,live
 cargo build -p pa-catalog --example chat_say && tools/qa/cloud/e2e.py --stand … --say target/debug/examples/chat_say   # и переписка Twitch
-cargo build -p pa-server && tools/qa/cloud/e2e.py --stand … --server target/debug/alpha-media   # и ретранслятор
+cargo build -p pa-server && tools/qa/cloud/e2e.py --stand … --server target/debug/alpha-media   # и ретранслятор, и вход своего сервера в аккаунт
 ```
 
 На Windows — из Git Bash: `python tools/qa/cloud/e2e.py --stand …`; там нужна и копия собранного ядра вне папки сборки, `PA_CORE_LIB=<путь к копии pa_frb.dll>`: из папки сборки её стирает запуск следующего устройства.

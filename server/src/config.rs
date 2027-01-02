@@ -231,6 +231,8 @@ pub struct Config {
     pub updates: UpdatesConfig,
     /// The anonymous count of installs (SUB-030).
     pub stats: StatsConfig,
+    /// The Kinolune account of the owner (SUB-044).
+    pub account: AccountConfig,
     /// Access from outside the home over iroh (SRV-013).
     pub remote: RemoteConfig,
 }
@@ -251,6 +253,25 @@ impl Default for StatsConfig {
     fn default() -> Self {
         Self {
             install_count: true,
+            url: option_env!("KINOLUNE_ACCOUNT_URL")
+                .unwrap_or_default()
+                .to_owned(),
+        }
+    }
+}
+
+/// Signing the server in to a Kinolune account (`[account]`, SUB-044).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccountConfig {
+    /// Address of our backend. The default comes from the build
+    /// (`KINOLUNE_ACCOUNT_URL`); empty: the server has no sign-in.
+    pub url: String,
+}
+
+impl Default for AccountConfig {
+    fn default() -> Self {
+        Self {
             url: option_env!("KINOLUNE_ACCOUNT_URL")
                 .unwrap_or_default()
                 .to_owned(),
@@ -808,6 +829,7 @@ impl Default for Config {
             twitch: TwitchConfig::default(),
             updates: UpdatesConfig::default(),
             stats: StatsConfig::default(),
+            account: AccountConfig::default(),
             remote: RemoteConfig::default(),
         }
     }

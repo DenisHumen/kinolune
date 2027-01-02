@@ -46,6 +46,7 @@ const SOURCES = {
   recent: { load: newest, every: 60000, lazy: true, feature: 'media' },
   libraries: { path: '/api/v1/media/libraries', every: 30000, lazy: true, feature: 'media' },
   activity: { path: '/api/v1/media/system/activity', every: 10000, lazy: true, feature: 'media' },
+  account: { path: '/api/v1/media/system/account', every: 15000, lazy: true, feature: 'media' },
   devices: { path: '/api/v1/media/devices', every: 15000, lazy: true, feature: 'media' },
   review: { path: '/api/v1/media/review', every: 30000, lazy: true, feature: 'media' },
   catalog: { path: '/api/v1/apps/catalog', every: 300000, lazy: true, feature: 'apps' },

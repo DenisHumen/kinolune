@@ -23,6 +23,7 @@
 //! shutdown future resolves, lets in-flight requests finish, withdraws the
 //! announcement, closes sync connections and checkpoints the databases.
 
+pub mod account;
 pub mod activity;
 pub mod anidb;
 pub mod announce;
@@ -359,6 +360,7 @@ pub struct Server {
     twitch: twitch::TwitchControl,
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
+    account: account::Account,
     install_count: install_count::InstallCount,
     name: name::ServerName,
     night: night_update::NightUpdater,
@@ -599,6 +601,8 @@ impl Server {
             }
             None => None,
         };
+        let account =
+            account::Account::new(&config.account, media.catalog().clone(), hub.pairing());
         let web = web::Web::new(config, name.clone(), hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
             name,
@@ -606,6 +610,7 @@ impl Server {
             web,
             remote,
             compat: compat::CompatWatch::new(&config.updates),
+            account,
             install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
             door,
@@ -760,6 +765,11 @@ impl Server {
     }
 
     /// The anonymous count of installs (SUB-030).
+    /// The account of the server (SUB-044).
+    pub fn account(&self) -> &account::Account {
+        &self.account
+    }
+
     pub fn install_count(&self) -> &install_count::InstallCount {
         &self.install_count
     }
