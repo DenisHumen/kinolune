@@ -44,7 +44,10 @@ export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 XDG_S
     QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QT_ACCESSIBILITY=1 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
     KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_FORCE_STDERR_LOGGING=1
 mkdir -p "${HOME}/.config"
-case "${LOOK}" in dark) id=org.kinolune.onyx.desktop ;; light) id=org.kinolune.onyxlight.desktop ;; breeze) id=org.kde.breeze.desktop ;; esac
+case "${LOOK}" in dark) id=org.kinolune.onyx.desktop ;; light) id=org.kinolune.onyxlight.desktop ;; breeze) # a person who had our look and went back: our panel stays
+    id=org.kinolune.onyx.desktop
+    set -- "sh plasma-apply-lookandfeel -a org.kde.breeze.desktop" "sleep 3" "$@" ;;
+esac
 # KWin keeps blur off where there is no real 3D, as in this container: "on" asks for it.
 kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled "$([[ ${BLUR} == on ]] && echo true || echo false)"
 kwriteconfig6 --file kwalletrc --group Wallet --key Enabled false

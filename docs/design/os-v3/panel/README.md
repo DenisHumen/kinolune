@@ -5,7 +5,7 @@ Base: concept A (one whole panel). From B: the ring as play button and progress,
 
 Pictures: `docs/screenshots/progress/dsn-078/concept-*.png`. From the mockup here: `panel.css` (every size), `panel.js` (parts, icon finishes `FIN`, `fit()`, `place()`), `icons.js`.
 Sizes are logical px at 100 %. The Plasma scale does the rest: 150 % for a 1080p television, 300 % for a 4K one.
-**Checked only as HTML in Chrome.** Everything marked (T) is an assumption about Plasma and needs a trial in the VM.
+**Drawn as HTML in Chrome.** What is marked (T) was an assumption about Plasma; what came of it is in part 19, tried in Plasma 6.8.4.
 
 ## 1. Order
 `[menu][film slot]  ...  [programs]  ...  [state][clock][TV mode]`
@@ -21,7 +21,7 @@ Left corner = programs, right corner = cinema. Programs stand in the middle of t
 | shadow | `0 12 32` black 45 %; light `#040406` 16 % | none |
 
 Without blur or 3D: 94 %, same geometry; popups 100 %. "Less transparency": solid. "More contrast": solid, edge 2 px. Cells 48 high, radius 16 (20 minus 4), gap 4. Pictures inside a cell: inset 6, radius 10.
-Both lower corners and the lowest row of pixels press the cell above them (T).
+Both lower corners and the lowest row of pixels press the cell above them: true for the pointer, not for a finger (part 19).
 
 ## 3. Colours and type
 | Role | Token | Dark | Light |
@@ -187,3 +187,30 @@ What it means for the build:
 - **Switching**: blocks travel to their new places on springs, the plate divides into drops and joins again; no restart of plasmashell, windows and popups stay; interrupted half way it turns back without a jump. "Less motion": at once.
 - **Glass**: clear glass with refraction and a light edge where the graphics card can do it, matte blur below that, solid without 3D. Measured, never at the cost of a film.
 - Chosen in System Settings and by the right button on the panel, with live pictures; the wallpaper (DIST-059) and the light or dark look are chosen in the same place.
+
+## 19. What came of it in Plasma 6.8.4 (step 1, 2027-01-02)
+Tried with `distro/desktop/tests/panel-shots.sh`: KWin and plasmashell in a container, drawn without a graphics card. Pictures: `docs/screenshots/progress/dsn-078/step1-*.png`.
+
+| Assumption | Truth |
+|---|---|
+| Plate 64 high under a maximised window, no icon moves | **No.** Plasma keeps 56 and moves the plate 8 down to the edge, the icons go with it. Nothing moves sideways. The window gets these 8 |
+| Solid under a maximised window | Yes, and also as soon as any window touches the zone of the panel. So 82 % is seen over the wallpaper only, never over a window |
+| No shadow there | A weak one stays above the line: Plasma has one shadow for both states |
+| One line on top, 12 % | One line, but 26 % (white in light): the edge comes from the same file |
+| Corners and the lowest pixels press | The pointer: yes, after the style got side margins for the press (`thick-hint-*`), without them the lower left corner missed the menu. A finger: only on the plate itself, Plasma moves presses of the pointer alone. Applets take the whole 56 (`CanFillArea`) |
+| Blur at 82 % | Works. Without 3D Plasma takes the 94 % plate and solid popups by itself. Speed on the mini PC: not measured |
+| 150 and 300 % | Right and sharp. An icon is looked up by real pixels, so Kinolune has one drawing for all sizes |
+| The tray in two rows from 52 up | One row at 56: it counts the height of the cell, 48, and a row is 26. `scaleIconsToFit` is off, it would make icons of 48 |
+| Gradient edge of the plate | Yes, in the corners of 20; the sides between them are even |
+| The light plate from the same file | No: white upper edge, line outside and weaker shadow are not colours of the scheme. There is a second Plasma style, `kinolune-light` |
+| Icon 34 in the stock list | 32: it rounds. 34 comes with our list |
+| Step 52 in the stock list | Yes, by `iconSpacing` -1. Setting the spacing by hand in its settings makes it 56 |
+| Marks in the stock list | One window: one mark. Several: a mark and a dot on each side. In use: long. No badge "!": a stronger plate |
+| Clock 26 with a small date | Not in the stock one: date is 80 % of the time. A size in points is counted from the real size of the screen, on a television it would be far too small (read in its code, not tried), so the size follows the panel: 27 and 21, weight 400 |
+| Open popup: plate 16 % | Plasma draws it itself from `widgets/tabbar.svg`, for our applets as well |
+| The layout script and people who have a panel | It leaves their panel as it is, also after an update. Nobody is offered the new one |
+| Back to Breeze | The panel stays, its colours and icons change |
+| `Meta+Alt+P`, Tab | Works: left to right through all cells. Ring on our cells, a plate 16 % on stock ones |
+| "Less transparency", "more contrast" | Not built |
+
+Not tried: a real graphics card, the mini PC, a finger on a real screen, memory and processor at rest.

@@ -15,6 +15,7 @@ distro/tests/branding.sh localhost/alpha-os-desktop:dev  # нет бренда F
 distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, программы, меню, чем открываются файлы, вид
 distro/desktop/tests/server-switch-container.sh          # сервер внутри Desktop: выключен, включён, выключен (DIST-062), ~2 мин, без VM
 distro/desktop/tests/panel-shots.sh --out shots          # снимки панели в настоящей Plasma без VM, ~20 с (DSN-078)
+distro/desktop/tests/panel-test.sh                       # панель: порядок, запасные части, углы, имена, Breeze, ~2–4 мин, без VM
 distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: всё ниже, со снимками (SHOTS=каталог)
 ```
 
@@ -69,7 +70,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 Проект: [docs/design/os-v3/panel](../../docs/design/os-v3/panel/README.md). Панель собирает скрипт `look-and-feel/org.kinolune.*/contents/layouts/…layout.js`: меню, место фильма, программы посередине, состояние, часы, «Кинорежим». В обеих темах он одинаковый.
 
 - **Свои части и запасные.** Наши части: `org.kinolune.launcher`, `.film`, `.tasks`, `.status`, `.clock`, `.tvmode`. Готовая часть названа в списке `finished` в начале скрипта. Если её там нет или её нет в образе, на её место встаёт обычная часть Plasma; на место фильма — ничего. Скрипт работает один раз, у нового пользователя: чужую панель он не трогает.
-- **Заготовки.** Пять частей, кроме «Кинорежима», пока пустые: сами себя прячут и в панель не попадают. Закончили часть — раскомментируйте её строку в обоих скриптах.
+- **Заготовки.** Пять частей, кроме «Кинорежима», пока пустые: сами себя прячут и в панель не попадают. Закончили часть — раскомментируйте её строку в обоих скриптах: `panel-test.sh` сам узнает об этом из списка. Корневой элемент части — `Cell`, и у части стоит `Plasmoid.constraintHints: Plasmoid.CanFillArea`.
 - **Общие детали** — модуль `org.kinolune.panel` (`rootfs/usr/lib64/qt6/qml/org/kinolune/panel`), в QML: `import org.kinolune.panel`. Он лежит там, где Qt ищет модули сам, поэтому работает и с темой Breeze.
 
 | Деталь | Что это |
@@ -98,6 +99,7 @@ distro/desktop/tests/panel-shots.sh --theme light --lang uk "window org.kde.dolp
 distro/desktop/tests/panel-shots.sh --size 3840x2160 --scale 3 "click 30,-36" "shot menu"
 ```
 
+- Общие детали во всех состояниях на одном листе: шаг `"run qml-qt6 /tree/distro/desktop/tests/panel/parts.qml"`.
 - Шаги: окна, указатель, палец, колесо, клавиши, `press ИМЯ` и `names` через дерево доступности, скрипты Plasma. Список — в начале самого скрипта.
 - Звук, сеть, батарея и Bluetooth не настоящие (`--services off` их убирает): окошки открываются, но ничего не делают.
 - «Кинорежим» здесь только записывает нажатие в `session-select.log`.

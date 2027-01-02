@@ -130,6 +130,7 @@ for a in $(grep -o 'applications:[^"]*' "${layout}" | cut -d: -f2) \
     [ -f "${apps}/${a}" ] || bad "${a} on the panel or the desktop is not here"
 done
 # The applets of the panel (DSN-078): every one that the layout may take is here, ours and stock.
+# Whether they load is asked by tests/panel-test.sh, there is no session bus here.
 grep -q '^panel.height = 56;' "${layout}" || bad "the panel has another height: the plate, the cells and the tray are made for 56"
 for a in $(grep -v '^ *//' "${layout}" | grep -oE '"org\.(kde\.plasma|kinolune)\.[a-z]+"' | tr -d '"' | sort -u); do
     [ -e "/usr/lib64/qt6/plugins/plasma/applets/${a}.so" ] || [ -s "/usr/share/plasma/plasmoids/${a}/metadata.json" ] \
@@ -142,10 +143,6 @@ for d in /usr/share/plasma/plasmoids/org.kinolune.*; do
     a="${d##*/}"
     python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["KPlugin"]; sys.exit(m["Id"] != sys.argv[2] or not all(m.get(f"{k}[{l}]") for k in ("Name", "Description") for l in ("ru", "uk")))' \
         "${d}/metadata.json" "${a}" || bad "${a}: another name in metadata.json, or no Russian or Ukrainian text"
-    # It loads: an applet with a mistake is a red box in the panel.
-    said="$(HOME="$(mktemp -d)" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 \
-        timeout 8 plasmawindowed "${a}" 2>&1 | grep -E "${a}|org/kinolune/panel" | grep -E '\.(qml|js):[0-9]+|rror')"
-    [ -z "${said}" ] || bad "${a} does not load: ${said}"
 done
 for u in cups.socket cups.path ModemManager.service power-profiles-daemon.service switcheroo-control.service \
         thermald.service systemd-oomd.service fwupd-refresh.timer kinolune-app-source.service; do
