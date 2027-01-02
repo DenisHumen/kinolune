@@ -413,9 +413,10 @@ pub(crate) fn items_of(conn: &Connection, entries: &[Entry]) -> Result<Vec<Item>
     Ok(out)
 }
 
-/// Media keys a video playlist gets for `item`: a movie or an episode, or
-/// every episode of a show in order.
-fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<String>, Error> {
+/// The items a video playlist gets for `item`, each by all its keys here,
+/// the one it is added under first: a movie or an episode, or every episode
+/// of a show in order.
+fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<Vec<String>>, Error> {
     let targets = match item {
         ItemRef::Movie(_) | ItemRef::Episode(_) => vec![item],
         ItemRef::Show(w) => items::episodes(conn, w)?
@@ -430,8 +431,9 @@ fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<String>, Error>
     };
     let mut keys = Vec::new();
     for t in targets {
-        if let Some((k, _)) = key_of(conn, t)? {
-            keys.push(k.to_string());
+        let own = crate::matching::own_keys(conn, t)?;
+        if !own.is_empty() {
+            keys.push(own.iter().map(ToString::to_string).collect());
         }
     }
     if keys.is_empty() {
@@ -440,6 +442,25 @@ fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<String>, Error>
         )));
     }
     Ok(keys)
+}
+
+/// Whether `stored` is the item known here by `keys`. Another device may
+/// have added it under a key that is not the first one here (SYNC-029).
+fn is_item(stored: &lists::PlaylistItem, keys: &[String]) -> bool {
+    keys.contains(&stored.media_key) || stored.also.as_ref().is_some_and(|a| keys.contains(a))
+}
+
+/// Present items of playlist `id` in order, each once; one this device knows
+/// only by its other key, too.
+pub(crate) fn present_items(conn: &Connection, id: i64) -> Result<Vec<Item>, Error> {
+    let mut entries = Vec::new();
+    for i in lists::playlist_items(conn, id)? {
+        entries.push(match i.also {
+            Some(also) if item_of_media(conn, &i.media_key)?.is_none() => Entry::Media(also),
+            _ => Entry::Media(i.media_key),
+        });
+    }
+    items_of(conn, &entries)
 }
 
 fn require_playlist(conn: &Connection, id: i64) -> Result<lists::Playlist, Error> {
@@ -629,6 +650,14 @@ impl Catalog {
 
     // -- playlists -----------------------------------------------------------
 
+    /// Tells the other devices about a changed playlist (SYNC-029); if that
+    /// fails, it goes out with the next change or at sync start.
+    pub(crate) fn playlists_changed(&self) {
+        if let Err(e) = self.sync_labels() {
+            tracing::warn!("playlist sync: {e}");
+        }
+    }
+
     /// Video playlists, most recently changed first; those mirrored from
     /// a Plex server (NET-013) name it in [`PlaylistInfo::server`] and are
     /// read-only.
@@ -648,26 +677,33 @@ impl Catalog {
 
     /// Creates an empty video playlist.
     pub fn create_playlist(&self, name: &str) -> Result<PlaylistInfo, Error> {
-        let conn = self.lock();
-        Ok(
+        let made = {
+            let conn = self.lock();
             lists::create_playlist(&conn, profile(&conn)?, name, PlaylistKind::Video, now_ms())?
-                .into(),
-        )
+        };
+        self.playlists_changed();
+        Ok(made.into())
     }
 
     pub fn rename_playlist(&self, id: i64, name: &str) -> Result<(), Error> {
-        let conn = self.lock();
-        require_playlist(&conn, id)?;
-        crate::server_playlists::require_own(&conn, id)?;
-        lists::rename_playlist(&conn, id, name, now_ms())?;
+        {
+            let conn = self.lock();
+            require_playlist(&conn, id)?;
+            crate::server_playlists::require_own(&conn, id)?;
+            lists::rename_playlist(&conn, id, name, now_ms())?;
+        }
+        self.playlists_changed();
         Ok(())
     }
 
     pub fn delete_playlist(&self, id: i64) -> Result<(), Error> {
-        let conn = self.lock();
-        require_playlist(&conn, id)?;
-        crate::server_playlists::require_own(&conn, id)?;
-        lists::delete_playlist(&conn, id)?;
+        {
+            let conn = self.lock();
+            require_playlist(&conn, id)?;
+            crate::server_playlists::require_own(&conn, id)?;
+            lists::delete_playlist(&conn, id)?;
+        }
+        self.playlists_changed();
         Ok(())
     }
 
@@ -675,11 +711,7 @@ impl Catalog {
     pub fn playlist_items(&self, id: i64) -> Result<Vec<Item>, Error> {
         let conn = self.lock();
         require_playlist(&conn, id)?;
-        let entries: Vec<Entry> = lists::playlist_items(&conn, id)?
-            .into_iter()
-            .map(|i| Entry::Media(i.media_key))
-            .collect();
-        items_of(&conn, &entries)
+        present_items(&conn, id)
     }
 
     /// Appends a movie, an episode or (every episode of) a show to a
@@ -692,11 +724,19 @@ impl Catalog {
         crate::profiles::require_visible(&conn, item)?;
         let now = now_ms();
         let mut added = 0;
-        for key in playlist_keys(&conn, item)? {
-            if lists::add_to_playlist(&conn, id, &key, now)? {
+        let stored = lists::playlist_items(&conn, id)?;
+        for keys in playlist_keys(&conn, item)? {
+            if stored.iter().any(|s| is_item(s, &keys)) {
+                continue;
+            }
+            if let Some(key) = keys.first()
+                && lists::add_to_playlist(&conn, id, key, now)?
+            {
                 added += 1;
             }
         }
+        drop(conn);
+        self.playlists_changed();
         Ok(added)
     }
 
@@ -708,11 +748,16 @@ impl Catalog {
         crate::server_playlists::require_own(&conn, id)?;
         let now = now_ms();
         let mut removed = 0;
-        for key in playlist_keys(&conn, item)? {
-            if lists::remove_from_playlist(&conn, id, &key, now)? {
-                removed += 1;
+        let stored = lists::playlist_items(&conn, id)?;
+        for keys in playlist_keys(&conn, item)? {
+            let mut gone = false;
+            for s in stored.iter().filter(|s| is_item(s, &keys)) {
+                gone |= lists::remove_from_playlist(&conn, id, &s.media_key, now)?;
             }
+            removed += usize::from(gone);
         }
+        drop(conn);
+        self.playlists_changed();
         Ok(removed)
     }
 
@@ -725,12 +770,15 @@ impl Catalog {
         let stored = lists::playlist_items(&conn, id)?;
         let mut order = Vec::new();
         for item in items {
-            if let Some((key, _)) = key_of(&conn, *item)? {
-                let key = key.to_string();
-                order.extend(stored.iter().filter(|s| s.media_key == key).map(|s| s.id));
-            }
+            let keys: Vec<String> = crate::matching::own_keys(&conn, *item)?
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            order.extend(stored.iter().filter(|s| is_item(s, &keys)).map(|s| s.id));
         }
         lists::reorder_playlist(&mut conn, id, &order, now_ms())?;
+        drop(conn);
+        self.playlists_changed();
         Ok(())
     }
 }

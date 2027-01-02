@@ -137,3 +137,29 @@ fn audio_playlists_hold_tracks() {
     cat.delete_music_playlist(p.id).unwrap();
     assert!(cat.music_playlists().unwrap().is_empty());
 }
+
+/// SYNC-029: the music playlist of one device is on the other, in order.
+#[test]
+fn audio_playlists_travel() {
+    let (_a, phone) = setup();
+    let (_b, pc) = setup();
+    phone.enable_sync("phone").unwrap();
+    pc.enable_sync("pc").unwrap();
+    let tracks = phone.tracks().unwrap();
+    let p = phone.create_music_playlist("Road").unwrap();
+    for i in [2, 0] {
+        phone.add_to_music_playlist(p.id, tracks[i].id).unwrap();
+    }
+    for op in phone.pending_ops(1000).unwrap() {
+        pc.apply_remote(&op).unwrap();
+    }
+    assert!(pc.playlists().unwrap().is_empty());
+    let there = pc.music_playlists().unwrap();
+    assert_eq!(there.len(), 1);
+    let titles = |cat: &Catalog, id: i64| -> Vec<String> {
+        let items = cat.music_playlist_items(id).unwrap();
+        items.into_iter().map(|i| i.title).collect()
+    };
+    assert_eq!(titles(&pc, there[0].id), titles(&phone, p.id));
+    assert_eq!(titles(&pc, there[0].id).len(), 2);
+}

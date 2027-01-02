@@ -91,6 +91,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202702101000, "202702101000_TWI-053_twitch_chat"),
     migration!(202702111000, "202702111000_SUB-043_devices_of_one_person"),
     migration!(202702121000, "202702121000_BUG-480_hevc_color"),
+    migration!(202702131000, "202702131000_SYNC-029_playlist_sync"),
 ];
 
 impl MigrationFile {

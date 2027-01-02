@@ -11,7 +11,11 @@
 //! - `tag.set`: a tag on an item or not, the tag known by its `name_key`;
 //! - `rating.set`: the existing op, stars × 2 (`0..=10`);
 //! - `favorite.set`: an item in the favorites or not. Whether it is shown
-//!   on Home stays a choice of each device.
+//!   on Home stays a choice of each device;
+//! - `playlist.upsert` / `playlist.delete` / `playlist.items` (SYNC-029): a
+//!   playlist the person made, by its `playlists.sync_id`, and its whole
+//!   list in order, the newest list wins. An item this device does not have
+//!   stays in the list, unseen. Two playlists with the same name are two.
 //!
 //! Items are named by stable refs, never by local row ids (ADR-0079): the
 //! media key of an item (`tmdb:movie:…`, `tmdb:episode:…`, `file:…`, the
@@ -39,10 +43,10 @@
 //! with the smaller sync id stays, the other's items move into it, and ops
 //! about the other land in it ([`RegState::Merged`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pa_library::labels::{self, MAIN_SPACE, Scope};
-use pa_library::lists::{self, Entry};
+use pa_library::lists::{self, Entry, Playlist, PlaylistItem, PlaylistKind};
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::MediaKey;
 use pa_sync::matching::{MAX_ALIASES, parse_aliases};
@@ -66,6 +70,9 @@ pub(crate) fn is_label_op(body: &OpBody) -> bool {
             | OpBody::TagSet { .. }
             | OpBody::Rating { .. }
             | OpBody::Favorite { .. }
+            | OpBody::PlaylistUpsert { .. }
+            | OpBody::PlaylistDelete { .. }
+            | OpBody::PlaylistItems { .. }
     )
 }
 
@@ -211,7 +218,10 @@ fn profile_of(body: &OpBody) -> &str {
         | OpBody::CategoryItem { profile, .. }
         | OpBody::TagSet { profile, .. }
         | OpBody::Rating { profile, .. }
-        | OpBody::Favorite { profile, .. } => profile,
+        | OpBody::Favorite { profile, .. }
+        | OpBody::PlaylistUpsert { profile, .. }
+        | OpBody::PlaylistDelete { profile, .. }
+        | OpBody::PlaylistItems { profile, .. } => profile,
         _ => "",
     }
 }
@@ -397,6 +407,238 @@ fn entry_of_target(
 }
 
 // ---------------------------------------------------------------------------
+// playlists (SYNC-029)
+
+/// The keys of one list in an op, at most: a frame between two devices takes
+/// 64 KiB. About 1700 songs; a longer playlist stays on its device.
+const MAX_LIST_BYTES: usize = 40 * 1024;
+
+fn too_long(list: &[PlaylistItem]) -> bool {
+    list.iter().map(|i| i.media_key.len() + 3).sum::<usize>() > MAX_LIST_BYTES
+}
+
+/// The keys of the list the family knows: that of the op of the register.
+fn shared_keys(known: Option<&Op>) -> HashSet<String> {
+    match known.map(|op| &op.body) {
+        Some(OpBody::PlaylistItems { items, .. }) => {
+            items.iter().map(ToString::to_string).collect()
+        }
+        _ => HashSet::new(),
+    }
+}
+
+/// The items of `stored` the family has or may have: not the personal files
+/// added here. One that came from the family is not a secret of this device.
+fn shared_items(
+    conn: &Connection,
+    stored: &[PlaylistItem],
+    known: Option<&Op>,
+) -> Result<Vec<PlaylistItem>, Error> {
+    let shared = shared_keys(known);
+    let mut out = Vec::with_capacity(stored.len());
+    for item in stored {
+        let key = &item.media_key;
+        if shared.contains(key) || !is_personal(conn, &Entry::Media(key.clone()))? {
+            out.push(item.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// The list of playlist `id` as it goes to the other devices, under the keys
+/// it came with. `None` if it stays here: too long, or only personal files.
+fn sent_list(
+    conn: &Connection,
+    id: i64,
+    known: Option<&Op>,
+) -> Result<Option<Vec<PlaylistItem>>, Error> {
+    let stored = lists::playlist_items(conn, id)?;
+    let list = shared_items(conn, &stored, known)?;
+    let secret = list.is_empty() && !stored.is_empty() && known.is_none();
+    Ok((!secret && !too_long(&list)).then_some(list))
+}
+
+/// Looks up the other key of every item of playlist `p` that has none yet: a
+/// file's for one known by a provider's id, and the other way round.
+fn note_other_keys(conn: &Connection, p: &Playlist) -> Result<(), Error> {
+    if p.kind != PlaylistKind::Video {
+        // A song has one.
+        return Ok(());
+    }
+    for item in lists::playlist_items(conn, p.id)? {
+        let Ok(key) = item.media_key.parse::<MediaKey>() else {
+            continue;
+        };
+        if item.also.is_some() {
+            continue;
+        }
+        let Some(here) = resolve(conn, &key, &[])? else {
+            continue;
+        };
+        let is_file = |k: &MediaKey| matches!(k, MediaKey::File { .. });
+        let keys = own_keys(conn, here)?;
+        if let Some(other) = keys
+            .iter()
+            .find(|k| k.is_v1_wire() && is_file(k) != is_file(&key))
+        {
+            lists::set_playlist_item_also(conn, item.id, &other.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// `body` of a playlist's list with the other key of each item.
+fn with_other_keys(conn: &Connection, body: &OpBody, known: Option<&Op>) -> Result<OpBody, Error> {
+    let OpBody::PlaylistItems {
+        profile, playlist, ..
+    } = body
+    else {
+        return Ok(body.clone());
+    };
+    let Some(p) = lists::playlist_by_sync_id(conn, playlist)? else {
+        return Ok(body.clone());
+    };
+    note_other_keys(conn, &p)?;
+    Ok(match sent_list(conn, p.id, known)? {
+        Some(list) => list_op(profile, playlist, &list),
+        None => body.clone(),
+    })
+}
+
+fn list_op(profile: &str, playlist: &str, list: &[PlaylistItem]) -> OpBody {
+    let (items, mut also): (Vec<MediaKey>, Vec<String>) = list
+        .iter()
+        .filter_map(|i| {
+            Some((
+                i.media_key.parse().ok()?,
+                i.also.clone().unwrap_or_default(),
+            ))
+        })
+        .unzip();
+    let bytes: usize = list.iter().map(|i| i.media_key.len() + 3).sum();
+    let more: usize = also.iter().map(|a| a.len() + 3).sum();
+    if bytes + more > MAX_LIST_BYTES || also.iter().all(String::is_empty) {
+        // A long list goes without them.
+        also.clear();
+    }
+    OpBody::PlaylistItems {
+        profile: profile.to_owned(),
+        playlist: playlist.to_owned(),
+        items,
+        also,
+    }
+}
+
+/// The playlist of `profile_id` another device calls `sync_id`.
+fn own_playlist(
+    conn: &Connection,
+    profile_id: i64,
+    sync_id: &str,
+) -> Result<Option<Playlist>, Error> {
+    Ok(lists::playlist_by_sync_id(conn, sync_id)?.filter(|p| p.profile_id == profile_id))
+}
+
+/// Writes the list of another device, under the keys it came with: an item
+/// this device does not have, or keeps private, stays in it. What was added
+/// here and the family does not know stays where it was, after the item it
+/// followed: personal files, and a change that was not sent yet. `known`: the
+/// op of the register until now.
+fn write_list(
+    conn: &Connection,
+    id: i64,
+    items: &[MediaKey],
+    also: &[String],
+    known: Option<&Op>,
+    now: i64,
+) -> Result<bool, Error> {
+    let stored = lists::playlist_items(conn, id)?;
+    if known.is_none() && too_long(&shared_items(conn, &stored, None)?) {
+        // Longer than what travels: the list of this device stays whole.
+        return Ok(false);
+    }
+    let shared = shared_keys(known);
+    let noted: HashMap<&str, &Option<String>> = stored
+        .iter()
+        .map(|i| (i.media_key.as_str(), &i.also))
+        .collect();
+    let mut list: Vec<(String, Option<String>)> = items
+        .iter()
+        .enumerate()
+        .map(|(i, key)| {
+            let key = key.to_string();
+            let also = also.get(i).filter(|a| a.parse::<MediaKey>().is_ok());
+            let also = also
+                .cloned()
+                .or_else(|| noted.get(key.as_str()).copied().cloned().flatten());
+            (key, also)
+        })
+        .collect();
+    let mut before: Option<&str> = None;
+    for item in &stored {
+        let key = item.media_key.as_str();
+        if !shared.contains(key)
+            && !list.iter().any(|(k, _)| k == key)
+            && (known.is_some() || is_personal(conn, &Entry::Media(key.to_owned()))?)
+        {
+            let at = before
+                .and_then(|b| list.iter().position(|(k, _)| k == b))
+                .map_or(0, |i| i + 1);
+            list.insert(at, (key.to_owned(), item.also.clone()));
+        }
+        before = Some(key);
+    }
+    Ok(lists::set_playlist_items(conn, id, &list, now)?)
+}
+
+fn upsert_playlist(
+    conn: &Connection,
+    profile_id: i64,
+    op: &OpBody,
+    now: i64,
+) -> Result<Outcome, Error> {
+    let OpBody::PlaylistUpsert {
+        profile,
+        playlist,
+        name,
+        video,
+    } = op
+    else {
+        return Ok(Outcome::Applied(false));
+    };
+    if let Some(p) = lists::playlist_by_sync_id(conn, playlist)? {
+        return Ok(Outcome::Applied(
+            p.profile_id == profile_id
+                && p.name != *name
+                && lists::rename_playlist(conn, p.id, name, now)?,
+        ));
+    }
+    if name.trim().is_empty() {
+        return Ok(Outcome::Parked);
+    }
+    let kind = if *video {
+        PlaylistKind::Video
+    } else {
+        PlaylistKind::Audio
+    };
+    let made = lists::create_playlist_with_sync_id(conn, profile_id, playlist, name, kind, now)?;
+    // Its list came first, or the playlist was deleted and is back.
+    let register = OpBody::PlaylistItems {
+        profile: profile.clone(),
+        playlist: playlist.clone(),
+        items: Vec::new(),
+        also: Vec::new(),
+    }
+    .register();
+    if let Some(list) = load_one(conn, &register)?.and_then(|s| s.op)
+        && let OpBody::PlaylistItems { items, also, .. } = &list.body
+    {
+        write_list(conn, made.id, items, also, None, now)?;
+        set_state(conn, &register, RegState::Applied)?;
+    }
+    Ok(Outcome::Applied(true))
+}
+
+// ---------------------------------------------------------------------------
 // register values
 
 /// What a register says, as compared between the library and the ops.
@@ -409,6 +651,9 @@ enum Value {
     /// Stars 1–5.
     Rating(Option<u8>),
     Favorite(bool),
+    /// A playlist's name and whether it is of videos; `None` when deleted.
+    Playlist(Option<(String, bool)>),
+    List(Vec<MediaKey>),
 }
 
 /// Stars of a `rating.set` value (`0..=10`; 0 clears).
@@ -424,6 +669,9 @@ fn value_of(body: &OpBody) -> Option<Value> {
         OpBody::TagSet { tagged, .. } => Value::Tagged(*tagged),
         OpBody::Rating { rating, .. } => Value::Rating(stars_of(*rating)),
         OpBody::Favorite { favorite, .. } => Value::Favorite(*favorite),
+        OpBody::PlaylistUpsert { name, video, .. } => Value::Playlist(Some((name.clone(), *video))),
+        OpBody::PlaylistDelete { .. } => Value::Playlist(None),
+        OpBody::PlaylistItems { items, .. } => Value::List(items.clone()),
         _ => return None,
     })
 }
@@ -495,6 +743,24 @@ fn body_with(body: &OpBody, value: Value) -> Option<OpBody> {
             profile: profile.clone(),
             target: target.clone(),
             favorite,
+        },
+        (
+            OpBody::PlaylistUpsert {
+                profile, playlist, ..
+            }
+            | OpBody::PlaylistDelete { profile, playlist },
+            Value::Playlist(now),
+        ) => match now {
+            Some((name, video)) => OpBody::PlaylistUpsert {
+                profile: profile.clone(),
+                playlist: playlist.clone(),
+                name,
+                video,
+            },
+            None => OpBody::PlaylistDelete {
+                profile: profile.clone(),
+                playlist: playlist.clone(),
+            },
         },
         _ => return None,
     })
@@ -588,6 +854,17 @@ fn local_value(
             };
             Some(Value::Favorite(lists::is_favorite(conn, profile_id, &e)?))
         }
+        OpBody::PlaylistUpsert { playlist, .. } | OpBody::PlaylistDelete { playlist, .. } => {
+            match lists::playlist_by_sync_id(conn, playlist)? {
+                Some(p) if p.profile_id == profile_id => Some(Value::Playlist(Some((
+                    p.name,
+                    p.kind == PlaylistKind::Video,
+                )))),
+                Some(_) => None,
+                None => Some(Value::Playlist(None)),
+            }
+        }
+        // A list that is not among the labels here does not travel.
         _ => None,
     })
 }
@@ -597,6 +874,7 @@ fn local_value(
 fn local_labels(
     conn: &Connection,
     ids: &HashMap<String, i64>,
+    stored: &BTreeMap<String, Stored>,
 ) -> Result<BTreeMap<String, (OpBody, Vec<String>)>, Error> {
     let mut targets: HashMap<Entry, Option<(String, Vec<String>)>> = HashMap::new();
     let mut target = |e: &Entry| -> Result<Option<(String, Vec<String>)>, Error> {
@@ -679,6 +957,21 @@ fn local_labels(
                 );
             }
         }
+        for (playlist, p) in lists::synced_playlists(conn, profile_id)? {
+            let register = list_op(profile, &playlist, &[]).register();
+            let known = stored.get(&register).and_then(|s| s.op.as_ref());
+            let Some(list) = sent_list(conn, p.id, known)? else {
+                continue;
+            };
+            let named = OpBody::PlaylistUpsert {
+                profile: profile.clone(),
+                playlist: playlist.clone(),
+                name: p.name,
+                video: p.kind == PlaylistKind::Video,
+            };
+            put(named, Vec::new());
+            put(list_op(profile, &playlist, &list), Vec::new());
+        }
     }
     Ok(out)
 }
@@ -686,8 +979,10 @@ fn local_labels(
 // ---------------------------------------------------------------------------
 // sending
 
-/// Stamps a label op with its aliases and queues it in the outbox.
-pub(crate) type Record<'a> = dyn FnMut(&Connection, OpBody, Vec<String>) -> Result<Op, Error> + 'a;
+/// Stamps a label op with its aliases and queues it in the outbox; with the
+/// time the change was made, if that is not now.
+pub(crate) type Record<'a> =
+    dyn FnMut(&Connection, OpBody, Vec<String>, Option<i64>) -> Result<Op, Error> + 'a;
 
 /// Records ops for every label change of the main library not sent yet:
 /// new and renamed categories, deleted ones, items put in or taken out,
@@ -698,20 +993,34 @@ pub(crate) fn reconcile(conn: &Connection, record: &mut Record<'_>) -> Result<us
     retry_parked(conn)?;
     let ids = profiles(conn)?;
     let stored = load_all(conn)?;
-    let local = local_labels(conn, &ids)?;
+    let local = local_labels(conn, &ids, &stored)?;
     let mut recorded = 0;
     for (register, (body, aliases)) in &local {
-        let want = value_of(body);
         if let Some(s) = stored.get(register)
             && let Some(op) = &s.op
-            && value_of(&op.body) == want
+            && value_of(&op.body) == value_of(body)
         {
             if s.state == RegState::Parked {
                 set_state(conn, register, RegState::Applied)?;
             }
             continue;
         }
-        let op = record(conn, body.clone(), aliases.clone())?;
+        if body.validate().is_err() {
+            // A name no other device takes; the other labels still go.
+            continue;
+        }
+        let known = stored.get(register).and_then(|s| s.op.as_ref());
+        // A playlist the family may know from before: this device left it
+        // and is back. What was changed there since is newer.
+        let since = match (body, known) {
+            (
+                OpBody::PlaylistUpsert { playlist, .. } | OpBody::PlaylistItems { playlist, .. },
+                None,
+            ) => lists::playlist_by_sync_id(conn, playlist)?.map(|p| p.updated_at_ms),
+            _ => None,
+        };
+        let body = with_other_keys(conn, body, known)?;
+        let op = record(conn, body, aliases.clone(), since)?;
         save(conn, &op, RegState::Applied)?;
         recorded += 1;
     }
@@ -729,7 +1038,10 @@ pub(crate) fn reconcile(conn: &Connection, record: &mut Record<'_>) -> Result<us
         let Some(body) = body_with(&op.body, now) else {
             continue;
         };
-        let op = record(conn, body, op.aliases.clone())?;
+        if body.validate().is_err() {
+            continue;
+        }
+        let op = record(conn, body, op.aliases.clone(), None)?;
         save(conn, &op, RegState::Applied)?;
         recorded += 1;
     }
@@ -915,6 +1227,27 @@ fn write(conn: &Connection, op: &Op, now: i64) -> Result<Outcome, Error> {
                 lists::remove_favorite(conn, profile_id, &e)?
             })
         }
+        OpBody::PlaylistUpsert { .. } => upsert_playlist(conn, profile_id, &op.body, now)?,
+        OpBody::PlaylistDelete { playlist, .. } => {
+            Outcome::Applied(match own_playlist(conn, profile_id, playlist)? {
+                Some(p) => lists::delete_playlist(conn, p.id)?,
+                None => false,
+            })
+        }
+        OpBody::PlaylistItems {
+            playlist,
+            items,
+            also,
+            ..
+        } => match own_playlist(conn, profile_id, playlist)? {
+            Some(p) => {
+                let known = load_one(conn, &op.body.register())?
+                    .filter(|s| s.state == RegState::Applied)
+                    .and_then(|s| s.op);
+                Outcome::Applied(write_list(conn, p.id, items, also, known.as_ref(), now)?)
+            }
+            None => Outcome::Parked,
+        },
         _ => Outcome::Applied(false),
     })
 }
@@ -1113,7 +1446,12 @@ pub(crate) fn retry_parked(conn: &Connection) -> Result<usize, Error> {
         .into_iter()
         .filter_map(|(r, op)| Some((r, outbox::decode(&op?).ok()?)))
         .collect();
-    ops.sort_by_key(|(_, op)| !matches!(op.body, OpBody::CategoryUpsert { .. }));
+    ops.sort_by_key(|(_, op)| {
+        !matches!(
+            op.body,
+            OpBody::CategoryUpsert { .. } | OpBody::PlaylistUpsert { .. }
+        )
+    });
     for (register, op) in ops {
         if newer_here(conn, &op)? {
             // Lost to a label made here meanwhile.
