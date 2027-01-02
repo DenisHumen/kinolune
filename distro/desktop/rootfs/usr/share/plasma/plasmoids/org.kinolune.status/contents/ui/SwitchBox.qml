@@ -14,7 +14,7 @@ Press {
     grow: 9
     checkable: true
     radius: 13
-    well.raised: true
+    well.raised: 1
     well.filled: checked
     Rectangle {
         x: box.checked ? parent.width - width - 4 : 4

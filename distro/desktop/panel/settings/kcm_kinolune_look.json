@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Description": "View of the panel, glass, dark or light, wallpaper",
+        "Description[ru]": "Вид панели, стекло, тёмное или светлое, обои",
+        "Description[uk]": "Вигляд панелі, скло, темне чи світле, шпалери",
+        "Icon": "preferences-desktop-theme-global",
+        "License": "MPL-2.0",
+        "Name": "Kinolune Look",
+        "Name[ru]": "Оформление Kinolune",
+        "Name[uk]": "Оформлення Kinolune"
+    },
+    "X-KDE-Keywords": "panel,view,islands,glass,transparency,dark,light,theme,wallpaper,look",
+    "X-KDE-Keywords[ru]": "панель,вид,капсулы,стекло,прозрачность,тёмная,светлая,тема,обои,оформление",
+    "X-KDE-Keywords[uk]": "панель,вигляд,капсули,скло,прозорість,темна,світла,тема,шпалери,оформлення",
+    "X-KDE-System-Settings-Parent-Category": "appearance",
+    "X-KDE-Weight": 10
+}

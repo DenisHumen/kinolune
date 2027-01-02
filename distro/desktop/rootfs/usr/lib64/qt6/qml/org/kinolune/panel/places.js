@@ -4,7 +4,7 @@
 // go in, the places and the plates come out. tests/panel/places_test.js runs it without a screen.
 .pragma library
 
-// blocks: [{role, sizes: [width at each step of leaving], least: narrowest of the last step}]
+// blocks: [{role, sizes: [width at each step of leaving], least: narrowest of the last step, grain}]
 // before: what the last call answered, so that a part that left comes back with room to spare.
 // The JavaScript of Qt has no flat().
 function join(lists) {
@@ -59,7 +59,8 @@ function place(view, blocks, width, height, before) {
     const over = need() - inner;
     const folding = over > 0 ? blocks.find(b => b.role === view.folding) : undefined;
     if (folding) {
-        room[folding.id] = Math.max(folding.least, size(folding) - over);
+        const grain = folding.grain ?? 1, left = size(folding) - over - folding.least;
+        room[folding.id] = folding.least + Math.max(0, Math.floor(left / grain) * grain);
     }
 
     const at = {};

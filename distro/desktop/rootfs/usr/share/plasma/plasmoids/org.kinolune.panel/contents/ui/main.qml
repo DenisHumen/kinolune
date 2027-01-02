@@ -71,7 +71,7 @@ ContainmentItem {
 
     // What PanelHost may know about a block.
     readonly property var blocks: slots.filter(s => s.shown && s.role !== "spacer").map(s => ({
-        id: s.applet.Plasmoid.id, role: s.role, sizes: s.sizes, least: s.least, item: s
+        id: s.applet.Plasmoid.id, role: s.role, sizes: s.sizes, least: s.least, grain: s.block?.grain ?? 1, item: s
     }))
     onBlocksChanged: if (!ours) Qt.callLater(lineUp)
     onOursChanged: Qt.callLater(lineUp)
@@ -91,7 +91,7 @@ ContainmentItem {
         const rest = root[along] - 2 * gap - line.filter(s => s.role !== "spacer").reduce((sum, s) => sum + length(s) + gap, 0);
         let from = gap;
         for (const s of line) {
-            s.view = null;
+            s.view = s.shape = null;
             s.level = 0;
             s.room = -1;
             s[at] = Math.round(from);
@@ -145,6 +145,7 @@ ContainmentItem {
             property real room: -1
             property bool low: false
             property var view: null
+            property var shape: null
 
             // The tray of Plasma behind our state: it knows the programs that live in a tray, brings
             // up the notices and the clipboard, and opens what our block hands over to it. It lies
@@ -173,7 +174,8 @@ ContainmentItem {
             onLowChanged: if (block) block.low = low
             onRoomChanged: if (block) block.room = room
             onViewChanged: if (block) block.view = view
-            onBlockChanged: if (block) { block.level = level; block.room = room; block.low = low; block.view = view; }
+            onShapeChanged: if (block) block.shape = shape
+            onBlockChanged: if (block) { block.level = level; block.room = room; block.low = low; block.view = view; block.shape = shape; }
             Component.onCompleted: {
                 applet.parent = slot;
                 applet.anchors.fill = slot;
@@ -202,8 +204,21 @@ ContainmentItem {
         onObjectAdded: Qt.callLater(list)
         onObjectRemoved: Qt.callLater(list)
         function list() {
-            Plasmoid.contextualActions = Array.from({ length: count }, (_, i) => objectAt(i)).concat(count ? [line] : []);
+            Plasmoid.contextualActions = Array.from({ length: count }, (_, i) => objectAt(i)).concat(count ? [look, line] : []);
         }
+    }
+    PlasmaCore.Action {
+        id: look
+        text: root.ours ? host.item.say("look") : ""
+        icon.name: "preferences-desktop-theme-global"
+        onTriggered: settings.item?.openSystemSettings("kcm_kinolune_look")
+    }
+    Loader {
+        // A file of its own, as everything that is not the panel itself.
+        id: settings
+        visible: false
+        active: root.ours
+        source: "BackendSettings.qml"
     }
     PlasmaCore.Action {
         id: line

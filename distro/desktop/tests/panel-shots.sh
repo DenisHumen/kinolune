@@ -32,6 +32,7 @@
 #   "badge org.mozilla.firefox count=3"  "player NAME title=Sintel length=888 at=400"  "drag 900,-36 1000,-36"
 #   "state title=Sintel part=0.4 minutes=8 picture=/tree/x.jpg"  "state ready"  "state empty"  "state child"
 #   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "fill любой текст"  "press Kickoff"  "press @kwrite Discard"
+#   "max systemsettings"  "place systemsettings 200,80,1000x900"  a window that is open
 #   "view islands"  "glass matte"  "wall KinoluneCrescent"  "film NAME SECONDS"  "cost NAME SECONDS [go]"  "pixel X,Y"
 #   "quick Meta 400,-300 5"  time from a key to the first change at that place, five times
 #   "names"  "script FILE.js"  "sleep 2"  "shot NAME [panel|X,Y,WxH]"  "run COMMAND"

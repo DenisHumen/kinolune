@@ -10,6 +10,8 @@ Item {
     property color edge
     property real docked: 0
     property real line: 0 // where the upper edge is
+    property bool see: false // through the veil; the panel itself has nothing behind it then
+    property real hair: 1 // width of the edge
     property var joined: []
 
     // Drops that overlap are one plate: an overlap must not show through a veil.
@@ -40,8 +42,8 @@ Item {
             bottomLeftRadius: modelData.left
             topRightRadius: modelData.right
             bottomRightRadius: modelData.right
-            color: Qt.alpha(flat.veil, 1)
-            border.width: flat.docked < 1 ? 1 : 0
+            color: flat.see ? flat.veil : Qt.alpha(flat.veil, 1)
+            border.width: flat.docked < 1 ? flat.hair : 0
             border.color: flat.edge
             antialiasing: true
         }

@@ -34,7 +34,7 @@ Item {
         shadow: glass.host.shadow
         docked: glass.host.docked
         shine: glass.matter === 2 ? (glass.host.dark ? 0.34 : 0.9) : 0
-        bend: glass.host.view.bend
+        bend: glass.host.shade.bend
         // Calmer behind clear glass: over pure white (or black) the second line still has 4.5:1.
         contrast: 0.72
         brightness: glass.host.dark ? 0.66 : 1.16

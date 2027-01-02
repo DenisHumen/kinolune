@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-# The C++ part of the panel of Kinolune OS Desktop (DSN-079), three plugins:
+# The C++ part of the panel of Kinolune OS Desktop (DSN-079), four plugins:
 #   org.kinolune.glass       QML module in plasmashell: draws the plates as one field, tells KWin
 #                            what is under them, keeps the choice of the person.
 #   kinolune_glass           effect of KWin: clear glass with bent edges under those plates.
 #   org.kinolune.programs    QML module (programs/): badges, keys and menus of programs, files of the app.
+#   kcm_kinolune_look        page of System Settings (settings/): view, glass, dark or light, wallpaper.
 # Built in distro/Containerfile with the packages of the same Fedora release as the image. The
 # panel works without either: then the plates are plain and solid.
 cmake_minimum_required(VERSION 3.22)
@@ -81,3 +82,4 @@ add_executable(field_test field_test.cpp)
 target_link_libraries(field_test PRIVATE Qt6::Gui)
 add_test(NAME field COMMAND field_test)
 add_subdirectory(programs)
+add_subdirectory(settings)

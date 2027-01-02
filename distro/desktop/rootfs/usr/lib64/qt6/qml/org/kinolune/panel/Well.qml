@@ -8,7 +8,7 @@ import org.kde.kirigami as Kirigami
 Rectangle {
     id: well
 
-    property bool raised: false // has a plate at rest (film slot, TV mode)
+    property real raised: 0 // 0 to 1: has a plate at rest (film slot, TV mode)
     property bool inUse: false // the program that is worked in
     property bool open: false // its popup is open
     property bool hovered: false
@@ -19,13 +19,15 @@ Rectangle {
     readonly property real part: pressed ? Look.pressed
         : open ? Look.open
         : inUse ? Look.inUse(Kirigami.Theme.textColor) + (hovered ? 0.04 : 0)
-        : hovered ? (raised ? 0.14 : Look.hover)
-        : raised ? Look.rest : 0
+        : hovered ? Look.hover + raised * (0.14 - Look.hover)
+        : raised * Look.rest
 
     radius: Look.cellRadius
     color: filled ? Kirigami.Theme.textColor : Qt.alpha(Kirigami.Theme.textColor, part)
 
     Behavior on color {
+        // While the view changes the panel itself leads it, frame by frame.
+        enabled: well.raised === 0 || well.raised === 1
         // Zero with "less motion": Kirigami scales its durations by the setting of the person.
         ColorAnimation { duration: Kirigami.Units.shortDuration > 0 ? Look.plateTime : 0 }
     }

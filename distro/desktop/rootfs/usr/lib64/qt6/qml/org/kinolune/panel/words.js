@@ -5,7 +5,8 @@
 .pragma library
 
 var words = {
-    view: { en: "Panel view: %1", ru: "Вид панели: %1", uk: "Вигляд панелі: %1" }
+    view: { en: "Panel view: %1", ru: "Вид панели: %1", uk: "Вигляд панелі: %1" },
+    look: { en: "Kinolune look: glass, colours, wallpaper…", ru: "Оформление: стекло, цвет, обои…", uk: "Оформлення: скло, колір, шпалери…" }
 };
 
 function say(key, language) {

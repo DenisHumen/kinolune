@@ -10,7 +10,7 @@ FocusScope {
     id: list
 
     readonly property var tasks: root.tasks
-    readonly property real length: root.shown * root.step + (root.shown < root.count ? Look.cell : -Look.gap)
+    readonly property real length: root.shown * root.drawnStep + (root.shown < root.count ? root.drawnCell : -Look.gap)
     property Item dragged: null
     property int current: 0 // the program that Tab comes to
     property int fileOver: -1 // a file is held over this one
@@ -55,13 +55,13 @@ FocusScope {
             }
 
             visible: hidden > 0
-            x: root.vertical ? 0 : root.shown * root.step
-            y: root.vertical ? root.shown * root.step : 0
-            width: root.vertical ? strip.width : Look.cell
+            x: root.vertical ? 0 : root.shown * root.drawnStep
+            y: root.vertical ? root.shown * root.drawnStep : 0
+            width: root.vertical ? strip.width : root.drawnCell
             height: root.vertical ? Look.cell : strip.height
             radius: root.block.cellRadius
             name: root.say("more", hidden)
-            well.raised: true
+            well.raised: 1
             well.inUse: used
             well.open: root.popup.cell === more
             Keys.onLeftPressed: list.go(root.shown, -1)
@@ -87,7 +87,7 @@ FocusScope {
         keys: ["text/uri-list"]
 
         function at(event) {
-            const place = Math.floor((root.vertical ? event.y : event.x) / root.step);
+            const place = Math.floor((root.vertical ? event.y : event.x) / root.drawnStep);
             return place >= 0 && place < root.shown ? place : -1;
         }
         function isProgram(urls) {

@@ -18,7 +18,9 @@ import "words.js" as Words
 PlasmoidItem {
     id: root
 
-    readonly property int step: Look.cell + Look.gap
+    readonly property real step: block.cellWidth + Look.gap
+    readonly property real drawnCell: vertical ? Look.cell : block.drawnCellWidth
+    readonly property real drawnStep: drawnCell + Look.gap
     readonly property var tasks: tasksLoader.item
     readonly property var programs: programsLoader.item // null without our C++ module
     readonly property int count: tasks?.count ?? 0
@@ -31,6 +33,7 @@ PlasmoidItem {
         sizes: [Math.max(Look.cell, root.count * root.step - Look.gap)]
         // One program and "+N".
         least: Math.min(2, Math.max(1, root.count)) * root.step - Look.gap
+        grain: root.step
     }
     Plasmoid.constraintHints: Plasmoid.CanFillArea
     // While its list is open a panel that hides itself stays. Not AcceptingInput: with it the panel

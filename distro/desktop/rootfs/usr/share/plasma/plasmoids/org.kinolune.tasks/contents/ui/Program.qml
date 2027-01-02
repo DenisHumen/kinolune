@@ -24,14 +24,14 @@ Cell {
     readonly property real progress: said?.progress ?? -1
     readonly property int calls: said?.count ?? 0
     readonly property bool asks: model.IsDemandingAttention === true || (said?.urgent ?? false)
-    readonly property real place: index * root.step
+    readonly property real place: index * root.drawnStep
     readonly property bool held: list.dragged === cell
     property point from
     property bool moved: false // this press became a move, a menu or a drag: no click at its end
     property var picked: null // the menu, while it is open
 
     visible: index < root.shown
-    width: root.vertical ? parent.width : Look.cell
+    width: root.vertical ? parent.width : root.drawnCell
     height: root.vertical ? Look.cell : parent.height
     z: held ? 1 : 0
     x: root.vertical ? 0 : place
@@ -143,8 +143,8 @@ Cell {
         }
         if (held) {
             const axis = root.vertical ? "y" : "x";
-            cell[axis] = Math.max(0, Math.min((root.shown - 1) * root.step, cell[axis] + way));
-            const to = Math.round(cell[axis] / root.step);
+            cell[axis] = Math.max(0, Math.min((root.shown - 1) * root.drawnStep, cell[axis] + way));
+            const to = Math.round(cell[axis] / root.drawnStep);
             if (to !== index) {
                 root.tasks.move(index, to);
             }

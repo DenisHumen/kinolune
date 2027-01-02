@@ -20,7 +20,7 @@ Press {
     signal switched
 
     implicitHeight: 56
-    well.raised: true
+    well.raised: 1
     name: title
     description: line
 
@@ -36,7 +36,7 @@ Press {
         checkable: true
         checked: tile.on
         name: tile.switchName
-        well.raised: true
+        well.raised: 1
         well.filled: tile.on
         well.opacity: tile.on && containsPress ? 0.8 : 1
         onActivated: tile.switches ? tile.switched() : tile.activated()

@@ -13,17 +13,22 @@ import "words.js" as Words
 Item {
     id: host
 
-    // [{id, role, sizes, least, item}]; item has x, width, level, room, low and view.
+    // [{id, role, sizes, least, grain, item}]; item has x, width, level, room, low, view and shape.
     property var blocks: []
     // 1 floats over the edge of the screen, 0 lies on it: the motion of Plasma itself.
     property real lift: 1
     property bool opaque: false // a window touches the panel
     readonly property bool low: opaque || lift < 0.5 // one plate from side to side of the screen
     property bool ready: false
-    property string chosen: "" // for a picture of one view; otherwise what the person chose
+    // A small picture of the panel in the settings (ViewPicture): the same places and the same
+    // motion, drawn plainly, with the view and the glass it is told.
+    property bool picture: false
+    property string chosen: ""
+    property real pace: glass.item?.pace ?? 1 // tests only: slower, to be looked at
+    property int pictured: 2 // glass of the picture: 2 clear, 1 matte, 0 solid
 
     readonly property var plates: glass.status === Loader.Ready && glass.item.working ? glass.item : flat
-    readonly property var choices: glass.item?.views ?? []
+    property var choices: glass.item?.views ?? []
     readonly property string viewId: chosen || (glass.item?.view ?? "panel")
     property PanelView view: whole
     readonly property bool moving: clock.running
@@ -36,12 +41,18 @@ Item {
     readonly property bool dark: Look.dark(text)
     readonly property real docked: 1 - lift
     property real solidness: 0
-    readonly property int matter: plates === flat ? 0 : glass.item.matter
-    readonly property real veilPart: matter === 2 ? view.veilClear + (dark ? 0 : 0.12) : matter === 1 ? view.veilMatte : glass.item?.solid ? 1 : view.veilPlain
-    readonly property color veil: Qt.alpha(Kirigami.Theme.backgroundColor, veilPart + (1 - veilPart) * solidness)
-    readonly property color edgeTop: dark ? Qt.alpha(text, 0.26) : "#FFFFFF"
-    readonly property color edgeMiddle: Qt.alpha(text, 0.12)
-    readonly property color edgeLow: Qt.alpha(text, dark ? 0.07 : 0.18)
+    readonly property int matter: picture ? pictured : plates === flat ? 0 : glass.item.matter
+    // What the view says about its glass, on the way from the last view to this one.
+    readonly property var shades: ["veilClear", "veilMatte", "veilPlain", "bend", "raise", "rim"]
+    readonly property var forms: ["cellWidth", "cellRadius", "pictureRadius", "wells"] // of the blocks
+    property var shade: ({ veilClear: 0.5, veilMatte: 0.82, veilPlain: 0.94, bend: 22, raise: 0, rim: 1 })
+    readonly property real veilPart: matter === 2 ? shade.veilClear + (dark ? 0 : 0.12) : matter === 1 ? shade.veilMatte : glass.item?.solid ? 1 : shade.veilPlain
+    readonly property color ground: dark ? Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(text, shade.raise * (1 - solidness))) : Kirigami.Theme.backgroundColor
+    readonly property color veil: Qt.alpha(ground, veilPart + (1 - veilPart) * solidness)
+    readonly property real rim: dark ? shade.rim + (1 - shade.rim) * solidness : 1
+    readonly property color edgeTop: dark ? Qt.alpha(text, 0.26 * rim) : "#FFFFFF"
+    readonly property color edgeMiddle: Qt.alpha(text, 0.12 * rim)
+    readonly property color edgeLow: Qt.alpha(text, dark ? 0.07 * rim : 0.18)
     readonly property color outline: Qt.alpha(text, dark ? 0 : 0.10)
     readonly property color shadow: dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0.016, 0.016, 0.024, 0.16)
 
@@ -49,6 +60,7 @@ Item {
     property var springs: ({})
     property var melting: Springs.at(0)
     property var hardening: Springs.at(0)
+    property var shading: ({})
     property var placed: null
     property bool travelling: false // between two views, not only a block that grew
 
@@ -115,6 +127,11 @@ Item {
             }
         }
         hardening.to = opaque ? 1 : 0;
+        for (const key of shades.concat(forms)) {
+            const to = 100 * (key === "wells" && low ? 1 : Number(view[key])); // a spring is made for pixels
+            shading[key] = shading[key] ?? Springs.at(to);
+            shading[key].to = to;
+        }
         if (!ready || Kirigami.Units.longDuration <= 1) {
             jump();
         } else {
@@ -134,6 +151,7 @@ Item {
         melting.to = 0;
         Springs.settle(melting);
         Springs.settle(hardening);
+        Object.values(shading).forEach(Springs.settle);
         clock.stop();
         travelling = false;
         show();
@@ -165,6 +183,7 @@ Item {
         melting.to = travelling ? view.melt * Math.min(1, far / 40) : 0;
         swing(melting, 0.18);
         swing(hardening, 0.24);
+        Object.values(shading).forEach(spring => swing(spring, view.response));
         show();
         if (still) {
             jump();
@@ -188,8 +207,23 @@ Item {
             numbers.push(margin + s.left.x, margin, s.right.x - s.left.x, height,
                 Math.max(0, Math.min(most, Math.max(s.radiusLeft.x, before))), Math.max(0, Math.min(most, Math.max(s.radiusRight.x, after))));
         });
+        shade = now(shades, shade);
+        const shape = now(forms, blocks[0]?.item.shape);
+        for (const block of blocks) {
+            block.item.shape = shape;
+        }
         solidness = Math.max(0, Math.min(1, hardening.x));
         plates.setDrops(numbers, Math.max(0, melting.x));
+    }
+
+    // The same object while nothing has changed: then nobody draws again.
+    function now(keys, last) {
+        if (!keys.some(key => shading[key] && last?.[key] !== shading[key].x / 100)) {
+            return last ?? null;
+        }
+        const values = {};
+        keys.forEach(key => values[key] = Math.max(0, shading[key].x / 100));
+        return values;
     }
 
     onViewIdChanged: load()
@@ -207,10 +241,17 @@ Item {
         arrange();
         ready = was;
     }
+    // At once to the end of the way.
+    function settle() {
+        arrange();
+        jump();
+    }
     Component.onCompleted: {
         load();
         // The blocks get their widths in the first moments; they do not fly to their places.
-        settled.start();
+        if (!picture) {
+            settled.start();
+        }
     }
     Timer {
         id: settled
@@ -222,7 +263,7 @@ Item {
 
     FrameAnimation {
         id: clock
-        onTriggered: host.tick(Math.min(frameTime, 0.05) * (glass.item?.pace ?? 1))
+        onTriggered: host.tick(Math.min(frameTime, 0.05) * pace)
     }
 
     Loader {
@@ -231,7 +272,7 @@ Item {
         y: -host.margin
         width: host.width + 2 * host.margin
         height: host.height + 2 * host.margin
-        Component.onCompleted: setSource("Glass.qml", { host: host })
+        Component.onCompleted: if (!host.picture) setSource("Glass.qml", { host: host })
     }
     FlatPlates {
         id: flat
@@ -244,6 +285,8 @@ Item {
         veil: host.veil
         edge: host.edgeMiddle
         docked: host.docked
+        see: host.picture
+        hair: host.picture ? 2.5 : 1
     }
     Loader {
         anchors.fill: parent

@@ -35,7 +35,7 @@ Press {
     }
 
     implicitHeight: inside.implicitHeight + 24
-    well.raised: true
+    well.raised: 1
     name: `${model.applicationName}, ${moment}: ${title}`
     description: body
     onActivated: {

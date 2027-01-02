@@ -23,6 +23,7 @@ class PanelSettings : public QObject, protected QDBusContext
     Q_PROPERTY(QString glass READ glass WRITE chooseGlass NOTIFY changed)
     // 2 clear, 1 matte, 0 solid: what the choice comes to on this computer.
     Q_PROPERTY(int matter READ matter NOTIFY changed)
+    Q_PROPERTY(int best READ best NOTIFY changed) // and what the automatic choice comes to
     Q_PROPERTY(bool blur READ blur NOTIFY changed)
     // {id, name, comment, source} of every view, the whole panel first.
     Q_PROPERTY(QVariantList views READ views NOTIFY viewsChanged)
@@ -35,6 +36,7 @@ public:
     QString view() const;
     QString glass() const;
     int matter() const;
+    int best() const;
     bool blur() const;
     QVariantList views() const { return m_views; }
     qreal pace() const;

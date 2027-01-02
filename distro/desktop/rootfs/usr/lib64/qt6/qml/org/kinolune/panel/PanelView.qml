@@ -17,6 +17,7 @@ QtObject {
 
     // Shapes that the blocks take from the view.
     property real cellRadius: 16
+    property real cellWidth: 48 // of one program: a round cell wants more room at its sides
     property real pictureRadius: 10
     // Blocks with a plate of their own at rest (film, TV mode): not needed where they have one
     // of glass under them.
@@ -30,13 +31,17 @@ QtObject {
     property real veilMatte: 0.82
     property real veilClear: 0.50
     property real veilPlain: 0.94
+    // A small dark plate is lost on a dark wallpaper: how much of the colour of the text is mixed
+    // into the veil, and how many times stronger its edge is. The light look needs neither.
+    property real raise: 0
+    property real rim: 1
     property real bend: 22 // how far the edge of clear glass bends what is behind it
 
     // Motion to this view: seconds of a swing, damping (1 without overshoot), how strongly the
     // drops pull each other, and how much the front edge of a drop runs before the back one.
-    property real response: 0.46
+    property real response: 0.52
     property real damping: 0.88
-    property real melt: 44
+    property real melt: 64
     property real stretch: 0.16
 
     // Drawn between the plates and the blocks, over the whole panel; usually nothing.

@@ -23,8 +23,8 @@ Window {
         RowLayout {
             spacing: 16
             Repeater {
-                model: [{}, { hovered: true }, { raised: true }, { raised: true, hovered: true }, { inUse: true }, { inUse: true, hovered: true },
-                        { pressed: true }, { focused: true }, { raised: true, filled: true }]
+                model: [{}, { hovered: true }, { raised: 1 }, { raised: 1, hovered: true }, { inUse: true }, { inUse: true, hovered: true },
+                        { pressed: true }, { focused: true }, { raised: 1, filled: true }]
                 Well {
                     required property var modelData
                     Layout.preferredWidth: 96

@@ -9,7 +9,7 @@ import org.kinolune.panel
 Window {
     visible: true
     width: 620
-    height: 300
+    height: 440
     title: "views"
     color: Kirigami.Theme.backgroundColor
     Column {
@@ -21,7 +21,7 @@ Window {
             Column {
                 required property var modelData
                 spacing: 6
-                ViewPicture { width: 560; height: 88; source: modelData.source }
+                ViewPicture { width: 560; height: 150; views: PanelSettings.views; viewId: modelData.id; glass: PanelSettings.matter }
                 PanelText { text: modelData.name + " — " + modelData.comment }
             }
         }

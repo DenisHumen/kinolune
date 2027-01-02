@@ -26,6 +26,7 @@ QtObject {
             { id: 3, role: "tasks", sizes: [programs * 52 - 4] }, { id: 7, role: "", sizes: [48] },
             { id: 4, role: "state", sizes: [110] }, { id: 5, role: "clock", sizes: [190, 110] }, { id: 6, role: "tvmode", sizes: [140, 48] }
         ];
+        all[2].grain = 52;
         return all.filter(b => film || b.role !== "film").map(b => Object.assign({ least: 48 }, b));
     }
 
@@ -51,6 +52,7 @@ QtObject {
                     if (width >= 1904 && programs === 7 && Array.from(view.zones.middle).includes("tasks")) {
                         check(Math.abs(tasks.x + tasks.width / 2 - width / 2) <= 1, at + ": the programs are not in the middle");
                     }
+                    check(tasks.room === -1 || (tasks.room - 48) % 52 === 0, at + ": half a program has room");
                     if (width >= 1904 && programs <= 7) {
                         check(now.steps === 0 && tasks.room === -1, at + ": something left a wide screen");
                     }

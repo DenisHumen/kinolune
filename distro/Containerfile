@@ -181,7 +181,7 @@ RUN dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --
         gcc-c++ cmake ninja-build extra-cmake-modules kwin-devel kf6-kwindowsystem-devel \
         kf6-kconfig-devel kf6-kcoreaddons-devel libepoxy-devel libdrm-devel qt6-qtbase-private-devel \
         qt6-qtdeclarative-devel qt6-qtshadertools-devel wayland-devel wayland-protocols-devel \
-        kf6-kglobalaccel-devel kf6-kio-devel kf6-kservice-devel plasma-activities-stats-devel && dnf clean all
+        kf6-kglobalaccel-devel kf6-kio-devel kf6-kservice-devel kf6-kcmutils-devel plasma-activities-stats-devel && dnf clean all
 COPY desktop/panel/ /src/
 RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
     cmake --build /tmp/build && \

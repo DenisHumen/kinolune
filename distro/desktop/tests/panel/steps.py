@@ -373,6 +373,14 @@ def step(line: str, pointer: Input) -> None:
         window(args)
     elif what == "close":
         kwin(f"workspace.windowList().filter(w => w.resourceClass == {args[0]!r}).forEach(w => w.closeWindow())")
+    elif what in ("max", "place"):
+        # A window that is open already: "max systemsettings", "place systemsettings 200,80,1000x900"
+        act = "w.setMaximize(true, true)"
+        if what == "place":
+            at, size = args[1].rsplit(",", 1)
+            (x, y), (w, h) = place(at), size.split("x")
+            act = f"w.frameGeometry = {{x: {x}, y: {y}, width: {w}, height: {h}}}"
+        kwin(f"workspace.windowList().filter(w => w.resourceClass == {args[0]!r}).forEach(w => {{ {act}; }})")
     elif what in ("click", "down", "up"):
         button = BUTTONS[args[0]] if args[0] in BUTTONS else BUTTONS["left"]
         pointer.move(*place(args[-1]))

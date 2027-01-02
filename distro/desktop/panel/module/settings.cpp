@@ -50,11 +50,15 @@ bool PanelSettings::blur() const
     return Compositor::self()->hasBlur();
 }
 
+int PanelSettings::best() const
+{
+    return Compositor::self()->hasGlass() ? 2 : blur() ? 1 : 0;
+}
+
 int PanelSettings::matter() const
 {
-    const int best = Compositor::self()->hasGlass() ? 2 : blur() ? 1 : 0;
     const QString wanted = glass();
-    return wanted == "solid"_L1 ? 0 : wanted == "matte"_L1 ? (blur() ? 1 : 0) : best;
+    return wanted == "solid"_L1 ? 0 : wanted == "matte"_L1 ? (blur() ? 1 : 0) : best();
 }
 
 qreal PanelSettings::pace() const

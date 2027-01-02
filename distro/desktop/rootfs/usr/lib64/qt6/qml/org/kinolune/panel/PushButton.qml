@@ -16,7 +16,7 @@ Press {
     implicitHeight: 44
     opacity: enabled ? 1 : 0.5
     name: text
-    well.raised: true
+    well.raised: 1
     // A plate has no step of colour when it is silver: it gives way a little instead.
     well.filled: silver
     well.opacity: silver && containsPress ? 0.80 : silver && containsMouse ? 0.90 : 1
