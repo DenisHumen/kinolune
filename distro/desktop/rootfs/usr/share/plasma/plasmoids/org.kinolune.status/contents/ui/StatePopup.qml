@@ -18,9 +18,9 @@ PopupFrame {
     property string page: "" // "" is the first one
     property var failure: "" // what the network said last
 
-    // As high as the first page; higher than the screen leaves it scrolls.
+    // As high as the first page, and a list not less than 400; what the screen has no room for scrolls.
     readonly property real most: Math.max(240, (Plasmoid.containment?.availableScreenRect.height ?? 1000) - 16 - 32)
-    readonly property real high: Math.min(most, Math.max(main.implicitHeight, 400))
+    readonly property real high: Math.min(most, page === "" ? main.implicitHeight : Math.max(main.implicitHeight, 400))
 
     contentWidth: 360
     focus: true

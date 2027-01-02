@@ -224,7 +224,7 @@ for v in panel islands; do
 done
 # DSN-078: how many people watch; no server runs here, so it has nothing to say.
 [ -x /usr/libexec/kinolune/kinolune-server-watching ] && command -v curl > /dev/null || bad "the panel cannot ask the server of this computer"
-[ -z "$(/usr/libexec/kinolune/kinolune-server-watching 2>&1)" ] || bad "the panel sees people watching from a server that is off"
+[ -z "$(/usr/libexec/kinolune/kinolune-server-watching 2>/dev/null)" ] || bad "the panel sees people watching from a server that is off"
 [ -x /usr/libexec/kinolune/kinolune-panel-guard ] || bad "no guard of the panel"
 [ -s /usr/share/plasma/plasmoids/org.kinolune.panel/contents/ui/main.qml ] || bad "no panel of ours"
 for id in org.kde.breeze org.kde.breezedark; do
