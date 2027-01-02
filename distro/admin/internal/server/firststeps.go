@@ -55,6 +55,8 @@ type stepsFile struct {
 	Done    []string `json:"done,omitempty"`
 	Skipped []string `json:"skipped,omitempty"`
 	Hidden  bool     `json:"hidden,omitempty"`
+	// Library: the first library was there or was made (FirstFilms).
+	Library bool `json:"library,omitempty"`
 }
 
 func (s *Server) loadSteps() (f stepsFile) {
