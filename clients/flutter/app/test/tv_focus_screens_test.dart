@@ -139,10 +139,23 @@ Future<void> _expectNoTraps(
   final seen = <FocusNode>{start};
   final all = <FocusNode>{..._controls(top!)};
   final queue = [start];
+  // How each was come to: a card of a row that is built as it scrolls goes
+  // while the walk is elsewhere, and is come to again by the same press.
+  final way = <FocusNode, (FocusNode, LogicalKeyboardKey)>{};
   final problems = <String>[];
   while (queue.isNotEmpty) {
-    final from = queue.removeAt(0);
-    if (!(from.context?.mounted ?? false)) continue;
+    var from = queue.removeAt(0);
+    if (!(from.context?.mounted ?? false)) {
+      final came = way[from];
+      if (came == null || !(came.$1.context?.mounted ?? false)) continue;
+      came.$1.requestFocus();
+      await settle(t, 3);
+      await pressKey(t, came.$2);
+      final again = FocusManager.instance.primaryFocus;
+      if (again == null || !top.isCurrent || _route(again) != top) continue;
+      seen.add(again);
+      from = again;
+    }
     for (final key in _arrows) {
       if (!(from.context?.mounted ?? false)) break;
       from.requestFocus();
@@ -209,7 +222,10 @@ Future<void> _expectNoTraps(
         }
       }
       all.addAll(_controls(top));
-      if (seen.add(to)) queue.add(to);
+      if (seen.add(to)) {
+        queue.add(to);
+        way[to] = (from, key);
+      }
     }
   }
   final missed = all.where(
