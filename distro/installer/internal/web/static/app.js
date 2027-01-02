@@ -255,13 +255,16 @@ function desktopFields() {
       options.map(([value, name]) => el('option', { value, selected: value === form[key] }, name)));
     return el('label', { className: 'field' }, el('span', {}, label), s);
   };
+  const hint = el('p', { className: 'soft small' }, t('desk.switch'));
+  const oneLayout = () => { hint.hidden = !form.keyboard.includes(','); };
+  oneLayout();
   const zones = [...new Set([...machine.zones, form.timezone])].sort();
   return [
     el('h2', {}, t('desk.title')),
     el('p', { className: 'soft' }, t('desk.intro')),
     el('div', { role: 'radiogroup', 'aria-label': t('desk.start') }, start('tv', t('desk.tv')), start('desktop', t('desk.desktop'))),
-    pick(t('desk.keyboard'), 'keyboard', machine.keyboards.map((k) => [k.value, k.name])),
-    el('p', { className: 'soft small' }, t('desk.switch')),
+    el('div', { onchange: oneLayout }, pick(t('desk.keyboard'), 'keyboard', machine.keyboards.map((k) => [k.value, k.name]))),
+    hint,
     pick(t('desk.zone'), 'timezone', zones.map((z) => [z, z])),
     errorOf('desk')];
 }

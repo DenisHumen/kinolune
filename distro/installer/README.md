@@ -49,6 +49,21 @@ alpha-installer install --answers answers.json --dry-run --from DIR   # план
    С `disk.encrypt` (DIST-022, [ADR](../../docs/adr/NNNN-system-disk-encryption.md)) разделы 3 и 4 — тома LUKS2 `kinolune-root` и `kinolune-data`, файловые системы на них. Ключи: TPM (PCR 7), запасной ключ (показывается один раз: на экране, на странице или в конце `install --answers`) и файл в `/etc/cryptsetup-keys.d` на самом корне. Аргументы ядра — `rd.luks.name` и `rd.luks.options=…=tpm2-device=auto,tries=0`, раздел данных — в `/etc/crypttab`. В установленной системе ключами занимается `/usr/libexec/alpha/kinolune-disk-key`.
 4. **Настройка:** сабволюм `@var` с содержимым `/var` и строка в `/etc/fstab`; `/etc/hostname`; пользователь в группе `wheel` с паролем yescrypt и домашним каталогом `/var/home/<имя>`; NetworkManager-подключение `kinolune-lan`; `/var/lib/alpha/install.json`; метки SELinux (`setfiles`).
 
+### Издание: Server и Desktop (DIST-042)
+
+На носителе одно издание. Его записывает `build-iso.sh` (`ALPHA_EDITION` в `/usr/share/alpha/installer/version`), установщик читает его и спрашивает только то, что нужно этому изданию. Файл ответов другого издания не принимается. Если образ на носителе от другого издания, установщик отказывает до записи на диск. Посмотреть план для другого издания: `--dry-run --edition desktop`.
+
+Чем отличается Desktop:
+
+- **Диск.** Весь диск достаётся одной системе, `data_partition` нельзя. Личные папки и так лежат на том же btrfs, что и система; раздел для хранилища отнял бы у них место, а хранилищами управляет только Server. Проверка дисков та же, что у Server.
+- **Шифрование.** Такое же: LUKS2 и чип TPM 2.0. Без чипа экрана о диске нет, причина написана на последнем экране.
+- **Пользователь.** Входит в `wheel` и `kinolune`. Первого из группы `kinolune` система впускает сама, поэтому `viewer` не создаётся. Пароль для общих папок не готовится: Samba в Desktop нет.
+- **Запуск.** Режим ТВ или рабочий стол: `~/.local/state/kinolune-session/boot`.
+- **Клавиатура.** Раскладки Plasma (`~/.config/kxkbrc`), переключение Alt+Shift. Первой всегда идёт английская: в ней вводили пароль в установщике.
+- **Язык и время.** `/etc/locale.conf` и `/etc/localtime`. Язык — тот, что выбран в установщике. Часовой пояс страница берёт у телефона, экран предлагает по языку.
+- **Сеть.** Для установки она не нужна. Установщик знает только проводные порты; к Wi-Fi подключаются на рабочем столе.
+- **Обновления.** `ghcr.io/denishumen/alpha-os-desktop:<channel>`. Этот канал ещё не публикуется.
+
 ### Файл ответов (схема версии 1)
 
 JSON, неизвестные поля — ошибка, все ошибки показываются сразу. Пример — [examples/answers.json](examples/answers.json).
@@ -56,12 +71,16 @@ JSON, неизвестные поля — ошибка, все ошибки по
 | Поле | Обязательно | По умолчанию | Что это |
 |---|---|---|---|
 | `version` | да | — | всегда `1` |
+| `edition` | | издание носителя | `server` или `desktop` |
+| `start` | | `tv` | только Desktop: что открыть при запуске, `tv` или `desktop` |
+| `keyboard` | | по языку, например `us,ua` | только Desktop: до четырёх раскладок XKB, активна первая |
+| `timezone` | | по языку: `Europe/Kyiv` или `UTC` | только Desktop: часовой пояс |
 | `disk.path` | да | — | весь диск: `/dev/disk/by-id/…` или `/dev/nvme0n1` |
 | `disk.data_partition` | | `false` | остаток диска становится хранилищем (DIST-077): общие папки, приложения, версии и личные папки на том же диске |
 | `disk.root_size_gib` | | `64` (только с `data_partition`) | размер корня, не меньше 16 |
 | `disk.encrypt` | | `false` | зашифровать корень и раздел данных (LUKS2), нужен TPM 2.0 |
 | `disk.data_pool` | | `media` (только с `data_partition`) | имя хранилища: строчные латинские буквы и цифры, до 16 |
-| `hostname` | | `kinolune` | имя хоста (a-z, 0-9, `-`) |
+| `hostname` | | `kinolune`, Desktop: `kinolune-tv` | имя хоста (a-z, 0-9, `-`) |
 | `user.name` | да | — | администратор (a-z, 0-9, `-`, `_`; не `root`) |
 | `user.full_name` | | — | полное имя |
 | `user.password_hash` | одно из двух | — | yescrypt-хеш `$y$…` (`mkpasswd -m yescrypt`), рекомендуется для файлов на диске |
@@ -71,7 +90,7 @@ JSON, неизвестные поля — ошибка, все ошибки по
 | `network.interface` | | любой проводной | например `enp1s0` |
 | `network.address`, `gateway`, `dns` | для `static` | — | `192.168.1.20/24`, `192.168.1.1`, `["192.168.1.1"]` |
 | `image.channel` | | `stable` | `stable` или `beta` |
-| `image.target` | | `ghcr.io/denishumen/alpha-os:<channel>` | что отслеживает `bootc upgrade`; только реестр, не локальный путь |
+| `image.target` | | `ghcr.io/denishumen/alpha-os:<channel>`, Desktop: `alpha-os-desktop` | что отслеживает `bootc upgrade`; только реестр, не локальный путь |
 | `image.source` | | `containers-storage:<target>` | офлайн-образ в хранилище live-системы |
 | `image.enforce_signature_policy` | | по образу | не задано: `true`, если образ собран с ключом проекта (`ALPHA_SIGNATURE_POLICY=enforce` в `/usr/share/alpha/version`), иначе `false` — со стоковой политикой bootc отказывается работать с подписанным транспортом и система не обновится (BUG-031); `false` — неподписанные тестовые образы |
 | `image.runner` | | `podman` | `podman` или `host` |
@@ -144,6 +163,8 @@ distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso   # загрузка
 3. `image-builder build generic-iso --bootc-ref <live-образ> --bootc-installer-payload-ref <payload>` по [`live/usr/lib/image-builder/bootc/iso.yaml`](live/usr/lib/image-builder/bootc/iso.yaml): метка тома `Kinolune-OS-Installer`, меню GRUB «Install Kinolune OS», «… (basic graphics)» (`nomodeset`), «… (copy to RAM …)» (`rd.live.ram=1`).
 4. Размер проверяется: ISO должен быть меньше 1.9 GiB (`MAX_ISO_BYTES`), иначе скрипт падает.
 
+**Desktop:** `distro/scripts/build-iso.sh --desktop` кладёт на носитель издание Desktop, файл называется `kinolune-os-desktop-<версия>-x86_64.iso`. Приложение берётся из DNF-репозитория проекта, из своего пакета — с `APP_RPM=файл.rpm`. Сам образ Desktop занимает около 2,1 GiB в сжатом виде, поэтому ISO будет больше 2 GiB и не поместится в один файл GitHub Releases. Предел для него 3,9 GiB (файл на FAT32), точный размер скрипт пишет в `iso-info.txt`. Настоящий ISO Desktop ещё не собирали. На флешку он пишется как обычно; для скачивания есть свой адрес ([публикация образов](../../docs/dev/os-iso-publishing.md)).
+
 Всё выполняется в привилегированном контейнере-помощнике Fedora 45 (podman + image-builder): хосту нужен только docker или rootful podman. Переменные — в шапке скрипта.
 
 **Что видит пользователь.** После загрузки на tty1 (и на последовательной консоли `ttyS0`, если она указана ядру) вместо приглашения входа запускается `alpha-live-installer`. Он открывает полноэкранный установщик (`alpha-installer tui`, см. выше). Если TUI не запустился или пользователь вышел из него в меню (Ctrl+C), работает текстовое меню на языке, выбранном в TUI (или с выбором языка English, Українська, Русский):
@@ -163,7 +184,9 @@ distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso   # загрузка
 
 Полная офлайн-установка с ISO в QEMU: `INSTALL=1 distro/tests/iso-boot.sh <iso>` — после проверок меню ставит ОС на виртуальный NVMe (неподписанный тестовый payload) и загружает установленный диск до приглашения входа. `INSTALL=web` ставит то же самое со страницы установщика (DIST-021): PIN с экрана, отказы без PIN, установка по HTTPS, «Перезагрузить».
 
-**CI:** `.github/workflows/distro-iso.yml` — вручную, на `main` и на готовых PR с изменениями `distro/**`: сборка, размер, загрузка в QEMU/OVMF (`iso-boot.sh`). ISO как артефакт — для `main` и ручных запусков.
+Desktop в QEMU: `EDITION=desktop INSTALL=web SHOT=/путь/screen.ppm distro/tests/iso-boot.sh <iso>` (или `INSTALL=1`, с шифрованием — `ENCRYPT=1`). После установки тест входит по последовательной консоли и проверяет группы, раскладки, язык, пояс, источник обновлений и то, что на экране рабочий стол созданного человека, а не `viewer`.
+
+**CI:** `.github/workflows/distro-iso.yml` — вручную, на `main` и на готовых PR с изменениями `distro/**`: сборка, размер, загрузка в QEMU/OVMF (`iso-boot.sh`). ISO как артефакт — для `main` и ручных запусков. Ручной запуск с `edition: desktop` собирает носитель Desktop: артефакт `kinolune-os-desktop-iso-…`, `publish-iso` и `os-readiness` его не берут.
 
 ## Команда дисков
 
