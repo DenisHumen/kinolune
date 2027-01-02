@@ -459,6 +459,9 @@ func (in *Installer) resolveSignaturePolicy(ctx context.Context) error {
 		return fmt.Errorf("reading %s of the payload %s: %w", PayloadVersionFile, img.SourceRef(), err)
 	}
 	policy := ""
+	if err := in.checkPayload(string(out)); err != nil {
+		return err
+	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "ALPHA_SIGNATURE_POLICY="); ok {
 			policy = v
