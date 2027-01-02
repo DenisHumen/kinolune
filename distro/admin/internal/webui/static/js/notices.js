@@ -23,7 +23,9 @@ const fill = (text, vars) => String(text).split(/(\{\w+\})/).filter(Boolean).map
 const plain = (parts) => h('span', parts).textContent;
 
 /** The reason of a failed copy after its text; the words of the programs stay in the details (BUG-970). */
-const withReason = (text, p) => (p.reason && p.reason !== 'other' ? `${text} ${reasonWord(p.reason)}` : text);
+const withReason = (text, p, word = reasonWord) => (p.reason && p.reason !== 'other' ? `${text} ${word(p.reason)}` : text);
+/** For a storage of this server: "the place for backups" is not what is full there. */
+const ownReason = (code) => (code === 'full' ? t('notice.no_room') : reasonWord(code));
 
 /** The drive of a kernel device name ("/dev/sdb", "sdb1"), from /disks. */
 export function driveByDevice(disks, dev) {
@@ -87,11 +89,11 @@ export function noticeWords(n, s) {
     case 'archive_lost':
       return { title: [t('notice.archive_lost.title', { pool: p.pool || '—', files: num(Number(p.files) || 0) })], body: t('notice.archive_lost.text', { files: num(Number(p.files) || 0) }), link: '#/storage' };
     case 'archive_failed':
-      return { title: [t('notice.archive_failed.title', { pool: p.pool || '—' })], body: t('notice.archive_failed.text'), details: p.error, link: '#/storage' };
+      return { title: [t('notice.archive_failed.title', { pool: p.pool || '—' })], body: withReason(t('notice.archive_failed.text'), p, ownReason), details: p.error, link: '#/storage' };
     case 'no_reserve':
       return { title: [t('notice.no_reserve.title', { pool: p.pool || '—' })], body: t('notice.no_reserve.text'), link: '#/backups' };
     case 'snapshot_failed':
-      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: t('notice.snapshot_failed.text'), details: p.error, link: '#/backups' };
+      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: withReason(t('notice.snapshot_failed.text'), p, ownReason), details: p.error, link: '#/backups' };
     case 'snapshots_pruned':
       return { title: [t('notice.snapshots_pruned.title', { pool: p.pool || '—' })], body: t('notice.snapshots_pruned.text', { count: p.count || '—' }), link: '#/backups' };
     case 'snapshots_floor':

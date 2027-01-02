@@ -175,6 +175,22 @@ func TestReasonsInWords(t *testing.T) {
 	}
 }
 
+// A notice that came without a code of the reason gets one: the web control
+// makes its own words of it (BUG-970).
+func TestStoreKnowsWhy(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	for said, want := range map[string]string{"ERROR: cannot snapshot: No space left on device": "full", "exit status 1": "other"} {
+		given := map[string]string{"pool": "media", "error": said}
+		n, _, err := s.Add(Notice{Key: said, Code: CodeSnapshotFailed, Params: given})
+		if err != nil || n.Params["reason"] != want || n.Params["pool"] != "media" || given["reason"] != "" {
+			t.Errorf("%s: %+v %v", said, n, err)
+		}
+	}
+	if n, _, _ := s.Add(Notice{Key: "x", Code: CodeBackupFailed, Params: map[string]string{"reason": "network"}}); n.Params["reason"] != "network" {
+		t.Errorf("%+v", n)
+	}
+}
+
 func TestTextAndNtfy(t *testing.T) {
 	n := Notice{Code: CodeRAIDFailed, Level: Critical, Params: map[string]string{"array": "media", "disk": "/dev/sdb"}}
 	title, body := Text(n, "ru")

@@ -86,6 +86,7 @@ test('a restart says who is watching, in words', () => {
 test('a failed copy says why in words, and the programs speak only in the details', () => {
   const code = read('js/notices.js');
   for (const c of ['backup_failed', 'backup_check_failed', 'restore_failed']) assert.ok(code.includes(`body: withReason(t('notice.${c}.text'), p), details: p.error`), c);
+  for (const c of ['archive_failed', 'snapshot_failed']) assert.ok(code.includes(`body: withReason(t('notice.${c}.text'), p, ownReason), details: p.error`), c);
   for (const lang of ['ru', 'en', 'uk']) {
     const words = JSON.parse(readFileSync(new URL(`../../../i18n/${lang}.json`, import.meta.url), 'utf8'));
     for (const [k, v] of Object.entries(words)) if (k.startsWith('notice.')) assert.ok(!v.includes('{error}'), `${lang} ${k}`);

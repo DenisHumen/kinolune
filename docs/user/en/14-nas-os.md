@@ -90,7 +90,7 @@ Anyone can read a disk taken out of the server, unless it is encrypted. To preve
 
 At the end you get a **recovery key**, 8 groups of letters, and its QR code. You need it when the board fails or the disk moves to another computer. Keep it somewhere other than this server: it is not shown again, and without it the data is gone. Type the last 8 letters to go on.
 
-- After a firmware (BIOS) update the server may ask for the key once, on its own screen. Connect a monitor and a keyboard and type the key with its dashes. Next time it starts by itself.
+- After a firmware (BIOS) update the server may ask for the key once, on its own screen. Connect a monitor and a keyboard and type the key with its dashes. If the key is wrong, the screen says so and you can type it again. Next time the server starts by itself.
 - You lost the key but the server works: `sudo /usr/libexec/alpha/kinolune-disk-key recovery` in the console makes a new one, and the old one stops working.
 - If the whole server is stolen rather than the disk, encryption protects less: this computer opens the disk by itself.
 - The disks of storage pools are not encrypted yet. Encryption cannot be turned on in a system that is already installed.
@@ -235,7 +235,19 @@ To open this mode yourself:
 
 What you can do there: `journalctl -xb -p warning` shows what broke; `bootc rollback` and then `systemctl reboot` bring the previous version back; `exit` goes on with the usual start.
 
-If you don't remember the password, [set a new one from the stick](20-step-kinolune-os.md#forgot-the-password), the files stay. If the system does not see its disk, start the computer from the installer stick, press Ctrl+C, open the text menu and choose the command line. Keep in mind that anyone with a stick and access to the computer can do the same. If the disk is encrypted, they need the recovery key too.
+The system does not see its disk? Start the computer from the installer stick, open the text menu and choose the command line.
+
+### Forgotten password
+
+If you forgot the password of the only administrator, **do not install the system again**: that erases the files too. Set a new password from the same USB stick:
+
+1. Start the server from the installer stick and choose the language.
+2. Press Ctrl+C and choose "Text menu and command line".
+3. Type 0 and press Enter.
+4. If the disk is encrypted, type the recovery key the installer showed. The dashes may be left out. Without the key no new password can be set.
+5. Choose the administrator by number and type the new password twice.
+
+Reboot without the stick and sign in. After the first sign-in the network folders take the new password too. Remember: if the disk is not encrypted, anybody with a USB stick and access to the computer can do the same.
 
 ## If something does not work
 

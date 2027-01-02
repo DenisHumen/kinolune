@@ -52,7 +52,7 @@ Connect the spare computer to the router with a cable. Put the stick in, switch 
 
 ![The list of disks, the stick with the mark UEFI](../../screenshots/steps/en/boot-menu.svg)
 
-**What appears:** "Kinolune OS" and a list of languages.
+**What appears:** first a menu for a few seconds, "Install Kinolune OS". Press nothing: the installer starts by itself. Then "Kinolune OS" and a list of languages.
 
 **If it didn't work.** No stick in the list? Turn on UEFI in the settings of the computer, also called BIOS (Del or F2 when it starts).
 
@@ -175,7 +175,7 @@ Encryption protects from one thing: when the disk is taken out of the server and
 
 - **Nothing changes on an ordinary day.** The server starts by itself and does not ask for the key.
 - **The recovery key is shown once,** at the end of the installation: 8 groups of 8 letters and, if the screen allows it, a QR code. Write it down on paper or take a picture of the QR code with your phone, then type the last 8 letters. Do not keep the key on this server.
-- **When you need it:** the disk goes into another computer, the board breaks, the BIOS is updated, or you forget the password. Then connect a monitor and a keyboard to the server and type the key; dashes are fine.
+- **When you need it:** the disk goes into another computer, the board breaks, the BIOS is updated, or you forget the password. Then connect a monitor and a keyboard to the server and type the key with its dashes.
 - **Without the key the files cannot be brought back.** Neither we nor the server know it. Lost it while the server still works? Make a new one: ["Encrypting the disk"](14-nas-os.md#encrypting-the-disk).
 
 ## If you install again
