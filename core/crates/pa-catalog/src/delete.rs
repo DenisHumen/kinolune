@@ -23,7 +23,7 @@ use pa_library::rusqlite::{self, Connection, params};
 use pa_scanner::CancelToken;
 use pa_vfs::files::Touched;
 use pa_vfs::media_delete::{self, DeletionPlan};
-use pa_vfs::{ErrorKind, Vfs, VfsError, VfsPath};
+use pa_vfs::{DeletionAnswer, ErrorKind, Vfs, VfsError, VfsPath};
 
 use crate::items::ItemRef;
 use crate::{Catalog, Error};
@@ -196,17 +196,17 @@ fn media_files(
 /// (deleted from another device) is nothing to delete; the library only
 /// forgets it (BUG-126). A source that shows nothing at all (an unplugged
 /// disk) is not "everything is gone": the error stays.
-fn on_source(vfs: &dyn Vfs, files: &[MediaFile]) -> Result<Vec<VfsPath>, Error> {
+fn on_source(vfs: &dyn Vfs, files: &[MediaFile]) -> pa_vfs::Result<Vec<VfsPath>> {
     let mut out = Vec::with_capacity(files.len());
     for f in files {
         match vfs.stat(&f.path) {
             Ok(_) => out.push(f.path.clone()),
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 if vfs.list(&VfsPath::root())?.is_empty() {
-                    return Err(e.into());
+                    return Err(e);
                 }
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         }
     }
     Ok(out)
@@ -219,13 +219,14 @@ fn plan_on(vfs: &dyn Vfs, files: &[MediaFile]) -> Result<DeletionPlan, Error> {
         return Ok(media_delete::plan(vfs, &paths, &VfsPath::root())?);
     };
     vfs.look_again();
-    let paths = on_source(vfs, files)?;
+    let paths = on_source(vfs, files).map_err(listing_error)?;
     if paths.is_empty() {
         return Ok(DeletionPlan::default());
     }
     match source.plan(&paths) {
-        Ok(Some(plan)) => Ok(plan),
-        Ok(None) => Err(Error::ReadOnly("the source keeps its files".into())),
+        Ok(DeletionAnswer::Plan(plan)) => Ok(plan),
+        Ok(DeletionAnswer::Off) => Err(Error::DeleteOff),
+        Ok(DeletionAnswer::ReadOnly { folder }) => Err(Error::ReadOnly { folder }),
         Err(e) => Err(source_error(e)),
     }
 }
@@ -243,7 +244,7 @@ fn apply_on(
     if plan.entries.is_empty() {
         return Ok(Vec::new());
     }
-    let paths = on_source(vfs, files)?;
+    let paths = on_source(vfs, files).map_err(listing_error)?;
     source.delete(&paths, permanent).map_err(source_error)?;
     vfs.look_again();
     let mut dirs: Vec<Touched> = Vec::new();
@@ -259,9 +260,23 @@ fn apply_on(
     Ok(dirs)
 }
 
+/// The server did not list its files. With an ended session only signing in
+/// to the source again helps, not its owner's password (BUG-904).
+fn listing_error(e: VfsError) -> Error {
+    match e.kind() {
+        ErrorKind::AuthenticationFailed => Error::SignedOut(e.to_string()),
+        _ => e.into(),
+    }
+}
+
+/// The server refused the deletion itself.
 fn source_error(e: VfsError) -> Error {
     match e.kind() {
-        ErrorKind::PermissionDenied => Error::Denied(e.to_string()),
+        // The session ended after the listing: the deletion can go through
+        // the owner's (BUG-904).
+        ErrorKind::PermissionDenied | ErrorKind::AuthenticationFailed => {
+            Error::Denied(e.to_string())
+        }
         ErrorKind::Unsupported => Error::Outdated(e.to_string()),
         _ => e.into(),
     }

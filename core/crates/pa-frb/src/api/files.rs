@@ -10,8 +10,10 @@
 //! `CoreSources::list_folder`. A failed call is a [`LibraryError`] whose
 //! message starts with a code and `:`: `not_found`, `denied` (the share
 //! or account does not let us), `read_only` (the source cannot be
-//! written at all), `exists`, `full`, `cancelled`, `unavailable`,
-//! `invalid`, `file_in_use` (open somewhere, BUG-204) or `other`.
+//! written at all), `delete_off` (its owner switched deleting off),
+//! `signed_out` (the session of the source ended), `exists`, `full`,
+//! `cancelled`, `unavailable`, `invalid`, `file_in_use` (open somewhere,
+//! BUG-204) or `other`.
 //!
 //! Uploads and transfers stream [`CoreTransferEvent`]s and can be
 //! cancelled by their task id ([`CoreLibrary::files_cancel`]): what was
@@ -59,12 +61,25 @@ fn vfs_error(e: &VfsError) -> LibraryError {
     error(code, e)
 }
 
+/// The text of a `read_only` error that names the folder of the server:
+/// `folder=` and the path as it is, to the end. The app reads it back
+/// (`MediaDeleteException.folder` in pa_library); a text without the mark
+/// names no folder.
+fn read_only_message(folder: Option<&str>) -> String {
+    match folder {
+        Some(f) => format!("folder={f}"),
+        None => "the source keeps its files".into(),
+    }
+}
+
 fn catalog_error(e: c::Error) -> LibraryError {
     match e {
         c::Error::NotFound(m) => error("not_found", m),
         c::Error::Invalid(m) => error("invalid", m),
         c::Error::Denied(m) => error("denied", m),
-        c::Error::ReadOnly(m) => error("read_only", m),
+        c::Error::ReadOnly { folder } => error("read_only", read_only_message(folder.as_deref())),
+        e @ c::Error::DeleteOff => error("delete_off", e),
+        c::Error::SignedOut(m) => error("signed_out", m),
         c::Error::Outdated(m) => error("outdated", m),
         c::Error::FileInUse(m) => error("file_in_use", m),
         e => error("unavailable", e),
@@ -640,6 +655,22 @@ mod tests {
         assert!(e.message.starts_with("cancelled: "), "{}", e.message);
     }
 
+    /// BUG-904: the app reads the folder from this very text.
+    #[test]
+    fn a_read_only_folder_reaches_the_app() {
+        let e = catalog_error(c::Error::ReadOnly {
+            folder: Some("/media/My: films".into()),
+        });
+        assert_eq!(e.code, "read_only");
+        assert_eq!(e.message, "read_only: folder=/media/My: films");
+        let e = catalog_error(c::Error::ReadOnly { folder: None });
+        assert_eq!(e.code, "read_only");
+        assert!(!e.message.contains("folder="), "{}", e.message);
+        assert_eq!(catalog_error(c::Error::DeleteOff).code, "delete_off");
+        let e = catalog_error(c::Error::SignedOut("x".into()));
+        assert_eq!(e.code, "signed_out");
+    }
+
     #[test]
     fn a_cancel_reaches_the_running_task_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -950,7 +981,9 @@ impl CoreLibrary {
     /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
     /// shows: to the trash of each source (30 days), or for good with
     /// `permanent`; the library forgets the items. Fails with `read_only`
-    /// before anything goes when a source cannot be written, and with
+    /// before anything goes when a source cannot be written, with
+    /// `delete_off` when its owner switched deleting off, with `signed_out`
+    /// when the session of the source ended, and with
     /// `file_in_use` when a file stays open on the server: the app closes
     /// its own first (BUG-204).
     pub fn library_delete(

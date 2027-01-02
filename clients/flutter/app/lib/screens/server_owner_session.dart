@@ -25,10 +25,12 @@ String serverSessionAddress(String a) {
 }
 
 /// The owner's session on [server]; null when the user closed the dialog.
+/// [lead] says what the password is for, when not for managing the server.
 Future<ServerSession?> ownerSession(
   BuildContext context,
-  ManagedSource server,
-) async {
+  ManagedSource server, {
+  String? lead,
+}) async {
   final services = Services.read(context);
   final kept = services.serverSessions.of(serverSessionAddress(server.address));
   if (kept != null) return kept;
@@ -36,7 +38,7 @@ Future<ServerSession?> ownerSession(
   return showKForm<ServerSession>(
     context: context,
     maxWidth: 460,
-    builder: (_) => _OwnerDialog(server: server),
+    builder: (_) => _OwnerDialog(server: server, lead: lead),
   );
 }
 
@@ -82,9 +84,10 @@ Future<void> _end(ServerSession session) async {
 }
 
 class _OwnerDialog extends StatefulWidget {
-  const _OwnerDialog({required this.server});
+  const _OwnerDialog({required this.server, this.lead});
 
   final ManagedSource server;
+  final String? lead;
 
   @override
   State<_OwnerDialog> createState() => _OwnerDialogState();
@@ -110,9 +113,8 @@ class _OwnerDialogState extends State<_OwnerDialog> {
       _error = null;
     });
     try {
-      final session = await services.serverSetup!.signIn(
-        address: widget.server.address,
-        fingerprint: widget.server.tlsPin,
+      final session = await services.serverSetup!.signInToSource(
+        sourceId: widget.server.id,
         name: _user.text.trim(),
         password: _password.text,
       );
@@ -134,7 +136,7 @@ class _OwnerDialogState extends State<_OwnerDialog> {
     return FormWindow(
       key: const ValueKey('server-owner'),
       title: l.serverManageSignInTitle,
-      lead: l.serverManageSignInBody,
+      lead: widget.lead ?? l.serverManageSignInBody,
       locked: _busy,
       main: FormAction(
         key: const ValueKey('server-owner-sign-in'),

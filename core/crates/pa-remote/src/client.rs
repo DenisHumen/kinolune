@@ -509,6 +509,18 @@ impl Client {
         self.route.as_ref()
     }
 
+    /// A client of the same server over the same route, with the same pinned
+    /// certificate and no session: somebody else signs in with it and this
+    /// one stays who it is (BUG-904).
+    pub fn without_session(&self) -> Result<Self> {
+        let trust = self.pinned.map_or(Trust::System, Trust::Pinned);
+        let client = Self::new(&Config::new(&self.base, trust)?)?;
+        Ok(match &self.route {
+            Some(route) => client.with_route(route),
+            None => client,
+        })
+    }
+
     /// Resumes a session with a stored refresh token; `sink` gets every
     /// rotated one.
     #[must_use]

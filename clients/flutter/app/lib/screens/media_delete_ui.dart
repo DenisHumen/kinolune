@@ -14,7 +14,10 @@
 // (BUG-204). On TV the remote starts on «Отмена».
 // The user's own server deletes its films itself, for its owner only
 // (SRV-030): a device that is not signed in as the owner asks for the
-// password once and goes on.
+// password once and goes on. A server that keeps its files says why: its
+// owner switched deleting off, or it may not write to the folder (BUG-904).
+
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -154,7 +157,7 @@ Future<bool> confirmDeleteMedia(
   } catch (e) {
     debugPrint('Delete plan of $ids not read: $e');
     if (gone(e)) return forgotten();
-    messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
+    messenger?.showSnackBar(_errorBar(l, e));
     return false;
   }
   // A plan over several sources (an album split between a laptop and a
@@ -206,7 +209,7 @@ Future<bool> confirmDeleteMedia(
         if (again == true) continue;
         return false;
       }
-      messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
+      messenger?.showSnackBar(_errorBar(l, e));
       return false;
     }
   }
@@ -250,15 +253,22 @@ Future<T?> _asOwner<T>(
         !context.mounted) {
       rethrow;
     }
-    // A session kept from before did not help: it ended.
-    try {
-      await Services.read(context).serverSessions
-          .forget(serverSessionAddress(server.address));
-    } catch (e) {
-      debugPrint('Old session of the server not ended: $e');
-    }
-    if (!context.mounted) return null;
-    if (await ownerSession(context, server) == null) return null;
+    // A session kept from before did not help: it ended, or it goes to the
+    // home address and we are away. Its sign-out may wait for that address
+    // in vain, so nobody waits for it.
+    unawaited(
+      Services.read(context).serverSessions
+          .forget(serverSessionAddress(server.address))
+          .catchError(
+            (Object e) => debugPrint('Old session of the server not ended: $e'),
+          ),
+    );
+    final session = await ownerSession(
+      context,
+      server,
+      lead: context.l10n.libraryDeleteOwnerPassword,
+    );
+    if (session == null) return null;
     try {
       return await call();
     } on MediaDeleteException catch (e) {
@@ -273,10 +283,27 @@ class _NotOwner implements Exception {
   const _NotOwner();
 }
 
+/// What has to be changed at the server takes longer to read.
+SnackBar _errorBar(AppLocalizations l, Object e) {
+  final atServer =
+      e is MediaDeleteException &&
+      (e.error == MediaDeleteError.off ||
+          e.error == MediaDeleteError.signedOut ||
+          e.folder != null);
+  return SnackBar(
+    content: Text(_errorText(l, e)),
+    duration: Duration(seconds: atServer ? 10 : 4),
+  );
+}
+
 String _errorText(AppLocalizations l, Object e) => switch (e) {
   _NotOwner() => l.libraryDeleteOwnerOnly,
   MediaDeleteException(error: MediaDeleteError.outdated) =>
     l.libraryDeleteOutdated,
+  MediaDeleteException(error: MediaDeleteError.off) => l.libraryDeleteOff,
+  MediaDeleteException(error: MediaDeleteError.signedOut) =>
+    l.sourcesErrorSignedOut,
+  MediaDeleteException(:final folder?) => l.libraryDeleteReadOnlyFolder(folder),
   MediaDeleteException(error: MediaDeleteError.readOnly) =>
     l.libraryDeleteReadOnly,
   MediaDeleteException(error: MediaDeleteError.denied) => l.libraryDeleteDenied,

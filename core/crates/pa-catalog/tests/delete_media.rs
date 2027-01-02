@@ -12,7 +12,8 @@ use pa_catalog::{Catalog, Connector, Error, ItemRef, Source, SourceOpener};
 use pa_scanner::CancelToken;
 use pa_vfs::media_delete::Reason;
 use pa_vfs::{
-    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite, files,
+    ByteSource, DeletionAnswer, DirEntry, ErrorKind, LocalFs, MediaDeleter, Metadata, Vfs,
+    VfsError, VfsPath, VfsWrite, files,
 };
 
 fn media(root: &Path, rel: &str, seed: u8) {
@@ -494,4 +495,87 @@ fn a_file_nobody_reads_is_closed() {
         // Opened again later: closed again.
         drop(opener.open_file(source, &path).unwrap());
     }
+}
+
+/// The user's own server as the app sees it: it answers a deletion with
+/// `says` (SRV-030), or lists nothing once its session `ended`.
+#[derive(Debug, Clone)]
+struct OwnServer {
+    fs: Arc<LocalFs>,
+    says: Result<DeletionAnswer, ErrorKind>,
+    ended: bool,
+}
+
+impl Vfs for OwnServer {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.fs.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if self.ended {
+            return Err(VfsError::new(ErrorKind::AuthenticationFailed, "ended"));
+        }
+        self.fs.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.fs.open(path)
+    }
+    fn as_media_deleter(&self) -> Option<&dyn MediaDeleter> {
+        Some(self)
+    }
+}
+
+impl MediaDeleter for OwnServer {
+    fn plan(&self, _: &[VfsPath]) -> pa_vfs::Result<DeletionAnswer> {
+        self.says.clone().map_err(|k| VfsError::new(k, "refused"))
+    }
+    fn delete(&self, _: &[VfsPath], _: bool) -> pa_vfs::Result<()> {
+        panic!("it refused the plan")
+    }
+}
+
+impl Connector for OwnServer {
+    fn connect(&self, _: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        Ok(Arc::new(self.clone()))
+    }
+}
+
+/// BUG-904: why the server keeps its files reaches the app, and nothing goes.
+#[test]
+fn the_reason_of_a_server_that_keeps_its_files() {
+    let (_dir, cat, root, _db) = two_films();
+    let alpha = film(&cat, "Alpha Film");
+    let answer = |says, ended| {
+        cat.set_connector(Arc::new(OwnServer {
+            fs: Arc::new(LocalFs::new(&root).unwrap()),
+            says,
+            ended,
+        }));
+        assert!(cat.delete_items(&[alpha], true).is_err());
+        cat.plan_delete(&[alpha]).unwrap_err()
+    };
+    let refused = |says| answer(says, false);
+    let e = refused(Ok(DeletionAnswer::Off));
+    assert!(matches!(e, Error::DeleteOff), "{e}");
+    assert_eq!(e.code(), "delete_off");
+    for named in [Some("/media/Films".to_owned()), None] {
+        let e = refused(Ok(DeletionAnswer::ReadOnly {
+            folder: named.clone(),
+        }));
+        assert_eq!(e.code(), "read_only");
+        assert!(
+            matches!(&e, Error::ReadOnly { folder } if *folder == named),
+            "{e:?}"
+        );
+    }
+    // Not the owner, or the session ended after the listing: the owner has
+    // to sign in.
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::AuthenticationFailed] {
+        let e = refused(Err(kind));
+        assert!(matches!(e, Error::Denied(_)), "{kind:?}: {e}");
+    }
+    // It ended before: nothing is listed, and the owner does not help.
+    let e = answer(Ok(DeletionAnswer::Off), true);
+    assert_eq!(e.code(), "signed_out", "{e}");
+    assert!(root.join("Movies/Alpha Film (2001)").is_dir());
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
 }

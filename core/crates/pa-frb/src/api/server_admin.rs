@@ -772,6 +772,9 @@ pub struct CoreServerAdmin {
     /// The session of a source (SRV-025): signing out would sign the
     /// source out, so [`CoreServerAdmin::sign_out`] leaves it.
     borrowed: bool,
+    /// The home address when the client talks over another way, such as the
+    /// local end of a tunnel (BUG-904).
+    home: Option<String>,
 }
 
 impl CoreServerAdmin {
@@ -802,6 +805,7 @@ impl CoreServerAdmin {
             client,
             user: name.trim().to_owned(),
             borrowed: false,
+            home: None,
         })
     }
 
@@ -812,22 +816,22 @@ impl CoreServerAdmin {
         name: String,
         password: String,
     ) -> AdminResult<CoreServerAdmin> {
-        let client = client(&address, fingerprint.as_deref())?;
-        client.login(name.trim(), &password)?;
-        let client = Arc::new(client);
-        // «Удалить» of a film at this server goes through it (SRV-030).
-        pa_remote::keep_owner(&client);
-        Ok(Self {
-            client,
-            user: name.trim().to_owned(),
-            borrowed: false,
-        })
+        Self::sign_in_with(
+            client(&address, fingerprint.as_deref())?,
+            None,
+            &name,
+            &password,
+        )
     }
 
-    /// `https://host:port`.
+    /// `https://host:port` of the server at home, whatever way the session
+    /// goes.
     #[frb(sync)]
     pub fn address(&self) -> String {
-        self.client.address().to_owned()
+        match &self.home {
+            Some(home) => home.clone(),
+            None => self.client.address().to_owned(),
+        }
     }
 
     /// The signed-in owner's name.
@@ -916,12 +920,32 @@ impl CoreServerAdmin {
         }
     }
 
+    /// The owner signed in with `client`, which has no session yet.
+    pub(crate) fn sign_in_with(
+        client: Client,
+        home: Option<String>,
+        name: &str,
+        password: &str,
+    ) -> AdminResult<Self> {
+        client.login(name.trim(), password)?;
+        let client = Arc::new(client);
+        // «Удалить» of a film at this server goes through it (SRV-030).
+        pa_remote::keep_owner(&client);
+        Ok(Self {
+            client,
+            user: name.trim().to_owned(),
+            borrowed: false,
+            home,
+        })
+    }
+
     /// The session of a source's `client` (SRV-025).
     pub(crate) fn from_client(client: Arc<Client>, user: String) -> Self {
         Self {
             client,
             user,
             borrowed: true,
+            home: None,
         }
     }
 
