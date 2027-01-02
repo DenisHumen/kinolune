@@ -52,6 +52,7 @@ path = [
   "Cargo.lock",
   "tools/qa/media/hdrmeta/Cargo.lock",
   "core/fuzz/Cargo.lock",
+  "distro/desktop/tools/Cargo.lock",
   # Crash inputs found by fuzzing (QA-005), raw bytes.
   "core/fuzz/regressions/**",
   "**/pubspec.lock",
@@ -208,6 +209,14 @@ path = [
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# DIST-060: the address and the public signing key of Flathub, as the package
+# fedora-flathub-remote ships them, without its filter.
+[[annotations]]
+path = "distro/desktop/rootfs/usr/share/kinolune-os/flathub.flatpakrepo"
+precedence = "override"
+SPDX-FileCopyrightText = "2021 Fedora Flathub Filter contributors"
+SPDX-License-Identifier = "MIT"
 
 # Flutter-generated platform scaffolding of package example apps
 # (`flutter create`; same terms as the desktop-player spike above).

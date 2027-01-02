@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# DIST-042: what a built Desktop image must have for real machines and people.
-# A minute, no VM.  distro/desktop/tests/image-test.sh IMAGE
+# DIST-042, DIST-060: what a built Desktop image must have for real machines and people:
+# firmware, fonts, programs for everyday files, no dead entries in the menu, the choice
+# "console or computer". A minute, no VM, no screen.  distro/desktop/tests/image-test.sh IMAGE
 # Env: ENGINE (docker or podman).
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
@@ -30,9 +31,127 @@ for p in aplay amixer flock kdialog notify-send cec-ctl cage kwin_wayland startp
 done
 [ "$(systemctl is-enabled kinolune-start-sound.service)" = enabled ] || bad "the start sound is not enabled"
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"
+# --- everyday programs (DIST-060) -----------------------------------------------
+apps=/usr/share/applications
+key() { sed -n "s/^$2=//p" "$1" | head -1; }
+# What opens what: only programs of the image, one line per type.
+[ ! -e "${apps}/kde-mimeapps.list" ] || bad "the list of Plasma is back: it names programs that are not here"
+n=0
+while IFS='=' read -r type app; do
+    case "${type}" in ''|'#'*|'['*) continue ;; esac
+    n=$((n + 1))
+    [ -f "${apps}/${app}" ] || { bad "${type} is opened by ${app}, which is not here"; continue; }
+    command -v "$(key "${apps}/${app}" Exec | cut -d' ' -f1)" >/dev/null || bad "${app} starts nothing"
+    case "${type}" in x-scheme-handler/*|inode/*) continue ;; esac
+    [ -f "/usr/share/mime/${type}.xml" ] || bad "no such type of files: ${type}"
+done < "${apps}/mimeapps.list"
+[ "${n}" -gt 100 ] || bad "only ${n} types of files have a program"
+twice="$(grep -v '^#' "${apps}/mimeapps.list" | cut -d= -f1 | sort | uniq -d)"
+[ -z "${twice}" ] || bad "types named twice: ${twice}"
+# Real files by their names and first bytes, asked in the way the desktop does.
+T="$(mktemp -d)"
+opens() { # opens FILE PROGRAM
+    local type got
+    type="$(gio info -a standard::content-type "$1" | sed -n 's/^ *standard::content-type: //p')"
+    got="$(XDG_CURRENT_DESKTOP=KDE xdg-mime query default "${type}" 2>/dev/null)"
+    [ "${got}" = "$2.desktop" ] || bad "${1##*/} (${type:-no type}) is opened by '${got}', not $2"
+}
+printf '\xff\xd8\xff\xe0\0\x10JFIF\0' > "$T/photo.jpg"
+printf '\x89PNG\r\n\x1a\n' > "$T/picture.png"
+printf '%%PDF-1.7\n' > "$T/paper.pdf"
+echo text > "$T/note.txt"
+echo '# text' > "$T/note.md"
+echo '<!DOCTYPE html><p>' > "$T/page.html"
+(cd "$T" && 7z a box.zip note.txt >/dev/null && tar -czf box.tar.gz note.txt && 7z a box.7z note.txt >/dev/null) || bad "no way to pack files"
+printf '\x1a\x45\xdf\xa3\x42\x82\x88matroska' > "$T/film.mkv"
+printf '\0\0\0\x18ftypmp42\0\0\0\0mp42isom' > "$T/film.mp4"
+printf 'ID3\x04\0\0\0\0\0\0' > "$T/song.mp3"
+printf 'fLaC' > "$T/song.flac"
+opens "$T/photo.jpg" org.kde.gwenview
+opens "$T/picture.png" org.kde.gwenview
+opens "$T/paper.pdf" org.kde.okular
+opens "$T/note.txt" org.kde.kwrite
+opens "$T/note.md" org.kde.kwrite
+opens "$T/page.html" org.mozilla.firefox
+for f in box.zip box.tar.gz box.7z; do opens "$T/$f" org.kde.ark; done
+for f in film.mkv film.mp4 song.mp3 song.flac; do opens "$T/$f" app.kinolune; done
+opens "$T" org.kde.dolphin
+# The menu: each entry starts a program that is here and has a picture.
+shown=""
+for f in "${apps}"/*.desktop /usr/share/plasma/systemsettings/externalmodules/*.desktop; do
+    grep -qE '^(NoDisplay|Hidden)=true' "$f" && continue
+    grep -qE '^NotShowIn=.*KDE' "$f" && continue
+    only="$(key "$f" OnlyShowIn)"
+    case ";${only}" in ';'|*';KDE;'*|*';KDE') ;; *) continue ;; esac
+    name="${f##*/}"
+    shown="${shown} ${name%.desktop}"
+    command -v "$(key "$f" Exec | cut -d' ' -f1)" >/dev/null || bad "dead entry in the menu: ${name}"
+    icon="$(key "$f" Icon)"
+    [ -n "$(find /usr/share/icons/breeze-dark /usr/share/icons/breeze /usr/share/icons/hicolor /usr/share/pixmaps \
+        \( -name "${icon}.svg" -o -name "${icon}.png" \) -print -quit)" ] || bad "no picture ${icon} of ${name}"
+done
+echo "menu:${shown}"
+# The panel and the desktop name programs that exist.
+layout=/usr/share/plasma/look-and-feel/org.kinolune.onyx.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
+for a in $(grep -o 'applications:[^"]*' "${layout}" | cut -d: -f2) \
+        $(cat /usr/share/kinolune-os/desktop-icons.d/* | grep -v '^#'); do
+    [ -f "${apps}/${a}" ] || bad "${a} on the panel or the desktop is not here"
+done
+for u in cups.socket cups.path ModemManager.service power-profiles-daemon.service switcheroo-control.service \
+        thermald.service systemd-oomd.service fwupd-refresh.timer kinolune-app-source.service; do
+    [ "$(systemctl is-enabled "$u" 2>&1)" = enabled ] || bad "$u is not enabled"
+done
+for u in xdg-user-dirs.service kinolune-desktop-icons.service; do
+    [ "$(systemctl --global is-enabled "$u" 2>&1)" = enabled ] || bad "$u is not enabled"
+done
+[ "$(systemctl is-enabled cups.service)" = disabled ] || bad "the print server runs without a printer"
+for p in firefox gwenview okular kwrite kcalc ark unar 7z skanpage partitionmanager plasma-camera plasma-discover \
+        lpstat fwupdmgr toolbox podman mkfs.exfat mkfs.vfat mkntfs smartctl kinolune-start-mode; do
+    command -v "$p" >/dev/null || bad "no program $p"
+done
+grep -rqi 'start\.fedoraproject' /etc/firefox && bad "the start page of the browser is of Fedora"
+grep -q 'about:home' /etc/firefox/defaults/pref/kinolune.js || bad "the start page of the browser is not set"
+# A computer that gets a program with an update has no folder of it in /var yet.
+for d in /var/spool/cups /var/lib/fprint /var/lib/openvpn /var/lib/power-profiles-daemon; do
+    grep -qs "^d ${d} " /usr/lib/tmpfiles.d/*.conf || bad "${d} is missing after an update"
+done
+# Our icons, for a person with a Russian desktop: once, and a removed one stays away.
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.state"
+mkdir -p "${XDG_CONFIG_HOME}"
+LC_ALL=ru_RU.UTF-8 xdg-user-dirs-update
+desk="$(xdg-user-dir DESKTOP)"
+[ "${desk}" = "$T/home/Рабочий стол" ] || bad "the folders of a person are not in Russian: ${desk}"
+/usr/libexec/kinolune/kinolune-desktop-icons
+icon="${desk}/org.kinolune.tv-mode.desktop"
+{ [ -x "${icon}" ] && cmp -s "${icon}" "${apps}/org.kinolune.tv-mode.desktop"; } || bad "no icon of TV mode on the desktop"
+rm -f "${icon}"
+/usr/libexec/kinolune/kinolune-desktop-icons
+[ ! -e "${icon}" ] || bad "a removed icon came back"
+# "Console or computer", with a person who answers at once.
+mkdir -p "$T/bin" "$T/run"
+cat > "$T/bin/kdialog" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$T/asked"
+case "$*" in *--yesnocancel*) exit "${ANSWER}" ;; *) exit 1 ;; esac
+STUB
+chmod +x "$T/bin/kdialog"
+mode() { T="$T" ANSWER="$1" PATH="$T/bin:$PATH" XDG_RUNTIME_DIR="$T/run" LC_ALL=ru_RU.UTF-8 kinolune-start-mode; }
+boots() { [ "$(XDG_RUNTIME_DIR="$T/run" kinolune-start-mode --status)" = "$1" ] || bad "$2"; }
+boots tv "a new computer is not a console"
+mode 1 && boots desktop "the choice of a computer is not kept"
+mode 2 && boots desktop "Cancel changed the choice"
+mode 0 && boots tv "the choice of a console is not kept"
+grep -q 'Для чего этот компьютер' "$T/asked" || bad "the question is not in Russian"
+# The source of programs: off, and one file turns it on (README, "Программы").
+install -D -m 0644 -t /etc/flatpak/remotes.d /usr/share/kinolune-os/flathub.flatpakrepo
+mkdir -p /var/lib/flatpak
+$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/system/kinolune-app-source.service) | grep -q '^flathub' \
+    || bad "the file of Flathub does not connect it"
+rm -rf "$T"
+
 grep -q -- '-default-auto=download' /usr/lib/systemd/system/alpha-updated.service.d/10-desktop.conf || bad "updates install themselves"
 grep -rqs 'lock_screen=false' /etc/xdg && bad "locking is off for everybody"
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates"
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates"
 exit "${fail}"
 CHECK
 log "Desktop image OK"

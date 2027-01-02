@@ -12,7 +12,7 @@ APP_RPM=dist/kinolune.rpm distro/scripts/build-image.sh --desktop           # п
 distro/desktop/tests/session-test.sh                     # правила сеанса, несколько секунд, без VM
 distro/desktop/tests/start-sound-test.sh                 # звук при включении: когда, куда и как громко, без VM и без звука
 distro/tests/branding.sh localhost/alpha-os-desktop:dev  # нет бренда Fedora, один сеанс, приложение на месте
-distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, источники программ
+distro/desktop/tests/image-test.sh localhost/alpha-os-desktop:dev   # прошивки, шрифты, программы, меню, чем открываются файлы
 distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: всё ниже, со снимками (SHOTS=каталог)
 ```
 
@@ -25,6 +25,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 | `settings/` | пакет без файлов вместо `kde-settings-plasma` и `plasma-lookandfeel-fedora` (тема и обои Fedora) |
 | `theme/generate.py` | схема цвета и обои из токенов «Оникс»; `--check` — не устарели ли |
 | `sound/generate.py` | звук при включении; `--check` — тот ли файл в образе |
+| `tools/` | небольшие программы на Rust: «Приставка или компьютер», значки на рабочем столе |
 | `rootfs/` | сеанс, службы, настройки по умолчанию |
 | `tests/` | правила сеанса, пользователя и проверки здоровья; состав образа; пульт по CEC (запускает `vm-desktop.sh`) |
 
@@ -32,10 +33,20 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 - Менеджер входа (Plasma Login Manager) знает один сеанс — `kinolune.desktop` — и входит в него сам, снова и снова (`Relogin=true`). Программа `kinolune-session` открывает режим ТВ или Plasma.
 - `kinolune-session-select tv|desktop|toggle` — переключить до перезагрузки; `--boot tv|desktop` — что открывать после неё (по умолчанию режим ТВ); `--status` — что сейчас. Root не нужен.
-- С рабочего стола — значок «Режим ТВ» на панели. Из режима ТВ — `Super+Shift+T` или закрыть приложение. Кнопка в самом приложении — отдельная правка приложения (шаг 8 ADR); ему передаётся `KINOLUNE_OS_SESSION=tv`.
+- То же без терминала: «Параметры системы» → «Сеанс» → «Приставка или компьютер» (`kinolune-start-mode`), или правая кнопка на значке «Кинорежим».
+- С рабочего стола — значок «Кинорежим» (режим ТВ) на панели и на столе. Из режима ТВ — `Super+Shift+T` или закрыть приложение. Кнопка в самом приложении — отдельная правка приложения (шаг 8 ADR); ему передаётся `KINOLUNE_OS_SESSION=tv`.
 - Приложение упало — запускается снова в том же сеансе. Три падения за минуту — запасной композитор cage, ещё три — рабочий стол. Просьба открыть режим ТВ или рабочий стол начинает счёт заново.
 - Рабочий стол трижды за две минуты закончился, не открывшись, — он открывается с чистым профилем и сообщением; настройки пользователя остаются в `~/.config`, и после перезагрузки система пробует их снова. Не открылся и чистый — режим ТВ.
 - Состояние — `~/.local/state/kinolune-session/`, журнал — `journalctl -t kinolune-session`.
+
+## Программы (DIST-060)
+
+Что есть и чего нет рядом с Fedora и Ubuntu — [таблица](../../docs/design/os-v3/desktop-parity.md), причины — в `packages.txt`.
+
+- **Чем открываются файлы:** `rootfs/usr/share/applications/mimeapps.list`. Он заменяет списки Fedora и Plasma: те называют программы, которых у нас нет. Пишите основное имя типа (`video/matroska`, не `video/x-matroska`), иначе файл не откроется; `image-test.sh` это ловит.
+- **Значки на рабочем столе:** файл в `rootfs/usr/share/kinolune-os/desktop-icons.d/` с именем программы из `/usr/share/applications`. У каждой части системы свой файл. Значок кладётся один раз: удалённый не вернётся, новый появится после обновления.
+- **Flathub** выключен до решения владельца. Включить для всех — `ARG KINOLUNE_FLATHUB=yes` в `Containerfile` (для пробы — `KINOLUNE_FLATHUB=yes distro/scripts/build-image.sh --desktop`). На одном компьютере — кнопка в Discover или файл `/usr/share/kinolune-os/flathub.flatpakrepo`, скопированный в `/etc/flatpak/remotes.d/`.
+- **Новый пакет с папкой в `/var`:** добавьте её в `rootfs/usr/lib/tmpfiles.d/kinolune-desktop.conf`. Из образа `/var` приходит только при установке, при обновлении — нет.
 
 ## Обновления
 
@@ -65,8 +76,8 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 Темы и экрана входа (DSN-023), HDR, частоты кадра и сна по пульту (DIST-029), NVIDIA (DIST-020), установщика с выбором издания и публикации образа (шаг 9 ADR).
 
-- **Источника программ.** Flathub не подключён (решение владельца), а источник «Fedora Flatpaks», который добавляет пакет flatpak, замаскирован.
-- **Браузера.** Ссылки, которые приложение открывает снаружи (вход в облако и Nextcloud, справка), открыть нечем.
+- **Источника программ.** Flathub не подключён (ждёт решения владельца), а источник «Fedora Flatpaks», который добавляет пакет flatpak, замаскирован.
+- **Офисных программ.** Документы Word и Excel открыть нечем, пока не подключён источник программ.
 - **Видео Twitch.** Чат открывается в WebKitGTK, но декодера H.264 для GStreamer нет: встроенный плеер Twitch не покажет видео, пока нет решения LEGAL-010. Своему плееру приложения это не мешает.
 
 Имя машины — `kinolune-tv`, чтобы `kinolune.local` оставалось за сервером.

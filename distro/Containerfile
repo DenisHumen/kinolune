@@ -148,6 +148,16 @@ RUN set -eu; \
     rpmbuild -bb --define "plasma_evr ${evr}" --define '_topdir /tmp/rpm' --define '_rpmdir /out' \
         /src/kinolune-desktop-settings.spec
 
+# Small programs of the desktop (DIST-060): "console or computer", icons on the desktop.
+# The same first step as in media-build, so the layer with Rust is made once.
+FROM ${BASE_IMAGE} AS desktop-tools
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
+COPY desktop/tools/ /src/
+RUN cd /src && export CARGO_HOME=/tmp/cargo CARGO_TERM_COLOR=never && \
+    cargo test --locked --offline && cargo build --locked --offline --release && \
+    install -D -m 0755 -t /out target/release/kinolune-start-mode target/release/kinolune-desktop-icons
+
 FROM ${BASE_IMAGE} AS desktop
 
 COPY desktop/packages.txt /usr/share/alpha/packages.txt
@@ -220,10 +230,15 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
 COPY --from=desktop-shared /out/ /
 COPY desktop/rootfs/ /
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY --from=desktop-tools /out/kinolune-start-mode /usr/bin/kinolune-start-mode
+COPY --from=desktop-tools /out/kinolune-desktop-icons /usr/libexec/kinolune/kinolune-desktop-icons
 COPY keys/ /usr/share/alpha/keys/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev
 ARG ALPHA_IMAGE_REPO=ghcr.io/denishumen/alpha-os-desktop
+# DIST-060: Flathub in Discover. The owner has not decided yet, so it is off: "yes" turns
+# it on in every computer with the next update.
+ARG KINOLUNE_FLATHUB=no
 ARG ALPHA_SIGNATURE_POLICY=auto
 
 RUN set -eux; \
@@ -255,6 +270,15 @@ RUN set -eux; \
     semodule -n -i /usr/share/alpha/selinux/kinolune-rescue.cil; \
     # Flatpak of Fedora adds its own "Fedora Flatpaks" source at the first start.
     systemctl mask flatpak-add-fedora-repos.service; \
+    case "${KINOLUNE_FLATHUB}" in \
+        yes) install -D -m 0644 -t /usr/share/flatpak/remotes.d /usr/share/kinolune-os/flathub.flatpakrepo ;; \
+        no) ;; \
+        *) echo "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB}: yes or no"; exit 1 ;; \
+    esac; \
+    # The list of Plasma names programs that are not here; ours is mimeapps.list (DIST-060).
+    rm -f /usr/share/applications/kde-mimeapps.list; \
+    # A finger opens the lock screen and answers sudo once a person adds one (DIST-060).
+    authselect enable-feature with-fingerprint; \
     # The wizard of Plasma shows the Fedora name and takes over the first start.
     systemctl mask plasma-setup.service; \
     # One entry in the session list: kinolune-session opens Plasma itself.
@@ -267,13 +291,15 @@ RUN set -eux; \
     gtk-update-icon-cache -f /usr/share/icons/hicolor; \
     # The splash of Plasma shows its logo and makes the switch slower.
     systemctl --global mask plasma-ksplash.service; \
-    systemctl --global preset kinolune-keyring.service; \
+    systemctl --global preset kinolune-keyring.service xdg-user-dirs.service kinolune-desktop-icons.service; \
     systemctl set-default graphical.target; \
     systemctl preset plasmalogin.service kinolune-splash-end.service kinolune-session-user.service kinolune-start-sound.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
         alpha-updated.service alpha-updated.socket alpha-updated-session.socket kinolune-boot-progress.service kinolune-disk-key.service kinolune-update-screen.service \
         alpha-var-restore.service alpha-ssh-firstboot.service \
-        greenboot-healthcheck.service greenboot-set-rollback-trigger.service; \
+        greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
+        cups.socket cups.path cups.service ModemManager.service power-profiles-daemon.service switcheroo-control.service \
+        thermald.service systemd-oomd.service systemd-oomd.socket fwupd-refresh.timer kinolune-app-source.service; \
     # Nothing is served to the network: only discovery is open.
     firewall-offline-cmd --set-default-zone=home; \
     for svc in samba-client ssh; do \
@@ -281,7 +307,7 @@ RUN set -eux; \
     done; \
     # No counting for Fedora, the list of source packages (BUG-389, BUG-388).
     /usr/libexec/alpha/alpha-image-finish; \
-    rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
+    rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /run/cups /run/openvpn-* /run/lock /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
     bootc container lint
 
 LABEL org.opencontainers.image.title="Kinolune OS Desktop" \

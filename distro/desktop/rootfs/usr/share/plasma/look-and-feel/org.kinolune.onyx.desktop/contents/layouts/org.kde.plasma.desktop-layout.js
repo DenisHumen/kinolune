@@ -15,7 +15,9 @@ tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [
     "applications:org.kinolune.tv-mode.desktop",
     "applications:app.kinolune.desktop",
+    "applications:org.mozilla.firefox.desktop",
     "applications:org.kde.dolphin.desktop",
+    "applications:org.kde.discover.desktop",
     "applications:org.kde.konsole.desktop",
     "applications:systemsettings.desktop"
 ]);

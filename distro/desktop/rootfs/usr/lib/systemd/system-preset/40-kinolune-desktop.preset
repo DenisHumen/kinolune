@@ -20,6 +20,19 @@ enable alpha-var-restore.service
 enable alpha-ssh-firstboot.service
 enable greenboot-healthcheck.service
 enable greenboot-set-rollback-trigger.service
+# DIST-060: printers (the service itself starts with the first use), modems, laptops,
+# firmware of devices from LVFS once a day, the source of programs when there is one.
+enable cups.socket
+enable cups.path
+disable cups.service
+enable ModemManager.service
+enable power-profiles-daemon.service
+enable switcheroo-control.service
+enable thermald.service
+enable systemd-oomd.service
+enable systemd-oomd.socket
+enable fwupd-refresh.timer
+enable kinolune-app-source.service
 # SSH only with keys given at installation (alpha-ssh-firstboot), as on Server.
 disable sshd.service
 disable bootc-fetch-apply-updates.timer
