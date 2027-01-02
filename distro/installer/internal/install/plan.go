@@ -18,7 +18,11 @@ func (in *Installer) WritePlan(w io.Writer) error {
 	in.defaults()
 	a := in.Answers
 	d := in.Disk
-	fmt.Fprintf(w, "Kinolune OS installation plan\n\n")
+	if a.Desktop() {
+		fmt.Fprintf(w, "Kinolune OS Desktop installation plan\n\n")
+	} else {
+		fmt.Fprintf(w, "Kinolune OS installation plan\n\n")
+	}
 	fmt.Fprintf(w, "Disk:     %s, %s", d.Label(), d.SizeString())
 	if d.Serial != "" {
 		fmt.Fprintf(w, ", S/N %s", d.Serial)
@@ -68,7 +72,7 @@ func (in *Installer) WritePlan(w io.Writer) error {
 	if a.User.Password != "" {
 		pw = "set from the answer file, stored as yescrypt"
 	}
-	fmt.Fprintf(w, "User:     %s (wheel), password %s", a.User.Name, pw)
+	fmt.Fprintf(w, "User:     %s (%s), password %s", a.User.Name, strings.Join(in.groups(), ", "), pw)
 	if n := len(a.User.SSHAuthorizedKeys); n > 0 {
 		fmt.Fprintf(w, ", %d SSH key(s)", n)
 	}
@@ -89,6 +93,9 @@ func (in *Installer) WritePlan(w io.Writer) error {
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "Language: %s\n", a.Language)
+	if a.Desktop() {
+		fmt.Fprintf(w, "Keyboard: %s\nTimezone: %s\nStart:    %s, %s is signed in by itself\n", a.Keyboard, a.Timezone, a.Start, a.User.Name)
+	}
 	if len(a.KernelArgs) > 0 {
 		fmt.Fprintf(w, "Kernel:   %s\n", strings.Join(a.KernelArgs, " "))
 	}

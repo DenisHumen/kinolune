@@ -185,12 +185,17 @@ func (in *Installer) failCurrent(err error) {
 }
 
 // configureUnits is the number of "==>" lines configure prints: /var,
-// hostname, network (unless DHCP on any port), user, SELinux.
+// hostname, network (unless DHCP on any port), the settings of Desktop, user,
+// SELinux.
 func (in *Installer) configureUnits() int64 {
-	if NMConnection(in.Answers.Network, "x") == "" {
-		return 4
+	n := int64(4)
+	if NMConnection(in.Answers.Network, "x") != "" {
+		n++
 	}
-	return 5
+	if in.Answers.Desktop() {
+		n++
+	}
+	return n
 }
 
 // --- the image copy --------------------------------------------------------

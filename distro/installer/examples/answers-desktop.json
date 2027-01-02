@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "edition": "desktop",
+  "disk": {
+    "path": "/dev/disk/by-id/nvme-Samsung_SSD_990_PRO_1TB_S6Z1NJ0W000000X",
+    "encrypt": false
+  },
+  "hostname": "kinolune-tv",
+  "user": {
+    "name": "olena",
+    "full_name": "Olena",
+    "password_hash": "$y$j9T$7nVyZ3WBHdkfQ8WaD9Xgd.$Dn3Cl9mI6/ybf8z7FNnUW2ePrCVc6kB8BDu7Rbq3wf4"
+  },
+  "start": "tv",
+  "keyboard": "us,ua",
+  "timezone": "Europe/Kyiv",
+  "image": {
+    "channel": "stable"
+  },
+  "language": "uk"
+}

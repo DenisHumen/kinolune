@@ -130,6 +130,44 @@ type env struct {
 	isRoot  func() bool
 	uefi    func() bool
 	live    disks.Source
+	// edition of the medium: answers.EditionServer or answers.EditionDesktop.
+	edition string
+}
+
+// mediumFile says what the medium installs (distro/installer/Containerfile).
+const mediumFile = "/usr/share/alpha/installer/version"
+
+// mediumEdition reads ALPHA_EDITION; an older medium without it is Server.
+func mediumEdition(path string) string {
+	data, _ := os.ReadFile(path)
+	for _, line := range strings.Split(string(data), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "ALPHA_EDITION="); ok {
+			return v
+		}
+	}
+	return answers.EditionServer
+}
+
+// editionFlag lets a plan be looked at for the other edition; an installation
+// takes what is on the medium.
+func editionFlag(fs *flag.FlagSet) *string {
+	return fs.String("edition", "", "with --dry-run or --from: plan for this edition, server or desktop")
+}
+
+func chooseEdition(asked, medium string, dryRun bool) (string, error) {
+	if medium == "" {
+		medium = answers.EditionServer
+	}
+	if asked == "" {
+		asked = medium
+	}
+	switch {
+	case asked != answers.EditionServer && asked != answers.EditionDesktop:
+		return "", fmt.Errorf("unknown edition %q", asked)
+	case asked != medium && !dryRun:
+		return "", fmt.Errorf("this medium has the edition %q, not %q", medium, asked)
+	}
+	return asked, nil
 }
 
 func liveEnv() env {
@@ -143,6 +181,8 @@ func liveEnv() env {
 		isRoot: func() bool { return os.Geteuid() == 0 },
 		uefi:   func() bool { return install.UEFI("/") },
 		live:   disks.System{},
+
+		edition: mediumEdition(mediumFile),
 	}
 }
 
@@ -155,6 +195,7 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	dryRun := fs.Bool("dry-run", false, "validate and print the plan; touch nothing")
 	yes := fs.Bool("yes", false, "wipe the disk from the answer file without asking")
 	from := fs.String("from", "", "with --dry-run: plan against a recorded disk snapshot")
+	editionArg := editionFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -168,6 +209,11 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		return errors.New("--from works only with --dry-run")
 	}
 
+	edition, err := chooseEdition(*editionArg, e.edition, *dryRun)
+	if err != nil {
+		return err
+	}
+
 	// Before anything about disks (BUG-426). A plan may be looked at anywhere.
 	bios := *from == "" && !e.uefi()
 	if bios && !*dryRun {
@@ -178,7 +224,7 @@ func runInstall(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	if err != nil {
 		return err
 	}
-	a, err := answers.Load(f)
+	a, err := answers.LoadFor(f, edition)
 	f.Close()
 	if err != nil {
 		return err

@@ -100,11 +100,11 @@ func TestInstallLock(t *testing.T) {
 }
 
 func TestLoadBaseExample(t *testing.T) {
-	a, err := loadBase("../../examples/answers.json")
+	a, err := loadBase("../../examples/answers.json", "")
 	if err != nil || a.User.PasswordHash == "" || a.Language != "uk" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if a, err := loadBase(writeAnswers(t, `{"hostname":"nas"}`)); err != nil || a.Hostname != "nas" {
+	if a, err := loadBase(writeAnswers(t, `{"hostname":"nas"}`), ""); err != nil || a.Hostname != "nas" {
 		t.Fatalf("partial file: %+v %v", a, err)
 	}
 }

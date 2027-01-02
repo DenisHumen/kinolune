@@ -38,7 +38,7 @@ func (m *Model) View() string {
 		}
 	case m.scr == scrDisk:
 		body, keys = m.viewDisk(cw), tr(m.lang, "keys.disk")
-	case m.scr == scrLayout || m.scr == scrHost || m.scr == scrUser || m.scr == scrNet:
+	case m.scr == scrLayout || m.scr == scrHost || m.scr == scrUser || m.scr == scrNet || m.scr == scrDesk:
 		body, keys = m.viewForm(cw), m.formKeys()
 	case m.scr == scrSummary:
 		body, keys = m.viewSummary(cw), tr(m.lang, "keys.confirm")
@@ -58,10 +58,14 @@ func (m *Model) View() string {
 		body, keys = m.viewSave(cw), tr(m.lang, "keys.save")
 	}
 
-	left := "Kinolune OS " + m.opt.Version + "  " + tr(m.lang, "app")
+	name := "Kinolune OS "
+	if m.desktop() {
+		name += "Desktop "
+	}
+	left := name + m.opt.Version + "  " + tr(m.lang, "app")
 	right := ""
-	if m.scr <= scrSummary && !m.quitOpen && !m.opt.BIOS {
-		right = tr(m.lang, "step", int(m.scr)+1, wizardSteps)
+	if o := m.order(); slices.Contains(o, m.scr) && !m.quitOpen && !m.opt.BIOS {
+		right = tr(m.lang, "step", slices.Index(o, m.scr)+1, len(o))
 	}
 	lines := []string{kit.Title.Render(kit.Fit(left, right, cw)), ""}
 	var msg []string
@@ -288,15 +292,16 @@ var formTitles = map[screen][2]string{
 	scrHost:   {"host.title", "host.intro"},
 	scrUser:   {"user.title", "user.intro"},
 	scrNet:    {"net.title", "net.intro"},
+	scrDesk:   {"desk.title", "desk.intro"},
 }
 
 func (m *Model) viewForm(cw int) []string {
 	t := formTitles[m.scr]
-	out := []string{kit.Title.Render(tr(m.lang, t[0]))}
-	out = append(out, kit.Wrap(tr(m.lang, t[1]), cw)...)
+	out := []string{kit.Title.Render(m.text(t[0]))}
+	out = append(out, kit.Wrap(m.text(t[1]), cw)...)
 	out = append(out, "")
 	f := m.forms[m.scr]
-	text := func(k string) string { return tr(m.lang, k) }
+	text := func(k string) string { return m.text(k) }
 	labelW := f.LabelWidth(text)
 	for i, x := range f.Visible() {
 		sel := i == f.Focus
@@ -326,11 +331,15 @@ func (m *Model) viewForm(cw int) []string {
 		if m.opt.Console {
 			out = append(out, kit.Wrap(tr(m.lang, "user.layout"), cw)...)
 		}
+	case scrDesk:
+		if strings.Contains(m.keyboards[f.Get("keyboard").Sel], ",") {
+			out = append(out, tr(m.lang, "desk.switch"))
+		}
 	case scrNet:
 		if slices.ContainsFunc(m.ifaces, func(x Iface) bool { return x.Carrier }) {
-			out = append(out, kit.Wrap(tr(m.lang, "net.cable_help"), cw)...)
+			out = append(out, kit.Wrap(m.text("net.cable_help"), cw)...)
 		} else {
-			out = append(out, warning(tr(m.lang, "net.cable_help"), cw)...)
+			out = append(out, warning(m.text("net.cable_help"), cw)...)
 		}
 	}
 	return out
@@ -380,7 +389,7 @@ func (m *Model) netText(a *answers.Answers) string {
 // only when it is not the usual one.
 func (m *Model) channelText(a *answers.Answers) string {
 	switch {
-	case a.Image.Target != answers.DefaultImageRepo+":"+a.Image.Channel:
+	case a.Image.Target != answers.ImageRepo(m.opt.Edition)+":"+a.Image.Channel:
 		return tr(m.lang, "sum.channel", a.Image.Channel, a.Image.Target)
 	case a.Image.Channel == "stable":
 		return tr(m.lang, "sum.channel_stable")
@@ -401,17 +410,24 @@ func (m *Model) viewSummary(cw int) []string {
 	}
 	if a.Disk.Encrypt {
 		rows = slices.Insert(rows, 2, [2]string{"sum.crypt", tr(m.lang, "sum.crypt_on")})
+	} else if m.desktop() && !m.tpm { // the screen that says so is not there
+		rows = slices.Insert(rows, 2, [2]string{"sum.crypt", tr(m.lang, "sum.crypt_notpm")})
+	}
+	if m.desktop() {
+		rows[len(rows)-1][1] += "; " + KeyboardText(a.Keyboard) + "; " + a.Timezone
+		at := slices.IndexFunc(rows, func(r [2]string) bool { return r[0] == "sum.net" })
+		rows = slices.Insert(rows, at, [2]string{"sum.start", m.startText(a)})
 	}
 	labelW := 0
 	for _, r := range rows {
-		labelW = max(labelW, lipgloss.Width(tr(m.lang, r[0])))
+		labelW = max(labelW, lipgloss.Width(m.text(r[0])))
 	}
 	out := []string{kit.Title.Render(tr(m.lang, "sum.title")), ""}
 	for _, r := range rows {
 		for i, l := range kit.Wrap(r[1], cw-labelW-2) {
 			label := ""
 			if i == 0 {
-				label = tr(m.lang, r[0])
+				label = m.text(r[0])
 			}
 			out = append(out, kit.Dim.Render(kit.Pad(label, labelW))+"  "+l)
 		}
@@ -616,8 +632,12 @@ func (m *Model) menuLines() []string {
 	return out
 }
 
-// AdminURL is where the admin panel of the installed system answers.
+// AdminURL is where the admin panel of the installed system answers; Desktop
+// has none.
 func AdminURL(a *answers.Answers) string {
+	if a.Desktop() {
+		return ""
+	}
 	return "https://" + a.Hostname + ".local"
 }
 
@@ -645,6 +665,14 @@ func (m *Model) viewDone(cw int) []string {
 		out = append(out, m.tail(m.room()-len(out)-len(m.menu)-2, cw)...)
 	default:
 		a := m.final
+		if m.desktop() {
+			out = append(out, good(tr(m.lang, "done.title")), "", tr(m.lang, "done.next"))
+			for _, l := range []string{tr(m.lang, "done.n1"), tr(m.lang, "done.start_"+a.Start), tr(m.lang, "done.password", a.User.Name), tr(m.lang, "done.wifi")} {
+				out = append(out, kit.Hang(l, cw)...)
+			}
+			out = append(out, "", tr(m.lang, "prog.elapsed", m.elapsed()))
+			break
+		}
 		url := AdminURL(a)
 		if a.Network.Mode == answers.NetworkStatic {
 			url += " (https://" + strings.SplitN(a.Network.Address, "/", 2)[0] + ")"

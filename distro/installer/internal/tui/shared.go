@@ -18,11 +18,14 @@ import (
 // ErrBusy: the other console, or the web page, is installing now.
 var ErrBusy = errors.New("an installation is already running on another console")
 
-// Texts are all texts of the installer in lang ("uk", "en", "ru"), not filled in.
-func Texts(lang string) map[string]string {
+// Texts are all texts of the installer in lang ("uk", "en", "ru") for an
+// edition, not filled in.
+func Texts(lang, edition string) map[string]string {
 	i, out := langIndex(lang), make(map[string]string, len(texts))
-	for k, v := range texts {
-		out[k] = v[i]
+	for k := range texts {
+		if !strings.HasSuffix(k, desktopSuffix) {
+			out[k] = trEdition(i, edition, k)
+		}
 	}
 	return out
 }
@@ -71,10 +74,10 @@ func splitDisks(lang int, all []disks.Disk) (cands []disks.Disk, blocked []block
 }
 
 // Steps of the form, as Check names them.
-var checkSteps = map[string]screen{"layout": scrLayout, "host": scrHost, "user": scrUser, "net": scrNet}
+var checkSteps = map[string]screen{"layout": scrLayout, "host": scrHost, "user": scrUser, "desk": scrDesk, "net": scrNet}
 
 // Check says what is wrong with the answers, by step (layout, host, user,
-// password, net), with the rules of the answer file; "other" is what no step
+// password, desk, net), with the rules of the answer file; "other" is what no step
 // asks. password and again are the password as it was typed twice.
 func Check(lang string, a *answers.Answers, target *disks.Disk, password, again string) map[string]string {
 	i, out := langIndex(lang), map[string]string{}

@@ -31,6 +31,7 @@ type InstallInfo struct {
 	InstallID        string            `json:"install_id"`
 	InstalledAt      string            `json:"installed_at"`
 	InstallerVersion string            `json:"installer_version"`
+	Edition          string            `json:"edition"`
 	Hostname         string            `json:"hostname"`
 	Language         string            `json:"language"`
 	AdminUser        string            `json:"admin_user"`
@@ -171,7 +172,15 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 		relabel = append(relabel, f)
 	}
 
-	in.step("User %s (wheel)", a.User.Name)
+	if a.Desktop() {
+		files, err := in.writeDesktop(etc)
+		if err != nil {
+			return err
+		}
+		relabel = append(relabel, files...)
+	}
+
+	in.step("User %s (%s)", a.User.Name, strings.Join(in.groups(), ", "))
 	files, err := in.addUser(ctx, deploy)
 	if err != nil {
 		return err
@@ -180,7 +189,7 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 
 	info := InstallInfo{
 		Schema: 1, InstallID: in.NewUUID(), InstalledAt: in.Now().UTC().Format("2006-01-02T15:04:05Z"),
-		InstallerVersion: in.Version, Hostname: a.Hostname, Language: a.Language, AdminUser: a.User.Name,
+		InstallerVersion: in.Version, Edition: a.Edition, Hostname: a.Hostname, Language: a.Language, AdminUser: a.User.Name,
 		UpdateChannel: a.Image.Channel,
 		Image:         InstallInfoImage{Source: a.Image.Source, Target: a.Image.Target, SignaturePolicyEnforce: a.Image.Enforce()},
 		Disk:          InstallInfoDisk{Model: in.Disk.Model, Size: in.Disk.Size, Path: in.Disk.Path, Encrypted: a.Disk.Encrypt},
@@ -200,8 +209,8 @@ func (in *Installer) configure(ctx context.Context) (err error) {
 	// The same password for the shares (DIST-018): Samba needs its NT hash,
 	// which only a clear-text password gives. The file is imported and
 	// deleted at the first boot; with password_hash the Samba password is set
-	// at the first log-in to the admin UI instead.
-	if a.User.Password != "" {
+	// at the first log-in to the admin UI instead. Desktop has no Samba.
+	if a.User.Password != "" && !a.Desktop() {
 		uid, err := uidOf(filepath.Join(etc, "passwd"), a.User.Name)
 		if err != nil {
 			return err
@@ -319,16 +328,26 @@ func (in *Installer) addUser(ctx context.Context, deploy string) ([]string, erro
 	if err := appendFile(group, fmt.Sprintf("%s:x:%d:\n", u.Name, id), 0o644); err != nil {
 		return nil, err
 	}
-	if err := addToGroup(group, filepath.Join(lib, "group"), "wheel", u.Name, 3); err != nil {
-		return nil, err
+	for _, g := range in.groups() {
+		if g == desktopGroup {
+			// sysusers.d of the image creates it at the first boot only.
+			if err := ensureGroup(group, filepath.Join(lib, "group"), g, ids); err != nil {
+				return nil, err
+			}
+		}
+		if err := addToGroup(group, filepath.Join(lib, "group"), g, u.Name, 3); err != nil {
+			return nil, err
+		}
 	}
 	relabel := []string{passwd, shadow, group}
 	if _, err := os.Stat(gshadow); err == nil {
 		if err := appendFile(gshadow, u.Name+":!::\n", 0o000); err != nil {
 			return nil, err
 		}
-		if err := addToGroup(gshadow, "", "wheel", u.Name, 3); err != nil {
-			return nil, err
+		for _, g := range in.groups() {
+			if err := addToGroup(gshadow, "", g, u.Name, 3); err != nil {
+				return nil, err
+			}
 		}
 		relabel = append(relabel, gshadow)
 	}
@@ -376,6 +395,11 @@ func (in *Installer) addUser(ctx context.Context, deploy string) ([]string, erro
 		}
 		data := strings.Join(u.SSHAuthorizedKeys, "\n") + "\n"
 		if err := os.WriteFile(filepath.Join(ssh, "authorized_keys"), []byte(data), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	if in.Answers.Desktop() {
+		if err := in.writeDesktopHome(homeDir); err != nil {
 			return nil, err
 		}
 	}

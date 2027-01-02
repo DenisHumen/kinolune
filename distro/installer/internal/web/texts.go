@@ -68,7 +68,27 @@ var pageTexts = map[string][3]string{
 		"Через несколько минут откройте управление сервером:",
 	},
 	"web.done3": {"Користувач %s і пароль, який ви задали.", "User %s and the password you set.", "Пользователь %s и пароль, который вы задали."},
-	"web.save":  {"Завантажити файл відповідей", "Download the answer file", "Скачать файл ответов"},
+	"web.done_tv": {
+		"Kinolune відкриється на весь екран. Вихід на робочий стіл: Win+Shift+T.",
+		"Kinolune opens in full screen. To the desktop: Win+Shift+T.",
+		"Kinolune откроется на весь экран. Выход на рабочий стол: Win+Shift+T.",
+	},
+	"web.done_desktop": {
+		"Відкриється робочий стіл. До режиму ТВ: Win+Shift+T.",
+		"The desktop opens. To TV mode: Win+Shift+T.",
+		"Откроется рабочий стол. В режим ТВ: Win+Shift+T.",
+	},
+	"web.done_password": {
+		"Комп'ютер входить як %s сам. Пароль потрібен, щоб розблокувати екран і змінити налаштування системи.",
+		"The computer signs in as %s by itself. The password unlocks the screen and allows to change the system settings.",
+		"Компьютер входит как %s сам. Пароль нужен, чтобы разблокировать экран и изменить настройки системы.",
+	},
+	"web.done_wifi": {
+		"Wi-Fi: значок мережі на робочому столі.",
+		"Wi-Fi: the network icon on the desktop.",
+		"Wi-Fi: значок сети на рабочем столе.",
+	},
+	"web.save": {"Завантажити файл відповідей", "Download the answer file", "Скачать файл ответов"},
 	"web.save_help": {
 		"З ним можна повторити таке саме встановлення. Пароль у файлі лише як хеш.",
 		"It repeats the same installation. The password is in it only as a hash.",
