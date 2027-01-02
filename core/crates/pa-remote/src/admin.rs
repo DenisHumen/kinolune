@@ -172,6 +172,36 @@ pub struct MachineDisk {
     pub libraries: Vec<i64>,
 }
 
+/// Something Kinolune OS wants its owner to know (DIST-073).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SystemNotice {
+    /// The same problem keeps its id.
+    pub id: String,
+    /// `info`, `warning` or `critical`.
+    pub level: String,
+    /// When it happened or got worse.
+    pub at_ms: i64,
+    texts: std::collections::BTreeMap<String, NoticeWords>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct NoticeWords {
+    title: String,
+    #[serde(default)]
+    body: String,
+}
+
+impl SystemNotice {
+    /// The title and the text in `language` (`uk`, `uk-UA`), else in English.
+    pub fn words(&self, language: &str) -> (&str, &str) {
+        let short = language.split(['-', '_']).next().unwrap_or_default();
+        self.texts
+            .get(short)
+            .or_else(|| self.texts.get("en"))
+            .map_or(("", ""), |w| (w.title.as_str(), w.body.as_str()))
+    }
+}
+
 /// The computer under the server, for its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Machine {
