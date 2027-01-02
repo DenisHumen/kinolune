@@ -286,6 +286,9 @@ void main() {
     await settle(t, 8);
     far.requestFocus();
     await settle(t, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(t, 2);
+    expect(far.hasPrimaryFocus, isTrue, reason: 'not askew up to the tabs');
     await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await settle(t, 2);
     expect(chosen.hasPrimaryFocus, isTrue);

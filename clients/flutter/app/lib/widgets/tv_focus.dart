@@ -960,6 +960,9 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
+              // Tabs over a list are entered by Up, not askew from the
+              // end of its line.
+              !n.ancestors.any(choices.contains) &&
               _beside(r, n.rect, page) &&
               (right
                   ? n.rect.left >= r.right - slack
