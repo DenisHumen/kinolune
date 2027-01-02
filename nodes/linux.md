@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # linux
 
-Пульс: 2027-01-02 14:19 UTC
+Пульс: 2027-01-02 14:22 UTC
 
 
 | Ветка | Что | Состояние |
 |---|---|---|
 | ISO №165 | полный проход свежего образа с #1796 и #1812 | зелёный на GitHub, идёт полный проход |
-| `feat/DSN-078-desktop-panel` (#1817) | DSN-078: своя нижняя панель Kinolune OS Desktop | выбираем вариант |
+| `feat/DSN-078-desktop-panel` (#1817) | DSN-078: своя нижняя панель Kinolune OS Desktop | вариант выбран, собираем |
 | `feat/DIST-081-*` | агент обновлений и уведомления на Rust | проверка, в main после мини-ПК |
 | `fix/BUG-664-held-download-resumes` | BUG-664 | черновик, после отправки в App Store |
 | `feat/SUB-044-server-answers-account` (#1619) | SUB-044: сервер отзывается на аккаунт; берёт API 1.39: 1.38 занял #1796 | черновик; в main после отправки в App Store |
