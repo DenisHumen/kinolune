@@ -97,9 +97,11 @@ type DiskReport struct {
 // "system" and their file systems are never mounted/unmounted by the UI.
 var systemMounts = []string{"/", "/sysroot", "/boot", "/boot/efi", "/usr", "/etc", "/var", "/var/home", "/home", "/root", "/opt"}
 
-// DataRoots are where data pools live (05 §3, /var/srv/pools/<pool>)
-// and where UDisks mounts by default; only mounts below them can be undone.
-var DataRoots = []string{"/var/srv", "/srv", "/run/media", "/media"}
+// DataRoots are where a person's own disks are mounted; only mounts below them
+// can be undone here. Not /var/srv: a storage is mounted there, often in several
+// places with programs at work on it. Only its own page detaches it, which stops
+// them first and refuses for the storage of the system disk (BUG-861).
+var DataRoots = []string{"/srv", "/run/media", "/media"}
 
 // mountableFS are file systems a data pool or a USB disk may use.
 var mountableFS = []string{"btrfs", "ext4", "ext3", "xfs", "exfat", "vfat", "ntfs", "ntfs3"}
