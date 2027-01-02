@@ -127,6 +127,7 @@ fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
         items: (0..n)
             .map(|i| format!("tmdb:movie:{}", 1000 + i).parse().unwrap())
             .collect(),
+        also: Vec::new(),
     };
     let bodies = [
         playlist("long", 1_000),

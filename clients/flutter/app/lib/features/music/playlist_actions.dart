@@ -28,15 +28,7 @@ Future<(MusicPlaylist, int)> createPlaylistWith(
   Iterable<String> trackIds,
 ) async {
   final p = await music.createMusicPlaylist(name);
-  var added = 0;
-  for (final id in trackIds) {
-    try {
-      if (await music.addToMusicPlaylist(p.id, id)) added++;
-    } catch (_) {
-      // A track gone from the library meanwhile: leave it out.
-    }
-  }
-  return (p, added);
+  return (p, await music.addAllToMusicPlaylist(p.id, [...trackIds]));
 }
 
 /// Imports the M3U/M3U8 [text] as the playlist [name]: lines are resolved

@@ -1218,6 +1218,28 @@ class FakeLibrary
         ],
       );
 
+  @override
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds) async {
+    var added = 0;
+    for (final t in trackIds) {
+      if (await addToMusicPlaylist(id, t)) added++;
+    }
+    return added;
+  }
+
+  @override
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds) async {
+    _editMusicPlaylist(
+      id,
+      (ids) => [
+        for (final t in trackIds)
+          if (ids.contains(t)) t,
+        for (final t in ids)
+          if (!trackIds.contains(t)) t,
+      ],
+    );
+  }
+
   // -------------------------------------------------------------------------
   // versions, favorites, collections, playlists (LIB-010), in memory
 

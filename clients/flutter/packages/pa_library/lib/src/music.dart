@@ -348,6 +348,14 @@ abstract interface class LibraryMusic {
   /// `false` if the track already was in the playlist.
   Future<bool> addToMusicPlaylist(String id, String trackId);
   Future<bool> removeFromMusicPlaylist(String id, String trackId);
+
+  /// Adds [trackIds] in order as one change: the other devices hear of it
+  /// once. Tracks already there or not in the library are left out; returns
+  /// how many went in.
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds);
+
+  /// Puts the tracks in the order of [trackIds]; others follow them.
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds);
 }
 
 /// [LibraryMusic] of a library without one (the v0 library): its tracks as
@@ -427,6 +435,14 @@ class TracksOnlyMusic implements LibraryMusic {
   @override
   Future<bool> removeFromMusicPlaylist(String id, String trackId) async =>
       false;
+
+  @override
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds) =>
+      throw UnsupportedError('no playlists in this library');
+
+  @override
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds) =>
+      throw UnsupportedError('no playlists in this library');
 }
 
 final _fallbacks = Expando<TracksOnlyMusic>();

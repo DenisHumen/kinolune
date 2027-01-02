@@ -143,6 +143,11 @@ pub enum OpBody {
         profile: String,
         playlist: String,
         items: Vec<MediaKey>,
+        /// Another key of each of `items`, `""` for none: a device that has
+        /// not recognised the file finds it by this (SYNC-029). Optional:
+        /// empty when no item has one.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// Set or delete (`rule: None`) a folder rule of META-017. `rule_key`
     /// identifies the folder by a stable ref, `rule` is opaque JSON.
@@ -547,6 +552,7 @@ impl OpBody {
                 profile,
                 playlist,
                 items,
+                also: _,
             } => {
                 check_ref(profile, "profile")?;
                 check_ref(playlist, "playlist")?;

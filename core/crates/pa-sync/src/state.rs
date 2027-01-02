@@ -153,6 +153,7 @@ impl SyncState {
                 profile,
                 playlist,
                 items,
+                also: _,
             } => lww(&mut self.playlist_items, (profile, playlist), s, items),
             OpBody::FolderRule { rule_key, rule } => lww(&mut self.folder_rules, rule_key, s, rule),
             OpBody::Setting { key, value } => lww(&mut self.settings, key, s, value),

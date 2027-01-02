@@ -2390,6 +2390,25 @@ class RustLibrary
     return removed;
   }
 
+  @override
+  Future<int> addAllToMusicPlaylist(String id, List<String> trackIds) async {
+    final added = await _core.addAllToMusicPlaylist(
+      id: _listId(id, 'playlist'),
+      itemIds: trackIds,
+    );
+    _notifyMusic();
+    return added;
+  }
+
+  @override
+  Future<void> reorderMusicPlaylist(String id, List<String> trackIds) async {
+    await _core.reorderMusicPlaylist(
+      id: _listId(id, 'playlist'),
+      itemIds: trackIds,
+    );
+    _notifyMusic();
+  }
+
   // -------------------------------------------------------------------------
   // sidecar subtitles (PLAY-007)
 

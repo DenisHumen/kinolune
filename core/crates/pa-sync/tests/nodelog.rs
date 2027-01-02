@@ -431,6 +431,7 @@ fn state_registers_match_op_registers() {
             profile: "default".into(),
             playlist: "pl".into(),
             items: vec![key(0)],
+            also: Vec::new(),
         },
         OpBody::FolderRule {
             rule_key: "r1".into(),

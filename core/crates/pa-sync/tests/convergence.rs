@@ -61,6 +61,7 @@ fn body() -> impl Strategy<Value = OpBody> {
                 profile,
                 playlist,
                 items,
+                also: Vec::new(),
             }
         ),
         ("rule-[12]", proptest::option::of("[0-9]"))
