@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_files.dart';
+import 'package:kinolune/files/files_controller.dart';
 import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/account/account_backend.dart' show AccountException;
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -188,13 +189,23 @@ void main() {
       var asked = 0;
       pickLibrary = ({required folder, title}) async {
         asked++;
-        return const [];
+        return const [UploadRequest('/phone/Dune.2021.mkv')];
       };
+      final hold = files.holdUploads = Completer<void>();
       await t.tap(find.byKey(const ValueKey('home-send-films')));
       await settle(t);
       await t.tap(find.byKey(const ValueKey('library-upload-files')));
       await settle(t);
       expect(asked, 1);
+      // And the page says so until the film is in.
+      expect(find.text(_en.homeEmptySending), findsOneWidget);
+      expect(find.textContaining('Dune.2021.mkv'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-send-films')), findsNothing);
+      await settle(t, 40);
+      await capture(t, 'home-empty-sent-${ff.name}');
+      hold.complete();
+      await settle(t);
+      expect(find.text(_en.homeEmptySending), findsNothing);
     });
   }
 

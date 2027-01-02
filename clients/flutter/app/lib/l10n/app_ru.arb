@@ -1026,6 +1026,7 @@
   "homeEmptyNothingHint": "Положите туда фильмы или покажите другую папку или сервер",
   "homeEmptyNothingSeveral": "В ваших папках пока нет фильмов",
   "homeEmptySearching": "Ищем ваши фильмы…",
+  "homeEmptySending": "Фильмы уже в пути",
   "homeEmptySignIn": "Войдите, и сюда придёт всё с других ваших устройств",
   "homeEmptyTitle": "Здесь будут ваши фильмы",
   "homeEmptyTrouble": "«{name}» не открывается",

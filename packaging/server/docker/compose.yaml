@@ -60,6 +60,8 @@ services:
       - SETUID
       - SETGID
       - DAC_OVERRIDE
+      # A film sent from the app becomes yours, not root's (SRV-037).
+      - CHOWN
     security_opt:
       - no-new-privileges:true
     logging:

@@ -620,6 +620,16 @@ class FilesController extends ChangeNotifier {
       if (j.toLibrary) j,
   ];
 
+  /// The library upload that goes on now, or the next that will by itself.
+  UploadJob? get sending {
+    UploadJob? next;
+    for (final j in libraryUploads) {
+      if (j.state == UploadState.running) return j;
+      if (j.state == UploadState.waiting || j.retryAt != null) next ??= j;
+    }
+    return next;
+  }
+
   /// The unfinished file of [name] in [dir], if there is one: `name.part`,
   /// or `.name.part.ext` in a folder of an Android phone (BUG-643).
   Future<String?> _partOf(int sourceId, String dir, String name) async {

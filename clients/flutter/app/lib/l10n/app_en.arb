@@ -4319,6 +4319,10 @@
   "homeEmptyNothingHint": "Put movies into it or show another folder or server",
   "homeEmptyNothingSeveral": "No movies in your folders yet",
   "homeEmptySearching": "Looking for your movies…",
+  "homeEmptySending": "Your movies are on the way",
+  "@homeEmptySending": {
+    "description": "Title of the empty home page while the first files go to the user's server or folder. The line below names the file and how much of it is there."
+  },
   "homeEmptySignIn": "Sign in to bring everything over from your other devices",
   "homeEmptyTitle": "This is where your movies will be",
   "homeEmptyTrouble": "“{name}” does not open",

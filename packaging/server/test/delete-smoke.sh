@@ -26,7 +26,7 @@ in_films sh -c 'cd /f && for d in "Dune (2021)" "Heat (1995)"; do mkdir "$d"; he
     mv "Dune (2021)/film.ru.srt" "Dune (2021)/Dune.2021.ru.srt"; mv "Heat (1995)/film.ru.srt" "Heat (1995)/Heat.1995.ru.srt"
     mkdir Papers; echo money > Papers/tax.txt; chown -R 1000:1000 /f; chmod -R go-w /f; chmod 755 /f'
 docker run -d --name "$name" --read-only --tmpfs /tmp --security-opt no-new-privileges \
-    --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+    --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE --cap-add CHOWN \
     -v "$films:/films" -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off -e ALPHA_MEDIA_READ_ONLY=on "$image" >/dev/null
 api() { # <path> [json]
     docker exec "$name" wget -q -O - --no-check-certificate --header 'Content-Type: application/json' \

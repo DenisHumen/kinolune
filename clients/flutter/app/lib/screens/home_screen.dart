@@ -18,7 +18,10 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../account/start_sign_in.dart';
 import '../diagnostics/install_count_notice.dart';
-import '../files/library_upload.dart' show WhereFilmsGo, chooseForLibrary;
+import '../files/file_size.dart' show fileSize;
+import '../files/files_controller.dart' show UploadJob, UploadState;
+import '../files/library_upload.dart'
+    show WhereFilmsGo, chooseForLibrary, openDownloadsScreen;
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/while_seen.dart';
@@ -359,6 +362,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The name of [job] and how much of it is there.
+  static String _sentText(BuildContext context, UploadJob job) {
+    final l = context.l10n;
+    if (job.state == UploadState.failed) return l.libUploadWillResume;
+    final locale = Localizations.localeOf(context);
+    return job.size > 0
+        ? '${job.name}\n${fileSize(l, locale, job.done)} / '
+              '${fileSize(l, locale, job.size)}'
+        : job.name;
+  }
+
   Widget _empty(BuildContext context, {required bool failed}) {
     final d = KDensity.of(context);
     final l = context.l10n;
@@ -484,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final empty = SignInFirst(
       builder: (context, offered) {
         final signIn = offered && !restricted && why == null;
-        Widget page(Widget? actions) => HomeOwnVideosOrEmpty(
+        Widget page(Widget? actions, {UploadJob? sent}) => HomeOwnVideosOrEmpty(
           below: actions,
           // DSN-054: the glass moon is the lamp of a Home without films.
           empty: MoonPage(
@@ -495,12 +509,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 : d.isPhone
                 ? 370
                 : 290,
-            title:
-                why?.title ??
-                (d.isTv && !restricted ? l.tvEmptyTitle : l.homeEmptyTitle),
-            seeking: why?.searching ?? false,
+            title: sent != null
+                ? l.homeEmptySending
+                : why?.title ??
+                      (d.isTv && !restricted
+                          ? l.tvEmptyTitle
+                          : l.homeEmptyTitle),
+            seeking: sent != null || (why?.searching ?? false),
             // BUG-337: the sources are the parent's to choose.
-            message: restricted
+            message: sent != null
+                ? _sentText(context, sent)
+                : restricted
                 ? l.profilesKidEmptyHint
                 : why != null
                 ? why.message
@@ -516,8 +535,26 @@ class _HomeScreenState extends State<HomeScreen> {
         // Only where the folders were read and hold nothing.
         final nothing = why != null && !why.trouble && !why.searching;
         if (!nothing) return page(action(signIn));
+        final files = services.filesControl;
         return WhereFilmsGo(
-          builder: (context, send) => page(action(signIn, send: send)),
+          builder: (context, send) => ListenableBuilder(
+            listenable: Listenable.merge([files]),
+            builder: (context, _) => switch (files?.sending) {
+              // SRV-037: the first film is on its way, which may take an hour.
+              final sent? => page(
+                KButton(
+                  key: const ValueKey('home-sent'),
+                  label: l.libUploadOpenDownloads,
+                  icon: Icons.download_rounded,
+                  tall: true,
+                  focusNode: _mainAction,
+                  onPressed: () => openDownloadsScreen(context),
+                ),
+                sent: sent,
+              ),
+              null => page(action(signIn, send: send)),
+            },
+          ),
         );
       },
     );
