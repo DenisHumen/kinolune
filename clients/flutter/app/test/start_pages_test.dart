@@ -467,14 +467,7 @@ void main() {
       await t.tap(_key('profile-add-folder'));
       await settle(t);
       expect(_key('profile-folder-picker'), findsOneWidget);
-      await t.tap(
-        find
-            .byWidgetPredicate(
-              (w) => '${w.key}'.contains('profile-folder-source-'),
-            )
-            .first,
-      );
-      await settle(t);
+      // The only source opens at once.
       await t.tap(_key('profile-folder-choose'));
       await settle(t);
       expect(find.text(_en.profilesFoldersEmpty), findsNothing);
@@ -533,9 +526,7 @@ void main() {
           )
           .evaluate()
           .isNotEmpty;
-      expect(at('profile-folder-source-'), isTrue);
-      await pressKey(t, LogicalKeyboardKey.select);
-      await settle(t);
+      // The only source opens at once: its folders.
       expect(at('profile-folder-entry-'), isTrue);
       // BUG-828: the choice is one press away, and «Back» is one folder up,
       // not out of the window.
@@ -545,10 +536,17 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.arrowLeft);
       await settle(t);
       expect(at('profile-folder-entry-'), isTrue);
-      await pressKey(t, LogicalKeyboardKey.escape);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
       await settle(t);
+      final row = FocusManager.instance.primaryFocus!.rect;
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 8);
+      expect(_key('form-back'), findsOneWidget);
+      await pressKey(t, LogicalKeyboardKey.escape);
+      await settle(t, 12);
       expect(_key('profile-folder-picker'), findsOneWidget);
-      expect(at('profile-folder-source-'), isTrue);
+      expect(at('profile-folder-entry-'), isTrue);
+      expect(FocusManager.instance.primaryFocus!.rect.top, row.top);
     });
 
     testWidgets('a wrong PIN shakes the dots, not with Reduce Motion', (

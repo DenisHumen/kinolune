@@ -359,7 +359,8 @@ void main() {
       final source = find.byWidgetPredicate(
         (w) => '${w.key}'.contains('profile-folder-source-'),
       );
-      await t.tap(source.first);
+      // The only one opens by itself.
+      if (source.evaluate().isNotEmpty) await t.tap(source.first);
       await settle(t, 12);
       await _shot(t, 'folder-picker-inside-$name');
       await t.tap(_key('profile-folder-choose'));
