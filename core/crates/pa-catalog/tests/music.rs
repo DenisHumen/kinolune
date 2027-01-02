@@ -162,4 +162,22 @@ fn audio_playlists_travel() {
     };
     assert_eq!(titles(&pc, there[0].id), titles(&phone, p.id));
     assert_eq!(titles(&pc, there[0].id).len(), 2);
+
+    // Many at once, then a new order: one op each.
+    phone.sync_labels().unwrap();
+    for op in phone.pending_ops(1000).unwrap() {
+        phone.ack_op(op.op_id).unwrap();
+    }
+    let mut all: Vec<_> = tracks.iter().map(|t| t.id).collect();
+    let added = phone.add_all_to_music_playlist(p.id, &all).unwrap();
+    assert_eq!(added, all.len() - 2);
+    assert_eq!(phone.pending_ops(1000).unwrap().len(), 1);
+    all.reverse();
+    phone.reorder_music_playlist(p.id, &all).unwrap();
+    for op in phone.pending_ops(1000).unwrap() {
+        pc.apply_remote(&op).unwrap();
+    }
+    let want: Vec<String> = tracks.iter().rev().map(|t| t.title.clone()).collect();
+    assert_eq!(titles(&phone, p.id), want);
+    assert_eq!(titles(&pc, there[0].id), want);
 }

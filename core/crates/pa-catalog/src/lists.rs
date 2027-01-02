@@ -413,10 +413,9 @@ pub(crate) fn items_of(conn: &Connection, entries: &[Entry]) -> Result<Vec<Item>
     Ok(out)
 }
 
-/// The items a video playlist gets for `item`, each by all its keys here,
-/// the one it is added under first: a movie or an episode, or every episode
-/// of a show in order.
-fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<Vec<String>>, Error> {
+/// The items a video playlist gets for `item`, each with the key it is
+/// added under: a movie or an episode, or every episode of a show in order.
+fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<(ItemRef, String)>, Error> {
     let targets = match item {
         ItemRef::Movie(_) | ItemRef::Episode(_) => vec![item],
         ItemRef::Show(w) => items::episodes(conn, w)?
@@ -431,9 +430,8 @@ fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<Vec<String>>, E
     };
     let mut keys = Vec::new();
     for t in targets {
-        let own = crate::matching::own_keys(conn, t)?;
-        if !own.is_empty() {
-            keys.push(own.iter().map(ToString::to_string).collect());
+        if let Some((key, _)) = key_of(conn, t)? {
+            keys.push((t, key.to_string()));
         }
     }
     if keys.is_empty() {
@@ -444,23 +442,83 @@ fn playlist_keys(conn: &Connection, item: ItemRef) -> Result<Vec<Vec<String>>, E
     Ok(keys)
 }
 
-/// Whether `stored` is the item known here by `keys`. Another device may
-/// have added it under a key that is not the first one here (SYNC-029).
-fn is_item(stored: &lists::PlaylistItem, keys: &[String]) -> bool {
-    keys.contains(&stored.media_key) || stored.also.as_ref().is_some_and(|a| keys.contains(a))
+/// The item here a stored entry of a playlist is about, the one shown for
+/// it: by its key, else by the other one. Another device may have added it
+/// under a key that is not the first one here (SYNC-029).
+fn stored_item(conn: &Connection, stored: &lists::PlaylistItem) -> Result<Option<ItemRef>, Error> {
+    if let Some(item) = item_of_media(conn, &stored.media_key)? {
+        return Ok(Some(item));
+    }
+    stored
+        .also
+        .as_deref()
+        .map_or(Ok(None), |also| item_of_media(conn, also))
+}
+
+/// The entries of playlist `id` with the item here each is about.
+fn stored_items(
+    conn: &Connection,
+    id: i64,
+) -> Result<Vec<(lists::PlaylistItem, Option<ItemRef>)>, Error> {
+    lists::playlist_items(conn, id)?
+        .into_iter()
+        .map(|s| {
+            let item = stored_item(conn, &s)?;
+            Ok((s, item))
+        })
+        .collect()
 }
 
 /// Present items of playlist `id` in order, each once; one this device knows
 /// only by its other key, too.
 pub(crate) fn present_items(conn: &Connection, id: i64) -> Result<Vec<Item>, Error> {
-    let mut entries = Vec::new();
-    for i in lists::playlist_items(conn, id)? {
-        entries.push(match i.also {
-            Some(also) if item_of_media(conn, &i.media_key)?.is_none() => Entry::Media(also),
-            _ => Entry::Media(i.media_key),
-        });
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (_, item) in stored_items(conn, id)? {
+        if let Some(i) = item
+            && seen.insert(i)
+            && let Some(item) = items::item(conn, i)?
+        {
+            out.push(item);
+        }
     }
-    items_of(conn, &entries)
+    Ok(out)
+}
+
+/// Puts the entries of playlist `id` in the order of `wanted`: others this
+/// device shows follow, the ones it does not have keep their places.
+pub(crate) fn reorder(conn: &mut Connection, id: i64, wanted: &[ItemRef]) -> Result<(), Error> {
+    let mut stored = stored_items(conn, id)?;
+    for (_, item) in &mut stored {
+        // Known, but its files are gone: not on the screen either.
+        if let Some(i) = *item
+            && items::item(conn, i)?.is_none()
+        {
+            *item = None;
+        }
+    }
+    let mut shown: Vec<(usize, i64)> = stored
+        .iter()
+        .filter_map(|(s, i)| {
+            let item = (*i)?;
+            let place = wanted.iter().position(|x| *x == item);
+            Some((place.unwrap_or(wanted.len()), s.id))
+        })
+        .collect();
+    shown.sort_by_key(|(place, _)| *place);
+    let mut shown = shown.into_iter().map(|(_, id)| id);
+    let order: Vec<i64> = stored
+        .iter()
+        .filter_map(|(s, i)| {
+            if i.is_some() {
+                shown.next()
+            } else {
+                Some(s.id)
+            }
+        })
+        .collect();
+    lists::reorder_playlist(conn, id, &order, now_ms())?;
+    Ok(())
 }
 
 fn require_playlist(conn: &Connection, id: i64) -> Result<lists::Playlist, Error> {
@@ -724,14 +782,12 @@ impl Catalog {
         crate::profiles::require_visible(&conn, item)?;
         let now = now_ms();
         let mut added = 0;
-        let stored = lists::playlist_items(&conn, id)?;
-        for keys in playlist_keys(&conn, item)? {
-            if stored.iter().any(|s| is_item(s, &keys)) {
+        let stored = stored_items(&conn, id)?;
+        for (target, key) in playlist_keys(&conn, item)? {
+            if stored.iter().any(|(_, i)| *i == Some(target)) {
                 continue;
             }
-            if let Some(key) = keys.first()
-                && lists::add_to_playlist(&conn, id, key, now)?
-            {
+            if lists::add_to_playlist(&conn, id, &key, now)? {
                 added += 1;
             }
         }
@@ -748,10 +804,13 @@ impl Catalog {
         crate::server_playlists::require_own(&conn, id)?;
         let now = now_ms();
         let mut removed = 0;
-        let stored = lists::playlist_items(&conn, id)?;
-        for keys in playlist_keys(&conn, item)? {
+        let stored = stored_items(&conn, id)?;
+        for (target, key) in playlist_keys(&conn, item)? {
             let mut gone = false;
-            for s in stored.iter().filter(|s| is_item(s, &keys)) {
+            for (s, _) in stored
+                .iter()
+                .filter(|(s, i)| i.map_or(s.media_key == key, |i| i == target))
+            {
                 gone |= lists::remove_from_playlist(&conn, id, &s.media_key, now)?;
             }
             removed += usize::from(gone);
@@ -762,21 +821,13 @@ impl Catalog {
     }
 
     /// Puts the items of a playlist in the order of `items`; others keep
-    /// their order after them.
+    /// their order after them, and the ones this device does not have
+    /// their places.
     pub fn reorder_playlist(&self, id: i64, items: &[ItemRef]) -> Result<(), Error> {
         let mut conn = self.lock();
         require_playlist(&conn, id)?;
         crate::server_playlists::require_own(&conn, id)?;
-        let stored = lists::playlist_items(&conn, id)?;
-        let mut order = Vec::new();
-        for item in items {
-            let keys: Vec<String> = crate::matching::own_keys(&conn, *item)?
-                .iter()
-                .map(ToString::to_string)
-                .collect();
-            order.extend(stored.iter().filter(|s| is_item(s, &keys)).map(|s| s.id));
-        }
-        lists::reorder_playlist(&mut conn, id, &order, now_ms())?;
+        reorder(&mut conn, id, items)?;
         drop(conn);
         self.playlists_changed();
         Ok(())

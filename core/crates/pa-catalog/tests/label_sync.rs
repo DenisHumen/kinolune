@@ -767,3 +767,134 @@ fn an_endless_name_stays_here_alone() {
     assert_eq!(phone.cat.favorites(false).unwrap().len(), 1);
     assert_eq!(playlists(&phone).len(), 1);
 }
+
+/// The name of a playlist came, its list did not yet, and something else
+/// changes here: the empty list of this device wins over nothing.
+#[test]
+fn a_list_still_on_its_way_is_not_emptied() {
+    let pc = Device::new("pc", true);
+    let phone = Device::new("phone", true);
+    let id = pc.cat.create_playlist("Friday").unwrap().id;
+    add(&pc, id, "Dune");
+    let ops = pc.cat.pending_ops(10_000).unwrap();
+    let (list, rest): (Vec<Op>, Vec<Op>) = ops
+        .into_iter()
+        .partition(|o| matches!(o.body, OpBody::PlaylistItems { .. }));
+    assert!(!list.is_empty());
+    for op in &rest {
+        phone.cat.apply_remote(op).unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    phone
+        .cat
+        .set_favorite(phone.movie("Arrival"), true)
+        .unwrap();
+    for op in phone.cat.pending_ops(10_000).unwrap() {
+        assert!(!matches!(op.body, OpBody::PlaylistItems { .. }));
+        pc.cat.apply_remote(&op).unwrap();
+    }
+    for op in &list {
+        phone.cat.apply_remote(op).unwrap();
+    }
+    assert_eq!(titles(&pc, "Friday"), names(&["Dune"]));
+    assert_eq!(titles(&phone, "Friday"), names(&["Dune"]));
+}
+
+/// What the library cannot tell from a private film any more stays here; a
+/// film of the family that is private here tells them nothing new.
+#[test]
+fn a_private_film_tells_nothing() {
+    let phone = Device::new("phone", true);
+    let conn = pa_library::open(phone.cat.path()).unwrap();
+    let id = phone.cat.create_playlist("Mine").unwrap().id;
+    conn.execute(
+        "INSERT INTO playlist_items (playlist_id, position, media_key, added_at_ms)
+         VALUES (?1, 0, 'tmdb:movie:777', 1)",
+        [id],
+    )
+    .unwrap();
+    add(&phone, id, "Arrival");
+    for op in phone.cat.pending_ops(10_000).unwrap() {
+        assert!(!format!("{op:?}").contains("777"), "{op:?}");
+    }
+
+    let pc = Device::new("pc", false);
+    let on_pc = pc.cat.create_playlist("Friday").unwrap().id;
+    add(&pc, on_pc, "Dune");
+    let source = phone.cat.sources().unwrap()[0].id;
+    let vault = phone
+        .cat
+        .create_personal_library("Семья", &Lock::None)
+        .unwrap()
+        .id;
+    phone
+        .cat
+        .add_personal_folder(vault, source, "Movies/Dune (2021)")
+        .unwrap();
+    for op in pc.cat.pending_ops(10_000).unwrap() {
+        phone.cat.apply_remote(&op).unwrap();
+    }
+    add(&phone, playlist(&phone, "Friday"), "Toy Story");
+    let sent = phone.cat.pending_ops(10_000).unwrap();
+    assert!(!sent.is_empty());
+    for op in sent {
+        assert!(!format!("{op:?}").contains("438631"), "{op:?}");
+        pc.cat.apply_remote(&op).unwrap();
+    }
+    assert_eq!(titles(&pc, "Friday"), names(&["Dune", "Toy Story"]));
+}
+
+/// A new order from a device that lacks films moves only what it shows.
+#[test]
+fn a_new_order_leaves_unseen_films_in_place() {
+    let pc = Device::new("pc", true);
+    let tv = Device::new("tv", false);
+    std::fs::remove_dir_all(tv._dir.path().join("media/Movies/Dune (2021)")).unwrap();
+    tv.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let id = pc.cat.create_playlist("Friday").unwrap().id;
+    for t in ["Dune", "Arrival", "Toy Story"] {
+        add(&pc, id, t);
+    }
+    exchange(&pc, &tv);
+    let order = [tv.movie("Toy Story"), tv.movie("Arrival")];
+    tv.cat
+        .reorder_playlist(playlist(&tv, "Friday"), &order)
+        .unwrap();
+    exchange(&pc, &tv);
+    assert_eq!(titles(&tv, "Friday"), names(&["Toy Story", "Arrival"]));
+    assert_eq!(
+        titles(&pc, "Friday"),
+        names(&["Dune", "Toy Story", "Arrival"])
+    );
+}
+
+/// Two episodes of one file share its key and stay two items.
+#[test]
+fn two_episodes_of_one_file() {
+    let pc = Device::new("pc", true);
+    let root = pc._dir.path().join("media");
+    media(&root, "Shows/Dark/Season 1/Dark.S01E02-E03.1080p.mkv", 77);
+    pc.cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let episodes: Vec<ItemRef> = pc
+        .cat
+        .episodes(pc.show("Dark"))
+        .unwrap()
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(episodes.len(), 3);
+    let id = pc.cat.create_playlist("Friday").unwrap().id;
+    let now = || -> Vec<ItemRef> {
+        let items = pc.cat.playlist_items(id).unwrap();
+        items.into_iter().map(|i| i.id).collect()
+    };
+    assert_eq!(pc.cat.add_to_playlist(id, episodes[1]).unwrap(), 1);
+    assert_eq!(pc.cat.add_to_playlist(id, episodes[2]).unwrap(), 1);
+    assert_eq!(now(), [episodes[1], episodes[2]]);
+    pc.cat
+        .reorder_playlist(id, &[episodes[2], episodes[1]])
+        .unwrap();
+    assert_eq!(now(), [episodes[2], episodes[1]]);
+    assert_eq!(pc.cat.remove_from_playlist(id, episodes[2]).unwrap(), 1);
+    assert_eq!(now(), [episodes[1]]);
+}

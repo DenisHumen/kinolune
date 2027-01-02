@@ -68,6 +68,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// The active profile: every other call of this library runs for it.
   Future<CoreProfile> activeProfile();
 
+  /// Adds many tracks at once, in order; returns how many went in.
+  Future<int> addAllToMusicPlaylist({
+    required PlatformInt64 id,
+    required List<String> itemIds,
+  });
+
   /// Adds a folder of a source (path inside it, `""` for all of it) to an
   /// unlocked library.
   Future<void> addPersonalFolder({
@@ -981,6 +987,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// «Добавить ID в имя папки»: the work's own folders get
   /// ` [tmdbid-…]` at the end of their names. Returns how many.
   Future<int> renameWithIds({required String itemId});
+
+  /// Orders the playlist as `item_ids`; others follow.
+  Future<void> reorderMusicPlaylist({
+    required PlatformInt64 id,
+    required List<String> itemIds,
+  });
 
   /// Orders the playlist as `item_ids`; others follow.
   Future<void> reorderPlaylist({

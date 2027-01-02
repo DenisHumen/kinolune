@@ -14,6 +14,9 @@
 --                      round. A device that knows the item only by that one
 --                      finds it; NULL until the list is sent.
 --
+-- A device that ran an older version read the playlists of the others and
+-- dropped them, so it reads the journals once more: an op it has is skipped.
+--
 -- Expand only (LIB-002).
 
 ALTER TABLE playlists ADD COLUMN sync_id TEXT CHECK (sync_id IS NULL OR sync_id <> '');
@@ -21,3 +24,6 @@ ALTER TABLE playlists ADD COLUMN sync_id TEXT CHECK (sync_id IS NULL OR sync_id 
 CREATE UNIQUE INDEX playlists_sync_id ON playlists (sync_id) WHERE sync_id IS NOT NULL;
 
 ALTER TABLE playlist_items ADD COLUMN also TEXT;
+
+UPDATE sync_cloud SET cursors = '{}';
+UPDATE sync_folder SET cursors = '{}';

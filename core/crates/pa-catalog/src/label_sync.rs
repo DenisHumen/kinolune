@@ -409,8 +409,8 @@ fn entry_of_target(
 // ---------------------------------------------------------------------------
 // playlists (SYNC-029)
 
-/// The keys of one list in an op, at most: a frame between two devices takes
-/// 64 KiB. About 1700 songs; a longer playlist stays on its device.
+/// The keys of one list in an op, at most: an op takes 64 KiB
+/// (`proto::MAX_PAYLOAD_LEN`). About 1700 songs; a longer playlist stays on its device.
 const MAX_LIST_BYTES: usize = 40 * 1024;
 
 fn too_long(list: &[PlaylistItem]) -> bool {
@@ -427,39 +427,43 @@ fn shared_keys(known: Option<&Op>) -> HashSet<String> {
     }
 }
 
-/// The items of `stored` the family has or may have: not the personal files
-/// added here. One that came from the family is not a secret of this device.
-fn shared_items(
-    conn: &Connection,
-    stored: &[PlaylistItem],
-    known: Option<&Op>,
-) -> Result<Vec<PlaylistItem>, Error> {
-    let shared = shared_keys(known);
-    let mut out = Vec::with_capacity(stored.len());
-    for item in stored {
-        let key = &item.media_key;
-        if shared.contains(key) || !is_personal(conn, &Entry::Media(key.clone()))? {
-            out.push(item.clone());
-        }
-    }
-    Ok(out)
+/// Whether the item of `key` stays on this device until it can be told from
+/// a private one: a file of a personal library, or something the library
+/// does not know now. What was marked as personal leaves only its key here.
+fn held_back(conn: &Connection, key: &str) -> Result<bool, Error> {
+    let Ok(parsed) = key.parse::<MediaKey>() else {
+        return Ok(true);
+    };
+    Ok(resolve(conn, &parsed, &[])?.is_none() || is_personal(conn, &Entry::Media(key.to_owned()))?)
 }
 
 /// The list of playlist `id` as it goes to the other devices, under the keys
-/// it came with. `None` if it stays here: too long, or only personal files.
+/// it came with: what the family has and what was added here, but for the
+/// items [`held_back`]. `None` if the playlist stays here: too long, or only
+/// such items.
 fn sent_list(
     conn: &Connection,
     id: i64,
     known: Option<&Op>,
 ) -> Result<Option<Vec<PlaylistItem>>, Error> {
     let stored = lists::playlist_items(conn, id)?;
-    let list = shared_items(conn, &stored, known)?;
-    let secret = list.is_empty() && !stored.is_empty() && known.is_none();
-    Ok((!secret && !too_long(&list)).then_some(list))
+    if too_long(&stored) {
+        return Ok(None);
+    }
+    let shared = shared_keys(known);
+    let empty = stored.is_empty();
+    let mut list = Vec::with_capacity(stored.len());
+    for item in stored {
+        if shared.contains(&item.media_key) || !held_back(conn, &item.media_key)? {
+            list.push(item);
+        }
+    }
+    Ok((known.is_some() || empty || !list.is_empty()).then_some(list))
 }
 
 /// Looks up the other key of every item of playlist `p` that has none yet: a
-/// file's for one known by a provider's id, and the other way round.
+/// file's for one known by a provider's id, and the other way round. That of
+/// a file follows its recognition. A personal one tells nothing more.
 fn note_other_keys(conn: &Connection, p: &Playlist) -> Result<(), Error> {
     if p.kind != PlaylistKind::Video {
         // A song has one.
@@ -469,19 +473,25 @@ fn note_other_keys(conn: &Connection, p: &Playlist) -> Result<(), Error> {
         let Ok(key) = item.media_key.parse::<MediaKey>() else {
             continue;
         };
-        if item.also.is_some() {
+        let is_file = |k: &MediaKey| matches!(k, MediaKey::File { .. });
+        if item.also.is_some() && !is_file(&key) {
             continue;
         }
         let Some(here) = resolve(conn, &key, &[])? else {
             continue;
         };
-        let is_file = |k: &MediaKey| matches!(k, MediaKey::File { .. });
+        if is_personal(conn, &Entry::Media(item.media_key.clone()))? {
+            continue;
+        }
         let keys = own_keys(conn, here)?;
         if let Some(other) = keys
             .iter()
             .find(|k| k.is_v1_wire() && is_file(k) != is_file(&key))
         {
-            lists::set_playlist_item_also(conn, item.id, &other.to_string())?;
+            let other = other.to_string();
+            if item.also.as_ref() != Some(&other) {
+                lists::set_playlist_item_also(conn, item.id, &other)?;
+            }
         }
     }
     Ok(())
@@ -541,18 +551,18 @@ fn own_playlist(
 /// Writes the list of another device, under the keys it came with: an item
 /// this device does not have, or keeps private, stays in it. What was added
 /// here and the family does not know stays where it was, after the item it
-/// followed: personal files, and a change that was not sent yet. `known`: the
-/// op of the register until now.
+/// followed: what is [`held_back`], and a change that was not sent yet.
+/// `known`: the op of the register until now; `at`: when the list was made.
 fn write_list(
     conn: &Connection,
     id: i64,
     items: &[MediaKey],
     also: &[String],
     known: Option<&Op>,
-    now: i64,
+    at: i64,
 ) -> Result<bool, Error> {
     let stored = lists::playlist_items(conn, id)?;
-    if known.is_none() && too_long(&shared_items(conn, &stored, None)?) {
+    if known.is_none() && too_long(&stored) {
         // Longer than what travels: the list of this device stays whole.
         return Ok(false);
     }
@@ -578,30 +588,40 @@ fn write_list(
         let key = item.media_key.as_str();
         if !shared.contains(key)
             && !list.iter().any(|(k, _)| k == key)
-            && (known.is_some() || is_personal(conn, &Entry::Media(key.to_owned()))?)
+            && (known.is_some() || held_back(conn, key)?)
         {
-            let at = before
+            let pos = before
                 .and_then(|b| list.iter().position(|(k, _)| k == b))
                 .map_or(0, |i| i + 1);
-            list.insert(at, (key.to_owned(), item.also.clone()));
+            list.insert(pos, (key.to_owned(), item.also.clone()));
         }
-        before = Some(key);
+        if list.iter().any(|(k, _)| k == key) {
+            before = Some(key);
+        }
     }
-    Ok(lists::set_playlist_items(conn, id, &list, now)?)
+    Ok(lists::set_playlist_items(conn, id, &list, at)?)
+}
+
+/// When `op` was made, as far as this device's clock goes: a playlist is as
+/// old here as on the device that changed it, so a device that comes back to
+/// the family does not take what it was told for its own later change.
+fn made_at(op: &Op, now: i64) -> i64 {
+    i64::try_from(op.hlc.wall_ms).map_or(now, |ms| ms.min(now))
 }
 
 fn upsert_playlist(
     conn: &Connection,
     profile_id: i64,
-    op: &OpBody,
+    op: &Op,
     now: i64,
 ) -> Result<Outcome, Error> {
+    let at = made_at(op, now);
     let OpBody::PlaylistUpsert {
         profile,
         playlist,
         name,
         video,
-    } = op
+    } = &op.body
     else {
         return Ok(Outcome::Applied(false));
     };
@@ -609,7 +629,7 @@ fn upsert_playlist(
         return Ok(Outcome::Applied(
             p.profile_id == profile_id
                 && p.name != *name
-                && lists::rename_playlist(conn, p.id, name, now)?,
+                && lists::rename_playlist(conn, p.id, name, at.max(p.updated_at_ms))?,
         ));
     }
     if name.trim().is_empty() {
@@ -620,7 +640,7 @@ fn upsert_playlist(
     } else {
         PlaylistKind::Audio
     };
-    let made = lists::create_playlist_with_sync_id(conn, profile_id, playlist, name, kind, now)?;
+    let made = lists::create_playlist_with_sync_id(conn, profile_id, playlist, name, kind, at)?;
     // Its list came first, or the playlist was deleted and is back.
     let register = OpBody::PlaylistItems {
         profile: profile.clone(),
@@ -632,7 +652,14 @@ fn upsert_playlist(
     if let Some(list) = load_one(conn, &register)?.and_then(|s| s.op)
         && let OpBody::PlaylistItems { items, also, .. } = &list.body
     {
-        write_list(conn, made.id, items, also, None, now)?;
+        write_list(
+            conn,
+            made.id,
+            items,
+            also,
+            None,
+            at.max(made_at(&list, now)),
+        )?;
         set_state(conn, &register, RegState::Applied)?;
     }
     Ok(Outcome::Applied(true))
@@ -970,7 +997,11 @@ fn local_labels(
                 video: p.kind == PlaylistKind::Video,
             };
             put(named, Vec::new());
-            put(list_op(profile, &playlist, &list), Vec::new());
+            // An empty list the family has none of says nothing: theirs may
+            // be on its way, and this one would win over it.
+            if known.is_some() || !list.is_empty() {
+                put(list_op(profile, &playlist, &list), Vec::new());
+            }
         }
     }
     Ok(out)
@@ -1227,7 +1258,7 @@ fn write(conn: &Connection, op: &Op, now: i64) -> Result<Outcome, Error> {
                 lists::remove_favorite(conn, profile_id, &e)?
             })
         }
-        OpBody::PlaylistUpsert { .. } => upsert_playlist(conn, profile_id, &op.body, now)?,
+        OpBody::PlaylistUpsert { .. } => upsert_playlist(conn, profile_id, op, now)?,
         OpBody::PlaylistDelete { playlist, .. } => {
             Outcome::Applied(match own_playlist(conn, profile_id, playlist)? {
                 Some(p) => lists::delete_playlist(conn, p.id)?,
@@ -1244,7 +1275,14 @@ fn write(conn: &Connection, op: &Op, now: i64) -> Result<Outcome, Error> {
                 let known = load_one(conn, &op.body.register())?
                     .filter(|s| s.state == RegState::Applied)
                     .and_then(|s| s.op);
-                Outcome::Applied(write_list(conn, p.id, items, also, known.as_ref(), now)?)
+                Outcome::Applied(write_list(
+                    conn,
+                    p.id,
+                    items,
+                    also,
+                    known.as_ref(),
+                    made_at(op, now).max(p.updated_at_ms),
+                )?)
             }
             None => Outcome::Parked,
         },

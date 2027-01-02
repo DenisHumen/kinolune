@@ -303,6 +303,42 @@ impl Catalog {
         Ok(added)
     }
 
+    /// Appends many tracks at once, in order; one that already is there or
+    /// that the library does not know is skipped. Returns how many were
+    /// added. The other devices hear of it once (SYNC-029).
+    pub fn add_all_to_music_playlist(&self, id: i64, items: &[ItemRef]) -> Result<usize, Error> {
+        let mut conn = self.lock();
+        require_audio_playlist(&conn, id)?;
+        crate::server_playlists::require_own(&conn, id)?;
+        let now = now_ms();
+        let mut added = 0;
+        let tx = conn.transaction()?;
+        for item in items {
+            if crate::profiles::require_visible(&tx, *item).is_err() {
+                continue;
+            }
+            if let Ok(key) = track_key(&tx, *item) {
+                added += usize::from(lists::add_to_playlist(&tx, id, &key, now)?);
+            }
+        }
+        tx.commit()?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(added)
+    }
+
+    /// Puts the tracks of a playlist in the order of `items`, as
+    /// [`Catalog::reorder_playlist`] does.
+    pub fn reorder_music_playlist(&self, id: i64, items: &[ItemRef]) -> Result<(), Error> {
+        let mut conn = self.lock();
+        require_audio_playlist(&conn, id)?;
+        crate::server_playlists::require_own(&conn, id)?;
+        crate::lists::reorder(&mut conn, id, items)?;
+        drop(conn);
+        self.playlists_changed();
+        Ok(())
+    }
+
     /// Removes a track; `false` if it was not in the playlist.
     pub fn remove_from_music_playlist(&self, id: i64, item: ItemRef) -> Result<bool, Error> {
         let conn = self.lock();
