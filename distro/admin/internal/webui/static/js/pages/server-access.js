@@ -91,7 +91,7 @@ export function access(body, ctx) {
   body.append(
     panel({ title: t('acc.sign_in') }, first),
     sessionsPanel(ctx), loginsPanel(ctx),
-    panel({ title: t('acc.master') }, h('div.s-rows', ctx.features.ssh ? ssh(ctx) : null, cockpit(ctx), certificate(ctx))),
+    panel({ title: t('acc.master') }, h('div.s-rows', ctx.features.ssh ? ssh(ctx) : null, ctx.features.desktop ? null : cockpit(ctx), certificate(ctx))),
     ...(ctx.features.ssh ? [keysPanel(ctx)] : []),
   );
 }

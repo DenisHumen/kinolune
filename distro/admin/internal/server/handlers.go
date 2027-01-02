@@ -16,13 +16,14 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/desktop"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"service":         "alpha-admin",
 		"api_version":     1,
 		"os_version":      s.Info.OSVersion,
@@ -32,7 +33,11 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		// the host name).
 		"language": s.installLanguage(),
 		"hostname": s.hostname(),
-	})
+	}
+	if s.Info.Edition != "" {
+		out["edition"] = s.Info.Edition
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // installLanguage is the language chosen in the installer ("" if unknown).
@@ -174,6 +179,9 @@ func (s *Server) listServices(w http.ResponseWriter, r *http.Request, _ *auth.Se
 	if err != nil {
 		s.systemError(w, err)
 		return
+	}
+	if s.Info.Edition == desktop.Edition {
+		units = slices.DeleteFunc(units, func(u system.UnitStatus) bool { return u.LoadState == "not-found" })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"services": units})
 }
@@ -351,6 +359,9 @@ func (s *Server) firewallStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 	if err != nil {
 		s.systemError(w, err)
 		return
+	}
+	if s.Info.Edition == desktop.Edition { // Cockpit is not in this image.
+		st.Openings = slices.DeleteFunc(st.Openings, func(o system.OpeningStatus) bool { return o.Name == "cockpit" })
 	}
 	writeJSON(w, http.StatusOK, st)
 }

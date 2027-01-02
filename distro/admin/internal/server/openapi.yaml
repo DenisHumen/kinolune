@@ -947,6 +947,10 @@ paths:
                     type: string
                     description: Host name ("" if it cannot be read), for the login screen
                     example: kinolune
+                  edition:
+                    type: string
+                    enum: [desktop]
+                    description: Only in Kinolune OS Desktop, where the server is a part of a computer (no apps in containers, no reset)
   /api/v1/openapi.yaml:
     get:
       security: []

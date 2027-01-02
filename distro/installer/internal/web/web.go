@@ -29,6 +29,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -70,6 +71,9 @@ const (
 type Options struct {
 	Version string
 	DryRun  bool
+	// Edition is the one on the medium: answers.EditionServer ("" too) or
+	// answers.EditionDesktop.
+	Edition string
 	// BIOS: started without UEFI; the page says what to turn on (BUG-426).
 	BIOS bool
 	// Base carries the fields nobody is asked for (image, SSH keys, kernel
@@ -258,7 +262,7 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 // computer cannot be installed to without UEFI.
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	lang := r.URL.Query().Get("lang")
-	texts := tui.Texts(lang)
+	texts := tui.Texts(lang, s.opt.Edition)
 	i := 0
 	for n, l := range tui.Languages {
 		if l.Code == lang {
@@ -277,7 +281,7 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 		langs = append(langs, language{l.Code, l.Name})
 	}
 	reply(w, http.StatusOK, map[string]any{
-		"version": s.opt.Version, "dry_run": s.opt.DryRun, "bios": s.opt.BIOS,
+		"version": s.opt.Version, "dry_run": s.opt.DryRun, "bios": s.opt.BIOS, "desktop": s.desktop(),
 		"languages": langs, "lang": tui.Languages[i].Code, "texts": texts, "signed_in": s.signedIn(r),
 	})
 }
@@ -364,7 +368,9 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	for _, d := range cands {
 		x := disk{ID: diskID(d), Path: d.Path, Name: d.Name, Model: d.Model, Size: tui.Units(lang, d.SizeString()), Bytes: d.Size,
 			Kind: d.KindLabel(), Serial: d.MaskedSerial(), HasData: d.HasData(), Findings: []string{}}
-		x.Data, x.RootGiB = install.Suggest(d.Size)
+		if x.RootGiB = answers.DefaultRootSizeGiB; !s.desktop() {
+			x.Data, x.RootGiB = install.Suggest(d.Size)
+		}
 		for _, f := range d.Findings {
 			x.Findings = append(x.Findings, tui.FindingText(lang, f))
 		}
@@ -389,14 +395,30 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	for _, i := range s.env.Interfaces() {
 		ports = append(ports, port{i.Name, i.MAC, i.Carrier})
 	}
+	def := s.defaults(lang)
+	keyboards := []choice{}
+	for _, k := range answers.Keyboards {
+		keyboards = append(keyboards, choice{k, tui.KeyboardText(k)})
+	}
+	if !slices.Contains(answers.Keyboards, def.Keyboard) && def.Keyboard != "" {
+		keyboards = append(keyboards, choice{def.Keyboard, tui.KeyboardText(def.Keyboard)})
+	}
 	reply(w, http.StatusOK, map[string]any{
+		"keyboards": keyboards, "zones": answers.Timezones, "old_zones": answers.OldTimezones,
 		"disks": list, "blocked": others, "ports": ports, "tpm": s.env.TPM(),
 		"system_bytes": install.ESPSize + install.BootSize,
 		"min_size":     tui.Units(lang, disks.FormatDecimal(disks.DefaultMinSize)),
-		"defaults":     s.defaults(),
+		"defaults":     def,
 		"suggest":      s.opt.Base == nil, // an answer file has its own layout
 	})
 }
+
+type choice struct {
+	Value string `json:"value"`
+	Name  string `json:"name"`
+}
+
+func (s *Server) desktop() bool { return s.opt.Edition == answers.EditionDesktop }
 
 // Form is what the page sends.
 type Form struct {
@@ -416,11 +438,15 @@ type Form struct {
 	Address  string `json:"address"`
 	Gateway  string `json:"gateway"`
 	DNS      string `json:"dns"`
+	// Desktop only.
+	Start    string `json:"start"`
+	Keyboard string `json:"keyboard"`
+	Timezone string `json:"timezone"`
 	// Confirm is the name of the disk, typed by the person (install only).
 	Confirm string `json:"confirm"`
 }
 
-func (s *Server) defaults() Form {
+func (s *Server) defaults(lang string) Form {
 	b := answers.Answers{}
 	if s.opt.Base != nil {
 		b = *s.opt.Base
@@ -435,10 +461,21 @@ func (s *Server) defaults() Form {
 		f.Pool = answers.DefaultDataPool
 	}
 	if f.Hostname == "" {
-		f.Hostname = answers.DefaultHostname
+		f.Hostname = answers.HostnameOf(s.opt.Edition)
 	}
-	if f.User == "" {
+	if f.User == "" && !s.desktop() {
 		f.User = "admin"
+	}
+	if s.desktop() {
+		f.Data = false
+		f.Start, f.Keyboard, f.Timezone = b.Start, b.Keyboard, b.Timezone
+		if f.Start == "" {
+			f.Start = answers.StartTV
+		}
+		if f.Keyboard == "" {
+			f.Keyboard = answers.KeyboardOf(lang)
+		}
+		// An empty zone: the page takes that of the phone.
 	}
 	return f
 }
@@ -486,6 +523,10 @@ func (s *Server) answersOf(f Form) (*answers.Answers, *disks.Disk, error) {
 		a.Network.DNS = strings.FieldsFunc(f.DNS, func(r rune) bool { return r == ',' || r == ' ' || r == ';' })
 	}
 	a.Language = f.Lang
+	if s.desktop() {
+		a.Edition = s.opt.Edition
+		a.Start, a.Keyboard, a.Timezone = f.Start, f.Keyboard, f.Timezone
+	}
 	return &a, target, nil
 }
 
@@ -497,7 +538,7 @@ func (s *Server) checked(f Form) (*answers.Answers, *disks.Disk, map[string]stri
 	}
 	errs := tui.Check(f.Lang, a, target, f.Password, f.Again)
 	if f.Encrypt && !s.env.TPM() {
-		errs["layout"] = tui.Texts(f.Lang)["layout.notpm"]
+		errs["layout"] = tui.Texts(f.Lang, s.opt.Edition)["layout.notpm"]
 	}
 	if target == nil {
 		errs["disk"] = pageText(f.Lang, "web.disk_gone")
@@ -654,6 +695,7 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 		if s.phase == PhaseDone {
 			out["recovery_key"] = s.key
 			out["url"], out["user"] = tui.AdminURL(s.final), s.final.User.Name
+			out["start"] = s.final.Start
 			if s.final.Network.Mode == answers.NetworkStatic {
 				ip, _, _ := strings.Cut(s.final.Network.Address, "/")
 				out["address"] = ip

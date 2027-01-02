@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-062: the server of a Desktop computer is off until somebody turns it on.
+# systemd applies presets at the first start too, and those of Fedora turn some
+# of these on, so every one is named. What is not here is not in the image.
+enable kinolune-server-finish.service
+disable kinolune-server.target
+disable alpha-admin*
+disable alpha-media*
+disable alpha-notify.service
+disable alpha-samba-config.service
+disable alpha-space-check.timer
+disable alpha-scrub.timer
+disable alpha-pool-health.timer
+disable alpha-snapshots.timer
+disable alpha-backups.timer
+disable kinolune-archives.timer
+disable kinolune-notify.*
+disable kinolune-personal-folders.service
+disable smb.service
+disable nmb.service
+disable winbind.service
+disable wsdd.service
+disable smartd.service
+disable mdmonitor.service
+disable mdmonitor-takeover.service
+disable raid-check.timer

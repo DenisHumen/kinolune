@@ -256,6 +256,14 @@ jobs:
           distro/desktop/tests/start-sound-test.sh
           python3 distro/desktop/theme/generate.py --check
 
+      # The tests of the welcome program run while the image is built.
+      - name: Server setup, format of the welcome program (DIST-062, DIST-061)
+        run: |
+          (cd distro/welcome && cargo fmt --all --check)
+          cd distro/server-setup
+          cargo fmt --all --check
+          cargo test --locked --workspace
+
       - name: Desktop test
         env:
           ENGINE: docker

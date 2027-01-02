@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# Icons on the desktop of a new person, see distro/desktop/tools (kinolune-desktop-icons).
+# One name from /usr/share/applications per line; every part of the system has its own file.
+org.kinolune.tv-mode.desktop

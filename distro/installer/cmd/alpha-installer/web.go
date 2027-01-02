@@ -35,6 +35,7 @@ func runWeb(ctx context.Context, args []string, stdout, stderr io.Writer, e env)
 	dryRun := fs.Bool("dry-run", false, "go through every step and print the plan; touch nothing")
 	from := fs.String("from", "", "use a recorded disk snapshot (implies --dry-run)")
 	answersPath := fs.String("answers", "", "pre-fill the form from an answer file (repeat install)")
+	editionArg := editionFlag(fs)
 	pin := fs.String("pin", "", "use this PIN instead of a random one (tests)")
 	stateFile := fs.String("state", webStateFile, "tell the screens the PIN in FILE")
 	logPath := fs.String("log", "/run/alpha-installer/install.log", "full installation log")
@@ -53,12 +54,16 @@ func runWeb(ctx context.Context, args []string, stdout, stderr io.Writer, e env)
 	if !t.dryRun && !e.isRoot() {
 		return errors.New("the installation must run as root (or add --dry-run)")
 	}
-	opt := web.Options{Version: version, DryRun: t.dryRun, BIOS: !t.dryRun && !e.uefi(), PIN: *pin, StateFile: *stateFile}
+	edition, err := chooseEdition(*editionArg, e.edition, t.dryRun)
+	if err != nil {
+		return err
+	}
+	opt := web.Options{Version: version, Edition: edition, DryRun: t.dryRun, BIOS: !t.dryRun && !e.uefi(), PIN: *pin, StateFile: *stateFile}
 	if opt.PIN == "" {
 		opt.PIN = web.NewPIN()
 	}
 	if *answersPath != "" {
-		base, err := loadBase(*answersPath)
+		base, err := loadBase(*answersPath, edition)
 		if err != nil {
 			return err
 		}

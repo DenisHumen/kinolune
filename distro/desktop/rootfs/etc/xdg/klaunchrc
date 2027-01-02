@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# DSN-023: a starting program does not jump next to the pointer.
+[BusyCursorSettings]
+Bouncing=false

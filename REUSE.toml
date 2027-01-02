@@ -50,8 +50,11 @@ path = [
   "**/go.mod",
   "**/go.sum",
   "Cargo.lock",
+  "distro/welcome/Cargo.lock",
   "tools/qa/media/hdrmeta/Cargo.lock",
   "core/fuzz/Cargo.lock",
+  "distro/desktop/tools/Cargo.lock",
+  "distro/server-setup/Cargo.lock",
   # Crash inputs found by fuzzing (QA-005), raw bytes.
   "core/fuzz/regressions/**",
   "**/pubspec.lock",
@@ -156,7 +159,7 @@ SPDX-License-Identifier = "LicenseRef-Reference-Only"
 # UI icons based on Lucide (ISC; icons derived from Feather are also MIT) —
 # the licence is in each SVG header, the copyright is added here (DSN-004).
 [[annotations]]
-path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg"]
+path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg", "distro/welcome/assets/icons/*.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 
@@ -176,7 +179,14 @@ SPDX-License-Identifier = "MPL-2.0"
 
 # Verbatim Lucide licence file (ISC + MIT for Feather-derived icons).
 [[annotations]]
-path = "design/icons/LICENSE-lucide.txt"
+path = ["design/icons/LICENSE-lucide.txt", "distro/welcome/assets/icons/LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
+SPDX-License-Identifier = "ISC AND MIT"
+
+# The same licence file beside the icons of the desktop image (DSN-023), a copy by generate.py.
+[[annotations]]
+path = "distro/desktop/rootfs/usr/share/licenses/kinolune-icons/LICENSE-lucide.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
@@ -204,10 +214,20 @@ path = [
   # DIST-045: start-sound.wav is our own synthesis, distro/desktop/sound/generate.py.
   "distro/desktop/rootfs/usr/share/kinolune-os/**",
   "distro/branding/plymouth/**/*.png",
+  # DSN-023: pictures of our own desktop on the cards of System Settings.
+  "distro/desktop/rootfs/usr/share/plasma/look-and-feel/org.kinolune.*/contents/previews/*",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# DIST-060: the address and the public signing key of Flathub, as the package
+# fedora-flathub-remote ships them, without its filter.
+[[annotations]]
+path = "distro/desktop/rootfs/usr/share/kinolune-os/flathub.flatpakrepo"
+precedence = "override"
+SPDX-FileCopyrightText = "2021 Fedora Flathub Filter contributors"
+SPDX-License-Identifier = "MIT"
 
 # Flutter-generated platform scaffolding of package example apps
 # (`flutter create`; same terms as the desktop-player spike above).
