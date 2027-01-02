@@ -151,7 +151,8 @@ Future<void> _expectNoTraps(
       if (from.context?.mounted ?? false) {
         await Scrollable.ensureVisible(from.context!);
       }
-      await settle(t, 2);
+      // A season under the remote brings its episodes: not the cards that go.
+      await settle(t, 6);
       if (!top.isCurrent) break;
       await pressKey(t, key);
       if (!top.isCurrent &&
