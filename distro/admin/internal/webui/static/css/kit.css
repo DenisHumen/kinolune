@@ -603,6 +603,7 @@ tr:hover .pick input, .picking .pick input, .pick input:focus-visible { opacity:
 .in { display: flex; flex-direction: column; gap: 16px; }
 .win .mut, .win small { color: var(--ink-on); }
 .barrow { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.barrow.start { justify-content: flex-start; flex-wrap: wrap; margin-top: 16px; }
 .points li, .how li { display: flex; gap: 12px; padding: 5px 0; }
 .points .i { margin-top: 1px; color: var(--ink-on); }
 .how { counter-reset: n; }
@@ -811,6 +812,7 @@ option { background: var(--tray); color: var(--ink); }
   .toast button { height: 44px; }
   .win { border-radius: 28px; padding: 24px 20px 20px; }
   .barrow { flex-direction: column-reverse; }
+  .barrow.start { flex-direction: column; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select { height: 48px; font-size: 16px; }
   .field { gap: 8px; }
   .field.check { min-height: 44px; }
@@ -826,7 +828,7 @@ option { background: var(--tray); color: var(--ink); }
   .also .btn { margin: 0; }
   .also li:nth-child(2) { display: flex; }
   .hero .go .btn { flex: none; }
-  .barrow { flex-direction: row; }
+  .barrow, .barrow.start { flex-direction: row; }
 }
 
 /* ---- what the person asked of the system ---- */
