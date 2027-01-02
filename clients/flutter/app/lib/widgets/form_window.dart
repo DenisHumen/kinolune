@@ -873,7 +873,7 @@ class _FormChoicesState<T> extends State<FormChoices<T>> {
   /// A remote comes to the answer that is chosen, not to the nearest one
   /// (BUG-821).
   void _entered(bool inside) {
-    if (!inside || !KDensity.of(context).isTv) return;
+    if (!inside || !TvFocus.byRow) return;
     final chosen = widget.options.keys.toList().indexOf(widget.value);
     final pills = _row.traversalDescendants.toList();
     if (chosen < 0 || pills.length != widget.options.length) return;
