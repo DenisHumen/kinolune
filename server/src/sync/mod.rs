@@ -1224,10 +1224,13 @@ impl Connection {
         let mut accounts = match self.hub.family() {
             Some(member) if self.peer => {
                 let rx = member.auth().account_changes();
-                self.send_accounts().await?;
+                // Written down first: with an account people change things on
+                // the new member, and a server that crashed and forgot it
+                // would not wait for it (BUG-912).
                 if let Some(vv) = &remote.vv {
                     self.hub.heard(&remote.device_id, version, vv).await;
                 }
+                self.send_accounts().await?;
                 self.send_cluster().await?;
                 Some(rx)
             }
