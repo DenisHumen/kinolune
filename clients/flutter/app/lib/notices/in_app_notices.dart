@@ -44,6 +44,10 @@ enum InAppNoticeKind {
   /// The own server is reachable away from home by default now (SRV-029).
   remoteDefault,
 
+  /// Kinolune OS tells its owner something: a disk fails, a copy was not
+  /// made (DIST-073).
+  serverSystem,
+
   /// A disc was put into a drive, or taken out of it while it played
   /// (UI-048).
   disc,

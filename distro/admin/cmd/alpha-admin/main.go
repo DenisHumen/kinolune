@@ -231,6 +231,7 @@ func run(o options, log *slog.Logger) error {
 	go sampler.Run(ctx)
 	go load.Run(ctx)
 	go srv.KeepMedia(ctx)
+	go srv.KeepNotices(ctx)
 	go srv.FirstFilms(ctx, notify.Language())
 	go srv.KeepLibraryMove(ctx)
 	defer stop()

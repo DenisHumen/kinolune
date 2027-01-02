@@ -4799,6 +4799,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "pa-cloud",
+ "pa-discovery",
  "pa-dlna",
  "pa-jellyfin",
  "pa-lan-probe",
@@ -4820,6 +4821,8 @@ dependencies = [
  "pa-vfs-sftp",
  "pa-vfs-smb",
  "pa-vfs-webdav",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

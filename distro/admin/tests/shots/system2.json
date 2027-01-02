@@ -22,6 +22,7 @@
   {"name": "system2-rename-phone", "to": "#/services/settings", "size": "phone", "do": ["[data-testid=name-change]", "fill:[data-testid=server-name]=Мой сервер", "[data-testid=confirm]"]},
   {"name": "system2-time", "to": "#/services/settings", "size": "desktop", "do": ["[data-testid=time-change]"]},
   {"name": "system2-time-phone", "to": "#/services/settings", "size": "phone", "do": ["[data-testid=time-change]"]},
+  {"name": "system2-time-wrong", "to": "#/services/settings", "size": "phone", "answers": {"/api/v1/machine": {"hostname": "kinolune", "timezone": "Europe/Kyiv", "language": "ru", "network_time": true, "synced": false, "now": "2026-12-20T10:00:00Z"}}, "do": ["[data-testid=time-change]"]},
   {"name": "system2-mail", "to": "#/services/notices", "size": "desktop", "do": ["[data-testid=out-mail]"]},
   {"name": "system2-mail-phone", "to": "#/services/notices", "size": "phone", "do": ["[data-testid=out-mail]"]},
   {"name": "system2-ntfy", "to": "#/services/notices", "size": "desktop", "do": ["[data-testid=out-ntfy]"]},

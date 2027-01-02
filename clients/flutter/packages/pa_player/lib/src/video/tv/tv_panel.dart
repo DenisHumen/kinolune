@@ -17,14 +17,15 @@ import '../player_bar.dart' show PlayerBarSurface;
 double _px(double pixels) => pixels / 2;
 
 /// Makes one of the choices of the panel; [badge] lies over its button.
-typedef TvChoose = Widget Function(
-  Key key,
-  IconData icon,
-  String word,
-  VoidCallback onPressed, {
-  bool active,
-  Widget? badge,
-});
+typedef TvChoose =
+    Widget Function(
+      Key key,
+      IconData icon,
+      String word,
+      VoidCallback onPressed, {
+      bool active,
+      Widget? badge,
+    });
 
 /// One of the things to choose: a round button and its word.
 class TvPanelAction extends StatelessWidget {

@@ -66,8 +66,13 @@ abstract class CoreDiscovery implements RustOpaqueInterface {
 class CoreDiscoveredService {
   final CoreServiceKind kind;
 
-  /// Instance name as announced ("Living room NAS").
+  /// Instance name as announced ("Living room NAS"): the key of the
+  /// service, not the words for a person.
   final String instance;
+
+  /// The name to show. Our server tells it in TXT `name`: after a rename
+  /// its instance keeps the old one until the next start (BUG-889).
+  final String name;
 
   /// Host from the SRV record without the trailing dot (`nas.local`);
   /// may be empty.
@@ -100,6 +105,7 @@ class CoreDiscoveredService {
   const CoreDiscoveredService({
     required this.kind,
     required this.instance,
+    required this.name,
     required this.host,
     required this.port,
     required this.addresses,
@@ -114,6 +120,7 @@ class CoreDiscoveredService {
   int get hashCode =>
       kind.hashCode ^
       instance.hashCode ^
+      name.hashCode ^
       host.hashCode ^
       port.hashCode ^
       addresses.hashCode ^
@@ -130,6 +137,7 @@ class CoreDiscoveredService {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           instance == other.instance &&
+          name == other.name &&
           host == other.host &&
           port == other.port &&
           addresses == other.addresses &&
