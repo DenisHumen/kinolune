@@ -76,6 +76,7 @@
 | `core/crates/pa-twitch-chat/` | Чат Twitch | — | — | — | — | — |
 | `core/crates/pa-twitch-live/` | «Канал в эфире» без облака | — | — | — | — | — |
 | `core/crates/pa-update/` | Проверка подписи обновлений приложения | — | — | — | — | — |
+| `core/crates/pa-vault/` | Хранилище личных файлов на сервере: замки, права, шифрование | — | — | — | — | — |
 | `core/crates/pa-vfs/` | Общий слой чтения файлов | — | — | — | — | — |
 | `core/crates/pa-vfs-ftp/` | FTP и FTPS | — | — | — | — | — |
 | `core/crates/pa-vfs-http/` | Видео по обычной ссылке | — | — | — | — | — |

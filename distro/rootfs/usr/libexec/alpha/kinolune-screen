@@ -5,6 +5,7 @@
 # units call this script, as root; the program on the screen has no rights and
 # only ends with a number.
 #
+#   kinolune-screen console-start TTY ExecStartPre of kinolune-console@TTY
 #   kinolune-screen console-end TTY   ExecStopPost of kinolune-console@TTY
 #   kinolune-screen login-start TTY   ExecStartPre of kinolune-login@TTY
 #   kinolune-screen login-end TTY     ExecStopPost of kinolune-login@TTY
@@ -27,6 +28,16 @@ stopping() {
 
 mkdir -p /run/kinolune-screen
 case "${1:?step}" in
+console-start)
+    # The kernel writes its messages (audit records among them) over the screen: off while the
+    # program has it, they stay in the journal. The font is for this terminal only: the default
+    # one lacks some signs. The program then takes the size that suits the screen.
+    dmesg --console-off
+    # Before the program starts, so that its first picture is in the right language.
+    lang="$(/usr/libexec/alpha/kinolune-language)"
+    echo "${lang:+LANG=${lang}.UTF-8}" > "/run/kinolune-screen/${tty}.lang"
+    /usr/libexec/alpha/kinolune-font ter-v16n "/dev/${tty}"
+    ;;
 console-end)
     # The numbers are in distro/console/internal/ui/app.go.
     case "${EXIT_CODE:-}:${EXIT_STATUS:-}" in
@@ -48,7 +59,7 @@ login-start)
     : > "${reason_file}"
     # The tries of the management count from zero after every log-in.
     systemctl reset-failed "${console}" 2>/dev/null
-    lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'" | cut -c1-2)"
+    lang="$(/usr/libexec/alpha/kinolune-language)"
     [[ -f "${texts}/${reason}.${lang}" ]] || lang=en
     echo "SCREEN_ISSUE=${texts}/${reason}.${lang}" > "/run/kinolune-screen/${tty}.env"
     # Audit records of the kernel would run over the log-in and over menu in its
@@ -58,7 +69,7 @@ login-start)
     # The size chosen with F9; the file is written by a program without rights.
     font="$(head -c 20 /var/lib/kinolune-console/font 2>/dev/null)"
     [[ "${font}" =~ ^ter-v(16|24|32)n$ ]] || font=ter-v16n
-    setfont -C "/dev/${tty}" "${font}" 2>/dev/null
+    /usr/libexec/alpha/kinolune-font "${font}" "/dev/${tty}"
     ;;
 login-end)
     dmesg --console-on

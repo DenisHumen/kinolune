@@ -22,9 +22,10 @@ func TestPick(t *testing.T) {
 	}{
 		{"ssh", nil, map[string]string{"TERM": "xterm-256color", "LANG": "uk_UA.UTF-8"}, false, mode{lang: "uk", mouse: true}},
 		{"flag before the system", []string{"--lang", "en"}, map[string]string{"TERM": "xterm", "LANG": "ru_RU.UTF-8"}, false, mode{lang: "en", mouse: true}},
-		{"tty1", []string{"--screen"}, map[string]string{"TERM": "linux", "LANG": "ru_RU.UTF-8"}, false, mode{lang: "ru", linux: true, screen: true}},
+		{"tty1", []string{"--screen"}, map[string]string{"TERM": "linux", "LANG": "ru_RU.UTF-8"}, false, mode{lang: "ru", follow: true, linux: true, screen: true}},
+		{"a shell of the server", nil, map[string]string{"TERM": "linux", "LANG": "C.UTF-8"}, false, mode{lang: "en", follow: true, linux: true}},
 		{"serial", nil, map[string]string{"TERM": "vt220", "LANG": "en_US.UTF-8"}, false, mode{lang: "en", serial: true}},
-		{"no UTF-8", nil, map[string]string{"TERM": "linux", "LANG": "C"}, false, mode{lang: "en", linux: true, ascii: true}},
+		{"no UTF-8", nil, map[string]string{"TERM": "linux", "LANG": "C"}, false, mode{lang: "en", follow: true, linux: true, ascii: true}},
 		{"NO_COLOR", nil, map[string]string{"TERM": "linux", "LANG": "en_US.UTF-8", "NO_COLOR": "1"}, false, mode{lang: "en", linux: true, plain: true}},
 		{"dumb", nil, map[string]string{"TERM": "dumb", "LANG": "en_US.UTF-8"}, false, mode{lang: "en", plain: true}},
 		{"variable", nil, map[string]string{"TERM": "linux", "LANG": "en_US.UTF-8", "KINOLUNE_TUI": "plain"}, false, mode{lang: "en", linux: true, plain: true}},
