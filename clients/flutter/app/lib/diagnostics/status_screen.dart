@@ -596,6 +596,7 @@ class _LogScreenState extends State<LogScreen> {
                     IconButton(
                       tooltip: l.commonBack,
                       onPressed: () => Navigator.of(context).maybePop(),
+                      color: KColors.textPrimary,
                       icon: const BackButtonIcon(),
                     ),
                     const SizedBox(width: 6),
