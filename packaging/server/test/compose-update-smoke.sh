@@ -151,7 +151,7 @@ echo "OK: latest stays latest"
 echo "--- 5b. a file from before alpha.5 (BUG-752)"
 # It takes every right and gives none back; the image starts as root.
 root docker compose --project-directory /home/anna/server -f /home/anna/server/compose.yaml stop >/dev/null 2>&1
-root sed -i -e '/cap_add:/,/CHOWN/d' -e "s|image: .*|image: $repo:9.0.1 # mine|" -e '/^    container_name:/a\    user: "10001:10001"' /home/anna/server/compose.yaml
+root sed -i -e '/cap_add:/,/DAC_OVERRIDE/d' -e "s|image: .*|image: $repo:9.0.1 # mine|" -e '/^    container_name:/a\    user: "10001:10001"' /home/anna/server/compose.yaml
 up
 wait_health
 # As the server ran there before: the same user, said by the old image.
