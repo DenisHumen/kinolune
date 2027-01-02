@@ -288,7 +288,7 @@ impl ServerFs {
 }
 
 /// What a server says of a deletion it did not do (BUG-833).
-fn refusal(e: &Error) -> VfsError {
+fn not_done(e: &Error) -> VfsError {
     let kind = match e {
         Error::Status(409, _) => ErrorKind::ReadOnly,
         Error::Status(423, _) => ErrorKind::InUse,
@@ -301,7 +301,10 @@ fn refusal(e: &Error) -> VfsError {
 impl MediaDeleter for ServerFs {
     fn plan(&self, files: &[VfsPath]) -> pa_vfs::Result<DeletionAnswer> {
         let ids = self.ids(files)?;
-        let plan = self.client().plan_deletion(&ids).map_err(|e| refusal(&e))?;
+        let plan = self
+            .client()
+            .plan_deletion(&ids)
+            .map_err(|e| not_done(&e))?;
         if let Some(refusal) = plan.refusal() {
             return Ok(refusal);
         }
@@ -328,7 +331,7 @@ impl MediaDeleter for ServerFs {
         let ids = self.ids(files)?;
         self.client()
             .delete_files(&ids, permanent)
-            .map_err(|e| refusal(&e))
+            .map_err(|e| not_done(&e))
     }
 }
 
@@ -520,12 +523,12 @@ mod tests {
     /// the owner.
     #[test]
     fn a_refusal_says_what_is_in_the_way() {
-        let kind = |status| refusal(&Error::Status(status, "x".into())).kind();
+        let kind = |status| not_done(&Error::Status(status, "x".into())).kind();
         assert_eq!(kind(409), ErrorKind::ReadOnly);
         assert_eq!(kind(423), ErrorKind::InUse);
         assert_eq!(kind(503), ErrorKind::Unavailable);
         assert_eq!(
-            refusal(&Error::Forbidden("x".into())).kind(),
+            not_done(&Error::Forbidden("x".into())).kind(),
             ErrorKind::PermissionDenied
         );
     }

@@ -272,7 +272,7 @@ fn vfs_error(e: &pa_vfs::VfsError) -> AuthError {
 fn refused(e: pa_catalog::Error) -> AuthError {
     use pa_catalog::Error as E;
     match e {
-        E::ReadOnly(_) | E::Denied(_) => AuthError::Conflict(READ_ONLY),
+        E::ReadOnly { .. } | E::Denied(_) => AuthError::Conflict(READ_ONLY),
         E::FileInUse(_) => AuthError::InUse(IN_USE),
         e => catalog_error(e),
     }

@@ -186,7 +186,7 @@ impl From<pa_vfs::VfsError> for Error {
             return Self::FileInUse(e.to_string());
         }
         if e.kind() == pa_vfs::ErrorKind::ReadOnly {
-            return Self::ReadOnly(e.to_string());
+            return Self::ReadOnly { folder: None };
         }
         Self::Io(e.to_string())
     }
