@@ -39,6 +39,9 @@ type Options struct {
 	Follow bool
 	// TextSize sets the next size of the text on that screen (nil: it cannot).
 	TextSize func() bool
+	// KeepFont sets the font of that screen again when the kernel has dropped it, and tells
+	// whether it did (nil: nothing to look after).
+	KeepFont func() bool
 	// Still: no ticks and no held-key guard (plain mode).
 	Still bool
 	// Ctx ends the running requests with the program.
@@ -249,6 +252,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, msg.fn()
 	case tickMsg:
+		if m.o.KeepFont != nil && m.o.KeepFont() {
+			// The signs without a picture are gone from the screen, and it may have another size.
+			return m, tea.Batch(tea.ClearScreen, tea.WindowSize(), m.onTick(), m.tick())
+		}
 		return m, tea.Batch(m.onTick(), m.tick())
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height

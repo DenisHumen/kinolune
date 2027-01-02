@@ -44,11 +44,19 @@ func dots(tty *os.File) (w, h int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	op := consoleFontOp{op: kdFontOpGet, width: 32, height: 32, count: fontMaxGlyphs}
-	if err := ioctl(tty, kdFontOp, unsafe.Pointer(&op)); err != nil {
+	now, err := fontNow(tty)
+	if err != nil {
 		return 0, 0, err
 	}
-	return int(ws.Col) * int(op.width), int(ws.Row) * int(op.height), nil
+	return int(ws.Col) * now.w, int(ws.Row) * now.h, nil
+}
+
+func fontNow(tty *os.File) (shape, error) {
+	op := consoleFontOp{op: kdFontOpGet, width: 32, height: 32, count: fontMaxGlyphs}
+	if err := ioctl(tty, kdFontOp, unsafe.Pointer(&op)); err != nil {
+		return shape{}, err
+	}
+	return shape{int(op.width), int(op.height), int(op.count)}, nil
 }
 
 // setFont of the terminal. The kernel then gives it another number of lines
@@ -72,32 +80,17 @@ func setFont(tty *os.File, f psf2) error {
 	return err
 }
 
-// textSize sets the font the screen begins with and returns what F9 does; nil
-// when this terminal cannot change its font or has room for one only.
-func textSize(tty *os.File) func() bool {
-	w, h, err := dots(tty)
-	if err != nil {
-		return nil
-	}
-	fonts := fitting(w, h)
-	use := func(f screenFont) bool {
-		p, err := readFont(filepath.Join(fontDir, f.name+".psf.gz"))
-		return err == nil && setFont(tty, p) == nil
-	}
-	now := ""
-	if f, ok := firstFont(fonts, savedFont(), w); ok && use(f) {
-		now = f.name
-	}
-	if now == "" || len(fonts) < 2 {
-		return nil
-	}
-	return func() bool {
-		f, ok := nextFont(fonts, now)
-		if !ok || !use(f) {
-			return false
-		}
-		now = f.name
-		saveFont(now)
-		return true
-	}
+// textSize sets the font the screen begins with. next is what F9 does; nil when the screen has
+// room for one size only. keep sets the font when it is not there (any more) and tells whether it
+// did: the kernel drops it when the driver of the graphics card takes the screen over from the
+// firmware, and without a monitor it has no screen at all until one is plugged in.
+func textSize(tty *os.File) (next, keep func() bool) {
+	return sizes(func() (int, int, error) { return dots(tty) }, func() (shape, error) { return fontNow(tty) },
+		func(f screenFont) (shape, error) {
+			p, err := readFont(filepath.Join(fontDir, f.name+".psf.gz"))
+			if err != nil {
+				return shape{}, err
+			}
+			return shape{p.w, p.h, p.count}, setFont(tty, p)
+		})
 }

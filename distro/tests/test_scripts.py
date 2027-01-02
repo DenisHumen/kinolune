@@ -181,6 +181,15 @@ class ScreenFont(Folder):
         self.assertEqual(set((self.d / "calls").read_text().splitlines()), {f"-C {tty} ter-v16n"})
         self.assertTrue(tty.read_text().endswith("\b \b"), "the letter stays on the screen")
 
+    def test_waits_for_the_graphics_driver(self):
+        """It takes the screen over from the firmware, and the font is gone."""
+        self.program("udevadm", 'echo "udev $*" >> "$KN_T/calls"')
+        self.program("setfont", 'echo font >> "$KN_T/calls"')
+        for name, want in (("simpledrmdrmfb", ["udev settle --timeout=5", "font"]), ("i915drmfb", ["font"])):
+            (self.d / "calls").unlink(missing_ok=True)
+            self.assertEqual(self.run_(ALPHA / "kinolune-font", KINOLUNE_FB=str(self.put("fb", name + "\n"))).returncode, 0)
+            self.assertEqual((self.d / "calls").read_text().splitlines(), want, name)
+
     def test_a_screen_without_fonts_does_not_hold_the_start(self):
         self.program("setfont", "exit 1")
         self.program("sleep", 'echo >> "$KN_T/slept"')

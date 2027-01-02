@@ -6,4 +6,4 @@ package main
 
 import "os"
 
-func textSize(*os.File) func() bool { return nil }
+func textSize(*os.File) (next, keep func() bool) { return nil, nil }

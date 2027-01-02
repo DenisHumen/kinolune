@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/DenisHumen/kinolune/distro/console/internal/fake"
 )
 
@@ -259,6 +261,25 @@ func TestTextSize(t *testing.T) {
 	b := start(t, fake.New(t).Home(), func(o *Options) { o.Kiosk = true })
 	b.keys("f9", "f1")
 	b.hasNot("F9")
+}
+
+// BUG-964: the kernel has dropped the font, it is set again, and the screen is drawn anew.
+func TestLostFont(t *testing.T) {
+	lost := false
+	a := start(t, fake.New(t).Home(), func(o *Options) { o.Kiosk, o.KeepFont = true, func() bool { return lost } })
+	drawn := func() bool {
+		batch, _ := a.send(tickMsg{})().(tea.BatchMsg)
+		for _, c := range batch {
+			if c != nil && c() == tea.ClearScreen() {
+				return true
+			}
+		}
+		return false
+	}
+	lost = true
+	if !drawn() {
+		t.Error("the letters that were lost stay black squares")
+	}
 }
 
 // BUG-963: the screen speaks the language of the server and takes another one when it is changed in

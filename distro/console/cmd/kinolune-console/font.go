@@ -57,6 +57,52 @@ func nextFont(fonts []screenFont, now string) (screenFont, bool) {
 	return fonts[(slices.IndexFunc(fonts, func(f screenFont) bool { return f.name == now })+1)%len(fonts)], true
 }
 
+// shape of a font: enough to tell ours from the one of the kernel, which has 256 signs.
+type shape struct{ w, h, count int }
+
+// sizes is textSize with the terminal as functions: its size in dots, its font, another font.
+func sizes(dots func() (int, int, error), font func() (shape, error), set func(screenFont) (shape, error)) (next, keep func() bool) {
+	now, is := "", shape{}
+	var fonts []screenFont // measured with the small font: of a bigger one a part of a letter is left over
+	use := func(f screenFont, ok bool) bool {
+		if !ok {
+			return false
+		}
+		s, err := set(f)
+		if err != nil {
+			return false
+		}
+		now, is = f.name, s
+		return true
+	}
+	begin := func(name string) bool {
+		w, h, err := dots()
+		if err != nil {
+			return false
+		}
+		fonts = fitting(w, h)
+		f, ok := firstFont(fonts, name, w)
+		return use(f, ok)
+	}
+	begun := begin(savedFont())
+	keep = func() bool {
+		if s, err := font(); err != nil || s == is {
+			return false
+		}
+		return begin(savedFont())
+	}
+	if begun && len(fonts) < 2 {
+		return nil, keep
+	}
+	return func() bool {
+		if !use(nextFont(fonts, now)) {
+			return false
+		}
+		saveFont(now)
+		return true
+	}, keep
+}
+
 // fontFile is where the choice is kept: the unit gives the folder.
 func fontFile() string {
 	if d := os.Getenv("STATE_DIRECTORY"); d != "" {
