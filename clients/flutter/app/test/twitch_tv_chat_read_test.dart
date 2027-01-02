@@ -18,7 +18,8 @@ import 'support/test_app.dart';
 ChatLine _line(int i) => ChatLine(
   id: 'l$i',
   login: 'viewer',
-  name: 'viewer',
+  userId: 'u-viewer',
+  displayName: 'viewer',
   fragments: [ChatFragment.text('line $i')],
 );
 
