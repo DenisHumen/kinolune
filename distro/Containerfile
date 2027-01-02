@@ -148,6 +148,18 @@ RUN set -eu; \
     rpmbuild -bb --define "plasma_evr ${evr}" --define '_topdir /tmp/rpm' --define '_rpmdir /out' \
         /src/kinolune-desktop-settings.spec
 
+# Window frame of the desktop (DSN-023): a plugin of KWin, so C++ and Qt. Built against the
+# same Fedora packages as the image has; if it cannot load, KWin takes Breeze.
+FROM ${BASE_IMAGE} AS desktop-decoration
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --exclude=openh264 \
+        gcc-c++ cmake ninja-build extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel \
+        kf6-kconfig-devel qt6-qtbase-devel && dnf clean all
+COPY desktop/decoration/ /src/
+RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
+    cmake --build /tmp/build && \
+    DESTDIR=/out cmake --install /tmp/build --strip
+
 FROM ${BASE_IMAGE} AS desktop
 
 COPY desktop/packages.txt /usr/share/alpha/packages.txt
@@ -219,6 +231,7 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
 
 COPY --from=desktop-shared /out/ /
 COPY desktop/rootfs/ /
+COPY --from=desktop-decoration /out/ /
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 COPY keys/ /usr/share/alpha/keys/
 
@@ -264,7 +277,7 @@ RUN set -eux; \
     systemd-hwdb update --usr; \
     # Every file of the image has the same time, so programs would trust the old
     # cache of icons and not find ours.
-    gtk-update-icon-cache -f /usr/share/icons/hicolor; \
+    for t in hicolor kinolune kinolune-light kinolune-apps; do gtk-update-icon-cache -f "/usr/share/icons/${t}"; done; \
     # The splash of Plasma shows its logo and makes the switch slower.
     systemctl --global mask plasma-ksplash.service; \
     systemctl --global preset kinolune-keyring.service; \

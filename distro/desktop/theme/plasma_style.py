@@ -173,7 +173,7 @@ def panel(opacity: float) -> str:
     s.margins("thick-", 0, 0)
     s.hint("thick-center")
     s.hint("hint-stretch-borders")
-    shadow(s, 16, 20, 0.34)
+    shadow(s, 16, 20, 0.14)
     return s.text()
 
 
@@ -182,7 +182,7 @@ def popup(radius: float, opacity: float, margin: float) -> str:
     frame(s, "", radius, [("Background", opacity)], edge=0.12)
     s.margins("", margin, margin)
     s.hint("hint-stretch-borders")
-    shadow(s, radius, 24, 0.42)
+    shadow(s, radius, 24, 0.2)
     return s.text()
 
 

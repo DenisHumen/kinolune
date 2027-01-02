@@ -32,7 +32,43 @@ done
 [ -s /usr/share/kinolune-os/start-sound.wav ] || bad "no start sound"
 grep -q -- '-default-auto=download' /usr/lib/systemd/system/alpha-updated.service.d/10-desktop.conf || bad "updates install themselves"
 grep -rqs 'lock_screen=false' /etc/xdg && bad "locking is off for everybody"
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates"
+
+# The look (DSN-023): a new user gets ours, and everything it names is in the image.
+lnf=/usr/share/plasma/look-and-feel
+for id in onyx onyxlight; do
+    d="${lnf}/org.kinolune.${id}.desktop/contents/defaults"
+    value() { sed -n "/^\[$1\]/,/^\[/s/^$2=//p" "${d}" | head -1; }
+    [ -s "${d}" ] || { bad "no global theme ${id}"; continue; }
+    [ -s "/usr/share/color-schemes/$(value 'kdeglobals\]\[General' ColorScheme).colors" ] || bad "${id}: no colour scheme"
+    [ -s "/usr/share/icons/$(value 'kdeglobals\]\[Icons' Theme)/index.theme" ] || bad "${id}: no icons"
+    [ -s "/usr/share/plasma/desktoptheme/$(value 'plasmarc\]\[Theme' name)/metadata.json" ] || bad "${id}: no Plasma style"
+    [ -d "/usr/share/icons/$(value 'kcminputrc\]\[Mouse' cursorTheme)/cursors" ] || bad "${id}: no cursors"
+    [ -s "/usr/lib64/qt6/plugins/org.kde.kdecoration3/$(value 'kwinrc\]\[org.kde.kdecoration2' library).so" ] || bad "${id}: no window frame"
+done
+cmp -s "${lnf}"/org.kinolune.{onyx,onyxlight}.desktop/contents/layouts/org.kde.plasma.desktop-layout.js || bad "the panels of the two themes differ"
+ldd /usr/lib64/qt6/plugins/org.kde.kdecoration3/org.kinolune.decoration.so | grep "not found" && bad "the window frame misses a library"
+for id in org.kde.breeze org.kde.breezedark; do
+    [ -d "${lnf}/${id}.desktop" ] || bad "no ${id}: nothing to go back to"
+done
+grep -rqs '^blurEnabled=' /etc/xdg/kwinrc && bad "blur is forced, also where there is no 3D"
+# The login, lock and leave screens: the parts Plasma asks for are all in our module.
+q=/usr/share/kinolune-os/qml/org/kde/breeze/components
+stock=/usr/lib64/qt6/qml/org/kde/breeze/components
+for f in "${stock}"/[A-Z]*.qml; do
+    grep -q " $(basename "${f}")\$" "${q}/qmldir" || bad "our module has no $(basename "${f}"), Plasma has"
+done
+sed -n 's/.* \([A-Za-z]*\.qml\)$/\1/p' "${q}/qmldir" | while read -r f; do [ -s "${q}/${f}" ] || echo "${f}"; done | grep . && bad "qmldir names files that are not there"
+look() { printf '[KDE]\nLookAndFeelPackage=%s\n' "$1" > /tmp/look/kdeglobals; env -u QML_IMPORT_PATH XDG_CONFIG_HOME=/tmp/look sh -c '. /etc/xdg/plasma-workspace/env/kinolune-look.sh; echo "${QML_IMPORT_PATH:-stock}"'; }
+mkdir -p /tmp/look
+[ "$(look org.kinolune.onyxlight.desktop)" = /usr/share/kinolune-os/qml ] || bad "our lock screen is not used with our theme"
+[ "$(look org.kde.breeze.desktop)" = stock ] || bad "our lock screen stays after a change to Breeze"
+grep -q QML_IMPORT_PATH /usr/lib/systemd/user/plasma-login.service.d/10-kinolune-look.conf || bad "the login screen is the stock one"
+for f in /etc/xdg/kscreenlockerrc /usr/lib/plasmalogin/plasmalogin.conf.d/20-kinolune.conf; do
+    p="$(sed -n 's#^Image=file://##p' "${f}")"
+    [ -s "${p}" ] || bad "${f}: no picture ${p}"
+done
+
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates, the look"
 exit "${fail}"
 CHECK
 log "Desktop image OK"
