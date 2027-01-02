@@ -6,7 +6,7 @@ import { register } from '../actions.js';
 import { post } from '../api.js';
 import { levelOf } from '../objects.js';
 import { poolTitle } from '../store.js';
-import { art, blank, button, errText, h, linkButton, num, page, t, tn, toast } from '../ui.js';
+import { art, blank, button, errText, h, linkButton, num, page, t, tally, tn, toast } from '../ui.js';
 import { moment, placeOf } from './files-api.js';
 import { filmPlace } from './film-place.js';
 import { deviceAction, deviceCount, devices } from './library-devices.js';
@@ -102,8 +102,8 @@ export function view(main, ctx, tab = 'all') {
     for (const [id, count] of Object.entries(many)) {
       const a = frame.querySelector(`.tabs [data-tab="${id}"]`);
       const n = count();
-      a?.querySelector('span')?.remove();
-      if (n) a?.append(h('span', num(n)));
+      a?.querySelectorAll('i, span').forEach((x) => x.remove());
+      if (n) a?.append(...tally(num(n)));
     }
     // The numbers made the row longer: on a phone the open tab must still be seen whole.
     const on = bar?.querySelector('[aria-current]');

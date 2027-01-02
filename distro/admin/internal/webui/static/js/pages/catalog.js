@@ -6,7 +6,7 @@
 import { registerCreate } from '../actions.js';
 import { post } from '../api.js';
 import { store } from '../store.js';
-import { appGlyph, appLevel, art, blank, button, bytes, dialog, field, fold, h, icon, kv, linkButton, listPage, live, obj, panel, points, seek, select, t, toast, withMark } from '../ui.js';
+import { appGlyph, appLevel, art, blank, button, bytes, dialog, field, fold, h, icon, kv, linkButton, listPage, live, obj, panel, points, seek, select, t, tally, toast, withMark } from '../ui.js';
 import { apps, ask, doorOf, enc, entries, entry, folderWords, freePort, limitWord, memorySteps, pickFolder, picks, poolOptions, pools, portError, shut, sizeOf, words } from './apps-parts.js';
 
 /** The app made from this line of the catalogue, if there is one. */
@@ -127,7 +127,7 @@ export function shelf(main, ctx) {
     const names = CATS();
     const have = Object.keys(names).filter((c) => list.some((e) => e.category === c));
     const at = chips.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-    chips.replaceChildren(...['', ...have].map((c) => h('button.chip', { type: 'button', 'data-id': c, 'aria-pressed': String(c === category), onclick: () => { category = c; draw(); } }, c ? names[c] : t('app.f_all'), h('span', String(c ? list.filter((e) => e.category === c).length : list.length)))));
+    chips.replaceChildren(...['', ...have].map((c) => h('button.chip', { type: 'button', 'data-id': c, 'aria-pressed': String(c === category), onclick: () => { category = c; draw(); } }, c ? names[c] : t('app.f_all'), tally(c ? list.filter((e) => e.category === c).length : list.length))));
     if (at !== null) chips.querySelector(`[data-id="${at}"]`)?.focus();
     const q = search.trim().toLowerCase();
     const shown = list.filter((e) => (!category || e.category === category) && (!q || [e.title, words(e.what), words(e.about)].join(' ').toLowerCase().includes(q)));

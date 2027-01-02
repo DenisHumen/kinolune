@@ -115,7 +115,7 @@ dd a .i { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; }
 
 /* ---- a form and a Compose file ---- */
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-.duo h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+.duo h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
 .app-seg { display: none; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 26px; background: var(--shelf); }
 .app-seg button { height: 44px; border-radius: 22px; text-align: center; color: var(--ink-2); font-weight: 500; }
 .app-seg [aria-pressed="true"] { background: var(--picked); color: var(--ink); }
@@ -226,7 +226,7 @@ dd a .i { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; }
   [data-page="apps"] dd a:not(.btn) { display: inline-block; min-height: 44px; align-content: center; }
   .ro { font-size: 15px; }
   .build-form section > .mut { font-size: 14px; line-height: 20px; }
-  .duo h3 { font-size: 18px; line-height: 24px; }
+  .duo h2 { font-size: 18px; line-height: 24px; }
   .verdict li button { min-height: 44px; }
   .app-pair { grid-template-columns: minmax(0, 1fr); }
 }

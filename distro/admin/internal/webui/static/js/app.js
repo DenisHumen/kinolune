@@ -39,7 +39,8 @@ function showLogin(expired = false) {
   loginPage(app, {
     host: state.info.hostname, expired,
     onLang: async (l) => { await setLang(l); showLogin(expired); },
-    onLogin: async (s) => { state.session = s; await start(); },
+    // Whoever cannot see the page hears where the sign-in led.
+    onLogin: async (s) => { state.session = s; first = false; await start(); },
   });
 }
 
