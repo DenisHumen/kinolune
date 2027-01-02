@@ -96,6 +96,13 @@ def ok(text):
     print("ok:", text, flush=True)
 
 
+# An installed server has a chosen language, and it goes before locale.conf (BUG-963): put away
+# until the end, or every step would speak it.
+INFO = "/var/lib/alpha/install.json"
+kept = open(INFO, encoding="utf-8").read() if os.path.exists(INFO) else None
+if kept is not None:
+    os.unlink(INFO)
+
 sh("useradd -m -G wheel anna; useradd -m boris; useradd -m -G wheel empty; useradd -m -G wheel locked; passwd -d empty; "
    "useradd -r -G wheel robot")
 sh("chpasswd", stdin=f"anna:{PW}\nboris:{PW}\nlocked:{PW}\nrobot:{PW}\n")
@@ -210,8 +217,6 @@ for lang, title, name, password, after in (
 ok("Russian, Ukrainian, and English for the rest")
 
 # BUG-963: on a server locale.conf names no language, the chosen one is in install.json.
-INFO = "/var/lib/alpha/install.json"
-kept = open(INFO, encoding="utf-8").read() if os.path.exists(INFO) else None
 os.makedirs(os.path.dirname(INFO), exist_ok=True)
 with open(INFO, "w", encoding="utf-8") as f:
     f.write('{\n  "language": "uk"\n}\n')
@@ -219,9 +224,6 @@ s = Screen("rescue", "C")
 s.wait("режим відновлення")
 s.stop()
 os.unlink(INFO)
-if kept is not None:
-    with open(INFO, "w", encoding="utf-8") as f:
-        f.write(kept)
 ok("a server: the language chosen at the installation")
 
 journal = sh("journalctl -b --no-pager")
@@ -252,3 +254,7 @@ s.stop()
 for u in others:
     sh(f"usermod -U {u}")
 ok("no administrator: the ways that are left are named")
+
+if kept is not None:
+    with open(INFO, "w", encoding="utf-8") as f:
+        f.write(kept)
