@@ -114,7 +114,7 @@ main[data-page="network"] .facts small { overflow-wrap: anywhere; }
 
 /* ---- copies ---- */
 .b-copies { display: grid; grid-template-columns: minmax(0, 1.2fr) 72px minmax(0, 1fr) minmax(0, 1.2fr) auto; column-gap: 20px; }
-.b-copies li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 104px; border-top: 1px solid var(--seam); }
+.b-copies li { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1.2fr) 72px minmax(0, 1fr) minmax(0, 1.2fr) auto; grid-template-columns: subgrid; column-gap: inherit; align-items: center; min-height: 104px; border-top: 1px solid var(--seam); }
 .b-copies li:first-child, .b-bare li:first-child, .b-back li:first-child { border: 0; }
 .b-copies :is(.from, .to1) { display: flex; align-items: center; gap: 16px; min-width: 0; border-radius: 12px; }
 .b-copies span { min-width: 0; }

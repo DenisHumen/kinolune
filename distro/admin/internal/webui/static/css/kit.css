@@ -597,7 +597,8 @@ tr:hover .pick input, .picking .pick input, .pick input:focus-visible { opacity:
   overflow: auto;
 }
 .win.wide { width: 640px; }
-.win::backdrop { background: var(--shade); }
+/* before Chrome 122 and Safari 17.4 a backdrop does not see the variables of :root */
+.win::backdrop { background: var(--shade, color-mix(in srgb, black 64%, transparent)); }
 .win[open] { animation: pop .18s var(--ease); }
 .win > h2 { font-size: 20px; line-height: 28px; margin-bottom: 12px; }
 .in { display: flex; flex-direction: column; gap: 16px; }

@@ -66,6 +66,18 @@ func TestNoColorLiterals(t *testing.T) {
 	}
 }
 
+// Before Chrome 122 and Safari 17.4 ::backdrop does not inherit the variables of
+// :root: without a second value the page behind a window stays bright.
+func TestBackdropHasFallback(t *testing.T) {
+	bare := regexp.MustCompile(`::backdrop\s*\{[^}]*var\(--[a-z0-9-]+\)`)
+	for _, name := range styles() {
+		css, _ := File(name)
+		if m := bare.Find(css); m != nil {
+			t.Errorf("%s: a variable without a second value in %s", name, m)
+		}
+	}
+}
+
 // setByScript tells whether a module sets the custom property with setProperty.
 func setByScript(prop string) bool {
 	for _, name := range Names() {
