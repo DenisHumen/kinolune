@@ -103,7 +103,11 @@ class TwitchChatPanel extends StatefulWidget {
     this.accountLogin,
     this.onHistorySettings,
     this.notice,
+    this.remote = false,
   });
+
+  /// [TwitchChatView.remote].
+  final bool remote;
 
   final ChatFeed feed;
 
@@ -609,6 +613,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       onLineAction: _lineActions,
       onLineTap: _lineTap,
       onThreadTap: _thread,
+      remote: widget.remote,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -643,7 +648,10 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                 // Under another list nothing in it has to move.
                 child: TickerMode(
                   enabled: _tab == 0,
-                  child: Offstage(offstage: _tab != 0, child: chat),
+                  child: Offstage(
+                    offstage: _tab != 0,
+                    child: ExcludeFocus(excluding: _tab != 0, child: chat),
+                  ),
                 ),
               ),
               if (_tab == 1)
@@ -653,6 +661,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                     controller: c,
                     pauseAnimations: paused,
                     mentionsOnly: true,
+                    remote: widget.remote,
                     onLineAction: _lineActions,
                     onLineTap: _lineTap,
                     onThreadTap: _thread,
@@ -822,7 +831,8 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
       padding: EdgeInsets.only(
         // «Back» of a phone floats in the corner over the page.
         top: MediaQuery.paddingOf(context).top + (barBack || d.isTv ? 8 : 58),
-        bottom: MediaQuery.paddingOf(context).bottom,
+        // The light round the chat stays on the screen of a TV.
+        bottom: MediaQuery.paddingOf(context).bottom + (d.isTv ? 20 : 0),
       ),
       child: Center(
         child: ConstrainedBox(
@@ -833,6 +843,7 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
                   key: ObjectKey(feed),
                   feed: feed,
                   onReopen: widget.demoRate == null ? _reopen : null,
+                  remote: d.isTv,
                 )
               : _error == null
               ? const ChatShapes()
