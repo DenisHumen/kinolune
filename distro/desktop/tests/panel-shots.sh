@@ -28,6 +28,8 @@
 #   "window org.mozilla.firefox max"  "window app.kinolune 96,72,1120x736 /tree/x.png"
 #   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"
 #   "view islands"  "glass matte"  "wall KinoluneCrescent"  "film NAME SECONDS"  "cost NAME SECONDS [go]"  "pixel X,Y"
+#   "badge org.mozilla.firefox count=3"  "player NAME title=Sintel length=888 at=400"  "drag 900,-36 1000,-36"
+#   "state title=Sintel part=0.4 minutes=8 picture=/tree/x.jpg"  "state ready"  "state empty"  "state child"
 #   "names"  "script FILE.js"  "sleep 2"  "shot NAME [panel|X,Y,WxH]"  "run COMMAND"
 # A coordinate is logical; a negative one counts from the right or the lower side.
 # KWin draws without a graphics card through /dev/udmabuf (the module udmabuf of the kernel).
@@ -50,7 +52,8 @@ if [[ "${1:-}" == --build ]]; then
     "${ENGINE}" run --rm --name "${NAME}-build" --network none --memory 8g --cpus 6 -u "$(id -u):$(id -g)" \
         -v "${DISTRO_DIR}/desktop/panel:/src:ro" -v "${BUILT}:/b" "${PANEL_IMAGE%:*}:build" bash -euc '
             cmake -S /src -B /b/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr > /b/cmake.log || { cat /b/cmake.log; exit 1; }
-            cmake --build /b/build && ctest --test-dir /b/build --output-on-failure
+            cmake --build /b/build
+            ctest --test-dir /b/build --output-on-failure
             rm -rf /b/out/* && DESTDIR=/b/out cmake --install /b/build --strip > /dev/null'
     exit
 fi

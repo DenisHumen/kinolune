@@ -236,4 +236,21 @@ Plasma 6.8.4, KWin and plasmashell in a container without a graphics card. Pictu
 
 Not measured: any real graphics card, the mini PC, a film under the panel, energy on a laptop.
 
-Not as in the pictures yet: the programs, state, clock and menu are stock applets; the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.
+Not as in the pictures yet (the programs and the film came after, part 21): state, clock and menu are stock applets; the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.
+
+## 21. What came of the film slot and the programs (2027-01-02)
+Plasma 6.8.4 in a container, pictures `docs/screenshots/progress/dsn-078/step3-*`. Sizes, states and the order of leaving are as in sections 6, 7 and 12.
+
+| Question | Answer |
+|---|---|
+| Chapters in the popup of the player | MPRIS has none: one line without parts, and no "Chapter 2" |
+| "Full screen" | Hardly any player offers it over MPRIS, ours neither. We find its window and enlarge that; no window, no button |
+| Wheel | The volume of the stream of that program at the sound server; over MPRIS only for programs without one. With our app the text says it only when a stream was found |
+| Film or music | An album makes it music. Of other programs also an artist with "next" or "previous" |
+| Previous, next in a film | Only when there is something to go to |
+| Badges, `Meta+1..9`, menus | QML cannot ask for them: a small C++ module of ours, `org.kinolune.programs`. Without it the list works, without these three |
+| A program with several windows | Pointer: pictures side by side, by names when they do not fit. Press: a list with marks as under the icon; arrows, Enter, Delete |
+| Menu of a program | Its own actions, last files, new window, pin, hide, close. Drawn by the style of Plasma: corners of 4 and not 20 |
+| The list and the keyboard | One stop of Tab, arrows inside, Up opens the windows |
+| Distance of popups | The lists stand 8 over the panel, the popup of an applet 16: Plasma adds the 8 of the shadow inside our window |
+| At rest and while a film plays | No frames; Plasma and KWin 0.1 % each, one question to the player a minute |

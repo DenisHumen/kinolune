@@ -9,8 +9,8 @@
 // to the stock one.
 var finished = [
     // "org.kinolune.launcher",
-    // "org.kinolune.film",
-    // "org.kinolune.tasks",
+    "org.kinolune.film",
+    "org.kinolune.tasks",
     // "org.kinolune.status",
     // "org.kinolune.clock",
     "org.kinolune.tvmode"

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-"""A window that calls itself any program, with a colour or a picture in it: ID TITLE FILL (DSN-078)."""
+"""A window that calls itself any program, with a colour or a picture in it: ID TITLE FILL (DSN-078).
+
+With "file:///path" in place of FILL the window is a file that can be dragged away.
+"""
 
 import signal
 import sys
@@ -15,7 +18,7 @@ signal.signal(signal.SIGTERM, signal.SIG_DFL)
 win = Gtk.Window(title=title)
 win.set_default_size(900, 560)
 area = Gtk.DrawingArea()
-picture = None if fill.startswith("#") else GdkPixbuf.Pixbuf.new_from_file(fill)
+picture = None if fill.startswith(("#", "file:")) else GdkPixbuf.Pixbuf.new_from_file(fill)
 
 
 def draw(widget, cr) -> None:
@@ -27,12 +30,17 @@ def draw(widget, cr) -> None:
         Gdk.cairo_set_source_pixbuf(cr, picture, (w / k - picture.get_width()) / 2, (h / k - picture.get_height()) / 2)
     else:
         colour = Gdk.RGBA()
-        colour.parse(fill)
+        colour.parse(fill if fill.startswith("#") else "#446688")
         Gdk.cairo_set_source_rgba(cr, colour)
     cr.paint()
 
 
 area.connect("draw", draw)
+if fill.startswith("file:"):
+    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+    area.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+    area.drag_source_add_uri_targets()
+    area.connect("drag-data-get", lambda _w, _c, data, *_: data.set_uris([fill]))
 win.add(area)
 win.connect("destroy", Gtk.main_quit)
 win.show_all()

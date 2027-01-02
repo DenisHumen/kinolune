@@ -5,6 +5,7 @@ Input goes through the fake input protocol of KWin, pictures come from its scree
 service, so nothing here knows how the panel is made.
 """
 
+import json
 import os
 import re
 import shlex
@@ -281,6 +282,38 @@ def names(filter_: str) -> None:
             print(f"{'  ' * depth}{role}: {name} | {node.get_description() or ''} | {at}")
 
 
+def badge(args: list[str]) -> None:
+    """ID [count=3] [progress=0.6] [urgent]: what a program tells about itself; "ID" alone takes it back"""
+    said = dict(a.partition("=")[::2] for a in args[1:])
+    bus.emit_signal(None, "/program", "com.canonical.Unity.LauncherEntry", "Update", GLib.Variant("(sa{sv})", (
+        f"application://{args[0]}.desktop", {
+            "count": GLib.Variant("x", int(said.get("count", 0))), "count-visible": GLib.Variant("b", "count" in said),
+            "progress": GLib.Variant("d", float(said.get("progress", 0))), "progress-visible": GLib.Variant("b", "progress" in said),
+            "urgent": GLib.Variant("b", "urgent" in said),
+        })))  # fmt: skip
+
+
+def state(args: list[str]) -> None:
+    """What our app writes for the panel: none, child, off, empty, ready, or title=Sintel line= part=0.4 minutes=8 picture=FILE"""
+    folder = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kinolune"
+    folder.mkdir(parents=True, exist_ok=True)
+    said = dict(a.split("=", 1) for a in args if "=" in a)
+    titles = {"id": "film-1", "title": said.get("title"), "line": said.get("line"), "part": float(said.get("part", 0.4)),
+              "minutes": int(said.get("minutes", 8)), "picture": said.get("picture"), "link": "kinolune://play/film-1"}  # fmt: skip
+    files = {
+        "continue.json": {"version": 1, "titles": [titles]} if said else None,
+        "panel.json": None if "none" in args else {
+            "version": 1, "slot": args[0] if args[0] in ("child", "off") else "shown", "library": "empty" if "empty" in args else "ready"},
+    }  # fmt: skip
+    for name, content in files.items():
+        if content is None:
+            (folder / name).unlink(missing_ok=True)
+        else:
+            (folder / "new").write_text(json.dumps(content))
+            (folder / "new").rename(folder / name)
+    time.sleep(0.4)
+
+
 def step(line: str, pointer: Input) -> None:
     what, _, rest = line.partition(" ")
     args = shlex.split(rest) if what not in ("type", "run", "press", "names") else []
@@ -343,6 +376,27 @@ def step(line: str, pointer: Input) -> None:
         cost(args)
     elif what == "film":
         film(args)
+    elif what == "badge":
+        badge(args)
+    elif what == "state":
+        state(args)
+    elif what == "player":
+        # NAME title=Sintel length=888 ...; "player NAME stop" ends it
+        subprocess.run(["pkill", "-f", f"player.py {args[0]}"], check=False)
+        if "stop" not in args:
+            subprocess.Popen([sys.executable, HERE / "player.py", *args])
+        time.sleep(0.6)
+    elif what == "drag":
+        # FROM TO [hold]: with the left button, in small steps; "hold" keeps it down
+        (x, y), (to_x, to_y) = place(args[0]), place(args[1])
+        pointer.move(x, y)
+        time.sleep(0.15)
+        pointer.button(BUTTONS["left"], True)
+        for i in range(1, 21):
+            pointer.move(x + (to_x - x) * i / 20, y + (to_y - y) * i / 20)
+            time.sleep(0.02)
+        if "hold" not in args:
+            pointer.button(BUTTONS["left"], False)
     elif what == "press":
         press(rest)
     elif what == "names":
