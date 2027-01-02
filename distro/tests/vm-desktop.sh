@@ -440,6 +440,8 @@ if step server; then
     after="$(open_ports)"
     [[ "${after}" == "${before}" ]] || die "ports stay open without the server: ${after}, before it: ${before}"
     vm "userdel -r anna; rm -f /tmp/jar" 2>/dev/null || true
+    select_session tv
+    wait_for 60 "TV mode" in_tv
     log "OK a server on this computer: on, after a restart, off; SELinux denies nothing"
 fi
 
