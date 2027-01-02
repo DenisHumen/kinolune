@@ -15,7 +15,8 @@ const KINDS = () => [['video', t('kind.video')], ['music', t('kind.music')], ['p
 export const howToOpen = (command, disk = false) => {
   if (disk) return [el('p', { class: 'small muted', 'data-test': 'open-disk' }, t('folders.disk.closed'))];
   return command
-    ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command)]
+    ? [el('p', { class: 'small muted' }, t('folders.allow')), el('code', { class: 'mono', 'data-test': 'open-command' }, command),
+      command.includes('setfacl') ? el('p', { class: 'small muted' }, t('folders.allow.acl')) : null].filter(Boolean)
     : [];
 };
 
@@ -77,12 +78,16 @@ export function picker({ taken, add }) {
       shortcuts = answer.roots;
       // The end of the command that installed the server; without one there
       // is nothing to run again.
-      missing.replaceChildren(...(answer.install_command ? [
+      const lost = answer.not_there ?? [];
+      missing.replaceChildren(...(lost.length ? [
+        el('p', { class: 'error small', 'data-test': 'not-there' }, t(answer.container ? 'folders.notthere.container' : 'folders.notthere', { paths: lost.join(', ') })),
+      ] : []), ...(answer.install_command ? [
         el('p', { class: 'small muted' }, answer.limited ? t('folders.missing.limited') : t('folders.missing')),
         el('code', { class: 'mono', 'data-test': 'install-command' }, `${answer.install_command} --whole-computer${answer.limited ? '' : ` --media ${t('folders.example')}`}`),
       ] : []));
-      if (!shortcuts.length && answer.container) { list.replaceChildren(...noFolders()); return; }
-      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), t('folders.noroots'), from);
+      // A name with a mistake is the reason then, not a container without folders.
+      if (!shortcuts.length && answer.container && !lost.length) { list.replaceChildren(...noFolders()); return; }
+      fill(shortcuts.map((r) => (r.path === '/' ? entry({ ...r, name: t('folders.disk') }) : entry(r, r.real_path ? `${r.path} · ${t('folders.real', { path: r.real_path })}` : leaf(r.path) === r.path ? '' : r.path))), lost.length ? '' : t('folders.noroots'), from);
     } catch (e) {
       fill([el('p', { class: 'error' }, errorText(e))]);
     }
