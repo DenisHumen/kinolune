@@ -42,6 +42,7 @@
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 PANEL_IMAGE="${PANEL_IMAGE:-pa-test-panel:base}"
+CPUS="${CPUS:-$(($(nproc) < 6 ? $(nproc) : 6))}" # docker refuses more than there are
 NAME="${NAME:-pa-test-dsn-panel-$$}"
 HERE="${DISTRO_DIR}/desktop/tests/panel"
 
@@ -54,7 +55,7 @@ fi
 BUILT="${DISTRO_DIR}/.work/panel"
 if [[ "${1:-}" == --build ]]; then
     mkdir -p "${BUILT}/build" "${BUILT}/out"
-    "${ENGINE}" run --rm --name "${NAME}-build" --network none --memory 8g --cpus 6 -u "$(id -u):$(id -g)" \
+    "${ENGINE}" run --rm --name "${NAME}-build" --network none --memory 8g --cpus "${CPUS}" -u "$(id -u):$(id -g)" \
         -v "${DISTRO_DIR}/desktop/panel:/src:ro" -v "${BUILT}:/b" "${PANEL_IMAGE%:*}:build" bash -euc '
             cmake -S /src -B /b/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr > /b/cmake.log || { cat /b/cmake.log; exit 1; }
             cmake --build /b/build
@@ -95,7 +96,7 @@ done
 mkdir -p "${out}"
 "${ENGINE}" image inspect "${PANEL_IMAGE}" >/dev/null 2>&1 || die "no ${PANEL_IMAGE}: run $0 --image DESKTOP_IMAGE first"
 
-args=(--rm --name "${NAME}" --network none --memory 4g --cpus 6 --shm-size 512m --device /dev/udmabuf
+args=(--rm --name "${NAME}" --network none --memory 4g --cpus "${CPUS}" --shm-size 512m --device /dev/udmabuf
     -v "$(cd "${DISTRO_DIR}/.." && pwd):/tree:ro" -v "$(realpath "${out}"):/out"
     -e "SIZE=${size}" -e "SCALE=${scale}" -e "LOOK=${theme}" -e "LANGUAGE_OF=${lang}" -e "BLUR=${blur}"
     -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "GLASS=${glass}" -e "VIEW=${view}" -e "TREE=${tree}" -e "KINOLUNE_PANEL_PACE=${pace}" -e "OWNER=$(id -u):$(id -g)")
