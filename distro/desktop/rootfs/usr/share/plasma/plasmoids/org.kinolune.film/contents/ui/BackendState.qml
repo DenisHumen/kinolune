@@ -14,6 +14,8 @@ QtObject {
     readonly property bool empty: (panelFile.content.library ?? "empty") === "empty"
 
     function start() { ProgramInfo.run("applications:app.kinolune.desktop"); }
+    // Straight to our app: the way over the system asks a portal, which may not be there.
+    function open(link) { ProgramInfo.open("applications:app.kinolune.desktop", link); }
 
     readonly property StateFile continueFile: StateFile { path: "kinolune/continue.json" }
     readonly property StateFile panelFile: StateFile { path: "kinolune/panel.json" }

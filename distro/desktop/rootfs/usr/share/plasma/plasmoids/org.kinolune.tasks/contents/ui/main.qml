@@ -42,6 +42,8 @@ PlasmoidItem {
     toolTipMainText: "" // every program has its own
     toolTipSubText: ""
 
+    // Asked here: in a menu Plasmoid is the panel and not this list.
+    function settings() { return Plasmoid.internalAction("configure"); }
     function say(key, value) { return Words.say(key, Qt.locale().name, value); }
 
     Loader {

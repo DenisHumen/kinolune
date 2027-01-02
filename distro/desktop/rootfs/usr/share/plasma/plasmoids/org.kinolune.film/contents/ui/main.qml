@@ -101,7 +101,7 @@ PlasmoidItem {
     }
     function go(link) {
         if (String(link).startsWith("kinolune://")) {
-            Qt.openUrlExternally(link);
+            app.open(link);
         }
     }
     function jump(seconds) {

@@ -46,7 +46,9 @@ grep -q 'button: Кинорежим | Закрыть рабочий стол' <<
 
 log "Programs and the film"
 has() { grep -qF "$1" <<< "${said}" || bad "blocks: $2"; }
-run blocks --lang ru "names" "state title=Sintel part=0.4 minutes=8" "names Sintel" \
+run blocks --lang ru \
+    "sh mkdir -p ~/.local/share/applications; printf '#!/bin/sh\\necho \"\$*\" >> /out/opened\\n' > ~/k; chmod +x ~/k; sed 's|^Exec=.*|Exec=/home/viewer/k %U|; /^TryExec/d' /usr/share/applications/app.kinolune.desktop > ~/.local/share/applications/app.kinolune.desktop; kbuildsycoca6 2>/dev/null" \
+    "names" "state title=Sintel part=0.4 minutes=8" "names Sintel" "press Смотреть, Sintel" "sleep 2" \
     "window org.mozilla.firefox 200,100,600x400 title=One" "window org.mozilla.firefox 240,140,600x400 title=Two" "window org.kde.dolphin 300,160,600x400 title=Files" \
     "badge org.mozilla.firefox count=3" "badge org.kde.dolphin progress=0.5" "names окна" "names готово" \
     "key Meta+2" "sleep 0.5" "names One" "key Down Delete" "sleep 1" "key Escape" "names Firefox" \
@@ -63,6 +65,7 @@ has "button: KCalc" "a program dropped on the list is not pinned"
 said="${films}"
 has "Добавить фильмы | С диска или из сети" "a new computer is not offered to add films"
 has "Sintel | осталось 8 мин" "the unfinished film of the app is not there"
+grep -qx 'kinolune://play/film-1' "${OUT}/blocks/opened" || bad "blocks: the ring does not go on with the film in our app"
 has "Firefox, 2 окна, 3 уведомления" "windows and messages of a program"
 has "Dolphin, готово 50 %" "progress of copying"
 has "list item: One" "Meta+2 does not open the list of windows"

@@ -2,7 +2,6 @@
 import QtQuick
 
 import org.kde.plasma.extras as PlasmaExtras
-import org.kde.plasma.plasmoid
 
 // The menu of a program: what it offers itself, its last files, pinning and its windows.
 PlasmaExtras.Menu {
@@ -57,7 +56,7 @@ PlasmaExtras.Menu {
             add(root.say(windows.length > 1 ? "closeAll" : "close"), "window-close",
                 () => tasks.requestClose(tasks.makeModelIndex(row)));
         }
-        const settings = Plasmoid.internalAction("configure");
+        const settings = root.settings();
         if (settings?.enabled) {
             line();
             add(root.say("configure"), "configure", () => settings.trigger());
