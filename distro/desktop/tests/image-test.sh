@@ -165,11 +165,10 @@ mode 1 && boots desktop "the choice of a computer is not kept"
 mode 2 && boots desktop "Cancel changed the choice"
 mode 0 && boots tv "the choice of a console is not kept"
 grep -q 'Для чего этот компьютер' "$T/asked" || bad "the question is not in Russian"
-# The source of programs: off, and one file turns it on (README, "Программы").
-install -D -m 0644 -t /etc/flatpak/remotes.d /usr/share/kinolune-os/flathub.flatpakrepo
+# The source of programs is Flathub (README, "Программы").
 mkdir -p /var/lib/flatpak
 $(sed -n 's/^ExecStart=//p' /usr/lib/systemd/system/kinolune-app-source.service) | grep -q '^flathub' \
-    || bad "the file of Flathub does not connect it"
+    || bad "Flathub is not connected"
 rm -rf "$T"
 
 grep -q -- '-default-auto=download' /usr/lib/systemd/system/alpha-updated.service.d/10-desktop.conf || bad "updates install themselves"

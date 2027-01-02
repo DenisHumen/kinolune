@@ -198,7 +198,8 @@ if step tv; then
     absent "the login screen is running" "pgrep -f plasma-login-greete[r]"
     [[ "$(vm hostname)" == kinolune-tv ]] || die "the machine is called $(vm hostname)"
     remotes="$(vm "flatpak remotes --system --columns=name,url")"
-    [[ -z "${remotes}" ]] || die "an app source nobody chose: ${remotes}"
+    [[ "${remotes}" == flathub*https://dl.flathub.org/repo/ && "$(wc -l <<< "${remotes}")" == 1 ]] \
+        || die "the sources of programs are not Flathub alone: ${remotes}"
     vm systemctl is-system-running --wait >/dev/null || true
     wait_for 240 "health checks" healthy
     failed="$(vm systemctl --failed --no-legend --plain)"

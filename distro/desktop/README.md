@@ -48,7 +48,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 - **Чем открываются файлы:** `rootfs/usr/share/applications/mimeapps.list`. Он заменяет списки Fedora и Plasma: те называют программы, которых у нас нет. Пишите основное имя типа (`video/matroska`, не `video/x-matroska`), иначе файл не откроется; `image-test.sh` это ловит.
 - **Значки на рабочем столе:** файл в `rootfs/usr/share/kinolune-os/desktop-icons.d/` с именем программы из `/usr/share/applications`. У каждой части системы свой файл. Значок кладётся один раз: удалённый не вернётся, новый появится после обновления.
-- **Flathub** выключен до решения владельца. Включить для всех — `ARG KINOLUNE_FLATHUB=yes` в `Containerfile` (для пробы — `KINOLUNE_FLATHUB=yes distro/scripts/build-image.sh --desktop`). На одном компьютере — кнопка в Discover или файл `/usr/share/kinolune-os/flathub.flatpakrepo`, скопированный в `/etc/flatpak/remotes.d/`.
+- **Flathub** подключён по решению владельца 2027-01-02. Образ без него — `KINOLUNE_FLATHUB=no distro/scripts/build-image.sh --desktop`. Если человек уберёт источник в Discover, обновление системы его не вернёт.
 - **Новый пакет с папкой в `/var`:** добавьте её в `rootfs/usr/lib/tmpfiles.d/kinolune-desktop.conf`. Из образа `/var` приходит только при установке, при обновлении — нет.
 
 ## Вид (DSN-023)
@@ -101,7 +101,7 @@ distro/tests/vm-desktop.sh                               # ~90 мин в QEMU: �
 
 HDR, частоты кадра и сна по пульту (DIST-029), NVIDIA (DIST-020) и публикации образа (шаг 9 ADR): установщик уже умеет Desktop, `distro/scripts/build-iso.sh --desktop`, но канала обновлений ещё нет.
 
-- **Источника программ.** Flathub не подключён (ждёт решения владельца), а источник «Fedora Flatpaks», который добавляет пакет flatpak, замаскирован. Приветствие без источника так и говорит.
+- **Источника «Fedora Flatpaks».** Его добавляет пакет flatpak, он замаскирован: программы берутся из Flathub.
 - **Офисных программ.** Документы Word и Excel открыть нечем, пока не подключён источник программ.
 - **Видео Twitch.** Чат открывается в WebKitGTK, но декодера H.264 для GStreamer нет: встроенный плеер Twitch не покажет видео, пока нет решения LEGAL-010. Своему плееру приложения это не мешает.
 

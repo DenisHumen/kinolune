@@ -313,9 +313,9 @@ COPY keys/ /usr/share/alpha/keys/
 
 ARG ALPHA_OS_VERSION=0.0.0-dev
 ARG ALPHA_IMAGE_REPO=ghcr.io/denishumen/alpha-os-desktop
-# DIST-060: Flathub in Discover. The owner has not decided yet, so it is off: "yes" turns
-# it on in every computer with the next update.
-ARG KINOLUNE_FLATHUB=no
+# DIST-060: Flathub in Discover, the decision of the owner of 2027-01-02. "no" leaves the store
+# without a source of programs.
+ARG KINOLUNE_FLATHUB=yes
 ARG ALPHA_SIGNATURE_POLICY=auto
 
 RUN set -eux; \

@@ -10,7 +10,7 @@
 # Desktop only: APP_RPM=file.rpm takes the app from a local package
 #      (packaging/linux/build-packages.sh); otherwise it comes from the DNF repository
 #      of the project, KINOLUNE_VERSION pins it and KINOLUNE_CHANNEL is beta or stable.
-#      KINOLUNE_FLATHUB=yes connects Flathub in Discover (default: no, DIST-060).
+#      KINOLUNE_FLATHUB=no leaves Discover without Flathub (default: yes, DIST-060).
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
@@ -34,7 +34,7 @@ if [[ "${EDITION}" == desktop ]]; then
         --build-context "linux-repo=${DISTRO_DIR}/../packaging/linux"
         --build-arg "KINOLUNE_VERSION=${KINOLUNE_VERSION:-}"
         --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}"
-        --build-arg "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB:-no}")
+        --build-arg "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB:-yes}")
 else
     TAG="${1:-localhost/alpha-os:dev}"
     args=()
