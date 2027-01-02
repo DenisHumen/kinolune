@@ -3,7 +3,7 @@
 
 Base: concept A (one whole panel). From B: the ring as play button and progress, graphite plates with solid silver signs, the order in which things leave a narrow screen, the question before TV mode. From C: the solid panel under a maximised window, the slot that is never empty, the home server row, library links in the launcher.
 
-Pictures: `docs/screenshots/progress/dsn-078/concept-*.png`. From the mockup here: `panel.css` (every size), `panel.js` (parts, icon finishes `FIN`, `fit()`, `place()`), `icons.js`.
+Pictures of the real Plasma: `docs/screenshots/progress/dsn-078/final-*.png`; they took the place of the concept pictures they were laid against (part 24). From the mockup here: `panel.css` (every size), `panel.js` (parts, icon finishes `FIN`, `fit()`, `place()`), `icons.js`.
 Sizes are logical px at 100 %. The Plasma scale does the rest: 150 % for a 1080p television, 300 % for a 4K one.
 **Drawn as HTML in Chrome.** What is marked (T) was an assumption about Plasma; what came of it is in part 19, tried in Plasma 6.8.4.
 
@@ -172,8 +172,8 @@ Rules: one `Backend*.qml` file per private Plasma module; an applet whose module
 
 Trial before step 1 ends, in the VM: icons stay still between floating and solid; corners press; blur at 82 % on the mini PC; 300 % scale; no 3D; layout script leaves existing users' panels alone or offers the new one.
 
-## 17. What changes in the documents
-DECISION section 6: height 52 to 56, radius 16 to 20, capsule "Режим ТВ" to a well "Кинорежим", veil of the panel 76 to 82 %. IMPLEMENTATION, KDE part: five applets of our own. Token `accent` of `onyx-light` is `#6E6E6F`, DECISION 2.1 says `#1A1A1B`; the pictures use the latter through `focus.fill`.
+## 17. What changed in the documents
+DECISION section 6 has the new height (56), radius (20), veil (82 %) and the word "Кинорежим"; IMPLEMENTATION, KDE part, names the blocks. The token `accent` of the light theme is no longer `#6E6E6F`: the panel takes its ink from the colour scheme of Plasma.
 
 ## 18. What the pictures are not
 Chrome draws the glass, not KWin. Frames, Dolphin and Writer are drawings; the Kinolune windows are its real screenshots; films are open films of Blender Studio from the repository.
@@ -236,6 +236,8 @@ Plasma 6.8.4, KWin and plasmashell in a container without a graphics card. Pictu
 
 Not measured: any real graphics card, the mini PC, a film under the panel, energy on a laptop.
 
+Not as in the pictures yet: the islands are a rough view: no marks at the lower edge, no joint popup of state and clock.
+
 
 ## 21. What came of the film slot and the programs (2027-01-02)
 Plasma 6.8.4 in a container, pictures `docs/screenshots/progress/dsn-078/step3-*`. Sizes, states and the order of leaving are as in sections 6, 7 and 12.
@@ -251,7 +253,6 @@ Plasma 6.8.4 in a container, pictures `docs/screenshots/progress/dsn-078/step3-*
 | A program with several windows | Pointer: pictures side by side, by names when they do not fit. Press: a list with marks as under the icon; arrows, Enter, Delete |
 | Menu of a program | Its own actions, last files, new window, pin, hide, close. Drawn by the style of Plasma: corners of 4 and not 20 |
 | The list and the keyboard | One stop of Tab, arrows inside, Up opens the windows |
-| Distance of popups | The lists stand 8 over the panel, the popup of an applet 16: Plasma adds the 8 of the shadow inside our window |
 | At rest and while a film plays | No frames; Plasma and KWin 0.1 % each, one question to the player a minute |
 
 ## 22. What came of the state, the clock and TV mode (2027-01-02)
@@ -293,10 +294,38 @@ Plasma 6.8.4, in the same container. Pictures: `docs/screenshots/progress/dsn-07
 
 Found on the way:
 - `Qt.openUrlExternally` goes through the desktop portal, which asks every time which program shall open a `kinolune://` link. The menu starts the app with the link itself.
-- Plasma puts a popup 8 above the window of the panel, and ours has 8 more for the shadow. The menu corrects it for itself; the other blocks need the same.
-- Plasma draws the plate of an open applet in one shape, its corners stand out of a round island. The menu hides it and draws its own.
 - A popup whose size changes while it is coming to the screen can keep the old size in Wayland. The menu looks after it for half a second.
 
 **Time and memory**, drawn by the processor on a shared server, three runs of the menu and three of the stock Kickoff in turn, eight openings each. From the Super key to the first changed picture in the place of the popup: the first opening 322 to 387 ms (Kickoff 299 to 410), the second 34 to 50 (50 to 66), the next ones 13 to 29 (27 to 61). Plasma at rest 267 to 308 MB (259 to 278), after the openings 327 to 341 (323 to 344), after a search 341 to 404 (336 to 361): the spread between runs is as large as the difference. At rest 0.0 % and no frames.
 
 Not tried: a real screen reader, a finger on a real screen, a real graphics card, hundreds of programs, several screens, a person who comes from Kickoff with pinned programs of their own (they are kept by its database, as read in the code).
+
+## 24. The whole (joined 2027-01-02)
+All blocks in one panel, view "panel", in the real Plasma 6.8.4; every scene of the concept was made again and laid next to its picture: `docs/screenshots/progress/dsn-078/final-*.png`. Plates, cells, signs, texts and popups stand where they were drawn, most of them to the pixel.
+
+| Was different or wrong | Now |
+|---|---|
+| Popups 8 or 16 above the panel | 8 everywhere (`Block.hang`) |
+| The plate of an open block: of Plasma or ours | Ours everywhere, in the shape of the view |
+| Small buttons with radius 8, 10 and 12 | One part, `SignButton`: radius 8, drawn 24 to 36, pressed up to 44. Round ones only in the player, round is play |
+| Three marks for "where in the list", one of them never seen (it was cut off) | One, `Scroller`, can be dragged |
+| Two readers of the files of the app, two pictures of a film, two parts that can be pressed, three ways to keep texts | One of each, in the module `org.kinolune.panel`. Only the menu keeps its own texts: it has to speak when our module is broken |
+| The list kept the icons of the old look after a change of theme until the next login | They change with the theme |
+| "Keep on the panel" in the list, "Pin to the panel" in the menu | The same words. What is pinned in the menu appears in the list at once |
+
+Differences from the concept that stay:
+- The plate is a little lighter and has a soft light at the lower edge: that is the clear glass of part 20, not the matte of the mockup. "Matte" in the choice of glass looks like the mockup.
+- The badge of notices stands 12 from the date of today; the room for the longest day is left of it.
+- Writer, Telegram and qBittorrent are drawn in the concept and are not in the system.
+
+**Against the old panel** (`origin/main` of that day: stock Plasma in our colours), three runs of each in turn, the same packages, the same two windows, drawn by the processor, memory as RSS:
+
+| | Old | New |
+|---|---|---|
+| Plasma at rest, 60 s | 0.0 to 0.1 % of a processor, 326 to 327 MB | 0.1 %, 300 to 312 MB |
+| KWin at rest | 0.0 %, 188 to 191 MB | 0.1 %, 174 to 175 MB |
+| Plasma after the menu and the state were opened | 402 to 454 MB | 393 to 440 MB |
+
+So the new panel takes no more memory than the old one; 0.1 % is about one frame in ten seconds.
+
+Not tried: the same as in parts 19 to 23, above all a real graphics card, the mini PC, a finger and a screen reader that speaks.

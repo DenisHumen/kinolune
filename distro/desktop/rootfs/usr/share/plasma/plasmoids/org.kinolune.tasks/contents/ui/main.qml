@@ -72,6 +72,20 @@ PlasmoidItem {
         function onAsked(place) { root.list?.ask(place); }
     }
 
+    // Another theme, dark or light: the model keeps the same icons, and Kirigami draws one again only
+    // when it gets another source. The icons of the theme come a moment after its colours.
+    property bool redraw: false
+    readonly property color ink: Kirigami.Theme.textColor
+    onInkChanged: themed.restart()
+    Timer {
+        id: themed
+        interval: 1500
+        onTriggered: {
+            root.redraw = true;
+            root.redraw = false;
+        }
+    }
+
     property Item list: null
     readonly property Popup popup: Popup {
         tasks: root.tasks

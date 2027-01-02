@@ -179,7 +179,7 @@ Cell {
             height: 34
             roundToIconSize: false
             animated: false
-            source: cell.model.decoration
+            source: root.redraw ? "" : cell.model.decoration
             opacity: cell.starting ? 0.5 : 1
             scale: cell.pressed && !cell.held && (cell.pressedButtons & Qt.LeftButton) ? 0.94 : 1
         }
