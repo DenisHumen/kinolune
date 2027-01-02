@@ -1,0 +1,138 @@
+{
+ "schema": 1,
+ "generated_at": "2027-01-02T21:18Z",
+ "commit": "222e01139a5db410162a5121a4d1a22e5e0a7056",
+ "overall": {
+  "done": 548,
+  "total": 713
+ },
+ "milestones": [
+  {
+   "id": "M0",
+   "done": 55,
+   "total": 58
+  },
+  {
+   "id": "M1",
+   "done": 121,
+   "total": 140
+  },
+  {
+   "id": "M2",
+   "done": 45,
+   "total": 48
+  },
+  {
+   "id": "M3",
+   "done": 35,
+   "total": 35
+  },
+  {
+   "id": "M4",
+   "done": 50,
+   "total": 57
+  },
+  {
+   "id": "M5",
+   "done": 17,
+   "total": 38
+  },
+  {
+   "id": "M6",
+   "done": 17,
+   "total": 22
+  },
+  {
+   "id": "M7",
+   "done": 29,
+   "total": 32
+  },
+  {
+   "id": "M8",
+   "done": 27,
+   "total": 34
+  },
+  {
+   "id": "M9",
+   "done": 6,
+   "total": 8
+  },
+  {
+   "id": "M10",
+   "done": 145,
+   "total": 231
+  },
+  {
+   "id": "M16",
+   "done": 1,
+   "total": 10
+  }
+ ],
+ "themes": [
+  {
+   "id": "core",
+   "done": 74,
+   "total": 75
+  },
+  {
+   "id": "recognition",
+   "done": 39,
+   "total": 42
+  },
+  {
+   "id": "player",
+   "done": 37,
+   "total": 55
+  },
+  {
+   "id": "interface",
+   "done": 133,
+   "total": 179
+  },
+  {
+   "id": "sync",
+   "done": 50,
+   "total": 62
+  },
+  {
+   "id": "music",
+   "done": 13,
+   "total": 19
+  },
+  {
+   "id": "twitch",
+   "done": 50,
+   "total": 52
+  },
+  {
+   "id": "distro",
+   "done": 41,
+   "total": 63
+  },
+  {
+   "id": "releases",
+   "done": 55,
+   "total": 72
+  },
+  {
+   "id": "quality",
+   "done": 18,
+   "total": 29
+  },
+  {
+   "id": "docs",
+   "done": 25,
+   "total": 46
+  },
+  {
+   "id": "site",
+   "done": 5,
+   "total": 11
+  },
+  {
+   "id": "plus",
+   "done": 8,
+   "total": 8
+  }
+ ]
+}
