@@ -48,8 +48,9 @@ type Cert struct {
 
 // LoadOrCreate loads dir/tls-cert.pem and dir/tls-key.pem, or creates a new
 // self-signed ECDSA P-256 certificate for hostname when neither exists.
-// A half-present pair (one file missing) is an error: it is safer to stop
-// than to silently replace a key clients have pinned.
+// A certificate without its key is an error: it is safer to stop than to
+// silently replace what clients have pinned. A key without a certificate is
+// only a first start that was cut (BUG-878): nobody has seen it.
 func LoadOrCreate(dir, hostname string, now time.Time) (*Cert, error) {
 	certPath, keyPath := filepath.Join(dir, CertFile), filepath.Join(dir, KeyFile)
 	_, certErr := os.Stat(certPath)
@@ -57,7 +58,7 @@ func LoadOrCreate(dir, hostname string, now time.Time) (*Cert, error) {
 	switch {
 	case certErr == nil && keyErr == nil:
 		return load(certPath, keyPath)
-	case errors.Is(certErr, os.ErrNotExist) && errors.Is(keyErr, os.ErrNotExist):
+	case errors.Is(certErr, os.ErrNotExist) && (keyErr == nil || errors.Is(keyErr, os.ErrNotExist)):
 	default:
 		return nil, fmt.Errorf("tls: incomplete certificate pair in %s (remove both %s and %s to regenerate)", dir, CertFile, KeyFile)
 	}
@@ -69,7 +70,7 @@ func LoadOrCreate(dir, hostname string, now time.Time) (*Cert, error) {
 		return nil, err
 	}
 	// Key first: a crash between the two writes leaves no certificate, and
-	// the incomplete-pair check above reports it instead of guessing.
+	// the next start makes both anew.
 	if err := writeAtomic(keyPath, keyPEM, 0o600); err != nil {
 		return nil, err
 	}
@@ -175,5 +176,14 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	// The name too is on the disk, so the two files appear in their order.
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }

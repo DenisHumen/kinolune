@@ -13,7 +13,7 @@ import (
 
 // PoolVeto stops an automatic reboot while a disk of a pool is being replaced,
 // its copies are compared or made anew (BUG-397): it may take hours, and btrfs
-// begins again after a restart.
+// begins again after a restart. Also while a backup or a restore runs (BUG-877).
 type PoolVeto struct {
 	// Command prints what the pools are busy with, or nothing. The Desktop
 	// edition has no pools and no such program.

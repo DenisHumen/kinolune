@@ -144,7 +144,7 @@ func (in *Installer) run(ctx context.Context, name string, args ...string) ([]by
 
 // Required lists the programs the installation needs on the live system.
 func (in *Installer) Required() []string {
-	req := []string{"wipefs", "sfdisk", "udevadm", "mkfs.vfat", "mkfs.ext4", "mkfs.btrfs", "btrfs",
+	req := []string{"lsblk", "wipefs", "sfdisk", "udevadm", "mkfs.vfat", "mkfs.ext4", "mkfs.btrfs", "btrfs",
 		"mount", "umount", "blkid", "cp", "sync"}
 	if in.Answers.Image.Runner == answers.RunnerPodman || in.Answers.Image.SignaturePolicyAuto() {
 		req = append(req, "podman")
@@ -262,8 +262,62 @@ func mkfsCmd(p Part) Cmd {
 	}
 }
 
+// release lets go of what the live system found on the disk and started by
+// itself: LVM volume groups and RAID arrays of an older Linux. They keep its
+// partitions busy, and sfdisk then refuses the disk after wipefs has erased
+// its table (BUG-864). Only what lies on this disk is stopped.
+func (in *Installer) release(ctx context.Context) error {
+	out, err := in.run(ctx, "lsblk", "-nrpo", "NAME,TYPE", in.Disk.Path)
+	if err != nil {
+		return err
+	}
+	on, volumes := map[string]bool{}, false
+	var arrays []string
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || on[f[0]] {
+			continue
+		}
+		on[f[0]] = true
+		switch {
+		case f[1] == "lvm":
+			volumes = true
+		case f[1] == "linear" || strings.HasPrefix(f[1], "raid"):
+			arrays = append(arrays, f[0])
+		}
+	}
+	if volumes {
+		out, err := in.run(ctx, "pvs", "--noheadings", "-o", "pv_name,vg_name")
+		if err != nil {
+			return err
+		}
+		stopped := map[string]bool{}
+		for _, line := range strings.Split(string(out), "\n") {
+			if f := strings.Fields(line); len(f) == 2 && on[f[0]] && !stopped[f[1]] {
+				stopped[f[1]] = true
+				if _, err := in.run(ctx, "vgchange", "-an", f[1]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// The array on top of another one is listed after it.
+	for i := len(arrays) - 1; i >= 0; i-- {
+		if _, err := in.run(ctx, "mdadm", "--stop", arrays[i]); err != nil {
+			return err
+		}
+	}
+	if volumes || len(arrays) > 0 {
+		_, err = in.run(ctx, "udevadm", "settle", "--timeout=30")
+	}
+	return err
+}
+
 func (in *Installer) partition(ctx context.Context) error {
 	in.step("Partitioning %s (%s, %s)", in.Disk.Path, in.Disk.Model, in.Disk.SizeString())
+	if err := in.release(ctx); err != nil {
+		return fmt.Errorf("an older system still holds the disk, nothing was erased: %w", err)
+	}
 	cmds := in.DiskCommands()[:3]
 	in.begin(StepPartition, int64(len(cmds)+len(in.Layout.Parts)))
 	for _, c := range cmds {

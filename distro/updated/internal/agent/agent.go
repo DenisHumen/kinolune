@@ -231,7 +231,9 @@ type state struct {
 	OlderAsked string `json:"older_asked,omitempty"`
 	// Downloaded is the digest staged with --download-only and not yet
 	// unlocked (for bootc versions that do not report downloadOnly).
-	Downloaded string       `json:"downloaded,omitempty"`
+	Downloaded string `json:"downloaded,omitempty"`
+	// LeftByHand is the version somebody left with the rollback button.
+	LeftByHand string       `json:"left_by_hand,omitempty"`
 	LastApply  *ApplyRecord `json:"last_apply,omitempty"`
 	LastError  *OpError     `json:"last_error,omitempty"`
 }
@@ -280,7 +282,7 @@ func New(cfg Config, b Bootc, v Vetoer, r Rebooter) *Agent {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
 	if cfg.Now == nil {
-		cfg.Now = time.Now
+		cfg.Now = settings.Now
 	}
 	if v == nil {
 		v = NoVeto{}
@@ -374,6 +376,9 @@ func (a *Agent) reconcile(h *bootc.Host, booted string) {
 		a.log.Warn("the update did not hold, it is not installed again by itself",
 			"digest", la.Digest, "version", la.Version, "booted", booted)
 		la.Result = "not-booted"
+		if a.st.LeftByHand == la.Digest {
+			la.Result = "rolled-back" // it worked, somebody asked for the one before (BUG-893)
+		}
 		a.st.Failed = append(a.st.Failed, la.Digest)
 		if n := len(a.st.Failed); n > maxFailed {
 			a.st.Failed = a.st.Failed[n-maxFailed:]
@@ -785,12 +790,8 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	ph := a.phase(h)
 	a.mu.Unlock()
 	switch ph {
-	case PhaseDownloaded:
-		if err := a.unlock(ctx); err != nil {
-			return err
-		}
-	case PhaseStaged:
-		// nothing to do: the staged deployment boots next
+	case PhaseDownloaded, PhaseStaged:
+		// It is here. A downloaded one stays locked until the snapshot is made.
 	case PhaseAvailable, PhaseUpToDate:
 		if ph == PhaseUpToDate {
 			if err := a.doCheck(ctx); err != nil {
@@ -827,9 +828,6 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 		default:
 			return versionError{CodeReplaced, got.Image.Version}
 		}
-		if err := a.unlock(ctx); err != nil {
-			return err
-		}
 	default:
 		return fmt.Errorf("%w: update state is %s", ErrInvalid, ph)
 	}
@@ -842,10 +840,10 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	}
 	if auto {
 		// Last look right before the reboot: playback may have started while
-		// we were unlocking the deployment.
+		// we were downloading.
 		if busy, reason := a.vetoed(ctx); busy {
 			a.log.Info("reboot postponed: the machine is in use", "reason", reason)
-			return nil // staged and unlocked; the next tick in the window reboots
+			return nil // the next tick in the window tries again
 		}
 	}
 	rec := &ApplyRecord{Digest: h.Status.Staged.Digest(), From: h.Status.Booted.Digest(), At: a.cfg.Now(), Result: "pending"}
@@ -858,35 +856,44 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	// the window», would be installed again and again (BUG-392).
 	a.mu.Lock()
 	before := a.st
+	locked := a.locked(h.Status.Staged)
 	a.st.PendingApply, a.st.PendingDigest = false, ""
 	a.st.Downloaded = ""
 	a.st.LastApply = rec
 	a.saveState()
 	a.mu.Unlock()
-	snap, err := a.snapshotVar(ctx, h)
-	a.mu.Lock()
-	if err != nil {
-		a.st.PendingApply, a.st.PendingDigest, a.st.LastApply = before.PendingApply, before.PendingDigest, before.LastApply
+	restore := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.st.PendingApply, a.st.PendingDigest = before.PendingApply, before.PendingDigest
+		a.st.Downloaded, a.st.LastApply = before.Downloaded, before.LastApply
 		a.saveState()
-		a.mu.Unlock()
-		return err // staged stays; nothing reboots without the snapshot
 	}
+	snap, err := a.snapshotVar(ctx, h)
+	if err != nil {
+		restore()
+		return err // nothing reboots without the snapshot
+	}
+	a.mu.Lock()
 	rec.VarSnapshot = snap
 	a.saveState()
 	a.mu.Unlock()
+	// Last of all: an unlocked version is installed by any restart, also by
+	// one that somebody asks for while the snapshot is not there (BUG-892).
+	if locked {
+		if err := a.bootc.Unlock(ctx); err != nil {
+			if snap != "" {
+				// This boot is not a try of the new version.
+				if err := a.cfg.VarSnap.Confirm(ctx); err != nil {
+					a.log.Warn("the mark of the update stays", "err", err)
+				}
+			}
+			restore()
+			return err
+		}
+	}
 	a.log.Info("rebooting into the update", "digest", rec.Digest, "version", rec.Version, "auto", auto)
 	return a.reboot.Reboot(ctx)
-}
-
-// unlock lets the next restart install the downloaded version.
-func (a *Agent) unlock(ctx context.Context) error {
-	if err := a.bootc.Unlock(ctx); err != nil {
-		return err
-	}
-	a.mu.Lock()
-	a.st.Downloaded = "" // unlocked: from now on a normal staged deployment
-	a.mu.Unlock()
-	return nil
 }
 
 // forgetWindow: «install now» was pressed for the version asked for in the
@@ -1033,6 +1040,7 @@ func (a *Agent) Rollback(reboot bool) (Operation, error) {
 		a.mu.Lock()
 		a.st.PendingApply, a.st.PendingDigest = false, ""
 		a.st.Downloaded = ""
+		a.st.LeftByHand = h.Status.Booted.Digest()
 		a.saveState()
 		a.mu.Unlock()
 		if reboot {

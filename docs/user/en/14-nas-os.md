@@ -121,7 +121,7 @@ The Kinolune server is already running on this system and has no sign-in of its 
 |---|---|---|
 | `Media` | films, shows and music for the Kinolune server | every user of the system |
 | `Users/<name>` | a personal folder | only that user |
-| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone |
+| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone; one person gets at most a third of the disk, or as much as the copies already take |
 
 Connecting:
 
@@ -129,7 +129,7 @@ Connecting:
 - **Windows:** type `\\kinolune.local` in File Explorer's address bar.
 - **Linux:** `smb://kinolune.local` in the file manager.
 
-Use the name and password of a user of the system. The folders don't open without a password; reading `Media` without one can be turned on in the admin page (Shared folders).
+Use the name and password of a user of the system. The folders don't open without a password; reading `Media` without one can be turned on in the admin page (Shared folders). Windows 11 may then sign in as a guest and not see the other folders: save the name and password on that computer with `cmdkey /add:kinolune.local /user:NAME /pass`.
 
 New users are added in the admin page → Users: each gets their own folder and access to `Media`.
 
@@ -204,7 +204,7 @@ In the admin page → Updates:
 - **Check**, **Download**, **Install now** or **in the maintenance window**.
 - **Channel:** `stable` (default) or `beta` (gets new things earlier).
 - **On its own:** `only tell me`, `download` or `install in the maintenance window` (by default at night, 03:00–05:00).
-- **Roll back:** return to the previous version. Your files, users and settings stay.
+- **Roll back:** return to the previous version. Your files stay. Settings will be as they were before the update: people, passwords, storages and containers added later have to be added again.
 
 The system never restarts on its own while someone is watching on the server, even paused: it waits for the next window.
 

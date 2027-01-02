@@ -15,6 +15,10 @@ ExecStart=/usr/libexec/alpha/alpha-admin-priv -ops storage -timeout 300s
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
+# One unit for each request: "Started" and "Deactivated" of systemd would fill
+# the journal (BUG-875). What the helper itself says is a notice, so it stays.
+SyslogLevel=notice
+LogLevelMax=notice
 RuntimeMaxSec=360
 NoNewPrivileges=yes
 # /usr and /boot read-only; /etc (mdadm.conf, units), /var, /run writable.

@@ -167,6 +167,9 @@ func (s *Server) rollbackSubvolume(w http.ResponseWriter, r *http.Request, sess 
 
 func (s *Server) backups(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	if resp, ok := s.ask(w, r, sess, s.Backups, privhelper.Request{Op: privhelper.OpBackups}, false); ok {
+		if resp.Backups != nil {
+			s.rememberCopies(resp.Backups)
+		}
 		writeJSON(w, http.StatusOK, resp.Backups)
 	}
 }
@@ -300,6 +303,7 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request, sess *auth
 	}
 	b.RecoveryKey = ""
 	if resp, ok := s.ask(w, r, sess, s.Backups, b.request(privhelper.OpBackupCreate, ""), true); ok {
+		s.forgetCopies()
 		// The key is shown once: it is neither logged nor kept.
 		writeJSON(w, http.StatusCreated, map[string]any{"target": resp.Backup, "recovery_key": resp.RecoveryKey})
 	}
@@ -311,6 +315,7 @@ func (s *Server) connectBackup(w http.ResponseWriter, r *http.Request, sess *aut
 		return
 	}
 	if resp, ok := s.ask(w, r, sess, s.Backups, b.request(privhelper.OpBackupConnect, ""), true); ok {
+		s.forgetCopies()
 		writeJSON(w, http.StatusCreated, map[string]any{"target": resp.Backup})
 	}
 }
@@ -332,6 +337,7 @@ func (s *Server) deleteBackup(w http.ResponseWriter, r *http.Request, sess *auth
 	}
 	if _, ok := s.ask(w, r, sess, s.Backups, privhelper.Request{Op: privhelper.OpBackupDelete, ActorPassword: p.AdminPassword,
 		Backup: &privhelper.BackupRequest{ID: r.PathValue("id")}}, true); ok {
+		s.forgetCopies()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
