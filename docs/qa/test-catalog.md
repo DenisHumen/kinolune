@@ -3407,7 +3407,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 | VARSNAP-01 | «Обновить сейчас» (POST /v1/update/apply) → перед перезагрузкой в @var-snapshots/ появляется read-only снапшот и pending.json; в /v1/status — last_apply.var_snapshot; хранятся 3 последних | — | — | — | — | — | — | — | 🤖 |
 | VARSNAP-02 | Новая версия загрузилась и прошла проверки (boot-complete.target) → маркер снят; ручной откат ОС после этого /var не трогает | — | — | — | — | — | — | — | 🤖 |
 | VARSNAP-03 | Новая версия загрузилась, изменила базу медиасервера, ОС откатилась → после загрузки старой версии база как до обновления, медиасервер старой версии отвечает; /var неудачного обновления лежит в @var-snapshots/<время>-replaced; в /v1/status — var_snapshots.last_restore | — | — | — | — | — | — | — | 🤖 |
-| VARSNAP-04 | Снапшот не удался (нет места на корне) → перезагрузки нет, обновление остаётся staged, ошибка в update.last_error | — | — | — | — | — | — | — | 🤖 |
+| VARSNAP-04 | Снапшот не удался (нет места на корне) → перезагрузки нет, обновление остаётся скачанным и заблокированным (`downloaded`), ошибка в update.last_error | — | — | — | — | — | — | — | 🤖 |
 | VARSNAP-05 | Настоящий откат greenboot (обновление с проваленной проверкой required.d) на реальном NAS → ОС и база вернулись, данные пула не тронуты | — | — | — | — | — | — | — | ⬜ |
 
 Автотесты: VARSNAP-01…04 — `distro/updated/src/varsnap/tests.rs`, `distro/updated/src/agent/tests/var.rs` (`a_snapshot_before_the_restart_and_the_marker_after_it`, `no_restart_without_the_snapshot` и др.); VARSNAP-01, VARSNAP-03 — QEMU, шаг 7 `distro/tests/vm-install.sh` (установка с `@var`, применение через агент, откат `bootc rollback` вместо greenboot).

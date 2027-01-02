@@ -22,6 +22,8 @@ struct Fs {
     read_only: BTreeSet<PathBuf>,
     mounted: i32,
     full: bool,
+    /// btrfs refuses to delete it.
+    stuck: Option<PathBuf>,
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -70,7 +72,11 @@ impl Btrfs for Folders {
         Ok(())
     }
     async fn delete(&self, _: &CancellationToken, path: &Path) -> Result<(), String> {
-        self.0.lock().unwrap().read_only.remove(path);
+        let mut f = self.0.lock().unwrap();
+        if f.stuck.as_deref() == Some(path) {
+            return Err("in use".into());
+        }
+        f.read_only.remove(path);
         fs::remove_dir_all(path).map_err(|e| e.to_string())
     }
 }
@@ -283,6 +289,36 @@ async fn a_healthy_update_leaves_one_snapshot() {
     HOUR.set(HOUR.get() + 31 * 24);
     let own = e.update().await;
     assert_eq!(e.names().await, [own]);
+}
+
+/// To the hour: what a failed update left stays for thirty days, not less.
+#[tokio::test]
+async fn a_replaced_var_stays_for_thirty_days() {
+    for (hours, stays) in [(30 * 24 - 1, true), (30 * 24, false)] {
+        let e = Env::new();
+        let replaced = e.failed_update().await; // an hour ago
+        HOUR.set(HOUR.get() - 1 + hours);
+        // The update is prepared an hour before it is confirmed.
+        HOUR.set(HOUR.get() - 1);
+        e.update().await;
+        let there = e.names().await.contains(&replaced);
+        assert_eq!(there, stays, "after {hours} hours");
+    }
+}
+
+/// One that cannot be deleted stays with its description. The update is
+/// confirmed all the same, and the others go.
+#[tokio::test]
+async fn a_snapshot_that_cannot_be_deleted_stops_nothing() {
+    let e = Env::new();
+    let stuck = e.prepare().await.unwrap();
+    e.prepare().await.unwrap();
+    e.fs.0.lock().unwrap().stuck = Some(e.top(&format!("@var-snapshots/{stuck}")));
+    let own = e.update().await;
+    assert_eq!(e.names().await, [stuck.as_str(), own.as_str()]);
+    assert!(e.top(&format!("@var-snapshots/{stuck}.json")).exists());
+    assert!(e.state().await.pending.is_none());
+    assert_eq!(e.mounted(), 0);
 }
 
 /// Without its description nobody knows how old it is: it is not deleted.

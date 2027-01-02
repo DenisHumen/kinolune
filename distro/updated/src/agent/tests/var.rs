@@ -96,6 +96,8 @@ async fn a_failed_unlock_takes_the_mark_back() {
         (0, Phase::Downloaded, true)
     );
     assert!(st.last_apply.is_none() && st.update.last_error.is_some());
+    // The request is still about this version, not about any that comes next.
+    assert_eq!(e.a.lock().st.pending_digest, V2.digest);
     assert_eq!(e.var().confirms.load(SeqCst), 1);
     assert!(st.var_snapshots.unwrap().pending.is_none());
 }
@@ -110,4 +112,16 @@ async fn a_disk_without_the_layout_still_updates() {
     let st = e.status().await;
     assert!(e.reboots() == 1 && st.var_snapshots.is_none());
     assert_eq!(st.last_apply.unwrap().var_snapshot, "");
+}
+
+/// Nothing was marked, so there is nothing to take back.
+#[tokio::test]
+async fn a_failed_unlock_without_a_snapshot() {
+    let e = Env::with_var().await;
+    *e.var().fails.lock().unwrap() = Some(|| varsnap::Error::NoLayout(": test".into()));
+    e.fb.publish(REF, V2);
+    e.fb.set_fail(UNLOCK, "no");
+    e.install_now().await;
+    assert_eq!((e.reboots(), e.phase().await), (0, Phase::Downloaded));
+    assert_eq!(e.var().confirms.load(SeqCst), 0);
 }

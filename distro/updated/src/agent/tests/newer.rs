@@ -138,6 +138,10 @@ async fn a_staged_version_is_not_replaced() {
     e.fb.publish(REF, V3);
     e.check().await;
     e.expect(Phase::Staged, V2, V2.digest).await;
+    // The night installs it. It is unlocked already: bootc refuses to do that
+    // twice, and then the machine would never restart.
+    e.tick_at(next_day(3, 0)).await;
+    assert_eq!((e.reboots(), e.fb.booted()), (1, V2.digest));
 }
 
 /// The other channel is staged: what the old one offers is not newer.

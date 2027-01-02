@@ -205,6 +205,23 @@ async fn a_rollback_by_hand_holds() {
     assert_eq!(result(&e).await, Outcome::RolledBack);
 }
 
+/// A person left one version by hand before; now another one fails its checks.
+/// That one did not work.
+#[tokio::test]
+async fn a_failure_after_a_rollback_by_hand_is_a_failure() {
+    let mut e = Env::new().await;
+    e.a.lock().st.left_by_hand = V3.digest.into();
+    e.at_restart(Restart::ComesBack);
+    e.fb.publish(REF, V2);
+    e.nights(1).await;
+    let last = e.status().await.last_apply.unwrap();
+    assert_eq!(
+        (last.digest.as_str(), last.result),
+        (V2.digest, Outcome::NotBooted)
+    );
+    assert_eq!(e.a.lock().st.left_by_hand, V3.digest, "the note is read");
+}
+
 /// The power went away before the update was written: nothing failed, the next
 /// night tries again.
 #[tokio::test]
