@@ -254,3 +254,23 @@ Plasma 6.8.4 in a container, pictures `docs/screenshots/progress/dsn-078/step3-*
 | The list and the keyboard | One stop of Tab, arrows inside, Up opens the windows |
 | Distance of popups | The lists stand 8 over the panel, the popup of an applet 16: Plasma adds the 8 of the shadow inside our window |
 | At rest and while a film plays | No frames; Plasma and KWin 0.1 % each, one question to the player a minute |
+
+## 22. What came of the state, the clock and TV mode (2027-01-02)
+Plasma 6.8.4 in a container; sound, powerdevil, the notification manager and KWrite are real, network and Bluetooth are mocks. Pictures: `docs/screenshots/progress/dsn-078/step3-status-*`. What speaks to what: `distro/desktop/README.md`.
+
+| Design | Truth |
+|---|---|
+| Sizes, order and texts of sections 8 to 10 | As drawn, also on the islands, in the light theme, in Breeze and at 300 % |
+| "Watching: Anna's phone, bedroom" | Only how many: the server tells the computer a number without signing in, no names. Names need a change in the server |
+| The number on the panel every 30 s | Once a minute, and only while the server runs here: the rule of one timer a minute |
+| A tray host of our own (T) | Not needed. The tray of Plasma stays in the panel unseen and our list asks it. It also brings up the notices: without it nothing would pop up. It costs 2 MB more than the stock tray and clock alone |
+| The system asks about each document (T) | True with KWrite, two documents. But Plasma itself ends the session two minutes after the question and loses what was not answered. So the block closes the programs first and leaves only when none is open; no answer or "Cancel" means staying |
+| Calendar of Plasma | The month is counted by ourselves (20 lines): no holidays and no calendars of accounts |
+| Super+A, Super+N (T) | Both open their popups in the test. Plasma's switcher of activities also asks for Super+A when it is loaded; whether the two meet in a full session is not tried |
+| Brightness 0 | Stops at the darkest step, not at dark |
+| Notices | A swipe takes one away, a cross with the pointer; the answer field of a messenger is only in the notice that pops up, not in the list |
+| Less height | The programs go under one line, then the popup scrolls: seen at 1024x600 |
+| At rest | No frames and 0.0 % of the processor in 30 s |
+
+Not tried: real Wi-Fi and Bluetooth, a refused password, a battery that charges, a finger, a screen reader that speaks, a program with a real tray menu, several screens.
+

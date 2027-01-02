@@ -10,6 +10,9 @@ PanelHost 1.0 PanelHost.qml
 PanelText 1.0 PanelText.qml
 PanelView 1.0 PanelView.qml
 PopupFrame 1.0 PopupFrame.qml
+Press 1.0 Press.qml
+PushButton 1.0 PushButton.qml
+Speech 1.0 speech.js
 Ring 1.0 Ring.qml
 ViewPicture 1.0 ViewPicture.qml
 Well 1.0 Well.qml

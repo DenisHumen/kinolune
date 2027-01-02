@@ -12,9 +12,12 @@
 #   --size 1920x1080   real pixels of the screen      --scale 1       100 %, 1.5, 3 ...
 #   --theme dark       dark, light, breeze            --lang ru       ru, uk, en
 #   --blur on          on, off (off is a computer without 3D)
-#   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them
+#   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them;
+#                      home: a computer at home, with a server two people watch from, brightness,
+#                      programs in the tray, two keyboard layouts and no battery
 #   --without ID,...   without these applets of ours, to see what the layout puts there; also
-#                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module)
+#                      "module" (our C++ part), "glass" (our effect of KWin), "qml" (our QML module), and
+#                      "qml:org/kde/plasma/private/volume": a module of Plasma
 #   --glass auto       auto, clear, matte, solid      --view panel    the view to begin with
 #   --film             a film slot that only stands there, until the real block is built
 #   --pace 1           0.1: the motion ten times slower, for "film"
@@ -26,7 +29,7 @@
 #
 # Steps (tests/panel/steps.py has them all):
 #   "window org.mozilla.firefox max"  "window app.kinolune 96,72,1120x736 /tree/x.png"
-#   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"
+#   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"  "press @kwrite Discard"
 #   "view islands"  "glass matte"  "wall KinoluneCrescent"  "film NAME SECONDS"  "cost NAME SECONDS [go]"  "pixel X,Y"
 #   "badge org.mozilla.firefox count=3"  "player NAME title=Sintel length=888 at=400"  "drag 900,-36 1000,-36"
 #   "state title=Sintel part=0.4 minutes=8 picture=/tree/x.jpg"  "state ready"  "state empty"  "state child"

@@ -146,7 +146,11 @@ ContainmentItem {
             property bool low: false
             property var view: null
 
-            readonly property bool shown: applet !== null && applet.Plasmoid.status !== PlasmaCore.Types.HiddenStatus
+            // The tray of Plasma behind our state: it knows the programs that live in a tray, brings
+            // up the notices and the clipboard, and opens what our block hands over to it. It lies
+            // where the block lies, unseen, so that its popups come up there.
+            readonly property Item before: applet?.Plasmoid.pluginName === "org.kde.plasma.systemtray" ? root.slots.find(s => s !== slot && s.role === "state" && s.block && s.shown) ?? null : null
+            readonly property bool shown: applet !== null && applet.Plasmoid.status !== PlasmaCore.Types.HiddenStatus && before === null
             readonly property var block: applet?.block?.sizes?.length > 0 ? applet.block : null // Block.qml of our module
             readonly property bool fills: applet !== null && (applet.Plasmoid.constraintHints & Plasmoid.CanFillArea)
             readonly property real edge: fills ? 0 : Math.max(0, Math.min(4, (root.height - 22) / 2))
@@ -162,6 +166,8 @@ ContainmentItem {
 
             visible: shown
             height: stage.height
+            Binding { target: slot; property: "x"; value: slot.before?.x ?? 0; when: slot.before !== null; restoreMode: Binding.RestoreNone }
+            Binding { target: slot; property: "width"; value: slot.before?.width ?? 0; when: slot.before !== null; restoreMode: Binding.RestoreNone }
 
             onLevelChanged: if (block) block.level = level
             onLowChanged: if (block) block.low = low
