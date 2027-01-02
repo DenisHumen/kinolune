@@ -120,8 +120,6 @@ void main() {
     await settle(t, 6);
     await t.enterText(find.byType(EditableText).last, 'Beach');
     await settle(t, 2);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle(t, 6);
     for (final key in ['personal-lock-none', 'personal-lock-ok']) {
       Focus.of(
         t.element(
