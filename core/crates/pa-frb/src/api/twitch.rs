@@ -42,9 +42,6 @@ const PROFILE: i64 = 1;
 /// File in the data dir with the user id of the signed-in account (not a
 /// secret: the tokens are in the secret store).
 const ACCOUNT_FILE: &str = "twitch-account";
-/// Present while this device shares its Twitch sign-in with a family
-/// (written by `CoreTwitchAuthSync::reconcile`, BUG-108).
-pub(crate) const FAMILY_FILE: &str = "twitch-family";
 
 /// What went wrong; Dart receives it as an exception.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -751,7 +748,7 @@ impl CoreTwitch {
         let shared = self
             .data_dir
             .as_ref()
-            .is_some_and(|d| d.join(FAMILY_FILE).exists());
+            .is_some_and(|d| d.join(pa_ffi::twitch_family::FAMILY_FILE).exists());
         if let (true, Some(Api::Signed(api))) = (shared, &self.api) {
             api.auth().hold_refresh_without_sync(true);
             return true;
@@ -1800,11 +1797,12 @@ mod tests {
     fn awaiting_the_family_is_not_a_network_error() {
         // BUG-108: the app must not say «no connection» while another
         // device's renewed sign-in is on its way.
-        let e: TwitchApiError = tw::AuthError::AwaitingSync.into();
+        let e: TwitchApiError =
+            pa_ffi::twitch_family::FamilyAuthError::from(tw::AuthError::AwaitingSync).into();
         assert_eq!(e.kind, TwitchErrorKind::AwaitingSync);
         assert_eq!(e.code, "awaiting_sync");
         let sync: super::super::twitch_auth_sync::TwitchAuthSyncError =
-            tw::AuthError::AwaitingSync.into();
+            pa_ffi::twitch_family::FamilyAuthError::from(tw::AuthError::AwaitingSync).into();
         assert_eq!(sync.code, "awaiting_sync");
         let net: TwitchApiError = tw::AuthError::Transport("down".into()).into();
         assert_eq!(net.code, "network");
@@ -1825,7 +1823,7 @@ mod tests {
             .unwrap()
         };
         assert!(!open().hold_shared_refresh(), "no family: refresh as usual");
-        std::fs::write(dir.path().join(FAMILY_FILE), b"1").unwrap();
+        std::fs::write(dir.path().join(pa_ffi::twitch_family::FAMILY_FILE), b"1").unwrap();
         assert!(open().hold_shared_refresh());
     }
 

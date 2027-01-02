@@ -38,6 +38,7 @@ struct NoticeSources: ViewModifier {
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
                 while !Task.isCancelled {
+                    await twitch.takeShared()
                     try? await Task.sleep(for: Self.twitchEvery)
                     if !Task.isCancelled, twitch.account != nil { await twitch.refresh() }
                 }

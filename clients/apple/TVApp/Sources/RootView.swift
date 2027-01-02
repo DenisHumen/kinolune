@@ -78,7 +78,9 @@ struct RootView: View {
         // TV-008: the family's sync and scans on this TV.
         .task(id: browse.phase) {
             guard browse.phase == .ready else { return }
-            setup.onLibraryChanged = { [weak setup, browse, music, profiles, away = plus.away] in
+            setup.onLibraryChanged = { [weak setup, browse, music, profiles, away = plus.away, twitch] in
+                // BUG-908: a sign-in to Twitch may have come with it.
+                Task { await twitch.takeShared() }
                 // SUB-053: an own server may have come with it.
                 Task { await away.sourcesChanged() }
                 await browse.load(keepOrder: setup?.filling == true)
@@ -91,6 +93,7 @@ struct RootView: View {
             plus.away.onReachable = { [setup] in Task { await setup.tryAgain() } }
             // BUG-806: what was watched meanwhile comes and goes at once.
             plus.away.onNetwork = { [cloud = plus.cloud] in cloud.networkChanged() }
+            if let library = browse.library { Task { await twitch.share(with: library) } }
             Task { await plus.away.open(setup.service) }
             Task { await plus.cloud.open(setup.service) }
             await keepFresh()

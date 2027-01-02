@@ -71,6 +71,16 @@ final class FixtureTwitch: TwitchBrowsing, @unchecked Sendable {
 
     func cancelLogin() {}
     func signOut() throws { lock.withLock { login = nil } }
+    /// The account of another device, for ``takeSharedSignIn()`` (tests).
+    var elsewhere: String?
+    private var shares = false
+    func shareSignIn(with _: LibraryBrowsing) throws { lock.withLock { shares = true } }
+    func takeSharedSignIn() throws -> String? {
+        lock.withLock {
+            if shares, let elsewhere { login = elsewhere }
+            return login
+        }
+    }
 
     func home() throws -> TwitchHome {
         let signedIn = account != nil

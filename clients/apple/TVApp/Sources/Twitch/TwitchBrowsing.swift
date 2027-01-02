@@ -18,7 +18,13 @@ protocol TwitchBrowsing: Sendable {
     func startLogin() throws -> TwitchLogin
     func pollLogin() throws -> String?
     func cancelLogin()
+    /// Here only, while other devices of the family use the sign-in.
     func signOut() throws
+    /// BUG-908: one sign-in for the devices of the family, over the sync of
+    /// `library`.
+    func shareSignIn(with library: LibraryBrowsing) throws
+    /// Takes the sign-in of another device, or a sign-out; the account then.
+    func takeSharedSignIn() throws -> String?
     func home() throws -> TwitchHome
     func channel(name: String) throws -> TwitchChannel?
     func search(_ query: String) throws -> [TwitchChannel]
@@ -88,6 +94,11 @@ final class CoreTwitch: TwitchBrowsing, @unchecked Sendable {
     func pollLogin() throws -> String? { try service.pollLogin() }
     func cancelLogin() { service.cancelLogin() }
     func signOut() throws { try service.signOut() }
+    func shareSignIn(with library: LibraryBrowsing) throws {
+        if let core = library as? CoreLibrary { try service.shareSignIn(library: core.browser) }
+    }
+
+    func takeSharedSignIn() throws -> String? { try service.takeSharedSignIn() }
     func home() throws -> TwitchHome { try service.home() }
     func channel(name: String) throws -> TwitchChannel? { try service.channel(name: name) }
     func search(_ query: String) throws -> [TwitchChannel] { try service.search(query: query) }

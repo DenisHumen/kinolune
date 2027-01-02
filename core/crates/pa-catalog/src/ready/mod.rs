@@ -382,6 +382,10 @@ impl Catalog {
             return Ok(0);
         }
         self.ready_apply(conn, source_id)?;
+        // BUG-906: episodes that say nothing but a number are a show only in
+        // their folder. What came in parts is looked at again as a whole.
+        pa_scanner::analyze_known(conn, source_id)?;
+        replan(conn, source_id)?;
         crate::recognize::run(conn, source_id, &mut |_, _| {})?;
         pa_library::search::sync(conn)?;
         store.set_shown(source_id)?;
@@ -477,20 +481,7 @@ impl Catalog {
         if !store.laid(source_id)? {
             return Ok(());
         }
-        let files: Vec<pa_library::fingerprints::Moved> = conn
-            .prepare(
-                "SELECT id, path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL",
-            )?
-            .query_map([source_id], |r| {
-                let path: String = r.get(1)?;
-                Ok(pa_library::fingerprints::Moved {
-                    file_id: r.get(0)?,
-                    from_path: path.clone(),
-                    to_path: path,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        crate::recognize::replan_moved(conn, source_id, &files)?;
+        replan(conn, source_id)?;
         store.set_laid(source_id, false)
     }
 
@@ -612,6 +603,23 @@ impl Catalog {
         let answers = cache.put_newer(&answers).map_err(cache_error)?;
         Ok((facts, answers))
     }
+}
+
+/// Plans every file of the source again by what its folders say now.
+fn replan(conn: &mut Connection, source_id: i64) -> Result<(), Error> {
+    let files: Vec<pa_library::fingerprints::Moved> = conn
+        .prepare("SELECT id, path FROM files WHERE source_id = ?1 AND missing_since_ms IS NULL")?
+        .query_map([source_id], |r| {
+            let path: String = r.get(1)?;
+            Ok(pa_library::fingerprints::Moved {
+                file_id: r.get(0)?,
+                from_path: path.clone(),
+                to_path: path,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    crate::recognize::replan_moved(conn, source_id, &files)?;
+    Ok(())
 }
 
 fn cache_error(e: pa_metadata::cache::CacheError) -> Error {
