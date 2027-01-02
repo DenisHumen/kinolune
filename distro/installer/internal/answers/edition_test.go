@@ -3,6 +3,7 @@
 package answers
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,17 @@ func TestDesktopDefaults(t *testing.T) {
 	}
 	if _, err := LoadFor(strings.NewReader(strings.Replace(desktopAnswers, `"desktop"`, `"server"`, 1)), EditionDesktop); err == nil {
 		t.Error("server answers on a Desktop medium")
+	}
+}
+
+func TestDesktopExample(t *testing.T) {
+	f, err := os.Open("../../examples/answers-desktop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if a, err := LoadFor(f, EditionDesktop); err != nil || !a.Desktop() {
+		t.Errorf("%+v %v", a, err)
 	}
 }
 

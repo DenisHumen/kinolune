@@ -41,10 +41,8 @@ const (
 	scrDone
 	scrSave
 	scrKey
+	scrDesk // Desktop only: between the user and the network
 )
-
-// wizardSteps is the number of question screens (language .. summary).
-const wizardSteps = int(scrSummary) + 1
 
 // MinPasswordLen is the shortest admin password the TUI accepts.
 const MinPasswordLen = 8
@@ -65,6 +63,9 @@ type Options struct {
 	BIOS bool
 	// Lang preselects the language ("uk", "en", "ru"); default uk.
 	Lang string
+	// Edition is the one on the medium: answers.EditionServer ("" too) or
+	// answers.EditionDesktop.
+	Edition string
 	// Base pre-fills the answers (a saved answer file for a repeat install)
 	// and carries the fields the TUI does not ask (image, SSH keys, kernel args).
 	Base *answers.Answers
@@ -110,6 +111,10 @@ type Model struct {
 	forms   map[screen]*kit.Form
 	ifaces  []Iface
 	confirm textinput.Model
+
+	// The choices of scrDesk, and what was suggested there.
+	keyboards, zones []string
+	suggested        [2]string
 
 	raw   *answers.Answers // as the user gave them (saved for repeat installs)
 	final *answers.Answers // with defaults, validated: what is installed
@@ -288,7 +293,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.langKey(k)
 	case scrDisk:
 		return m.diskKey(k)
-	case scrLayout, scrHost, scrUser, scrNet:
+	case scrLayout, scrHost, scrUser, scrNet, scrDesk:
 		return m.formKey(k)
 	case scrSummary:
 		return m.summaryKey(k)
@@ -349,7 +354,7 @@ func (m *Model) chooseDisk(path string) error {
 	}
 	// Another disk: what fits it. Not over an answer file, and not over what
 	// was typed for this disk.
-	if m.opt.Base == nil && (m.target == nil || m.target.Path != d.Path || m.target.Size != d.Size) {
+	if m.opt.Base == nil && !m.desktop() && (m.target == nil || m.target.Path != d.Path || m.target.Size != d.Size) {
 		data, root := install.Suggest(d.Size)
 		m.forms[scrLayout].Get("data").On = data
 		m.forms[scrLayout].Get("root").In.SetValue(strconv.Itoa(root))
@@ -372,7 +377,7 @@ func (m *Model) diskKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.msg = err.Error()
 			return m, nil
 		}
-		m.scr = scrLayout
+		m.scr = m.beside(1)
 		m.focusForm()
 	default:
 		m.diskIdx = kit.Move(m.diskIdx, len(m.cands), k.String())
@@ -406,19 +411,20 @@ func (m *Model) buildForms() {
 	if b.Disk.DataPool != "" {
 		pool = b.Disk.DataPool
 	}
+	server := func() bool { return !m.desktop() }
 	layout := &kit.Form{Fields: []*kit.Field{
-		{ID: "data", Label: "layout.data", Kind: kit.Toggle, On: b.Disk.DataPartition},
+		{ID: "data", Label: "layout.data", Kind: kit.Toggle, On: b.Disk.DataPartition && server(), Show: server},
 		text(scrLayout, "root", "layout.root", root, false, dataOn),
 		text(scrLayout, "pool", "layout.pool", pool, false, dataOn),
 		{ID: "crypt", Label: "layout.crypt", Kind: kit.Toggle, On: b.Disk.Encrypt, Show: func() bool { return m.tpm || b.Disk.Encrypt }},
 	}}
 	host := b.Hostname
 	if host == "" {
-		host = answers.DefaultHostname
+		host = answers.HostnameOf(m.opt.Edition)
 	}
 	hostF := &kit.Form{Fields: []*kit.Field{text(scrHost, "hostname", "host.name", host, false, nil)}}
 	user := b.User.Name
-	if user == "" {
+	if user == "" && !m.desktop() { // there it is a person, not a role
 		user = "admin"
 	}
 	userF := &kit.Form{Fields: []*kit.Field{
@@ -458,6 +464,9 @@ func (m *Model) buildForms() {
 		netF.Get("iface").Sel = old[scrNet].Get("iface").Sel
 	}
 	m.forms = map[screen]*kit.Form{scrLayout: layout, scrHost: hostF, scrUser: userF, scrNet: netF}
+	if m.desktop() {
+		m.forms[scrDesk] = m.deskForm(b, old[scrDesk])
+	}
 }
 
 func (m *Model) focusForm() {
@@ -466,16 +475,13 @@ func (m *Model) focusForm() {
 	}
 }
 
-var nextScreen = map[screen]screen{scrLayout: scrHost, scrHost: scrUser, scrUser: scrNet, scrNet: scrSummary}
-var prevScreen = map[screen]screen{scrLayout: scrDisk, scrHost: scrLayout, scrUser: scrHost, scrNet: scrUser}
-
 func (m *Model) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	f := m.forms[m.scr]
 	vis := f.Visible()
 	cur := vis[f.Focus]
 	switch k.String() {
 	case "esc":
-		m.scr = prevScreen[m.scr]
+		m.scr = m.beside(-1)
 		m.focusForm()
 		return m, nil
 	case "up", "shift+tab", "down", "tab":
@@ -496,7 +502,7 @@ func (m *Model) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		m.scr = nextScreen[m.scr]
+		m.scr = m.beside(1)
 		if m.scr == scrSummary {
 			m.enterSummary()
 		} else {
@@ -546,6 +552,10 @@ func (m *Model) buildAnswers() *answers.Answers {
 		}
 	}
 	a.Language = Languages[m.lang].Code
+	if m.desktop() {
+		a.Edition = m.opt.Edition
+		m.deskAnswers(&a)
+	}
 	return &a
 }
 
@@ -555,6 +565,7 @@ var fieldRules = map[screen][]struct{ prefix, key, field string }{
 	scrLayout: {{"disk.root_size_gib", "err.root_size", "root"}, {"disk.data_pool", "err.data_pool", "pool"}},
 	scrHost:   {{"hostname", "err.hostname", "hostname"}},
 	scrUser:   {{"user.name", "err.user", "name"}, {"user.full_name", "err.full", "full"}},
+	scrDesk:   {{"keyboard", "err.keyboard", "keyboard"}, {"timezone", "err.timezone", "zone"}},
 	scrNet: {{"network.address", "err.address", "address"}, {"network.gateway", "err.gateway", "gateway"},
 		{"network.dns", "err.dns", "dns"}, {"network", "err.network", "mode"}},
 }
@@ -603,7 +614,7 @@ func (m *Model) enterSummary() {
 func (m *Model) summaryKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "esc":
-		m.scr = scrNet
+		m.scr = m.beside(-1)
 		m.focusForm()
 		return m, nil
 	case "enter":

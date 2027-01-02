@@ -16,7 +16,7 @@ let pages = 0; // number of the page shown: a late answer must not draw over ano
 
 const STEPS = [
   { draw: drawDisk, keys: ['disk', 'layout'] },
-  { draw: drawServer, keys: ['host', 'user', 'password'] },
+  { draw: drawServer, keys: ['host', 'user', 'password', 'desk'] },
   { draw: drawNet, keys: ['net'] },
   { draw: drawSummary, keys: ['confirm', 'other'] },
 ];
@@ -156,7 +156,10 @@ async function load() {
   if (!form) {
     let kept = {};
     try { kept = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { /* nothing kept */ }
-    form = { ...machine.defaults, ...kept, password: '', again: '', confirm: '' };
+    form = { ...machine.defaults, ...kept };
+    // The phone is in the same place as the computer.
+    if (hello.desktop && !form.timezone) form.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    form = { ...form, password: '', again: '', confirm: '' };
   }
   form.lang = hello.lang;
   if (!chosen()) form.disk = '';
@@ -209,7 +212,9 @@ function drawDisk() {
       rest.textContent = form.data ? t('layout.split', form.root_gib || 0, size(left), form.pool) : t('layout.whole', d.size);
     };
     tell();
-    layout.append(el('h2', {}, t('layout.title')), el('label', { className: 'check' }, box, el('span', {}, t('layout.data'))));
+    layout.append(el('h2', {}, t('layout.title')));
+    // Desktop: one system on the whole disk.
+    if (!hello.desktop) layout.append(el('label', { className: 'check' }, box, el('span', {}, t('layout.data'))));
     if (form.data) {
       layout.append(field(t('layout.root'), 'root_gib', { type: 'number', inputMode: 'numeric', min: 16 }, 'layout'), field(t('layout.pool'), 'pool', {}, 'layout'));
       layout.addEventListener('input', tell);
@@ -225,7 +230,7 @@ function drawDisk() {
   drawLayout();
   page(t('disk.title'), t('disk.intro'),
     machine.disks.length ? el('div', { role: 'radiogroup', 'aria-label': t('disk.title') }, machine.disks.map((d) => el('label', { className: 'disk' },
-      el('input', { type: 'radio', name: 'disk', checked: d.id === form.disk, onchange: () => { form.disk = d.id; if (machine.suggest) Object.assign(form, { data: d.data, root_gib: d.root_gib }); delete errors.disk; keep(); drawLayout(); } }),
+      el('input', { type: 'radio', name: 'disk', checked: d.id === form.disk, onchange: () => { form.disk = d.id; if (machine.suggest && !hello.desktop) Object.assign(form, { data: d.data, root_gib: d.root_gib }); delete errors.disk; keep(); drawLayout(); } }),
       el('span', {},
         el('b', {}, d.model),
         el('span', { className: 'soft small' }, [d.size, d.kind, d.name, d.serial ? `S/N ${d.serial}` : ''].filter(Boolean).join(', ')),
@@ -238,6 +243,27 @@ function drawDisk() {
       el('ul', { className: 'plain soft small' }, machine.blocked.map((b) => el('li', {}, `${b.title}: ${b.reason}`)))) : null,
     el('button', { type: 'button', className: 'link', onclick: busy(async () => { await load(); draw(0); }) }, t('web.refresh')),
     layout);
+}
+
+/** What opens at the start, the keyboard and the time zone (Desktop). */
+function desktopFields() {
+  const start = (value, label) => el('label', { className: 'check' },
+    el('input', { type: 'radio', name: 'start', checked: form.start === value, onchange: () => { form.start = value; keep(); } }),
+    el('span', {}, label));
+  const pick = (label, key, options) => {
+    const s = el('select', { onchange: () => { form[key] = s.value; keep(); } },
+      options.map(([value, name]) => el('option', { value, selected: value === form[key] }, name)));
+    return el('label', { className: 'field' }, el('span', {}, label), s);
+  };
+  const zones = [...new Set([...machine.zones, form.timezone])].sort();
+  return [
+    el('h2', {}, t('desk.title')),
+    el('p', { className: 'soft' }, t('desk.intro')),
+    el('div', { role: 'radiogroup', 'aria-label': t('desk.start') }, start('tv', t('desk.tv')), start('desktop', t('desk.desktop'))),
+    pick(t('desk.keyboard'), 'keyboard', machine.keyboards.map((k) => [k.value, k.name])),
+    el('p', { className: 'soft small' }, t('desk.switch')),
+    pick(t('desk.zone'), 'timezone', zones.map((z) => [z, z])),
+    errorOf('desk')];
 }
 
 function drawServer() {
@@ -256,7 +282,8 @@ function drawServer() {
     errorOf('user'),
     a, b,
     el('label', { className: 'check' }, see, el('span', {}, t('web.show_pw'))),
-    errorOf('password'));
+    errorOf('password'),
+    hello.desktop ? desktopFields() : null);
 }
 
 function drawNet() {
@@ -272,6 +299,7 @@ function drawNet() {
       field(t('net.address'), 'address', { placeholder: '192.168.1.20/24' }, 'net'),
       field(t('net.gateway'), 'gateway', { placeholder: '192.168.1.1' }, 'net'),
       field(t('net.dns'), 'dns', { placeholder: '192.168.1.1' }, 'net')] : null,
+    hello.desktop ? el('p', { className: 'soft small' }, t('net.cable_help')) : null,
     machine.ports.length > 1 ? el('label', { className: 'field' }, el('span', {}, t('net.iface')), port) : null,
     errorOf('net'));
 }
@@ -289,8 +317,12 @@ function drawSummary() {
       row('sum.disk', [d.model, d.size, d.name, d.serial ? `S/N ${d.serial}` : ''].filter(Boolean).join(', ')),
       row('sum.layout', form.data ? t('layout.split', form.root_gib, size(left), form.pool) : t('layout.whole', d.size)),
       form.encrypt ? row('sum.crypt', t('sum.crypt_on')) : null,
+      !form.encrypt && hello.desktop && !machine.tpm ? row('sum.crypt', t('sum.crypt_notpm')) : null,
       row('sum.host', form.hostname),
       row('sum.user', form.full_name ? `${form.user} (${form.full_name})` : form.user),
+      hello.desktop ? row('sum.start', t(form.start === 'desktop' ? 'desk.desktop' : 'desk.tv')) : null,
+      hello.desktop ? row('desk.keyboard', machine.keyboards.find((k) => k.value === form.keyboard)?.name ?? form.keyboard) : null,
+      hello.desktop ? row('desk.zone', form.timezone) : null,
       row('sum.net', `${net}, ${form.port ? t('sum.on', form.port) : t('net.any')}`)),
     el('div', { className: 'box' },
       hello.dry_run ? el('p', {}, t('sum.dryrun')) : el('p', { className: 'bad' }, t('sum.wipe', d.path)),
@@ -406,8 +438,10 @@ function drawDone(s) {
     el('h1', {}, t('done.title')),
     el('ol', {},
       el('li', {}, t('web.done1')),
-      el('li', {}, t('web.done2'), ...urls.flatMap((u) => [el('br'), el('a', { href: u }, u)])),
-      el('li', {}, t('web.done3', s.user))),
+      hello.desktop ? null : el('li', {}, t('web.done2'), ...urls.flatMap((u) => [el('br'), el('a', { href: u }, u)])),
+      hello.desktop
+        ? [s.start === 'desktop' ? 'web.done_desktop' : 'web.done_tv', 'web.done_password', 'web.done_wifi'].map((k) => el('li', {}, t(k, s.user)))
+        : el('li', {}, t('web.done3', s.user))),
     el('div', { className: 'actions' },
       powerButton('reboot', 'main'),
       powerButton('poweroff'),

@@ -360,7 +360,7 @@ func TestPageTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	known := tui.Texts("uk")
+	known := tui.Texts("uk", "")
 	for k, v := range pageTexts {
 		if known[k] != "" {
 			t.Errorf("%s is in both lists", k)
@@ -372,7 +372,7 @@ func TestPageTexts(t *testing.T) {
 			}
 		}
 	}
-	used := regexp.MustCompile(`'((?:web|disk|layout|host|user|net|sum|prog|keys|done|fail|bios|lang)\.[a-z_0-9]+)'`).FindAllStringSubmatch(string(js), -1)
+	used := regexp.MustCompile(`'((?:web|disk|layout|host|user|net|sum|prog|keys|done|fail|bios|lang|desk)\.[a-z_0-9]+)'`).FindAllStringSubmatch(string(js), -1)
 	if len(used) < 60 {
 		t.Errorf("only %d texts found", len(used))
 	}
