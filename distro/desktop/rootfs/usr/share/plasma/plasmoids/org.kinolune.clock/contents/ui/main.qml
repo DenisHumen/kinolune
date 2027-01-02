@@ -28,10 +28,10 @@ PlasmoidItem {
     readonly property bool still: quiet?.quiet ?? false
 
     readonly property var locale: Qt.locale()
-    readonly property string format: locale.timeFormat(Locale.ShortFormat)
-    readonly property bool halves: /a/i.test(format) // "8:47 PM"
-    readonly property string hours: now.toLocaleTimeString(locale, format.replace(/\s*a+p?\s*/i, "").trim())
-    readonly property string half: halves ? now.toLocaleTimeString(locale, "AP") : ""
+    // "20:47", or "8:47" and "PM" where a day has two halves.
+    readonly property string face: now.toLocaleTimeString(locale, locale.timeFormat(Locale.ShortFormat))
+    readonly property string hours: face.match(/\d+\D\d+/)?.[0] ?? face
+    readonly property string half: face.replace(hours, "").trim()
     readonly property string day: now.toLocaleDateString(locale, "dddd")
     readonly property string date: now.toLocaleDateString(locale, dayFirst ? "d MMMM" : "MMMM d")
     readonly property bool dayFirst: !/M.*d/.test(locale.dateFormat(Locale.ShortFormat))
@@ -57,7 +57,7 @@ PlasmoidItem {
 
     readonly property int markWidth: still ? 18 + 12 : unread > 0 ? Math.max(20, Math.ceil(badge.implicitWidth)) + 12 : 0
     Badge { id: badge; visible: false; size: 20; count: root.unread }
-    readonly property int timeWidth: Math.ceil(large.implicitWidth) + (halves ? Math.ceil(letters.implicitWidth) + 5 : 0)
+    readonly property int timeWidth: Math.ceil(large.implicitWidth) + (half !== "" ? Math.ceil(letters.implicitWidth) + 5 : 0)
     readonly property Block block: Block {
         // With the date, and the time alone.
         sizes: [28 + root.markWidth + root.dateWidth + 12 + root.timeWidth, 28 + root.markWidth + root.timeWidth]
@@ -117,8 +117,9 @@ PlasmoidItem {
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.timeWidth
                 spacing: 5
-                PanelText { id: face; role: "clock"; text: root.hours }
-                PanelText { anchors.baseline: face.baseline; text: root.half; visible: text !== "" }
+                PanelText { role: "clock"; text: root.hours }
+                // On one line with the feet of the digits.
+                PanelText { anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 5; text: root.half; visible: text !== "" }
             }
         }
     }

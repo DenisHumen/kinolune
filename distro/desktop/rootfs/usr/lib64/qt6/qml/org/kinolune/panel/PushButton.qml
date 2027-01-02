@@ -9,7 +9,8 @@ Press {
 
     property string text
     property bool main: false
-    readonly property color ink: main ? Kirigami.Theme.backgroundColor : Kirigami.Theme.textColor
+    readonly property bool silver: main && enabled
+    readonly property color ink: silver ? Kirigami.Theme.backgroundColor : Kirigami.Theme.textColor
 
     implicitWidth: Math.ceil(word.implicitWidth) + 32
     implicitHeight: 44
@@ -17,8 +18,8 @@ Press {
     name: text
     well.raised: true
     // A plate has no step of colour when it is silver: it gives way a little instead.
-    well.filled: main
-    well.opacity: main && containsPress ? 0.80 : main && containsMouse ? 0.90 : 1
+    well.filled: silver
+    well.opacity: silver && containsPress ? 0.80 : silver && containsMouse ? 0.90 : 1
 
     PanelText {
         id: word

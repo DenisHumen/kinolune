@@ -23,6 +23,8 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
 from PIL import Image  # noqa: E402
 
+Atspi.set_timeout(15000, 15000)  # milliseconds; the second while a program starts
+
 OUT = Path("/out")
 HERE = Path(__file__).parent
 SCALE = float(os.environ["SCALE"])
@@ -238,13 +240,13 @@ def plasma(script: str) -> str:
                 GLib.Variant("(s)", (script,))).unpack()[0]  # fmt: skip
 
 
-def accessible(node=None, depth: int = 0):
-    """Everything on the screen that a screen reader can name."""
+def accessible(node=None, depth: int = 0, program: str = "plasmashell"):
+    """Everything of a program on the screen that a screen reader can name."""
     if node is None:
         desktop = Atspi.get_desktop(0)
         for i in range(desktop.get_child_count()):
             app = desktop.get_child_at_index(i)
-            if app and app.get_name() == "plasmashell":
+            if app and app.get_name() == program:
                 yield from accessible(app)
         return
     try:
@@ -262,7 +264,10 @@ def accessible(node=None, depth: int = 0):
 
 
 def press(name: str) -> None:
-    for node, _ in accessible():
+    """A button of Plasma by its name, or of another program: @kwrite Discard"""
+    program, _, rest = name[1:].partition(" ") if name.startswith("@") else ("plasmashell", "", name)
+    name = rest
+    for node, _ in accessible(program=program):
         action = node.get_action_iface()
         if name.lower() in (node.get_name() or "").lower() and action and action.get_n_actions():
             action.do_action(0)
@@ -274,7 +279,7 @@ def names(filter_: str) -> None:
     still()
     for node, depth in accessible():
         name, role = node.get_name(), node.get_role_name()
-        if name and (not filter_ or filter_.lower() in name.lower()):
+        if name and filter_.lower() in f"{name} {node.get_description()}".lower():
             box = node.get_component_iface()
             where = box.get_extents(Atspi.CoordType.WINDOW) if box else None
             at = f"{where.x},{where.y} {where.width}x{where.height}" if where else ""

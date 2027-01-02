@@ -35,7 +35,10 @@ JS
 want="56"
 for part in launcher:kickoff film: '|' tasks:icontasks '|' status:systemtray clock:digitalclock tvmode:; do
     if [[ "${part}" == '|' ]]; then want+=" |"; continue; fi
-    if grep -q "^ *\"org.kinolune.${part%%:*}\"" "${LAYOUT}"; then want+=" ${part%%:*}"; elif [[ -n "${part#*:}" ]]; then want+=" ${part#*:}"; fi
+    if grep -q "^ *\"org.kinolune.${part%%:*}\"" "${LAYOUT}"; then
+        want+=" ${part%%:*}"
+        [[ "${part}" != status:* ]] || want+=" systemtray" # unseen behind ours, it knows the programs of other people
+    elif [[ -n "${part#*:}" ]]; then want+=" ${part#*:}"; fi
 done
 log "A new person"
 run new --lang ru "script /out/order.js" "names" "click -1,-1" "sleep 1" "click 1,-1" "sleep 1" "shot corner" "key Escape" \

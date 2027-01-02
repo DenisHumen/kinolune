@@ -26,7 +26,7 @@ Press {
 
     Loader {
         id: head
-        x: row.picture ? 4 : 8
+        x: 8
         anchors.verticalCenter: parent.verticalCenter
         active: row.sign !== "" || row.picture !== null
         width: active ? (row.picture ? 24 : 20) : 0
@@ -38,7 +38,7 @@ Press {
 
     Column {
         anchors.left: parent.left
-        anchors.leftMargin: head.active ? 40 : 12
+        anchors.leftMargin: head.active ? (row.picture ? 44 : 40) : 12
         anchors.right: side.visible ? side.left : parent.right
         anchors.rightMargin: side.visible ? 12 : row.end
         anchors.verticalCenter: parent.verticalCenter
@@ -48,7 +48,7 @@ Press {
     PanelText {
         id: side
         anchors.right: parent.right
-        anchors.rightMargin: tick.visible ? 34 : 4
+        anchors.rightMargin: tick.visible ? 34 : 8
         anchors.verticalCenter: parent.verticalCenter
         role: "second"
         visible: text !== ""

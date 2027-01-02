@@ -64,7 +64,7 @@ PopupFrame {
                 id: list
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredHeight: count === 0 ? 96 : Math.min(contentHeight, 4 * 78 + 3 * 8, popup.most - 28 - 12 - 56 - (popup.narrow ? month.implicitHeight + 20 : 0))
+                Layout.preferredHeight: count === 0 ? 96 : Math.min(contentHeight, 4 * 86 + 3 * 8, popup.most - 28 - 12 - 56 - (popup.narrow ? month.implicitHeight + 20 : 0))
                 Layout.minimumHeight: Layout.preferredHeight
                 model: popup.applet.history?.model ?? null
                 spacing: 8
@@ -84,7 +84,7 @@ PopupFrame {
                     visible: list.count === 0
                     spacing: 8
                     Glyph { Layout.alignment: Qt.AlignHCenter; name: "notification"; size: 24; color: Look.second(Kirigami.Theme.textColor) }
-                    PanelText { role: "second"; text: popup.say("empty") }
+                    PanelText { role: "second"; text: popup.say("empty"); Accessible.role: Accessible.StaticText; Accessible.name: text }
                 }
                 Rectangle {
                     parent: list

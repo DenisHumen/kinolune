@@ -40,8 +40,22 @@ PlasmoidItem {
             go();
         }
     }
+    // The programs close first, and only then the desktop. Left to itself Plasma ends the session
+    // two minutes after it asked about an unsaved document, and the document is lost; here nothing
+    // happens in that case: the person stays where the question is.
     function go() {
         expanded = false;
+        if (open > 0) {
+            leaving.restart();
+            programs.item.closeAll();
+        } else {
+            leave();
+        }
+    }
+    onOpenChanged: if (open === 0 && leaving.running) leave()
+    Timer { id: leaving; interval: 120000 }
+    function leave() {
+        leaving.stop();
         // The session asks nothing here: kinolune-session-select closes it in order.
         command.connectSource("/usr/bin/kinolune-session-select tv");
     }

@@ -19,16 +19,11 @@ Page {
         onActivated: page.screen.nightSet ? page.screen.holdNight() : page.host.settings("kcm_nightlight")
     }
 
-    PanelText {
-        Layout.fillWidth: true
-        role: "second"
-        wrapMode: Text.Wrap
-        text: page.host.say("nightText")
-    }
-    PanelText {
-        Layout.fillWidth: true
+    Hint { Layout.leftMargin: 0; text: page.host.say("nightText") }
+    Hint {
+        readonly property bool known: page.screen.nightSet && !page.screen.nightAlways && !page.screen.nightHeld && !isNaN(page.screen.nightNext.getTime())
+        Layout.leftMargin: 0
         Layout.topMargin: 12
-        visible: page.screen.nightSet && !page.screen.nightAlways && !page.screen.nightHeld && !isNaN(page.screen.nightNext.getTime())
-        text: visible ? page.host.say(page.screen.nightNow ? "nightUntil" : "nightFrom", page.host.time(page.screen.nightNext)) : ""
+        text: known ? page.host.say(page.screen.nightNow ? "nightUntil" : "nightFrom", page.host.time(page.screen.nightNext)) : ""
     }
 }

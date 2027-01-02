@@ -45,12 +45,8 @@ Page {
         chosen: page.notices.open
         onActivated: if (!page.notices.open) { const d = new Date(); d.setFullYear(d.getFullYear() + 1); page.notices.quietUntil(d); }
     }
-    PanelText {
-        Layout.fillWidth: true
+    Hint {
         Layout.topMargin: 12
-        Layout.leftMargin: 8
-        role: "second"
-        wrapMode: Text.Wrap
         text: page.notices.asked && !page.notices.open ? page.host.say("nowOn") + ": " + page.host.say("nightUntil", page.host.time(page.notices.until)).toLowerCase()
             : page.notices.duringFilms ? page.host.say("quietFilm") : ""
     }

@@ -64,7 +64,7 @@ tasks.writeConfig("launchers", [
 panel.addWidget("org.kde.plasma.panelspacer");
 
 if (ours("org.kinolune.status")) {
-    panel.addWidget("org.kinolune.status");
+    panel.addWidget("org.kinolune.status").globalShortcut = "Meta+A";
 }
 // Ours needs the tray of Plasma behind it (programs of other people, notices, the clipboard): our
 // panel keeps it out of sight, and shows it when our block does not load. One row of 22, as long
@@ -75,7 +75,7 @@ tray.writeConfig("scaleIconsToFit", false);
 tray.writeConfig("iconSpacing", 3); // a step of 34, as between the signs of the design
 
 if (ours("org.kinolune.clock")) {
-    panel.addWidget("org.kinolune.clock");
+    panel.addWidget("org.kinolune.clock").globalShortcut = "Meta+N";
 } else {
     var clock = panel.addWidget("org.kde.plasma.digitalclock");
     clock.currentConfigGroup = ["Appearance"];

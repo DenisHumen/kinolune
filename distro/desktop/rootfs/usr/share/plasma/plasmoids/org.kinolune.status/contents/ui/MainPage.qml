@@ -233,7 +233,8 @@ ColumnLayout {
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
-        TrayRows { Layout.fillWidth: true; host: page.host }
+        // The plates of the rows hang over the edge that the names stand on.
+        TrayRows { Layout.fillWidth: true; Layout.leftMargin: -4; Layout.rightMargin: -4; host: page.host }
         Item { Layout.preferredHeight: 8 }
     }
     Press {

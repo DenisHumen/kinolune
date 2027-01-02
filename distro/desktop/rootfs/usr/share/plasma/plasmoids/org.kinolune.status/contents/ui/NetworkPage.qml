@@ -25,6 +25,7 @@ Page {
         onActivated: page.net.toggle()
     }
 
+    onAskingChanged: if (asking === "") host.forceActiveFocus()
     Component.onCompleted: net.scan()
     Timer {
         interval: 10200 // as often as Plasma does it, and only while this list is on the screen
@@ -128,6 +129,16 @@ Page {
                     }
                     Keys.onEscapePressed: page.asking = ""
                 }
+                // Nobody sees what is typed, so the letters of the keyboard stand beside it.
+                Press {
+                    readonly property var layouts: page.host.backends.layouts
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    visible: (layouts?.letters ?? "") !== ""
+                    name: visible ? page.host.say("layout", layouts.list[layouts.current].longName) : ""
+                    onActivated: { layouts.choose((layouts.current + 1) % layouts.list.length); field.forceActiveFocus(); }
+                    PanelText { anchors.centerIn: parent; text: page.host.backends.layouts?.letters ?? "" }
+                }
                 PushButton {
                     implicitHeight: 36
                     main: true
@@ -138,12 +149,9 @@ Page {
             }
         }
     }
-    PanelText {
-        Layout.fillWidth: true
-        Layout.margins: 8
+    Hint {
+        Layout.topMargin: 8
         visible: list.count === 0 || (page.net.hasWifi && !page.net.wifiOn)
-        role: "second"
-        wrapMode: Text.Wrap
         text: page.net.flight ? page.host.say("flight") : page.net.hasWifi && !page.net.wifiOn ? page.host.say("wifiOff") : page.net.hasWifi ? page.host.say("searching") : page.host.say("noNetwork")
     }
 }

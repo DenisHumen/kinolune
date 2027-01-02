@@ -36,11 +36,10 @@ Page {
             onActivated: page.blue.press(model)
         }
     }
-    PanelText {
-        Layout.fillWidth: true
-        Layout.margins: 8
+    Hint {
+        Layout.topMargin: 8
+        Layout.bottomMargin: 8
         visible: list.count === 0
-        role: "second"
         text: page.host.say(page.blue.on ? "noDevices" : "off")
     }
     ListRow {

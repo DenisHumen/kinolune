@@ -39,7 +39,7 @@ PopupFrame {
         if (name !== "") {
             pages.setSource(name + "Page.qml", { host: popup });
         }
-        flick.contentY = 0;
+        flick.contentY = -4;
         popup.forceActiveFocus();
         fade.restart();
     }
@@ -58,7 +58,7 @@ PopupFrame {
             } else {
                 popup.page = "";
                 popup.failure = "";
-                flick.contentY = 0;
+                flick.contentY = -4;
             }
         }
     }

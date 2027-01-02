@@ -115,8 +115,8 @@ Press {
                 role: "second"
                 visible: text !== ""
                 text: notice.body
-                wrapMode: notice.unfolded ? Text.Wrap : Text.NoWrap
-                maximumLineCount: notice.unfolded ? 8 : 1
+                wrapMode: Text.Wrap
+                maximumLineCount: notice.unfolded ? 8 : 2
             }
             Rectangle { // a copy that goes on
                 Layout.fillWidth: true

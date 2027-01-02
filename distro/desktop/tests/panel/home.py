@@ -45,19 +45,13 @@ class Object(dbus.service.Object):
         return self.values.get(iface, {})
 
 
+class Display(Object):
+    @dbus.service.method(f"{SCREENS}.Display", in_signature="ius")
+    def SetBrightnessWithContext(self, value, flags, context) -> None:  # noqa: N802
+        screens.put("display0", value, "", context)
+
+
 class Screens(Object):
-    @dbus.service.method(SCREENS, in_signature="iu")
-    def AdjustBrightnessStep(self, step, flags) -> None:  # noqa: N802
-        print("brightness step", step, flush=True)
-
-    @dbus.service.method(SCREENS, in_signature="siu")
-    def SetBrightness(self, name, value, flags) -> None:  # noqa: N802
-        self.put(name, value, "", "")
-
-    @dbus.service.method(SCREENS, in_signature="sius")
-    def SetBrightnessWithContext(self, name, value, flags, context) -> None:  # noqa: N802
-        self.put(name, value, "", context)
-
     def put(self, name, value, client, context) -> None:
         print("brightness", name, int(value), flush=True)
         display.values[f"{SCREENS}.Display"]["Brightness"] = dbus.Int32(value)
@@ -89,7 +83,7 @@ class Program(Object):
 threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 8487), Server).serve_forever, daemon=True).start()
 
 bus = dbus.SessionBus()
-display = Object(
+display = Display(
     bus,
     "/org/kde/ScreenBrightness/display0",
     {f"{SCREENS}.Display": {"Label": "TV", "IsInternal": False, "Brightness": dbus.Int32(8000), "MaxBrightness": dbus.Int32(10000)}},

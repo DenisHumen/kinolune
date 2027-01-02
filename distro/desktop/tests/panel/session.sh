@@ -18,6 +18,7 @@ if [[ "$(id -u)" == 0 ]]; then
             module) rm -rf /usr/lib64/qt6/qml/org/kinolune/glass ;;
             qml) rm -rf /usr/lib64/qt6/qml/org/kinolune ;;
             glass) rm -f /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so ;;
+            qml:*) rm -rf "/usr/lib64/qt6/qml/${id#qml:}" ;;
             *) rm -rf "${share}/plasma/plasmoids/${id}" ;;
         esac
     done
