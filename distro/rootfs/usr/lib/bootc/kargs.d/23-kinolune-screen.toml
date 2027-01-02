@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# BUG-854: the screen of a server rests after ten minutes without a key: a monitor or a
+# TV that stays connected does not burn in. Any key brings the management back.
+kargs = ["consoleblank=600"]

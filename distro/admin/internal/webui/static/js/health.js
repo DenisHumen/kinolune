@@ -157,6 +157,8 @@ export function examine(slots) {
     const [ref, family] = aboutNotice(n, { disk, pool });
     // Pending and failed copies are known from their own state; a notice of a copy deleted since says nothing new.
     if (n.code.startsWith('backup_') && slots.backups?.status === 'ok' && !(data('backups').targets || []).some((b) => `backup/${b.id}` === ref)) continue;
+    // A storage that is whole again knows it before its notice is taken back (BUG-855).
+    if (n.code === 'raid_degraded' && pools.some((p) => `pool/${p.name}` === ref && levels.pool(p) === 'ok')) continue;
     add(ref, family, level, n.code, null).notices.push(n);
   }
 

@@ -50,6 +50,14 @@ test('a copy waiting for its key, a turned off one, a running one', () => {
   assert.equal(levels.backup(b({}, { check_error: 'damaged' })), 'bad');
 });
 
+test('a storage that is whole again is not marked by its old notice', () => {
+  const lost = ok({ notices: [{ id: 1, code: 'raid_degraded', level: 'critical', params: { array: 'media' } }] });
+  assert.deepEqual(examine(server({ notices: lost })).marks, {});
+  const sick = examine(server({ notices: lost, storage: ok({ pools: [pool({ state: 'degraded' })], archives: [] }) }));
+  assert.deepEqual(sick.marks, { 'pool/media': 'bad' });
+  assert.equal(sick.troubles[0].notices.length, 1);
+});
+
 test('read errors mark the disk, not its storage', () => {
   const h = examine(server({ storage: ok({ pools: [pool({ members: [{ device: 'sda', state: 'ok', errors: 0 }, { device: '/dev/sdb', state: 'ok', errors: 7 }] })], archives: [] }) }));
   assert.equal(h.level, 'warn');

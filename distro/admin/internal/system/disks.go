@@ -182,6 +182,9 @@ func (u *UDisks) List(ctx context.Context) (DiskReport, error) {
 		if len(d.Devices) > 0 && strings.HasPrefix(d.Devices[0], "/dev/sr") {
 			continue // an optical drive keeps no files of the server
 		}
+		if d.Removable && d.Size == 0 {
+			continue // a card reader without a card (BUG-854)
+		}
 		rep.Drives = append(rep.Drives, *d)
 	}
 	distinctIDs(rep.Drives)
