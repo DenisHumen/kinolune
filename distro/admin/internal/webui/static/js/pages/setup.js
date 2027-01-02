@@ -113,7 +113,7 @@ export function view(main, ctx) {
   if (first) return first.then(() => { if (ctx.alive()) location.replace(`#/setup/${openStep()}`); });
   if (at !== 'done' && !IDS.includes(at)) { location.replace('#/setup'); return undefined; }
   ctx.setTitle(t('setup.title'));
-  if (!info()?.finished) takeZone().catch(() => {}); // it can be chosen in the settings of the system
+  if (info()?.finished === false) takeZone().catch(() => {}); // it can be chosen in the settings of the system
   const n = IDS.indexOf(at);
   const next = () => `#/setup/${IDS.slice(n + 1).find((id) => stepOf(id).state !== 'done') || 'done'}`;
   const seen = { net: null };
