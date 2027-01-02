@@ -278,6 +278,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   void dispose() {
     _c.removeListener(_changed);
     if (widget.scrollController == null) _scroll.dispose();
+    if (widget.remote) _read.dispose();
     super.dispose();
   }
 
@@ -441,23 +442,24 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       ),
     );
     if (!widget.remote) return view;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: _onRemote,
-      child: KFocusable(
-        key: const ValueKey('twitch-chat-read'),
-        autofocus: true,
-        light: false,
-        focusScale: 1,
-        builder: (_, _) => view,
-      ),
+    return KFocusable(
+      key: const ValueKey('twitch-chat-read'),
+      focusNode: _read,
+      autofocus: true,
+      light: false,
+      focusScale: 1,
+      builder: (_, _) => view,
     );
   }
 
   /// Where the list is on its way to.
   double? _to;
+
+  /// Hears the keys before the element turns OK into a press.
+  late final _read = FocusNode(
+    debugLabel: 'twitch-chat-read',
+    onKeyEvent: _onRemote,
+  );
 
   /// Up to the older lines, Down to the newer ones; OK and Back to the newest.
   /// At the oldest line Up goes on to the buttons over the list, Left and
