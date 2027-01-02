@@ -4819,6 +4819,7 @@ dependencies = [
 name = "pa-storage"
 version = "0.1.0"
 dependencies = [
+ "core-foundation-sys",
  "fs4",
  "pa-jobs",
  "pa-library",
