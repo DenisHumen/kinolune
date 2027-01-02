@@ -900,6 +900,17 @@ impl Server {
                 }
             })
         };
+        // BUG-788: so did somebody with the computer itself.
+        let host_watch = {
+            let name = self.name.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                    let name = name.clone();
+                    let _ = tokio::task::spawn_blocking(move || name.follow_host()).await;
+                }
+            })
+        };
         // SRV-023: tell the administrators about other new servers on the
         // LAN; a fresh server may tell the push relay (Kinolune+, off).
         let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
@@ -1148,6 +1159,7 @@ impl Server {
             let _ = watch.await;
         }
         rename_watch.abort();
+        host_watch.abort();
         let _ = rename_watch.await;
         if let Some(new_servers) = new_servers {
             let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
