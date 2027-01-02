@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Query, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_catalog::Catalog;
@@ -35,20 +35,27 @@ use pa_sources::pa_cloud::account::{AccountClient, AccountError, Provider, Sessi
 use pa_vfs::{ErrorKind, VfsError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
-use utoipa::ToSchema;
+use tokio::sync::broadcast::{self, error::RecvError};
+use utoipa::{IntoParams, ToSchema};
 
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
 use crate::config::AccountConfig;
 use crate::http::PeerAddr;
-use crate::pairing::{AccountDevice, Pairing};
+use crate::pairing::{AccountDevice, FamilyEvent, Pairing};
 
 /// How often the letters of the family are read.
 const EVERY: Duration = Duration::from_secs(15 * 60);
 /// How long the list of sign-ins is believed.
 const PROVIDERS_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long the service is left alone when it did not answer.
+const PROVIDERS_AGAIN: Duration = Duration::from_secs(30);
 /// Where the session lies among the secrets.
 const SESSION_SECRET: &str = "account.session";
+/// Sessions nobody uses any more that the backend has not ended yet.
+const ENDING_SECRET: &str = "account.ending";
+/// More than that is not remembered.
+const MAX_ENDING: usize = 16;
 
 /// The session as it is kept.
 #[derive(Serialize, Deserialize)]
@@ -56,6 +63,13 @@ struct Kept {
     account_id: String,
     token: String,
     provider: String,
+}
+
+/// A session that still has to be ended at the backend.
+#[derive(Serialize, Deserialize)]
+struct Ending {
+    account_id: String,
+    token: String,
 }
 
 /// How the server and the account stand.
@@ -113,6 +127,10 @@ pub struct AccountStatus {
     /// How it is signed in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
+    /// Whether a new device gets in by signing in to the account, without a
+    /// code. Also when the server itself is signed out: a device of the
+    /// family that is signed in opens it.
+    pub lets_in: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<AccountPage>,
     /// Why the last sign-in failed: `denied`, `expired`, `unreachable`,
@@ -142,6 +160,17 @@ pub struct Answer {
     pub alone: bool,
 }
 
+/// `DELETE /api/v1/system/account`.
+#[derive(Debug, Clone, Copy, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SignOut {
+    /// The account lets no new devices in any more
+    /// ([`AccountStatus::lets_in`]). Those that are in stay; a device that is
+    /// still signed in to the account opens it again.
+    #[serde(default)]
+    pub close: bool,
+}
+
 struct Waiting {
     page: SignIn,
     until: Instant,
@@ -154,6 +183,7 @@ struct Now {
     round: u64,
     error: Option<&'static str>,
     step: Option<AccountState>,
+    /// Until when they are believed, and the ways to sign in.
     providers: Option<(Instant, Vec<Provider>)>,
 }
 
@@ -162,12 +192,26 @@ struct Inner {
     client: Option<AccountClient>,
     catalog: Arc<Catalog>,
     device: AccountDevice,
+    pairing: Pairing,
     store: Arc<dyn SecretStore>,
     rounds: CloudRounds,
     now: Mutex<Now>,
     /// One step at a time; also keeps a sign-out from crossing one.
     turn: Mutex<()>,
+    /// The list of [`ENDING_SECRET`].
+    ending: Mutex<()>,
     wake: Notify,
+}
+
+/// Until a device is removed from the family.
+async fn removed(events: &mut broadcast::Receiver<FamilyEvent>) {
+    loop {
+        match events.recv().await {
+            Ok(FamilyEvent::Revoked(_)) | Err(RecvError::Lagged(_)) => return,
+            Ok(FamilyEvent::Changed) => {}
+            Err(RecvError::Closed) => std::future::pending().await,
+        }
+    }
 }
 
 /// The account of the server; cheap to clone.
@@ -188,6 +232,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn secret() -> SecretKey {
     SecretKey::new(SESSION_SECRET).expect("valid secret key")
+}
+
+fn ending_secret() -> SecretKey {
+    SecretKey::new(ENDING_SECRET).expect("valid secret key")
 }
 
 fn name_of(e: &AccountError) -> &'static str {
@@ -227,9 +275,11 @@ impl Account {
                 catalog,
                 device: AccountDevice::new(pairing.clone()),
                 store: pairing.secrets(),
+                pairing: pairing.clone(),
                 rounds: CloudRounds::default(),
                 now: Mutex::default(),
                 turn: Mutex::new(()),
+                ending: Mutex::new(()),
                 wake: Notify::new(),
             }),
         }
@@ -240,17 +290,82 @@ impl Account {
     pub fn start(&self) -> Option<tokio::task::JoinHandle<()>> {
         self.inner.client.as_ref()?;
         let account = self.clone();
+        let mut events = account.inner.pairing.events();
         Some(tokio::spawn(async move {
             loop {
                 let a = account.clone();
-                let _ =
-                    tokio::task::spawn_blocking(move || a.keep_up(AccountWish::default())).await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    a.end_sessions();
+                    a.keep_up(AccountWish::default());
+                })
+                .await;
                 tokio::select! {
                     () = tokio::time::sleep(EVERY) => {}
                     () = account.inner.wake.notified() => {}
+                    // It may have kept the keys of the account: new ones.
+                    () = removed(&mut events) => {}
                 }
             }
         }))
+    }
+
+    /// Ends `session` at the backend, later when it cannot be reached: a
+    /// session that nobody keeps must not live on.
+    fn end(&self, session: &Session) {
+        let Some(client) = &self.inner.client else {
+            return;
+        };
+        let Err(e) = client.sign_out(session) else {
+            return;
+        };
+        tracing::info!(error = %e, "account: the session ends later");
+        let _one = lock(&self.inner.ending);
+        let mut all = self.ending();
+        all.push(Ending {
+            account_id: session.account_id.clone(),
+            token: session.token.clone(),
+        });
+        let old = all.len().saturating_sub(MAX_ENDING);
+        self.keep_ending(&all[old..]);
+    }
+
+    fn ending(&self) -> Vec<Ending> {
+        let kept = self.inner.store.get(&ending_secret());
+        kept.ok()
+            .flatten()
+            .and_then(|all| serde_json::from_str(all.expose()).ok())
+            .unwrap_or_default()
+    }
+
+    fn keep_ending(&self, all: &[Ending]) {
+        let key = ending_secret();
+        let done = match serde_json::to_string(all) {
+            Ok(text) if !all.is_empty() => self.inner.store.set(&key, &SecretString::new(text)),
+            _ => self.inner.store.delete(&key).map(drop),
+        };
+        if let Err(e) = done {
+            tracing::warn!(error = %e, "account: what has to end is not kept");
+        }
+    }
+
+    /// The sessions [`end`](Self::end) could not end. Blocking.
+    fn end_sessions(&self) {
+        let Some(client) = &self.inner.client else {
+            return;
+        };
+        let _one = lock(&self.inner.ending);
+        let mut all = self.ending();
+        if all.is_empty() {
+            return;
+        }
+        all.retain(|e| {
+            let session = Session {
+                account_id: e.account_id.clone(),
+                token: e.token.clone(),
+            };
+            client.sign_out(&session).is_err()
+        });
+        self.keep_ending(&all);
     }
 
     fn kept(&self) -> Option<Kept> {
@@ -382,27 +497,43 @@ impl Account {
     }
 
     /// Asks for a page and then, until the person is done, how it goes.
-    async fn sign_in(&self, provider: Provider) -> Result<(), AccountError> {
+    async fn sign_in(&self, provider: Provider) {
+        // Taken first: a cancel that comes before the page counts, too.
+        let round = {
+            let mut now = lock(&self.inner.now);
+            now.round += 1;
+            now.waiting = None;
+            now.error = None;
+            now.round
+        };
+        let page = self.page(provider).await;
+        let mut now = lock(&self.inner.now);
+        if now.round != round {
+            return;
+        }
+        match page {
+            Ok(page) => {
+                now.waiting = Some(Waiting {
+                    until: Instant::now() + page.expires_in,
+                    page: page.clone(),
+                });
+                tokio::spawn(self.clone().wait(round, page));
+            }
+            Err(e) => {
+                tracing::info!(error = %e, "account: no sign-in page");
+                now.error = Some(name_of(&e));
+            }
+        }
+    }
+
+    async fn page(&self, provider: Provider) -> Result<SignIn, AccountError> {
         let account = self.clone();
-        let page = tokio::task::spawn_blocking(move || match &account.inner.client {
+        tokio::task::spawn_blocking(move || match &account.inner.client {
             Some(client) => client.start(provider),
             None => Err(AccountError::Unexpected("no account service".into())),
         })
         .await
-        .map_err(|e| AccountError::Unexpected(e.to_string()))??;
-        let round = {
-            let mut now = lock(&self.inner.now);
-            now.round += 1;
-            now.error = None;
-            now.waiting = Some(Waiting {
-                until: Instant::now() + page.expires_in,
-                page: page.clone(),
-            });
-            now.round
-        };
-        let account = self.clone();
-        tokio::spawn(async move { account.wait(round, page).await });
-        Ok(())
+        .map_err(|e| AccountError::Unexpected(e.to_string()))?
     }
 
     async fn wait(self, round: u64, page: SignIn) {
@@ -443,18 +574,19 @@ impl Account {
             let provider = page.provider;
             let done = tokio::task::spawn_blocking(move || {
                 let _turn = lock(&account.inner.turn);
-                // Cancelled while the person was signing in.
-                if lock(&account.inner.now).round != round {
-                    if let Some(client) = &account.inner.client {
-                        let _ = client.sign_out(&session);
+                // Cancelled while the person was signing in, or another
+                // sign-in was faster.
+                let over = lock(&account.inner.now).round != round;
+                if over || account.kept().is_some() {
+                    account.end(&session);
+                    let mut now = lock(&account.inner.now);
+                    if now.round == round {
+                        now.waiting = None;
                     }
                     return Ok(());
                 }
                 if let Err(e) = account.signed_in(provider, &session) {
-                    // Nobody keeps this session: it must not live on.
-                    if let Some(client) = &account.inner.client {
-                        let _ = client.sign_out(&session);
-                    }
+                    account.end(&session);
                     return Err(e);
                 }
                 lock(&account.inner.now).step = Some(AccountState::Joining);
@@ -484,25 +616,26 @@ impl Account {
     }
 
     /// Ends the session here and at the backend. The server stays in the
-    /// family: its devices go on as before. Blocking.
-    fn sign_out(&self) -> Result<(), AuthError> {
+    /// family: its devices go on as before. With `close` the account lets
+    /// nobody new in. Blocking.
+    fn sign_out(&self, close: bool) -> Result<(), AuthError> {
         self.cancel();
         let _turn = lock(&self.inner.turn);
-        if let Some(kept) = self.kept() {
+        let kept = self.kept();
+        if close {
+            let closed = self.inner.pairing.close_account();
+            closed.map_err(|e| AuthError::Internal(e.to_string()))?;
+        }
+        if let Some(kept) = kept {
             self.inner
                 .store
                 .delete(&secret())
                 .map_err(|e| AuthError::Internal(e.to_string()))?;
-            let session = Session {
+            // Gone here whatever the network says.
+            self.end(&Session {
                 account_id: kept.account_id,
                 token: kept.token,
-            };
-            // Gone here whatever the network says.
-            if let Some(client) = &self.inner.client
-                && let Err(e) = client.sign_out(&session)
-            {
-                tracing::info!(error = %e, "account: the session ends later");
-            }
+            });
             tracing::info!("account: signed out");
         }
         lock(&self.inner.now).step = None;
@@ -529,6 +662,7 @@ impl Account {
             state,
             providers: providers.iter().map(|p| p.as_str().to_owned()).collect(),
             provider: kept.map(|k| k.provider),
+            lets_in: self.inner.pairing.account_lets_in(),
             page,
             error: now.error.map(str::to_owned),
         }
@@ -538,19 +672,24 @@ impl Account {
         let Some(client) = &self.inner.client else {
             return Vec::new();
         };
-        if let Some((when, known)) = &lock(&self.inner.now).providers
-            && when.elapsed() < PROVIDERS_FOR
+        let before = lock(&self.inner.now).providers.clone();
+        if let Some((until, known)) = &before
+            && Instant::now() < *until
         {
             return known.clone();
         }
         match client.providers() {
             Ok(all) => {
-                lock(&self.inner.now).providers = Some((Instant::now(), all.clone()));
+                let until = Instant::now() + PROVIDERS_FOR;
+                lock(&self.inner.now).providers = Some((until, all.clone()));
                 all
             }
             Err(e) => {
                 tracing::debug!(error = %e, "account: sign-ins not known");
-                Vec::new()
+                let known = before.map(|(_, known)| known).unwrap_or_default();
+                let until = Instant::now() + PROVIDERS_AGAIN;
+                lock(&self.inner.now).providers = Some((until, known.clone()));
+                known
             }
         }
     }
@@ -645,11 +784,7 @@ pub(crate) async fn sign_in(
     if signed_in {
         return Err(AuthError::Conflict("signed in already: sign out first"));
     }
-    if let Err(e) = account.sign_in(provider).await {
-        tracing::info!(error = %e, "account: no sign-in page");
-        account.cancel();
-        lock(&account.inner.now).error = Some(name_of(&e));
-    }
+    account.sign_in(provider).await;
     account.answer().await
 }
 
@@ -724,12 +859,14 @@ pub(crate) async fn answer(
 
 /// Signs the server out of the account.
 ///
-/// The devices it knows stay. For administrators.
+/// The devices it knows stay. With `close` the account lets no new ones in,
+/// also when the server is signed out already. For administrators.
 #[utoipa::path(
     delete,
     path = "/api/v1/system/account",
     tag = "system",
     operation_id = "accountSignOut",
+    params(SignOut),
     security((), ("bearer" = [])),
     responses(
         (status = 200, description = "Signed out", body = AccountStatus),
@@ -742,10 +879,11 @@ pub(crate) async fn sign_out(
     State(auth): State<Auth>,
     State(account): State<Account>,
     who: Who,
+    Query(SignOut { close }): Query<SignOut>,
 ) -> Result<Response, AuthError> {
     admin(&auth, &who, peer)?;
     let a = account.clone();
-    tokio::task::spawn_blocking(move || a.sign_out())
+    tokio::task::spawn_blocking(move || a.sign_out(close))
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))??;
     account.answer().await

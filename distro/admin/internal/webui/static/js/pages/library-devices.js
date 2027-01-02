@@ -11,15 +11,15 @@ import { day } from './files-api.js';
 import { addressOf, qrOf, serverAddress } from './home-jobs.js';
 import { accountPanel } from './library-account.js';
 import { ask, MEDIA } from './library-ask.js';
-import { mediaError } from './library-parts.js';
+import { devicesOf, mediaError } from './library-parts.js';
 
-/** Those that were disconnected stay in the answer, and the server is one of its own family. */
-const connected = () => (store.data('devices')?.devices || []).filter((d) => !d.revoked_ms && d.kind !== 'server');
+/** Those that were disconnected stay in the answer, and this server is one of its own family. Another server is shown. */
+const connected = () => devicesOf(store.data('devices'));
 export const deviceCount = () => (store.data('devices') ? connected().length : null);
 export const deviceAction = () => ({ id: 'device', label: t('act.device'), hint: t('act.device_hint'), icon: 'qr-code', testid: 'library-device', run: connectDevice });
 
-const SIGNS = { phone: 'smartphone', tablet: 'smartphone', tv: 'television', desktop: 'laptop' };
-const kindWord = (d) => ({ phone: t('library.dev_phone'), tablet: t('library.dev_tablet'), tv: t('library.dev_tv'), desktop: t('library.dev_desktop') })[d.kind] || t('library.dev_other');
+const SIGNS = { phone: 'smartphone', tablet: 'smartphone', tv: 'television', desktop: 'laptop', server: 'server' };
+const kindWord = (d) => ({ phone: t('library.dev_phone'), tablet: t('library.dev_tablet'), tv: t('library.dev_tv'), desktop: t('library.dev_desktop'), server: t('library.dev_server') })[d.kind] || t('library.dev_other');
 
 /* ---- connect another one ---- */
 

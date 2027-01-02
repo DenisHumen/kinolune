@@ -35,6 +35,8 @@ struct State {
     no_plus: bool,
     /// The session ended at the backend.
     session_over: bool,
+    /// Sessions cannot be ended now.
+    no_logout: bool,
 }
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
@@ -148,6 +150,11 @@ impl FakeApi {
         self.state.lock().unwrap().session_over = true;
     }
 
+    /// Whether a session can be ended (it can at first).
+    pub fn logout(&self, on: bool) {
+        self.state.lock().unwrap().no_logout = !on;
+    }
+
     /// The cloud of another account, where nobody was yet.
     pub fn empty(&self) {
         let mut state = self.state.lock().unwrap();
@@ -235,6 +242,7 @@ fn answer(
                 plain(200, &session.to_string())
             }
         },
+        ("POST", "/v1/auth/logout") if state.no_logout => plain(503, "{}"),
         ("POST", "/v1/auth/logout") => plain(204, ""),
         (_, "/v1/devices" | "/v1/service-token") if state.session_over => {
             plain(401, r#"{"error": "unauthorized"}"#)

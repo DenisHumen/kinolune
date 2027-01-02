@@ -61,11 +61,22 @@ async function signIn(provider) {
 async function signOut(ctx, name) {
   const yes = await confirmDialog({
     title: t('account.out_title'), ok: t('account.out'), testid: 'account-out',
-    points: [['smartphone', t('account.out_keeps')], ['cast', t('account.out_new')]],
+    points: [['smartphone', t('account.out_keeps')], ['cast', t('account.out_open')]],
     run: () => ask(() => del(API, undefined, { label: t('account.task_out', { name }) })),
   });
   if (!yes) return;
   await ctx.refresh(['account']);
+}
+
+/** The account lets new devices in until it is told not to, also after the sign-out. */
+async function close(ctx) {
+  const yes = await confirmDialog({
+    title: t('account.close_title'), ok: t('account.close'), testid: 'account-close',
+    points: [['key', t('account.close_new')], ['smartphone', t('account.out_keeps')], ['warn', t('account.close_again')]],
+    run: () => ask(() => del(`${API}?close=true`, undefined, { label: t('account.task_close') })),
+  });
+  if (!yes) return;
+  await ctx.refresh(['account', 'devices']);
 }
 
 const answer = (body) => ask(() => put(API, body, { label: t('account.task_join') }));
@@ -116,10 +127,12 @@ export function accountPanel(ctx) {
     box.replaceChildren(panel({ title: t('account.title'), testid: 'account' }, signedIn
       ? [h('p.wait', icon(sign), h('span', { 'data-testid': 'account-state' }, words)),
         h('div.barrow.start', acts, button({ label: t('account.out_x', { name }), small: true, testid: 'account-out-open', onClick: () => signOut(ctx, name) }))]
-      : [h('p', t('account.text')), h('p.mut', t('account.needs')),
+      : [h('p', t('account.text')), h('p.mut', t('account.needs')), h('p.mut', t('account.price')),
         now.providers.length
           ? h('div.barrow.start', now.providers.map((p) => button({ label: t('account.sign_in', { name: nameOf(p) }), small: true, testid: `account-${p}`, onClick: () => signIn(p) })))
-          : h('p.wait', icon('offline'), t('account.unreachable'))]));
+          : h('p.wait', icon('offline'), t('account.unreachable')),
+        now.lets_in ? [h('p.wait', icon('key'), h('span', { 'data-testid': 'account-lets-in' }, t('account.lets_in'))),
+          h('div.barrow.start', button({ label: t('account.close'), small: true, testid: 'account-close-open', onClick: () => close(ctx) }))] : null]));
     if (had) box.querySelector(`[data-testid="${had}"]`)?.focus();
   };
   ctx.watch(['account'], draw);

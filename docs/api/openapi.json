@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.35"
+    "version": "1.36"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -6522,8 +6522,19 @@
           "system"
         ],
         "summary": "Signs the server out of the account.",
-        "description": "The devices it knows stay. For administrators.",
+        "description": "The devices it knows stay. With `close` the account lets no new ones in,\nalso when the server is signed out already. For administrators.",
         "operationId": "accountSignOut",
+        "parameters": [
+          {
+            "name": "close",
+            "in": "query",
+            "description": "The account lets no new devices in any more\n([`AccountStatus::lets_in`]). Those that are in stay; a device that is\nstill signed in to the account opens it again.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Signed out",
@@ -8474,7 +8485,8 @@
         "required": [
           "available",
           "state",
-          "providers"
+          "providers",
+          "lets_in"
         ],
         "properties": {
           "available": {
@@ -8487,6 +8499,10 @@
               "null"
             ],
             "description": "Why the last sign-in failed: `denied`, `expired`, `unreachable`,\n`busy` or `failed`."
+          },
+          "lets_in": {
+            "type": "boolean",
+            "description": "Whether a new device gets in by signing in to the account, without a\ncode. Also when the server itself is signed out: a device of the\nfamily that is signed in opens it."
           },
           "page": {
             "oneOf": [
@@ -9339,6 +9355,7 @@
         "description": "The device family of the server.",
         "required": [
           "family",
+          "server_id",
           "devices"
         ],
         "properties": {
@@ -9352,6 +9369,10 @@
           "family": {
             "type": "string",
             "description": "Family id."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "The `device_id` of this server itself, one of `devices`."
           }
         }
       },

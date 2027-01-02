@@ -915,6 +915,17 @@ impl Auth {
                 return Err(AuthError::Unauthorized("unknown or expired challenge"));
             }
             let pairing = &this.inner.pairing;
+            // Known before the proof, told only after it.
+            let account_user = match user.as_deref().map(str::trim) {
+                None => None,
+                Some(name) => {
+                    let store = this.store();
+                    match store.user_by_name(name)? {
+                        Some(u) if store.family_sign_in(&u.id)? => Some(u),
+                        _ => None,
+                    }
+                }
+            };
             let proved = match &user {
                 Some(user) => pairing.verify_account(
                     &device_id,
@@ -923,6 +934,7 @@ impl Auth {
                     &sig,
                     user,
                     family.as_deref(),
+                    account_user.is_some(),
                 ),
                 None => pairing.verify(&device_id, &nonce, &challenge, &sig),
             };
@@ -932,20 +944,12 @@ impl Auth {
                 return Err(AuthError::Unauthorized("device is not paired"));
             }
             this.inner.limiter.succeed(&account);
-            let user = match user.as_deref().map(str::trim) {
-                None => None,
-                Some(name) => {
-                    let store = this.store();
-                    let user = store.user_by_name(name)?;
-                    let allowed = match &user {
-                        Some(u) => store.family_sign_in(&u.id)?,
-                        None => false,
-                    };
-                    Some(user.filter(|_| allowed).ok_or(AuthError::Forbidden(
-                        "this account asks for its password on every device",
-                    ))?)
-                }
-            };
+            if user.is_some() && account_user.is_none() {
+                return Err(AuthError::Forbidden(
+                    "this account asks for its password on every device",
+                ));
+            }
+            let user = account_user;
             tracing::info!(
                 device = %device_id,
                 user = user.as_ref().map(|u| u.id.as_str()),
@@ -989,6 +993,7 @@ impl Auth {
                 &sig,
                 &user,
                 family.as_deref(),
+                true,
             );
             if let Err(e) = proved {
                 tracing::info!(device = %device_id, reason = %e, "auth: device not admitted");

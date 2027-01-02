@@ -7,4 +7,6 @@ run=/run/kinolune-ups
 [[ "$1" == poweroff || "$1" == halt ]] && [[ -e "${run}/killpower" ]] || exit 0
 driver="$(sed -n 's/^[[:space:]]*driver[[:space:]]*=[[:space:]]*"\{0,1\}\([A-Za-z0-9_-]*\).*/\1/p' "${run}/ups.conf" | head -1)"
 [[ -n "${driver}" ]] || exit 0
+# /etc is closed with the other file systems: the driver finds its user nut in what the service kept.
+mount --bind "${run}/etc" /etc
 NUT_CONFPATH="${run}" NUT_STATEPATH="${run}/state" NUT_ALTPIDPATH="${run}/state" timeout 30 "/usr/libexec/nut/${driver}" -a ups -k

@@ -297,7 +297,7 @@ func (d *demoLibrary) serve(mux *http.ServeMux) {
 	})
 
 	on("GET /api/v1/devices", func(w http.ResponseWriter, _ *http.Request) {
-		d.out(w, map[string]any{"family": "demo", "devices": d.devices})
+		d.out(w, map[string]any{"family": "demo", "server_id": "s", "devices": d.devices})
 	})
 	on("DELETE /api/v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
 		i := d.find(d.devices, "device_id", r.PathValue("id"))
