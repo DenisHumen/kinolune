@@ -273,7 +273,7 @@ impl Catalog {
         let conn = self.lock();
         require_audio_playlist(&conn, id)?;
         crate::server_playlists::require_own(&conn, id)?;
-        lists::delete_playlist(&conn, id)?;
+        self.take_playlist(&conn, id)?;
         drop(conn);
         self.playlists_changed();
         Ok(())

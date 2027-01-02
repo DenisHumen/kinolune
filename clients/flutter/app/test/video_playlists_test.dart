@@ -135,6 +135,25 @@ void main() {
     });
   }
 
+  testWidgets('the menu knows that a video is watched (BUG-809)', (t) async {
+    await openPage(t, FormFactor.desktop, const Size(1280, 1000));
+    await lib.saveProgress(
+      Progress(
+        itemId: videos[0].id,
+        positionMs: 1000,
+        durationMs: 1000,
+        updatedAt: DateTime(2027),
+        watched: true,
+      ),
+    );
+    await menu(t, videos[0]);
+    expect(_key('item-menu-markUnwatched'), findsOneWidget);
+    expect(_key('item-menu-markWatched'), findsNothing);
+    await t.tapAt(const Offset(4, 4));
+    await settle(t, 8);
+    await close(t);
+  });
+
   testWidgets('a video is moved and taken out from its menu', (t) async {
     await openPage(t, FormFactor.desktop, const Size(1280, 1000));
     final [a, b, c] = [for (final v in videos) v.id];

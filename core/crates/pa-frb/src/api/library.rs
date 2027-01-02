@@ -2134,6 +2134,12 @@ impl CoreLibrary {
         ))
     }
 
+    /// Brings back a playlist of videos or music deleted in this run, whole.
+    /// Returns its id; null if it is not kept any more.
+    pub fn restore_playlist(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self.catalog.restore_playlist(id)?)
+    }
+
     /// Orders the playlist as `item_ids`; others follow.
     pub fn reorder_playlist(&self, id: i64, item_ids: Vec<String>) -> Result<()> {
         let refs: Vec<c::ItemRef> = item_ids

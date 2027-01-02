@@ -283,7 +283,7 @@ Future<void> showAddToMusicPlaylist(
                   art: PlaylistCovers(
                     music: music,
                     playlist: p,
-                    builder: (covers) =>
+                    builder: (covers, _) =>
                         PlaylistArt(name: p.name, covers: covers),
                   ),
                   onTap: () => Navigator.pop(context, p),
