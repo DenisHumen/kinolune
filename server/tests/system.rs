@@ -342,3 +342,47 @@ async fn who_leaves_the_computer_leaves_the_films() {
     assert_eq!(anna["scope"], "member");
     server.stop().await;
 }
+
+/// DIST-073: what the system noticed reaches the app of its owner.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_hears_what_the_system_noticed() {
+    let server = Running::start(None).await;
+    let token = |login: Value| {
+        let access = login["access_token"].as_str().unwrap().to_owned();
+        format!("Authorization: Bearer {access}\r\n")
+    };
+    let anna = token(server.login("anna", "the system one").await.body);
+    let boris = token(server.login("boris", "another one").await.body);
+    let path = "/api/v1/system/notices";
+    assert_eq!(
+        server.net(&anna, "GET", path, None).await.body,
+        json!({ "notices": [] })
+    );
+
+    let list = json!({ "notices": [{
+        "id": "a1", "level": "critical", "at_ms": 1_800_000_000_000_i64,
+        "texts": {
+            "en": { "title": "A disk fails", "body": "Replace it." },
+            "uk": { "title": "Диск виходить з ладу", "body": "Замініть його." },
+        },
+    }] });
+    let bring = |body: Value| server.door("", "PUT", "/system/notices", Some(body));
+    assert_eq!(bring(list.clone()).await.status, 204);
+    assert_eq!(server.net(&anna, "GET", path, None).await.body, list);
+    // For who looks after the server; nobody else, and nobody else brings.
+    assert_eq!(server.net(&boris, "GET", path, None).await.status, 403);
+    assert_eq!(server.net("", "GET", path, None).await.status, 401);
+    let outside = server
+        .net(&anna, "PUT", "/system/notices", Some(list))
+        .await;
+    assert_eq!(outside.status, 404);
+
+    let wordless = json!({ "notices": [{ "id": "b", "level": "info", "at_ms": 1, "texts": {} }] });
+    assert_eq!(bring(wordless).await.status, 400);
+    assert_eq!(bring(json!({ "notices": [] })).await.status, 204);
+    assert_eq!(
+        server.net(&anna, "GET", path, None).await.body,
+        json!({ "notices": [] })
+    );
+    server.stop().await;
+}

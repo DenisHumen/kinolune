@@ -39,7 +39,10 @@ tests() {
         # `dart test` runs all files in one process. With the core in two
         # isolates at a time Dart now and then stops handing native
         # messages to one of them, and the test waits forever (BUG-433).
-        for f in test/*_test.dart; do dart test "$f" || rc=1; done
+        # The tests open the core where the build hook leaves it by default. Since
+        # native_toolchain_rust 1.1 CARGO_TARGET_DIR (warm-target.sh) sends it
+        # elsewhere, and they took the core of an earlier check (BUG-910).
+        for f in test/*_test.dart; do env -u CARGO_TARGET_DIR dart test "$f" || rc=1; done
         return "$rc"
     else
         dart test
