@@ -565,8 +565,10 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         return;
       }
       // Left and Right never leave the row: at its last card, with only the
-      // padding left to scroll, Flutter's move went to the row below.
-      final row = vertical || !(from.context?.mounted ?? false)
+      // padding left to scroll, Flutter's move went to the row below. A
+      // neighbour found on the same line is no such move: the tools beside
+      // a strip of tabs (BUG-822).
+      final row = vertical || to != null || !(from.context?.mounted ?? false)
           ? null
           : TvFocus.rowOf(from.context!);
       if (row != null &&
