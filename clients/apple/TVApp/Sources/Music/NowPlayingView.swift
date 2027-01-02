@@ -182,7 +182,8 @@ struct NowPlayingView: View {
             Button { player.playing ? player.pause() : player.resume() } label: {
                 ZStack {
                     if slow, waits {
-                        ProgressView()
+                        // The button is white.
+                        ProgressView().tint(.black)
                     } else {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 42))
                     }
