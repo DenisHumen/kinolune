@@ -104,7 +104,7 @@ def main():
     ap.add_argument("--still", type=int)
     ap.add_argument("--png")
     ap.add_argument("--frames")
-    ap.add_argument("--bits", type=int, default=10, help="depth of the film the noise is made for")
+    ap.add_argument("--bits", type=int, default=8, help="depth of the screen the noise is made for; the film has 10 all the same")
     ap.add_argument("--rays", help="directory of the pass of the rays")
     ap.add_argument("--rays-step", type=int, default=1)
     a = ap.parse_args()
@@ -127,7 +127,7 @@ def main():
         f.close()
         return
     for f in range(*map(int, a.frames.split(":"))):
-        # Limited range: 219 steps in 8 bits, 876 in 10; carried in 16.
+        # Most screens show 8 bits, so the noise is one step of 8 (219 steps in limited range).
         levels = 219 * 2 ** (a.bits - 8)
         out = dither(frame(f), levels) * (65535 / levels)
         sys.stdout.buffer.write(np.rint(out).astype("<u2").tobytes())
