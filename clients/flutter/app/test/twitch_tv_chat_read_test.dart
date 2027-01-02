@@ -114,7 +114,7 @@ void main() {
     await press(LogicalKeyboardKey.arrowDown);
     // Held, Up stops at the oldest line.
     await t.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
-    for (var i = 0; i < 20; i++) {
+    for (var i = 0; i < 60; i++) {
       await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
       await t.pump(const Duration(milliseconds: 60));
     }
