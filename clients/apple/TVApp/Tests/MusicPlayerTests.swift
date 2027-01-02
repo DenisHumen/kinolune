@@ -524,12 +524,40 @@ final class MusicPlayerTests: XCTestCase {
         try await start("a", "b", at: 1)
         engine.report { $0.positionMs = 40000 }
         try await wait("b plays") { player.clock.positionMs == 40000 }
-        engine.report { $0.ended = true; $0.finishedTracks = 1 }
-        try await wait("stopped") { !player.playing }
-        player.resume()
-        try await wait("goes on") { engine.opens == 2 }
-        XCTAssertEqual(player.current?.id, "b")
+        // Cut, though its source answers: once more from there by itself,
+        // then it stays until Play.
+        for opens in 2 ... 3 {
+            engine.report { $0.ended = true; $0.finishedTracks = 1 }
+            if opens == 3 {
+                try await wait("stopped") { !player.playing }
+                player.resume()
+            }
+            try await wait("goes on") { engine.opens == opens }
+            XCTAssertEqual(player.current?.id, "b")
+            XCTAssertEqual(engine.status.positionMs, 40000)
+        }
+    }
+
+    /// BUG-805: the source was back before it was asked.
+    func testACutTrackGoesOnWhenItsSourceAnswersAtOnce() async throws {
+        try await start("a", "b")
+        engine.report { $0.positionMs = 40000 }
+        try await wait("a plays") { player.clock.positionMs == 40000 }
+        engine.report { $0.currentIndex = 1; $0.finishedTracks = 1; $0.positionMs = 200 }
+        try await wait("back to a") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "a")
         XCTAssertEqual(engine.status.positionMs, 40000)
+    }
+
+    /// BUG-805: Next during the wait waits for that track.
+    func testNextDuringTheWaitKeepsWaiting() async throws {
+        try await loseTheSource()
+        player.next()
+        try await wait("waits for c") { player.waiting && player.current?.id == "c" }
+        XCTAssertTrue(player.playing)
+        library.answer("c", .ready)
+        try await wait("c opens") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "c")
     }
 
     /// BUG-734: English words of the core are not for the screen.

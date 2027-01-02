@@ -64,6 +64,8 @@ protocol LibrarySetup: Sendable {
     func add(_ form: NewSourceForm) throws -> AddedSource
     /// Every source (nil) or one; returns when it is done.
     func fill(source: Int64?, listener: FillListener) throws -> FillReport
+    /// Only the titles, posters and descriptions of what was read (BUG-806).
+    func describe(listener: FillListener) throws -> FillReport
     func stopFilling()
     /// Sources never read to the end here, as one of another device.
     func sourcesToFill() -> [Int64]
@@ -169,6 +171,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         try browser.fillLibrary(
             sourceId: source, cacheDir: cache.path, language: Self.language, listener: listener
         )
+    }
+
+    func describe(listener: FillListener) throws -> FillReport {
+        try browser.describeLibrary(cacheDir: cache.path, language: Self.language, listener: listener)
     }
 
     func stopFilling() { browser.stopFilling() }
@@ -344,14 +350,16 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
         lock.withLock { stopped = false }
         for (stage, total) in [(FillStage.listing, UInt64(0)), (.reading, 40), (.details, 20)] {
             for step in 1 ... 12 {
-                if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], cancelled: true) }
+                if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], detailsFailed: false, cancelled: true) }
                 Thread.sleep(forTimeInterval: 0.15)
                 let files = stage == .listing ? UInt64(step * 3) : 40
                 listener.onProgress(progress: FillProgress(stage: stage, files: files, done: total * UInt64(step) / 12, total: total))
             }
         }
-        return FillReport(files: 40, errors: [], cancelled: false)
+        return FillReport(files: 40, errors: [], detailsFailed: false, cancelled: false)
     }
+
+    func describe(listener: FillListener) throws -> FillReport { try fill(source: nil, listener: listener) }
 
     func stopFilling() { lock.withLock { stopped = true } }
     func sourcesToFill() -> [Int64] { lock.withLock { arrived } }

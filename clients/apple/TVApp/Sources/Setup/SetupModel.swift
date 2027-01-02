@@ -282,7 +282,9 @@ final class SetupModel: ObservableObject {
                 tries = 0
             } else if wasPutOff {
                 // BUG-806: the try for the posters may have been in the way
-                // of a video or a check, and nothing else waits for it.
+                // of a video or a check, and nothing else waits for it. It
+                // was not made, so it does not count.
+                tries = max(0, tries - 1)
                 retryLater()
             }
         }
@@ -297,6 +299,9 @@ final class SetupModel: ObservableObject {
     /// out: their sources were read, so the core names none.
     private func fillMissing() async {
         guard await fillArrived(), owed, front, !filling, !stoppedByHand, !isCovered() else { return }
+        // One round of tries: a provider that is blocked here looks like a
+        // lost network. Later the next check asks it again.
+        guard tries <= retryPauses.count else { return }
         fill(source: nil, quiet: true, retrying: true)
     }
 
@@ -441,7 +446,7 @@ final class SetupModel: ObservableObject {
     private func fill(source: Int64?, quiet: Bool, retrying: Bool = false) {
         guard let service else { return }
         guard !filling else {
-            if self.quiet, source == nil, !stopping {
+            if self.quiet, source == nil, !stopping, !self.retrying {
                 // The same scan, now asked for: it is shown.
                 self.quiet = false
                 report = nil
@@ -458,7 +463,7 @@ final class SetupModel: ObservableObject {
         current = source
         stopping = false
         latest = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
-        if source == nil { checkedAt = now() }
+        if source == nil, !retrying { checkedAt = now() }
         if !quiet {
             stoppedByHand = false
             report = nil
@@ -469,7 +474,11 @@ final class SetupModel: ObservableObject {
         }
         Task {
             let result = await Task.detached(priority: .utility) {
-                Result { try service.fill(source: source, listener: listener) }
+                Result {
+                    try retrying
+                        ? service.describe(listener: listener)
+                        : service.fill(source: source, listener: listener)
+                }
             }.value
             let hidden = self.quiet
             filling = false
@@ -479,7 +488,7 @@ final class SetupModel: ObservableObject {
             let done = switch result {
             case let .success(read): read
             case let .failure(error):
-                FillReport(files: 0, errors: [String(describing: error)], cancelled: false)
+                FillReport(files: 0, errors: [String(describing: error)], detailsFailed: owed, cancelled: false)
             }
             for error in done.errors {
                 Self.logger.error("not read: \(error, privacy: .private)")
@@ -488,14 +497,14 @@ final class SetupModel: ObservableObject {
             // A video stopped it: on with it after the video.
             if self.retrying, done.cancelled { putOff = true }
             self.retrying = false
-            if !done.cancelled { owed = !done.errors.isEmpty }
+            if !done.cancelled { owed = done.detailsFailed }
             if !hidden {
                 report = done
             } else if done.cancelled {
                 checkedAt = nil
             } else if !owed, let old = report, !old.errors.isEmpty {
                 // All is read now: the hint about errors goes.
-                report = FillReport(files: old.files, errors: [], cancelled: old.cancelled)
+                report = FillReport(files: old.files, errors: [], detailsFailed: false, cancelled: old.cancelled)
             }
             await onLibraryChanged?()
             // A check comes again by itself.

@@ -635,6 +635,35 @@ final class PlayerModelTests: XCTestCase {
         m.stop()
     }
 
+    /// BUG-804: paused before the source went away: back, but still paused.
+    func testAPausedFilmComesBackPaused() async {
+        let m = model(pace: .init(ask: .milliseconds(20)))
+        await m.start()
+        await settle()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        m.playPause()
+        await settle()
+        XCTAssertFalse(m.playing)
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        library.check = .ready
+        await until("it is opened") { self.backend.opened.count == 2 }
+        await settle()
+        XCTAssertEqual(backend.opened.last?.play, false)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 900_000)
+        // «Try again» is a wish to watch.
+        library.check = .unreachable(details: "no route")
+        backend.emit(.error(error: .Source(details: "read error")))
+        await settle()
+        library.check = .ready
+        await m.retry()
+        await settle()
+        XCTAssertEqual(backend.opened.last?.play, true)
+        m.stop()
+    }
+
     /// The source stops the film and it goes on, until it was opened `count`
     /// times.
     private func stopsAgain(upTo count: Int) async {

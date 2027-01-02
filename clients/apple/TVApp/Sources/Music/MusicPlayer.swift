@@ -122,6 +122,8 @@ final class MusicPlayer: ObservableObject {
     private var stopped: Place?
     /// The place that was opened again last, so a broken file is not for ever.
     private var wentBack: Place?
+    /// The same for Play after a failure: the next Play is the album's.
+    private var resumed: Place?
     /// The queue was edited while the source was asked.
     private var unsynced = false
     /// Called after a play was counted.
@@ -413,19 +415,21 @@ final class MusicPlayer: ObservableObject {
         }
         // A file that is gone stays gone, and one that broke here twice is
         // broken.
-        let worthIt = switch check {
-        case .ready, .passwordNeeded: queued && !(wentBack?.isNear(lost) ?? false)
+        let there = switch check {
+        case .ready, .passwordNeeded: queued
         default: false
         }
-        // Several tracks in a row: the network was away and is back.
-        if skipped > 1, worthIt {
+        let worthIt = there && !(wentBack?.isNear(lost) ?? false)
+        // Cut in the middle, or several tracks in a row: the network was away
+        // and is back.
+        if cut || skipped > 1, worthIt {
             wentBack = lost
             stand(at: lost)
             return open(startMs: lost.ms, play: playing, waits: true)
         }
         // Only this file is broken: the engine is right to go on.
         if place?.entry == lost.entry { place?.played = false }
-        if engine.status.ended, worthIt { stopped = lost }
+        if engine.status.ended, there, !(resumed?.isNear(lost) ?? false) { stopped = lost }
         apply(engine.status)
         syncEdits()
     }
@@ -547,6 +551,7 @@ final class MusicPlayer: ObservableObject {
             // Over: from the start. After a failure: where it happened.
             guard let stopped else { return go(to: 0) }
             wentBack = stopped
+            resumed = stopped
             stand(at: stopped)
             return reopen()
         }
@@ -564,7 +569,7 @@ final class MusicPlayer: ObservableObject {
 
     func previous() {
         if clock.positionMs > Self.restartAfterMs || queue.previousPosition == nil {
-            return waiting ? open() : seek(toMs: 0)
+            return waiting ? open(waits: true) : seek(toMs: 0)
         }
         if let at = queue.previousPosition { go(to: at) }
     }
@@ -579,7 +584,7 @@ final class MusicPlayer: ObservableObject {
         guard let entry = queue.current else { return }
         guard !opening, !ended, !unsynced, errorText == nil, let engine, !engine.status.ended,
               let index = mirror.firstIndex(of: entry.id)
-        else { return open() }
+        else { return open(waits: lostSource) }
         stopAsking()
         failures = engine.status.failedTracks
         place = Place(entry: entry.id)
@@ -593,7 +598,7 @@ final class MusicPlayer: ObservableObject {
             try engine.jump(to: index)
             try engine.resume()
         } catch {
-            open()
+            open(waits: lostSource)
         }
     }
 
@@ -628,6 +633,7 @@ final class MusicPlayer: ObservableObject {
         place = nil
         stopped = nil
         wentBack = nil
+        resumed = nil
         lostSource = false
         unsynced = false
         openings += 1

@@ -418,6 +418,56 @@ void main() {
       await _close(t);
     });
 
+    testWidgets('BUG-804: a paused film comes back paused', (t) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      var answer = SourceAnswer.away;
+      PlayerScreenState.ask = (_) async => answer;
+      final h = _Harness();
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      List<String> opened() => [
+        ...h.engine.calls.where((c) => c.startsWith('open:')),
+      ];
+      final screen = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      screen.togglePlay();
+      await t.pump();
+      await h.cut(t, at);
+      await t.pump(const Duration(seconds: 30));
+      expect(opened(), hasLength(1));
+      answer = SourceAnswer.gives;
+      await t.pump(const Duration(seconds: 30));
+      await t.pump();
+      expect(opened(), hasLength(2));
+      expect(h.engine.state.value.playing, isFalse);
+      // «Try again» is a wish to watch.
+      answer = SourceAnswer.away;
+      await h.cut(t, at);
+      await t.tap(_key('player-error-retry'));
+      await t.pump();
+      expect(opened(), hasLength(3));
+      expect(h.engine.state.value.playing, isTrue);
+      await _close(t);
+    });
+
+    testWidgets('BUG-804: a film keeps its chosen subtitles', (t) async {
+      addTearDown(() => PlayerScreenState.ask = askSource);
+      PlayerScreenState.ask = (_) async => SourceAnswer.gives;
+      const tracks = [
+        MediaTrack(id: '1', language: 'en'),
+        MediaTrack(id: '2', language: 'uk'),
+      ];
+      final h = _Harness()..engine.embeddedSubtitles = tracks;
+      await h.open(t, uri: 'http://127.0.0.1:1/t/3/Dune.mkv');
+      await t.pump(const Duration(seconds: 3));
+      final screen = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      await screen.selectSubtitle(tracks[1]);
+      await h.cut(t, at);
+      await t.pump(const Duration(seconds: 30));
+      await t.pump(const Duration(seconds: 3));
+      expect(h.engine.calls.where((c) => c.startsWith('open:')), hasLength(2));
+      expect(h.engine.state.value.subtitleTrack, tracks[1]);
+      await _close(t);
+    });
+
     testWidgets('BUG-804: it does not start behind another app', (t) async {
       addTearDown(() => PlayerScreenState.ask = askSource);
       PlayerScreenState.ask = (_) async => SourceAnswer.gives;

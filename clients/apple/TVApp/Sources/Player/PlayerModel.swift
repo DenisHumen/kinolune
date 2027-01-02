@@ -206,6 +206,9 @@ final class PlayerModel: ObservableObject {
     private var reopenedAt: UInt64?
     /// The person wants it to play, also while it opens.
     private var wantsPlay = true
+    /// The person paused it: a film that goes on by itself stays paused
+    /// (BUG-804). The engine reports a stop for other reasons, too.
+    private var held = false
     /// Opens again in the middle: it still counts as playing.
     private var keepsPlaying = false
     /// The lower quality broke off: the server is asked for it once more, and
@@ -305,7 +308,10 @@ final class PlayerModel: ObservableObject {
     // MARK: Start and stop
 
     /// Loads what to play, checks that the file opens and starts playing.
-    func start() async { await start(tracks: nil) }
+    func start() async {
+        held = false
+        await start(tracks: nil)
+    }
 
     /// `tracks`: chosen before the same film was opened again.
     private func start(tracks: ChosenTracks?) async {
@@ -351,6 +357,7 @@ final class PlayerModel: ObservableObject {
     func retry() async {
         returnTask?.cancel()
         comebacks = nil
+        if case .failed = phase { held = false }
         await openAgain()
     }
 
@@ -571,7 +578,7 @@ final class PlayerModel: ObservableObject {
             let start = reopenedAt ?? target.startPositionMs
             lastTickMs = start
             waitingForLoad = reused
-            if reopenedAt == nil { wantsPlay = true }
+            if reopenedAt == nil { wantsPlay = !held }
             if inBackground { wantsPlay = false }
             try load(target, from: start, play: wantsPlay, on: backend)
             lastSave = nil
@@ -942,11 +949,13 @@ final class PlayerModel: ObservableObject {
     }
 
     private func playEngine() {
+        held = false
         wantsPlay = true
         try? backend?.play()
     }
 
     private func pauseEngine() {
+        held = true
         wantsPlay = false
         try? backend?.pause()
         // The engine says nothing about a film that is still opening.

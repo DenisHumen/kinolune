@@ -42,6 +42,16 @@ final class DirectedSetup: LibrarySetup, @unchecked Sendable {
     private var waiting: [Int64] = []
     private var failing = 0
     private var held = false
+    private var describes = 0
+    /// What fails is the details: the network, not a folder.
+    private var offlineNow = true
+
+    /// How often only the titles and posters were asked for.
+    var described: Int { lock.withLock { describes } }
+    var offline: Bool {
+        get { lock.withLock { offlineNow } }
+        set { lock.withLock { offlineNow = newValue } }
+    }
 
     /// What was read, in order; nil: every source.
     var fills: [Int64?] { lock.withLock { asked } }
@@ -70,16 +80,27 @@ final class DirectedSetup: LibrarySetup, @unchecked Sendable {
         }
         while hold {
             listener.onProgress(progress: FillProgress(stage: .listing, files: 1, done: 0, total: 0))
-            if lock.withLock({ stopped }) { return FillReport(files: 0, errors: [], cancelled: true) }
+            if lock.withLock({ stopped }) { return FillReport(files: 0, errors: [], detailsFailed: false, cancelled: true) }
             Thread.sleep(forTimeInterval: 0.02)
         }
         return lock.withLock {
             guard failing == 0 else {
                 failing -= 1
-                return FillReport(files: 0, errors: ["off"], cancelled: false)
+                return FillReport(files: 0, errors: ["off"], detailsFailed: offlineNow, cancelled: false)
             }
             if let source { waiting.removeAll { $0 == source } } else { waiting = [] }
-            return FillReport(files: 1, errors: [], cancelled: false)
+            return FillReport(files: 1, errors: [], detailsFailed: false, cancelled: false)
+        }
+    }
+
+    func describe(listener _: FillListener) throws -> FillReport {
+        lock.withLock {
+            describes += 1
+            guard failing == 0 else {
+                failing -= 1
+                return FillReport(files: 0, errors: ["off"], detailsFailed: offlineNow, cancelled: false)
+            }
+            return FillReport(files: 0, errors: [], detailsFailed: false, cancelled: false)
         }
     }
 
@@ -200,7 +221,7 @@ final class SourceRetryTests: XCTestCase {
     /// BUG-806: the files were read, the network went away before the
     /// posters: the core names no source, yet they are asked for again.
     func testMissingPostersAreAskedForAgainByThemselves() async throws {
-        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let setup = SetupModel(retryPauses: [.milliseconds(10), .milliseconds(10), .milliseconds(10)])
         let service = DirectedSetup()
         await setup.open(service: service)
         service.failures = 3
@@ -208,7 +229,35 @@ final class SourceRetryTests: XCTestCase {
         try await until("the hint goes") { setup.report?.errors.isEmpty == true }
         XCTAssertNil(setup.progress, "without a word")
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(service.fills, [nil, nil, nil, nil])
+        // The files are not read again.
+        XCTAssertEqual(service.fills, [nil])
+        XCTAssertEqual(service.described, 3)
+    }
+
+    /// A provider that is blocked here looks like a lost network.
+    func testMissingPostersAreNotAskedForWithoutEnd() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10), .milliseconds(10)])
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.failures = 99
+        setup.fill()
+        try await Task.sleep(for: .milliseconds(1000))
+        XCTAssertEqual(service.fills, [nil])
+        XCTAssertEqual(service.described, 2)
+    }
+
+    /// A folder that may not be read is no reason to ask for posters.
+    func testAnErrorOfAFolderIsNotALostNetwork() async throws {
+        let setup = SetupModel(retryPauses: [.milliseconds(10)])
+        let service = DirectedSetup()
+        await setup.open(service: service)
+        service.offline = false
+        service.failures = 1
+        setup.fill()
+        try await until("the scan ends") { setup.report != nil }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(service.fills, [nil])
+        XCTAssertEqual(service.described, 0)
     }
 
     func testAnotherNetworkBringsTheMissingPosters() async throws {
@@ -228,7 +277,7 @@ final class SourceRetryTests: XCTestCase {
         // Nothing is missing any more.
         await setup.tryAgain()
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(service.fills, [nil, nil])
+        XCTAssertEqual(service.fills.count + service.described, 2)
     }
 
     /// BUG-806: the next try fell into a video, and a change of the family
@@ -247,7 +296,8 @@ final class SourceRetryTests: XCTestCase {
         video = false
         await setup.fillArrived()
         try await until("the hint goes") { setup.report?.errors.isEmpty == true }
-        XCTAssertEqual(service.fills, [nil, nil])
+        XCTAssertEqual(service.fills, [nil])
+        XCTAssertEqual(service.described, 1)
     }
 
     /// What arrives during a video is read after it.

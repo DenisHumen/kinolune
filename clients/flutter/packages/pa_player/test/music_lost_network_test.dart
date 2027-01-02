@@ -104,13 +104,67 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('a broken file is left out, its server is there', (t) async {
+  testWidgets('a cut track goes on, a broken one is left out', (t) async {
     await play(t);
     goesTo(2);
     await t.pump();
+    await t.pump();
+    // Its server is there: the network was away for a moment.
+    expect(opened(), 2);
+    expect(engine.calls.last, contains(':40000'));
+    expect((c.queue.position, c.playing), (1, true));
+    // It breaks at the same place again: the file is broken.
+    at(const Duration(seconds: 1));
+    at(const Duration(seconds: 40));
+    goesTo(2);
+    await t.pump();
+    await t.pump();
+    expect(c.queue.position, 2);
+    expect(opened(), 2);
+    c.dispose();
+  });
+
+  testWidgets('a track that fails has its source asked once', (t) async {
+    await play(t);
+    answer = SourceAnswer.refuses;
+    engine.emit(
+      (s) => s.copyWith(
+        playing: false,
+        error: const PlaybackError(PlaybackErrorCode.openFailed),
+      ),
+    );
+    await t.pump();
+    for (var i = 0; i < 5; i++) {
+      engine.emit((s) => s.copyWith(buffering: i.isEven));
+      await t.pump();
+    }
+    expect(asked, hasLength(1));
+    expect(c.waitsForSource, isFalse);
+    // The next one is not taken for a broken one.
+    goesTo(2);
+    at(const Duration(seconds: 3));
+    await t.pump();
     expect(asked, hasLength(1));
     expect(c.queue.position, 2);
+    c.dispose();
+  });
+
+  testWidgets('it plays while its source is asked, unless paused', (t) async {
+    await play(t);
+    answer = SourceAnswer.away;
+    engine.emit((s) => s.copyWith(playing: false, completed: true));
+    expect((c.playing, c.position), (true, const Duration(seconds: 40)));
+    c.pause();
+    expect(c.playing, isFalse);
+    await t.pump();
     expect(opened(), 1);
+    // Without a network still: Play waits, and the place is kept.
+    c.resume();
+    await t.pump();
+    engine.emit((s) => s.copyWith(playing: false, completed: true));
+    await t.pump();
+    await t.pump();
+    expect(c.position, const Duration(seconds: 40));
     c.dispose();
   });
 

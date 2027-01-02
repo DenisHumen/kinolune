@@ -281,7 +281,11 @@ class _WideArtState extends State<_WideArt> {
     _failures = 0;
     if (!mounted || h == 0) return;
     final aspect = w / h;
-    if (aspect != _aspect) setState(() => _aspect = aspect);
+    if (aspect == _aspect && !_failed) return;
+    setState(() {
+      _aspect = aspect;
+      _failed = false;
+    });
   }
 
   void _onError(Object _, StackTrace? _) {
@@ -293,7 +297,7 @@ class _WideArtState extends State<_WideArt> {
       _retry = null;
       _stream?.removeListener(_listener);
       _stream = null;
-      setState(() => _failed = false);
+      // What stands in for the picture stays until it is here.
       _resolve();
     });
   }

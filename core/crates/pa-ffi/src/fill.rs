@@ -72,6 +72,10 @@ pub struct FillReport {
     pub files: u64,
     /// What went wrong along the way, one line per source; secrets masked.
     pub errors: Vec<String>,
+    /// The titles, posters and descriptions did not all come: worth another
+    /// try ([`CoreLibraryBrowser::describe_library`]). A folder that could
+    /// not be read is not this.
+    pub details_failed: bool,
     pub cancelled: bool,
 }
 
@@ -286,6 +290,7 @@ impl CoreLibraryBrowser {
         let mut report = FillReport {
             files: 0,
             errors: Vec::new(),
+            details_failed: false,
             cancelled: false,
         };
         self.catalog.scan(source_id, &token, &mut |u| {
@@ -316,6 +321,7 @@ impl CoreLibraryBrowser {
             }) {
                 // The files are in the library; posters can come later.
                 report.errors.push(e);
+                report.details_failed = true;
             }
         }
         if !token.is_cancelled() {
@@ -337,6 +343,34 @@ impl CoreLibraryBrowser {
         }
         report.cancelled = token.is_cancelled();
         Ok(report)
+    }
+
+    /// The second half of [`fill_library`](Self::fill_library) alone: titles,
+    /// posters and descriptions of what is in the library (BUG-806). The
+    /// sources are not read again.
+    pub fn describe_library(
+        &self,
+        cache_dir: String,
+        language: String,
+        listener: Arc<dyn FillListener>,
+    ) -> Result<FillReport, LibraryBrowseError> {
+        let token = self.token();
+        let failed = self
+            .details(&cache_dir, &language, &token, &mut |done, total| {
+                listener.on_progress(FillProgress {
+                    stage: FillStage::Details,
+                    files: 0,
+                    done: done as u64,
+                    total: total as u64,
+                });
+            })
+            .err();
+        Ok(FillReport {
+            files: 0,
+            details_failed: failed.is_some(),
+            errors: failed.into_iter().collect(),
+            cancelled: token.is_cancelled(),
+        })
     }
 
     /// Sources whose files were never read to the end on this device: they
