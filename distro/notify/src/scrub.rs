@@ -17,7 +17,7 @@ use crate::{
     log,
     notify::{CRITICAL, Notice, Store, WARNING},
     run::ended,
-    storage::{Ctx, checked, read_only},
+    storage::{Ctx, checked, count, read_only},
     sys,
     tasks::{self, Task},
 };
@@ -146,14 +146,16 @@ impl Found {
     fn read(out: &str) -> Self {
         let mut found = Self::default();
         for (name, n) in out.lines().filter_map(|l| l.split_once(':')) {
-            let Ok(n) = n.trim().parse::<u64>() else {
+            let Some(n) = count(n) else {
                 continue;
             };
             match name.trim() {
-                "corrected_errors" => found.corrected += n,
-                "uncorrectable_errors" => found.uncorrectable += n,
+                "corrected_errors" => found.corrected = found.corrected.saturating_add(n),
+                "uncorrectable_errors" => {
+                    found.uncorrectable = found.uncorrectable.saturating_add(n);
+                }
                 "read_errors" | "csum_errors" | "verify_errors" | "super_errors" => {
-                    found.errors += n;
+                    found.errors = found.errors.saturating_add(n);
                 }
                 _ => {}
             }
@@ -186,5 +188,7 @@ Status:           finished
             uncorrectable: 3,
         };
         assert_eq!(Found::read(out), want);
+        let all = "read_errors: 18446744073709551615\ncsum_errors: 99999999999999999999\n";
+        assert!(Found::read(all).errors >= i64::MAX as u64);
     }
 }

@@ -215,6 +215,16 @@ fn pool_of(unit: &str) -> Pool {
     }
 }
 
+/// A counter btrfs prints. One too big for a number is still a count of errors,
+/// never none.
+pub fn count(s: &str) -> Option<u64> {
+    let s = s.trim_start();
+    let digits = &s[..s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len())];
+    (!digits.is_empty()).then(|| digits.parse().map_or(MOST, |n: u64| n.min(MOST)))
+}
+
+const MOST: u64 = i64::MAX as u64;
+
 /// The numbers that stand right after some words in a text.
 fn numbers_after<'a>(text: &'a str, words: &'a str) -> impl Iterator<Item = u64> + 'a {
     text.split(words).skip(1).filter_map(|rest| {

@@ -4,7 +4,7 @@
 
 use std::{collections::HashMap, fmt};
 
-use super::{Change, Ctx, Pool, Profiles, mounts::read_only, numbers_after};
+use super::{Change, Ctx, Pool, Profiles, count, mounts::read_only, numbers_after};
 use crate::{files, run::kernel_name, sys};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,11 +180,12 @@ fn btrfs_health(show: &str, stats: &str, replace: &str, exists: &dyn Fn(&str) ->
             continue;
         };
         let mut words = rest.split_whitespace();
-        if let (Some(kind), Some(Ok(n))) = (words.next(), words.next().map(str::parse::<u64>))
+        if let (Some(kind), Some(n)) = (words.next(), words.next().and_then(count))
             && kind.ends_with("_errs")
             && kind != "generation_errs"
         {
-            *errors.entry(dev).or_default() += n;
+            let sum = errors.entry(dev).or_default();
+            *sum = sum.saturating_add(n);
         }
     }
     let replacing = is_replacing(replace);
