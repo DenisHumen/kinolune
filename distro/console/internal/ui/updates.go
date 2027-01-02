@@ -74,12 +74,9 @@ func (m *Model) updatesPage() *page {
 		if current == "" {
 			current = s.Booted.Name()
 		}
-		// A version with its build leaves no room beside it: the size and the result
-		// get a line of their own.
-		available, size, staged, last, result, checked, window := u.Available.Name(), "", "", "", "", "", ""
-		if available != "" && u.Rollout != nil && u.Rollout.Size > 0 {
-			size = m.t("tui.to_download", "size", m.bytes(u.Rollout.Size))
-		}
+		// A version with its build leaves no room beside it: the result gets a line
+		// of its own, the size is on the button.
+		available, staged, last, result, checked, window := u.Available.Name(), "", "", "", "", ""
 		if s.Staged.Name() != u.Available.Name() {
 			staged = s.Staged.Name()
 		}
@@ -95,7 +92,7 @@ func (m *Model) updatesPage() *page {
 				result = m.t(key)
 			}
 		}
-		rows = append(rows, m.facts(m.t("upd.current"), current, m.t("upd.available"), available, "", size, m.t("upd.staged"), staged,
+		rows = append(rows, m.facts(m.t("upd.current"), current, m.t("upd.available"), available, m.t("upd.staged"), staged,
 			m.t("upd.previous"), s.Rollback.Name(), m.t("upd.last_check"), checked, m.t("upd.next_window"), window,
 			m.t("upd.last_apply"), last, "", result)...)
 		if u.Failed && u.Available != nil {
@@ -146,7 +143,11 @@ func (m *Model) updateActions(s *client.Update) []row {
 	}
 	var rows []row
 	if u.State == "available" {
-		rows = append(rows, send("download", m.t("upd.download"), "POST", "download", nil, "upd.downloading"))
+		label := m.t("upd.download")
+		if u.Rollout != nil && u.Rollout.Size > 0 {
+			label += " (" + m.bytes(u.Rollout.Size) + ")"
+		}
+		rows = append(rows, send("download", label, "POST", "download", nil, "upd.downloading"))
 	}
 	ready := u.State == "available" || u.State == "downloaded" || u.State == "staged"
 	if ready {
@@ -164,8 +165,8 @@ func (m *Model) updateActions(s *client.Update) []row {
 		rows = append(rows, send("unwindow", m.t("upd.cancel_window"), "DELETE", "apply", nil, "common.saved"))
 	} else if ready {
 		label := m.t("upd.apply_window")
-		if w := s.Settings.Window; w != "" {
-			label = m.t("tui.apply_at", "w", w)
+		if from, to, found := strings.Cut(s.Settings.Window, "-"); found {
+			label = m.t("tui.apply_at", "from", from, "to", to)
 		}
 		rows = append(rows, send("window", label, "POST", "apply", map[string]any{"when": "maintenance"}, "upd.scheduled"))
 	}

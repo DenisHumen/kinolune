@@ -471,7 +471,7 @@ func (m *Model) replacePage(name string) *page {
 		case len(list) == 1:
 			pick = list[0].ID
 		}
-		rows := append(m.para(m.t("tui.replace_text", "disk", m.memberName(lost[0]))), row{})
+		rows := append(m.para(m.t("tui.replace_text", "disk", m.memberName(x, lost[0]))), row{})
 		var disk *client.Candidate
 		for i, c := range list {
 			box := "( ) "

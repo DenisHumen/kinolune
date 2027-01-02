@@ -27,6 +27,9 @@ func Texts(lang string) map[string]string {
 	return out
 }
 
+// Units writes a size the way lang does: "1,4 ГБ".
+func Units(lang, size string) string { return units(langIndex(lang), size) }
+
 // FindingText says what is on a disk.
 func FindingText(lang string, f disks.Finding) string { return findingText(langIndex(lang), f) }
 
@@ -76,7 +79,7 @@ var checkSteps = map[string]screen{"layout": scrLayout, "host": scrHost, "user":
 func Check(lang string, a *answers.Answers, target *disks.Disk, password, again string) map[string]string {
 	i, out := langIndex(lang), map[string]string{}
 	for name, s := range checkSteps {
-		if msg := checkAnswers(i, s, a, target); msg != "" {
+		if _, msg := checkAnswers(i, s, a, target); msg != "" {
 			out[name] = msg
 		}
 	}
@@ -105,7 +108,8 @@ func passwordError(lang int, a *answers.Answers, password, again string) string 
 	return ""
 }
 
-func checkAnswers(lang int, s screen, in *answers.Answers, target *disks.Disk) string {
+// checkAnswers: what is wrong on screen s, and in which field.
+func checkAnswers(lang int, s screen, in *answers.Answers, target *disks.Disk) (field, msg string) {
 	a := cloneAnswers(in)
 	a.ApplyDefaults()
 	if err := a.Validate(); err != nil {
@@ -114,21 +118,25 @@ func checkAnswers(lang int, s screen, in *answers.Answers, target *disks.Disk) s
 				if strings.HasPrefix(line, r.prefix) {
 					switch r.key {
 					case "err.root_size":
-						return tr(lang, r.key, answers.MinRootSizeGiB)
+						return r.field, tr(lang, r.key, answers.MinRootSizeGiB)
 					case "err.network":
-						return tr(lang, r.key, line)
+						return r.field, tr(lang, r.key, line)
+					case "err.user":
+						if answers.ReservedUser(a.User.Name) {
+							return r.field, tr(lang, "err.user_taken")
+						}
 					}
-					return tr(lang, r.key)
+					return r.field, tr(lang, r.key)
 				}
 			}
 		}
 	}
 	if s == scrLayout && target != nil {
 		if _, err := install.PlanLayout(target.Path, target.Size, a.Disk); err != nil {
-			return tr(lang, "err.layout", err.Error())
+			return "root", tr(lang, "err.layout", err.Error())
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // AnswerFile is the answer file for a repeat installation: what the person

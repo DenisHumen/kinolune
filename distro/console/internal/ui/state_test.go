@@ -191,7 +191,7 @@ func TestPoolWorkBeforeRestart(t *testing.T) {
 	a := home(t, api)
 	a.open(secPower)
 	a.press1("reboot")
-	a.has("Пул «media»: данные копируются на диск.")
+	a.has("Хранилище «media»: данные копируются на диск.")
 	a.hasNot("kinolune-storage")
 }
 

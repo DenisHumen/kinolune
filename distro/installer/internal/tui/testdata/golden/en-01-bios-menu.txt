@@ -21,4 +21,4 @@ Leave the installer?
 
 
 ────────────────────────────────────────────────────────────────────────────────
-↑↓ select · Enter run
+↑↓ select · Enter run · Esc back

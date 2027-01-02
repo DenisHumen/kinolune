@@ -2,14 +2,14 @@ Kinolune OS 0.1.0  Installer
 
 Installing Kinolune OS
 
-  Total                        ███████████████████████░  96 %  ~1s left
-  Elapsed 30s
+  Total                        ███████████████████████░  96 %  ~0:01 left
+  Elapsed 0:30
 
-● Partitioning the disk        ████████████████████████ 100 %     0s
-● Creating file systems        ████████████████████████ 100 %     0s
-● Copying the system image     ████████████████████████ 100 %    29s
-● Installing the bootloader    ████████████████████████ 100 %     1s
-► User and network             ████████████░░░░░░░░░░░░  50 %     0s
+● Partitioning the disk        ████████████████████████ 100 %   0:00
+● Creating file systems        ████████████████████████ 100 %   0:00
+● Copying the system image     ████████████████████████ 100 %   0:29
+● Installing the bootloader    ████████████████████████ 100 %   0:01
+► User and network             ████████████░░░░░░░░░░░░  50 %   0:00
 ○ Finishing
 
 
