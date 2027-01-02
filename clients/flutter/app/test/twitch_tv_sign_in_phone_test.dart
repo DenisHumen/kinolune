@@ -11,6 +11,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/twitch_watch_host.dart';
@@ -64,6 +65,48 @@ void main() {
     await settle(t, 2);
     await t.pump(const Duration(minutes: 1));
   });
+
+  // BUG-943: nobody can scan the screen of the phone they hold.
+  for (final tv in [false, true]) {
+    testWidgets('a tap on the code opens the page, tv: $tv', (t) async {
+      setSurface(t, tv ? const Size(1920, 1080) : const Size(390, 844));
+      final opened = <Uri>[];
+      final saved = openExternalLink;
+      openExternalLink = (u) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() => openExternalLink = saved);
+      final services = await demoServices(
+        twitch: FakeTwitchBackend.demo(now: demoNow, signedIn: false),
+      );
+      await services.setShowTwitch(true);
+      await t.pumpWidget(
+        testApp(
+          services,
+          section: Section.twitch,
+          formFactor: tv ? FormFactor.tv : FormFactor.phone,
+        ),
+      );
+      await settle(t);
+      final button = find.byKey(const ValueKey('twitch-sign-in-button'));
+      await t.ensureVisible(button.first);
+      await t.tap(button.first);
+      await settle(t, 6);
+      expect(find.byKey(const ValueKey('twitch-user-code')), findsOneWidget);
+      final code = find.byKey(const ValueKey('qr-open'));
+      if (tv) {
+        expect(code, findsNothing);
+      } else {
+        await t.tap(code);
+        await settle(t, 2);
+        expect(opened.single.toString(), contains('twitch.tv/activate'));
+        expect(find.byKey(const ValueKey('twitch-user-code')), findsOneWidget);
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 1));
+    });
+  }
 
   testWidgets('the phone card says what the link is for', (t) async {
     final notices = InAppNotices();
