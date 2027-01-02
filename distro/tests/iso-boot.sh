@@ -40,13 +40,19 @@
 #                      (DIST-022; the recovery key is tested in vm-install.sh);
 #      DISK=emmc|4k    the disk it is installed on: eMMC soldered to the board, as in cheap mini
 #                      PCs, or an NVMe with sectors of 4096 bytes (default: NVMe, 512);
+#      EMPTY=1         the disk is new, nothing on it (default: the partitions of Windows);
+#      OTHER_DISK=1    a second disk, SATA, with somebody's files: the installer offers both, and
+#                      after the installation every byte of it is as before;
+#      SSH_KEY=f.pub   with INSTALL=1 or web: this key signs root in to the installed system;
+#      START=tv        EDITION=desktop: what the installed system opens (default desktop);
 #      QMP_PORT        TCP port of the QEMU monitor on 127.0.0.1 (default 22542);
 #      WEB_PORT        TCP ports of the page on 127.0.0.1: HTTPS, and plain HTTP on the next
 #                      one (default 22543);
 #      SHOT            write a PNG of the VGA screen (tty1) when the first installer screen
 #                      is up (BUG-033: Cyrillic on the first screen).
 set -euo pipefail
-export EDITION="${EDITION:-server}"
+export EDITION="${EDITION:-server}" OTHER_DISK="${OTHER_DISK:-0}" EMPTY="${EMPTY:-0}" START="${START:-desktop}"
+SSH_KEY="${SSH_KEY:+$(cat "${SSH_KEY}")}"; export SSH_KEY
 if [[ "${EDITION}" == desktop ]]; then
     PAYLOAD_TARGET="${PAYLOAD_TARGET:-ghcr.io/denishumen/alpha-os-desktop:stable}"
     VM_MEM_MB="${VM_MEM_MB:-4096}"
@@ -116,7 +122,9 @@ size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE
 size=36G, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
 size=700M, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC
 EOF
-if [[ "${areas}" == 0 ]]; then
+if [[ "${EMPTY}" == 1 ]]; then
+    rm -f "${W}/table.raw"
+elif [[ "${areas}" == 0 ]]; then
     mv "${W}/table.raw" "${W}/target.raw"
 else # The first and the last MiB hold the table and its copy.
     size="$(stat -c %s "${W}/table.raw")"
@@ -126,6 +134,23 @@ else # The first and the last MiB hold the table and its copy.
     done
     rm -f "${W}/table.raw"
 fi
+other_args=()
+if [[ "${OTHER_DISK}" == 1 ]]; then
+    rm -rf "${W}/other.raw" "${W}/other.files"
+    truncate -s 32G "${W}/other.raw"
+    echo 'size=+, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Photos"' \
+        | PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q --label gpt "${W}/other.raw"
+    mkdir "${W}/other.files"
+    for n in 1 2 3; do head -c 20M /dev/urandom > "${W}/other.files/photo ${n}.jpg"; done
+    PATH="${PATH}:/usr/sbin:/sbin" mkfs.ext4 -q -F -L Photos -E offset=1048576 -d "${W}/other.files" "${W}/other.raw" 8000000k
+    sha256sum < "${W}/other.raw" > "${W}/other.before"
+    # shellcheck disable=SC2054 # commas are QEMU's
+    other_args=(-drive "file=${W}/other.raw,format=raw,if=none,id=other,cache=unsafe" -device ide-hd,drive=other,serial=somebodysfiles)
+fi
+# Somebody looks at the screen of Desktop: that of a TV.
+screen_args=()
+# shellcheck disable=SC2054
+[[ "${EDITION}" != desktop ]] || screen_args=(-vga none -device virtio-vga,xres=1920,yres=1080)
 firmware_args=()
 if [[ "${FIRMWARE}" == uefi ]]; then
     "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
@@ -156,7 +181,7 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd" \
     -device ide-cd,drive=cd,id=cdrom0,bootindex=0 \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
-    "${DISK_DEVICE[@]}" \
+    "${DISK_DEVICE[@]}" ${other_args[@]+"${other_args[@]}"} ${screen_args[@]+"${screen_args[@]}"} \
     -nic "user,restrict=on,hostfwd=tcp:127.0.0.1:${WEB_PORT}-:443,hostfwd=tcp:127.0.0.1:$((WEB_PORT + 1))-:80" -display none \
     -chardev "socket,id=s0,host=127.0.0.1,port=${SERIAL_PORT},server=on,wait=off" \
     -serial chardev:s0 \
@@ -175,8 +200,13 @@ web_port = int(sys.argv[9])
 encrypt = sys.argv[10] == "1"
 cookie = ""
 desktop = os.environ["EDITION"] == "desktop"
+other_disk = os.environ["OTHER_DISK"] == "1"
+# Only the file of answers has these.
+extra = {"image": {"enforce_signature_policy": False}, "kernel_args": ["console=ttyS0,115200"]}
+if os.environ["SSH_KEY"]:
+    extra["root_ssh_authorized_keys"] = [os.environ["SSH_KEY"].strip()]
 # What only Desktop asks.
-desk = {"user": "tester", "start": "desktop", "keyboard": "us,ua", "timezone": "Europe/Kyiv"} if desktop else {}
+desk = {"user": "tester", "start": os.environ["START"], "keyboard": "us,ua", "timezone": "Europe/Kyiv"} if desktop else {}
 
 def web(method, path, body=None, timeout=60):
     """The page of the installer (DIST-021), as a phone on the network: (status, answer)."""
@@ -206,7 +236,7 @@ def web_form(password):
     """The answers of the page with the empty NVMe chosen."""
     m = web_must(200, "disks and ports", "GET", "/api/machine?lang=en")
     found = [d for d in m["disks"] if d["name"] == "nvme0n1"]
-    if len(m["disks"]) != 1 or not found or not m["blocked"]:
+    if len(m["disks"]) != 1 + other_disk or not found or not m["blocked"]:
         sys.exit(f"FAILED: web: disks: {m}")
     return {**m["defaults"], **desk, "lang": "en", "disk": found[0]["id"], "password": password, "again": password, "confirm": ""}
 
@@ -272,11 +302,12 @@ def desktop_installed():
     wait(r"Password:", 60, "Desktop: log-in on the serial console")
     send("smoke-test-pw\r")
     time.sleep(5)
+    shows = "plasmashell" if desk["start"] == "desktop" else "kinolune"
     send("for i in $(seq 90); do S=$(loginctl show-seat seat0 -p ActiveSession --value); "
-         "[ \"$(loginctl show-session \"$S\" -p Name --value)\" = tester ] && pgrep -u tester plasmashell >/dev/null && break; sleep 2; done; "
-         "echo SCR\"\"EEN=$(loginctl show-session \"$S\" -p Name --value)/$(pgrep -c -u tester plasmashell)\r")
+         "[ \"$(loginctl show-session \"$S\" -p Name --value)\" = tester ] && pgrep -x -u tester " + shows + " >/dev/null && break; sleep 2; done; "
+         "echo SCR\"\"EEN=$(loginctl show-session \"$S\" -p Name --value)/$(pgrep -xc -u tester " + shows + ")\r")
     m = wait(r"SCREEN=(\S*)\r?\n", 240, "Desktop: session on the screen read")
-    bad = [] if m.group(1) == "tester/1" else [f"on the screen: {m.group(1)!r}, expected the desktop of tester"]
+    bad = [] if m.group(1) == "tester/1" else [f"on the screen: {m.group(1)!r}, expected {shows} of tester"]
     send("echo GR\"\"OUPS=$(id -nG); echo CHO\"\"ICES=$(cat ~/.local/state/kinolune-session/boot)"
          "/$(sed -n s/^LayoutList=//p ~/.config/kxkbrc)/$(readlink /etc/localtime)/$(sed -n s/^LANG=//p /etc/locale.conf); "
          "echo VIE\"\"WER=$(getent passwd viewer | wc -l); "
@@ -285,18 +316,22 @@ def desktop_installed():
     if not {"wheel", "kinolune"} <= set(groups):
         bad.append(f"groups: {groups}")
     m = wait(r"CHOICES=([^\r\n]*)\r?\n", 30, "Desktop: choices read")
-    if m.group(1) != "desktop/us,ua/../usr/share/zoneinfo/Europe/Kyiv/en_US.UTF-8":
+    if m.group(1) != desk["start"] + "/us,ua/../usr/share/zoneinfo/Europe/Kyiv/en_US.UTF-8":
         bad.append(f"choices: {m.group(1)!r}")
     if wait(r"VIEWER=(\d+)\r?\n", 30, "Desktop: users read").group(1) != "0":
         bad.append("the user viewer was created")
     if wait(r"UPDATES=(\d+)\r?\n", 60, "Desktop: source of updates read").group(1) == "0":
         bad.append("it does not follow alpha-os-desktop:stable")
+    send("sleep 60; echo MEA\"\"SURED=$(df -B1M --output=used /sysroot | tail -1 | tr -d ' ') MB on the disk, $(free -m | awk 'NR==2 {print $3}') MB of memory\r")
+    print("==> " + wait(r"MEASURED=([^\r\n]*)\r?\n", 120, "Desktop: measured at rest").group(1), flush=True)
     if shot:
         time.sleep(20)
         qmp("screendump", filename=shot + ".installed")
     if bad:
         sys.exit("FAILED: Desktop:\n  " + "\n  ".join(bad))
     print("==> OK Desktop: tester is signed in, with the choices of the installer", flush=True)
+    send("echo smoke-test-pw | sudo -S systemctl poweroff\r")  # the disk is whole for what comes next
+    wait(r"Power down|reboot: ", 180, "Desktop: switched off")
 
 DOWN, ENTER, CTRL_C = "\x1b[B", "\r", "\x03"
 
@@ -408,7 +443,7 @@ if payload not in images.split():
     errors.append(f"payload {payload} not in containers-storage: {images!r}")
 if "/dev/nvme0n1" not in disks:
     errors.append(f"NVMe target not offered: {disks!r}")
-if "Windows" not in disks:
+if os.environ["EMPTY"] != "1" and "Windows" not in disks:
     errors.append(f"nobody says that Windows is on the disk: {disks!r}")
 if not re.search(r"excluded: (optical|boot-media)", disks):
     errors.append(f"the ISO drive is not excluded: {disks!r}")
@@ -507,8 +542,7 @@ if mode == "tui":
 elif mode == "web":
     # Real offline installation from a "phone". The page starts again with an answer file
     # for what it does not ask (unsigned test payload, serial console).
-    send("printf '%s' '{\"version\":1,\"image\":{\"enforce_signature_policy\":false},"
-         "\"kernel_args\":[\"console=ttyS0,115200\"]}' > /root/base.json; systemctl stop alpha-live-web; "
+    send("printf '%s' '" + json.dumps({"version": 1, **extra}) + "' > /root/base.json; systemctl stop alpha-live-web; "
          "systemd-run --unit=web-test --setenv=HOME=/root alpha-installer web --answers /root/base.json --pin 271828; "
          "sleep 5; echo WEB\"\"TEST=$(systemctl is-active web-test)\r")
     wait(r"WEBTEST=active\r?\n", 60, "web install: page started with an answer file")
@@ -562,12 +596,13 @@ elif install:
     if desktop:
         answers = {"version": 1, "edition": "desktop", "disk": {"path": "/dev/nvme0n1"}, "language": "en", **desk,
                    "user": {"name": "tester", "password": "smoke-test-pw"}}
-    send("printf '%s' '" + json.dumps(answers)[:-1] + ",\"hostname\":\"kinolune-iso\","
-         "\"image\":{\"enforce_signature_policy\":false},\"kernel_args\":[\"console=ttyS0,115200\"]}' > /root/answers.json; "
+    started = time.time()
+    send("printf '%s' '" + json.dumps({**answers, "hostname": "kinolune-iso", **extra}) + "' > /root/answers.json; "
          "alpha-installer install --answers /root/answers.json --yes 2>&1 | tail -n 40; echo INST\"\"ALL=${PIPESTATUS[0]}\r")
     m = wait(r"INSTALL=(\d+)\r?\n", 1800, "offline installation from the ISO finished")
     if m.group(1) != "0":
         sys.exit("FAILED: alpha-installer install from the ISO")
+    print(f"==> installation took {time.time() - started:.0f} s", flush=True)
     # BUG-032: what a user does after the install: the medium goes out first, then
     # «Reboot». The live system must restart without reading its removed squashfs.
     send(". /usr/libexec/alpha/alpha-live-power.sh; echo PO\"\"WER=$(type -t live_power)\r")
@@ -593,6 +628,12 @@ if [[ "${FIRMWARE}" == bios ]]; then
     [[ "$(stat -c %b "${W}/target.raw")" == "${blocks_before}" ]] || die "the disk was written to beyond the start"
     log "ISO WITHOUT UEFI TEST PASSED: refused, the disk is untouched (serial transcript: ${LOG})"
     exit 0
+fi
+
+if [[ "${OTHER_DISK}" == 1 ]]; then
+    vm_stop
+    sha256sum < "${W}/other.raw" | cmp - "${W}/other.before" || die "the other disk was written to"
+    log "the other disk is as it was, byte for byte"
 fi
 
 # INSTALL=1 already booted the installed disk in the same VM (BUG-032 above).
