@@ -3,12 +3,17 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/tasks"
 )
@@ -73,4 +78,47 @@ func TestNoticesAPI(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"notices":[]`) {
 		t.Fatalf("%s", w.Body)
 	}
+}
+
+// BUG-875: a page asks for the storages every few seconds; the disks of the
+// backups are not worth a helper process each time. What a person chooses is
+// checked against a new answer.
+func TestTakenDisksAskSeldom(t *testing.T) {
+	now := time.Unix(1e9, 0)
+	h := &countingHelper{fakeHelper: fakeHelper{resp: privhelper.Response{Backups: &privhelper.BackupState{
+		Targets: []backup.View{{Target: backup.Target{ID: "b1", Spec: backup.Spec{Disk: "copies-uuid"}}}}}}}}
+	s := &Server{Backups: h, Now: func() time.Time { return now }}
+	r := httptest.NewRequest("GET", "/", nil)
+	for range 3 {
+		if !s.takenLately(r)["copies-uuid"] {
+			t.Fatal("the disk of a backup looks free")
+		}
+		now = now.Add(10 * time.Second)
+	}
+	if h.asked != 1 {
+		t.Fatalf("asked %d times in 20 s", h.asked)
+	}
+	if !s.takenDisks(r)["copies-uuid"] || h.asked != 2 {
+		t.Fatalf("before a disk is erased nothing remembered counts: asked %d", h.asked)
+	}
+	now = now.Add(time.Hour)
+	if s.takenLately(r); h.asked != 3 {
+		t.Fatalf("an hour later: asked %d", h.asked)
+	}
+	// Without an answer there is nothing to remember.
+	h.err, now = errors.New("busy"), now.Add(time.Hour)
+	s.takenLately(r)
+	if s.takenLately(r); h.asked != 5 {
+		t.Fatalf("after an error: asked %d", h.asked)
+	}
+}
+
+type countingHelper struct {
+	fakeHelper
+	asked int
+}
+
+func (c *countingHelper) Do(ctx context.Context, req privhelper.Request) (privhelper.Response, error) {
+	c.asked++
+	return c.fakeHelper.Do(ctx, req)
 }
