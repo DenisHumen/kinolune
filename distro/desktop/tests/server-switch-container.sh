@@ -10,11 +10,11 @@
 #   - what cannot start leaves nothing behind.
 #
 #   distro/desktop/tests/server-switch-container.sh <alpha-media> <kinolune-server-switch>
-#   IMAGE=<built Desktop image> distro/desktop/tests/server-switch-container.sh
 #
-# The first form puts the server's part of the image together on the same base in
-# a few minutes, without Plasma. No SELinux and no password window of Plasma here
-# (that is vm-desktop.sh). ENGINE=docker|podman, NAME, BASE, KEEP=1.
+# It puts the server's part of the image together on the same base in a few minutes,
+# without Plasma. The whole Desktop image is for a virtual machine only: this container
+# is privileged, and Desktop would open its screen on the computer that runs the test.
+# No SELinux and no password window of Plasma here (that is vm-desktop.sh). ENGINE=docker|podman, NAME, BASE, KEEP=1.
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 
@@ -29,17 +29,16 @@ cleanup() {
 trap cleanup EXIT
 "${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
 
-if [[ -z "${IMAGE:-}" ]]; then
-    MEDIA="${1:?usage: server-switch-container.sh <alpha-media> <kinolune-server-switch>}"
-    SWITCH="${2:?usage: server-switch-container.sh <alpha-media> <kinolune-server-switch>}"
-    log "Building the computer"
-    made="${NAME}"
-    W="$(mktemp -d)"
-    cp -a "${DISTRO_DIR}/admin" "${DISTRO_DIR}/i18n" "${DISTRO_DIR}/rootfs" "${W}/"
-    cp -a "${DISTRO_DIR}/desktop" "${W}/desktop"
-    cp "${MEDIA}" "${W}/alpha-media"
-    cp "${SWITCH}" "${W}/kinolune-server-switch"
-    cat > "${W}/Containerfile" <<EOD
+MEDIA="${1:?usage: server-switch-container.sh <alpha-media> <kinolune-server-switch>}"
+SWITCH="${2:?usage: server-switch-container.sh <alpha-media> <kinolune-server-switch>}"
+log "Building the computer"
+made="${NAME}"
+W="$(mktemp -d)"
+cp -a "${DISTRO_DIR}/admin" "${DISTRO_DIR}/i18n" "${DISTRO_DIR}/rootfs" "${W}/"
+cp -a "${DISTRO_DIR}/desktop" "${W}/desktop"
+cp "${MEDIA}" "${W}/alpha-media"
+cp "${SWITCH}" "${W}/kinolune-server-switch"
+cat > "${W}/Containerfile" <<EOD
 FROM ${BASE} AS build
 RUN dnf install -y -q --setopt=install_weak_deps=False golang gcc pam-devel >/dev/null
 COPY admin /src/admin
@@ -50,7 +49,7 @@ RUN cd /src/admin && mkdir /out && export GOCACHE=/tmp/c GOPATH=/tmp/g \
 FROM ${BASE}
 COPY desktop/server-packages.txt /tmp/list
 RUN dnf install -y -q --setopt=install_weak_deps=False firewalld iproute python3 avahi \
-        \$(grep -Ev '^(#|\$|intel-|zimg|libva|libvpl)' /tmp/list) >/dev/null && dnf clean all >/dev/null
+    \$(grep -Ev '^(#|\$|intel-|zimg|libva|libvpl)' /tmp/list) >/dev/null && dnf clean all >/dev/null
 COPY rootfs/ /in/
 COPY desktop/shared-files.txt /tmp/shared
 RUN cd /in && grep -Ev '^(#|\$)' /tmp/shared | while read -r f; do cp -a --parents "\$f" / || exit 1; done; rm -rf /in
@@ -67,10 +66,9 @@ RUN chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* && chmod -R go-w /et
  && systemctl set-default multi-user.target
 CMD ["/usr/lib/systemd/systemd"]
 EOD
-    "${ENGINE}" build -q -t "${made}" -f "${W}/Containerfile" "${W}" >/dev/null
-    rm -rf "${W:?}"
-    IMAGE="${made}"
-fi
+"${ENGINE}" build -q -t "${made}" -f "${W}/Containerfile" "${W}" >/dev/null
+rm -rf "${W:?}"
+IMAGE="${made}"
 
 log "Starting it"
 "${ENGINE}" run -d --name "${NAME}" --network none --privileged --cgroupns=private --stop-signal SIGRTMIN+3 \
