@@ -180,7 +180,8 @@ export function filePanels(ctx) {
     panel({ title: t('sfile.help'), testid: 'support-panel' }, h('div.s-rows',
       row('info', t('sfile.support'), t('sfile.support_text'), button({ label: t('sfile.support_ok'), small: true, testid: 'support-save', onClick: supportFile }))),
     fold(t('sfile.inside'), h('ul.y-plain', [t('sfile.in_1'), t('sfile.in_2'), t('sfile.in_3'), t('sfile.in_4')].map((x) => h('li', x))), h('p', t('sfile.in_not')))),
-    panel({ title: t('sreset.title'), testid: 'reset-panel' }, h('div.s-rows',
+    // At this computer people work: its server is turned off, not reset (DIST-062).
+    ctx.features.desktop ? panel({ title: t('desk.title'), testid: 'desktop-panel' }, h('div.s-rows', row('server', t('desk.off'), t('desk.off_text')))) : panel({ title: t('sreset.title'), testid: 'reset-panel' }, h('div.s-rows',
       row('history', t('sreset.name'), t('sreset.text'), button({ label: t('sreset.ok'), kind: 'danger', small: true, testid: 'reset-open', onClick: () => reset(ctx.session?.user || '') })))),
   ];
 }

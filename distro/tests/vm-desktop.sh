@@ -14,6 +14,7 @@
 #  5. a virtual TV remote over HDMI-CEC: arrows, OK and Back arrive as keys;
 #  6. the setting "what opens after a restart"; automatic login off: ignored without a password,
 #     with one the login screen lets the user in; locking only for a user with a password;
+#     the computer becomes a server and stops being one (DIST-062);
 #  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated); by itself
 #     the machine only downloads; told to install at night it waits for the desktop and for sound;
 #  8. no screen connected: the health checks pass;
@@ -23,7 +24,7 @@
 # Env: ENGINE, QEMU_EXEC (see run-vm.sh), KEEP=1 leaves the VM and registry running,
 #      SHOTS=dir keeps pictures of every step, SWITCH_LIMIT=seconds (10; CI has no GPU and
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
-#      only these steps: tv switch crash secret cec boot login update night noscreen rescue
+#      only these steps: tv switch crash secret cec boot login server update night noscreen rescue
 #      rollback;
 #      BROKEN="session login app" are the broken updates of the last step.
 set -euo pipefail
@@ -147,11 +148,11 @@ push() { # push LOCAL_TAG: the tag the VM follows moves to it
 }
 
 # --- images ---------------------------------------------------------------------------------
+log "Starting local registry on 127.0.0.1:${REGISTRY_PORT}"
+"${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
+"${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" \
+    docker.io/library/registry:2 >/dev/null
 if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
-    log "Starting local registry on 127.0.0.1:${REGISTRY_PORT}"
-    "${ENGINE}" rm -fv "${REGISTRY_NAME}" >/dev/null 2>&1 || true
-    "${ENGINE}" run -d --name "${REGISTRY_NAME}" -p "127.0.0.1:${REGISTRY_PORT}:5000" \
-        docker.io/library/registry:2 >/dev/null
     export ALPHA_SIGNATURE_POLICY=off
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v1" "${V1}"
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v2" "${V2}"
@@ -197,7 +198,8 @@ if step tv; then
     absent "the login screen is running" "pgrep -f plasma-login-greete[r]"
     [[ "$(vm hostname)" == kinolune-tv ]] || die "the machine is called $(vm hostname)"
     remotes="$(vm "flatpak remotes --system --columns=name,url")"
-    [[ -z "${remotes}" ]] || die "an app source nobody chose: ${remotes}"
+    [[ "${remotes}" == flathub*https://dl.flathub.org/repo/ && "$(wc -l <<< "${remotes}")" == 1 ]] \
+        || die "the sources of programs are not Flathub alone: ${remotes}"
     vm systemctl is-system-running --wait >/dev/null || true
     wait_for 240 "health checks" healthy
     failed="$(vm systemctl --failed --no-legend --plain)"
@@ -408,6 +410,62 @@ if step login; then
     reboot_vm
     wait_for 180 "TV mode" in_tv
     log "OK automatic login off -> the login screen lets in with the password once, locking works, health checks pass"
+fi
+
+# --- 6a. a server on this computer (DIST-062) ---------------------------------------------------
+# The container test does the whole of it; here are SELinux, the real firewall and a restart.
+if step server; then
+    vm "useradd -m -G wheel anna; echo anna:${PASSWORD} | chpasswd
+        runuser -u anna -- mkdir -p -m 0700 /var/home/anna/Videos
+        runuser -u anna -- sh -c 'umask 022; mkdir \"/var/home/anna/Videos/Stalker (1979)\"; head -c 3M /dev/urandom > \"/var/home/anna/Videos/Stalker (1979)/Stalker.1979.mkv\"'"
+    open_ports() { answer "ss -Hltn | awk '{print \$4}' | grep -vE '^(127|\\[::1)' | sed 's/.*://' | sort -nu | tr '\n' ' '"; }
+    before="$(open_ports)"
+    vm "PKEXEC_UID=\$(id -u anna) /usr/libexec/kinolune/kinolune-server-switch on --video /var/home/anna/Videos" || die "the server does not turn on"
+    served() { # the media server reads the film in the home of a person, Samba shows the folder
+        vm "curl -s -c /tmp/jar -H 'Origin: http://localhost' -H 'Content-Type: application/json' \
+                -d '{\"username\":\"anna\",\"password\":\"${PASSWORD}\"}' http://localhost/api/v1/session >/dev/null
+            curl -s -b /tmp/jar 'http://localhost/api/v1/media/items?limit=5' | grep -q Stalker && ss -Hltn | grep -q ':445 '"
+    }
+    wait_for 90 "a film of a person in the library" served
+    reboot_vm
+    wait_for 120 "the server after a restart" served
+    [[ "$(running)" == desktop ]] || { select_session desktop && wait_for 60 "the desktop" in_desktop; }
+    wait_for 30 "a picture" lit
+    us "systemd-run --user --collect -q /usr/bin/kinolune-server-setup" || die "the window of the server does not open"
+    sleep 8
+    shot 14-server-on
+    denied="$(vm "journalctl --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep 'permissive=0' | grep -E 'alpha|kinolune-serv|smbd|samba|nmbd|wsdd'" || true)"
+    [[ -z "${denied}" ]] || die "SELinux denied something to the server: ${denied}"
+    log "MEMORY with the server on: $(answer "free -m | awk 'NR==2 {print \$3}'") MB used"
+    vm "PKEXEC_UID=\$(id -u anna) /usr/libexec/kinolune/kinolune-server-switch off" || die "the server does not turn off"
+    after="$(open_ports)"
+    [[ "${after}" == "${before}" ]] || die "ports stay open without the server: ${after}, before it: ${before}"
+    vm "userdel -r anna; rm -f /tmp/jar" 2>/dev/null || true
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    log "OK a server on this computer: on, after a restart, off; SELinux denies nothing"
+fi
+
+# --- 6b. a program of Flathub (DIST-060) --------------------------------------------------------
+# Only when named in ONLY: it downloads about 1 GB from the internet.
+if [[ " ${ONLY:-} " == *" store "* ]]; then
+    office=org.libreoffice.LibreOffice
+    vm "flatpak install --system --noninteractive flathub ${office}" || die "${office} does not install from Flathub"
+    opens="$(us "xdg-mime query default application/vnd.openxmlformats-officedocument.wordprocessingml.document")"
+    [[ "${opens}" == ${office}* ]] || die "a document of Word opens with: ${opens:-nothing}"
+    [[ "$(running)" == desktop ]] || { select_session desktop && wait_for 60 "the desktop" in_desktop; }
+    wait_for 30 "a picture" lit
+    vm "rm -rf ~${TV_USER}/.var/app/${office}" # the first start again, also with the disk of an earlier run
+    us "systemd-run --user --collect -q flatpak run ${office} --writer" || die "LibreOffice does not start"
+    sleep 40
+    shot 15-program-of-flathub
+    # Its window of the first start is open: the program does not let the session end.
+    select_session tv
+    sleep 20
+    shot 16-program-holds-the-session
+    # Plasma names the program and asks; without an answer it goes on after two minutes.
+    wait_for 170 "TV mode" in_tv
+    log "OK LibreOffice from Flathub is installed and opens documents of Word"
 fi
 
 # --- 7. update and rollback from the session ---------------------------------------------------

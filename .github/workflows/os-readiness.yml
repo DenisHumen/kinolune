@@ -61,7 +61,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.iso_run }}
         run: |
-          [[ -n "$RUN" ]] || RUN="$(gh run list -R "$GITHUB_REPOSITORY" -w distro-iso -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')"
+          [[ -n "$RUN" ]] || RUN="$(gh run list -R "$GITHUB_REPOSITORY" -w distro-iso -b main -s success -L 30 --json databaseId,displayTitle \
+            --jq '[.[] | select(.displayTitle | contains("Desktop") | not)][0].databaseId')"
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -p 'kinolune-os-iso-*' -D iso
           cd iso/*/ && sha256sum -c ./*.sha256 && ls -l
 

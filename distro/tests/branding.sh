@@ -127,7 +127,7 @@ if [ "${VARIANT_ID:-}" = desktop ]; then
         [ -z "${hits}" ] || bad "Fedora files: ${hits}"
     done
     grep -q '^LookAndFeelPackage=org.kinolune.onyx.desktop$' /etc/xdg/kdeglobals || bad "the default look is not ours"
-    [ -s /usr/share/wallpapers/Kinolune/contents/images/1920x1080.svg ] || bad "no wallpaper of ours"
+    [ -s /usr/share/wallpapers/Kinolune/contents/images_dark/3840x2160.svg ] || bad "no wallpaper of ours"
     [ "$(ls /usr/share/wayland-sessions)" = kinolune.desktop ] || bad "sessions: $(ls /usr/share/wayland-sessions)"
     [ "$(systemctl is-enabled flatpak-add-fedora-repos.service 2>/dev/null)" = masked ] || bad "Discover gets the Fedora Flatpaks source"
     [ -x /opt/kinolune/kinolune ] || bad "the app is not in the image"

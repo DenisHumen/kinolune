@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Description": "Panel, popups and buttons of Kinolune OS",
+        "Id": "kinolune",
+        "License": "MPL-2.0",
+        "Name": "Kinolune"
+    },
+    "X-Plasma-API": "5.0"
+}

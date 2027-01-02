@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Name[ru]=Приветствие
+Name[uk]=Вітання
+Comment=Choose programs for this computer
+Comment[ru]=Выбрать программы для этого компьютера
+Comment[uk]=Вибрати програми для цього комп’ютера
+Exec=/usr/bin/kinolune-welcome
+Icon=app.kinolune
+Categories=System;
+OnlyShowIn=KDE;
+StartupWMClass=org.kinolune.welcome

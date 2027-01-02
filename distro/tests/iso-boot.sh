@@ -22,6 +22,9 @@
 #                 host network, sharing the ISO directory under the same path);
 #      OVMF_CODE, OVMF_VARS  firmware paths as seen by QEMU;
 #      PAYLOAD_TARGET  ref expected in the ISO (default ghcr.io/denishumen/alpha-os:stable);
+#      EDITION=desktop the ISO of build-iso.sh --desktop (DIST-042): INSTALL is 0, 1 or web;
+#                      after the installation the user signs in on the serial console and the
+#                      choices of the installer are checked, with a second picture SHOT.installed;
 #      SERIAL_PORT     TCP port of the serial console on 127.0.0.1 (default 22541);
 #      BOOT_TIMEOUT    seconds until the installer prompt (default 600);
 #      INSTALL=tui     the same through the TUI screens (DIST-006), plus the saved
@@ -43,6 +46,11 @@
 #      SHOT            write a PNG of the VGA screen (tty1) when the first installer screen
 #                      is up (BUG-033: Cyrillic on the first screen).
 set -euo pipefail
+export EDITION="${EDITION:-server}"
+if [[ "${EDITION}" == desktop ]]; then
+    PAYLOAD_TARGET="${PAYLOAD_TARGET:-ghcr.io/denishumen/alpha-os-desktop:stable}"
+    VM_MEM_MB="${VM_MEM_MB:-4096}"
+fi
 source "$(dirname "$0")/../scripts/lib.sh"
 
 ISO="$(realpath "${1:?ISO path required}")"
@@ -68,6 +76,7 @@ esac
 [[ "${ENCRYPT}" == 0 || "${INSTALL}" == web ]] || die "ENCRYPT=1 needs INSTALL=web"
 [[ "${FIRMWARE}" == uefi || "${FIRMWARE}" == bios ]] || die "FIRMWARE is uefi or bios"
 [[ "${FIRMWARE}" == uefi || "${INSTALL}" == 0 ]] || die "FIRMWARE=bios cannot install"
+[[ "${EDITION}" == server || "${INSTALL}" != tui ]] || die "EDITION=desktop: INSTALL is 0, 1 or web"
 W="$(dirname "${ISO}")/iso-boot"
 mkdir -p "${W}"
 read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
@@ -157,7 +166,7 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
 # The name of the disk in it is that of an NVMe; DISK changes it.
 sed "s/nvme0n1/${DISK_NAME}/g" <<'EOF' | python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" "${FIRMWARE}" "${WEB_PORT}" "${ENCRYPT}"
-import codecs, http.client, json, re, socket, ssl, sys, time
+import codecs, http.client, json, os, re, socket, ssl, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 mode = sys.argv[5]
@@ -165,6 +174,9 @@ qmp_port, shot, firmware = int(sys.argv[6]), sys.argv[7], sys.argv[8]
 web_port = int(sys.argv[9])
 encrypt = sys.argv[10] == "1"
 cookie = ""
+desktop = os.environ["EDITION"] == "desktop"
+# What only Desktop asks.
+desk = {"user": "tester", "start": "desktop", "keyboard": "us,ua", "timezone": "Europe/Kyiv"} if desktop else {}
 
 def web(method, path, body=None, timeout=60):
     """The page of the installer (DIST-021), as a phone on the network: (status, answer)."""
@@ -196,7 +208,7 @@ def web_form(password):
     found = [d for d in m["disks"] if d["name"] == "nvme0n1"]
     if len(m["disks"]) != 1 or not found or not m["blocked"]:
         sys.exit(f"FAILED: web: disks: {m}")
-    return {**m["defaults"], "lang": "en", "disk": found[0]["id"], "password": password, "again": password, "confirm": ""}
+    return {**m["defaults"], **desk, "lang": "en", "disk": found[0]["id"], "password": password, "again": password, "confirm": ""}
 
 def qmp(command, **arguments):
     """One command on the QEMU monitor (QMP); returns its reply."""
@@ -253,6 +265,38 @@ def wait(pattern, timeout, what):
 def send(text):
     time.sleep(0.5)
     s.sendall(text.encode())
+
+def desktop_installed():
+    """Desktop after the installation: the user, the groups, the choices, who is on the screen."""
+    send("tester\r")
+    wait(r"Password:", 60, "Desktop: log-in on the serial console")
+    send("smoke-test-pw\r")
+    time.sleep(5)
+    send("for i in $(seq 90); do S=$(loginctl show-seat seat0 -p ActiveSession --value); "
+         "[ \"$(loginctl show-session \"$S\" -p Name --value)\" = tester ] && pgrep -u tester plasmashell >/dev/null && break; sleep 2; done; "
+         "echo SCR\"\"EEN=$(loginctl show-session \"$S\" -p Name --value)/$(pgrep -c -u tester plasmashell)\r")
+    m = wait(r"SCREEN=(\S*)\r?\n", 240, "Desktop: session on the screen read")
+    bad = [] if m.group(1) == "tester/1" else [f"on the screen: {m.group(1)!r}, expected the desktop of tester"]
+    send("echo GR\"\"OUPS=$(id -nG); echo CHO\"\"ICES=$(cat ~/.local/state/kinolune-session/boot)"
+         "/$(sed -n s/^LayoutList=//p ~/.config/kxkbrc)/$(readlink /etc/localtime)/$(sed -n s/^LANG=//p /etc/locale.conf); "
+         "echo VIE\"\"WER=$(getent passwd viewer | wc -l); "
+         "echo UPD\"\"ATES=$(echo smoke-test-pw | sudo -S bootc status 2>/dev/null | grep -c alpha-os-desktop:stable)\r")
+    groups = wait(r"GROUPS=([^\r\n]*)\r?\n", 30, "Desktop: groups read").group(1).split()
+    if not {"wheel", "kinolune"} <= set(groups):
+        bad.append(f"groups: {groups}")
+    m = wait(r"CHOICES=([^\r\n]*)\r?\n", 30, "Desktop: choices read")
+    if m.group(1) != "desktop/us,ua/../usr/share/zoneinfo/Europe/Kyiv/en_US.UTF-8":
+        bad.append(f"choices: {m.group(1)!r}")
+    if wait(r"VIEWER=(\d+)\r?\n", 30, "Desktop: users read").group(1) != "0":
+        bad.append("the user viewer was created")
+    if wait(r"UPDATES=(\d+)\r?\n", 60, "Desktop: source of updates read").group(1) == "0":
+        bad.append("it does not follow alpha-os-desktop:stable")
+    if shot:
+        time.sleep(20)
+        qmp("screendump", filename=shot + ".installed")
+    if bad:
+        sys.exit("FAILED: Desktop:\n  " + "\n  ".join(bad))
+    print("==> OK Desktop: tester is signed in, with the choices of the installer", flush=True)
 
 DOWN, ENTER, CTRL_C = "\x1b[B", "\r", "\x03"
 
@@ -381,16 +425,24 @@ wait(r"Мова / Language / Язык", 60, "TUI started from the shell")
 send(ENTER)
 wait(r"System disk", 60, "TUI: disk")
 send(ENTER)
-wait(r"Disk layout", 30, "TUI: layout")
-wait(r"\[x\] Keep files on this disk too", 30, "TUI: files go on the same disk")
-send(ENTER); send(ENTER); send(ENTER)
+if desktop:  # one system on the whole disk: no such questions
+    encrypt and wait(r"Disk encryption", 30, "TUI: encryption")
+else:
+    wait(r"Disk layout", 30, "TUI: layout")
+    wait(r"\[x\] Keep files on this disk too", 30, "TUI: files go on the same disk")
+    send(ENTER); send(ENTER); send(ENTER)
 if encrypt:  # one more field: «Encrypt the disk»
     wait(r"\[ \] Encrypt the disk", 30, "TUI: encryption is offered and off")
     send(ENTER)
 wait(r"Computer name", 30, "TUI: host name")
 send(ENTER)
-wait(r"Administrator", 30, "TUI: user")
+wait(r"Your account" if desktop else r"Administrator", 30, "TUI: user")
+if desktop:
+    send("tester")
 send(DOWN); send(DOWN); send("smoke-test-pw"); send(DOWN); send("smoke-test-pw"); send(ENTER)
+if desktop:
+    wait(r"Start, keyboard and time", 30, "TUI: what opens at the start")
+    send(ENTER); send(ENTER); send(ENTER)
 wait(r"Network", 30, "TUI: network")
 send(ENTER); send(ENTER)
 wait(r"To start, type the disk name nvme0n1", 30, "TUI: summary asks for the disk name")
@@ -462,7 +514,7 @@ elif mode == "web":
     wait(r"WEBTEST=active\r?\n", 60, "web install: page started with an answer file")
     web_must(401, "the old session is gone", "GET", "/api/status")
     web_must(200, "signed in", "POST", "/api/login", {"pin": "271828"})
-    form = {**web_form("smoke-test-pw"), "hostname": "kinolune-iso", "data": True, "root_gib": 20, "confirm": "nvme0n1", "encrypt": encrypt}
+    form = {**web_form("smoke-test-pw"), "hostname": "kinolune-iso", "data": not desktop, "root_gib": 20, "confirm": "nvme0n1", "encrypt": encrypt}
     if web_must(200, "machine", "GET", "/api/machine?lang=en")["tpm"] != encrypt:
         sys.exit("FAILED: web: the TPM is not seen, or seen without one")
     if not encrypt and "layout" not in web_must(200, "no encryption without a TPM", "POST", "/api/check", {**form, "encrypt": True})["errors"]:
@@ -501,10 +553,16 @@ elif mode == "web":
     wait(r"kinolune-iso login:", 600, "rebooted without the medium into the installed system")
     if encrypt:
         print("==> OK the TPM opened the encrypted disk, nobody was asked", flush=True)
+    if desktop:
+        desktop_installed()
 elif install:
     # Real offline installation from the ISO onto the NVMe (unsigned test payload).
-    send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\",\"data_partition\":true,\"root_size_gib\":20},"
-         "\"hostname\":\"kinolune-iso\",\"user\":{\"name\":\"admin\",\"password\":\"smoke-test-pw\"},"
+    answers = {"version": 1, "disk": {"path": "/dev/nvme0n1", "data_partition": True, "root_size_gib": 20},
+               "user": {"name": "admin", "password": "smoke-test-pw"}}
+    if desktop:
+        answers = {"version": 1, "edition": "desktop", "disk": {"path": "/dev/nvme0n1"}, "language": "en", **desk,
+                   "user": {"name": "tester", "password": "smoke-test-pw"}}
+    send("printf '%s' '" + json.dumps(answers)[:-1] + ",\"hostname\":\"kinolune-iso\","
          "\"image\":{\"enforce_signature_policy\":false},\"kernel_args\":[\"console=ttyS0,115200\"]}' > /root/answers.json; "
          "alpha-installer install --answers /root/answers.json --yes 2>&1 | tail -n 40; echo INST\"\"ALL=${PIPESTATUS[0]}\r")
     m = wait(r"INSTALL=(\d+)\r?\n", 1800, "offline installation from the ISO finished")
@@ -521,6 +579,8 @@ elif install:
     if "SQUASHFS error" in buf or "SQUASHFS error" in open(log_path, "rb").read().decode("utf-8", "replace"):
         sys.exit("FAILED: squashfs errors after the medium was ejected (BUG-032)")
     print("==> OK no squashfs errors after the eject (BUG-032)", flush=True)
+    if desktop:
+        desktop_installed()
     send("\x04")
 else:
     send("exit\r")

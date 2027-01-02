@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+[Desktop Entry]
+Type=Application
+Name=Server Setup
+Name[ru]=Настройка сервера
+Name[uk]=Налаштування сервера
+Comment=Films of this computer on the phone and the TV at home
+Comment[ru]=Фильмы с этого компьютера на телефоне и телевизоре дома
+Comment[uk]=Фільми з цього комп’ютера на телефоні й телевізорі вдома
+Keywords=server;home server;media;films;share;
+Keywords[ru]=сервер;домашний сервер;медиасервер;фильмы;общие папки;
+Keywords[uk]=сервер;домашній сервер;медіасервер;фільми;спільні папки;
+Exec=/usr/bin/kinolune-server-setup
+Icon=org.kinolune.server-setup
+Categories=System;Settings;
+StartupWMClass=org.kinolune.server-setup

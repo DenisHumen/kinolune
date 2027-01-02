@@ -6,11 +6,21 @@
 #
 # Fork-safe: read-only token; the only secret is the TMDB key, which a fork does not get. The ISO itself is kept as an artifact only for
 # runs on main and manual runs (to try on real hardware), not for pull requests.
+#
+# By hand it also builds the medium of the Desktop edition (DIST-042). Nothing of it is
+# published: its artifact has another name, publish-iso and os-readiness take Server only.
 name: distro-iso
+run-name: ${{ inputs.edition == 'desktop' && 'distro-iso Desktop' || 'distro-iso' }}
 
 on:
   # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
+    inputs:
+      edition:
+        description: "Edition on the medium"
+        type: choice
+        options: [server, desktop]
+        default: server
   schedule:
     - cron: "15 1 * * *"
 
@@ -18,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: distro-iso-${{ github.ref }}
+  group: distro-iso-${{ github.ref }}${{ inputs.edition == 'desktop' && '-desktop' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -26,11 +36,13 @@ jobs:
     name: build ISO, size, QEMU boot
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.edition == 'desktop' && 210 || 120 }}
     permissions:
       contents: read
     env:
       ENGINE: docker
+      # Read by iso-boot.sh too.
+      EDITION: ${{ inputs.edition || 'server' }}
       ISO_DIR: ${{ github.workspace }}/iso-out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +80,9 @@ jobs:
           fi
           VERSION="${PR:+0.0.0-pr.$PR}"
           export VERSION="${VERSION:-$(distro/scripts/os-version.sh "iso$GITHUB_RUN_NUMBER")}"
-          distro/scripts/build-iso.sh "$ISO_DIR"
+          flags=()
+          if [ "$EDITION" = desktop ]; then flags=(--desktop); fi
+          distro/scripts/build-iso.sh "${flags[@]}" "$ISO_DIR"
 
       - name: Boot the ISO in QEMU/OVMF up to the installer (serial console)
         run: |
@@ -81,6 +95,9 @@ jobs:
           FIRMWARE=bios distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-bios.log"
 
       - name: Install from a browser on the network (PIN, the page, the installed system boots, DIST-021)
+        env:
+          # Two pictures of Desktop: the installer and the installed system.
+          SHOT: ${{ inputs.edition == 'desktop' && format('{0}/iso-out/screen.ppm', github.workspace) || '' }}
         run: |
           iso="$(ls "$ISO_DIR"/*.iso)"
           INSTALL=web distro/tests/iso-boot.sh "$iso" "$ISO_DIR/serial-web.log"
@@ -102,13 +119,14 @@ jobs:
           path: |
             ${{ env.ISO_DIR }}/iso-info.txt
             ${{ env.ISO_DIR }}/serial*.log
+            ${{ env.ISO_DIR }}/screen.ppm*
           retention-days: 14
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: kinolune-os-iso-${{ github.run_number }}
+          name: kinolune-os-${{ inputs.edition == 'desktop' && 'desktop-' || '' }}iso-${{ github.run_number }}
           path: |
             ${{ env.ISO_DIR }}/*.iso
             ${{ env.ISO_DIR }}/*.iso.sha256

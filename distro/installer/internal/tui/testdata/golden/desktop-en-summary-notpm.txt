@@ -1,0 +1,24 @@
+Kinolune OS Desktop 0.1.0  Installer                                 Step 7 of 7
+
+Check and confirm
+
+Disk          QEMU NVMe Ctrl, 21 GB, /dev/nvme0n1, S/N ...-sys
+Layout        System: the whole disk (21 GB)
+Encryption    off: the computer has no TPM 2.0 chip, or it is turned off
+Name          kinolune-tv
+User          olena
+At the start  TV mode
+Network       Automatic (DHCP), any wired port
+Updates       stable channel
+Language      English; English (US); UTC
+
+▲ All data on /dev/nvme0n1 will be destroyed and cannot be recovered.
+
+To start, type the disk name nvme0n1:
+> [                                         ]
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+Type the disk name and press Enter · Esc back · Ctrl+C exit

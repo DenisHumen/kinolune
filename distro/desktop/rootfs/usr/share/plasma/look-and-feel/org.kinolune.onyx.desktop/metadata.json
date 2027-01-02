@@ -1,11 +1,19 @@
 {
     "KPackageStructure": "Plasma/LookAndFeel",
     "KPlugin": {
-        "Authors": [{ "Name": "Kinolune project" }],
-        "Description": "Neutral dark defaults of Kinolune OS on top of Breeze",
+        "Authors": [
+            {
+                "Name": "Kinolune project"
+            }
+        ],
+        "Description": "The dark look of Kinolune OS",
+        "Description[ru]": "Тёмное оформление Kinolune OS",
+        "Description[uk]": "Темне оформлення Kinolune OS",
         "Id": "org.kinolune.onyx.desktop",
         "License": "MPL-2.0",
         "Name": "Kinolune Onyx",
+        "Name[ru]": "Kinolune, тёмная",
+        "Name[uk]": "Kinolune, темна",
         "Website": "https://github.com/DenisHumen/kinolune"
     },
     "X-Plasma-APIVersion": "2"

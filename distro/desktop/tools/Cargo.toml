@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# Small programs of Kinolune OS Desktop (DIST-060). A workspace of its own without
+# dependencies: built inside the image with the Rust of Fedora (distro/Containerfile).
+[workspace]
+
+[package]
+name = "kinolune-desktop-tools"
+description = "Small programs of Kinolune OS Desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "s"
+strip = "symbols"
+lto = true
+codegen-units = 1
+panic = "abort"

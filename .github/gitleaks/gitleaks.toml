@@ -38,6 +38,10 @@ regexTarget = "match"
 regexes = ['''(test|live)_(ci0placeholder|0{16,})''']
 
 [[allowlists]]
+description = "The public key of Flathub, as Flathub gives it to everybody (DIST-060)"
+paths = ['''^distro/desktop/rootfs/usr/share/kinolune-os/flathub\.flatpakrepo$''']
+
+[[allowlists]]
 description = "minisign public keys (`RW…`, 56 base64 chars) and signatures of the signed remote config: public by design"
 regexTarget = "match"
 regexes = ['''RW[A-Za-z0-9+/]{54}''']
