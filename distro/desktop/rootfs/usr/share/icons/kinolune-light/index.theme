@@ -6,7 +6,14 @@ Comment=Folders and programs of Kinolune OS, the rest from Breeze
 Inherits=kinolune-apps,breeze
 Example=folder
 FollowsColorScheme=true
-Directories=places/small,places/scalable
+Directories=apps/scalable,places/small,places/scalable
+
+[apps/scalable]
+Context=Applications
+Size=48
+Type=Scalable
+MinSize=25
+MaxSize=1024
 
 [places/small]
 Context=Places

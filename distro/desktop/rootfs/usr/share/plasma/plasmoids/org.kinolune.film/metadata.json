@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "Multimedia",
+        "Description": "What is playing or not finished yet",
+        "Description[ru]": "Что играет или ещё не досмотрено",
+        "Description[uk]": "Що грає або ще не додивлено",
+        "Icon": "video-x-generic",
+        "Id": "org.kinolune.film",
+        "License": "MPL-2.0",
+        "Name": "Film slot",
+        "Name[ru]": "Место фильма",
+        "Name[uk]": "Місце фільму"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

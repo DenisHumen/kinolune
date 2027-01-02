@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Pictures of the desktop of Kinolune OS in the real Plasma, without a virtual machine (DSN-078).
+# An ordinary container with the packages of Desktop: KWin draws into memory, plasmashell runs as a
+# person, the look, the applets and the layout come from this tree, so a change is on a picture in
+# about twenty seconds and no image is built.
+#
+#   panel-shots.sh --image [DESKTOP_IMAGE]     once: the image of this test from a built Desktop
+#   panel-shots.sh [options] [STEP...]         pictures into --out; without steps one picture "desktop"
+#
+#   --size 1920x1080   real pixels of the screen      --scale 1       100 %, 1.5, 3 ...
+#   --theme dark       dark, light, breeze            --lang ru       ru, uk, en
+#   --blur on          on, off (off is a computer without 3D)
+#   --services on      on: sound, network, battery, Bluetooth are pretended; off: none of them
+#   --without ID,...   without these applets of ours, to see what the layout puts there
+#   --layout FILE      another layout script           --out DIR       default: shots
+#   --steps FILE       steps from a file, one per line --keep          leave it running (docker exec)
+#   --time "2027-01-02 20:47"                          what the clock shows
+#   --home DIR         a home that stays, for what survives a restart
+#
+# Steps (tests/panel/steps.py has them all):
+#   "window org.mozilla.firefox max"  "window app.kinolune 96,72,1120x736 /tree/x.png"
+#   "click 30,-30"  "move -60,-30"  "wheel 900,-30 1"  "key Meta+a"  "type text"  "press Kickoff"
+#   "names"  "script FILE.js"  "sleep 2"  "shot NAME [panel|X,Y,WxH]"  "run COMMAND"
+# A coordinate is logical; a negative one counts from the right or the lower side.
+# KWin draws without a graphics card through /dev/udmabuf (the module udmabuf of the kernel).
+# Env: ENGINE, PANEL_IMAGE (pa-test-panel:base), NAME (of the container).
+set -euo pipefail
+source "$(dirname "$0")/../../scripts/lib.sh"
+PANEL_IMAGE="${PANEL_IMAGE:-pa-test-panel:base}"
+NAME="${NAME:-pa-test-dsn-panel-$$}"
+HERE="${DISTRO_DIR}/desktop/tests/panel"
+
+if [[ "${1:-}" == --image ]]; then
+    log "Building ${PANEL_IMAGE} from ${2:-localhost/alpha-os-desktop:dev}"
+    "${ENGINE}" build -t "${PANEL_IMAGE}" --build-arg "DESKTOP=${2:-localhost/alpha-os-desktop:dev}" - < "${HERE}/Containerfile"
+    exit
+fi
+
+size=1920x1080 scale=1 theme=dark lang=ru blur=on services=on without="" layout="" out=shots keep=0 time="" home="" steps=()
+while (($#)); do
+    case "$1" in
+        --size) size="$2"; shift ;;
+        --scale) scale="$2"; shift ;;
+        --theme) theme="$2"; shift ;;
+        --lang) lang="$2"; shift ;;
+        --blur) blur="$2"; shift ;;
+        --services) services="$2"; shift ;;
+        --without) without="$2"; shift ;;
+        --layout) layout="$(realpath "$2")"; shift ;;
+        --out) out="$2"; shift ;;
+        --time) time="$2"; shift ;;
+        --home) home="$2"; shift ;;
+        --steps) while IFS= read -r line; do case "${line}" in ''|'#'*) ;; *) steps+=("${line}") ;; esac; done < "$2"; shift ;;
+        --keep) keep=1 ;;
+        -*) die "unknown option $1" ;;
+        *) steps+=("$1") ;;
+    esac
+    shift
+done
+[[ "${theme}" =~ ^(dark|light|breeze)$ ]] || die "--theme dark, light or breeze"
+((${#steps[@]})) || steps=("shot desktop")
+mkdir -p "${out}"
+"${ENGINE}" image inspect "${PANEL_IMAGE}" >/dev/null 2>&1 || die "no ${PANEL_IMAGE}: run $0 --image DESKTOP_IMAGE first"
+
+args=(--rm --name "${NAME}" --network none --memory 4g --cpus 6 --shm-size 512m --device /dev/udmabuf
+    -v "$(cd "${DISTRO_DIR}/.." && pwd):/tree:ro" -v "$(realpath "${out}"):/out"
+    -e "SIZE=${size}" -e "SCALE=${scale}" -e "LOOK=${theme}" -e "LANGUAGE_OF=${lang}" -e "BLUR=${blur}"
+    -e "SERVICES=${services}" -e "WITHOUT=${without}" -e "CLOCK=${time}" -e "KEEP=${keep}" -e "OWNER=$(id -u):$(id -g)")
+[[ -z "${layout}" ]] || args+=(-v "${layout}:/layout.js:ro")
+[[ -z "${home}" ]] || { mkdir -p "${home}"; args+=(-v "$(realpath "${home}"):/home/viewer"); }
+"${ENGINE}" run "${args[@]}" "${PANEL_IMAGE}" bash /tree/distro/desktop/tests/panel/session.sh "${steps[@]}"

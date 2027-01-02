@@ -1,0 +1,11 @@
+module org.kinolune.panel
+# SPDX-License-Identifier: MPL-2.0
+singleton Look 1.0 Look.qml
+Badge 1.0 Badge.qml
+Cell 1.0 Cell.qml
+Glyph 1.0 Glyph.qml
+Marks 1.0 Marks.qml
+PanelText 1.0 PanelText.qml
+PopupFrame 1.0 PopupFrame.qml
+Ring 1.0 Ring.qml
+Well 1.0 Well.qml

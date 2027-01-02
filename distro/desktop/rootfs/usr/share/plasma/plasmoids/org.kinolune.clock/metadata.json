@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "Date and Time",
+        "Description": "Time, date, notices and the calendar",
+        "Description[ru]": "Время, дата, уведомления и календарь",
+        "Description[uk]": "Час, дата, сповіщення й календар",
+        "Icon": "preferences-system-time",
+        "Id": "org.kinolune.clock",
+        "License": "MPL-2.0",
+        "Name": "Clock and notices",
+        "Name[ru]": "Часы и уведомления",
+        "Name[uk]": "Годинник і сповіщення"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

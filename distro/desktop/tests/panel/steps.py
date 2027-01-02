@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: MPL-2.0
+"""What a person does on the desktop of tests/panel-shots.sh: windows, pointer, keys, pictures (DSN-078).
+
+Input goes through the fake input protocol of KWin, pictures come from its screenshot
+service, so nothing here knows how the panel is made.
+"""
+
+import os
+import re
+import shlex
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, Gio, GLib  # noqa: E402
+from PIL import Image  # noqa: E402
+
+OUT = Path("/out")
+HERE = Path(__file__).parent
+SCALE = float(os.environ["SCALE"])
+WIDTH, HEIGHT = (round(int(v) / SCALE) for v in os.environ["SIZE"].split("x"))
+BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
+# Numbers of linux/input-event-codes.h.
+KEYS = dict(zip("1234567890", range(2, 12))) | dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39)))
+KEYS |= dict(zip("zxcvbnm", range(44, 51))) | {
+    "escape": 1, "backspace": 14, "tab": 15, "return": 28, "ctrl": 29, "shift": 42, "alt": 56, "space": 57,
+    "up": 103, "left": 105, "right": 106, "down": 108, "delete": 111, "home": 102, "end": 107, "meta": 125, "menu": 127,
+    "volumeup": 115, "volumedown": 114, "mute": 113, "playpause": 164,
+}  # fmt: skip
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+
+def call(name: str, path: str, iface: str, method: str, args: GLib.Variant | None = None, timeout: int = 20000):
+    return bus.call_sync(name, path, iface, method, args, None, Gio.DBusCallFlags.NONE, timeout, None)
+
+
+class Input:
+    """A Wayland client of org_kde_kwin_fake_input and nothing else."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(f"{os.environ['XDG_RUNTIME_DIR']}/{os.environ['WAYLAND_DISPLAY']}")
+        self.send(1, 1, struct.pack("I", 2))  # wl_display.get_registry
+        self.send(1, 0, struct.pack("I", 3))  # wl_display.sync
+        data, name = b"", 0
+        while True:
+            data += self.sock.recv(65536)
+            done = False
+            while len(data) >= 8:
+                obj, head = struct.unpack("II", data[:8])
+                size = head >> 16
+                if len(data) < size:
+                    break
+                body, data = data[8:size], data[size:]
+                if obj == 2 and head & 0xFFFF == 0:
+                    length = struct.unpack("I", body[4:8])[0]
+                    if body[8 : 8 + length - 1] == b"org_kde_kwin_fake_input":
+                        name = struct.unpack("I", body[:4])[0]
+                done = done or obj == 3
+            if done:
+                break
+        if not name:
+            sys.exit("KWin has no fake input")
+        self.send(2, 0, struct.pack("I", name) + self.text("org_kde_kwin_fake_input") + struct.pack("II", 4, 4))
+        self.send(4, 0, self.text("test") + self.text("pictures"))
+        # KWin speaks to every client; nobody reads it here.
+        threading.Thread(target=self.drain, daemon=True).start()
+
+    def drain(self) -> None:
+        while self.sock.recv(65536):
+            pass
+
+    @staticmethod
+    def text(value: str) -> bytes:
+        raw = value.encode() + b"\0"
+        return struct.pack("I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    def send(self, obj: int, opcode: int, body: bytes = b"") -> None:
+        self.sock.sendall(struct.pack("II", obj, (len(body) + 8) << 16 | opcode) + body)
+
+    def move(self, x: float, y: float) -> None:
+        self.send(4, 9, struct.pack("ii", round(x * 256), round(y * 256)))
+
+    def button(self, code: int, down: bool) -> None:
+        self.send(4, 2, struct.pack("II", code, down))
+
+    def wheel(self, value: float) -> None:
+        self.send(4, 3, struct.pack("Ii", 0, round(value * 256)))
+
+    def key(self, code: int, down: bool) -> None:
+        self.send(4, 10, struct.pack("II", code, down))
+
+    def touch(self, x: float, y: float, seconds: float) -> None:
+        self.send(4, 4, struct.pack("Iii", 1, round(x * 256), round(y * 256)))
+        self.send(4, 8)
+        time.sleep(seconds)
+        self.send(4, 6, struct.pack("I", 1))
+        self.send(4, 8)
+
+
+def place(text: str) -> tuple[float, float]:
+    x, y = (float(v) for v in text.split(","))
+    return x + WIDTH * (x < 0), y + HEIGHT * (y < 0)
+
+
+def grab() -> Image.Image:
+    """The whole screen in real pixels."""
+    # A file, not a pipe: KWin writes it before it answers on a small machine, after it on a big one.
+    with tempfile.TemporaryFile() as file:
+        fds = Gio.UnixFDList.new()
+        options = {"native-resolution": GLib.Variant("b", True), "include-cursor": GLib.Variant("b", False)}
+        reply, _ = bus.call_with_unix_fd_list_sync(
+            "org.kde.KWin", "/org/kde/KWin/ScreenShot2", "org.kde.KWin.ScreenShot2", "CaptureWorkspace",
+            GLib.Variant("(a{sv}h)", (options, fds.append(file.fileno()))), None, Gio.DBusCallFlags.NONE, 20000, fds, None,
+        )  # fmt: skip
+        info = reply.unpack()[0]
+        size = info["stride"] * info["height"]
+        for _ in range(200):
+            if os.fstat(file.fileno()).st_size >= size:
+                break
+            time.sleep(0.02)
+        file.seek(0)
+        raw = file.read(size)
+    return Image.frombuffer("RGBX", (info["width"], info["height"]), raw, "raw", "RGBX", info["stride"], 1).convert("RGB")
+
+
+def still(seconds: float = 12) -> Image.Image:
+    """The screen when nothing moves on it any more."""
+    last, end = grab(), time.time() + seconds
+    while time.time() < end:
+        time.sleep(0.35)
+        now = grab()
+        if now.tobytes() == last.tobytes():
+            return now
+        last = now
+    return last
+
+
+def shot(name: str, part: str | None) -> None:
+    image = still()
+    if part == "panel":
+        part = f"0,-88,{WIDTH}x88"
+    if part:
+        at, size = part.rsplit(",", 1)
+        (x, y), (w, h) = place(at), (float(v) for v in size.split("x"))
+        image = image.crop(tuple(round(v * SCALE) for v in (x, y, x + w, y + h)))
+    image.save(OUT / f"{name}.png")
+    print("picture", name, image.size)
+
+
+def kwin(script: str) -> None:
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as file:
+        file.write(script)
+    number = call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "loadScript",
+                  GLib.Variant("(ss)", (file.name, file.name))).unpack()[0]  # fmt: skip
+    call("org.kde.KWin", f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
+    call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", GLib.Variant("(s)", (file.name,)))
+
+
+def window(args: list[str]) -> None:
+    """A plain window that calls itself the named program: ID [max|full|min|X,Y,WxH] [PICTURE|#colour] [title=...]"""
+    ident, where, fill, title = args[0], "", "#ffffff", args[0]
+    for arg in args[1:]:
+        if arg.startswith("title="):
+            title = arg[6:]
+        elif arg in ("max", "full", "min") or re.fullmatch(r"-?[\d.]+,-?[\d.]+,\d+x\d+", arg):
+            where = arg
+        else:
+            fill = arg
+    subprocess.Popen([sys.executable, HERE / "window.py", ident, title, fill], stderr=subprocess.DEVNULL)
+    time.sleep(1.2)
+    act = {"max": "w.setMaximize(true, true)", "full": "w.fullScreen = true", "min": "w.minimized = true", "": ""}.get(where)
+    if act is None:
+        at, size = where.rsplit(",", 1)
+        (x, y), (w, h) = place(at), size.split("x")
+        act = f"w.frameGeometry = {{x: {x}, y: {y}, width: {w}, height: {h}}}"
+    kwin(f"const w = workspace.windowList().filter(w => w.resourceClass == {ident!r}).pop(); if (w) {{ {act}; }}")
+    time.sleep(0.4)
+
+
+def plasma(script: str) -> str:
+    return call("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
+                GLib.Variant("(s)", (script,))).unpack()[0]  # fmt: skip
+
+
+def accessible(node=None, depth: int = 0):
+    """Everything on the screen that a screen reader can name."""
+    if node is None:
+        desktop = Atspi.get_desktop(0)
+        for i in range(desktop.get_child_count()):
+            app = desktop.get_child_at_index(i)
+            if app and app.get_name() == "plasmashell":
+                yield from accessible(app)
+        return
+    try:
+        count = node.get_child_count()
+    except GLib.Error:
+        return
+    yield node, depth
+    for i in range(min(count, 200)):
+        try:
+            child = node.get_child_at_index(i)
+        except GLib.Error:
+            continue
+        if child and child.get_state_set().contains(Atspi.StateType.SHOWING):
+            yield from accessible(child, depth + 1)
+
+
+def press(name: str) -> None:
+    for node, _ in accessible():
+        action = node.get_action_iface()
+        if name.lower() in (node.get_name() or "").lower() and action and action.get_n_actions():
+            action.do_action(0)
+            return
+    sys.exit(f"nothing on the screen is called {name}")
+
+
+def names(filter_: str) -> None:
+    still()
+    for node, depth in accessible():
+        name, role = node.get_name(), node.get_role_name()
+        if name and (not filter_ or filter_.lower() in name.lower()):
+            box = node.get_component_iface()
+            where = box.get_extents(Atspi.CoordType.WINDOW) if box else None
+            at = f"{where.x},{where.y} {where.width}x{where.height}" if where else ""
+            print(f"{'  ' * depth}{role}: {name} | {node.get_description() or ''} | {at}")
+
+
+def step(line: str, pointer: Input) -> None:
+    what, _, rest = line.partition(" ")
+    args = shlex.split(rest) if what not in ("type", "run", "press", "names") else []
+    if what == "shot":
+        shot(args[0], args[1] if len(args) > 1 else None)
+    elif what == "window":
+        window(args)
+    elif what == "close":
+        kwin(f"workspace.windowList().filter(w => w.resourceClass == {args[0]!r}).forEach(w => w.closeWindow())")
+    elif what in ("click", "down", "up"):
+        button = BUTTONS[args[0]] if args[0] in BUTTONS else BUTTONS["left"]
+        pointer.move(*place(args[-1]))
+        time.sleep(0.15)
+        if what != "up":
+            pointer.button(button, True)
+            time.sleep(0.08)
+        if what != "down":
+            pointer.button(button, False)
+    elif what == "move":
+        x, y = place(args[0])
+        pointer.move(x + 3, y)
+        time.sleep(0.05)
+        pointer.move(x, y)
+    elif what == "touch":
+        pointer.touch(*place(args[0]), float(args[1]) if len(args) > 1 else 0.08)
+    elif what == "wheel":
+        pointer.move(*place(args[0]))
+        time.sleep(0.1)
+        pointer.wheel(15 * float(args[1]))
+    elif what == "key":
+        # A popup that closes needs a moment, or the next press counts as the one that closed it.
+        for chord in args:
+            codes = [KEYS[key] for key in chord.lower().split("+")]
+            for code in codes:
+                pointer.key(code, True)
+                time.sleep(0.03)
+            for code in reversed(codes):
+                pointer.key(code, False)
+            time.sleep(0.5 if chord.lower() == "escape" else 0.12)
+    elif what == "type":
+        for char in rest:
+            code = KEYS["space" if char == " " else char]
+            pointer.key(code, True)
+            pointer.key(code, False)
+            time.sleep(0.04)
+    elif what == "press":
+        press(rest)
+    elif what == "names":
+        names(rest)
+    elif what == "script":
+        path = Path(args[0])
+        print(plasma(path.read_text() if path.is_file() else rest))
+    elif what == "run":
+        subprocess.Popen(rest, shell=True, stdout=sys.stdout, stderr=subprocess.STDOUT)
+        time.sleep(0.5)
+    elif what == "sh":
+        subprocess.run(rest, shell=True, check=True)
+    elif what == "sleep":
+        time.sleep(float(args[0]))
+    else:
+        sys.exit(f"no such step: {line}")
+    time.sleep(0.25)
+
+
+def main() -> None:
+    for _ in range(300):
+        try:
+            if "ready" in plasma("if (panels().length) print('ready')"):
+                break
+        except GLib.Error:
+            pass
+        time.sleep(0.1)
+    else:
+        sys.exit("plasmashell has no panel after 30 seconds")
+    # The panel is on the screen when its zone is no longer one even colour.
+    for _ in range(100):
+        strip = grab().crop((0, round((HEIGHT - 56) * SCALE), round(WIDTH * SCALE), round(HEIGHT * SCALE)))
+        if len(strip.getcolors(strip.width * strip.height)) > 200:
+            break
+        time.sleep(0.1)
+    time.sleep(1)
+    still()
+    pointer = Input()
+    # The programs learn that there is a pointer and a touch screen from the first event, and lose it.
+    pointer.touch(WIDTH / 2, HEIGHT / 3, 0.05)
+    pointer.move(WIDTH / 2, HEIGHT / 3)
+    time.sleep(0.5)
+    for line in sys.argv[1:]:
+        step(line, pointer)
+
+
+main()

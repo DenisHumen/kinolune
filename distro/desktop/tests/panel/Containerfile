@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# The image of tests/panel-shots.sh: a built Desktop and what the test itself needs. KWin gives
+# up its right to real-time priority: an ordinary container has none to give.
+ARG DESKTOP=localhost/alpha-os-desktop:dev
+FROM ${DESKTOP}
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False dbus-daemon python3-pillow python3-dbusmock \
+        libfaketime qt6-qtdeclarative-devel mesa-libEGL procps-ng && dnf clean all && \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/* && useradd -m -u 1000 viewer && \
+    setcap -r /usr/bin/kwin_wayland
+CMD ["bash"]
