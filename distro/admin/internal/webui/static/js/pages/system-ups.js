@@ -34,7 +34,7 @@ const STEPS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 function threshold() {
   let was = 0;
   const el = select({
-    options: STEPS, value: 30, testid: 'ups-charge',
+    options: STEPS, value: 30, testid: 'ups-charge', label: t('ups.when'),
     onChange: async (v) => {
       el.setAttribute('aria-busy', 'true');
       try {

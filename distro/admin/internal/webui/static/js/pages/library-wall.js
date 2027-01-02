@@ -5,7 +5,7 @@
 
 import { get } from '../api.js';
 import { onSignOut, store } from '../store.js';
-import { button, failed, h, keepFocus, num, seek, stale, t, time, toast } from '../ui.js';
+import { button, failed, h, keepFocus, num, seek, stale, t, tally, time, toast } from '../ui.js';
 import { away, poster } from './library-item.js';
 import { MEDIA } from './library-ask.js';
 import { image, itemUrl, keep, kept, mediaError, noCover, onChanged } from './library-parts.js';
@@ -95,7 +95,7 @@ export function wall(body, ctx) {
     const list = KINDS().filter(([id]) => n && (id === 'all' || n[id]));
     if (n && seat.kind !== 'all' && !n[seat.kind]) choose('all');
     chips.hidden = list.length < 3;
-    keepFocus(chips, () => chips.replaceChildren(...list.map(([id, word]) => h('button.chip', { type: 'button', 'aria-pressed': String(id === seat.kind), 'data-testid': `library-kind-${id}`, onclick: () => choose(id) }, word, h('span', num(n[id]))))));
+    keepFocus(chips, () => chips.replaceChildren(...list.map(([id, word]) => h('button.chip', { type: 'button', 'aria-pressed': String(id === seat.kind), 'data-testid': `library-kind-${id}`, onclick: () => choose(id) }, word, tally(num(n[id]))))));
   }
   function choose(kind) {
     if (seat.kind === kind) return;

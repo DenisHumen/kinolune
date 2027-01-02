@@ -60,6 +60,7 @@ export function float(at, nodes, { label, role = 'dialog', cls = '', low = isPho
       if (!open.delete(entry)) return;
       if (anchor) anchor.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onEsc, true);
       window.removeEventListener('scroll', onAway, true);
       window.removeEventListener('resize', onAway);
       if (shade) shade.remove();
@@ -73,9 +74,11 @@ export function float(at, nodes, { label, role = 'dialog', cls = '', low = isPho
   const spot = () => (anchor ? anchor.getBoundingClientRect().top : window.scrollY);
   const from = spot();
   const onAway = (ev) => { if (!low && (ev.type === 'resize' || Math.abs(spot() - from) > 4) && !(ev.target instanceof Node && el.contains(ev.target))) entry.close(false); };
-  el.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); entry.close(); } });
+  // On the document: a screen reader walks the menu without moving the focus into it.
+  const onEsc = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); entry.close(); } };
   open.add(entry);
   document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('keydown', onEsc, true);
   window.addEventListener('scroll', onAway, true);
   window.addEventListener('resize', onAway);
   return entry;

@@ -3,7 +3,7 @@
 // states of what they show. Pieces inside them: pieces.js, table.js, controls.js, case.js.
 
 import { actionList, openActions } from './actions.js';
-import { button, say } from './controls.js';
+import { button, say, tally } from './controls.js';
 import { draw, h, keepFocus, nav, uid } from './dom.js';
 import { bytes, t, time } from './i18n.js';
 import { icon, mark } from './icons.js';
@@ -60,7 +60,7 @@ export function tabBar({ ctx, base, tabs, active, label }) {
   const bar = h('nav.tabs', { 'aria-label': t('common.views_of', { name: label }) }, list.map((x, i) => h('a', {
     href: i ? `${base}/${x.id}` : base, 'aria-current': i === on ? 'page' : null, 'data-tab': x.id, 'data-testid': x.testid || `tab-${x.id}`,
     onclick: () => { if (i !== on) nav.focus = `.tabs [data-tab="${CSS.escape(x.id)}"]`; },
-  }, x.label, x.count === undefined || x.count === null ? null : h('span', String(x.count)))));
+  }, x.label, x.count === undefined || x.count === null ? null : tally(x.count))));
   // On a phone the row is longer than the screen: the tab that is open must be seen.
   requestAnimationFrame(() => { const a = bar.children[on]; if (a && a.offsetLeft + a.offsetWidth > bar.offsetLeft + bar.clientWidth) bar.scrollLeft = a.offsetLeft - bar.offsetLeft - 64; });
   return bar;

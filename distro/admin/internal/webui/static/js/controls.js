@@ -127,6 +127,9 @@ export function settingRow({ title, description, control, checked, onChange, tes
   return h('div.setting', h('div.setting-text', h('div.setting-title', { id: tid }, title), description ? h(`div.setting-desc${descClass ? `.${descClass}` : ''}`, { id: did }, description) : null), h('div.setting-ctl', ctl));
 }
 
+/** A number after the name of a tab or of a filter: a screen reader says "Updates, 1", not "Updates1". */
+export const tally = (n) => [h('i.vh', ', '), h('span', String(n))];
+
 /**
  * select({options: [{value, label}] | ['a', …], value, onChange, testid, label, id, ghost}) → <select>.
  * `label` becomes aria-label (use field() for a visible label).
