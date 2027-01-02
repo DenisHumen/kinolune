@@ -8,7 +8,6 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show BindingBase, FlutterError;
 import 'package:flutter/services.dart';
