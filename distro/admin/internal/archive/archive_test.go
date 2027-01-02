@@ -3,6 +3,7 @@
 package archive
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -131,14 +132,47 @@ func TestLog(t *testing.T) {
 }
 
 func TestADiskIsInTheArchiveOnce(t *testing.T) {
-	const branches = "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RW"
-	for dir, want := range map[string]bool{
-		"/var/srv/archive/films/d1/files": true,
-		"/var/srv/archive/films/d2/files": true,
-		"/var/srv/archive/films/d3/files": false,
+	const branches = "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RO,2G:var/srv/archive/films/d4/files=RO"
+	for slot, want := range map[string]string{
+		"d1": "",
+		"d2": "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RW,2G:var/srv/archive/films/d4/files=RO",
+		"d3": "+>/var/srv/archive/films/d3/files",
+		"d4": "var/srv/archive/films/d1/files=RW:/var/srv/archive/films/d2/files=RO,2G:var/srv/archive/films/d4/files=RW",
 	} {
-		if got := hasBranch(branches, dir); got != want {
-			t.Errorf("%s: %v, want %v", dir, got, want)
+		if got := withBranch(branches, "/var/srv/archive/films/"+slot+"/files"); got != want {
+			t.Errorf("%s: %q, want %q", slot, got, want)
 		}
 	}
 }
+
+// With a storage the media folder is closed to the people, an archive is not.
+func TestPeopleWriteInTheArchive(t *testing.T) {
+	media, dir := t.TempDir(), t.TempDir()
+	if err := os.Chmod(media, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "Show")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m := &Manager{Run: quiet{}, Paths: Paths{Media: media}}
+	open := func(at string) {
+		t.Helper()
+		if st, err := os.Stat(at); err != nil || st.Mode().Perm() != 0o775 || st.Mode()&os.ModeSetgid == 0 {
+			t.Errorf("%s: %v %v", at, st.Mode(), err)
+		}
+	}
+	if err := m.likeMedia(dir); err != nil {
+		t.Fatal(err)
+	}
+	open(dir)
+	if err := m.own(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	open(dir)
+	open(sub)
+}
+
+type quiet struct{}
+
+func (quiet) Run(context.Context, string, string, ...string) (string, error) { return "", nil }
