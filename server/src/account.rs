@@ -450,7 +450,13 @@ impl Account {
                     }
                     return Ok(());
                 }
-                account.signed_in(provider, &session)?;
+                if let Err(e) = account.signed_in(provider, &session) {
+                    // Nobody keeps this session: it must not live on.
+                    if let Some(client) = &account.inner.client {
+                        let _ = client.sign_out(&session);
+                    }
+                    return Err(e);
+                }
                 lock(&account.inner.now).step = Some(AccountState::Joining);
                 Ok(())
             });
@@ -612,6 +618,7 @@ pub(crate) async fn status(
     responses(
         (status = 200, description = "The page to open", body = AccountStatus),
         (status = 400, description = "Unknown provider, or no account service", body = ApiError),
+        (status = 409, description = "Signed in already", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Not an administrator", body = ApiError),
     )
@@ -629,6 +636,14 @@ pub(crate) async fn sign_in(
         .ok_or_else(|| AuthError::Invalid("unknown provider".into()))?;
     if account.inner.client.is_none() {
         return Err(AuthError::Invalid("no account service".into()));
+    }
+    // Another account would leave the session of this one behind.
+    let a = account.clone();
+    let signed_in = tokio::task::spawn_blocking(move || a.kept().is_some())
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))?;
+    if signed_in {
+        return Err(AuthError::Conflict("signed in already: sign out first"));
     }
     if let Err(e) = account.sign_in(provider).await {
         tracing::info!(error = %e, "account: no sign-in page");

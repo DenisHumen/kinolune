@@ -276,6 +276,11 @@ async fn a_server_that_signs_in_is_in_the_family_of_the_devices() {
     assert_eq!(now["provider"], "google");
     assert!(!now.to_string().contains("made-up"), "{now}");
 
+    // A second sign-in would leave the session of this one behind.
+    let body = Some(json!({ "provider": "apple" }));
+    let path = "/api/v1/system/account/sign-in";
+    assert_eq!(server.ask("POST", path, body).await.0, 409);
+
     // Each knows the other, and the two never met. The account is none.
     assert_eq!(server.devices().await.len(), 2);
     assert!(server.devices().await.contains(&phone.id()));

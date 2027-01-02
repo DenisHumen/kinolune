@@ -27,6 +27,7 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -282,6 +283,60 @@ class Device:
         return s
 
 
+class OwnServer:
+    """A Kinolune server of the owner's home, driven by its API (SUB-044)."""
+
+    PASSWORD = "a long home password for the test"  # gitleaks:allow
+
+    def __init__(self, run: "Run", name: str):
+        self.name, self.port = name, free_port()
+        home = run.work / f"server-{name}"
+        home.mkdir(parents=True)
+        config = home / "server.toml"
+        config.write_text(
+            f'listen = "127.0.0.1:{self.port}"\ndata_dir = "{home / "data"}"\n'
+            f'[account]\nurl = "{run.backend}"\n[metadata]\nenabled = false\n[updates]\ncompat_check = false\n'
+        )
+        (home / "data").mkdir()
+        self.log_path, self.token, self.code = home / "server.log", "", home / "data/setup-code.txt"
+        # A certificate of its own, on this machine.
+        self.tls = ssl.create_default_context()
+        self.tls.check_hostname, self.tls.verify_mode = False, ssl.CERT_NONE
+        self.command = ([run.server], dict(os.environ, ALPHA_MEDIA_CONFIG=str(config), ALPHA_MEDIA_MDNS="off"))
+        self.start()
+        until(f"{name}: its setup code", lambda: self.code.exists() and self.code.read_text().strip(), 30)
+        body = {"name": "Owner", "password": self.PASSWORD, "setup_code": self.code.read_text().strip()}
+        self.token = self("POST", "auth/setup", body)["tokens"]["access_token"]
+
+    def start(self) -> None:
+        with open(self.log_path, "ab") as log:
+            self.process = subprocess.Popen(self.command[0], env=self.command[1], stdout=log, stderr=log)
+
+    def stop(self) -> None:
+        self.process.terminate()
+        self.process.wait(30)
+
+    def __call__(self, method: str, path: str, body: dict | None = None) -> dict:
+        req = urllib.request.Request(
+            f"https://127.0.0.1:{self.port}/api/v1/{path}",
+            None if body is None else json.dumps(body).encode(), method=method,
+            headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})},
+        )
+        with urllib.request.urlopen(req, timeout=60, context=self.tls) as r:
+            return json.loads(r.read() or b"{}")
+
+    def sign_in(self, login: str) -> None:
+        page = self("POST", "system/account/sign-in", {"provider": "google"})["page"]
+        browser_sign_in(page["url"], page["user_code"], login)
+        until(f"{self.name}: signed in", lambda: "provider" in self("GET", "system/account"), 30, 0.5)
+
+    def state(self) -> str:
+        return self("GET", "system/account")["state"]
+
+    def devices(self) -> list[str]:
+        return sorted(d["name"] for d in self("GET", "devices")["devices"] if not d.get("revoked_ms"))
+
+
 def browser_sign_in(url: str, code: str, login: str) -> None:
     """What a person does on the sign-in page: the code, then the test login."""
 
@@ -339,6 +394,7 @@ class Run:
         self.say = a.say
         self.before = a.before
         self.home: HomeServer | None = None
+        self.servers: list[OwnServer] = []
         self.work = Path(a.work)
         self.login = f"e2e-{int(time.time())}"
         self.devices: dict[str, Device] = {}
@@ -363,6 +419,9 @@ class Run:
             d.stop()
         if self.home:
             self.home.stop()
+        for s in self.servers:
+            if s.process.poll() is None:
+                s.stop()
 
 
 # --- scenarios, in order: each goes on from the one before -----------------------
@@ -1103,9 +1162,57 @@ def account_key(r: Run) -> None:
     check("and reads nothing new", "После планшета" not in tablet("profiles"), tablet("profiles"))
 
 
+def server_account(r: Run) -> None:
+    """The owner's own server signs in to the account: nobody types its address (SUB-044)."""
+    if not r.server:
+        print("  skipped: no --server")
+        return
+    login = f"{r.login}-server"
+    phone = r.device("ServerPhone")
+    phone.sign_in(login)
+    server = OwnServer(r, "first")
+    r.servers.append(server)
+    server.sign_in(login)
+    until("without Kinolune+ it says so", lambda: server.state() == "plus_required", 30, 1)
+    check("and the phone is not on it", len(server.devices()) == 1, server.devices())
+    phone("redeem", code=r.stand("gift", "1"))
+    until("the phone has the key", lambda: phone("step")["keys"], 30)
+    server("PUT", "system/account", {})
+    until("with Kinolune+ the server is in", lambda: server.state() == "ready", 40, 1)
+    until("the server knows the phone", lambda: "ServerPhone" in server.devices(), 40, 1)
+    until("the phone knows the server", lambda: phone("step") and len(phone("family")) == 2, 40, 1)
+    check("the account is no device", len(server.devices()) == 2, server.devices())
+
+    # A second one, while the first is off: it is told after its start.
+    server.stop()
+    second = OwnServer(r, "second")
+    r.servers.append(second)
+    second.sign_in(login)
+    until("a second server is in", lambda: second.state() == "ready", 40, 1)
+    server.start()
+    until("the first one answers again", lambda: answers(server), 30, 1)
+    until("both servers know each other", lambda: len(server.devices()) == len(second.devices()) == 3, 60, 1)
+
+    # Out: what is connected stays.
+    server("DELETE", "system/account")
+    check("signed out", server.state() == "signed_out", server.state())
+    check("its devices stay", len(server.devices()) == 3, server.devices())
+    for one in (server, second):
+        said = one.log_path.read_text(errors="replace")
+        check(f"{one.name}: nothing of the sign-in in its log", not re.search(r"request_id|session=|Bearer", said))
+
+
+def answers(server: OwnServer) -> bool:
+    try:
+        return bool(server.state())
+    except OSError:
+        return False
+
+
 SCENARIOS = [
     accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
     no_plus, patched, ciphertext, rates, avatar, before, account_key,
+    server_account,
 ]
 
 
