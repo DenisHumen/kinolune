@@ -25,7 +25,7 @@ func TestDiskActions(t *testing.T) {
 	if err := os.WriteFile(e.srv.DiskSettings, []byte(`{"bays":{"by-path/pci-0000:00:17.0-ata-3":4},"spares":["by-id/wwn-0x50014ee2b1"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := e.srv.Tasks.Begin(tasks.Task{Kind: "disk_check", Object: "WD40EFRX …XXXX", Disk: "by-id/wwn-0x50014ee2b1"})
+	a, err := e.srv.Tasks.Begin(tasks.Task{Kind: "disk_check_full", Object: "WD40EFRX …XXXX", Disk: "by-id/wwn-0x50014ee2b1"})
 	if err != nil {
 		t.Fatal(err)
 	}

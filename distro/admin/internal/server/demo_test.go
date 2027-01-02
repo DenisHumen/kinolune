@@ -105,7 +105,7 @@ func demoEnv(t *testing.T) *env {
 	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
 	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
-		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
+		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB", "free_bytes": "512000000000"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()

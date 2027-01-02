@@ -31,7 +31,7 @@ func TestEveryChangeIsInTheHistory(t *testing.T) {
 			t.Errorf("%s: must be in exactly one of taskOf and noTask", m[1])
 		}
 	}
-	kinds := []string{"scrub", "archive_restore", "update_planned", "update_cancel"}
+	kinds := []string{"scrub", "archive_restore", "update_planned", "update_cancel", "disk_check_full"}
 	for r, rule := range taskOf {
 		if i := strings.Index(r, "{action} "); i > 0 {
 			r = r[:i+len("{action}")]
