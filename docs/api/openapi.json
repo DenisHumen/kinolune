@@ -1011,7 +1011,7 @@
             }
           },
           "403": {
-            "description": "Not an administrator, switched off, or the folder is read-only",
+            "description": "Not an administrator, or switched off",
             "content": {
               "application/json": {
                 "schema": {
@@ -1022,6 +1022,36 @@
           },
           "404": {
             "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The folder is read-only for the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Another program is using a file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The disk, or the helper that deletes, does not answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1100,6 +1130,16 @@
           },
           "404": {
             "description": "No such items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The disk, or the helper that deletes, does not answer",
             "content": {
               "application/json": {
                 "schema": {

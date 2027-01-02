@@ -196,6 +196,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
                 tooltip: l.commonBack,
                 // The page scrolls under it.
                 style: IconButton.styleFrom(
+                  foregroundColor: KColors.textPrimary,
                   backgroundColor: Theme.of(context).scaffoldBackgroundColor
                       .withValues(alpha: .8),
                 ),

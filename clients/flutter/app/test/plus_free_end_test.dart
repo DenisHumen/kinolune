@@ -146,6 +146,7 @@ void main() {
       bool signedIn = true,
       FormFactor formFactor = FormFactor.desktop,
       bool empty = false,
+      Section section = Section.home,
     }) async {
       if (signedIn) {
         account.phase == AccountPhase.signedIn
@@ -157,9 +158,7 @@ void main() {
       final s = await demoServices(empty: empty, preferences: prefs);
       s.locale.value = const Locale('ru');
       await s.completeOnboarding();
-      await t.pumpWidget(
-        testApp(s, formFactor: formFactor, section: Section.home),
-      );
+      await t.pumpWidget(testApp(s, formFactor: formFactor, section: section));
       await settle(t, 8);
     }
 
@@ -243,6 +242,28 @@ void main() {
       await account.refresh();
       await settle(t, 2);
       expect(_any, findsNothing);
+      await close(t);
+    });
+
+    // BUG-498: «Get Kinolune+» stood under a blocked account.
+    testWidgets('a blocked account is sold nothing in Settings', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final buy = find.byWidgetPredicate(
+        (w) =>
+            w.key == const ValueKey('kinolune-plus-open') ||
+            w.key == const ValueKey('kinolune-plus-get'),
+      );
+      backend
+        ..sub = AccountSubscription.none
+        ..ban = const AccountBan(reason: 'spam');
+      await show(t, section: Section.settings);
+      expect(find.text(_ru.accountBannedTitle), findsOneWidget);
+      expect(buy, findsNothing);
+      backend.ban = null;
+      await account.refresh();
+      await settle(t, 2);
+      expect(find.text(_ru.accountBannedTitle), findsNothing);
+      expect(buy, findsOneWidget);
       await close(t);
     });
 

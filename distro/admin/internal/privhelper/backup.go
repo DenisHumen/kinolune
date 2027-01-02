@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
@@ -161,6 +162,15 @@ func (h *Helper) snapshotOp(ctx context.Context, req Request) (resp Response, er
 		err = m.Locked(ctx, func() error { return m.Resume(req.Pool) })
 	case OpSnapshotRollback:
 		err = m.Locked(ctx, func() (err error) {
+			if req.Pool != snapshots.SystemPool {
+				// A container would go on writing into the state that goes away,
+				// and nobody would see it (BUG-924).
+				back, err := h.appsOffFolder(ctx, filepath.Join(h.Storage.Pools, req.Pool, req.Subvolume), appPatience)
+				defer back()
+				if err != nil {
+					return err
+				}
+			}
 			resp.Done, err = m.Rollback(ctx, req.Pool, req.Subvolume, req.Snapshot)
 			return err
 		})

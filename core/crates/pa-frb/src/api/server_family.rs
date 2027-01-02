@@ -540,6 +540,39 @@ pub fn server_family_admin(
     ))
 }
 
+/// Signs in as the owner of the server of source `source_id`, over the way
+/// the source itself uses now: also away from home (BUG-904). The source
+/// keeps its own session. A source that is not signed in has no way yet, and
+/// its home address is asked.
+pub fn server_owner_sign_in(
+    sources: &CoreSources,
+    source_id: i64,
+    name: String,
+    password: String,
+) -> Result<CoreServerAdmin, CoreServerAdminError> {
+    let error = |code: &str, message: String| CoreServerAdminError {
+        code: code.into(),
+        message,
+    };
+    let source = sources
+        .inner
+        .get(source_id)
+        .map_err(|e| error("not_found", e.to_string()))?;
+    let fs = match sources.inner.kinolune(source_id) {
+        Ok(fs) => fs,
+        Err(pa_sources::Error::Source {
+            kind: pa_vfs::ErrorKind::AuthenticationFailed,
+            ..
+        }) => {
+            return CoreServerAdmin::sign_in(source.uri, source.options.tls_pin, name, password);
+        }
+        Err(e) => return Err(error("network", e.to_string())),
+    };
+    let home = pa_remote::normalize_address(&source.uri)?;
+    let client = fs.client().without_session()?;
+    CoreServerAdmin::sign_in_with(client, Some(home), &name, &password)
+}
+
 /// A new family key (64 hex characters): stays in memory, goes to the
 /// servers only over their pinned TLS sessions.
 #[flutter_rust_bridge::frb(sync)]

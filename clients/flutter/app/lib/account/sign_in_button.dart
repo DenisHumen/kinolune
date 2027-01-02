@@ -40,6 +40,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
+import '../platform/app_menu.dart' show AppMenuModel;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'account_backend.dart';
@@ -535,9 +536,22 @@ class _AppleOwnButtonState extends State<_AppleOwnButton> {
     });
   }
 
+  /// A page inside a tab does not learn from its own route of a window over
+  /// the whole app: the shell does.
   @override
-  Widget build(BuildContext context) {
-    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppMenuModel.instance,
+    builder: (context, _) => _button(
+      context,
+      covered:
+          !(ModalRoute.isCurrentOf(context) ?? true) ||
+          AppMenuModel.instance.covered &&
+              Navigator.maybeOf(context) !=
+                  Navigator.maybeOf(context, rootNavigator: true),
+    ),
+  );
+
+  Widget _button(BuildContext context, {required bool covered}) {
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
     final scale = MediaQuery.devicePixelRatioOf(context);
     final language = Localizations.maybeLocaleOf(context);

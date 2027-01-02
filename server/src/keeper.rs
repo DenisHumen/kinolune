@@ -99,6 +99,7 @@ enum Fault {
     Denied,
     Exists,
     InUse,
+    ReadOnly,
     Unsupported,
     Other,
 }
@@ -110,6 +111,7 @@ impl From<ErrorKind> for Fault {
             ErrorKind::PermissionDenied => Self::Denied,
             ErrorKind::AlreadyExists => Self::Exists,
             ErrorKind::InUse => Self::InUse,
+            ErrorKind::ReadOnly => Self::ReadOnly,
             ErrorKind::Unsupported => Self::Unsupported,
             _ => Self::Other,
         }
@@ -123,6 +125,7 @@ impl From<Fault> for ErrorKind {
             Fault::Denied => Self::PermissionDenied,
             Fault::Exists => Self::AlreadyExists,
             Fault::InUse => Self::InUse,
+            Fault::ReadOnly => Self::ReadOnly,
             Fault::Unsupported => Self::Unsupported,
             Fault::Other => Self::Other,
         }
@@ -544,8 +547,10 @@ impl KeptFs {
 
     /// [`ask`](Self::ask), with the bytes of the step.
     fn ask_with(&self, step: Step, data: &mut dyn Read) -> Result<(), VfsError> {
+        // Not «read-only»: the folder may be fine, the helper is not (BUG-833).
         let lost = |e: std::io::Error| {
-            VfsError::new(ErrorKind::Other, format!("the keeper does not answer: {e}"))
+            let why = format!("the keeper does not answer: {e}");
+            VfsError::new(ErrorKind::Unavailable, why)
         };
         let mut stream = UnixStream::connect(&self.socket).map_err(lost)?;
         stream.set_read_timeout(Some(ANSWER)).map_err(lost)?;
@@ -717,6 +722,15 @@ mod tests {
     }
 
     /// SRV-037: a film grows among the uploads and comes out whole.
+    /// BUG-833: a helper that does not run is not a folder that is read-only.
+    #[test]
+    fn a_keeper_that_is_away_says_nothing_of_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let fs = KeptFs::new(dir.path(), &dir.path().join("no-such.sock")).unwrap();
+        let e = files::writability(&fs).unwrap_err();
+        assert_eq!(e.kind(), ErrorKind::Unavailable, "{e}");
+    }
+
     #[test]
     fn a_film_sent_in_pieces_lands_among_the_films() {
         let (_tmp, root, fs) = library_with_keeper();

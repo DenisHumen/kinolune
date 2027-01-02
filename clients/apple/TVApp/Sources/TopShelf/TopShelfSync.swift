@@ -62,6 +62,14 @@ final class TopShelfModel: ObservableObject {
         wait(for: .play(itemID), asker: .open)
     }
 
+    /// TV-024: from the menu of a title, once the menu is gone.
+    func play(itemID: String, startAt: UInt64?) {
+        Task {
+            guard await Self.presentedScreenClosed(tries: 30) else { return }
+            playing = Play(itemID: itemID, startAt: startAt)
+        }
+    }
+
     private func wait(for link: TopShelfLink, asker: Asker) {
         self.asker = asker
         turn = remote.turn

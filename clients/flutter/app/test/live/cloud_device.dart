@@ -75,6 +75,9 @@ class _Device {
   CoreSources? sources;
   int? home;
   Future<bool>? signingIn;
+
+  /// The remote's frames that arrived (SUB-039), until asked for.
+  final List<RemoteControlFrame> remote = [];
   late final CoreChatHistory chat = CoreChatHistory.open(
     library_: library,
     smallDevice: false,
@@ -132,6 +135,9 @@ class _Device {
     );
     await cloud.load();
     final d = _Device(library, sync, account, cloud);
+    sync.events.listen((e) {
+      if (e.remote case final frame?) d.remote.add(frame);
+    });
     final signedIn = File('${dir.path}/twitch-account').existsSync();
     if (signedIn) await d.openTwitch(dir);
     return d;
@@ -286,6 +292,27 @@ void main() {
           return {'joined': (await d.sync.join('${c['qr']}')).name};
         case 'family':
           return [for (final x in d.sync.core.devices()) x.name];
+        case 'devices':
+          return {
+            for (final x in d.sync.devices().where((x) => !x.thisDevice))
+              x.name: {'online': x.online, 'away': x.away},
+          };
+        case 'remote_send':
+          final to = c['to'];
+          return d.sync.sendRemote(
+            RemoteFrameKind.values.byName('${c['kind']}'),
+            '${c['body']}',
+            to: to == null
+                ? null
+                : d.sync.devices().firstWhere((x) => x.name == to).id,
+          );
+        case 'remote_got':
+          final got = [
+            for (final f in d.remote)
+              {'kind': f.kind.name, 'from': f.deviceName, 'body': f.body},
+          ];
+          d.remote.clear();
+          return got;
         case 'unpair':
           final id = d.sync.core
               .devices()

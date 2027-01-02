@@ -116,6 +116,13 @@ impl AnimeLists {
             .map_err(mappings_error)
     }
 
+    /// The checksum of the last downloaded list; `None` before the first
+    /// download. Reads only the manifest.
+    pub fn key(&self) -> Option<String> {
+        let entry = self.updater.status(Source::AnimeLists).ok().flatten()?;
+        Some(entry.sha256)
+    }
+
     /// The last downloaded list as an index; `None` before the first
     /// download.
     pub fn load(&self) -> Result<Option<MappingIndex>, Error> {

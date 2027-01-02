@@ -109,7 +109,7 @@ func TestPages(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	if out, err := exec.Command(node, "--test", "health_test.mjs", "dom_test.mjs", "store_test.mjs", "left_test.mjs").CombinedOutput(); err != nil {
+	if out, err := exec.Command(node, "--test", "health_test.mjs", "dom_test.mjs", "store_test.mjs", "left_test.mjs", "pages_test.mjs").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

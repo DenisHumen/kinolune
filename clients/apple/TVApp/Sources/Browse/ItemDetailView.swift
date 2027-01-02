@@ -31,6 +31,7 @@ struct ItemDetailView: View {
 
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.mediaActions) private var media
     /// SYNC-023: where another device is in this title right now.
     @ObservedObject private var live = LivePlayback.shared
 
@@ -49,6 +50,8 @@ struct ItemDetailView: View {
     /// BUG-099: the episode opened from this page; back from it, the same
     /// season stays selected and the focus returns to that card.
     @State private var openedEpisode: String?
+    /// This page in the router, for closing it after a deletion.
+    @State private var opened: (route: AppRoute, tab: AppTab, visit: Int)?
     @State private var refocusEpisode: String?
     @StateObject private var dwell = FocusDwell()
     @State private var top: CGFloat = 158
@@ -87,6 +90,12 @@ struct ItemDetailView: View {
         .defaultFocus($playFocused, true, priority: .userInitiated)
         .background(LampBackground(item: lit, art: lit.flatMap(browse.light), page: lit?.kind == .show ? .show : .film))
         .task(id: id) { await load() }
+        .modifier(AfterMediaAction { await load() })
+        .onAppear {
+            guard opened == nil else { return }
+            let route = initialSeason.map { AppRoute.season(showID: id, number: $0) } ?? .item(id: id)
+            opened = (route, router.selection, router.visit(of: route))
+        }
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
             Task {
@@ -146,6 +155,11 @@ struct ItemDetailView: View {
         guard let found else {
             item = nil
             loaded = true
+            // Deleted from its own menu: back to where it was opened, unless
+            // the user has left the page already.
+            if media?.takeRemoved(id) == true, let opened {
+                router.close(opened.route, in: opened.tab, visit: opened.visit)
+            }
             return
         }
         let itemGenres = await browse.genres(id: found.kind == .episode ? (found.showID ?? id) : id)
@@ -273,6 +287,17 @@ struct ItemDetailView: View {
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("detail-go-to-show")
+            }
+            if let media, media.canChange {
+                Menu {
+                    MediaMenuItems(item: item, place: .page, media: media)
+                } label: {
+                    PaIcon.more.image().resizable().scaledToFit().frame(width: 38, height: 38)
+                }
+                .menuStyle(.button)
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .accessibilityLabel(Text("More actions"))
+                .accessibilityIdentifier("detail-more-actions")
             }
             if let left = TVItem.left(progress: progress, durationMs: played?.durationMs) {
                 Text(left)

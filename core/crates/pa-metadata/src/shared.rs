@@ -38,6 +38,9 @@ pub const MAX_KEYS: usize = 100;
 const MAX_KEY: usize = 4096;
 /// A server that did not answer is left alone for this long.
 const SILENT: Duration = Duration::from_secs(60);
+/// A server slower than this is left alone as well: the provider answers
+/// sooner (BUG-903).
+const SLOW: Duration = Duration::from_secs(4);
 /// What a server did not have it may have learned by then.
 const UNKNOWN: Duration = Duration::from_secs(10 * 60);
 
@@ -182,6 +185,7 @@ pub struct SharedCache {
     own: Arc<dyn ProviderCache>,
     sources: Vec<Arc<dyn AnswerSource>>,
     now: fn() -> u64,
+    slow: Duration,
     memory: Mutex<Memory>,
 }
 
@@ -196,6 +200,7 @@ impl SharedCache {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs())
             },
+            slow: SLOW,
             memory: Mutex::default(),
         }
     }
@@ -238,9 +243,14 @@ impl SharedCache {
                 all_asked = false;
                 continue;
             }
+            let start = Instant::now();
             match source.answers(&[key.to_owned()]) {
                 Ok(mut found) => {
-                    self.memory().silent.remove(&i);
+                    if start.elapsed() > self.slow {
+                        self.memory().silent.insert(i, Instant::now());
+                    } else {
+                        self.memory().silent.remove(&i);
+                    }
                     let answer = found.remove(key).filter(|e| e.is_usable(now));
                     self.keep(found, now);
                     let Some(e) = answer else {
@@ -392,6 +402,23 @@ mod tests {
         }
         assert_eq!(server.asked.load(Ordering::SeqCst), 1);
         server.off.store(true, Ordering::SeqCst);
+        assert_eq!(own.get("tmdb:/movie/1").unwrap(), Some(e));
+    }
+
+    /// BUG-903: what a slow server says is used, and it is left alone.
+    #[test]
+    fn a_slow_server_is_asked_once() {
+        let (own, server, mut c) = pair();
+        let e = entry("theirs", NOW - 10, 100);
+        *server.has.lock().unwrap() = [
+            ("tmdb:/movie/1".to_owned(), e.clone()),
+            ("tmdb:/movie/2".to_owned(), e.clone()),
+        ]
+        .into();
+        c.slow = Duration::ZERO;
+        assert_eq!(c.get("tmdb:/movie/1").unwrap(), Some(e.clone()));
+        assert_eq!(c.get("tmdb:/movie/2").unwrap(), None);
+        assert_eq!(server.asked.load(Ordering::SeqCst), 1);
         assert_eq!(own.get("tmdb:/movie/1").unwrap(), Some(e));
     }
 

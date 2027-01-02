@@ -118,7 +118,7 @@ export function group(main, ctx) {
     const list = store.data('storage') ? [sick ? swapButton(sick, { kind: 'primary', testid: `pool-replace-${sick.name}` }) : null, everyStorage().length || free().length ? createButton(ctx, { primary: !sick }) : null] : [];
     keepFocus(go, () => go.replaceChildren(...list.filter(Boolean)));
   };
-  body.append(bar, live(ctx, ['storage', 'disks'], () => {
+  body.append(bar, live(ctx, ['storage', 'disks', 'notices'], () => {
     body.setLead(lead());
     keepFocus(bar, () => bar.replaceChildren(tabs(ctx, 'summary')));
     buttons();

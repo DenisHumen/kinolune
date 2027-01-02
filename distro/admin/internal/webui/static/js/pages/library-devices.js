@@ -8,7 +8,7 @@ import { del, post } from '../api.js';
 import { store } from '../store.js';
 import { art, blank, button, confirmDialog, copyButton, dialog, h, icon, live, panel, t, toast } from '../ui.js';
 import { day } from './files-api.js';
-import { addressOf, qrOf, serverAddress } from './home-jobs.js';
+import { addressOf, codeOf, serverAddress } from './home-jobs.js';
 import { accountPanel } from './library-account.js';
 import { ask, MEDIA } from './library-ask.js';
 import { devicesOf, mediaError } from './library-parts.js';
@@ -69,7 +69,7 @@ export async function connectDevice() {
   ends.push(off, () => clearInterval(look));
   const body = closed ? h('p', t('connect.closed')) : h('div.stack.connect',
     h('section', h('h3', t('library.dev_new')),
-      net?.qr ? h('div.qrs', qrOf(net.qr), h('ol.how', h('li', h('span', t('connect.step_camera'))), h('li', h('span', t('connect.step_page'))), h('li', h('span', t('connect.step_sign'))))) : addressOf(net)),
+      net?.qr ? codeOf(net) : addressOf(net)),
     h('section', h('h3', t('library.dev_has')), h('p.mut', t('library.dev_has_how')), codeBox((fn) => ends.push(fn))), news);
   await dialog({ title: t('act.device'), testid: 'connect', body, buttons: [{ label: t('common.done'), kind: 'primary' }] });
   for (const fn of ends) fn();
