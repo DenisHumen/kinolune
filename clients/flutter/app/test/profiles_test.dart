@@ -37,6 +37,7 @@ import 'package:kinolune/sync/cloud_sync_controller.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/tv_mode/tv_input_signal.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/second_click.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayRequest, PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -721,6 +722,35 @@ void main() {
     ctl.askOnWake();
     expect(ctl.pickerPending, isTrue);
     expect(ctl.needsFor(own).profilePin, isTrue);
+  });
+
+  testWidgets('BUG-680: the second click of a double click on a profile does '
+      'not open what comes under it', (t) async {
+    final s = await _services(kid: true, picker: true);
+    await _open(t, s);
+    final kid = s.profileControl.profiles.firstWhere((p) => p.kid);
+    await t.tap(find.byKey(ValueKey('profile-pick-${kid.id}')));
+    // The page under it has just come.
+    for (var i = 0; i < 40 && find.byType(AppShell).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(AppShell), findsOneWidget);
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+    final settings = find.byKey(const ValueKey('nav-settings'));
+    final before = shell.tab;
+    final there = [
+      for (final section in [Section.movies, Section.shows])
+        find.text(section.label(lookupAppLocalizations(const Locale('en')))),
+    ].firstWhere((f) => f.evaluate().isNotEmpty, orElse: () => settings);
+    final at = t.getCenter(there.first);
+    await t.tapAt(at);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(shell.tab, before, reason: 'the second click');
+    // Somebody who clicks after that means it.
+    await t.pump(AfterClick.wait);
+    await t.tapAt(at);
+    await settle(t, 4);
+    expect(shell.tab, isNot(before));
   });
 
   testWidgets('the kid picks the kid profile without a PIN', (t) async {
