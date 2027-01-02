@@ -7,9 +7,12 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/audiobooks/book_player_screen.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/file_browser_screen.dart';
 import 'package:kinolune/screens/music/music_pages.dart';
@@ -114,6 +117,64 @@ void main() {
     });
   }
 
+  Future<AppServices> books(WidgetTester t) async {
+    setSurface(t, tvWalkSize, dpr: 2);
+    final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+    library.audiobookList.value = [for (var i = 0; i < 9; i++) _book(i)];
+    final s = await demoServices(library: library);
+    await s.setLocale(const Locale('en'));
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.audiobooks),
+    );
+    await settle(t, 12);
+    for (var i = 0; i < 2; i++) {
+      final on = FocusManager.instance.primaryFocus;
+      if (on != null && !(on.debugLabel?.startsWith('menu-') ?? false)) break;
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 4);
+    }
+    return s;
+  }
+
+  testWidgets('the books, a book and its player', (t) async {
+    final s = await books(t);
+    await expectNoTraps(t, 'books', menu: 'menu-audiobooks', most: 70);
+    final card = find.byKey(const ValueKey('audiobook-card-0')).first;
+    await t.ensureVisible(card);
+    await settle(t, 4);
+    await t.tap(card);
+    await settle(t, 14);
+    await expectNoTraps(t, 'a book', menu: 'menu-audiobooks', most: 70);
+    await t.tap(find.byKey(const ValueKey('audiobook-listen')));
+    await settle(t, 8);
+    if (find.byType(BookPlayerScreen).evaluate().isEmpty) {
+      openBookPlayer(t.element(find.byKey(const ValueKey('audiobook-listen'))));
+    }
+    await settle(t, 14);
+    expect(find.byType(BookPlayerScreen), findsOneWidget);
+    await expectNoTraps(t, 'the player of books', most: 70);
+    await done(t, s);
+  });
+
+  for (final queue in [false, true]) {
+    testWidgets('the player of music${queue ? ' with its queue' : ''}', (
+      t,
+    ) async {
+      final s = await open(t, Section.music);
+      final tracks = await libraryMusic(s.library).musicTracks().first;
+      await s.music.play([for (final x in tracks.take(5)) musicRequest(x)]);
+      await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('nav-tv-playing')));
+      await settle(t, 20);
+      if (queue) {
+        await t.tap(find.byKey(const ValueKey('np-show-queue')));
+        await settle(t, 20);
+      }
+      await expectNoTraps(t, 'the player of music', most: 70);
+      await done(t, s);
+    });
+  }
+
   testWidgets('«Back» out of a folder is on that folder, however far', (
     t,
   ) async {
@@ -212,6 +273,37 @@ void main() {
     await done(t, s);
   });
 }
+
+const _min = 60 * 1000;
+
+Audiobook _book(int i) => Audiobook(
+  key: 'file:book$i',
+  title: 'Book $i',
+  author: 'Author $i',
+  narrator: 'Narrator $i',
+  sourceId: 1,
+  relPath: 'Books/Book $i.m4b',
+  durationMs: 200 * _min,
+  parts: [
+    LibraryItem(
+      id: 'part$i',
+      kind: ItemKind.track,
+      title: 'Book $i',
+      filePath: '/media/Books/Book $i.m4b',
+      durationMs: 200 * _min,
+    ),
+  ],
+  chapters: [
+    for (var n = 0; n < 20; n++)
+      BookChapter(
+        title: 'Chapter ${n + 1}',
+        part: 0,
+        startMs: n * 10 * _min,
+        bookStartMs: n * 10 * _min,
+        durationMs: 10 * _min,
+      ),
+  ],
+);
 
 class _ManyFolders implements SourceBrowser {
   _ManyFolders({this.inside = 2});
