@@ -439,18 +439,18 @@ type pendingAction struct {
 	expires time.Time
 }
 
-func (s *Server) powerStatus(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+func (s *Server) powerStatus(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	inh, err := s.Power.Inhibitors(r.Context())
 	if err != nil {
 		s.systemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"inhibitors": append(inh, s.poolWork(r.Context())...)})
+	writeJSON(w, http.StatusOK, map[string]any{"inhibitors": append(inh, s.ownWork(r.Context(), sess.User)...)})
 }
 
 // power is two-step: the first POST returns 409 confirmation_required with
-// a one-time token and what is going on (logind inhibitors: a film playing,
-// an update running); the second POST with {"confirm": token} within
+// a one-time token and what is going on (a film playing, a storage being
+// rebuilt, locks of logind); the second POST with {"confirm": token} within
 // ConfirmTTL does it.
 func (s *Server) power(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	action := r.PathValue("action")
@@ -518,7 +518,7 @@ func (s *Server) confirmedFor(w http.ResponseWriter, r *http.Request, sess *auth
 			"action":        action,
 			"confirm_token": token,
 			"expires_in":    int(ttl / time.Second),
-			"inhibitors":    append(inh, s.poolWork(r.Context())...),
+			"inhibitors":    append(inh, s.ownWork(r.Context(), sess.User)...),
 		})
 		return false
 	}

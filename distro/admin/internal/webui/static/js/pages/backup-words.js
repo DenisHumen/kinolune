@@ -4,7 +4,7 @@
 import { ApiError } from '../api.js';
 import { store } from '../store.js';
 import { dialog, errText, field, h, percent, t } from '../ui.js';
-import { sourceWord } from '../words.js';
+import { reasonWord, sourceWord } from '../words.js';
 
 export const enc = encodeURIComponent;
 /** Opening copies on a slow disk or link takes longer than other calls. */
@@ -17,11 +17,7 @@ export const folderWord = (v) => sourceWord(`${v.pool}/${v.subvolume}`);
 /** "Photos, Shared folders and 2 more" */
 export const sourcesWord = (list, n = 2) => list.slice(0, n).map(sourceWord).join(', ') + (list.length > n ? ` ${t('bk.and_more', { n: list.length - n })}` : '');
 
-export const reasonWord = (code) => ({
-  full: t('bk.err_full'), auth: t('bk.err_auth'), network: t('bk.err_network'), disk: t('bk.err_disk'), key: t('bk.err_key'), missing: t('bk.err_missing'),
-  host_key: t('bk.err_host_key'), no_shell: t('bk.err_no_shell'),
-  partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), canceled: t('bk.err_canceled'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
-}[code] || t('bk.err_other'));
+export { reasonWord };
 const phaseWord = (p) => ({ backup: t('bk.phase_backup'), prune: t('bk.phase_prune'), check: t('bk.phase_check'), trial: t('bk.phase_trial') }[p] || t('bk.running'));
 
 /** The state of a copy in two or three words. */

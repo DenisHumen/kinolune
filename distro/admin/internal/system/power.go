@@ -5,6 +5,8 @@ package system
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -28,7 +30,9 @@ type Inhibitor struct {
 // Logind reboots and powers off the machine.
 type Logind struct{ Bus *Bus }
 
-// Inhibitors lists the locks that would delay or block a shutdown.
+// Inhibitors lists the locks that do not let the server shut down. The rest are
+// no work that would be lost (BUG-969): NetworkManager always holds one for
+// sleep, and a "delay" lock only waits a few seconds for its owner to finish.
 func (l *Logind) Inhibitors(ctx context.Context) ([]Inhibitor, error) {
 	var raw []struct {
 		What, Who, Why, Mode string
@@ -39,6 +43,9 @@ func (l *Logind) Inhibitors(ctx context.Context) ([]Inhibitor, error) {
 	}
 	out := []Inhibitor{}
 	for _, r := range raw {
+		if r.Mode != "block" || !slices.Contains(strings.Split(r.What, ":"), "shutdown") {
+			continue
+		}
 		out = append(out, Inhibitor{What: r.What, Who: r.Who, Why: r.Why, Mode: r.Mode, UID: r.UID, PID: r.PID})
 	}
 	return out, nil

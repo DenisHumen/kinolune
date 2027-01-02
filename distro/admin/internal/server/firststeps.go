@@ -45,7 +45,8 @@ const (
 type FirstStep struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
-	// Count: free disks (storage), libraries that are still empty (films).
+	// Count: free disks (storage), libraries that are still empty (films): 1 on a
+	// fresh server, its folder for films is there.
 	Count int `json:"count,omitempty"`
 }
 

@@ -115,11 +115,16 @@ func (d lsblkDev) busy() bool {
 		}
 	}
 	for _, c := range d.Children {
-		if c.busy() || c.Type == "raid1" || c.Type == "raid5" || c.Type == "raid6" || c.Type == "raid10" || c.Type == "lvm" || c.Type == "crypt" {
+		if c.busy() || c.array() || c.Type == "lvm" || c.Type == "crypt" {
 			return true
 		}
 	}
 	return false
+}
+
+// array: an md array; one that waits for its other disks has the type "md".
+func (d lsblkDev) array() bool {
+	return strings.HasPrefix(d.Type, "raid") || d.Type == "linear" || d.Type == "md"
 }
 
 // taken: why a filesystem on the disk may not go (uuid → words), or "".
@@ -198,6 +203,63 @@ func CheckDisks(ctx context.Context, run Runner, paths []string, taken map[strin
 		out = append(out, Disk{Path: real, Size: d.Size, Copies: d.copies()})
 	}
 	return out, nil
+}
+
+// LetGo stops what another system left on the disk dev and the kernel started
+// by itself: RAID arrays and LVM volumes. They hold the disk, so it could not
+// be erased (BUG-972). An array of our own storage is refused, started or not;
+// a disk with anything mounted, unlocked or taken is left as it is, and
+// CheckDisks refuses it. The other disks of the array keep their data.
+func LetGo(ctx context.Context, run Runner, p Paths, dev string, taken map[string]string) error {
+	js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,LABEL,MOUNTPOINTS", dev)
+	if err != nil {
+		return fmt.Errorf("lsblk %s: %w", dev, err)
+	}
+	var r struct {
+		Devices []lsblkDev `json:"blockdevices"`
+	}
+	if err := json.Unmarshal([]byte(js), &r); err != nil || len(r.Devices) != 1 {
+		return fmt.Errorf("lsblk %s: unexpected answer", dev)
+	}
+	conf, err := os.ReadFile(p.MDConf)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	plain := strings.NewReplacer(":", "", "-", "")
+	known := plain.Replace(string(conf))
+	var stop [][]string // what stands on top of another one comes first
+	seen, free, ours := map[string]bool{}, true, false
+	var walk func(d lsblkDev)
+	walk = func(d lsblkDev) {
+		for _, c := range d.Children {
+			walk(c)
+		}
+		free = free && d.Type != "crypt" && !slices.ContainsFunc(d.MountPoints, func(m string) bool { return m != "" })
+		ours = ours || d.UUID != "" && strings.Contains(known, plain.Replace(d.UUID))
+		if seen[d.Path] {
+			return
+		}
+		seen[d.Path] = true
+		switch {
+		case d.Type == "lvm":
+			stop = append(stop, []string{"dmsetup", "remove", "--retry", d.Name})
+		case d.array():
+			stop = append(stop, []string{"mdadm", "--stop", d.Path})
+		}
+	}
+	walk(r.Devices[0])
+	if ours {
+		return fmt.Errorf("%s is part of an array of a storage", dev)
+	}
+	if !free || r.Devices[0].taken(taken) != "" {
+		return nil
+	}
+	for _, c := range stop {
+		if out, err := run.Run(ctx, "", c[0], c[1:]...); err != nil {
+			return fmt.Errorf("%s: %w: %s", strings.Join(c, " "), err, strings.TrimSpace(out))
+		}
+	}
+	return nil
 }
 
 // Creator builds pools.

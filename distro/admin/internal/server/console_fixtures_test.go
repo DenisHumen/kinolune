@@ -91,6 +91,10 @@ func TestConsoleFixtures(t *testing.T) {
 		{"confirm", "POST", "/power/reboot", map[string]any{}, 409},
 		{"error", "GET", "/services/nope.service", nil, 404},
 	} {
+		e.srv.Media = nil
+		if f.file == "power" || f.file == "confirm" {
+			e.srv.Media = mediaSays(t, func() string { return `{"busy":true,"sessions":1,"reason":"playback"}` })
+		}
 		r := c.do(f.method, "/api/v1"+f.path, f.body)
 		if r.code != f.code {
 			t.Errorf("%s: %d %s", f.file, r.code, r.raw)
