@@ -113,6 +113,19 @@ class BookPlayerScreen extends StatefulWidget {
 class _BookPlayerScreenState extends State<BookPlayerScreen> {
   bool _chapters = false;
 
+  /// The page is laid out anew as the chapters come and go, and the remote
+  /// would be on «Pause» (BUG-815).
+  final _opener = FocusNode(debugLabel: 'book-chapters');
+
+  void _showChapters(bool on) {
+    setState(() => _chapters = on);
+    // The list takes the remote itself.
+    if (on || !KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _opener.requestFocus();
+    });
+  }
+
   /// Ticks the sleep countdown.
   Timer? _tick;
 
@@ -128,6 +141,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   @override
   void dispose() {
     _tick?.cancel();
+    _opener.dispose();
     super.dispose();
   }
 
@@ -139,7 +153,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     return PopScope(
       canPop: !_chapters,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) setState(() => _chapters = false);
+        if (!popped) _showChapters(false);
       },
       child: Scaffold(
         key: const ValueKey('book-player'),
@@ -280,7 +294,8 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           icon: Icons.format_list_bulleted_rounded,
           tooltip: l.audiobookChapters,
           active: _chapters,
-          onPressed: () => setState(() => _chapters = !_chapters),
+          focusNode: _opener,
+          onPressed: () => _showChapters(!_chapters),
         ),
       ],
       lamp: (child) => PlayingRoom(
@@ -510,7 +525,18 @@ class _ChapterList extends StatefulWidget {
 }
 
 class _ChapterListState extends State<_ChapterList> {
-  final _current = GlobalKey();
+  /// Round each row: one key that went from chapter to chapter built the row
+  /// anew, and the remote was on the next one.
+  final _rows = <int, FocusNode>{};
+
+  FocusNode _row(int i) => _rows.putIfAbsent(
+    i,
+    () => FocusNode(
+      debugLabel: 'book-chapter-$i',
+      canRequestFocus: false,
+      skipTraversal: true,
+    ),
+  );
 
   /// Near the chapter that plays; the rest is brought in after the layout.
   late final _scroll = ScrollController(
@@ -523,14 +549,23 @@ class _ChapterListState extends State<_ChapterList> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final c = _current.currentContext;
-      if (c != null) Scrollable.ensureVisible(c, alignment: .3);
+      if (!mounted) return;
+      final row = _row(widget.player.chapterIndex);
+      final c = row.context;
+      if (c == null) return;
+      Scrollable.ensureVisible(c, alignment: .3);
+      if (KDensity.of(context).isTv) {
+        row.traversalDescendants.firstOrNull?.requestFocus();
+      }
     });
   }
 
   @override
   void dispose() {
     _scroll.dispose();
+    for (final n in _rows.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -563,8 +598,8 @@ class _ChapterListState extends State<_ChapterList> {
             final i = n - 1;
             final (start, end) = player.chapterBounds(i);
             final current = i == player.chapterIndex;
-            return KeyedSubtree(
-              key: current ? _current : null,
+            return Focus(
+              focusNode: _row(i),
               child: TrackRow(
                 key: ValueKey('book-chapter-$i'),
                 number: '${i + 1}',
