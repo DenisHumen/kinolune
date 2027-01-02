@@ -33,7 +33,6 @@
 // an element plays the select sound ([UiSounds] decides whether to play).
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart'
@@ -756,7 +755,7 @@ abstract final class TvFocus {
     ];
     final rows = <ScrollableState>{for (final n in line) ?rowOf(n.context!)};
     if (rowOf(fromCtx) == null && rows.isEmpty && !_intoList(fromCtx, near)) {
-      return null;
+      return _pastChoices(from, near, line) ? near : null;
     }
     for (final row in rows) {
       final last = _lastInRow[row];
@@ -776,6 +775,26 @@ abstract final class TvFocus {
       );
     });
     return line.first;
+  }
+
+  /// Rows of choices (`ComesToChosen`): tabs over a list, answers of a form.
+  static final choices = <FocusNode>{};
+
+  /// Whether Flutter's move would pass [line], a row of choices on the page of
+  /// [from] with none of them right over or under it: from the far end of a
+  /// grid Up went over the tabs to what is above them (BUG-825).
+  static bool _pastChoices(
+    FocusNode from,
+    FocusNode near,
+    List<FocusNode> line,
+  ) {
+    final r = from.rect;
+    return near.ancestors.any(choices.contains) &&
+        !line.any((n) => n.rect.left < r.right && n.rect.right > r.left) &&
+        identical(
+          Scrollable.maybeOf(from.context!, axis: Axis.vertical),
+          Scrollable.maybeOf(near.context!, axis: Axis.vertical),
+        );
   }
 
   /// The element a row beside [near] remembers, one of [nodes].
@@ -828,15 +847,14 @@ abstract final class TvFocus {
     return pages;
   }
 
-  /// Right over or under [r]: no more than its own height away, or with
-  /// nothing of [others] between the two. Right from a song went past a whole
-  /// row, up to the tabs of the music (BUG-763); from «Fix» of Health it did
-  /// not go to the details, with only air between them (BUG-824).
+  /// Right over or under [r], with nothing of [others] between the two. Right
+  /// from a song went past a whole row, up to the tabs of the music (BUG-763),
+  /// and from the last artist past the tabs (BUG-825); with only air between
+  /// them it goes there, however much of it (BUG-824).
   static bool _beside(Rect r, Rect n, Iterable<Rect> others) {
     final over = n.bottom <= r.top;
     final top = over ? n.bottom : r.bottom, bottom = over ? r.top : n.top;
-    return bottom - top <= math.max(r.height, n.height) ||
-        !others.any((o) => o.center.dy > top && o.center.dy < bottom);
+    return !others.any((o) => o.center.dy > top && o.center.dy < bottom);
   }
 
   /// Whether Left or Right has nowhere to go from [from]: a page of two
@@ -940,6 +958,9 @@ abstract final class TvFocus {
               _shown(n) &&
               identical(n.nearestScope, scope) &&
               !n.rect.isEmpty &&
+              // Tabs over a list are entered by Up, not askew from the
+              // end of its line.
+              !n.ancestors.any(choices.contains) &&
               _beside(r, n.rect, page) &&
               (right
                   ? n.rect.left >= r.right - slack
