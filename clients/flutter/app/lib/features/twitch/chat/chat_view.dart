@@ -503,11 +503,21 @@ class _TwitchChatViewState extends State<TwitchChatView> {
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
     }
+    if (e is KeyRepeatEvent) {
+      // Held: an even run. A move begun anew at every repeat stood still.
+      _to = null;
+      final run = at.viewportDimension * .06;
+      _scroll.jumpTo(
+        (at.pixels + (older ? run : -run)).clamp(0.0, at.maxScrollExtent),
+      );
+      return KeyEventResult.handled;
+    }
     final step = at.viewportDimension * .4;
     final to = ((_to ?? at.pixels) + (older ? step : -step)).clamp(
       0.0,
       at.maxScrollExtent,
     );
+    if (_to == to) return KeyEventResult.handled;
     _to = to;
     if (PaMotion.of(context).reduceMotion) {
       _scroll.jumpTo(to);
