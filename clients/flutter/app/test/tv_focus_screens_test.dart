@@ -48,212 +48,7 @@ import 'support/fake_plex.dart';
 import 'support/fake_subsonic.dart';
 import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
-
-const _size = Size(960, 540);
-final _screen = Offset.zero & _size;
-
-const _arrows = [
-  LogicalKeyboardKey.arrowUp,
-  LogicalKeyboardKey.arrowDown,
-  LogicalKeyboardKey.arrowLeft,
-  LogicalKeyboardKey.arrowRight,
-];
-
-/// The route [node] is in.
-ModalRoute<Object?>? _route(FocusNode node) {
-  final ctx = node.context;
-  if (ctx == null || !ctx.mounted) return null;
-  return ModalRoute.of(ctx);
-}
-
-/// What the user can focus on the top route: focusable, in the traversal
-/// and at least partly on the screen.
-List<FocusNode> _controls(ModalRoute<Object?> route) => [
-  for (final n in FocusManager.instance.rootScope.traversalDescendants)
-    if (n.context != null &&
-        n is! FocusScopeNode &&
-        n.canRequestFocus &&
-        !n.skipTraversal &&
-        n.context!.mounted &&
-        _route(n) == route &&
-        n.rect.width > 0 &&
-        n.rect.height > 0 &&
-        _screen.overlaps(n.rect))
-      n,
-];
-
-String _name(FocusNode n) {
-  final ctx = n.context;
-  String? text;
-  if (ctx != null && ctx.mounted) {
-    void visit(Element e) {
-      if (text != null) return;
-      final w = e.widget;
-      if (w is Text && (w.data?.isNotEmpty ?? false)) {
-        text = w.data;
-        return;
-      }
-      if (w is EditableText) {
-        text = 'field «${w.controller.text}»';
-        return;
-      }
-      e.visitChildren(visit);
-    }
-
-    (ctx as Element).visitChildren(visit);
-  }
-  final kind = ctx == null || !ctx.mounted
-      ? n.runtimeType
-      : (ctx as Element).widget.runtimeType;
-  return '${text ?? n.debugLabel ?? ''} [$kind] @${n.rect}';
-}
-
-bool _isField(FocusNode n) {
-  final ctx = n.context;
-  return ctx != null &&
-      ctx.mounted &&
-      (ctx.widget is EditableText ||
-          ctx.findAncestorWidgetOfExactType<EditableText>() != null);
-}
-
-/// Walks the screen on top from its current focus: every arrow from every
-/// control reached. Fails on a lost focus, a control off screen, a text
-/// field that keeps Up and Down, or a control in view never reached.
-Future<void> _expectNoTraps(
-  WidgetTester t,
-  String screen, {
-  String? menu,
-  bool upOpensTrailer = false,
-}) async {
-  await settle(t, 4);
-  var start = FocusManager.instance.primaryFocus;
-  final route = start == null ? null : _route(start);
-  // A screen that leaves focus outside itself: Down brings it in.
-  if (start == null || route == null || !route.isCurrent) {
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
-    start = FocusManager.instance.primaryFocus;
-  }
-  expect(start, isNotNull, reason: '$screen: nothing focused');
-  final top = _route(start!);
-  expect(top?.isCurrent, isTrue, reason: '$screen: focus not on the screen');
-  final seen = <FocusNode>{start};
-  final all = <FocusNode>{..._controls(top!)};
-  final queue = [start];
-  // How each was come to: a card of a row that is built as it scrolls goes
-  // while the walk is elsewhere, and is come to again by the same press.
-  final way = <FocusNode, (FocusNode, LogicalKeyboardKey)>{};
-  final problems = <String>[];
-  while (queue.isNotEmpty) {
-    var from = queue.removeAt(0);
-    if (!(from.context?.mounted ?? false)) {
-      final came = way[from];
-      if (came == null || !(came.$1.context?.mounted ?? false)) continue;
-      came.$1.requestFocus();
-      await settle(t, 3);
-      await pressKey(t, came.$2);
-      final again = FocusManager.instance.primaryFocus;
-      if (again == null || !top.isCurrent || _route(again) != top) continue;
-      seen.add(again);
-      from = again;
-    }
-    for (final key in _arrows) {
-      if (!(from.context?.mounted ?? false)) break;
-      from.requestFocus();
-      await settle(t, 1);
-      // As the D-pad got there: the element scrolled into view.
-      if (from.context?.mounted ?? false) {
-        await Scrollable.ensureVisible(from.context!);
-      }
-      await settle(t, 2);
-      if (!top.isCurrent) break;
-      await pressKey(t, key);
-      if (!top.isCurrent &&
-          upOpensTrailer &&
-          key == LogicalKeyboardKey.arrowUp) {
-        // UI-036: ↑ from the top row opens the trailer, Back closes it.
-        await pressKey(t, LogicalKeyboardKey.escape);
-        await settle(t, 8);
-        if (top.isCurrent) continue;
-      }
-      if (!top.isCurrent) {
-        // An arrow that closed the screen: a trap of another kind.
-        problems.add('${key.debugName} from ${_name(from)} left the screen');
-        fail('$screen: ${problems.join('\n')}');
-      }
-      final to = FocusManager.instance.primaryFocus;
-      if (to == null || !(to.context?.mounted ?? false)) {
-        problems.add('${key.debugName} from ${_name(from)}: focus lost');
-        continue;
-      }
-      // Up from the top of a page goes to its section in the menu.
-      if (to.debugLabel?.startsWith('menu-') ?? false) {
-        if (to.debugLabel != menu) {
-          problems.add(
-            '${key.debugName} from ${_name(from)}: to ${to.debugLabel}',
-          );
-          fail('$screen:\n${problems.join('\n')}');
-        }
-        continue;
-      }
-      if (_route(to) != top) {
-        problems.add(
-          '${key.debugName} from ${_name(from)}: focus left the screen to '
-          '${_name(to)}',
-        );
-        continue;
-      }
-      if (!_screen.inflate(1).overlaps(to.rect)) {
-        problems.add(
-          '${key.debugName} from ${_name(from)}: ${_name(to)} off screen',
-        );
-      }
-      final up = key == LogicalKeyboardKey.arrowUp;
-      if (_isField(from) &&
-          (up || key == LogicalKeyboardKey.arrowDown) &&
-          identical(to, from)) {
-        // Kept in the field: fine only at the edge of the screen.
-        final others = _controls(top).where(
-          (n) => up
-              ? n.rect.bottom <= from.rect.top
-              : n.rect.top >= from.rect.bottom,
-        );
-        if (others.isNotEmpty) {
-          problems.add('${key.debugName} kept in ${_name(from)}');
-        }
-      }
-      all.addAll(_controls(top));
-      if (seen.add(to)) {
-        queue.add(to);
-        way[to] = (from, key);
-      }
-    }
-  }
-  final missed = all.where(
-    (n) => !seen.contains(n) && (n.context?.mounted ?? false),
-  );
-  for (final n in missed) {
-    problems.add('never reached: ${_name(n)}');
-  }
-  expect(problems, isEmpty, reason: '$screen:\n${problems.join('\n')}');
-}
-
-/// Presses Back (Esc or gamepad B) until [route] is gone; false when it
-/// stays (a trap).
-Future<bool> _backLeaves(
-  WidgetTester t,
-  ModalRoute<Object?> route, {
-  required bool gamepad,
-}) async {
-  for (var i = 0; i < 6 && route.isActive; i++) {
-    await pressKey(
-      t,
-      gamepad ? LogicalKeyboardKey.gameButtonB : LogicalKeyboardKey.escape,
-    );
-  }
-  return !route.isActive;
-}
-
-ModalRoute<Object?> _topRoute() => _route(FocusManager.instance.primaryFocus!)!;
+import 'support/tv_walk.dart';
 
 /// The own server's client: only the first step (the address) is walked.
 class _KinoluneLink implements KinoluneLink {
@@ -312,13 +107,13 @@ void main() {
     }
 
     testWidgets('every step is walked with the arrows, OK goes on', (t) async {
-      setSurface(t, _size, dpr: 2);
+      setSurface(t, tvWalkSize, dpr: 2);
       final services = await fresh();
       await t.pumpWidget(testApp(services, formFactor: FormFactor.tv));
       await settle(t, 10);
       expect(find.byType(OnboardingScreen), findsOneWidget);
       for (var step = 1; step <= 3; step++) {
-        await _expectNoTraps(t, 'setup step $step');
+        await expectNoTraps(t, 'setup step $step');
         if (step == 3) break;
         // «Next» is reached with the arrows and taken with OK.
         final next = find.byKey(const ValueKey('onboarding-next'));
@@ -341,7 +136,7 @@ void main() {
     for (final ff in [FormFactor.tv, FormFactor.desktop]) {
       for (final kind in [ItemKind.show, ItemKind.movie]) {
         testWidgets('${ff.name}: the ${kind.name} page', (t) async {
-          setSurface(t, _size, dpr: 2);
+          setSurface(t, tvWalkSize, dpr: 2);
           final services = await _services();
           final show = kind == ItemKind.show;
           await t.pumpWidget(
@@ -366,7 +161,7 @@ void main() {
             ),
           );
           await settle(t, 12);
-          await _expectNoTraps(
+          await expectNoTraps(
             t,
             '${ff.name} ${kind.name}',
             upOpensTrailer: !show && ff == FormFactor.tv,
@@ -389,7 +184,7 @@ void main() {
     for (final (name, page) in pages) {
       for (final gamepad in [false, true]) {
         testWidgets('$name: ${gamepad ? 'gamepad' : 'remote'}', (t) async {
-          setSurface(t, _size, dpr: 2);
+          setSurface(t, tvWalkSize, dpr: 2);
           final services = await _services();
           await t.pumpWidget(
             testApp(
@@ -403,10 +198,10 @@ void main() {
           Navigator.of(ctx)
               .push(MaterialPageRoute<void>(builder: (_) => page()));
           await settle(t, 10);
-          await _expectNoTraps(t, name, menu: 'menu-settings');
-          final route = _topRoute();
+          await expectNoTraps(t, name, menu: 'menu-settings');
+          final route = topRoute();
           expect(
-            await _backLeaves(t, route, gamepad: gamepad),
+            await backLeaves(t, route, gamepad: gamepad),
             isTrue,
             reason: 'Back stays on $name',
           );
@@ -416,7 +211,7 @@ void main() {
     }
 
     testWidgets('Health: remote', (t) async {
-      setSurface(t, _size, dpr: 2);
+      setSurface(t, tvWalkSize, dpr: 2);
       final services = await _services();
       await t.pumpWidget(
         testApp(services, formFactor: FormFactor.tv, section: Section.settings),
@@ -424,8 +219,8 @@ void main() {
       await settle(t, 10);
       openHealthScreen(t.element(find.byType(SettingsScreen)));
       await settle(t, 10);
-      await _expectNoTraps(t, 'Health', menu: 'menu-settings');
-      expect(await _backLeaves(t, _topRoute(), gamepad: true), isTrue);
+      await expectNoTraps(t, 'Health', menu: 'menu-settings');
+      expect(await backLeaves(t, topRoute(), gamepad: true), isTrue);
       await _done(t, services);
     });
   });
@@ -456,7 +251,7 @@ void main() {
       for (final gamepad in [false, true]) {
         testWidgets('${kind?.name ?? 'kind chooser'}: '
             '${gamepad ? 'gamepad' : 'remote'}', (t) async {
-          setSurface(t, _size, dpr: 2);
+          setSurface(t, tvWalkSize, dpr: 2);
           final services = await _services();
           await t.pumpWidget(
             testApp(
@@ -471,9 +266,9 @@ void main() {
             type: kind,
           );
           await settle(t, 10);
-          await _expectNoTraps(t, kind?.name ?? 'kind chooser');
+          await expectNoTraps(t, kind?.name ?? 'kind chooser');
           expect(
-            await _backLeaves(t, _topRoute(), gamepad: gamepad),
+            await backLeaves(t, topRoute(), gamepad: gamepad),
             isTrue,
             reason: 'Back stays on the form',
           );
@@ -523,7 +318,7 @@ void main() {
     for (final (name, page, open) in dialogs) {
       for (final gamepad in [false, true]) {
         testWidgets('$name: ${gamepad ? 'gamepad' : 'remote'}', (t) async {
-          setSurface(t, _size, dpr: 2);
+          setSurface(t, tvWalkSize, dpr: 2);
           final services = await _services();
           await t.pumpWidget(
             testApp(
@@ -547,11 +342,11 @@ void main() {
           final under = ModalRoute.of(ctx)!;
           open(ctx);
           await settle(t, 10);
-          final dialog = _topRoute();
+          final dialog = topRoute();
           expect(dialog, isNot(same(under)), reason: '$name did not open');
-          await _expectNoTraps(t, name);
+          await expectNoTraps(t, name);
           expect(
-            await _backLeaves(t, dialog, gamepad: gamepad),
+            await backLeaves(t, dialog, gamepad: gamepad),
             isTrue,
             reason: 'Back stays on $name',
           );
