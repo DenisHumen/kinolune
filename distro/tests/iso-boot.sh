@@ -84,6 +84,14 @@ trap vm_stop EXIT
 
 rm -f "${W}/target.raw"
 truncate -s 40G "${W}/target.raw"
+# As a mini PC is sold: the partitions of Windows (ESP, MSR, the disk C, recovery).
+PATH="${PATH}:/usr/sbin:/sbin" sfdisk -q "${W}/target.raw" <<'EOF'
+label: gpt
+size=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE
+size=36G, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+size=700M, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC
+EOF
 firmware_args=()
 if [[ "${FIRMWARE}" == uefi ]]; then
     "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
@@ -281,7 +289,7 @@ web_must(422, "nothing is erased without the name of the disk", "POST", "/api/in
 send(DOWN)
 send(ENTER)
 wait(r"System disk", 60, "TUI disk screen (English)")
-wait(r"/dev/nvme0n1", 30, "TUI offers the empty NVMe")
+wait(r"/dev/nvme0n1", 30, "TUI offers the NVMe with Windows")
 wait(r"/dev/sr0: (optical drive|the installer boots from it)", 30, "TUI explains why the ISO drive is not offered")
 # Leave the TUI for the text menu (its fallback), as a user would with Ctrl+C.
 send(CTRL_C)
@@ -326,9 +334,11 @@ if payload not in images.split():
     errors.append(f"payload {payload} not in containers-storage: {images!r}")
 if "/dev/nvme0n1" not in disks:
     errors.append(f"NVMe target not offered: {disks!r}")
+if "Windows" not in disks:
+    errors.append(f"nobody says that Windows is on the disk: {disks!r}")
 if not re.search(r"excluded: (optical|boot-media)", disks):
     errors.append(f"the ISO drive is not excluded: {disks!r}")
-# A dry run against the empty NVMe: answer file validation and the install plan.
+# A dry run against the NVMe: answer file validation and the install plan.
 send("printf '%s' '{\"version\":1,\"disk\":{\"path\":\"/dev/nvme0n1\"},\"user\":{\"name\":\"admin\",\"password\":\"smoke-test-pw\"}}' > /root/answers.json; "
      "alpha-installer install --answers /root/answers.json --dry-run; echo DRY\"\"RUN=$?\r")
 m = wait(r"DRYRUN=(\d+)\r?\n", 120, "installer dry run finished")
