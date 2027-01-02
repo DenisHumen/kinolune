@@ -310,6 +310,15 @@ fn still_reads(vfs: &dyn Vfs, path: &VfsPath) -> bool {
 /// the app may be writing.
 const FORGET_WAIT: Duration = Duration::from_secs(60);
 
+/// A source with media files of an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MediaSource {
+    pub source_id: i64,
+    /// The user's own server: who owns it may delete there.
+    pub own_server: bool,
+    pub files: usize,
+}
+
 impl Catalog {
     /// What «Удалить» on `items` takes, by source: shown in the
     /// confirmation before anything goes. Reads the sources, writes nothing.
@@ -347,6 +356,22 @@ impl Catalog {
             if !own {
                 out.push(id);
             }
+        }
+        Ok(out)
+    }
+
+    /// The sources with media files of `item`, and how many there are
+    /// (TV-024). Asks no source.
+    pub fn media_sources(&self, item: ItemRef) -> Result<Vec<MediaSource>, Error> {
+        let conn = self.lock();
+        let mut out = Vec::new();
+        for (source_id, files) in media_files(&conn, [item].as_slice().into())? {
+            out.push(MediaSource {
+                source_id,
+                own_server: crate::sources::get(&conn, source_id)?
+                    .is_some_and(|s| s.kind == SERVER_KIND),
+                files: files.len(),
+            });
         }
         Ok(out)
     }

@@ -31,6 +31,7 @@ struct ItemDetailView: View {
 
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.mediaActions) private var media
     /// SYNC-023: where another device is in this title right now.
     @ObservedObject private var live = LivePlayback.shared
 
@@ -87,6 +88,7 @@ struct ItemDetailView: View {
         .defaultFocus($playFocused, true, priority: .userInitiated)
         .background(LampBackground(item: lit, art: lit.flatMap(browse.light), page: lit?.kind == .show ? .show : .film))
         .task(id: id) { await load() }
+        .modifier(AfterMediaAction { await load() })
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
             Task {
@@ -144,6 +146,11 @@ struct ItemDetailView: View {
         // Read first, shown together: the page does not grow line by line.
         let found = await browse.item(id: id)
         guard let found else {
+            // Deleted from its own menu: back to where it was opened.
+            if media?.takeRemoved(id) == true {
+                router.pop()
+                return
+            }
             item = nil
             loaded = true
             return
@@ -273,6 +280,17 @@ struct ItemDetailView: View {
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("detail-go-to-show")
+            }
+            if let media, media.canChange {
+                Menu {
+                    MediaMenuItems(item: item, place: .page, media: media)
+                } label: {
+                    PaIcon.more.image().resizable().scaledToFit().frame(width: 38, height: 38)
+                }
+                .menuStyle(.button)
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .accessibilityLabel(Text("More actions"))
+                .accessibilityIdentifier("detail-more-actions")
             }
             if let left = TVItem.left(progress: progress, durationMs: played?.durationMs) {
                 Text(left)

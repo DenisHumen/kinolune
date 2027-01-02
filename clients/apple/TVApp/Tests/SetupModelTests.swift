@@ -46,6 +46,44 @@ final class SetupModelTests: XCTestCase {
         XCTAssertTrue(ok(), what)
     }
 
+    /// BUG-905: a film deleted on the phone leaves the Apple TV at once.
+    func testWhatTheServerSaysIsSeenAtOnce() async throws {
+        let setup = SetupModel(newsPause: .milliseconds(10), now: { .distantPast })
+        let service = FixtureSetup()
+        var reloads = 0
+        setup.onLibraryChanged = { reloads += 1 }
+        await setup.open(service: service)
+        try await until("the server is listened to") { service.listens }
+
+        // The line opened and nothing was missed: the screens stay.
+        service.news(source: 3, opened: true)
+        try await until("it is looked at") { service.refreshed == [3] }
+        XCTAssertEqual(reloads, 0)
+
+        service.change = SourceChange(found: false, gone: true)
+        service.news(source: 3)
+        try await until("the film is gone from the screens") { reloads == 1 }
+        XCTAssertFalse(setup.filling, "nothing to describe")
+
+        // During a film nothing is read; right after it, it is.
+        var covered = true
+        setup.isCovered = { covered }
+        service.news(source: 3)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.refreshed, [3, 3])
+        covered = false
+        try await until("after the film") { reloads == 2 }
+
+        // New films get their titles and posters.
+        service.change = SourceChange(found: true, gone: false)
+        service.news(source: 3)
+        try await until("they are described") { setup.filling }
+        XCTAssertNil(setup.progress, "quietly")
+
+        setup.background()
+        try await until("nobody listens in the background") { !service.listens }
+    }
+
     func testAPhoneTakesTheCodeAndItsFilesAreRead() async throws {
         let setup = SetupModel(detailsPause: .seconds(60))
         var reloads = 0

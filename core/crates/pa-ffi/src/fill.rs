@@ -145,6 +145,10 @@ struct AnimeState {
 /// list is missed once, not before every run.
 const ANIME_PAUSE: Duration = Duration::from_secs(10 * 60);
 
+/// Without any list the titles found meanwhile would stay as they are for
+/// weeks: the next run, a minute later, asks again.
+const ANIME_RETRY: Duration = Duration::from_secs(30);
+
 impl AnimeData {
     fn state(&self) -> MutexGuard<'_, AnimeState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -176,7 +180,8 @@ impl AnimeData {
     ) {
         let there = has();
         let mut state = self.state();
-        let lately = |(at, had): (Instant, bool)| at.elapsed() < ANIME_PAUSE && had == there;
+        let pause = if there { ANIME_PAUSE } else { ANIME_RETRY };
+        let lately = |(at, had): (Instant, bool)| at.elapsed() < pause && had == there;
         if !state.wanted || state.running || state.last.is_some_and(lately) {
             return;
         }
@@ -686,6 +691,17 @@ mod tests {
         // Not again so soon, unless the list is gone or has come.
         data.refresh_with(|| false, || unreachable!(), || unreachable!());
         assert!(!data.state().running);
+        // Without a list the next run asks again much sooner than with one.
+        let ago = |past: Duration, had: bool| {
+            data.state().last = Instant::now().checked_sub(past).map(|t| (t, had));
+        };
+        ago(ANIME_RETRY * 2, true);
+        data.refresh_with(|| true, || unreachable!(), || unreachable!());
+        ago(ANIME_RETRY * 2, false);
+        let (asked, hears) = std::sync::mpsc::channel();
+        data.refresh_with(|| false, move || asked.send(()).unwrap(), || ());
+        assert!(hears.recv_timeout(Duration::from_secs(10)).is_ok());
+        over(&data);
         // A download that broke does not hold the next run.
         data.refresh_with(|| true, || panic!("broken"), || ());
         assert!(spent(Duration::from_secs(20)) < Duration::from_secs(10));

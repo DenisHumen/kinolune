@@ -32,6 +32,10 @@ final class BrowseModel: ObservableObject {
     var onOpened: ((ProfileService?) async -> Void)?
     /// Grows with every ``clear()``: what was read before it is dropped.
     private var clears = 0
+    /// Loads that began, and the last of them that is on the screen: one that
+    /// was overtaken does not put the old lists back.
+    private var loads = 0
+    private var shownLoad = 0
 
     /// PKG-013: the demo of this build, nil without clips in it.
     private let bundledDemo: DemoLibrary?
@@ -99,6 +103,8 @@ final class BrowseModel: ObservableObject {
         let existing = library
         let rows = Self.rowLimit
         let clears = self.clears
+        loads += 1
+        let mine = loads
         // The settings of the profile first: one of them is the order.
         let tried: Result<(LibraryBrowsing, [String: String?]), Error> =
             await Task.detached(priority: .userInitiated) {
@@ -137,13 +143,14 @@ final class BrowseModel: ObservableObject {
                 }
             }.value
         // The demo was opened or left meanwhile: its own load follows.
-        guard demo === self.demo else { return }
+        guard demo === self.demo, mine > shownLoad else { return }
         switch result {
         case let .success((lib, home, movies, shows, isDemo)):
             library = lib
             guard clears == self.clears else { return }
             // The setting changed meanwhile: its own load brings the order.
             guard watchedLast == settings.watchedLast else { return }
+            shownLoad = mine
             if !isDemo, self.demo != nil { self.demo = nil }
             self.home = home
             self.movies = keepOrder ? Self.inPlace(movies, as: self.movies) : movies
@@ -223,7 +230,7 @@ final class BrowseModel: ObservableObject {
 
     /// The item as the lists have it, without asking the library.
     func known(_ id: String) -> TVItem? {
-        let lists = [home.continueWatching, home.recentMovies, home.recentShows, movies, shows]
+        let lists = [home.continueWatching, home.recentMovies, home.recentShows, home.favorites, movies, shows]
         for list in lists + home.playlists.map(\.items) {
             if let item = list.first(where: { $0.id == id }) { return item }
         }

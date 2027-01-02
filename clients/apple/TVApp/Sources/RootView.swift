@@ -24,6 +24,7 @@ struct RootView: View {
     @StateObject private var setup = SetupModel()
     @StateObject private var notices = NoticeFeeds()
     @StateObject private var plus = PlusScope.Models()
+    @StateObject private var media = MediaActions()
     @Environment(\.scenePhase) private var scenePhase
     /// Between the background and the front there may be `.inactive`.
     @State private var wasHidden = false
@@ -38,6 +39,7 @@ struct RootView: View {
             } else {
                 tabs.topShelfPlayer(topShelf, browse: browse)
                     .musicPlayer(musicPlayer)
+                    .modifier(MediaActionsHost(media: media))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: profiles.gate)
@@ -47,7 +49,12 @@ struct RootView: View {
         .background(AmbientBackground())
         // UI-065: soft interface sounds (focus, Select, tabs, Back).
         .background(SelectPressSound().allowsHitTesting(false))
-        .onAppear { UISounds.shared.observeFocus() }
+        .onAppear {
+            UISounds.shared.observeFocus()
+            media.use(browse: browse, notices: notices.center, profile: { [profiles] in profiles.active }) {
+                [topShelf] id, startAt in topShelf.play(itemID: id, startAt: startAt)
+            }
+        }
         .environmentObject(router)
         .environmentObject(library)
         .environmentObject(browse)
@@ -57,13 +64,24 @@ struct RootView: View {
         .environmentObject(musicPlayer)
         .environmentObject(twitch)
         .environmentObject(setup)
+        .environment(\.mediaActions, media)
+        .onReceive(NotificationCenter.default.publisher(for: .mediaFileGone).receive(on: RunLoop.main)) { gone in
+            if let source = gone.object as? Int64 { setup.fileGone(source: source) }
+        }
+        // A film started from a menu has ended.
+        .onChange(of: topShelf.playing) { _, playing in
+            if playing == nil { media.played() }
+        }
+        .onChange(of: profiles.gate) { _, gate in
+            if gate != nil { media.covered() }
+        }
         // TV-008: the family's sync and scans on this TV.
         .task(id: browse.phase) {
             guard browse.phase == .ready else { return }
             setup.onLibraryChanged = { [weak setup, browse, music, profiles, away = plus.away] in
                 // SUB-053: an own server may have come with it.
                 Task { await away.sourcesChanged() }
-                await browse.load(keepOrder: setup?.looking == true)
+                await browse.load(keepOrder: setup?.filling == true)
                 await music.reload()
                 await profiles.refresh()
             }
