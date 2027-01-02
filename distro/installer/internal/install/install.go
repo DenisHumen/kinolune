@@ -45,6 +45,8 @@ type Installer struct {
 	Root string
 	// WorkDir holds temporary files (root SSH keys); default /run/alpha-installer.
 	WorkDir string
+	// TmpDir is where bootc keeps its big temporary files; default /var/tmp.
+	TmpDir string
 	// Out receives progress lines.
 	Out     io.Writer
 	Version string
@@ -102,6 +104,9 @@ func (in *Installer) defaults() {
 	}
 	if in.WorkDir == "" {
 		in.WorkDir = filepath.Dir(in.Root)
+	}
+	if in.TmpDir == "" {
+		in.TmpDir = "/var/tmp"
 	}
 	if in.Out == nil {
 		in.Out = io.Discard
@@ -483,12 +488,46 @@ func (in *Installer) bootcInstall(ctx context.Context) error {
 		defer os.Remove(f)
 	}
 	in.step("Installing %s (tracks %s)", in.Answers.Image.Source, in.Answers.Image.Target)
-	m := in.startCopy()
-	c := in.BootcCommand()
-	c.Output = m
-	_, err := in.Runner.Run(ctx, c)
-	m.close(err == nil)
-	return err
+	tmpBack, err := in.tmpOnTarget(ctx)
+	if err == nil {
+		m := in.startCopy()
+		c := in.BootcCommand()
+		c.Output = m
+		_, err = in.Runner.Run(ctx, c)
+		m.close(err == nil)
+	}
+	return errors.Join(err, tmpBack())
+}
+
+// tmpOnTarget puts /var/tmp on the disk that is installed to, while bootc works: it unpacks every
+// layer of the image there, and that of the live system is in memory, a fifth of it. The biggest
+// layer of Desktop is 3.3 GB (BUG-931). bootc takes the /var/tmp of the live system, not that of
+// its container, and wants an empty target: only mount points may be in it, hence the first mount.
+// The function it returns undoes what was done, also after an error.
+func (in *Installer) tmpOnTarget(ctx context.Context) (func() error, error) {
+	dir := filepath.Join(in.Root, ".install-tmp")
+	var mounts []string
+	undo := func() error {
+		for i := len(mounts) - 1; i >= 0; i-- {
+			if _, err := in.run(context.WithoutCancel(ctx), "umount", mounts[i]); err != nil {
+				return err
+			}
+		}
+		return os.RemoveAll(dir)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return undo, err
+	}
+	if err := os.Chmod(dir, 0o777|os.ModeSticky); err != nil {
+		return undo, err
+	}
+	for _, at := range []string{dir, in.TmpDir} {
+		if _, err := in.run(ctx, "mount", "--bind", dir, at); err != nil {
+			return undo, err
+		}
+		mounts = append(mounts, at)
+	}
+	return undo, nil
 }
 
 // PayloadVersionFile is the build record of the OS image (distro/Containerfile).

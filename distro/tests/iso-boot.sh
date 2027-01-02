@@ -145,7 +145,7 @@ if [[ "${OTHER_DISK}" == 1 ]]; then
     PATH="${PATH}:/usr/sbin:/sbin" mkfs.ext4 -q -F -L Photos -E offset=1048576 -d "${W}/other.files" "${W}/other.raw" 8000000k
     sha256sum < "${W}/other.raw" > "${W}/other.before"
     # shellcheck disable=SC2054 # commas are QEMU's
-    other_args=(-drive "file=${W}/other.raw,format=raw,if=none,id=other,cache=unsafe" -device ide-hd,drive=other,serial=somebodysfiles)
+    other_args=(-drive "file=${W}/other.raw,format=raw,if=none,id=other,cache=unsafe" -device ide-hd,drive=other,bus=ide.2,serial=somebodysfiles)
 fi
 # Somebody looks at the screen of Desktop: that of a TV.
 screen_args=()
