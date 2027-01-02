@@ -382,7 +382,11 @@ class _SignInDialogState extends State<_SignInDialog> {
         ),
       ),
     );
-    final qr = QrCodeView(data: login.qrUrl, size: low ? 140 : 168);
+    final qr = QrCodeView(
+      data: login.qrUrl,
+      size: low ? 140 : 168,
+      opens: true,
+    );
     final waiting = Row(
       mainAxisSize: MainAxisSize.min,
       children: [

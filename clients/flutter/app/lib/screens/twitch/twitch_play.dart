@@ -387,7 +387,7 @@ class _SignInDialogState extends State<_SignInDialog> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                QrCodeView(data: login.verificationUri, size: 160),
+                QrCodeView(data: login.verificationUri, size: 160, opens: true),
                 const SizedBox(height: 18),
                 Row(
                   mainAxisSize: MainAxisSize.min,

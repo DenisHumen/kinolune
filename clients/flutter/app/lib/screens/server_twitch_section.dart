@@ -174,7 +174,13 @@ class _SignInDialogState extends State<_SignInDialog> {
         else if (login == null)
           WaitingSign(icon: Icons.login_rounded, text: l.twitchSignInWaiting)
         else ...[
-          Center(child: QrCodeView(data: login.verificationUri, size: 176)),
+          Center(
+            child: QrCodeView(
+              data: login.verificationUri,
+              size: 176,
+              opens: true,
+            ),
+          ),
           const SizedBox(height: 18),
           WaitingCode(
             codeKey: const ValueKey('server-twitch-code'),
