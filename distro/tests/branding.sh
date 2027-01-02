@@ -82,7 +82,7 @@ others="$(rpm -qa --qf '%{VENDOR}\t%{NAME}\n' | grep -v -E '^Fedora Project\s|\s
 [ -z "${others}" ] && ok "every package is Fedora's or ours" || bad "packages of others, see docs/legal/distro.md: ${others}"
 nolicence="$(rpm -qa --qf '%{NAME}\t%{LICENSE}\n' | grep -E '\s(\(none\))?$' | grep -v ^gpg-pubkey)"
 [ -z "${nolicence}" ] || bad "packages without a licence: ${nolicence}"
-closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x nvidia-gpu-firmware)"
+closed="$(rpm -qa --qf '%{NAME}\n' | grep -i -E 'nvidia|cuda|openh264|freeworld|rpmfusion' | grep -v -x -e nvidia-gpu-firmware -e noopenh264)"
 [ -z "${closed}" ] && ok "no NVIDIA driver, OpenH264 or RPM Fusion" || bad "not allowed in an image: ${closed}"
 grep -q "https://fedoraproject.org/" /usr/share/kinolune-os/sources/README.md || bad "README of the sources lacks the notice about Fedora"
 
