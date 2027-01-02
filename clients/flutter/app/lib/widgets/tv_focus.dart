@@ -804,6 +804,11 @@ abstract final class TvFocus {
       math.max(n.top - r.bottom, r.top - n.bottom) <=
       math.max(r.height, n.height);
 
+  /// Whether Left or Right has nowhere to go from [from]: a page of two
+  /// columns may lead it into the other one.
+  static bool endsHere(FocusNode from, TraversalDirection dir) =>
+      horizontalTarget(from, dir) == (null, true);
+
   /// Where Left or Right goes from [from]: the nearest element of the same
   /// line, as on tvOS and Leanback, never a diagonal jump to another row
   /// (Flutter's fallback when the line ends). At the end of the line focus
