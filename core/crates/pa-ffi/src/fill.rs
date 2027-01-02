@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use pa_catalog as c;
 use pa_secrets::SecretString;
@@ -112,8 +112,8 @@ impl Arrived {
     }
 }
 
-/// The run of details waits this long for the anime data that is being
-/// downloaded: with it a title is known at once, without it each anime waits
+/// On a new device the run of details waits this long for the list that is
+/// being downloaded: with it a title is known at once, without it each anime waits
 /// for its turn at AniList.
 const ANIME_PATIENCE: Duration = Duration::from_secs(20);
 
@@ -125,46 +125,94 @@ const ANIME_PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) struct AnimeData {
     /// The database shipped with the app.
     bundled: Mutex<Option<PathBuf>>,
-    /// A download goes on.
-    loading: Mutex<bool>,
+    state: Mutex<AnimeState>,
     loaded: Condvar,
 }
 
+#[derive(Default)]
+struct AnimeState {
+    /// The app asked for it ([`CoreLibraryBrowser::prepare_anime_data`]).
+    wanted: bool,
+    /// A download goes on.
+    running: bool,
+    /// The list is not through yet; the database comes after it.
+    lists: bool,
+    /// The end of the last download, and whether there was a list then.
+    last: Option<(Instant, bool)>,
+}
+
+/// What is there is not asked for again so soon; without the network the
+/// list is missed once, not before every run.
+const ANIME_PAUSE: Duration = Duration::from_secs(10 * 60);
+
 impl AnimeData {
-    /// Runs `load` on a thread of its own, one at a time.
-    fn refresh_with(self: &Arc<Self>, load: impl FnOnce() + Send + 'static) {
-        let mut loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
-        if *loading {
-            return;
-        }
-        *loading = true;
-        drop(loading);
-        let this = Arc::clone(self);
-        std::thread::spawn(move || {
-            // Also after a panic: nobody waits for what does not come.
-            struct Done(Arc<AnimeData>);
-            impl Drop for Done {
-                fn drop(&mut self) {
-                    *self
-                        .0
-                        .loading
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner) = false;
-                    self.0.loaded.notify_all();
-                }
-            }
-            let _done = Done(this);
-            load();
+    fn state(&self) -> MutexGuard<'_, AnimeState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Downloads what is new, on a thread of its own.
+    fn refresh(self: &Arc<Self>, cache_dir: &Path) {
+        let dir = c::anime_run::updates_dir(cache_dir);
+        let db = self.db(cache_dir);
+        let has = {
+            let dir = dir.clone();
+            move || c::anime_run::has_lists(&dir)
+        };
+        let lists = move || c::anime_run::refresh_lists(&dir);
+        self.refresh_with(has, lists, move || {
+            c::anime_run::refresh_titles(&db);
+            // Built now, not when the first films wait for it.
+            let _ = c::anime_run::titles(&db);
         });
     }
 
+    /// The list first, it is small and without it a Russian name has no
+    /// number; then the rest. One download at a time.
+    fn refresh_with(
+        self: &Arc<Self>,
+        has: impl Fn() -> bool + Send + 'static,
+        lists: impl FnOnce() + Send + 'static,
+        rest: impl FnOnce() + Send + 'static,
+    ) {
+        let there = has();
+        let mut state = self.state();
+        let lately = |(at, had): (Instant, bool)| at.elapsed() < ANIME_PAUSE && had == there;
+        if !state.wanted || state.running || state.last.is_some_and(lately) {
+            return;
+        }
+        state.running = true;
+        state.lists = true;
+        drop(state);
+        // Also after a panic: nobody waits for what does not come.
+        struct Done<F: Fn() -> bool>(Arc<AnimeData>, F);
+        impl<F: Fn() -> bool> Drop for Done<F> {
+            fn drop(&mut self) {
+                let has = (self.1)();
+                let mut state = self.0.state();
+                state.running = false;
+                state.lists = false;
+                state.last = Some((Instant::now(), has));
+                drop(state);
+                self.0.loaded.notify_all();
+            }
+        }
+        let done = Done(Arc::clone(self), has);
+        std::thread::spawn(move || {
+            lists();
+            done.0.state().lists = false;
+            done.0.loaded.notify_all();
+            rest();
+        });
+    }
+
+    /// Until the list is through.
     fn wait(&self, most: Duration, cancel: &c::CancelToken) {
-        let start = std::time::Instant::now();
-        let mut loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
-        while *loading && start.elapsed() < most && !cancel.is_cancelled() {
-            loading = self
+        let start = Instant::now();
+        let mut state = self.state();
+        while state.lists && start.elapsed() < most && !cancel.is_cancelled() {
+            state = self
                 .loaded
-                .wait_timeout(loading, Duration::from_millis(200))
+                .wait_timeout(state, Duration::from_millis(200))
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
@@ -486,15 +534,8 @@ impl CoreLibraryBrowser {
             .bundled
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = bundled.map(PathBuf::from);
-        let dir = PathBuf::from(cache_dir);
-        let db = self.anime.db(&dir);
-        self.anime.refresh_with(move || {
-            // The small one first: without it a Russian name has no number.
-            c::anime_run::refresh_lists(&c::anime_run::updates_dir(&dir));
-            c::anime_run::refresh_titles(&db);
-            // Built now, not when the first films wait for it.
-            let _ = c::anime_run::titles(&db);
-        });
+        self.anime.state().wanted = true;
+        self.anime.refresh(Path::new(&cache_dir));
     }
 
     /// Ends [`fill_library`](Self::fill_library) soon.
@@ -541,7 +582,11 @@ impl CoreLibraryBrowser {
         // SRV-032: the own server knows most of it already.
         let cache = self.catalog.shared_answers(Arc::new(cache));
         let mut providers = c::MetadataProviders::live(cache, None, language);
-        self.anime.wait(ANIME_PATIENCE, token);
+        // Once a day at most; again at once after the cache was cleared.
+        self.anime.refresh(&dir);
+        if !c::anime_run::has_lists(&c::anime_run::updates_dir(&dir)) {
+            self.anime.wait(ANIME_PATIENCE, token);
+        }
         self.anime.give(&dir, &mut providers);
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
@@ -609,18 +654,42 @@ mod tests {
             start.elapsed()
         };
         assert!(spent(Duration::from_secs(5)) < Duration::from_secs(1));
+        // Not before the app asked for it.
+        data.refresh_with(|| false, || unreachable!(), || unreachable!());
+        data.state().wanted = true;
         let (done, wait) = std::sync::mpsc::channel::<()>();
-        data.refresh_with(move || {
+        let (end, rest) = std::sync::mpsc::channel::<()>();
+        let lists = move || {
             let _ = wait.recv();
-        });
+        };
+        data.refresh_with(
+            || false,
+            lists,
+            move || {
+                let _ = rest.recv();
+            },
+        );
         // One at a time: this one is not run.
-        data.refresh_with(|| unreachable!());
+        data.refresh_with(|| false, || unreachable!(), || unreachable!());
         assert!(spent(Duration::from_millis(300)) >= Duration::from_millis(300));
         drop(done);
+        // The large database is still on its way.
         assert!(spent(Duration::from_secs(20)) < Duration::from_secs(10));
+        assert!(data.state().running);
+        drop(end);
+        let over = |data: &AnimeData| {
+            while data.state().running {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        over(&data);
+        // Not again so soon, unless the list is gone or has come.
+        data.refresh_with(|| false, || unreachable!(), || unreachable!());
+        assert!(!data.state().running);
         // A download that broke does not hold the next run.
-        data.refresh_with(|| panic!("broken"));
+        data.refresh_with(|| true, || panic!("broken"), || ());
         assert!(spent(Duration::from_secs(20)) < Duration::from_secs(10));
+        over(&data);
         // Nothing was downloaded: a run goes on without it.
         let dir = tempfile::tempdir().unwrap();
         let mut providers = c::MetadataProviders::default();

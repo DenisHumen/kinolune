@@ -28,6 +28,9 @@ use crate::model::{
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
+/// A library is described while this is asked, and the provider has the
+/// answer too: a server that hangs is not waited for (BUG-903).
+const ANSWERS_TIMEOUT: Duration = Duration::from_secs(10);
 /// Largest JSON body the client reads.
 pub(crate) const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
@@ -896,6 +899,7 @@ impl Client {
         let body = serde_json::json!({ "keys": keys }).to_string();
         let response = self.send(&|h| {
             h.post(&url)
+                .timeout(ANSWERS_TIMEOUT)
                 .header(CONTENT_TYPE, "application/json")
                 .body(body.clone())
         })?;
