@@ -20,6 +20,14 @@ Item {
 
     state: "on"
 
+    // The pages put a soft shadow behind the clock; on our dark picture it is not
+    // needed. Not every page has one.
+    onClockChanged: {
+        if (clock?.shadow) {
+            clock.shadow.opacity = 0;
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: "#040406"
@@ -34,7 +42,6 @@ Item {
                 fader.mainStack.opacity: 1
                 fader.footer.opacity: 1
                 fader.clock.opacity: 1
-                fader.clock.shadow.opacity: 0
             }
         },
         State {
@@ -44,7 +51,6 @@ Item {
                 fader.mainStack.opacity: 0
                 fader.footer.opacity: 0
                 fader.clock.opacity: fader.alwaysShowClock ? 1 : 0
-                fader.clock.shadow.opacity: 0
             }
         }
     ]

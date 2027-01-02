@@ -42,7 +42,7 @@ FocusScope {
         // place when a message or the player makes the card longer.
         y: Math.max(12, Math.round(root.screenHeight * 0.45 - (people + 100) / 2 + 20))
         width: 368
-        height: (root.showUserList ? people : root.pad) + body.implicitHeight + root.pad
+        height: (root.showUserList ? people : root.pad) + body.height + root.pad
         radius: 24
         color: Look.plate
         border.width: 1
@@ -65,30 +65,46 @@ FocusScope {
         onUserSelected: root.userSelected()
     }
 
-    ColumnLayout {
+    Item {
         id: body
+
+        // Plasma leaves empty places in the layout (the player of music, for one);
+        // only what can be seen makes the card longer.
+        readonly property real used: {
+            let end = 0;
+            for (const item of inner.children) {
+                // A Loader keeps the height of a thing that hides itself.
+                if (item.visible && item.height > 0 && item.item?.visible !== false) {
+                    end = Math.max(end, item.y + item.height);
+                }
+            }
+            return end;
+        }
 
         anchors.horizontalCenter: card.horizontalCenter
         y: card.y + (root.showUserList ? card.people : root.pad)
         width: 288
-        spacing: 8
+        height: inner.y + used + (notice.visible ? notice.height + 12 : 0)
 
         RowLayout {
-            Layout.alignment: Qt.AlignHCenter
+            id: kind
+            anchors.horizontalCenter: parent.horizontalCenter
             visible: root.authenticationTypeItem !== null && root.authenticationTypeItem.visible
             children: root.authenticationTypeItem ? [root.authenticationTypeItem] : []
         }
 
         ColumnLayout {
             id: inner
-            Layout.fillWidth: true
+            y: kind.visible ? kind.height + 8 : 0
+            width: parent.width
             spacing: 8
         }
 
         // Below the field it speaks about.
         Text {
             id: notice
-            Layout.fillWidth: true
+            y: inner.y + body.used + 12
+            width: parent.width
             visible: text.length > 0
             textFormat: Text.PlainText
             color: Look.warning

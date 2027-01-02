@@ -20,8 +20,10 @@ Item {
     property real faceSize: 96
 
     readonly property bool softwareRendering: GraphicsInfo.api === GraphicsInfo.Software
-    // Plasma gives a picture of its own module when there is no person yet.
-    readonly property bool person: !avatarPath.startsWith("qrc:")
+    // Plasma gives a picture of its own when the person has none, or when the name
+    // is still to be typed. We draw the first letter, or a plain icon.
+    readonly property bool stockFace: avatarPath.startsWith("qrc:")
+    readonly property bool person: name !== "" && (userName !== "" || !stockFace)
     readonly property bool hasFace: face.status === Image.Ready
     readonly property real size: isCurrent ? faceSize : faceSize * 0.75
 
@@ -71,7 +73,7 @@ Item {
         Image {
             id: face
             anchors.fill: parent
-            source: root.person ? root.avatarPath : ""
+            source: root.stockFace ? "" : root.avatarPath
             sourceSize: Qt.size(root.faceSize * Screen.devicePixelRatio, root.faceSize * Screen.devicePixelRatio)
             fillMode: Image.PreserveAspectCrop
             // Without 3D there is no mask, a square picture is better than none.

@@ -10,11 +10,11 @@ import math
 
 from svg import n, svg
 
-CLASSES = ("Text", "Background", "Highlight", "NeutralText")
+CLASSES = ("Text", "Background", "Highlight", "NeutralText", "ViewBackground", "ButtonBackground")
 # For a program that shows the file without a colour scheme.
 STYLE = '<style type="text/css" id="current-color-scheme">' + "".join(
     f".ColorScheme-{name}{{color:{value}}}"
-    for name, value in zip(CLASSES, ("#f4f4f5", "#141416", "#66666c", "#d9b36a"))
+    for name, value in zip(CLASSES, ("#f4f4f5", "#141416", "#66666c", "#d9b36a", "#08080a", "#1f1f21"))
 ) + "</style>"
 
 
@@ -61,12 +61,14 @@ def frame(
     side: float | None = None,
     mark: tuple[str, float] | None = None,
     inset: float = 0,
+    line_width: float = 1,
 ) -> None:
     """Nine pieces of a round plate. `side` makes the left and right pieces wider,
     so a `mark` (colour, width) stays in the middle of the lower piece; `inset`
     leaves a clear edge around the plate."""
     r, s = radius, side or radius + inset
     mid = mark[1] if mark else 8
+    t = line_width
     gap = 6  # between the pieces, so that one never shows in another
     b = r + inset
     y = sheet.row(2 * b + 8 + 2 * gap)
@@ -95,20 +97,20 @@ def frame(
                 )
                 line = (
                     f"M{n(ox)} {n(inner_y)}A{n(r)} {n(r)} 0 0 {sweep} {n(ox + dx * r)} {n(oy)}"
-                    f"H{n(x1 if left else x0)}V{n(oy + dy)}H{n(ox + dx * r)}"
-                    f"A{n(r - 1)} {n(r - 1)} 0 0 {1 - sweep} {n(ox + dx)} {n(inner_y)}Z"
+                    f"H{n(x1 if left else x0)}V{n(oy + dy * t)}H{n(ox + dx * r)}"
+                    f"A{n(r - t)} {n(r - t)} 0 0 {1 - sweep} {n(ox + dx * t)} {n(inner_y)}Z"
                 )
             else:
                 plate = f"M{n(x0)} {n(y0)}H{n(x1)}V{n(y1)}H{n(x0)}Z"
                 line = ""
                 if i == 0:
-                    line = f"M{n(x0)} {n(y0)}H{n(x1)}V{n(y0 + 1)}H{n(x0)}Z"
+                    line = f"M{n(x0)} {n(y0)}H{n(x1)}V{n(y0 + t)}H{n(x0)}Z"
                 elif i == 2:
-                    line = f"M{n(x0)} {n(y1 - 1)}H{n(x1)}V{n(y1)}H{n(x0)}Z"
+                    line = f"M{n(x0)} {n(y1 - t)}H{n(x1)}V{n(y1)}H{n(x0)}Z"
                 elif j == 0:
-                    line = f"M{n(x0)} {n(y0)}H{n(x0 + 1)}V{n(y1)}H{n(x0)}Z"
+                    line = f"M{n(x0)} {n(y0)}H{n(x0 + t)}V{n(y1)}H{n(x0)}Z"
                 elif j == 2:
-                    line = f"M{n(x1 - 1)} {n(y0)}H{n(x1)}V{n(y1)}H{n(x1 - 1)}Z"
+                    line = f"M{n(x1 - t)} {n(y0)}H{n(x1)}V{n(y1)}H{n(x1 - t)}Z"
             body = "".join(shape(plate, colour, opacity) for colour, opacity in fills if opacity)
             if edge and line:
                 body += shape(line, "Text", edge)
@@ -212,6 +214,39 @@ def viewitem() -> str:
     return s.text()
 
 
+def ring(sheet: Sheet, prefix: str, opacity: float, width: float) -> None:
+    """The edge of a field or button under the pointer or in focus, one pixel outside."""
+    frame(sheet, prefix, 9, [], edge=opacity, line_width=width)
+    sheet.margins(prefix, 1, 1)
+
+
+def lineedit() -> str:
+    s = Sheet()
+    frame(s, "base-", 8, [("ViewBackground", 1)], edge=0.18)
+    s.margins("base-", 7, 10)
+    ring(s, "hover-", 0.34, 1)
+    ring(s, "focus-", 0.92, 2)
+    ring(s, "focusframe-", 0.92, 2)
+    s.hint("hint-focus-over-base")
+    s.hint("hint-stretch-borders")
+    return s.text()
+
+
+def button() -> str:
+    s = Sheet()
+    for prefix, press in (("normal-", 0), ("pressed-", 0.16)):
+        frame(s, prefix, 8, [("ButtonBackground", 1), ("Text", 0.06 + press)], edge=0.12)
+        s.margins(prefix, 7, 10)
+    for prefix, opacity in (("toolbutton-hover-", 0.10), ("toolbutton-pressed-", 0.18)):
+        frame(s, prefix, 8, [("Text", opacity)])
+        s.margins(prefix, 6, 6)
+    for prefix in ("", "toolbutton-"):
+        ring(s, prefix + "focus-", 0.92, 2)
+    ring(s, "hover-", 0.34, 1)
+    s.hint("hint-stretch-borders")
+    return s.text()
+
+
 METADATA = """{
     "KPlugin": {
         "Authors": [{ "Name": "Kinolune project" }],
@@ -249,4 +284,6 @@ def files() -> dict[str, str]:
         out[f"{base}{folder}widgets/background.svg"] = popup(16, dense, 12)
     out[base + "widgets/tasks.svg"] = tasks()
     out[base + "widgets/viewitem.svg"] = viewitem()
+    out[base + "widgets/lineedit.svg"] = lineedit()
+    out[base + "widgets/button.svg"] = button()
     return out
