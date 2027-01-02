@@ -51,6 +51,7 @@ pub mod libraries;
 pub mod logging;
 mod machine;
 pub mod media;
+mod memory;
 mod name;
 pub mod net;
 mod night_update;

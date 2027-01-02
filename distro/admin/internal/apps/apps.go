@@ -99,14 +99,16 @@ const (
 
 // Reasons of a job that failed.
 const (
-	ErrImage    = "image"     // an image could not be fetched
-	ErrNoRoom   = "no_room"   // the system disk or the pool is full
-	ErrStart    = "start"     // it does not start
-	ErrUndone   = "undone"    // the new version does not start, the old one is back
-	ErrPoolAway = "pool_away" // the pool is not there
-	ErrStayed   = "stayed"    // it does not start on the other pool and is back on the old one
-	ErrStopped  = "cancelled" // a person stopped the first installation
-	ErrFailed   = "failed"
+	ErrImage      = "image"       // an image could not be fetched
+	ErrNoRoom     = "no_room"     // the pool is full
+	ErrSystemFull = "system_full" // the system disk is full: the images are there
+	ErrFolder     = "folder_gone" // a folder it was given is not there
+	ErrStart      = "start"       // it does not start
+	ErrUndone     = "undone"      // the new version does not start, the old one is back
+	ErrPoolAway   = "pool_away"   // the pool is not there
+	ErrStayed     = "stayed"      // it does not start on the other pool and is back on the old one
+	ErrStopped    = "cancelled"   // a person stopped the first installation
+	ErrFailed     = "failed"
 )
 
 // Service is one container.

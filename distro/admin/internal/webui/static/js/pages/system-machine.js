@@ -16,6 +16,15 @@ const DRIFT = 2 * 60 * 1000;
 const RENAMED = { 'Europe/Kiev': 'Europe/Kyiv', 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Rangoon': 'Asia/Yangon', 'Asia/Katmandu': 'Asia/Kathmandu', 'America/Godthab': 'America/Nuuk' };
 const zone = (id) => RENAMED[id] || id;
 const format = (ms, options) => { try { return new Intl.DateTimeFormat(currentLang(), options).format(ms); } catch { return ''; } };
+const ownZone = () => zone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+/** A new server lives in UTC: during the first steps it takes the zone of this browser (BUG-865), or night comes in the morning. */
+export async function takeZone() {
+  await store.refresh(['machine']);
+  const now = store.data('machine')?.timezone;
+  if (!/^(Etc\/)?UTC$/.test(now || '') || /^(Etc\/)?(UTC|GMT)$/.test(ownZone())) return;
+  await put('/api/v1/machine', { timezone: ownZone() }, { task: false });
+  await store.refresh(['machine']);
+}
 /** "Europe/Kyiv, GMT+2" */
 function zoneName(id) {
   let off = '';
@@ -43,7 +52,7 @@ async function change(body) {
 }
 
 async function timeForm(m) {
-  const here = zone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const here = ownZone();
   const now = m.timezone || 'UTC';
   const first = [...new Set([now, here])];
   const all = [...new Set([...(Intl.supportedValuesOf?.('timeZone') || []).map(zone), 'UTC'])].filter((z) => !first.includes(z)).sort();

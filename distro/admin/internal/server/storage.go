@@ -38,12 +38,7 @@ type StorageCandidate struct {
 // helper refuses it whatever is said here, so without its answer the list is
 // only less exact.
 func (s *Server) takenDisks(r *http.Request) map[string]bool {
-	out := storage.PoolUUIDs(storage.DefaultPaths)
-	for _, a := range s.knownArchives() {
-		for _, d := range a.Disks {
-			out[d.UUID] = true
-		}
-	}
+	out := s.takenByPools()
 	if s.Backups == nil {
 		return out
 	}
@@ -54,9 +49,60 @@ func (s *Server) takenDisks(r *http.Request) map[string]bool {
 		s.log().Warn("disks of the backups", "err", err)
 		return out
 	}
-	for _, t := range resp.Backups.Targets {
+	for _, d := range s.rememberCopies(resp.Backups) {
+		out[d] = true
+	}
+	return out
+}
+
+// copiesFresh: how long the disks of the backups are remembered.
+const copiesFresh = time.Minute
+
+// rememberCopies keeps the disks that the backup helper has told and returns
+// them.
+func (s *Server) rememberCopies(b *privhelper.BackupState) []string {
+	disks := []string{}
+	for _, t := range b.Targets {
 		if t.Disk != "" {
-			out[t.Disk] = true
+			disks = append(disks, t.Disk)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.copies, s.copiesAt = disks, s.now()
+	return disks
+}
+
+// forgetCopies after a backup was added or removed.
+func (s *Server) forgetCopies() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.copies = nil
+}
+
+// takenLately is takenDisks for lists that the pages read again and again: each
+// question starts a helper process (BUG-875). Before something is done to a
+// disk, ask takenDisks.
+func (s *Server) takenLately(r *http.Request) map[string]bool {
+	s.mu.Lock()
+	copies, age := s.copies, s.now().Sub(s.copiesAt)
+	s.mu.Unlock()
+	if copies == nil || age < 0 || age >= copiesFresh {
+		return s.takenDisks(r)
+	}
+	out := s.takenByPools()
+	for _, d := range copies {
+		out[d] = true
+	}
+	return out
+}
+
+// takenByPools: filesystems of the pools and of the media archives.
+func (s *Server) takenByPools() map[string]bool {
+	out := storage.PoolUUIDs(storage.DefaultPaths)
+	for _, a := range s.knownArchives() {
+		for _, d := range a.Disks {
+			out[d.UUID] = true
 		}
 	}
 	return out
@@ -114,7 +160,7 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 		"pools":       pools,
 		"can_encrypt": canEncrypt,
 		"archives":    s.archiveStates(r.Context(), 20*time.Second),
-		"disks":       candidates(rep, s.takenDisks(r)),
+		"disks":       candidates(rep, s.takenLately(r)),
 	})
 }
 

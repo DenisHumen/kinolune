@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -199,6 +200,52 @@ func TestKeepsThreeSnapshots(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e.top, "@var-snapshots", "20261126T030000Z.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("metadata of a deleted snapshot stays: %v", err)
+	}
+}
+
+// BUG-870: a snapshot holds the images of programs that were removed since, so
+// a healthy update leaves only its own one.
+func TestHealthyUpdateLeavesOneSnapshot(t *testing.T) {
+	e := newEnv(t)
+	names := func() []string {
+		st, err := e.m.State(context.Background())
+		must(t, err)
+		var out []string
+		for _, s := range st.Snapshots {
+			out = append(out, s.Name)
+		}
+		return out
+	}
+	e.prepare(t)
+	p := e.prepare(t)
+	must(t, e.m.Confirm(context.Background()))
+	if got := names(); !slices.Equal(got, []string{p.Snapshot}) {
+		t.Fatalf("after a healthy update: %v, want %s", got, p.Snapshot)
+	}
+	// Without an update being tried nothing is deleted.
+	must(t, e.m.Confirm(context.Background()))
+	if got := names(); len(got) != 1 {
+		t.Fatalf("a second confirmation: %v", got)
+	}
+
+	// An update that did not hold: what was in /var then stays for a month.
+	e.prepare(t)
+	e.boot(t, "new")
+	e.boot(t, "old")
+	st, err := e.m.State(context.Background())
+	must(t, err)
+	replaced := st.LastRestore.Replaced
+	e.now = e.now.Add(time.Hour)
+	p = e.prepare(t)
+	must(t, e.m.Confirm(context.Background()))
+	if got := names(); !slices.Equal(got, []string{replaced, p.Snapshot}) {
+		t.Fatalf("after a restore: %v, want %s and %s", got, replaced, p.Snapshot)
+	}
+	e.now = e.now.Add(31 * 24 * time.Hour)
+	p = e.prepare(t)
+	must(t, e.m.Confirm(context.Background()))
+	if got := names(); !slices.Equal(got, []string{p.Snapshot}) {
+		t.Fatalf("a month later: %v, want %s", got, p.Snapshot)
 	}
 }
 

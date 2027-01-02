@@ -53,16 +53,32 @@ func TestLoadOrCreatePersists(t *testing.T) {
 	}
 }
 
-func TestIncompletePairIsAnError(t *testing.T) {
+// BUG-878: the power went between the key and the certificate of the first start.
+func TestKeyAloneIsAFirstStartThatWasCut(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := LoadOrCreate(dir, "nas", time.Now()); err != nil {
+	first, err := LoadOrCreate(dir, "nas", time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(dir, CertFile)); err != nil {
 		t.Fatal(err)
 	}
+	again, err := LoadOrCreate(dir, "nas", time.Now())
+	if err != nil || !again.Generated || again.Fingerprint == first.Fingerprint {
+		t.Fatalf("%+v, %v", again, err)
+	}
+}
+
+func TestCertificateWithoutKeyIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadOrCreate(dir, "nas", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, KeyFile)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := LoadOrCreate(dir, "nas", time.Now()); err == nil {
-		t.Fatal("expected an error for a key without a certificate")
+		t.Fatal("a certificate that clients know was replaced")
 	}
 }
 

@@ -5,6 +5,7 @@ package snapshots
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,7 +139,8 @@ func (m *Manager) mountVolume(ctx context.Context, dev, name, at string) error {
 }
 
 // MountTimeMachine puts the copies of Macs, which take all the room there is,
-// beside the other files too. What lies in dir already stays where it is.
+// beside the other files too. Copies that lie in dir already stay where they
+// are; the empty folders of people do not count (BUG-866).
 func (m *Manager) MountTimeMachine(ctx context.Context, dir string) error {
 	if m.Disk == "" {
 		return nil
@@ -146,8 +148,11 @@ func (m *Manager) MountTimeMachine(ctx context.Context, dir string) error {
 	if _, _, mounted := m.usage(dir); mounted {
 		return nil
 	}
-	if in, err := os.ReadDir(dir); err != nil || len(in) > 0 {
+	if has, err := hasFiles(dir); err != nil {
 		return err
+	} else if has {
+		m.log().Error("the copies of Macs stay on the system's part of the disk: there are some already", "path", dir)
+		return nil
 	}
 	if err := m.makeVolume(ctx, m.Disk, timeMachineVolume); err != nil {
 		return err
@@ -166,6 +171,28 @@ func (m *Manager) MountTimeMachine(ctx context.Context, dir string) error {
 		}
 		return m.mountVolume(ctx, m.Disk, timeMachineVolume, dir)
 	})
+}
+
+// Unplaced tells whether dir waits for MountTimeMachine: not mounted, and no
+// copies in it that would stay.
+func (m *Manager) Unplaced(dir string) bool {
+	if _, _, mounted := m.usage(dir); mounted {
+		return false
+	}
+	has, err := hasFiles(dir)
+	return err == nil && !has
+}
+
+// hasFiles tells whether anything but folders is in dir.
+func hasFiles(dir string) (has bool, err error) {
+	err = filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			has = true
+			return fs.SkipAll
+		}
+		return err
+	})
+	return has, err
 }
 
 // moveUsers takes over what lies in /var: everything at the first boot, and

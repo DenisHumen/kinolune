@@ -28,6 +28,7 @@ const (
 	SettingsPath = "/var/lib/alpha/samba/settings.json"
 	ImportPath   = "/var/lib/alpha/samba/import.smbpasswd"
 	MediaDir     = "/var/srv/media"
+	FreeCommand  = "/usr/libexec/alpha/kinolune-samba-free"
 	UsersDir     = "/var/srv/users"
 	// UsersSnapshots: the versions of the personal folders (DIST-027).
 	UsersSnapshots = "/var/srv/system/snapshots/users"
@@ -50,6 +51,9 @@ type Settings struct {
 	MediaGuestRead bool `json:"media_guest_read"`
 	// TimeMachineOff hides the TimeMachine share.
 	TimeMachineOff bool `json:"time_machine_off,omitempty"`
+	// MacsLimit is how many GiB the copies of one person's Macs may take
+	// (0: no limit). Worked out from the disk, not kept (BUG-869).
+	MacsLimit uint64 `json:"-"`
 	// Folders people made on the pools (DIST-047).
 	Folders []Folder `json:"folders,omitempty"`
 }
@@ -120,6 +124,9 @@ func Render(s Settings) string {
 	w("[Media]")
 	w("    comment = %s", mediaComment)
 	w("    path = %s", MediaDir)
+	// The storages are mounted one level lower: without this a Mac is told
+	// the free space of the system partition and refuses a large folder.
+	w("    dfree command = %s", FreeCommand)
 	w("    browseable = yes")
 	w("    read only = no")
 	if s.MediaGuestRead {
@@ -173,6 +180,9 @@ func Render(s Settings) string {
 		w("    guest ok = no")
 		w("    valid users = %s", validUsers())
 		w("    fruit:time machine = yes")
+		if s.MacsLimit > 0 {
+			w("    fruit:time machine max size = %dG", s.MacsLimit)
+		}
 		w("    create mask = 0600")
 		w("    directory mask = 0700")
 	}

@@ -382,3 +382,42 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 		t.Fatalf("%s", all)
 	}
 }
+
+// probes answers like a machine and counts what reads the disks themselves.
+type probes struct {
+	fakeRun
+	disks string
+}
+
+func (p *probes) Run(ctx context.Context, stdin, name string, args ...string) (string, error) {
+	cmd := name + " " + strings.Join(args, " ")
+	if name == "blkid" {
+		p.calls = append(p.calls, cmd)
+		return "/dev/sdb\n/dev/sdc\n/dev/sdd\n", nil
+	}
+	if strings.HasPrefix(cmd, "lsblk") && strings.Contains(cmd, "UUID") {
+		p.calls = append(p.calls, cmd)
+		return p.disks, nil
+	}
+	return p.fakeRun.Run(ctx, stdin, name, args...)
+}
+
+// BUG-874: the check every 5 minutes must let the disks sleep. What udev
+// knows is enough to find a replaced disk.
+func TestReplacedDisksAreFoundWithoutReadingDisks(t *testing.T) {
+	f := &probes{disks: `PATH="/dev/sda" UUID=""
+PATH="/dev/sda3" UUID="9f9f"
+PATH="/dev/sdb" UUID="1a2b"
+PATH="/dev/sdc" UUID="1a2b"
+PATH="/dev/sdd" UUID="1a2b"
+PATH="/dev/sdd" UUID="1a2b"
+`}
+	f.lsblk = map[string]string{"/dev/sdd": `MODEL="Old disk" SERIAL="S1" SIZE="8000"`}
+	old := oldDisks(context.Background(), f, "1a2b", []Member{{Device: "/dev/sdb"}, {Device: "/dev/sdc"}})
+	if len(old) != 1 || old[0] != (OldDisk{Device: "/dev/sdd", Model: "Old disk", Serial: "S1", Size: 8000}) {
+		t.Errorf("replaced disks: %+v", old)
+	}
+	if all := strings.Join(f.calls, "\n"); strings.Contains(all, "blkid") {
+		t.Errorf("the disks are read:\n%s", all)
+	}
+}
