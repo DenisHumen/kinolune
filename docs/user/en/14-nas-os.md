@@ -235,7 +235,7 @@ To open this mode yourself:
 
 What you can do there: `journalctl -xb -p warning` shows what broke; `bootc rollback` and then `systemctl reboot` bring the previous version back; `exit` goes on with the usual start.
 
-If you don't remember the password, or the system does not see its disk, start the computer from the installer stick, open the text menu and choose the command line. Keep in mind that anyone with a stick and access to the computer can do the same.
+If you don't remember the password, [set a new one from the stick](20-step-kinolune-os.md#forgot-the-password), the files stay. If the system does not see its disk, start the computer from the installer stick, press Ctrl+C, open the text menu and choose the command line. Keep in mind that anyone with a stick and access to the computer can do the same. If the disk is encrypted, they need the recovery key too.
 
 ## If something does not work
 

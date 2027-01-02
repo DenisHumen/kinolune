@@ -10,6 +10,8 @@ Kinolune OS makes a home server of a spare computer: an old laptop, a mini PC. I
 
 Everything on its disk will be gone. It needs an Intel or AMD processor and 4 GB of memory. The disk is 40 GB or more.
 
+**Kinolune OS is there already, but you forgot the password?** Do not install it again: that erases the films and the files. A new password takes a couple of minutes and everything stays: ["Forgot the password"](#forgot-the-password).
+
 **What appears:** nothing yet. Copy what you need from that computer now.
 
 **If it didn't work.** No such computer? One with Linux does too, and nothing is erased there: [the server in Docker](21-step-server-docker.md).
@@ -68,15 +70,17 @@ The arrows move, Enter goes on, Esc goes back. It is so on every page of the ins
 
 The size helps to recognise it. Remember its name, such as `sda`: you will type it later. The next page, "Disk layout", is filled in already: press Enter until it changes.
 
+This page may have the line "Encrypt the disk". If you are not sure, leave it off: films and shared folders do not need it. What it is for and what to do with the key: ["If you encrypted the disk"](#if-you-encrypted-the-disk).
+
 ![The list of disks in the installer](../../screenshots/steps/en/os-disk.svg)
 
 **What appears:** "Computer name". Leave `kinolune` and press Enter.
 
-**If it didn't work.** The disk is not in the list? Under "Not offered" it is written why: too small, for example.
+**If it didn't work.** The disk is not in the list? Under "Not offered" it is written why: too small, for example. Below the list it says "Kinolune OS is already here, with your files"? Going on with the installation erases them all. To stop, press Ctrl+C: nothing is written to the disk before step 9.
 
 ## 8. Make up a name and a password
 
-You can leave the name `admin`. The password is at least 8 characters, type it twice. Write it down: it opens the folder for the films. On the next page, "Network", just press Enter.
+You can leave the name `admin`. The password is at least 8 characters, type it twice. Write it down on paper: it opens both the page of the server and the folder for the films, and the server cannot remind you of it. On the next page, "Network", just press Enter.
 
 ![The page "Administrator"](../../screenshots/steps/en/os-admin.svg)
 
@@ -92,11 +96,13 @@ This is the last chance to stop: after it the disk is erased. Type the name of t
 
 **What appears:** a list of steps and the time that is left: 5–15 minutes.
 
-**If it didn't work.** The name doesn't match? It is written right above the field, without `/dev/`.
+If you chose "Encrypt the disk", "Recovery key of the disk" appears at the end. Write it down at once: it is not shown a second time.
+
+**If it didn't work.** The name doesn't match? It is written right above the field, without `/dev/`. The power went out in the middle? Start from the stick again and go through steps 6–9 once more.
 
 ## 10. Restart
 
-Choose "Reboot" and take the stick out when the screen goes dark.
+Choose "Reboot" and take the stick out when the screen goes dark. Do not erase the stick: it helps if you forget the password.
 
 ![The last page of the installer](../../screenshots/steps/en/os-done.svg)
 
@@ -141,6 +147,44 @@ It finds the server by itself. Sign in with the same name and password. On a pho
 **What appears:** your films on Home.
 
 **If it didn't work.** The server isn't there? Go through ["The app does not see the server"](24-step-not-found.md).
+
+## Forgot the password
+
+There is no need to install the system again. The films, folders and settings stay where they are.
+
+**Is there a second administrator?** They open "People" on the page of the server, choose your name and press "Change password". So it is better to add a second administrator right away.
+
+**No?** You need the stick you installed the system from, a monitor and a keyboard.
+
+1. Put the stick into the server and start from it, as in [step 5](#5-start-from-the-stick).
+2. Choose the language first and press Enter: the menu that follows is in this language too. Nothing is written to the disk yet.
+3. Press Ctrl+C. At the question "Leave the installer?" choose "Text menu and command line".
+4. Press `0`, then Enter: "Forgot the password of the installed system? Set a new one".
+5. If the disk is encrypted, the menu asks for the recovery key, 64 letters. Without encryption there is no such question.
+6. Type the number of your name, then the new password, at least 8 characters, twice. Nothing shows on the screen while you type the password, and that is right.
+7. Press Enter to go back to the menu, then `7` and Enter: the server reboots. Take the stick out when the screen goes dark.
+8. Open `https://kinolune.local` and sign in once with the new password.
+
+**Network folders** (the films and the shared folders on your computer) want the old password until you sign in, and the new one after it. Your computer may have remembered the old one: when it asks for the password of the folder, type the new one.
+
+**If it didn't work.** "The disk could not be opened"? Check the recovery key. "No installed Kinolune OS was found"? The server started from the stick but does not see the disk with the system: check that this is the right computer.
+
+## If you encrypted the disk
+
+Encryption protects from one thing: when the disk is taken out of the server and carried away, nobody can read it. It does not help against a broken disk or a forgotten password. It can be turned on only while installing, on the page "Disk layout", and only if the computer has a TPM 2.0 chip.
+
+- **Nothing changes on an ordinary day.** The server starts by itself and does not ask for the key.
+- **The recovery key is shown once,** at the end of the installation: 8 groups of 8 letters and, if the screen allows it, a QR code. Write it down on paper or take a picture of the QR code with your phone, then type the last 8 letters. Do not keep the key on this server.
+- **When you need it:** the disk goes into another computer, the board breaks, the BIOS is updated, or you forget the password. Then connect a monitor and a keyboard to the server and type the key; dashes are fine.
+- **Without the key the files cannot be brought back.** Neither we nor the server know it. Lost it while the server still works? Make a new one: ["Encrypting the disk"](14-nas-os.md#encrypting-the-disk).
+
+## If you install again
+
+Installing onto the same disk always starts from nothing: the system, films, shared folders, apps and passwords are erased. You cannot keep the files and renew only the system this way, and you don't need to: updates come by themselves.
+
+- **Forgot the password:** [set a new one](#forgot-the-password) without erasing anything.
+- **The server works badly after an update:** "Updates" on the page of the server → "Roll back".
+- **You still want to install again:** first copy everything you need to another disk. The installer does not touch the other disks of this computer.
 
 ## Later
 
