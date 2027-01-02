@@ -831,7 +831,8 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
       padding: EdgeInsets.only(
         // «Back» of a phone floats in the corner over the page.
         top: MediaQuery.paddingOf(context).top + (barBack || d.isTv ? 8 : 58),
-        bottom: MediaQuery.paddingOf(context).bottom,
+        // The light round the chat stays on the screen of a TV.
+        bottom: MediaQuery.paddingOf(context).bottom + (d.isTv ? 20 : 0),
       ),
       child: Center(
         child: ConstrainedBox(
