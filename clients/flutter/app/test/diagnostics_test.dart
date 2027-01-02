@@ -224,7 +224,7 @@ void main() {
       '${services.buildInfo.appVersion} (${services.buildInfo.flavor})',
     );
     // BUG-024: the dialog says where the file is and opens the folder.
-    final name = backend.exportedPath!.split('/').last;
+    final name = p.basename(backend.exportedPath!);
     expect(
       t
           .widget<SelectableText>(

@@ -292,7 +292,7 @@ void main() {
       final d = manager.drafts.single;
       expect(
         d.address,
-        startsWith(p.join(dir.path, 'files', 'playlists', 'list-')),
+        startsWith(p.join('${dir.path}/files', 'playlists', 'list-')),
       );
       expect(d.name, 'family');
     });
