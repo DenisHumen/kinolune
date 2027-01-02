@@ -17,8 +17,10 @@ import 'playing_stage.dart';
 
 /// Saves the tracks of the queue as a playlist (the app knows the
 /// library; MUS-003 "Save as playlist").
-typedef SaveQueueCallback =
-    Future<void> Function(BuildContext context, List<PlayRequest> tracks);
+typedef SaveQueueCallback = Future<void> Function(
+  BuildContext context,
+  List<PlayRequest> tracks,
+);
 
 /// The queue panel of Now Playing (01 §4.11): "Playing next" (Play Next /
 /// Add to Queue), "Up next from: <source>", drag to reorder, swipe or ✕ to
@@ -55,6 +57,27 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
 
   final _rows = <Object, FocusNode>{};
 
+  final _tabs = FocusNode(
+    debugLabel: 'np-queue-tabs',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Up from the songs comes to the tab that is open, not to the nearest one
+  /// (BUG-825).
+  void _toTabs(bool inside) {
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    if (!inside ||
+        !(keys.contains(LogicalKeyboardKey.arrowUp) ||
+            keys.contains(LogicalKeyboardKey.arrowDown))) {
+      return;
+    }
+    final tabs = _tabs.traversalDescendants.toList();
+    if (tabs.length != 2) return;
+    final open = tabs[_history ? 1 : 0];
+    if (!open.hasPrimaryFocus) open.requestFocus();
+  }
+
   /// The entry that moves with the arrows.
   Object? _held;
 
@@ -70,6 +93,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
 
   @override
   void dispose() {
+    _tabs.dispose();
     for (final n in [..._handles.values, ..._rows.values]) {
       n.dispose();
     }
@@ -147,21 +171,26 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      StageTab(
-                        key: const ValueKey('np-tab-queue'),
-                        label: l.queueTab,
-                        selected: !_history,
-                        onPressed: () => setState(() => _history = false),
-                      ),
-                      StageTab(
-                        key: const ValueKey('np-tab-history'),
-                        label: l.historyTab,
-                        selected: _history,
-                        onPressed: () => setState(() => _history = true),
-                      ),
-                    ],
+                  child: Focus(
+                    focusNode: _tabs,
+                    includeSemantics: false,
+                    onFocusChange: widget.tv ? _toTabs : null,
+                    child: Row(
+                      children: [
+                        StageTab(
+                          key: const ValueKey('np-tab-queue'),
+                          label: l.queueTab,
+                          selected: !_history,
+                          onPressed: () => setState(() => _history = false),
+                        ),
+                        StageTab(
+                          key: const ValueKey('np-tab-history'),
+                          label: l.historyTab,
+                          selected: _history,
+                          onPressed: () => setState(() => _history = true),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

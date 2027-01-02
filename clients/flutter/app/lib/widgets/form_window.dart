@@ -28,6 +28,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'back_icon.dart';
+import 'comes_to_chosen.dart';
 import 'copied.dart';
 import 'focusable.dart';
 import 'glass_pill.dart';
@@ -876,7 +877,7 @@ class FormOutset extends StatelessWidget {
 }
 
 /// One of a few short answers, all in sight.
-class FormChoices<T> extends StatefulWidget {
+class FormChoices<T> extends StatelessWidget {
   const FormChoices({
     super.key,
     required this.label,
@@ -896,59 +897,30 @@ class FormChoices<T> extends StatefulWidget {
   final double gap;
 
   @override
-  State<FormChoices<T>> createState() => _FormChoicesState<T>();
-}
-
-class _FormChoicesState<T> extends State<FormChoices<T>> {
-  final _row = FocusNode(
-    debugLabel: 'form-choices',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
-
-  /// A remote comes to the answer that is chosen, not to the nearest one
-  /// (BUG-821).
-  void _entered(bool inside) {
-    if (!inside || !TvFocus.byRow) return;
-    final chosen = widget.options.keys.toList().indexOf(widget.value);
-    final pills = _row.traversalDescendants.toList();
-    if (chosen < 0 || pills.length != widget.options.length) return;
-    if (!pills[chosen].hasPrimaryFocus) pills[chosen].requestFocus();
-  }
-
-  @override
-  void dispose() {
-    _row.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: widget.gap),
+    padding: EdgeInsets.only(bottom: gap),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(widget.label, style: Theme.of(context).textTheme.titleSmall),
+        Text(label, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        Focus(
-          focusNode: _row,
-          includeSemantics: false,
-          onFocusChange: _entered,
+        ComesToChosen(
+          chosen: options.keys.toList().indexOf(value),
+          count: options.length,
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final MapEntry(key: v, value: name)
-                  in widget.options.entries)
+              for (final MapEntry(key: v, value: name) in options.entries)
                 Semantics(
-                  selected: v == widget.value,
+                  selected: v == value,
                   inMutuallyExclusiveGroup: true,
                   child: FilterPill(
-                    key: widget.keyOf?.call(v),
+                    key: keyOf?.call(v),
                     label: name,
-                    selected: v == widget.value,
-                    onTap: () => widget.onChanged(v),
+                    selected: v == value,
+                    onTap: () => onChanged(v),
                   ),
                 ),
             ],

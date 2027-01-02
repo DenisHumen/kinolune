@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../theme/kinolune_theme.dart';
+import 'comes_to_chosen.dart';
 import 'focusable.dart';
 import 'glass_pill.dart' show MatteSurface;
 
@@ -299,14 +300,18 @@ class LiquidTabsState extends State<LiquidTabs>
             child: _OnLayout(
               onLayout: _layout.tick,
               child: RepaintBoundary(
-                child: FocusTraversalGroup(
-                  child: widget.wrap
-                      ? Wrap(spacing: 4, runSpacing: 4, children: tabs)
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 4,
-                          children: tabs,
-                        ),
+                child: ComesToChosen(
+                  chosen: _selected ?? -1,
+                  count: tabs.length,
+                  child: FocusTraversalGroup(
+                    child: widget.wrap
+                        ? Wrap(spacing: 4, runSpacing: 4, children: tabs)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
+                            children: tabs,
+                          ),
+                  ),
                 ),
               ),
             ),
