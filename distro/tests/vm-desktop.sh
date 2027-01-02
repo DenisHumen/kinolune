@@ -494,7 +494,7 @@ if step server; then
     log "MEMORY with the server on: $(answer "free -m | awk 'NR==2 {print \$3}'") MB used"
     vm "PKEXEC_UID=\$(id -u anna) /usr/libexec/kinolune/kinolune-server-switch off" || die "the server does not turn off"
     after="$(open_ports)"
-    [[ "${after}" == "${before}" ]] || die "ports stay open without the server: ${after}, before it: ${before}"
+    [[ "${after}" == "${before}" ]] || { vm "ss -Hltnp" >&2; die "ports stay open without the server: ${after}, before it: ${before}"; }
     vm "userdel -r anna; rm -f /tmp/jar" 2>/dev/null || true
     select_session tv
     wait_for 60 "TV mode" in_tv

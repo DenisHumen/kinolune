@@ -24,6 +24,7 @@ import '../theme/kinolune_theme.dart';
 import 'art_edges.dart';
 import 'artwork.dart';
 import 'artwork_image.dart';
+import 'hero_stretch.dart';
 
 /// Pictures at least this much wider than tall are backdrops.
 const kHeroWideAspect = 1.4;
@@ -604,27 +605,29 @@ class HeroFadeOut extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (r) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      // Eased (smoothstep): a straight ramp shows a line where it begins.
-      colors: [
-        KColors.onArt,
-        for (final a in const [1.0, .95, .82, .6, .35, .14, .03, 0.0])
-          KColors.onArt.withValues(alpha: a),
-      ],
-      stops: [
-        0,
-        for (final t in const [0.0, .14, .28, .43, .58, .73, .88, 1.0])
-          from + (1 - from) * t,
-      ],
-    ).createShader(r),
-    child: ClipRect(
-      clipper: const _AboveLastRow(),
-      clipBehavior: Clip.hardEdge,
-      child: child,
+  Widget build(BuildContext context) => HeroStretch(
+    child: ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        // Eased (smoothstep): a straight ramp shows a line where it begins.
+        colors: [
+          KColors.onArt,
+          for (final a in const [1.0, .95, .82, .6, .35, .14, .03, 0.0])
+            KColors.onArt.withValues(alpha: a),
+        ],
+        stops: [
+          0,
+          for (final t in const [0.0, .14, .28, .43, .58, .73, .88, 1.0])
+            from + (1 - from) * t,
+        ],
+      ).createShader(r),
+      child: ClipRect(
+        clipper: const _AboveLastRow(),
+        clipBehavior: Clip.hardEdge,
+        child: child,
+      ),
     ),
   );
 }

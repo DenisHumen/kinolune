@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -611,11 +612,15 @@ func (t *Tracker) Overall(now int64) float64 {
 // from the real one in CheckRecording.
 const ETATolerance = 0.25
 
+// ETASlack is the error nobody minds: on a fast disk the whole installation takes
+// a minute, and a quarter of it is less than a pause of a shared machine.
+const ETASlack = 30 * time.Second
+
 // CheckRecording replays a recorded installation: it prints every task with
 // its time and number of updates, and the total time the screen predicted at
 // a quarter, half and three quarters of the way, and fails when a task did
 // not finish, the copy did not move, or the prediction halfway was off by
-// more than ETATolerance (the QEMU test of the ISO, DIST-034).
+// more than ETATolerance and ETASlack (the QEMU test of the ISO, DIST-034).
 func CheckRecording(evs []Event, w io.Writer) error {
 	if len(evs) == 0 {
 		return fmt.Errorf("empty recording")
@@ -662,7 +667,7 @@ func CheckRecording(evs []Event, w io.Writer) error {
 		pred := time.Duration(at)*time.Millisecond + tr.Remaining(at)
 		off := float64(pred-total) / float64(total)
 		fmt.Fprintf(w, "at %d%%     predicted %s (%+.0f%%)\n", q, pred.Round(time.Second), off*100)
-		if q == 50 && (off > ETATolerance || off < -ETATolerance) {
+		if q == 50 && math.Abs(off) > ETATolerance && (pred-total).Abs() > ETASlack {
 			problems = append(problems, fmt.Sprintf("the prediction halfway was off by %+.0f%%", off*100))
 		}
 	}

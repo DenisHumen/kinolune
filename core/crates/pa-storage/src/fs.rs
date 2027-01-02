@@ -35,10 +35,77 @@ impl FsStats for SystemFs {
         // Windows answers for the volume of a path that is not there.
         fs::metadata(path)?;
         let stats = fs4::statvfs(path)?;
+        let available = stats.available_space();
+        // BUG-945: an iPhone fills its storage with caches it gives back on
+        // demand, `statvfs` counts them as used: 4 GB of the 160 GB the
+        // person sees in Settings.
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        let available = available.max(apple::for_important_usage(path).unwrap_or(0));
         Ok(Space {
             total: stats.total_space(),
-            available: stats.available_space(),
+            available,
         })
+    }
+}
+
+/// What the system makes room for when the person asked for the file. Not on
+/// an Apple TV: the key is not there.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+mod apple {
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+    use std::ptr;
+
+    use core_foundation_sys::base::{Boolean, CFRelease, kCFAllocatorDefault};
+    use core_foundation_sys::error::CFErrorRef;
+    use core_foundation_sys::number::{CFNumberGetValue, CFNumberRef, kCFNumberSInt64Type};
+    use core_foundation_sys::string::CFStringRef;
+    use core_foundation_sys::url::{CFURLCreateFromFileSystemRepresentation, CFURLRef};
+
+    // Not in `core-foundation-sys` yet.
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFURLVolumeAvailableCapacityForImportantUsageKey: CFStringRef;
+        fn CFURLCopyResourcePropertyForKey(
+            url: CFURLRef,
+            key: CFStringRef,
+            value: *mut CFNumberRef,
+            error: *mut CFErrorRef,
+        ) -> Boolean;
+    }
+
+    pub(super) fn for_important_usage(path: &Path) -> Option<u64> {
+        let bytes = path.as_os_str().as_bytes();
+        // SAFETY: the buffer outlives the call; what the two calls create is
+        // released once, a null is not touched; the value of this key is a
+        // CFNumber, as its header says.
+        unsafe {
+            let url = CFURLCreateFromFileSystemRepresentation(
+                kCFAllocatorDefault,
+                bytes.as_ptr(),
+                bytes.len().try_into().ok()?,
+                1,
+            );
+            if url.is_null() {
+                return None;
+            }
+            let mut number: CFNumberRef = ptr::null();
+            let found = CFURLCopyResourcePropertyForKey(
+                url,
+                kCFURLVolumeAvailableCapacityForImportantUsageKey,
+                &mut number,
+                ptr::null_mut(),
+            );
+            CFRelease(url.cast());
+            if found == 0 || number.is_null() {
+                return None;
+            }
+            let mut free = 0i64;
+            let read = CFNumberGetValue(number, kCFNumberSInt64Type, (&raw mut free).cast());
+            CFRelease(number.cast());
+            // 0 on a volume that does not know (a share, an old disk).
+            read.then(|| u64::try_from(free).ok())?
+        }
     }
 }
 
@@ -242,6 +309,19 @@ mod tests {
         let space = SystemFs.space(dir.path()).unwrap();
         assert!(space.total > 0 && space.available <= space.total);
         assert!(SystemFs.space(&dir.path().join("missing")).is_err());
+    }
+
+    /// BUG-945: what the system can free counts as free.
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[test]
+    fn the_caches_of_the_system_are_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let important = apple::for_important_usage(dir.path()).unwrap();
+        let space = SystemFs.space(dir.path()).unwrap();
+        assert!(important > 0 && important <= space.total);
+        // Other programs write meanwhile.
+        assert!(space.available + (1 << 30) >= important);
+        assert!(apple::for_important_usage(Path::new("")).is_none());
     }
 
     #[test]
