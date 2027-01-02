@@ -797,29 +797,37 @@ class _Ring extends StatelessWidget {
   );
 }
 
+/// What was watched, inside of the card as on a poster: at its very edge a
+/// minute of a film was a white splinter under the round corner (BUG-816).
 class _Bar extends StatelessWidget {
   const _Bar({required this.share});
 
   final double share;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: tvPx(6),
-    width: double.infinity,
-    child: ColoredBox(
-      color: TvColours.room.withValues(alpha: .55),
-      // A minute of a film is shorter than the round corner of the card and
-      // was a white splinter under it (BUG-816).
-      child: LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SizedBox(
-            key: const ValueKey('tv-first-watched'),
-            width: share <= 0
-                ? 0
-                : math.max(tvPx(40), box.maxWidth * math.min(share, 1)),
-            height: double.infinity,
-            child: ColoredBox(color: TvColours.text),
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.all(tvPx(16)),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(tvPx(3)),
+      child: SizedBox(
+        height: tvPx(6),
+        child: LayoutBuilder(
+          builder: (context, box) => Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: TvColours.text.withValues(alpha: .28)),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  key: const ValueKey('tv-first-watched'),
+                  width: share <= 0
+                      ? 0
+                      : math.max(tvPx(12), box.maxWidth * math.min(share, 1)),
+                  height: double.infinity,
+                  child: ColoredBox(color: TvColours.text),
+                ),
+              ),
+            ],
           ),
         ),
       ),
