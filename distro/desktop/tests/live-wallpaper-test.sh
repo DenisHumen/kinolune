@@ -9,6 +9,9 @@
 #                                                    (ID/2160.mp4, 1080.mp4, still.webp); pictures go to OUT
 #
 # A test film: tests/wallpaper/clip.py. KWin draws without a graphics card through /dev/udmabuf.
+# RUN_ARGS="-e SCENE=faults" is the scene of broken films, screens that come and go, a crash of Plasma
+# and hundreds of turns; its film of one second is the folder 40-second in FILMS. Others: large, nofilm,
+# perf, settings (see the head of each file).
 # Env: ENGINE, WALLPAPER_IMAGE (pa-test-wallpaper:base), NAME, RUN_ARGS (more for docker run).
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"

@@ -23,22 +23,26 @@ QtObject {
     // 0 at rest, 1 at full speed: it starts and stops softly.
     property real pace: 0
 
-    readonly property var share: screens.length > 1 ? Machine.helper?.share() ?? null : null
+    // Hands the pictures to the other screens. One for the life of the player, and gone with it.
+    property var share: null
 
-    // AV1 in 4K only where the graphics card decodes it. Otherwise the processor takes the small one.
-    readonly property string file: lines > 1200 && Machine.hardware?.av1 ? "2160" : "1080"
+    // AV1 in 4K only where the graphics card decodes it. Otherwise the processor takes the small one,
+    // and also when the large one is missing or broken.
+    property bool small: false
+    readonly property string file: lines > 1200 && Machine.hardware?.av1 && !small ? "2160" : "1080"
 
     onWantedChanged: wanted ? start() : stop()
     onFileChanged: reopen()
-    onShareChanged: spread()
     onScreensChanged: spread()
     Component.onCompleted: if (wanted) start()
     Component.onDestruction: media.stop()
 
     function spread(): void {
+        if (!share && screens.length > 1)
+            share = Machine.helper?.share(player) ?? null;
         if (!share)
             return;
-        share.from = screens[0].sink;
+        share.from = screens[0]?.sink ?? null;
         share.to = screens.slice(1).map(screen => screen.sink);
     }
 
@@ -76,8 +80,9 @@ QtObject {
     }
 
     // Another size of the same film, from the same place, over the still picture.
+    // Without screens it is about to go: nothing is opened for the last moment.
     function reopen(): void {
-        if (media.source.toString() === "")
+        if (screens.length === 0 || media.source.toString() === "")
             return;
         screens.forEach(screen => screen.forget());
         close();
@@ -97,7 +102,10 @@ QtObject {
         }
         onErrorOccurred: (error, text) => {
             console.warn(Machine.log, "the film does not play:", source, text);
-            player.failed = true;
+            if (player.file === "2160")
+                Qt.callLater(() => player.small = true);
+            else
+                player.failed = true;
         }
     }
 

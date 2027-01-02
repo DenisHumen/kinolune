@@ -13,6 +13,17 @@ if [[ "$(id -u)" == 0 ]]; then
     rm -rf /usr/share/plasma/wallpapers/org.kinolune.livewallpaper /usr/share/kinolune-os/live-wallpaper
     cp -a --no-preserve=ownership /desktop/rootfs/usr/share/plasma/wallpapers/. /usr/share/plasma/wallpapers/
     cp -a --no-preserve=ownership /films /usr/share/kinolune-os/live-wallpaper
+    if [[ "${SCENE:-}" =~ ^(faults|large)$ ]]; then # broken films, made of the first good one
+        cd /usr/share/kinolune-os/live-wallpaper && good=$(ls | head -1)
+        for name in nofile garbage empty cut nostill badbig; do mkdir "90-${name}"; cp "${good}"/* "90-${name}/"; done
+        rm 90-nofile/*.mp4 90-nostill/still.webp
+        head -c 300000 /dev/urandom | tee 90-garbage/1080.mp4 > 90-badbig/2160.mp4
+        : > 90-empty/1080.mp4
+        mkdir 90-nobig && cp "${good}/1080.mp4" "${good}/still.webp" 90-nobig/
+        [[ -s "${good}/2160.mp4" ]] || cp "${good}/1080.mp4" "${good}/2160.mp4"
+        truncate -s $(($(stat -c %s "${good}/1080.mp4") / 3)) 90-cut/1080.mp4
+    fi
+    [[ -z "${AV1:-}" ]] || sed -i 's/Machine.hardware?.av1/true/' /usr/share/plasma/wallpapers/org.kinolune.livewallpaper/contents/ui/Player.qml
     install -d -o viewer -m 0700 /run/user/1000
     install -d -m 1777 /tmp/.X11-unix /tmp/.ICE-unix
     install -d -o viewer "${log}"
@@ -47,6 +58,7 @@ plasmashell --no-respawn > ${log}/plasma.log 2>&1 &
 shell=$!
 PLASMA=${shell} python3 -u "${here}/${SCENE:-check}.py" 2>&3
 code=$?
-kill -0 ${shell} 2>/dev/null || { echo "plasmashell is gone"; code=1; }
+[[ -s ${log}/shell ]] && shell=$(< ${log}/shell) # a scene may start Plasma again
+kill -0 "${shell}" 2>/dev/null || { echo "plasmashell is gone"; code=1; }
 cp ${log}/*.log /out/ 2>/dev/null
 exit ${code}

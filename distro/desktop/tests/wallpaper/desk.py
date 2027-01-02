@@ -87,10 +87,10 @@ def grab(screen=None):
 
 
 def moon(screen):
-    """The middle of a screen: the disc, no panel and no clock."""
+    """Where the moon is, in the film and in the test clip: no icons and no panel."""
     image = grab(screen)
     w, h = image.size
-    return image.crop((w // 4, h // 8, 3 * w // 4, 3 * h // 4)).resize((480, 338))
+    return image.crop((2 * w // 5, h // 5, w, 9 * h // 10)).resize((480, 315))
 
 
 def lines():

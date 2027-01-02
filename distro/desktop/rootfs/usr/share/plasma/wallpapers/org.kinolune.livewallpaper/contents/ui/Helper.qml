@@ -9,8 +9,8 @@ QtObject {
 
     readonly property var power: Kinolune.ScreenPower {}
 
-    function share(): QtObject {
-        return shareComponent.createObject(this);
+    function share(owner: QtObject): QtObject {
+        return shareComponent.createObject(owner);
     }
 
     readonly property Component shareComponent: Component {
