@@ -61,6 +61,7 @@ pub mod pairing;
 pub mod places;
 mod remote;
 mod review;
+mod room;
 pub mod storage;
 pub mod stream;
 pub mod sync;

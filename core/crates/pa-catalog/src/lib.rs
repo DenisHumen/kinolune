@@ -208,6 +208,7 @@ mod ui_settings;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;
+mod watch_tree;
 mod ways;
 
 use std::path::{Path, PathBuf};

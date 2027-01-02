@@ -27,7 +27,7 @@ If you already have a NAS or a Linux computer, you don't need this system: [your
 
 You can leave Secure Boot on: the system boots with it.
 
-The server converts 4K video with Intel graphics (built into the processor). AMD and NVIDIA graphics are not used for converting yet: the processor does it.
+The server converts 4K video with Intel graphics (built into the processor). With AMD or NVIDIA graphics the server does not convert video, and the processor does not do it either: a film is sent as it is, and no smaller copies are made. A device that cannot play such a film will not play it. If you need converting, choose a computer with Intel graphics.
 
 ## Download the ISO
 

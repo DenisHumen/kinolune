@@ -670,6 +670,7 @@
   "folder.away_text": "The files of this folder were not found on the pool {pool}. Check that it is connected and that an older version of its folders was not put back.",
   "folder.remove": "Remove",
   "folder.remove_title": "Remove the folder “{name}”",
+  "folder.remove_apps": "These containers use the folder: {names}. Without it they no longer see their files.",
   "folder.remove_files": "What to do with the files",
   "folder.remove_hint": "Files you keep stay on the pool {pool}. To get them back, create a folder with the same name.",
   "folder.files_keep": "Keep them on the server",
