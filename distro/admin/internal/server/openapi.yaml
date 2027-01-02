@@ -907,8 +907,9 @@ components:
     Inhibitor:
       type: object
       description: >-
-        A lock of logind, or work on a storage pool: who is kinolune-storage,
-        why is "<pool>: rebuilding" or "<pool>: checking".
+        A lock of logind that stops a shutdown; or work on a storage pool: who is
+        kinolune-storage, why is "<pool>: rebuilding" or "<pool>: checking"; or
+        the media server: who is alpha-media, why is playback or recording.
       properties:
         what: {type: string}
         who: {type: string}
@@ -3517,7 +3518,7 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/power:
     get:
-      summary: What would delay or block a reboot (logind inhibitors)
+      summary: What a reboot would cut off (playback, work on storage, locks of logind)
       responses:
         "200":
           description: OK

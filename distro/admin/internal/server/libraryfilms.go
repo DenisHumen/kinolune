@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
@@ -160,7 +161,10 @@ func (s *Server) firstFilms(ctx context.Context, language string, patient bool) 
 		}
 		s.log().Info("first library made", "path", resp.LibraryMove.To)
 	}
-	// A library that is removed later stays away.
+	// A library that is removed later stays away. The note goes to the disk at once,
+	// the library and its folder only after a while: with the power cut in between, a
+	// new server stayed without a place for films (BUG-973).
+	syncDisks()
 	s.stepsMu.Lock()
 	defer s.stepsMu.Unlock()
 	f := s.loadSteps()
@@ -168,6 +172,9 @@ func (s *Server) firstFilms(ctx context.Context, language string, patient bool) 
 	err = s.saveSteps(f)
 	return err == nil, err
 }
+
+// syncDisks writes out what all programs have written so far (tests replace it).
+var syncDisks = syscall.Sync
 
 // filmLanguages: of the pages, as the media server takes them.
 var filmLanguages = map[string]string{"ru": "ru-RU", "en": "en-US", "uk": "uk-UA"}
