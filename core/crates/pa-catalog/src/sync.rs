@@ -382,6 +382,11 @@ impl Catalog {
             // A stamp from a clock far ahead is ignored, not fatal.
             let _ = replica.clock_mut().observe(&hlc, now);
         }
+        // BUG-908: a sign-in that came before this start is sent by nobody
+        // again. One that is not taken (a clock far ahead) is no error.
+        for op in crate::cloud_state::twitch_auth(&conn)? {
+            let _ = replica.receive(&op, now_ms());
+        }
         outbox::compact(&conn)?;
         pa_library::progress_parts::write_waiting(&conn)?;
         *sync = Some(replica);

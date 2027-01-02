@@ -20,6 +20,7 @@ mod discovery;
 mod events;
 mod family;
 mod fill;
+mod fix_match;
 mod library;
 mod media;
 mod music;
@@ -31,6 +32,7 @@ mod secrets;
 mod streams;
 mod twitch;
 mod twitch_chat;
+pub mod twitch_family;
 mod version;
 
 pub use actions::*;

@@ -522,7 +522,9 @@ void main() {
       ]);
       expect(a['files'], {
         key(poster): '/cache/1.jpg',
-        key('file:///art/my%20poster.jpg'): '/art/my poster.jpg',
+        key('file:///art/my%20poster.jpg'): Uri.parse(
+          'file:///art/my%20poster.jpg',
+        ).toFilePath(),
       });
       expect(
         a['none'],

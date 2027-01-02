@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/desktop_panel.dart';
 import '../platform/system_transparency.dart';
 import '../services/app_services.dart';
 import '../services/settings_group.dart';
@@ -102,6 +103,19 @@ class AppearanceSettingsSection extends StatelessWidget {
             onChanged: services.setWatchedLast,
           ),
         ),
+        // DSN-078: only where there is a panel that shows them.
+        if (DesktopPanel.present)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.desktopPanel,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-desktop-panel'),
+              icon: Icons.call_to_action_outlined,
+              title: l.settingsDesktopPanel,
+              subtitle: l.settingsDesktopPanelSubtitle,
+              value: on,
+              onChanged: services.setDesktopPanel,
+            ),
+          ),
         // DSN-036: palettes side by side, only with «Дополнительно» of the
         // «Язык и интерфейс» group open (DSN-029, ADR-0232).
         ValueListenableBuilder<Set<SettingsGroup>>(

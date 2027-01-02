@@ -2468,6 +2468,8 @@
   "settingsAutoCheckNotYet": "Автоматична перевірка — під час запуску, після повернення в застосунок і кожні 15 хвилин",
   "settingsContinuousPlayback": "Безперервний перегляд",
   "settingsContinuousPlaybackSubtitle": "Наступна серія починається сама",
+  "settingsDesktopPanel": "Недодивлене на панелі робочого стола",
+  "settingsDesktopPanelSubtitle": "Унизу робочого стола, навіть коли Kinolune закрито",
   "settingsDevicesCount": "{count, plural, =0{Немає з’єднаних пристроїв} one{{count} з’єднаний пристрій} few{{count} з’єднані пристрої} many{{count} з’єднаних пристроїв} other{{count} з’єднаного пристрою}}",
   "settingsDevicesSubtitle": "Продовжуйте перегляд на будь-якому екрані",
   "settingsDevicesTitle": "Пристрої",

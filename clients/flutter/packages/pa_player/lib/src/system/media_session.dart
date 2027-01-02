@@ -98,6 +98,25 @@ class MediaSessionInfo {
     id: name,
   );
 
+  /// The same with the picture at [uri].
+  MediaSessionInfo _withArtwork(String? uri) => MediaSessionInfo(
+    kind: kind,
+    title: title,
+    subtitle: subtitle,
+    album: album,
+    artworkUri: uri,
+    duration: duration,
+    position: position,
+    playing: playing,
+    buffering: buffering,
+    ended: ended,
+    rate: rate,
+    hasNext: hasNext,
+    hasPrevious: hasPrevious,
+    seekable: seekable,
+    id: id,
+  );
+
   Map<String, Object?> toMap() => {
     'kind': kind.name,
     'id': id ?? title,
@@ -254,7 +273,49 @@ class SystemMediaSession {
     final name =
         info.outsideName ??
         (info.kind == MediaSessionKind.music ? null : coverVideo?.call());
-    return name == null ? info : info.covered(name);
+    return name == null ? _pictured(info) : info.covered(name);
+  }
+
+  /// A file of this computer with the picture at a URI, for a system that
+  /// should not fetch it by itself (DSN-078: a Linux desktop); null when it
+  /// cannot be had. Without it the system gets the URI.
+  Future<String?> Function(String uri)? artworkFile;
+
+  /// The URI asked last, and its file once that is there.
+  String? _artUri;
+  String? _artFile;
+
+  MediaSessionInfo _pictured(MediaSessionInfo info) {
+    final find = artworkFile;
+    final uri = info.artworkUri;
+    if (find == null ||
+        uri == null ||
+        uri.startsWith('/') ||
+        uri.startsWith('file:')) {
+      return info;
+    }
+    if (uri != _artUri) {
+      _artUri = uri;
+      _artFile = null;
+      unawaited(_findArt(find, uri));
+    }
+    return info._withArtwork(_artFile);
+  }
+
+  Future<void> _findArt(
+    Future<String?> Function(String uri) find,
+    String uri,
+  ) async {
+    String? file;
+    try {
+      file = await find(uri);
+    } catch (e) {
+      // Not [uri]: it may have a token in it.
+      debugPrint('media session: no picture: ${e.runtimeType}');
+    }
+    if (file == null || uri != _artUri) return;
+    _artFile = file;
+    coverChanged();
   }
 
   final _Changes _changes = _Changes();

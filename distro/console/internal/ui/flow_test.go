@@ -321,7 +321,7 @@ func TestUpdateApply(t *testing.T) {
 	a.open(secUpdates)
 	a.has("Есть обновление", "Быстрее сканирование", "734 МБ")
 	a.press1("apply")
-	a.has("Установить обновление 0.1.0-alpha.1 (45.20261218.1)?", "Медиасервер: идёт воспроизведение", "вернётся к 0.1.0-alpha.1 (45.20261201.1)")
+	a.has("Установить обновление 0.1.0-alpha.1 (45.20261218.1)?", "Кто-то сейчас смотрит фильм", "вернётся к 0.1.0-alpha.1 (45.20261201.1)")
 	if a.page().focus != "cancel" {
 		t.Error("focus", a.page().focus)
 	}
@@ -402,7 +402,7 @@ func TestPower(t *testing.T) {
 	a := home(t, fake.New(t).Home())
 	a.open(secPower)
 	a.press1("poweroff")
-	a.has("Выключить сервер?", "Медиасервер: идёт воспроизведение")
+	a.has("Выключить сервер?", "Кто-то сейчас смотрит фильм")
 	a.press1("ok")
 	a.sent(`POST /power/poweroff {}`, `POST /power/poweroff {"confirm":"t2"}`)
 	a.has("Выключение…")

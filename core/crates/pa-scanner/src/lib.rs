@@ -60,7 +60,7 @@ pub mod structure;
 mod tags;
 mod walk;
 
-pub use folders::{FolderOptions, FolderReport, analyze_folders};
+pub use folders::{FolderOptions, FolderReport, analyze_folders, analyze_known};
 
 pub use music::{COVER_EXTENSIONS, COVER_NAMES, MusicOptions, MusicReport, index_music};
 

@@ -45,6 +45,22 @@ final class TwitchModelTests: XCTestCase {
         XCTAssertNil(twitch.account)
     }
 
+    /// BUG-908: the sign-in made on the phone is there without a code.
+    func testTheSignInOfAnotherDeviceIsTaken() async throws {
+        let fixture = FixtureTwitch(arguments: [])
+        let twitch = TwitchModel { fixture }
+        fixture.elsewhere = "sample_viewer"
+        await twitch.takeShared()
+        XCTAssertNil(twitch.account, "the library is not open yet")
+        await twitch.share(with: FixtureLibrary(empty: true))
+        XCTAssertEqual(twitch.account, "sample_viewer")
+        XCTAssertEqual(twitch.live.count, 3)
+        fixture.elsewhere = nil
+        await twitch.signOut()
+        await twitch.takeShared()
+        XCTAssertNil(twitch.account)
+    }
+
     func testModeratorsCleanTheChat() {
         let chat = TwitchChatModel()
         chat.apply([.connected(connected: true), line("a"), line("b", user: "2"), line("c", user: "2"), line("d")])

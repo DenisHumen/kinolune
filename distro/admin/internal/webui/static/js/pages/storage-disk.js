@@ -3,7 +3,7 @@
 
 import { register } from '../actions.js';
 import { post } from '../api.js';
-import { membersOf } from '../case.js';
+import { looseKind, looseWord, membersOf } from '../case.js';
 import { hrefOf, nameOf } from '../objects.js';
 import { levels, store } from '../store.js';
 import {
@@ -43,7 +43,7 @@ register('disk', (ctx, d) => {
     return [
       [!d.system && (!isArray(p) || needsDisk(p)) ? { ...swapItem(p, m?.devid), testid: 'disk-act-replace' } : null],
       lookActions(d),
-      [m?.devid ? act('out', t('pools.take_out'), 'eject', guarded(() => takeDisk(p, m.devid)), { hint: t('pools.hint_take'), why: why || (isArray(p) ? t('poolact.no_parity_remove') : p.health.members.length < 2 ? t('pools.only_disk') : undefined) }) : null, eraseAction(d)],
+      [m?.devid ? act('out', t('pools.take_out'), 'eject', guarded(() => takeDisk(p, m.devid)), { hint: t('pools.hint_take'), why: why || (isArray(p) ? t('poolact.no_parity_remove') : p.health.members.length < 2 ? t('pools.only_disk') : undefined) }) : null, eraseAction(d, true)],
     ];
   }
   if (at || d.system || !isFree(d)) return [lookActions(d), at || d.system ? null : [eraseAction(d)]].filter(Boolean);
@@ -94,7 +94,7 @@ function state(d) {
   const at = homeOf(d);
   if (at?.m && ['failed', 'missing', 'rebuilding'].includes(at.m.state)) return [at.m.state === 'rebuilding' ? 'busy' : 'bad', at.m.state === 'rebuilding' ? t('pool.member_state_rebuilding') : t('pool.member_state_failed')];
   if (checking(d)) return ['busy', t('disk.checking')];
-  return [lv === 'unknown' ? 'ok' : lv, d.spare ? t('disk.spare') : d.system ? (at ? t('pools.disk_both') : t('case.system')) : isFree(d) ? t('case.free') : driveWord(d)];
+  return [lv === 'unknown' ? 'ok' : lv, d.spare ? t('disk.spare') : d.system ? (at ? t('pools.disk_both') : t('case.system')) : at ? driveWord(d) : looseWord(d)];
 }
 function text(d) {
   if (erasing(d)) return t('disk.erasing_text');
@@ -109,7 +109,7 @@ function text(d) {
   if (at?.a) return at.m.slot === PARITY ? t('pools.disk_guard') : t('pools.disk_archive');
   if (at?.p) return safe ? t('pools.disk_ok_safe') : t('pools.disk_ok_alone');
   if (d.spare) return t('disk.spare_text');
-  return isFree(d) ? t('pools.disk_free') : t('pools.disk_other');
+  return { free: t('pools.disk_free'), old: t('pools.disk_old'), stick: t('pools.disk_stick') }[looseKind(d)] || t('pools.disk_other');
 }
 
 // --- tabs ------------------------------------------------------------------------------------

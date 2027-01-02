@@ -6,9 +6,14 @@
 // rule as for the remote on the lock screen
 // ([ProfileController.mayLeaveApp], ADR-0255); the keys work.
 //
-// Phones and tablets only: the media panel of a computer is on the desk of
-// the user who has just started the film, and a TV has no lock screen. Music
-// keeps its names, in the car too.
+// Linux too (DSN-078): the panel of Kinolune OS shows what plays all the
+// time, and the lock screen of GNOME and KDE has it as well. There a
+// children's profile is covered too, as on the panel
+// ([ProfileController.mayShowOnDesktop]).
+//
+// Not on a Mac or Windows: the media panel is on the desk of the user who has
+// just started the film. A TV has no lock screen. Music keeps its names, in
+// the car too.
 
 import 'package:flutter/foundation.dart';
 
@@ -26,13 +31,14 @@ class SessionCover {
   final SystemMediaSession _session;
   bool _on = false;
 
-  static bool get _handheld =>
+  static bool get _seen =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.android);
+          defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
   void start() {
-    if (_on || !_handheld) return;
+    if (_on || !_seen) return;
     _on = true;
     _session.coverVideo = _name;
     profiles.addListener(_session.coverChanged);
@@ -47,5 +53,10 @@ class SessionCover {
     if (_session.coverVideo == _name) _session.coverVideo = null;
   }
 
-  String? _name() => profiles.mayLeaveApp ? null : kAppName;
+  String? _name() {
+    final shown = defaultTargetPlatform == TargetPlatform.linux
+        ? profiles.mayShowOnDesktop
+        : profiles.mayLeaveApp;
+    return shown ? null : kAppName;
+  }
 }

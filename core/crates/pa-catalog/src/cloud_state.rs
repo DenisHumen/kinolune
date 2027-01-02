@@ -109,7 +109,7 @@ impl Catalog {
     }
 }
 
-fn twitch_auth(conn: &Connection) -> Result<Vec<Op>, Error> {
+pub(crate) fn twitch_auth(conn: &Connection) -> Result<Vec<Op>, Error> {
     let mut stmt = conn.prepare("SELECT payload FROM twitch_auth_last")?;
     let rows = stmt
         .query_map([], |r| r.get::<_, String>(0))?

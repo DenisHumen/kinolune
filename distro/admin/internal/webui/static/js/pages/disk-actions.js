@@ -3,6 +3,7 @@
 // itself, keeps it as a spare, makes it empty. storage-disk.js puts these into the list of actions.
 
 import { ApiError, post, put } from '../api.js';
+import { looseKind } from '../case.js';
 import { nameOf } from '../objects.js';
 import { store } from '../store.js';
 import { bar, button, bytes, confirmDialog, dialog, facts, h, panel, percent, points, select, t, tailOf, toast, when } from '../ui.js';
@@ -210,7 +211,7 @@ export async function eraseWindow(d, whole = false) {
   const ok = await ask({
     title: t('disk.erase_title', { disk: nameOf(`disk/${d.id}`) }), testid: 'disk-erase', ok: () => (full ? t('disk.erase_full_go') : t('disk.erase')), danger: true, typed: tailOf(d) || undefined,
     ready: () => !c.copies || gone, waiting: t('disk.erasing'),
-    draw: () => [face(d, [onDisk(c), (c.labels || []).join(', ')].filter(Boolean).join(': ')),
+    draw: () => [face(d, [c.id ? onDisk(c) : t('case.old'), (c.labels || []).join(', ')].filter(Boolean).join(': ')),
       h('ul.picks', { role: 'radiogroup', 'aria-label': t('disk.erase_how') }, way(false, t('disk.erase_quick'), t('disk.erase_quick_note')), way(true, t('disk.erase_full'), t('disk.erase_full_note'))),
       c.copies ? h('div.st-erase', warnLine(t('pools.wipes_copies', { disks: diskTitle(d) }), true), h('label', h('input', { type: 'checkbox', checked: gone, 'data-testid': 'erase-copies', onchange: (ev) => { gone = ev.target.checked; } }), t('pools.wipe_ok'))) : null,
       warnLine(t('disk.erase_forever'), true), h('p.mut', t('disk.erase_type'))],
@@ -231,7 +232,14 @@ export const lookActions = (d) => [
 /** A disk that waits for a broken one; for a free disk. */
 export const spareAction = (d) => (d.spare ? act('spare', t('disk.spare_off'), 'shield', () => spareOff(d), { hint: t('disk.spare_off_hint') })
   : act('spare', t('disk.spare_make'), 'shield', () => spareWindow({ d }), { hint: t('disk.spare_hint'), why: busyWhy(d) || (serves(d.size).length ? undefined : guarded().length ? t('disk.spare_no_fit') : t('disk.spare_no_pool')) }));
-export const eraseAction = (d) => act('erase', t('disk.erase'), 'delete', () => eraseWindow(d), { danger: true, hint: t('disk.erase_hint'), why: busyWhy(d) || (listed(d) ? undefined : t('disk.no_used')) });
+/** Why a disk cannot be erased, or nothing. One of an old RAID can: the server lets go of it first (BUG-972). */
+function keptWhy(d, home) {
+  const kind = looseKind(d);
+  if (!home && !d.system && (listed(d) || kind === 'old')) return undefined;
+  return kind === 'stick' ? t('disk.no_stick') : d.removable && !home ? t('disk.no_removable') : t('disk.no_used');
+}
+/** home: the disk stands in a storage. */
+export const eraseAction = (d, home = false) => act('erase', t('disk.erase'), 'delete', () => eraseWindow(d), { danger: true, hint: t('disk.erase_hint'), why: busyWhy(d) || keptWhy(d, home) });
 
 /** The same for the whole server. */
 export const baysItem = () => (drives().some((d) => d.has_bay) ? { id: 'bays', label: t('disk.bays'), hint: t('disk.bays_hint_short'), icon: 'edit', testid: 'server-bays', run: () => baysWindow() } : null);

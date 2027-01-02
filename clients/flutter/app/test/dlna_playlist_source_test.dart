@@ -20,6 +20,7 @@ import 'package:kinolune/sources/source_address.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/test_app.dart';
 
@@ -140,7 +141,7 @@ void main() {
     );
     expect(
       playlistDisplay('m3u+file:///home/media/films.m3u'),
-      '/home/media/films.m3u',
+      Uri.parse('file:///home/media/films.m3u').toFilePath(),
     );
     expect(playlistDisplay('https://a/b.m3u'), 'https://a/b.m3u');
   });
@@ -289,7 +290,10 @@ void main() {
       expect(find.text('family.m3u'), findsOneWidget);
       await _submit(tester);
       final d = manager.drafts.single;
-      expect(d.address, startsWith('${dir.path}/files/playlists/list-'));
+      expect(
+        d.address,
+        startsWith(p.join('${dir.path}/files', 'playlists', 'list-')),
+      );
       expect(d.name, 'family');
     });
   });

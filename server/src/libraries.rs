@@ -261,6 +261,8 @@ struct Inner {
     roots: Vec<PathBuf>,
     /// What `GET /api/v1/folders/roots` offers first, where it exists.
     shortcuts: Vec<PathBuf>,
+    /// `[folders] roots` as they were written.
+    written: Vec<PathBuf>,
     /// The folders were named by the owner (`[folders] roots`, `--media`):
     /// inside them only hidden folders are refused.
     named: bool,
@@ -384,6 +386,19 @@ impl Libraries {
             folders.roots = mounts.iter().flatten().map(|m| m.at.clone()).collect();
             folders.whole = false;
         }
+        let written = config.folders.roots.clone();
+        for folder in not_there(&written) {
+            tracing::warn!(
+                folder = %folder.display(),
+                "no such folder: it is named in {} or in [folders] roots{}",
+                crate::config::ENV_ROOTS,
+                if folders.container {
+                    "; a container sees only the folders in its `volumes`"
+                } else {
+                    ""
+                }
+            );
+        }
         let folders = &folders;
         let named = given || !folders.whole && !folders.roots.is_empty();
         // With `/` itself in reach there is nothing to put together.
@@ -439,6 +454,7 @@ impl Libraries {
                 activity,
                 roots,
                 shortcuts,
+                written,
                 named,
                 whole,
                 beside,
@@ -1739,6 +1755,23 @@ fn canonical_shortcuts(paths: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
+/// Of the folders somebody named, those that are not there: a typing mistake,
+/// or in a container a folder it was not given (SRV-033).
+fn not_there(named: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for folder in named {
+        // A closed folder is there; the page tells how to open it.
+        let gone = match std::fs::metadata(folder) {
+            Ok(m) => !m.is_dir(),
+            Err(e) => e.kind() != std::io::ErrorKind::PermissionDenied,
+        };
+        if (gone || !folder.is_absolute()) && !out.contains(folder) {
+            out.push(folder.clone());
+        }
+    }
+    out
+}
+
 /// Canonical, existing, without duplicates and without roots inside other
 /// roots.
 pub fn canonical_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
@@ -2017,6 +2050,10 @@ pub struct FolderRoots {
     /// The server runs in a container: it sees only the folders the container
     /// was given (SRV-033). Without `roots` there are none.
     pub container: bool,
+    /// Folders named in the settings (`ALPHA_MEDIA_ROOTS`, `[folders] roots`)
+    /// that are not there (SRV-033); absent when all are.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_there: Vec<String>,
     /// The command that installed this server, to be run again with
     /// `--media` or `--whole-computer` at its end; absent when it was
     /// installed another way.
@@ -2300,6 +2337,11 @@ pub(crate) async fn roots(
                 })
                 .collect(),
             container: libraries.inner.container,
+            // Asked every time: the disk may have come back.
+            not_there: not_there(&libraries.inner.written)
+                .iter()
+                .map(|f| f.to_string_lossy().into_owned())
+                .collect(),
             account: places::account(),
             limited: libraries.inner.named,
             install_command: std::env::var(places::ENV_INSTALL_COMMAND)
@@ -2418,6 +2460,20 @@ mod tests {
             roots[0].join("TV").to_string_lossy(),
             "a link inside the roots is listed where it leads"
         );
+    }
+
+    /// SRV-033: a folder with a mistake in its name is named, a file is no
+    /// folder either, and the good ones are not mentioned.
+    #[test]
+    fn a_folder_that_is_not_there_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let films = dir.path().join("films");
+        std::fs::create_dir(&films).unwrap();
+        let file = dir.path().join("list.txt");
+        std::fs::write(&file, "x").unwrap();
+        let wrong = dir.path().join("fims");
+        let named = [films, wrong.clone(), file.clone(), wrong.clone()];
+        assert_eq!(not_there(&named), [wrong, file]);
     }
 
     #[test]

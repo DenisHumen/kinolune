@@ -123,6 +123,8 @@ const ANIME_PATIENCE: Duration = Duration::from_secs(20);
 /// questions a minute.
 #[derive(Default)]
 pub(crate) struct AnimeData {
+    /// The cache folder of the app, for «Fix match» (TV-026).
+    cache: Mutex<Option<String>>,
     /// The database shipped with the app.
     bundled: Mutex<Option<PathBuf>>,
     state: Mutex<AnimeState>,
@@ -497,10 +499,16 @@ impl CoreLibraryBrowser {
         })
     }
 
+    /// The last run of details did not bring everything, whoever began it:
+    /// worth a [`describe_library`](Self::describe_library) (BUG-909).
+    pub fn details_owed(&self) -> bool {
+        self.arrived.owed.load(Ordering::Relaxed)
+    }
+
     /// Sources whose files were never read to the end on this device: they
     /// came from another device of the family, the app was closed during the
-    /// scan, or the server did not answer. A source without its password
-    /// waits for it.
+    /// scan, or the server did not answer; and the ones an older version of
+    /// the app recognized. A source without its password waits for it.
     pub fn sources_to_fill(&self) -> Result<Vec<i64>, LibraryBrowseError> {
         let Some(manager) = self.manager() else {
             return Ok(Vec::new());
@@ -508,10 +516,12 @@ impl CoreLibraryBrowser {
         let all = manager.list().map_err(|e| LibraryBrowseError::Failed {
             details: e.to_string(),
         })?;
+        // BUG-906: what an older version decided is reviewed by a scan.
+        let review = self.catalog.sources_to_review().unwrap_or_default();
         Ok(all
             .into_iter()
             .filter(|s| s.enabled && s.scan_into_library)
-            .filter(|s| unread(&s.status))
+            .filter(|s| unread(&s.status) || review.contains(&s.id))
             .map(|s| s.id)
             .filter(|id| !manager.password_missing(*id).unwrap_or(true))
             .collect())
@@ -539,6 +549,11 @@ impl CoreLibraryBrowser {
             .bundled
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = bundled.map(PathBuf::from);
+        *self
+            .anime
+            .cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(cache_dir.clone());
         self.anime.state().wanted = true;
         self.anime.refresh(Path::new(&cache_dir));
     }
@@ -554,7 +569,39 @@ impl CoreLibraryBrowser {
 }
 
 impl CoreLibraryBrowser {
-    fn details(
+    /// The cache folder «Fix match» works with (TV-026).
+    pub(crate) fn match_dir(&self) -> Result<String, LibraryBrowseError> {
+        let dir = self.anime.cache.lock();
+        dir.unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .ok_or_else(|| LibraryBrowseError::Unavailable {
+                details: "no cache folder yet".into(),
+            })
+    }
+
+    /// The providers of a search by hand: what the device has, nothing is
+    /// downloaded for it.
+    pub(crate) fn match_providers(
+        &self,
+        language: &str,
+    ) -> Result<c::MetadataProviders, LibraryBrowseError> {
+        let dir = PathBuf::from(self.match_dir()?);
+        self.providers(&dir, language)
+            .map_err(|details| LibraryBrowseError::Failed { details })
+    }
+
+    fn providers(&self, dir: &Path, language: &str) -> Result<c::MetadataProviders, String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
+            .map_err(|e| e.to_string())?;
+        // SRV-032: the own server knows most of it already.
+        let cache = self.catalog.shared_answers(Arc::new(cache));
+        let mut providers = c::MetadataProviders::live(cache, None, language);
+        self.anime.give(dir, &mut providers);
+        Ok(providers)
+    }
+
+    pub(crate) fn details(
         &self,
         cache_dir: &str,
         language: &str,
@@ -581,18 +628,12 @@ impl CoreLibraryBrowser {
         on_progress: &mut dyn FnMut(usize, usize),
     ) -> Result<(), String> {
         let dir = PathBuf::from(cache_dir);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
-            .map_err(|e| e.to_string())?;
-        // SRV-032: the own server knows most of it already.
-        let cache = self.catalog.shared_answers(Arc::new(cache));
-        let mut providers = c::MetadataProviders::live(cache, None, language);
         // Once a day at most; again at once after the cache was cleared.
         self.anime.refresh(&dir);
         if !c::anime_run::has_lists(&c::anime_run::updates_dir(&dir)) {
             self.anime.wait(ANIME_PATIENCE, token);
         }
-        self.anime.give(&dir, &mut providers);
+        let providers = self.providers(&dir, language)?;
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();
@@ -602,7 +643,15 @@ impl CoreLibraryBrowser {
             .catalog
             .fetch_metadata(&providers, &options, token, on_progress)
             .map_err(|e| e.to_string())?;
-        report.error.map_or(Ok(()), Err)
+        // BUG-909: AniList did not answer about a few works: TMDB may have
+        // no poster of them, and nobody asks again for them alone.
+        let waits = !token.is_cancelled()
+            && self
+                .catalog
+                .pending_work(language, true)
+                .is_ok_and(|p| p.anime_pending > 0);
+        let missed = waits.then(|| "AniList did not answer about every title".to_owned());
+        report.error.or(missed).map_or(Ok(()), Err)
     }
 }
 

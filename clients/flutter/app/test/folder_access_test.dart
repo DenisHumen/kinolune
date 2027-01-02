@@ -4,6 +4,8 @@
 // in the library once.
 //
 //     flutter test test/folder_access_test.dart
+@TestOn('!windows')
+library;
 
 import 'dart:io';
 

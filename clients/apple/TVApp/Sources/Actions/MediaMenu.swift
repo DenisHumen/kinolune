@@ -52,6 +52,7 @@ struct MediaMenuItems: View {
             }
         }
         if media.canDelete {
+            Button { media.fix(item) } label: { label("Fix Match", .search) }
             Button(role: .destructive) { media.delete(item) } label: { label("Delete", .delete) }
         }
     }
@@ -124,6 +125,11 @@ struct MediaActionsHost: ViewModifier {
                 get: { media.owner != nil }, set: { if !$0 { media.cancelSignIn() } }
             )) {
                 if let owner = media.owner { OwnerSheet(media: media, owner: owner) }
+            }
+            .fullScreenCover(isPresented: Binding(
+                get: { media.fixing != nil }, set: { if !$0 { media.closeFix() } }
+            )) {
+                if let fix = media.fixing { FixSheet(media: media, fix: fix) }
             }
     }
 }

@@ -41,7 +41,7 @@ void main() {
     final pick = subtitleFilePicker!;
     expect(await pick(), isNull);
     window.file = LinuxPlatformFile.fromPath('/tmp/Film.ass');
-    expect(await pick(), '/tmp/Film.ass');
+    expect(await pick(), Uri.file('/tmp/Film.ass').toFilePath());
     expect(window.type, FileType.any);
   });
 

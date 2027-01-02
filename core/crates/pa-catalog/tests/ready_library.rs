@@ -606,6 +606,104 @@ fn the_rest_of_a_library_comes_while_the_share_is_away() {
     assert_eq!(phone.shelves().len(), 4);
 }
 
+/// Episodes that say nothing but a number and a name.
+const LESSONS: [&str; 3] = [
+    "01 The Lesson Begins.m4v",
+    "02 Enter the Rival.m4v",
+    "03 Final Bell.m4v",
+];
+
+/// (kind, title, files) of every work on the shelves.
+fn works(device: &Device) -> Vec<(String, String, i64)> {
+    let conn = device.conn();
+    let mut stmt = conn
+        .prepare(
+            "SELECT w.kind, w.title, count(*) FROM works w
+             JOIN matches m ON m.work_id = w.id GROUP BY w.id ORDER BY w.title",
+        )
+        .unwrap();
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+fn lessons() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let season = dir.path().join("Night Teacher Mori/Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    for (n, f) in LESSONS.iter().enumerate() {
+        write(&season, f, n);
+    }
+    dir
+}
+
+/// BUG-906: a show whose files have only numbers was films on the device
+/// that got the library ready: each file was looked at without its folder.
+#[test]
+fn a_show_of_numbered_files_is_a_show_on_the_next_device() {
+    let (dir, (_c, cloud)) = (lessons(), storage());
+    let show = vec![("show".to_owned(), "Night Teacher Mori".to_owned(), 3)];
+    let pc = device("laptop", dir.path());
+    pc.scan();
+    pc.probed();
+    assert_eq!(works(&pc), show);
+    pc.round(&cloud, &key(1));
+
+    let tv = device("tv", dir.path());
+    tv.share.off.store(true, Ordering::SeqCst);
+    tv.round(&cloud, &key(1));
+    assert_eq!(works(&tv), show);
+    tv.share.off.store(false, Ordering::SeqCst);
+    tv.scan();
+    assert_eq!(works(&tv), show);
+}
+
+/// BUG-906: the list came in parts, and one numbered file alone is a film.
+/// The scan that could put it right was stopped: the next one does.
+#[test]
+fn a_stopped_scan_leaves_the_review_to_the_next_one() {
+    let (dir, (_c, cloud)) = (lessons(), storage());
+    let season = dir.path().join("Night Teacher Mori/Season 1");
+    let aside = tempfile::tempdir().unwrap();
+    for f in &LESSONS[1..] {
+        std::fs::rename(season.join(f), aside.path().join(f)).unwrap();
+    }
+    let pc = device("laptop", dir.path());
+    pc.scan();
+    pc.probed();
+    pc.round(&cloud, &key(1));
+    let tv = device("tv", dir.path());
+    tv.share.off.store(true, Ordering::SeqCst);
+    tv.round(&cloud, &key(1));
+    assert_eq!(works(&tv)[0].0, "movie");
+
+    for f in &LESSONS[1..] {
+        std::fs::rename(aside.path().join(f), season.join(f)).unwrap();
+    }
+    tv.share.off.store(false, Ordering::SeqCst);
+    let stop = CancelToken::new();
+    tv.catalog
+        .scan(Some(tv.source), &stop, &mut |u| {
+            if u.phase == pa_catalog::ScanPhase::Analyzing {
+                stop.cancel();
+            }
+        })
+        .unwrap();
+    tv.scan();
+    assert_eq!(
+        works(&tv),
+        [("show".to_owned(), "Night Teacher Mori".to_owned(), 3)]
+    );
+    assert!(tv.catalog.sources_to_review().unwrap().is_empty());
+
+    // Decided by an older version: a scan is due, and puts it right.
+    sql(&tv.db, "UPDATE parse_results SET parser_version = '0.4.6'");
+    assert_eq!(tv.catalog.sources_to_review().unwrap(), [tv.source]);
+    tv.scan();
+    assert!(tv.catalog.sources_to_review().unwrap().is_empty());
+}
+
 /// Recognition of every film fails until [`RELEASE`].
 const HOLD: &str = "CREATE TRIGGER held BEFORE INSERT ON matches
     BEGIN SELECT RAISE(ABORT, 'held'); END";

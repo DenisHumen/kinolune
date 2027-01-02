@@ -108,6 +108,26 @@ fn unfinished(conn: &Connection) -> Result<Vec<i64>, Error> {
 }
 
 impl Catalog {
+    /// Sources with automatic decisions of an older version of recognition:
+    /// the next scan reviews them (BUG-906).
+    pub fn sources_to_review(&self) -> Result<Vec<i64>, Error> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(concat!(
+            "SELECT DISTINCT f.source_id
+             FROM files f
+             JOIN parse_results pr ON pr.file_id = f.id
+             JOIN matches m ON m.file_id = f.id
+             WHERE f.missing_since_ms IS NULL AND pr.parser_version <> ?1
+               AND m.decided_by IN ('rule', 'scorer') AND NOT ",
+            pa_library::file_personal!("f"),
+            " AND ",
+            crate::numbering::recomputable!(),
+            " ORDER BY f.source_id"
+        ))?;
+        let rows = stmt.query_map(params![PARSER_VERSION], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// What recognition still owes ([module docs](crate::pending)), for
     /// metadata in `language`. Without TMDB (`tmdb` false: no key) only
     /// anime works are counted as waiting, as the run asks only for them.
