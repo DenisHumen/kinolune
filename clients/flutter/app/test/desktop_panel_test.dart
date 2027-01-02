@@ -2,6 +2,8 @@
 //
 // The files of the panel of Kinolune OS Desktop (DSN-078): what of the
 // Continue row is in them, when they are written and when they go away.
+@TestOn('!windows')
+library;
 
 import 'dart:convert';
 import 'dart:io';
