@@ -2,6 +2,7 @@
 // TV-024: the menu of a title (a long press on its card, «…» on its page)
 // does its work here, for every screen: the library changes off the main
 // actor, the lists are read again, a card at the top says what was done.
+import Combine
 import SwiftUI
 
 @MainActor
@@ -39,6 +40,7 @@ final class MediaActions: ObservableObject {
     private var working: Task<Void, Never>?
 
     private weak var browse: BrowseModel?
+    private var home: AnyCancellable?
     private var notices: NoticeCenter?
     private var profile: () -> TVProfile? = { nil }
     private var player: (String, UInt64?) -> Void = { _, _ in }
@@ -55,6 +57,10 @@ final class MediaActions: ObservableObject {
         self.notices = notices
         self.profile = profile
         player = play
+        // Favourites and Continue Watching, also from another device.
+        home = browse.$home.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     // MARK: What the menu offers
@@ -308,7 +314,7 @@ final class MediaActions: ObservableObject {
     }
 
     private func tell(_ icon: PaIcon, _ title: String, _ item: TVItem) {
-        notices?.post(Notice(id: "media-action", icon: icon, title: title, detail: Self.name(item), seconds: 3))
+        notices?.post(Notice(id: "media-action", icon: icon, title: title, detail: Self.name(item), brief: true))
     }
 }
 

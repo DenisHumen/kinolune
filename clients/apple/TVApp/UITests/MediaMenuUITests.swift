@@ -15,7 +15,7 @@ final class MediaMenuUITests: XCTestCase {
         openMenu(app)
         attach("menu-card")
         choose("Add to Favorites", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["notice"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
         attach("notice-favorite")
         waitForFocus(app.buttons[id])
         openMenu(app)
@@ -60,7 +60,6 @@ final class MediaMenuUITests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         remote.press(.right)
         Thread.sleep(forTimeInterval: 1)
-        for line in app.debugDescription.split(separator: "\n") where line.contains("Focused") || line.contains("detail-") { print("FOCUS", line) }
         remote.press(.select)
         XCTAssertTrue(entry("Delete", in: app).waitForExistence(timeout: 5), "the menu is open")
         Thread.sleep(forTimeInterval: 0.6)

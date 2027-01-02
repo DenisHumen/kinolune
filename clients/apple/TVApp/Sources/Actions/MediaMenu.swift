@@ -15,7 +15,8 @@ struct MediaMenuItems: View {
 
     let item: TVItem
     let place: Place
-    let media: MediaActions
+    /// Its entries follow what was just done.
+    @ObservedObject var media: MediaActions
     @EnvironmentObject private var router: AppRouter
 
     var body: some View {
@@ -68,10 +69,22 @@ private struct MediaMenu: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let media, item.kind != .track {
-            content.contextMenu { MediaMenuItems(item: item, place: place, media: media) }
+            content.modifier(OpenMenu(item: item, place: place, media: media))
         } else {
             content
         }
+    }
+}
+
+/// The system keeps the entries it was given: they are given anew when
+/// something changes.
+private struct OpenMenu: ViewModifier {
+    let item: TVItem
+    let place: MediaMenuItems.Place
+    @ObservedObject var media: MediaActions
+
+    func body(content: Content) -> some View {
+        content.contextMenu { MediaMenuItems(item: item, place: place, media: media) }
     }
 }
 

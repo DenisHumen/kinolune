@@ -13,6 +13,8 @@ struct Notice: Identifiable, Equatable {
     var detail: String
     /// How long it stays at least; nil: the usual time.
     var seconds: Double? = nil
+    /// An answer to what the person has just done: gone sooner.
+    var brief = false
 }
 
 @MainActor
@@ -71,7 +73,7 @@ final class NoticeCenter: ObservableObject {
         current = notice
         UIAccessibility.post(notification: .announcement, argument: notice.title + ". " + notice.detail)
         timer?.cancel()
-        let shown = max(notice.seconds ?? 0, seconds())
+        let shown = notice.brief && !UIAccessibility.isVoiceOverRunning ? min(3, seconds()) : max(notice.seconds ?? 0, seconds())
         timer = Task { [pause] in
             try? await Task.sleep(for: .seconds(shown))
             guard !Task.isCancelled else { return }
