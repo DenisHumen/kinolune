@@ -73,8 +73,9 @@ EOD
 fi
 
 log "Starting it"
+# Without the screen: the app of TV mode has ports of its own, and they are not the server's.
 "${ENGINE}" run -d --name "${NAME}" --network none --privileged --cgroupns=private --stop-signal SIGRTMIN+3 \
-    --tmpfs /run --tmpfs /tmp -v /var/srv -v /var/home "${IMAGE}" /usr/lib/systemd/systemd >/dev/null
+    --tmpfs /run --tmpfs /tmp -v /var/srv -v /var/home "${IMAGE}" /usr/lib/systemd/systemd --unit=multi-user.target >/dev/null
 
 # A part of the test; each is a shell of its own in the computer.
 part() {
@@ -219,6 +220,41 @@ for _ in $(seq 40); do [[ "$(libs)" != *Видео* ]] && break; sleep 0.5; done
 for _ in $(seq 40); do [[ "$(libs)" == *Видео* ]] && break; sleep 0.5; done
 [[ "$(libs)" == *Видео* ]] || fail "no library after adding the folder again"
 ok "a folder goes and comes while the server is on"
+
+# People of the server write in Media, and root mounts there: somebody who keeps
+# putting a link in the place of the folder must not get it mounted elsewhere.
+"$S" off
+usermod -aG alpha-users boris
+mkdir -m 0700 /etc/victim.d
+cat > /usr/local/swap.py <<'P'
+import ctypes, os
+c, m, l = ctypes.CDLL(None), "/var/srv/media/Видео".encode(), b"/var/srv/media/.swap%d" % os.getpid()
+while True:
+    try: os.symlink("/etc/victim.d", l)
+    except OSError: pass
+    while c.renameat2(-100, m, -100, l, 2): pass
+    try: os.rename(l, l + b"-%d" % os.urandom(1)[0])
+    except OSError: pass
+P
+# As the test found them: a mount that the swap carried off has another name.
+away() { { grep -o '/var/srv/media/[^ ]*' /proc/self/mountinfo || true; } | while read -r m; do umount -l "$(printf '%b' "$m")" 2>/dev/null || true; done; }
+for _ in 1 2 3 4; do systemd-run -q --uid=boris --slice=swap python3 /usr/local/swap.py; done
+there=0
+for _ in $(seq 300); do
+    "$S" mount 2>/dev/null
+    ! grep -q ' /etc/victim.d ' /proc/self/mountinfo || fail "a link in Media led the mount to /etc"
+    [[ "$(stat -c %a /etc/victim.d)" == 700 ]] || fail "a link in Media led chmod to /etc"
+    ! grep -q ' /var/srv/media/' /proc/self/mountinfo || there=$((there + 1))
+    away
+    rm -rf --one-file-system /var/srv/media/Видео 2>/dev/null || true # It is swapped even now.
+done
+systemctl stop swap.slice
+away
+find /var/srv/media -mindepth 1 -delete
+rmdir /etc/victim.d
+((there > 0)) || fail "nothing was mounted at all"
+"$S" on || fail "on after that"
+ok "a link in Media does not lead the folder anywhere ($there of 300 mounted)"
 EOS
 
 log "A restart with the server on, then power cuts halfway"
