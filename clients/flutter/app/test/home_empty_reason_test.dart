@@ -182,6 +182,7 @@ void main() {
       await _scan(t, s, library, const ScanProgress(phase: ScanPhase.done));
       expect(find.text(_en.homeAddSource), findsOneWidget);
       expect(find.text(_en.homeAddOther), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-find-sources')), findsNothing);
       await capture(t, 'home-empty-send-${ff.name}');
       addTearDown(() => pickLibrary = systemPickLibrary);
       var asked = 0;

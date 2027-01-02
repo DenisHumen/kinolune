@@ -46,7 +46,7 @@ elif what == "delete":
     print(*call("POST", "/api/v1/deletions", {"items": [films()[args[0]]], "permanent": args[1] == "true"}, key))
 elif what == "send":
     data = open(args[1], "rb").read()
-    lib = call("GET", "/api/v1/libraries", key=key)[1][0]["id"]
+    lib = call("GET", "/api/v1/libraries", key=key)[1]["libraries"][0]["id"]
     url = f"https://127.0.0.1:8487/api/v1/libraries/{lib}/uploads/{'a' * 32}?path={up.quote(args[0], safe='')}&size={len(data)}"
     half = len(data) // 2
     for at, piece in ((0, data[:half]), (half, data[half:])):

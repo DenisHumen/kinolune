@@ -432,17 +432,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         !signIn &&
                         !(why?.trouble ?? false) &&
                         !(why?.searching ?? false),
-                    tall: signIn || (why?.trouble ?? false),
+                    tall: send || signIn || (why?.trouble ?? false),
                     focusNode: send || (why?.trouble ?? false)
                         ? null
                         : _mainAction,
                     onPressed: () => showAddSourceDialog(context),
                   ),
-                  if (!d.isTv)
+                  // What is near is in «Another folder or server» too.
+                  if (!d.isTv && !send)
                     const FoundNearbyButton(key: ValueKey('home-find-sources'))
                   // The code for a phone of the user, which brings its
                   // sources with their passwords (UI-046).
-                  else if (Services.of(context).sync.available &&
+                  else if (d.isTv &&
+                      Services.of(context).sync.available &&
                       !Services.of(context).sync.paired)
                     KButton(
                       key: const ValueKey('home-from-phone'),
