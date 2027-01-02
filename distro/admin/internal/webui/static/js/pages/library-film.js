@@ -6,7 +6,7 @@
 import { actionsOf, moreButton } from '../actions.js';
 import { ApiError, get, post } from '../api.js';
 import { poolTitle } from '../store.js';
-import { art, blank, button, bytes, currentLang, date, duration, facts, failed, h, icon, keepFocus, linkButton, mark, num, stale, t, tn } from '../ui.js';
+import { art, blank, button, bytes, currentLang, date, duration, facts, failed, h, icon, keepFocus, linkButton, mark, num, stale, t, tally, tn } from '../ui.js';
 import { baseOf } from './files-api.js';
 import { away, folderHref, libraryOf, nameOfItem } from './library-item.js';
 import { MEDIA } from './library-ask.js';
@@ -89,7 +89,7 @@ function episodeBox(seat) {
     const list = d.episodes.filter((e) => (e.season ?? null) === seat.season);
     const again = () => box.draw(d, plan);
     const next = h('div', h('div.hd', h('h2', seasons.length > 1 ? t('film.list') : word(seat.season))),
-      seasons.length > 1 ? h('div.chips', { role: 'group', 'aria-label': t('film.which_season') }, seasons.map((s) => h('button.chip', { type: 'button', 'aria-pressed': String(s === seat.season), onclick: () => { seat.season = s; seat.open = EPISODES; again(); } }, word(s), h('span', num(d.episodes.filter((e) => (e.season ?? null) === s).length))))) : null,
+      seasons.length > 1 ? h('div.chips', { role: 'group', 'aria-label': t('film.which_season') }, seasons.map((s) => h('button.chip', { type: 'button', 'aria-pressed': String(s === seat.season), onclick: () => { seat.season = s; seat.open = EPISODES; again(); } }, word(s), tally(num(d.episodes.filter((e) => (e.season ?? null) === s).length))))) : null,
       h('ul.facts.eps', list.slice(0, seat.open).map((e) => h('li', { 'data-key': e.id, 'data-obj': `film/${e.id}` }, h('span.no', e.episode ? num(e.episode) : ''),
         h('span', h('b', e.title || t('film.episode')), h('small', [e.duration_ms ? duration(e.duration_ms / 1000) : '', sharp(e.path), size.has(e.path) ? bytes(size.get(e.path), { zero: true }) : ''].filter(Boolean).join(', '))), moreButton(`film/${e.id}`)))),
       list.length > seat.open ? h('div.rest', h('span.mut', t('library.shown', { n: num(seat.open), all: num(list.length) })), button({ label: t('library.more'), small: true, testid: 'film-more', onClick: () => { const from = seat.open; seat.open += EPISODES; again(); box.querySelectorAll('.eps button')[from]?.focus(); } })) : null);

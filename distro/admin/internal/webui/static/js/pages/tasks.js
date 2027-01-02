@@ -5,7 +5,7 @@ import { register } from '../actions.js';
 import { ApiError, post } from '../api.js';
 import { define, find, hrefOf, nameOf, parse, refs, signOf } from '../objects.js';
 import { poolTitle, store } from '../store.js';
-import { bar, button, confirmDialog, currentLang, dateTime, dialog, duration, failed, ghosts, h, has, icon, kv, listPage, nameCell, percent, say, shareTitle, svcTitle, t, table, taskLabel, tasks, time, toast } from '../ui.js';
+import { bar, button, confirmDialog, currentLang, dateTime, dialog, duration, failed, ghosts, h, has, icon, kv, listPage, nameCell, percent, say, shareTitle, svcTitle, t, table, tally, taskLabel, tasks, time, toast } from '../ui.js';
 
 /* ---- what a task is about ---- */
 const ABOUT = [
@@ -118,7 +118,7 @@ export function taskTable(testid = 'tasks', { chips = false } = {}) {
       const list = Object.keys(TESTS).filter((k) => k === 'all' || all.some(TESTS[k]));
       const at = row.contains(document.activeElement);
       row.hidden = list.length < 2;
-      row.replaceChildren(...list.map((k) => h('button.chip', { type: 'button', 'aria-pressed': String(k === only), onclick: () => { only = k; shown = PART; draw(); } }, WORDS[k], h('span', String(TESTS[k] ? all.filter(TESTS[k]).length : all.length)))));
+      row.replaceChildren(...list.map((k) => h('button.chip', { type: 'button', 'aria-pressed': String(k === only), onclick: () => { only = k; shown = PART; draw(); } }, WORDS[k], tally(TESTS[k] ? all.filter(TESTS[k]).length : all.length))));
       if (at) row.querySelector('[aria-pressed="true"]').focus();
     }
     const list = TESTS[only] ? all.filter(TESTS[only]) : all;

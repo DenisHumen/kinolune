@@ -326,7 +326,7 @@ function editor({ text, title = '', web, self = null, pool = '', values = {}, to
   const wrong = (f) => { const text2 = errOf(f); return text2 ? h('p.er', { id: `err-${f}` }, text2) : null; };
   const gone = (what, run) => button({ label: t('build.remove', { what }), icon: 'close', iconOnly: true, onClick: run });
   const plus = (label, run, testid) => h('button.ln.app-add', { type: 'button', 'data-testid': testid, onclick: run }, icon('add'), label);
-  const part = (name, note, ...kids) => h('section', h('h3', name), note ? h('p.mut', note) : null, kids);
+  const part = (name, note, ...kids) => h('section', h('h2', name), note ? h('p.mut', note) : null, kids);
   const focusOn = (f) => chain.then(() => form.querySelector(`[data-f="${f}"]`)?.focus());
 
   function drawForm() {
@@ -354,7 +354,7 @@ function editor({ text, title = '', web, self = null, pool = '', values = {}, to
       h('label.tog', h('span', h('b', t('app.gpu')), h('small', t('app.gpu_hint'))), h('input', { type: 'checkbox', role: 'switch', 'data-f': 'gpu', checked: Boolean(s.gpu) })),
       st.web ? h('label.tog', h('span', h('b', t('build.https')), h('small', t('build.https_text'))), h('input', { type: 'checkbox', role: 'switch', 'data-f': 'https', checked: Boolean(st.web.https) })) : null));
     form.replaceChildren(...[
-      st.asks?.length ? h('section.cause', h('h3', t('build.asks')), h('p.mut', t('build.asks_text')), st.asks.map((name) => h('div.field', h('label', { for: `ask-${name}` }, name), h('input', { id: `ask-${name}`, 'data-f': `ask-${name}`, type: 'text', autocomplete: 'off', spellcheck: 'false', value: st.values[name] || '', 'data-testid': `ask-${name}` })))) : null,
+      st.asks?.length ? h('section.cause', h('h2', t('build.asks')), h('p.mut', t('build.asks_text')), st.asks.map((name) => h('div.field', h('label', { for: `ask-${name}` }, name), h('input', { id: `ask-${name}`, 'data-f': `ask-${name}`, type: 'text', autocomplete: 'off', spellcheck: 'false', value: st.values[name] || '', 'data-testid': `ask-${name}` })))) : null,
       part(t('home.col_name'), t('build.name_text'), h('input', { 'data-f': 'title', 'data-testid': 'build-title', 'aria-label': t('home.col_name'), value: st.title, autocomplete: 'off', maxlength: 60, 'aria-invalid': errOf('title') ? 'true' : null }), wrong('title')),
       list.length > 1 ? h('div.chips', { role: 'group', 'aria-label': t('app.part') }, list.map((x) => h('button.chip', { type: 'button', 'aria-pressed': String(x.name === s.name), onclick: () => { st.svc = x.name; st.local.clear(); st.typed.clear(); st.extra = null; draw(); form.querySelector('.chip[aria-pressed=true]').focus(); } }, x.name))) : null,
       part(t('build.image'), t('build.image_text'), input('image', t('app.image'), s.image, { ph: 'docker.io/author/app:1' }), wrong('image')),
@@ -458,7 +458,7 @@ function editor({ text, title = '', web, self = null, pool = '', values = {}, to
   paper.addEventListener('dragover', (ev) => { if (ev.dataTransfer?.types.includes('Files')) ev.preventDefault(); });
   paper.addEventListener('drop', async (ev) => { const file = ev.dataTransfer?.files[0]; if (!file) return; ev.preventDefault(); put((await file.text()).slice(0, 128 * 1024)); });
 
-  el.append(seg, form, h('div.code2', h('header', h('h3', 'compose.yaml'), button({ label: t('common.copy_x', { what: 'compose.yaml' }), icon: 'copy', kind: 'ghost', small: true, iconOnly: true, onClick: () => copyText(st.text) })), paper, alarm, verdict));
+  el.append(seg, form, h('div.code2', h('header', h('h2', 'compose.yaml'), button({ label: t('common.copy_x', { what: 'compose.yaml' }), icon: 'copy', kind: 'ghost', small: true, iconOnly: true, onClick: () => copyText(st.text) })), paper, alarm, verdict));
   drawGutter();
   drawForm();
   queue(read);

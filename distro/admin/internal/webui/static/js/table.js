@@ -3,7 +3,7 @@
 // rows take their actions from actions.js and nothing is written twice.
 
 import { moreButton, together } from './actions.js';
-import { busy, busyRuns, button, spoken } from './controls.js';
+import { busy, busyRuns, button, spoken, tally } from './controls.js';
 import { h, says } from './dom.js';
 import { currentLang, t } from './i18n.js';
 import { icon, obj as sign } from './icons.js';
@@ -58,7 +58,7 @@ export function table({ columns, rows = [], key, href, obj, actions, actionsLabe
     const at = chips.contains(document.activeElement) ? document.activeElement.dataset.id : null;
     chips.replaceChildren(...filters.map((f) => {
       const n = f.test ? rows.filter(f.test).length : rows.length;
-      return n || f.id === filter ? h('button.chip', { type: 'button', 'data-id': f.id, 'aria-pressed': String(f.id === filter), onclick: () => { filter = f.id; drawChips(); drawBody(); } }, f.label, h('span', String(n))) : null;
+      return n || f.id === filter ? h('button.chip', { type: 'button', 'data-id': f.id, 'aria-pressed': String(f.id === filter), onclick: () => { filter = f.id; drawChips(); drawBody(); } }, f.label, tally(n)) : null;
     }).filter(Boolean));
     chips.hidden = chips.childElementCount < 3;
     if (at) chips.querySelector(`[data-id="${CSS.escape(at)}"]`)?.focus();
