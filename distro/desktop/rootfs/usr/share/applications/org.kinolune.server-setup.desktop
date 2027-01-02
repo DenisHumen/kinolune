@@ -11,6 +11,6 @@ Keywords=server;home server;media;films;share;
 Keywords[ru]=сервер;домашний сервер;медиасервер;фильмы;общие папки;
 Keywords[uk]=сервер;домашній сервер;медіасервер;фільми;спільні папки;
 Exec=/usr/bin/kinolune-server-setup
-Icon=network-server
+Icon=org.kinolune.server-setup
 Categories=System;Settings;
 StartupWMClass=org.kinolune.server-setup

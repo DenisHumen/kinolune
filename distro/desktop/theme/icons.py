@@ -59,6 +59,7 @@ APPS = {
     "scanner": ("org.kde.skanpage", "skanpage"),
     "printer": ("printer",),
     "shield": ("preferences-security-firewall",),
+    "server": ("org.kinolune.server-setup",),
 }
 
 PLACES = {

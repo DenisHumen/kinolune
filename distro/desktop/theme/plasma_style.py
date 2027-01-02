@@ -277,7 +277,7 @@ def files() -> dict[str, str]:
     out = {base + "metadata.json": METADATA, base + "plasmarc": PLASMARC}
     # "translucent" is used when KWin blurs what is behind, the plain one when it
     # does not (no 3D): there the picture behind must not disturb the text.
-    for folder, chrome, dense in (("translucent/", 0.76, 0.82), ("", 0.94, 0.97), ("solid/", 1, 1)):
+    for folder, chrome, dense in (("translucent/", 0.76, 0.82), ("", 0.94, 1), ("solid/", 1, 1)):
         out[f"{base}{folder}widgets/panel-background.svg"] = panel(chrome)
         out[f"{base}{folder}dialogs/background.svg"] = popup(16, dense, 8)
         out[f"{base}{folder}widgets/tooltip.svg"] = popup(8, dense, 8)
