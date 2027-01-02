@@ -31,7 +31,10 @@ use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_jobs::{JobContext, NewJob, RunOutcome};
 use pa_library::rusqlite::{OptionalExtension, params};
-use pa_trickplay::{Media as Preview, Origin, Session, Status, Trickplay, TrickplayOptions};
+use pa_storage::{FsStats, SystemFs};
+use pa_trickplay::{
+    Media as Preview, Origin, Session, Status, Trickplay, TrickplayCache, TrickplayOptions,
+};
 use pa_vfs::{LocalFs, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -60,6 +63,8 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "ogv", "vob", "3gp",
 ];
 const GIB: u64 = 1024 * 1024 * 1024;
+/// More than the previews of a long film take.
+const ONE_FILE: u64 = 32 * 1024 * 1024;
 
 /// State of the previews of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -137,6 +142,8 @@ struct Open {
 struct Inner {
     service: Trickplay,
     generate: bool,
+    /// Limit of the cache from the settings, bytes.
+    cache_max: u64,
     library: Library,
     media: Media,
     /// Most recently used last.
@@ -226,9 +233,10 @@ impl Previews {
             None
         };
         let generate = ffmpeg.is_some();
+        let cache_max = config.cache_gb.max(1).saturating_mul(GIB);
         let options = TrickplayOptions {
             generate,
-            cache_max_bytes: config.cache_gb.max(1).saturating_mul(GIB),
+            cache_max_bytes: cache_max,
             ..TrickplayOptions::default()
         };
         let service = Trickplay::with_ffmpeg(data_dir.join(CACHE_DIR), options, ffmpeg)
@@ -237,6 +245,7 @@ impl Previews {
             inner: Arc::new(Inner {
                 service,
                 generate,
+                cache_max,
                 library,
                 media,
                 open: Mutex::new(VecDeque::new()),
@@ -247,6 +256,12 @@ impl Previews {
     /// Previews are made (FFmpeg is there and `[trickplay] enabled`).
     pub fn generates(&self) -> bool {
         self.inner.generate
+    }
+
+    /// Fits the cache to the free space of its volume: with little of it the
+    /// cache does not grow, and the job makes no more previews (`false`).
+    fn room(&self) -> bool {
+        fit_cache(&SystemFs, self.inner.service.cache(), self.inner.cache_max)
     }
 
     /// Registers the job handler (one file at a time) on `jobs`.
@@ -336,6 +351,7 @@ impl Previews {
             o.session.release();
         }
         let key = preview.key.clone();
+        self.room();
         let session = self.inner.service.prepare(preview);
         open.push_back(Open {
             file_id: id,
@@ -437,6 +453,11 @@ impl Previews {
             if self.inner.service.cache().contains(&preview.key) {
                 continue;
             }
+            if !self.room() {
+                // The next scan asks again.
+                tracing::warn!("trickplay: little free space, no more previews are made");
+                break;
+            }
             let session = self.inner.service.prepare(preview);
             let mut waited = Duration::ZERO;
             let status = loop {
@@ -467,6 +488,17 @@ impl Previews {
         }
         RunOutcome::Done(Some(json!({"files": made})))
     }
+}
+
+/// Sets the limit of `cache`: `max`, or less when its volume has no room for
+/// that much (BUG-872), but never below what is there: previews thrown away
+/// for space would be made again after every scan. Returns whether there is
+/// room for the previews of one more file.
+fn fit_cache(fs: &dyn FsStats, cache: &TrickplayCache, max: u64) -> bool {
+    let used = cache.usage().bytes;
+    let limit = crate::room::limit(fs, cache.dir(), max, used);
+    cache.set_max_bytes(limit.max(used).min(max));
+    limit == max || limit >= used.saturating_add(ONE_FILE)
 }
 
 fn is_video(path: &str) -> bool {
@@ -572,5 +604,29 @@ mod tests {
         assert!(!is_video("Music/song.flac"));
         assert!(!is_video("Movies/Dune.srt"));
         assert!(!is_video("noext"));
+    }
+
+    /// BUG-872: 20 GiB of previews were allowed on any disk.
+    #[test]
+    fn previews_leave_room_on_the_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let max = 20 * GIB;
+        let cache = TrickplayCache::open(dir.path(), max).unwrap();
+        cache.store("a", &[1; 5_000]).unwrap();
+        let fs = pa_storage::FakeFs::new();
+        // A big disk: the limit of the settings.
+        fs.add_volume(dir.path(), 1000 * GIB);
+        assert!(fit_cache(&fs, &cache, max));
+        assert_eq!(cache.usage().max_bytes, max);
+        // A system disk of 20 GiB: less, 3 GiB stay free.
+        fs.add_volume(dir.path(), 20 * GIB);
+        assert!(fit_cache(&fs, &cache, max));
+        let limit = cache.usage().max_bytes;
+        assert!((16 * GIB..18 * GIB).contains(&limit), "{limit}");
+        // Full of films: nothing more is made, nothing is thrown away.
+        fs.set_external(dir.path(), 18 * GIB);
+        assert!(!fit_cache(&fs, &cache, max));
+        assert_eq!(cache.usage().max_bytes, 5_000);
+        assert!(cache.contains("a"));
     }
 }

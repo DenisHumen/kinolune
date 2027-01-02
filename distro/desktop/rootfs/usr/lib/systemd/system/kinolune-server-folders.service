@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-062: folders of people (their films and music) in Media while the server
+# is on. No sandbox with a file system of its own: the mounts are for everybody.
+[Unit]
+Description=Kinolune server: folders of people
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/server-setup
+RequiresMountsFor=/var/srv /var/home
+After=systemd-tmpfiles-setup.service
+Before=smb.service alpha-media.service alpha-admin.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kinolune/kinolune-server-switch mount
+ExecStop=/usr/libexec/kinolune/kinolune-server-switch unmount

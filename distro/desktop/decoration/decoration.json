@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Description": "Window frame of Kinolune OS",
+        "Description[ru]": "Рамка окон Kinolune OS",
+        "Description[uk]": "Рамка вікон Kinolune OS",
+        "EnabledByDefault": true,
+        "License": "MPL-2.0",
+        "Name": "Kinolune"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "recommendedBorderSize": "None",
+        "styles": ["shadow", "titled"]
+    }
+}

@@ -46,6 +46,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/apps"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/archive"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/desktop"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 )
 
@@ -56,6 +57,7 @@ func main() {
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	h := privhelper.New(authhelper.NewSystem(), log)
+	h.KeepHomes = desktop.Here()
 	switch *ops {
 	case "accounts":
 		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.FolderOps, privhelper.LibraryOps, privhelper.BackupOps, privhelper.NotifyOps, privhelper.AppOps)

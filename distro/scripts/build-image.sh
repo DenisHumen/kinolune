@@ -10,6 +10,7 @@
 # Desktop only: APP_RPM=file.rpm takes the app from a local package
 #      (packaging/linux/build-packages.sh); otherwise it comes from the DNF repository
 #      of the project, KINOLUNE_VERSION pins it and KINOLUNE_CHANNEL is beta or stable.
+#      KINOLUNE_FLATHUB=no leaves Discover without Flathub (default: yes, DIST-060).
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
@@ -32,18 +33,21 @@ if [[ "${EDITION}" == desktop ]]; then
         --build-context "app-rpm=${app_rpm_dir}"
         --build-context "linux-repo=${DISTRO_DIR}/../packaging/linux"
         --build-arg "KINOLUNE_VERSION=${KINOLUNE_VERSION:-}"
-        --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}")
+        --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}"
+        --build-arg "KINOLUNE_FLATHUB=${KINOLUNE_FLATHUB:-yes}")
 else
     TAG="${1:-localhost/alpha-os:dev}"
-    stage_media_src
-    args=(--build-context "media-src=${MEDIA_SRC}"
-        --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}"
-        --build-arg "KINOLUNE_ACCOUNT_URL=${KINOLUNE_ACCOUNT_URL:-}")
-    if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
-        args+=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
-    else
-        log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
-    fi
+    args=()
+fi
+# The media server is in both editions; on Desktop it is off until turned on (DIST-062).
+stage_media_src
+args+=(--build-context "media-src=${MEDIA_SRC}"
+    --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}"
+    --build-arg "KINOLUNE_ACCOUNT_URL=${KINOLUNE_ACCOUNT_URL:-}")
+if [[ -n "${PA_TMDB_API_KEY:-}" ]]; then
+    args+=(--secret "id=tmdb,env=PA_TMDB_API_KEY" --build-arg MEDIA_KEY=given)
+else
+    log "No PA_TMDB_API_KEY: the media server of this image finds no posters"
 fi
 
 log "Building ${TAG} (${EDITION}, version ${VERSION}) with ${ENGINE}"

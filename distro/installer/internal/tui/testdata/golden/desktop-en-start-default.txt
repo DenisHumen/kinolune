@@ -1,0 +1,24 @@
+Kinolune OS Desktop 0.1.0  Installer                                 Step 5 of 7
+
+Start, keyboard and time
+TV mode is Kinolune in full screen, for a TV and a remote. You can go from it to
+the desktop and back. All of this can be changed later.
+
+> Open at the start  < TV mode >
+  Keyboard layouts   < English (US) >
+  Time zone          < UTC >
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+Tab field · ←→ change · Enter next · Esc back · Ctrl+C exit

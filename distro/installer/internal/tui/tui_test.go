@@ -289,6 +289,7 @@ func TestTypedConfirmation(t *testing.T) {
 	a := h.env.installed[0]
 	want := answers.Answers{
 		Version:  1,
+		Edition:  "server",
 		Disk:     answers.Disk{Path: "/dev/nvme0n1", DataPartition: true, RootSizeGiB: 100, DataPool: "media"},
 		Hostname: "media-box",
 		User:     answers.User{Name: "admin", FullName: "Denys", Password: "correct horse"},

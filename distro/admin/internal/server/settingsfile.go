@@ -17,6 +17,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/desktop"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
@@ -471,6 +472,7 @@ func (x *stepper) restore(f SettingsFile) {
 	}
 	// Last: a new name moves the address of this page.
 	if m := f.Server; m != nil {
+		m.Clock = nil // a file is never the right time
 		_, err := x.ask(s.Accounts, privhelper.Request{Op: privhelper.OpMachineSet, Machine: m})
 		x.result("server", m.Hostname, err)
 	}
@@ -485,6 +487,12 @@ func (s *Server) reset(w http.ResponseWriter, r *http.Request, sess *auth.Sessio
 		AdminPassword string `json:"admin_password"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	// People work at this computer: the reset would delete them and let it
+	// restart at night. Its server is turned off instead (DIST-062).
+	if s.Info.Edition == desktop.Edition {
+		writeError(w, http.StatusNotFound, "not_found", "not in this edition")
 		return
 	}
 	if req.Name != s.hostname() {

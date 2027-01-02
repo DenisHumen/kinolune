@@ -153,8 +153,9 @@ let features = null;
 /**
  * Optional parts of the API, detected from /api/v1/openapi.yaml:
  * {users, sharing, ssh, backups, apps, files, media, libraryMove, tasks, firstSteps}.
+ * desktop: the server inside Kinolune OS Desktop (DIST-062), without apps in containers.
  */
-export async function detectFeatures() {
+export async function detectFeatures(edition) {
   if (features) return features;
   let doc = '';
   try {
@@ -163,7 +164,7 @@ export async function detectFeatures() {
   } catch { /* offline: no optional pages */ }
   const has = (p) => doc.includes(`\n  ${p}:\n`);
   features = { users: has('/api/v1/users'), sharing: has('/api/v1/sharing'), ssh: has('/api/v1/ssh'), backups: has('/api/v1/backups'),
-    apps: has('/api/v1/apps'), files: has('/api/v1/files'), media: doc.includes('\n  /api/v1/media'), libraryMove: has('/api/v1/library-move'),
+    desktop: edition === 'desktop', apps: edition !== 'desktop' && has('/api/v1/apps'), files: has('/api/v1/files'), media: doc.includes('\n  /api/v1/media'), libraryMove: has('/api/v1/library-move'),
     tasks: has('/api/v1/tasks'), firstSteps: has('/api/v1/first-steps') };
   return features;
 }

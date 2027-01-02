@@ -128,8 +128,12 @@ pub fn discovery_source_kinds() -> Vec<CoreServiceKind> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreDiscoveredService {
     pub kind: CoreServiceKind,
-    /// Instance name as announced ("Living room NAS").
+    /// Instance name as announced ("Living room NAS"): the key of the
+    /// service, not the words for a person.
     pub instance: String,
+    /// The name to show. Our server tells it in TXT `name`: after a rename
+    /// its instance keeps the old one until the next start (BUG-889).
+    pub name: String,
     /// Host from the SRV record without the trailing dot (`nas.local`);
     /// may be empty.
     pub host: String,
@@ -160,6 +164,10 @@ impl From<&DiscoveredService> for CoreDiscoveredService {
         Self {
             kind: s.kind.into(),
             instance: s.instance.clone(),
+            name: server
+                .as_ref()
+                .and_then(|t| t.name.clone())
+                .unwrap_or_else(|| s.instance.clone()),
             host: s.host.trim_end_matches('.').to_owned(),
             port: s.port,
             addresses: s.addresses.iter().map(ToString::to_string).collect(),
@@ -548,6 +556,27 @@ mod tests {
         );
         let c = CoreDiscoveredService::from(&smb);
         assert_eq!((c.path, c.url), (None, None));
+        assert_eq!(c.name, "NAS");
+    }
+
+    /// BUG-889: a renamed server announces its new name only in the TXT.
+    #[test]
+    fn a_renamed_server_is_shown_by_its_new_name() {
+        let server = |name: &str| {
+            let txt = pa_discovery::Txt::from_pairs([("v", "1"), ("id", "srv-1"), ("name", name)]);
+            CoreDiscoveredService::from(&DiscoveredService::new(
+                ServiceKind::Server,
+                "kinolune",
+                "kinolune.local.",
+                8487,
+                ["192.168.1.7".parse().unwrap()],
+                txt,
+            ))
+        };
+        let renamed = server("Living room");
+        assert_eq!(renamed.name, "Living room");
+        assert_eq!(renamed.instance, "kinolune", "the key stays");
+        assert_eq!(server(" ").name, "kinolune");
     }
 
     #[test]

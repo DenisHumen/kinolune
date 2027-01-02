@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -305,6 +306,20 @@ func TestSetAdminAndDelete(t *testing.T) {
 		"userdel -r -- boris",
 	}
 	if got := r.argvs(); !slices.Equal(got, want) {
+		t.Fatalf("got\n%s", strings.Join(got, "\n"))
+	}
+	// On Desktop the home folder has the documents of a person: it stays (DIST-062).
+	h.KeepHomes = true
+	r.reset()
+	home := filepath.Join(dir, "home", "boris")
+	b, _ := os.ReadFile(h.Paths.Passwd)
+	if err := errors.Join(os.MkdirAll(home, 0o700), os.WriteFile(h.Paths.Passwd, regexp.MustCompile(`(?m)^(boris:.*:)[^:]*(:[^:]*)$`).ReplaceAll(b, []byte("${1}"+home+"${2}")), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Handle(ctx, Request{Op: OpUserDelete, Actor: "anna", ActorPassword: goodPW, User: "boris"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.argvs(); !slices.Contains(got, "mv -T -- "+home+" "+filepath.Join(dir, "home", "deleted-boris-20261126-120000")) || got[len(got)-1] != "userdel -- boris" {
 		t.Fatalf("got\n%s", strings.Join(got, "\n"))
 	}
 	// A wrong administrator password changes nothing.

@@ -309,7 +309,8 @@ pub struct SourceOptions {
     /// and `.local` does not resolve everywhere); when that IP stops
     /// answering, the source is looked for by this name and its address
     /// updated (see [`LanResolver`](crate::LanResolver)). Jellyfin, Emby
-    /// and Plex use their server id instead. `None`: not known (yet).
+    /// and Plex use their server id instead, a Kinolune server its pinned
+    /// certificate. `None`: not known (yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lan_name: Option<String>,
     /// Cloud storages (NET-017): the user's own OAuth client.

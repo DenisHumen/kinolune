@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-060: our icons on the desktop, each of them once. After the folders of the
+# person got their names in the language, before the desktop is drawn.
+[Unit]
+Description=Kinolune OS: icons on the desktop
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+After=xdg-user-dirs.service
+Before=graphical-session-pre.target
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kinolune/kinolune-desktop-icons
+
+[Install]
+WantedBy=graphical-session-pre.target

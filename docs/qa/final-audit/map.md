@@ -234,6 +234,9 @@
 | `distro/installer/internal/web/` | Установка с телефона | — | — | — | — | — |
 | `distro/updated/` | Обновление, откат, постепенная раздача | — | — | — | — | — |
 | `distro/desktop/` | Издание Desktop | — | — | — | — | — |
+| `distro/server-setup/switch/` | Включение сервера на Desktop, от root | — | — | — | — | — |
+| `distro/server-setup/` | Окно «Настройка сервера» | — | — | — | — | — |
+| `distro/welcome/` | Первый запуск Desktop и установка программ | — | — | — | — | — |
 | `distro/rootfs/etc/` | Настройки системы в /etc | — | — | — | — | — |
 | `distro/rootfs/usr/` | Службы и скрипты образа | — | — | — | — | — |
 | `distro/i18n/` | Тексты системы на трёх языках | — | — | — | — | · |

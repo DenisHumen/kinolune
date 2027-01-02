@@ -46,11 +46,7 @@ void main() {
                       ],
                     ),
                   ),
-                  SettingsTile(
-                    icon: Icons.add,
-                    title: 'Add',
-                    onTap: () {},
-                  ),
+                  SettingsTile(icon: Icons.add, title: 'Add', onTap: () {}),
                 ],
               ),
             ),

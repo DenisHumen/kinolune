@@ -57,7 +57,7 @@ function frame() {
 async function start() {
   actCtx.session = state.session;
   store.host = state.info.hostname;
-  store.start(state.session.role === 'user' ? { files: true, only: true } : await detectFeatures());
+  store.start(state.session.role === 'user' ? { files: true, only: true } : await detectFeatures(state.info.edition));
   frame();
   // Whoever signs in while a new address waits for its confirmation came for it.
   for (const [key, waits] of [['network', (d) => addressPending(d.address_change)], ['wifi', () => wifiUntil() > 0]]) {

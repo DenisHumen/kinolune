@@ -4,3 +4,11 @@
 [Daemon]
 Autolock=false
 LockOnResume=false
+
+# DSN-023: the lock screen is dark with the picture of the system, on the light
+# desktop and with an own wallpaper too.
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=file:///usr/share/wallpapers/Kinolune/contents/images_dark/3840x2160.svg
