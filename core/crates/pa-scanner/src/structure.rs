@@ -726,12 +726,26 @@ fn classify_group(
 
     // Optional duration rule: in a folder with exactly one long item the
     // short ones are extras. Not the episodes of a series whose long film is
-    // in the same folder (BUG-755).
+    // in the same folder (BUG-755), and not another film (BUG-857).
     let max = items.iter().filter_map(Candidate::longest).max();
     let is_long = |c: &Candidate<'_, '_>| c.longest().is_none_or(|d| !short(Some(d), max));
     let long_items = items.iter().filter(|c| is_long(c)).count() + usize::from(in_disc);
+    let long_film = items
+        .iter()
+        .find(|c| is_long(c))
+        .and_then(|c| film_with_year(c.files.first()?.0.stem));
+    let own_film = |it: &Item<'_>| {
+        // The folder of the library itself is not the folder of one film.
+        (it.dirs.is_empty() && !in_disc)
+            || film_with_year(it.stem).is_some_and(|f| long_film.as_ref() != Some(&f))
+    };
     let is_extra = |c: &Candidate<'_, '_>| {
-        long_items == 1 && !is_long(c) && !c.files.iter().any(|(it, _)| has_episode_number(it.stem))
+        long_items == 1
+            && !is_long(c)
+            && !c
+                .files
+                .iter()
+                .any(|(it, _)| has_episode_number(it.stem) || own_film(it))
     };
     let mut playable = 0;
     for c in &items {
@@ -983,6 +997,21 @@ fn split_number(token: &str) -> (&str, bool) {
         letters = head.trim_end_matches(|c: char| c.is_ascii_digit());
     }
     (letters, has_number)
+}
+
+/// `Title (1928) …` as the lowercase title and the year: a name that says
+/// which film it is. Only a year in brackets counts: `Interview 2003` is as
+/// likely an extra.
+fn film_with_year(stem: &str) -> Option<(String, u16)> {
+    stem.char_indices()
+        .filter(|(_, c)| matches!(c, '(' | '['))
+        .find_map(|(at, open)| {
+            let close = if open == '(' { ')' } else { ']' };
+            let (inner, _) = stem[at + 1..].split_once(close)?;
+            let year: u16 = (inner.len() == 4).then(|| inner.parse().ok())??;
+            let title = stem[..at].trim_matches([' ', '.', '_', '-']).to_lowercase();
+            ((1880..2100).contains(&year) && !title.is_empty()).then_some((title, year))
+        })
 }
 
 /// The name carries the number of an episode: `Title - 02 [720p]`, `S01E02`,
@@ -1810,6 +1839,33 @@ mod tests {
         ]);
         let g = analyze(&unknown, &StructureOptions::default());
         assert!(g[0].entries.iter().all(|e| e.role == Role::Main));
+    }
+
+    #[test]
+    fn another_film_is_no_extra_however_short() {
+        // BUG-857: a short film put next to a long one went missing.
+        let role = |listing: &[(&str, Option<u64>)], path: &str| {
+            let g = analyze(&files(listing), &StructureOptions::default());
+            role_of(&g, path).unwrap().role
+        };
+        let long = Some(8_000_000);
+        let short = Some(600_000);
+        // In the folder of the library itself, whatever the name.
+        for name in ["/The Cameraman (1928).mp4", "/Our holiday.mp4"] {
+            let listing = [("/Nosferatu (1922).mkv", long), (name, short)];
+            assert_eq!(role(&listing, name), Role::Main, "{name}");
+        }
+        // Below it, by the title and the year of its own.
+        let main = "/Silent/Nosferatu (1922).mkv";
+        for (name, want) in [
+            ("/Silent/One Week (1920).mkv", Role::Main),
+            ("/Silent/Nosferatu (1979) [720p].mkv", Role::Main),
+            ("/Silent/Nosferatu (1922) restoration.mkv", Role::Extra),
+            ("/Silent/Interview 2003.mkv", Role::Extra),
+            ("/Silent/Making of.mkv", Role::Extra),
+        ] {
+            assert_eq!(role(&[(main, long), (name, short)], name), want, "{name}");
+        }
     }
 
     #[test]
