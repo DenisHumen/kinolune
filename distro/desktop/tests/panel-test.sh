@@ -18,6 +18,7 @@ bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
 run() { # run NAME ARGS... : the answer of the steps in ${said}
     local name="$1"
     shift
+    rm -rf "${OUT:?}/${name}" # what is left of the last time must not answer
     mkdir -p "${OUT}/${name}"
     cp "${T}/order.js" "${OUT}/${name}/"
     said="$("${SHOTS}" --out "${OUT}/${name}" "$@" 2>&1)" || bad "${name}: the desktop did not do what was asked"

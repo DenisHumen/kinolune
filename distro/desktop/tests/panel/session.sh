@@ -14,7 +14,7 @@ if [[ "$(id -u)" == 0 ]]; then
     rm -f ${share}/icons/*/icon-theme.cache
     for id in ${WITHOUT//,/ }; do rm -rf "${share}/plasma/plasmoids/${id}"; done
     if [[ -f /layout.js ]]; then
-        for f in ${share}/plasma/look-and-feel/org.kinolune.*/contents/layouts/org.kde.plasma.desktop-layout.js; do cp /layout.js "$f"; done
+        for f in "${share}"/plasma/look-and-feel/org.kinolune.*/contents/layouts/org.kde.plasma.desktop-layout.js; do cp /layout.js "$f"; done
     fi
     # TV mode would close this desktop: here it only writes down that it was asked.
     printf '#!/bin/sh\necho "$@" >> /out/session-select.log\n' > /usr/bin/kinolune-session-select
