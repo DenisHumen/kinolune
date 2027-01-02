@@ -36,7 +36,7 @@
 (cd distro/server-setup && cargo test --workspace)     # правила и окно через дерево доступности, без экрана
 (cd distro/server-setup && cargo run -p shots -- FOLDER)   # снимки окна
 distro/desktop/tests/server-switch-container.sh <alpha-media> <kinolune-server-switch>   # ~2 мин: выключен, включён, выключен, обрывы питания
-IMAGE=<образ Desktop> distro/desktop/tests/server-switch-container.sh   # то же на готовом образе (проверено 2027-01-02)
+IMAGE=<образ Desktop> distro/desktop/tests/server-switch-container.sh   # то же на готовом образе
 ```
 
 Измерено в контейнере: включение около 2 с, включённый сервер с одним фильмом — 175 МБ памяти, выключенный — 0.
