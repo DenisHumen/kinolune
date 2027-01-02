@@ -171,6 +171,23 @@ RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INST
     ctest --test-dir /tmp/build --output-on-failure && \
     DESTDIR=/out cmake --install /tmp/build --strip
 
+# The C++ part of the panel (DSN-079): a QML module of plasmashell and an effect of KWin. KWin
+# takes an effect only from a build against its own version, and here it is the same one as in the
+# image; without them the panel has blur or plain plates. The list is also in
+# desktop/tests/panel/Containerfile.
+FROM ${BASE_IMAGE} AS desktop-panel
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' --exclude=openh264 \
+        gcc-c++ cmake ninja-build extra-cmake-modules kwin-devel kf6-kwindowsystem-devel \
+        kf6-kconfig-devel kf6-kcoreaddons-devel libepoxy-devel libdrm-devel qt6-qtbase-private-devel \
+        qt6-qtdeclarative-devel qt6-qtshadertools-devel wayland-devel wayland-protocols-devel \
+        kf6-kglobalaccel-devel kf6-kio-devel kf6-kservice-devel kf6-kcmutils-devel plasma-activities-stats-devel && dnf clean all
+COPY desktop/panel/ /src/
+RUN cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
+    cmake --build /tmp/build && \
+    ctest --test-dir /tmp/build --output-on-failure && \
+    DESTDIR=/out cmake --install /tmp/build --strip
+
 # Welcome program of Desktop (DIST-061), Rust, see distro/welcome/README.md.
 FROM ${BASE_IMAGE} AS welcome-build
 # hadolint ignore=DL3041
@@ -286,6 +303,7 @@ RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
 COPY --from=desktop-shared /out/ /
 COPY desktop/rootfs/ /
 COPY --from=desktop-decoration /out/ /
+COPY --from=desktop-panel /out/ /
 
 # The server inside Desktop (DIST-062): the programs of the Server stage below, and ours to
 # turn it on. Off until somebody does: every unit of it is disabled by name in

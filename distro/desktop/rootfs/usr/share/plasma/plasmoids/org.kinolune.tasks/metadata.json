@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "Windows and Tasks",
+        "Description": "Pinned and open programs",
+        "Description[ru]": "Закреплённые и открытые программы",
+        "Description[uk]": "Закріплені й відкриті програми",
+        "Icon": "preferences-system-windows",
+        "Id": "org.kinolune.tasks",
+        "License": "MPL-2.0",
+        "Name": "Programs",
+        "Name[ru]": "Программы",
+        "Name[uk]": "Програми"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "System Information",
+        "Description": "Sound, network, battery and who is watching",
+        "Description[ru]": "Звук, сеть, батарея и кто смотрит",
+        "Description[uk]": "Звук, мережа, батарея й хто дивиться",
+        "Icon": "preferences-system",
+        "Id": "org.kinolune.status",
+        "License": "MPL-2.0",
+        "Name": "State",
+        "Name[ru]": "Состояние",
+        "Name[uk]": "Стан"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

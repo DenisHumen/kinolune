@@ -15,6 +15,11 @@ distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolu
 distro/tests/rescue-login.sh                           # BUG-381: вход в режим восстановления, настоящие systemd, sulogin и su в контейнере, ~2 мин; с аргументом — на готовом образе
 distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
+distro/desktop/tests/panel-shots.sh --out shots        # DSN-078: панель Desktop в настоящей Plasma, снимки, ~20 с, без VM; сначала --image ГОТОВЫЙ_ОБРАЗ
+distro/desktop/tests/panel-shots.sh --build            # DSN-079: C++ часть панели (distro/desktop/panel), ~1 мин, до снимков и после каждой её правки
+distro/desktop/tests/panel-test.sh                     # DSN-078/079: блоки, виды, сломанные части, Breeze в настоящей Plasma, ~4–6 мин, без VM
+distro/desktop/tests/panel-state-test.sh               # DSN-078: звук, сеть с паролем, Bluetooth, трей, уведомления, Кинорежим и KWrite, ~2–3 мин, без VM
+distro/desktop/tests/panel-guard-test.sh               # DSN-079: когда панель возвращается к панели KDE, секунда
 distro/desktop/tests/start-sound-test.sh               # звук при включении Desktop (DIST-045), секунды, ничего не слышно
 (cd distro/welcome && cargo test -p kinolune-welcome)     # приветствие Desktop (DIST-061): шаги, тексты, окно через дерево доступности
 distro/welcome/tests/flatpak-test.sh                   # приветствие ставит настоящую программу через libflatpak из своего репозитория, без root

@@ -1,0 +1,9 @@
+{
+    "Name": "Whole panel",
+    "Name[ru]": "Цельная панель",
+    "Name[uk]": "Суцільна панель",
+    "Comment": "One plate from side to side",
+    "Comment[ru]": "Одна плита от края до края",
+    "Comment[uk]": "Одна плита від краю до краю",
+    "Order": 10
+}

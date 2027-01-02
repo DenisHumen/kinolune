@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Category": "Application Launchers",
+        "Description": "Films, programs, files and settings",
+        "Description[ru]": "Фильмы, программы, файлы и настройки",
+        "Description[uk]": "Фільми, програми, файли й налаштування",
+        "Icon": "kinolune-launcher",
+        "Id": "org.kinolune.launcher",
+        "License": "MPL-2.0",
+        "Name": "Menu",
+        "Name[ru]": "Меню",
+        "Name[uk]": "Меню"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

@@ -3,6 +3,8 @@
 # DIST-042, DIST-060: what a built Desktop image must have for real machines and people:
 # firmware, fonts, programs for everyday files, no dead entries in the menu, the choice
 # "console or computer". A minute, no VM, no screen.  distro/desktop/tests/image-test.sh IMAGE
+# Then the panel of this image in a running Plasma (DSN-078), two minutes more: needs the network for
+# the packages of tests/panel/Containerfile and /dev/udmabuf of the computer; without it it is left out.
 # Env: ENGINE (docker or podman).
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
@@ -122,11 +124,35 @@ for f in "${apps}"/*.desktop /usr/share/plasma/systemsettings/externalmodules/*.
         \( -name "${icon}.svg" -o -name "${icon}.png" \) -print -quit)" ] || bad "no picture ${icon} of ${name}"
 done
 echo "menu:${shown}"
+# DSN-078: programs are told apart by their pictures, so no two of them have the same one. An entry
+# of System Settings that starts the same program may.
+twins="$(for f in "${apps}"/*.desktop /usr/share/plasma/systemsettings/externalmodules/*.desktop; do
+    grep -qE '^(NoDisplay|Hidden)=true' "$f" || echo "$(key "$f" Icon) $(key "$f" Exec | cut -d' ' -f1 | xargs -r basename)"
+done | sort -u | cut -d' ' -f1 | uniq -d)"
+[ -z "${twins}" ] || bad "two programs have the same picture: ${twins}"
+[ "$(key /etc/xdg/autostart/org.kinolune.welcome.desktop Icon)" = "$(key "${apps}/org.kinolune.welcome.desktop" Icon)" ] \
+    || bad "the welcome program has another picture at the first login"
 # The panel and the desktop name programs that exist.
 layout=/usr/share/plasma/look-and-feel/org.kinolune.onyx.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 for a in $(grep -o 'applications:[^"]*' "${layout}" | cut -d: -f2) \
-        $(cat /usr/share/kinolune-os/desktop-icons.d/* | grep -v '^#'); do
-    [ -f "${apps}/${a}" ] || bad "${a} on the panel or the desktop is not here"
+        $(cat /usr/share/kinolune-os/desktop-icons.d/* | grep -v '^#') \
+        $(sed -n 's|.*<default>\(app.kinolune.desktop,.*\)</default>.*|\1|p' /usr/share/plasma/plasmoids/org.kinolune.launcher/contents/config/main.xml | tr , ' '); do
+    [ -f "${apps}/${a}" ] || bad "${a} on the panel, in the menu or on the desktop is not here"
+done
+# The applets of the panel (DSN-078): every one that the layout may take is here, ours and stock.
+# Whether they load is asked by tests/panel-test.sh, there is no session bus here.
+grep -q '^panel.height = 56;' "${layout}" || bad "the panel has another height: the plate, the cells and the tray are made for 56"
+for a in $(grep -v '^ *//' "${layout}" | grep -oE '"org\.(kde\.plasma|kinolune)\.[a-z]+"' | tr -d '"' | sort -u); do
+    [ -e "/usr/lib64/qt6/plugins/plasma/applets/${a}.so" ] || [ -s "/usr/share/plasma/plasmoids/${a}/metadata.json" ] \
+        || bad "the panel wants ${a}, which is not here"
+done
+parts=/usr/lib64/qt6/qml/org/kinolune/panel
+sed -n 's/.* \([A-Za-z]*\.qml\)$/\1/p' "${parts}/qmldir" | while read -r f; do [ -s "${parts}/${f}" ] || echo "${f}"; done | grep . \
+    && bad "parts of the panel are missing"
+for d in /usr/share/plasma/plasmoids/org.kinolune.*; do
+    a="${d##*/}"
+    python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["KPlugin"]; sys.exit(m["Id"] != sys.argv[2] or not all(m.get(f"{k}[{l}]") for k in ("Name", "Description") for l in ("ru", "uk")))' \
+        "${d}/metadata.json" "${a}" || bad "${a}: another name in metadata.json, or no Russian or Ukrainian text"
 done
 for u in cups.socket cups.path ModemManager.service power-profiles-daemon.service switcheroo-control.service \
         thermald.service systemd-oomd.service fwupd-refresh.timer kinolune-app-source.service; do
@@ -197,6 +223,26 @@ for id in onyx onyxlight; do
 done
 cmp -s "${lnf}"/org.kinolune.{onyx,onyxlight}.desktop/contents/layouts/org.kde.plasma.desktop-layout.js || bad "the panels of the two themes differ"
 ldd /usr/lib64/qt6/plugins/org.kde.kdecoration3/org.kinolune.decoration.so | grep "not found" && bad "the window frame misses a library"
+# DSN-079: the C++ parts of the panel, built against the KWin and Qt of this very image.
+for so in /usr/lib64/qt6/qml/org/kinolune/glass/libkinolune_panel_module.so \
+        /usr/lib64/qt6/qml/org/kinolune/programs/libkinolune_programs_module.so /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so; do
+    { [ -s "${so}" ] && ! ldd "${so}" | grep -q "not found"; } || bad "no ${so}, or it misses a library"
+done
+kwin="$(rpm -q --qf '%{VERSION}' kwin)"
+grep -qaF "org.kde.kwin.EffectPluginFactory${kwin}" /usr/lib64/qt6/plugins/kwin/effects/plugins/kinolune_glass.so || bad "our glass was not built for KWin ${kwin}"
+for v in panel islands; do
+    for f in View.qml metadata.json; do [ -s "/usr/share/kinolune-os/panel-views/${v}/${f}" ] || bad "no ${f} of the view ${v}"; done
+done
+# The list of programs, made in TV mode and used on the desktop, has to be the one of Plasma.
+grep -qx 'XDG_MENU_PREFIX=plasma-' /usr/lib/environment.d/50-kinolune-menu.conf || bad "TV mode makes the menu of another desktop"
+XDG_MENU_PREFIX=plasma- HOME=/tmp kbuildsycoca6 --menutest 2>/dev/null > /tmp/menutest
+[ -s /usr/lib64/qt6/plugins/plasma/kcms/systemsettings/kcm_kinolune_look.so ] || bad "no page Kinolune Look in System Settings"
+for a in systemsettings org.kinolune.server-setup; do grep -q "${a}.desktop" /tmp/menutest || bad "${a} is not in the menu of programs"; done
+# DSN-078: how many people watch; no server runs here, so it has nothing to say.
+[ -x /usr/libexec/kinolune/kinolune-server-watching ] && command -v curl > /dev/null || bad "the panel cannot ask the server of this computer"
+[ -z "$(/usr/libexec/kinolune/kinolune-server-watching 2>/dev/null)" ] || bad "the panel sees people watching from a server that is off"
+[ -x /usr/libexec/kinolune/kinolune-panel-guard ] || bad "no guard of the panel"
+[ -s /usr/share/plasma/plasmoids/org.kinolune.panel/contents/ui/main.qml ] || bad "no panel of ours"
 for id in org.kde.breeze org.kde.breezedark; do
     [ -d "${lnf}/${id}.desktop" ] || bad "no ${id}: nothing to go back to"
 done
@@ -229,4 +275,39 @@ done
 [ "${fail}" = 0 ] && echo "ok: firmware, fonts, programs, menu, app sources, updates, the look, the server is off"
 exit "${fail}"
 CHECK
+
+panel() { # panel NAME OPTIONS... : what the desktop of this image says about its panel
+    local name="$1"
+    shift
+    said="$("${DISTRO_DIR}/desktop/tests/panel-shots.sh" --as-built --out "${T}/${name}" --services off --lang en "$@" \
+        "sh cp /tree/distro/desktop/tests/panel/order.js /tmp/work/" "script /tmp/work/order.js" "names" \
+        "sh kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage" 2>&1)" || { echo "${said}"; die "${name}: Plasma does not do what it is asked"; }
+    ! grep -v '^applets:' <<< "${said}" | grep 'org.kinolune\.[a-z]*\|org/kinolune' | grep -iE 'error|warn|unable|cannot|undefined|not a type' \
+        || die "${name}: our blocks complain"
+}
+order() { grep -qxF "applets: $1" <<< "${said}" || die "$2: $(grep '^applets:' <<< "${said}"), not '$1'"; }
+if [[ ! -e /dev/udmabuf ]]; then
+    log "No /dev/udmabuf here (modprobe udmabuf): the panel was NOT looked at in a running Plasma"
+else
+    T="$(mktemp -d)"
+    export PANEL_IMAGE="localhost/pa-test-panel-built:$$"
+    trap 'rm -rf "${T}"; "${ENGINE}" rmi -f "${PANEL_IMAGE}" >/dev/null 2>&1' EXIT
+    "${ENGINE}" build -q -t "${PANEL_IMAGE}" --target shots --build-arg "DESKTOP=$1" - < "${DISTRO_DIR}/desktop/tests/panel/Containerfile" >/dev/null
+    ours="org.kinolune.panel 56 launcher film | tasks | status systemtray clock tvmode"
+    log "The panel of a new person"
+    panel new
+    order "${ours}" "the panel of a new person"
+    for name in 'Menu |' 'Add films |' 'Kinolune |' 'State |' '[0-9:]*, ' 'TV mode |'; do
+        grep -q "button: ${name}" <<< "${said}" || die "a block did not load: ${name}"
+    done
+    # The tray of Plasma stays behind our block, unseen; nothing else of the stock panel is left.
+    ! grep -E 'button: (Application Launcher|Show hidden icons|Notifications|Digital Clock)' <<< "${said}" || die "a part of the stock panel stands in ours"
+    log "The way back to Breeze"
+    panel breeze --theme breeze
+    order "${ours}" "the panel after the change to Breeze"
+    grep -qx org.kde.breeze.desktop <<< "${said}" || die "the look does not go back to Breeze"
+    log "The stock panel where ours is broken"
+    panel stock --without org.kinolune.panel,org.kinolune.launcher,org.kinolune.film,org.kinolune.tasks,org.kinolune.status,org.kinolune.clock,org.kinolune.tvmode
+    order "org.kde.panel 56 kickoff | icontasks | systemtray digitalclock" "the spare panel"
+fi
 log "Desktop image OK"

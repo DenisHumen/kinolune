@@ -6,5 +6,5 @@ Name=Welcome
 Name[ru]=Приветствие
 Name[uk]=Вітання
 Exec=/usr/bin/kinolune-welcome --autostart
-Icon=app.kinolune
+Icon=org.kinolune.welcome
 OnlyShowIn=KDE;
