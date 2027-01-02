@@ -147,15 +147,16 @@ chmod -R a+rX "$work"
 
 cat > "$work/api.py" <<'PY'
 """api.py HOST STEP: the calls of the web page. The token stays in /work."""
-import json, os, ssl, sys, time, urllib.request
+import json, os, ssl, sys, time, urllib.parse, urllib.request
 host, step, media = sys.argv[1], sys.argv[2], os.environ["MEDIA"]
+host = host if ":" in host else host + ":8487"
 ctx = ssl._create_unverified_context()
 def call(method, path, body=None, token=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(f"https://{host}:8487/api/v1/{path}", data, headers, method=method)
+    request = urllib.request.Request(f"https://{host}/api/v1/{path}", data, headers, method=method)
     with urllib.request.urlopen(request, context=ctx, timeout=10) as r:
         return json.loads(r.read() or b"null")
 def login():
