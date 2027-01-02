@@ -3,6 +3,7 @@
 package archive
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -143,3 +144,35 @@ func TestADiskIsInTheArchiveOnce(t *testing.T) {
 		}
 	}
 }
+
+// With a storage the media folder is closed to the people, an archive is not.
+func TestPeopleWriteInTheArchive(t *testing.T) {
+	media, dir := t.TempDir(), t.TempDir()
+	if err := os.Chmod(media, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "Show")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m := &Manager{Run: quiet{}, Paths: Paths{Media: media}}
+	open := func(at string) {
+		t.Helper()
+		if st, err := os.Stat(at); err != nil || st.Mode().Perm() != 0o775 || st.Mode()&os.ModeSetgid == 0 {
+			t.Errorf("%s: %v %v", at, st.Mode(), err)
+		}
+	}
+	if err := m.likeMedia(dir); err != nil {
+		t.Fatal(err)
+	}
+	open(dir)
+	if err := m.own(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	open(dir)
+	open(sub)
+}
+
+type quiet struct{}
+
+func (quiet) Run(context.Context, string, string, ...string) (string, error) { return "", nil }

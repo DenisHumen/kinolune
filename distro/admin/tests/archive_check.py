@@ -115,13 +115,15 @@ def kill(name):
 run("cp /src/distro/rootfs/usr/lib/systemd/system/var-srv-media-.mount.d /etc/systemd/system/ -r; systemctl daemon-reload")
 refused("archive_few_disks", "archive_create", pool="films", disks=DISKS[:1], **ADMIN)
 refused("denied", "archive_create", pool="films", disks=DISKS[:3], actor="anna", actor_password="x")
+# With a storage nobody writes in the media folder itself; the archive is not like that.
+os.chmod("/var/srv/media", 0o2755)
 good("archive_create", pool="films", title="Наши фильмы", disks=DISKS[:3], **ADMIN)
 s = wait("ok", "made of 4, 3 and 6 GB")
 if slot("parity")["device"] != DISKS[2]:
     fail(f"the largest disk should protect: {s}")
 if not 6.5 * 2**30 < s["size"] <= 7 * 2**30 or s["title"] != "Наши фильмы":
     fail(f"size or title: {s}")
-if "alpha-users" not in run(f"stat -c '%G %a' {TOP}"):
+if run(f"stat -c '%G %a' {TOP}") != "alpha-users 2775":
     fail("the folder is not for the people")
 refused("name_taken", "archive_create", pool="films", disks=DISKS[3:5], **ADMIN)
 r = ask("pool_create", pool="other", goal="mirror", disks=DISKS[:2], **ADMIN)

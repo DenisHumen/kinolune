@@ -1200,7 +1200,7 @@ print(*([a[0]["state"], a[0].get("job") or "-"] + [d["slot"] for d in a[0]["disk
         >> "${W}/admin.log" || die "FAILED: making the archive (see ${W}/admin.log)"
     wait_archive "ok -" 120
     vm "cd /var/srv/media/films && mkdir -p 'Film one' Show && head -c 400M /dev/urandom > 'Film one/film.mkv' && \
-        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users . && chmod -R g+rwX . && sync"
+        for n in 1 2 3; do head -c 80M /dev/urandom > Show/e\$n.mkv; done && chown -R admin:alpha-users -- */ && chmod -R g+rwX -- */ && sync"
     if [[ -n "${VM_SMB_PORT:-}" ]]; then
         check "Samba: files are read, written, renamed and deleted in the archive" archive_smb \
             'cd films; mkdir smb; put /etc/hostname smb/one.txt; rename smb/one.txt smb/two.txt; get smb/two.txt /dev/null; put /etc/hostname smb/gone.txt; del smb/gone.txt; get Show/e1.mkv /dev/null'

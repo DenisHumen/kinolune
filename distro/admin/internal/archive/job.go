@@ -351,7 +351,7 @@ func (m *Manager) own(ctx context.Context, dir string) error {
 		}
 		mode := fs.FileMode(0o664)
 		if d.IsDir() {
-			mode = media.Mode().Perm() | fs.ModeSetgid
+			mode = 0o775 | fs.ModeSetgid
 		}
 		if m.Chown != nil {
 			if err := root.Lchown(at, uid, gid); err != nil {

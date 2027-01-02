@@ -306,7 +306,8 @@ func (m *Manager) layOut(ctx context.Context, top, slot string) error {
 	return m.likeMedia(dir)
 }
 
-// likeMedia gives a folder the owner and the rights of the media folder.
+// likeMedia gives a folder the owner of the media folder. Not its mode: with a
+// storage the media folder itself may be closed.
 func (m *Manager) likeMedia(dir string) error {
 	st, err := os.Stat(m.Paths.Media)
 	if err != nil {
@@ -317,7 +318,7 @@ func (m *Manager) likeMedia(dir string) error {
 			return err
 		}
 	}
-	return os.Chmod(dir, st.Mode().Perm()|os.ModeSetgid)
+	return os.Chmod(dir, 0o775|os.ModeSetgid)
 }
 
 // write saves the archive, SnapRAID's configuration and the units.
